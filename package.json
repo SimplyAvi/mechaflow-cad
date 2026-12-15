@@ -5,6 +5,7 @@
   "description": "Local desktop-openable MVP demo for the MechaFlow CAD engineering cockpit.",
   "private": true,
   "type": "module",
+  "main": "desktop/main.cjs",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },

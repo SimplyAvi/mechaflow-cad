@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, nativeImage, ipcMain, dialog, shell } = require('electron');
 
 const appName = process.env.MECHAFLOW_DESKTOP_APP_NAME || 'MechaFlow CAD';
 const desktopUrl = process.env.MECHAFLOW_DESKTOP_URL;
@@ -55,9 +55,14 @@ const createWindow = async () => {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
+  const { registerProjectIPC } = await import('./project-ipc.mjs');
+  // Smoke validates both workspace routes and the real renderer boundary, but
+  // does not open a user project or run filesystem initialization.
+  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, projectRoot: smokeMode ? undefined : process.env.MECHAFLOW_PROJECT_ROOT, desktopUrl });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isDesktopOrigin(url)) return { action: 'allow' };
     shell.openExternal(url);
@@ -76,7 +81,11 @@ const createWindow = async () => {
     console.log(`${appName} Electron shell loaded ${desktopUrl}`);
     try {
       await runSmoke(window);
-      app.quit();
+      projectIPC.dispose();
+      window.destroy();
+      // The launcher owns the child process in smoke mode. Electron's normal
+      // quit path can remain alive while the preload/IPC bridge is registered.
+      app.exit(0);
     } catch (error) {
       console.error(error.message);
       app.exit(1);
@@ -94,7 +103,6 @@ const waitForSelector = (window, selector) => window.webContents.executeJavaScri
   check();
 })`).catch(() => { throw new Error(`Desktop smoke did not find ${selector}`); });
 
-// The default entry is the 3D workspace; the classic cockpit stays one link away.
 const runSmoke = async (window) => {
   await waitForSelector(window, '.precision-app [role="toolbar"]');
   const viewport = await window.webContents.executeJavaScript(
@@ -108,8 +116,10 @@ const runSmoke = async (window) => {
   await waitForSelector(window, '.workspace-topbar');
   console.log(`${appName} rendered the classic cockpit`);
 };
-
-app.whenReady().then(createWindow);
+app.whenReady().then(createWindow).catch(error => {
+  console.error('Desktop startup failed:', error.message);
+  app.exit(1);
+});
 
 app.on('window-all-closed', () => {
   app.quit();

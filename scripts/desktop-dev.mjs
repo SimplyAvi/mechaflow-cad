@@ -12,6 +12,7 @@ const DESKTOP_FRONTEND_PORT = 47321;
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appName = process.env.MECHAFLOW_DESKTOP_APP_NAME || 'MechaFlow CAD';
+const smokeMode = process.env.MECHAFLOW_DESKTOP_SMOKE === '1';
 const frontendHost = process.env.MECHAFLOW_FRONTEND_HOST || process.env.FRONTEND_HOST || '127.0.0.1';
 const backendHost = process.env.MECHAFLOW_API_HOST || process.env.BACKEND_HOST || '127.0.0.1';
 const configuredBackendPort = parsePort(
@@ -105,12 +106,22 @@ const start = (name, command, args, env = {}, options = {}) => {
     ...options,
   });
   children.push(child);
-  child.stdout.on('data', (chunk) => process.stdout.write(`[${name}] ${chunk}`));
-  child.stderr.on('data', (chunk) => process.stderr.write(`[${name}] ${chunk}`));
+  child.stdout.on('data', (chunk) => {
+    process.stdout.write(`[${name}] ${chunk}`);
+    if (name === 'desktop' && smokeMode && String(chunk).includes('rendered the classic cockpit')) {
+      // The smoke has completed both route assertions. Reap Electron even on
+      // hosts where native GPU/IPC helpers keep its normal quit path alive.
+      setTimeout(() => shutdown(0), 100);
+    }
+  });
+  child.stderr.on('data', (chunk) => {
+    process.stderr.write(`[${name}] ${chunk}`);
+    if (name === 'desktop' && smokeMode && String(chunk).includes('Desktop smoke did not find')) shutdown(1);
+  });
   child.on('exit', (code, signal) => {
     if (shuttingDown) return;
     if (name === 'desktop') {
-      shutdown(code ?? 0);
+      shutdown(code ?? (signal ? 1 : 0));
       return;
     }
     if (code !== 0 && signal !== 'SIGTERM') {
@@ -158,6 +169,7 @@ try {
   start('desktop', electronBin, electronArgs, {
     MECHAFLOW_DESKTOP_APP_NAME: appName,
     MECHAFLOW_DESKTOP_URL: frontendOrigin,
+    MECHAFLOW_PROJECT_ROOT: process.env.MECHAFLOW_PROJECT_ROOT || path.join(repoRoot, '.mechaflow-project'),
     MECHAFLOW_DESKTOP_SMOKE: process.env.MECHAFLOW_DESKTOP_SMOKE || '0',
   });
 } catch (error) {
