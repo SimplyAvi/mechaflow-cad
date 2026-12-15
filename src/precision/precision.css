@@ -1,0 +1,145 @@
+/* Everything is scoped to .precision-app: the cockpit stylesheets share this document. */
+.precision-app {
+  --pw-surface: #fbfcfd;
+  --pw-canvas: #eef1f4;
+  --pw-graphite: #263444;
+  --pw-muted: #596a7c;
+  --pw-line: #d4dce4;
+  --pw-blue: #225f9f;
+  --pw-amber: #a65d09;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 360px;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--pw-canvas);
+  color: var(--pw-graphite);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: auto;
+}
+.precision-app h1, .precision-app h2, .precision-app p, .precision-app dl { margin: 0; }
+.precision-app button, .precision-app select {
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.precision-app button { cursor: pointer; }
+.precision-app button:hover:not(:disabled) { background: #e7edf3; }
+.precision-app button:active:not(:disabled) { background: #dbe5ef; }
+.precision-app button[aria-pressed="true"] { background: #dce8f4; color: #174f8a; }
+.precision-app button:disabled, .precision-app select:disabled { cursor: not-allowed; opacity: 0.45; }
+.precision-app a { color: var(--pw-blue); }
+.precision-app :focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+
+.precision-header, .precision-ribbon, .precision-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  background: var(--pw-surface);
+}
+.precision-header { min-height: 48px; padding: 6px 16px; border-bottom: 1px solid var(--pw-line); }
+.precision-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-symbol { display: grid; place-items: center; width: 24px; height: 24px; flex: none; background: var(--pw-graphite); color: white; font-weight: 700; border-radius: 4px; font-size: 15px; }
+.precision-app h1 { font-size: 15px; line-height: 1.3; letter-spacing: -0.3px; white-space: nowrap; }
+.precision-app h1 span { margin-left: 6px; font-weight: 400; color: var(--pw-muted); letter-spacing: 0; }
+.preview-badge { padding: 1px 7px; border: 1px solid var(--pw-line); border-radius: 999px; color: var(--pw-muted); font-size: 11px; }
+.header-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+.precision-ribbon { justify-content: flex-start; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
+.ribbon-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 10px; border-left: 1px solid var(--pw-line); }
+.ribbon-group:first-child { border-left: 0; padding-left: 4px; }
+.component-picker { display: flex; align-items: center; gap: 8px; color: var(--pw-muted); }
+.precision-app .component-picker select { width: 200px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
+
+.precision-stage { position: relative; min-height: 0; overflow: hidden; }
+.precision-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.precision-app .precision-canvas:focus-visible { outline-offset: -3px; }
+
+.view-cube { position: absolute; top: 12px; right: 12px; width: 112px; height: 112px; overflow: visible; user-select: none; }
+.view-cube [data-view] { cursor: pointer; }
+.view-cube polygon { fill: var(--pw-surface); stroke: #8796a6; stroke-width: 0.04; stroke-linejoin: round; }
+.view-cube [data-view]:hover polygon { fill: #dce8f4; }
+.view-cube text { fill: var(--pw-graphite); stroke: none; font-size: 0.42px; text-anchor: middle; dominant-baseline: central; }
+.view-axis { pointer-events: none; }
+.view-axis line { stroke-width: 0.08; }
+.view-axis text { font-weight: 700; }
+.view-cube .view-axis-x line { stroke: #b3403a; } .view-cube .view-axis-x text { fill: #b3403a; }
+.view-cube .view-axis-y line { stroke: #3d7a45; } .view-cube .view-axis-y text { fill: #3d7a45; }
+.view-cube .view-axis-z line { stroke: #225f9f; } .view-cube .view-axis-z text { fill: #225f9f; }
+
+.precision-empty, .precision-error, .precision-selection {
+  position: absolute;
+  border: 1px solid var(--pw-line);
+  border-radius: 8px;
+  background: var(--pw-surface);
+  box-shadow: 0 3px 12px #26344414;
+  animation: pw-appear 140ms ease-out;
+}
+.precision-empty, .precision-error {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: min(400px, calc(100% - 32px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 20px 22px;
+}
+.precision-error { border-color: var(--pw-amber); }
+.precision-empty h2, .precision-error h2, .precision-help h2 { font-size: 17px; margin-bottom: 8px; }
+.precision-empty p, .precision-error p { margin-bottom: 16px; color: var(--pw-muted); }
+.precision-app .precision-empty button, .precision-app .precision-error button, .precision-app .precision-help button { background: var(--pw-graphite); color: white; }
+.precision-app .precision-empty button:hover, .precision-app .precision-error button:hover, .precision-app .precision-help button:hover { background: #3a4b60; }
+
+.precision-selection { left: 12px; bottom: 12px; width: 260px; max-height: calc(100% - 24px); overflow: auto; padding: 8px 12px 12px; border-left: 3px solid var(--pw-amber); }
+.selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.precision-app .precision-selection h2 { font-size: 14px; }
+.precision-app .selection-heading button { min-width: 34px; padding: 0; font-size: 20px; }
+.precision-selection dl div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.precision-selection dt { color: var(--pw-muted); }
+.precision-selection dd { margin: 0; text-align: right; }
+
+.projected-dimensions { position: absolute; inset: 0; pointer-events: none; }
+.projected-dimensions[hidden] { display: none; }
+.projected-dimensions svg { position: absolute; width: 100%; height: 100%; overflow: hidden; }
+.projected-dimensions line { stroke: var(--pw-graphite); stroke-width: 1.5px; }
+.dimension-annotation { position: absolute; width: max-content; max-width: min(240px, calc(100% - 16px)); padding: 5px 9px; border: 1px solid var(--pw-blue); border-radius: 4px; background: var(--pw-surface); font-variant-numeric: tabular-nums; }
+
+.precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
+
+.precision-help { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid #c4cdd7; border-radius: 10px; padding: 22px; color: var(--pw-graphite); background: var(--pw-surface); box-shadow: 0 12px 70px #26344430; }
+.precision-help::backdrop { background: #26344450; }
+.precision-help dt { font-weight: 600; margin-top: 12px; }
+.precision-help dd { margin: 4px 0; color: var(--pw-muted); }
+.precision-help form { margin-top: 18px; }
+
+.precision-app .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+@keyframes pw-appear { from { opacity: 0; } }
+
+@media (max-width: 600px) {
+  .precision-header { padding: 6px 10px; }
+  .precision-app h1 span, .preview-badge { display: none; }
+  .precision-ribbon { padding: 4px 6px; }
+  .ribbon-group { padding: 0 4px; }
+  .ribbon-group:first-child { flex-basis: 100%; }
+  .ribbon-group:last-child { flex-basis: 100%; border-left: 0; }
+  .component-picker { width: 100%; }
+  .precision-app .component-picker select { flex: 1; width: auto; min-width: 0; }
+  .precision-app .ribbon-group button { padding-inline: 8px; }
+  .view-cube { width: 84px; height: 84px; top: 8px; right: 8px; }
+  .ribbon-group:nth-child(2) { border-left: 0; }
+  .precision-selection { left: 8px; right: 8px; bottom: 8px; width: auto; padding-bottom: 8px; }
+  .precision-selection dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .precision-status #viewport-instructions { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .precision-empty, .precision-error, .precision-selection { animation: none; }
+}

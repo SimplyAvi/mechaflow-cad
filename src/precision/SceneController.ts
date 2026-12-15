@@ -1,0 +1,308 @@
+import {
+  AmbientLight, Box3, Color, DirectionalLight, EdgesGeometry, GridHelper, Group,
+  HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
+  OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial,
+  Vector2, Vector3, WebGLRenderer,
+} from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
+import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
+import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
+
+/** Camera basis in world space, for orientation indicators. */
+export interface ViewOrientation {
+  right: Vec3;
+  up: Vec3;
+  forward: Vec3;
+}
+
+export interface SceneEvents {
+  onSelect: (id: string | null) => void;
+  onError: (message: string) => void;
+  onViewChange: (orientation: ViewOrientation) => void;
+}
+
+/** Owns renderer resources and camera controls for one canvas. Parts go in, selection comes out. */
+export class SceneController {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new OrthographicCamera(-150, 150, 100, -100, 0.1, 10000);
+  private controls: OrbitControls;
+  private floor = new Group();
+  private solids = new Group();
+  private meshes: Mesh[] = [];
+  private parts: SolidPart[] = [];
+  private dimensions: ProjectedDimensions;
+  private resizeObserver: ResizeObserver;
+  private frame = 0;
+  private explosionFrame = 0;
+  private explosion = 0;
+  private selected: string | null = null;
+  private pointerStart: { x: number; y: number } | null = null;
+  private width = 1;
+  private height = 1;
+  /** True after Fit until the user navigates; a resize then refits. */
+  private fitted = false;
+  private orientationKey = '';
+  private disposed = false;
+  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  constructor(private canvas: HTMLCanvasElement, private events: SceneEvents) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.scene.background = new Color('#eef1f4');
+    this.camera.up.set(0, 0, 1);
+    this.camera.position.set(190, -260, 215);
+    this.camera.lookAt(0, 0, 20);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.target.set(0, 0, 20);
+    this.controls.enableDamping = false; // precise, immediate navigation; no idle render loop
+    this.controls.minZoom = 0.15;
+    this.controls.maxZoom = 12;
+    // The defaults turn about half a degree and pan 7px per key press.
+    this.controls.keyRotateSpeed = 10;
+    this.controls.keyPanSpeed = 24;
+    this.controls.listenToKeyEvents(canvas); // deliberately not window
+    this.controls.update();
+    this.controls.addEventListener('change', this.navigationChanged);
+
+    this.scene.add(new HemisphereLight('#ffffff', '#8b98a9', 2.5), new AmbientLight('#ffffff', 0.5));
+    const key = new DirectionalLight('#ffffff', 3.4);
+    key.position.set(-100, -150, 260);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    Object.assign(key.shadow.camera, { left: -240, right: 240, top: 240, bottom: -240, near: 1, far: 700 });
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.25;
+    this.scene.add(key);
+    const shadow = new Mesh(new PlaneGeometry(1200, 1200), new ShadowMaterial({ opacity: 0.15 }));
+    shadow.position.z = -0.3;
+    shadow.receiveShadow = true;
+    const grid = new GridHelper(1200, 120, '#c3ccd6', '#dbe1e7');
+    grid.rotation.x = Math.PI / 2;
+    grid.position.z = -0.4;
+    this.floor.add(shadow, grid);
+    this.scene.add(this.floor, this.solids);
+
+    canvas.addEventListener('pointerdown', this.pointerDown);
+    canvas.addEventListener('pointerup', this.pointerUp);
+    canvas.addEventListener('pointercancel', this.pointerCancel);
+    canvas.addEventListener('keydown', this.keyDown);
+    canvas.addEventListener('webglcontextlost', this.contextLost);
+    this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
+    this.resizeObserver = new ResizeObserver(this.resize);
+    this.resizeObserver.observe(canvas);
+    this.resize();
+  }
+
+  private contextLost = (event: Event) => {
+    event.preventDefault();
+    this.events.onError('The graphics context was lost. Reload to restore the 3D view.');
+  };
+
+  private navigationChanged = () => {
+    this.fitted = false;
+    this.invalidate();
+  };
+
+  private resize = () => {
+    const rect = this.canvas.getBoundingClientRect();
+    const width = Math.max(rect.width, 1), height = Math.max(rect.height, 1);
+    const aspectChanged = this.width / this.height !== width / height;
+    this.width = width;
+    this.height = height;
+    this.renderer.setSize(width, height, false);
+    if (aspectChanged && this.fitted) this.fit();
+    else resizeCamera(this.camera, width / height);
+    this.invalidate();
+  };
+
+  private invalidate = () => {
+    if (this.disposed) return;
+    this.canvas.dataset.sceneReady = 'false';
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render();
+    });
+  };
+
+  private render(): void {
+    this.camera.updateMatrixWorld(true);
+    const forward = this.camera.getWorldDirection(new Vector3());
+    // The floor and grid would cover the solids when seen from underneath.
+    this.floor.visible = forward.z < 0.01;
+    this.dimensions.update(this.meshes.find(mesh => mesh.userData.partId === this.selected) ?? null, this.meshes, this.camera, this.width, this.height);
+    this.renderer.render(this.scene, this.camera);
+    this.reportOrientation(forward);
+    this.canvas.dataset.sceneReady = 'true';
+  }
+
+  private reportOrientation(forward: Vector3): void {
+    const right = new Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const up = new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const orientation: ViewOrientation = { right: right.toArray(), up: up.toArray(), forward: forward.toArray() };
+    const key = Object.values(orientation).flat().map(value => value.toFixed(4)).join();
+    if (key === this.orientationKey) return;
+    this.orientationKey = key;
+    this.events.onViewChange(orientation);
+  }
+
+  /** Replace the displayed solids. Camera and selection are left to the caller. */
+  setParts(parts: SolidPart[]): void {
+    cancelAnimationFrame(this.explosionFrame);
+    this.explosion = 0;
+    this.fitted = false;
+    this.clearSolids();
+    this.parts = parts;
+    for (const part of parts) {
+      const mesh = new Mesh(createGeometry(part.feature), new MeshStandardMaterial({ color: part.color, roughness: 0.43, metalness: 0.24 }));
+      mesh.userData.partId = part.id;
+      mesh.position.fromArray(part.position);
+      mesh.rotation.set(...part.rotation);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry, 30), new LineBasicMaterial({ color: '#455465', transparent: true, opacity: 0.35 })));
+      this.meshes.push(mesh);
+      this.solids.add(mesh);
+    }
+    this.setSelected(this.selected);
+  }
+
+  setSelected(id: string | null): void {
+    this.selected = id;
+    for (const mesh of this.meshes) {
+      const selected = mesh.userData.partId === id;
+      // Recolor rather than tint: a glow over a blue solid reads as muddy, not selected.
+      (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : this.parts.find(part => part.id === mesh.userData.partId)!.color);
+      const edgeMaterial = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
+      edgeMaterial.color.set(selected ? '#7a4305' : '#455465');
+      edgeMaterial.opacity = selected ? 1 : 0.35;
+    }
+    this.invalidate();
+  }
+
+  setDimensions(content: DimensionContent | null): void {
+    this.dimensions.set(content);
+    this.invalidate();
+  }
+
+  /** Animate the presentation-only exploded offsets; instant with reduced motion. */
+  setExploded(exploded: boolean): void {
+    cancelAnimationFrame(this.explosionFrame);
+    const target = exploded ? 1 : 0;
+    const from = this.explosion, start = performance.now();
+    const tick = () => {
+      this.explosion = animationProgress(from, target, performance.now() - start, this.reducedMotion.matches);
+      this.meshes.forEach((mesh, i) => mesh.position.fromArray(displayPosition(this.parts[i], this.explosion)));
+      this.invalidate();
+      if (this.explosion !== target) this.explosionFrame = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  /** Frame everything currently displayed, keeping the viewing direction. */
+  fit(): void {
+    this.solids.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(this.solids);
+    // An empty document keeps the current navigation.
+    if (!bounds.isEmpty()) {
+      this.controls.target.copy(fitCamera(this.camera, bounds, this.width / this.height));
+      this.controls.update();
+      this.fitted = true;
+    }
+    this.invalidate();
+  }
+
+  setView(view: StandardView): void {
+    orientCamera(this.camera, this.controls.target, view);
+    this.controls.update();
+    this.fit();
+  }
+
+  private pointerDown = (event: PointerEvent) => {
+    this.canvas.focus({ preventScroll: true });
+    this.pointerStart = event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
+  };
+
+  private pointerCancel = () => { this.pointerStart = null; };
+
+  private pointerUp = (event: PointerEvent) => {
+    const start = this.pointerStart;
+    this.pointerStart = null;
+    // A drag is navigation, not a pick.
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const ray = new Raycaster();
+    this.camera.updateMatrixWorld(true);
+    ray.setFromCamera(new Vector2((event.clientX - rect.x) / rect.width * 2 - 1, -(event.clientY - rect.y) / rect.height * 2 + 1), this.camera);
+    this.solids.updateMatrixWorld(true);
+    const hit = ray.intersectObjects(this.meshes, false)[0];
+    this.events.onSelect(hit ? hit.object.userData.partId as string : null);
+  };
+
+  private keyDown = (event: KeyboardEvent) => {
+    // Leave browser shortcuts such as find and page zoom alone.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.toLowerCase() === 'f') { event.preventDefault(); this.fit(); }
+    if (event.key === 'Escape') this.events.onSelect(null);
+    if ((event.key === '[' || event.key === ']') && this.parts.length) {
+      event.preventDefault();
+      const step = event.key === ']' ? 1 : -1;
+      const current = this.parts.findIndex(part => part.id === this.selected);
+      const next = current < 0 ? (step > 0 ? 0 : this.parts.length - 1) : (current + step + this.parts.length) % this.parts.length;
+      this.events.onSelect(this.parts[next].id);
+    }
+    // With an orthographic camera, OrbitControls' dollyOut is what enlarges.
+    if (event.key === '+' || event.key === '=') this.controls.dollyOut(1.15);
+    if (event.key === '-') this.controls.dollyIn(1.15);
+  };
+
+  /** Serializable observation for tests; no renderer or mesh handles escape. */
+  snapshot() {
+    return {
+      selectedId: this.selected,
+      camera: { position: this.camera.position.toArray(), target: this.controls.target.toArray(), zoom: this.camera.zoom, view: this.camera.matrixWorldInverse.toArray(), projection: this.camera.projectionMatrix.toArray() },
+      size: [this.width, this.height],
+      parts: this.meshes.map(mesh => ({ id: mesh.userData.partId as string, position: mesh.position.toArray() })),
+    };
+  }
+
+  private clearSolids(): void {
+    for (const mesh of this.meshes) {
+      mesh.geometry.dispose();
+      (mesh.material as MeshStandardMaterial).dispose();
+      const edges = mesh.children[0] as LineSegments;
+      edges.geometry.dispose();
+      (edges.material as LineBasicMaterial).dispose();
+    }
+    this.solids.clear();
+    this.meshes = [];
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.explosionFrame);
+    this.resizeObserver.disconnect();
+    this.dimensions.dispose();
+    this.controls.dispose();
+    this.canvas.removeEventListener('pointerdown', this.pointerDown);
+    this.canvas.removeEventListener('pointerup', this.pointerUp);
+    this.canvas.removeEventListener('pointercancel', this.pointerCancel);
+    this.canvas.removeEventListener('keydown', this.keyDown);
+    this.canvas.removeEventListener('webglcontextlost', this.contextLost);
+    this.clearSolids();
+    this.scene.traverse(object => {
+      if (object instanceof Mesh || object instanceof LineSegments) {
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => material.dispose());
+      }
+      if (object instanceof DirectionalLight) object.shadow.dispose();
+    });
+    this.renderer.dispose();
+  }
+}

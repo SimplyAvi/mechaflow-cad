@@ -1,0 +1,159 @@
+import { Matrix4, Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SceneController, type ViewOrientation } from './SceneController';
+import type { SolidPart } from './model';
+
+// Only the GPU is unavailable in jsdom: real controls, projection and raycasting run.
+vi.mock('three', async importOriginal => {
+  const three = await importOriginal<typeof import('three')>();
+  return { ...three, WebGLRenderer: class {
+    shadowMap = {};
+    setPixelRatio() {}
+    setSize() {}
+    render(scene: InstanceType<typeof three.Scene>, camera: InstanceType<typeof three.Camera>) { scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); }
+    dispose() {}
+  } };
+});
+
+const plate = (id: string, x: number): SolidPart => ({ id, name: id, feature: { kind: 'box', size: [40, 30, 10] }, position: [x, 0, 5], rotation: [0, 0, 0], color: '#aabbcc', separation: [0, 0, 50] });
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+
+function workspace({ reducedMotion = false } = {}) {
+  let frame = 0, width = 1200, height = 800;
+  const frames = new Map<number, FrameRequestCallback>(), observers: ResizeObserverCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++frame, callback); return frame; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: ResizeObserverCallback) { observers.push(callback); } observe() {} disconnect() {} });
+  vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
+  const flush = () => { while (frames.size) { const batch = [...frames.values()]; frames.clear(); batch.forEach(callback => callback(performance.now() + 1000)); } };
+  const host = document.createElement('div'), canvas = document.createElement('canvas');
+  host.append(canvas);
+  document.body.append(host);
+  canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
+  Object.defineProperties(canvas, { clientWidth: { get: () => width }, clientHeight: { get: () => height } });
+  vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height));
+  const events = { onSelect: vi.fn(), onError: vi.fn(), onViewChange: vi.fn<(orientation: ViewOrientation) => void>() };
+  const scene = new SceneController(canvas, events);
+  scene.setParts([plate('left', -40), plate('right', 40)]);
+  scene.fit();
+  flush();
+  const screen = (point: [number, number, number]) => {
+    const camera = scene.snapshot().camera;
+    const p = new Vector3(...point).applyMatrix4(new Matrix4().fromArray(camera.view)).applyMatrix4(new Matrix4().fromArray(camera.projection));
+    return { clientX: (p.x + 1) * width / 2, clientY: (1 - p.y) * height / 2 };
+  };
+  const click = (from: { clientX: number; clientY: number }, to = from) => {
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { ...from, button: 0 }));
+    canvas.dispatchEvent(new MouseEvent('pointerup', { ...to, button: 0 }));
+  };
+  const press = (key: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key, code: key, cancelable: true, ...init });
+    canvas.dispatchEvent(event);
+    flush();
+    return event;
+  };
+  const resize = (w: number, h: number) => { width = w; height = h; observers.forEach(callback => callback([], {} as ResizeObserver)); flush(); };
+  return { scene, canvas, host, events, flush, screen, click, press, resize };
+}
+
+describe('scene controller', () => {
+  it('picks the clicked solid, clears on empty space and ignores drags', () => {
+    const w = workspace();
+    w.click(w.screen([40, 0, 10]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
+    w.click(w.screen([0, 0, 0]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+    w.events.onSelect.mockClear();
+    const start = w.screen([40, 0, 10]);
+    w.click(start, { clientX: start.clientX + 60, clientY: start.clientY });
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    w.scene.dispose();
+  });
+
+  it('steps through solids from either end and clears with Escape', () => {
+    const w = workspace();
+    w.press(']');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('left');
+    w.press('[');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
+    w.scene.setSelected('right');
+    w.press(']');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('left');
+    w.press('Escape');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+    w.scene.dispose();
+  });
+
+  it('pans with the arrows and orbits with Shift plus the arrows', () => {
+    const w = workspace();
+    const before = w.scene.snapshot().camera;
+    w.press('ArrowLeft');
+    const panned = w.scene.snapshot().camera;
+    expect(panned.target).not.toEqual(before.target);
+    w.press('ArrowLeft', { shiftKey: true });
+    const orbited = w.scene.snapshot().camera;
+    orbited.target.forEach((v, i) => expect(v).toBeCloseTo(panned.target[i], 8));
+    expect(orbited.view).not.toEqual(panned.view);
+    w.scene.dispose();
+  });
+
+  it('leaves browser shortcuts alone', () => {
+    const w = workspace();
+    const before = w.scene.snapshot().camera;
+    for (const key of ['f', '+', '-']) for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+      expect(w.press(key, modifier).defaultPrevented).toBe(false);
+    }
+    expect(w.scene.snapshot().camera).toEqual(before);
+    w.scene.dispose();
+  });
+
+  it('refits on resize until the user navigates, then keeps their view', () => {
+    const w = workspace();
+    const fitted = w.scene.snapshot().camera;
+    w.resize(400, 800);
+    expect(w.scene.snapshot().camera.projection).not.toEqual(fitted.projection);
+    expect(w.screen([60, 0, 5]).clientX).toBeLessThan(400);
+    w.press('+');
+    const zoomed = w.scene.snapshot().camera;
+    expect(zoomed.zoom).toBeGreaterThan(1);
+    w.resize(1200, 800);
+    expect(w.scene.snapshot().camera.zoom).toBe(zoomed.zoom);
+    expect(w.scene.snapshot().camera.position).toEqual(zoomed.position);
+    w.press('f');
+    expect(w.scene.snapshot().camera.zoom).toBe(1);
+    w.press('-');
+    expect(w.scene.snapshot().camera.zoom).toBeLessThan(1);
+    w.scene.dispose();
+  });
+
+  it('turns to a standard view and reports the camera basis', () => {
+    const w = workspace();
+    w.scene.setView('top');
+    w.flush();
+    const orientation = w.events.onViewChange.mock.lastCall![0];
+    expect(orientation.forward[2]).toBeCloseTo(-1, 6);
+    expect(orientation.up[1]).toBeCloseTo(1, 3);
+    w.scene.dispose();
+  });
+
+  it('explodes instantly with reduced motion and restores exact positions', () => {
+    const w = workspace({ reducedMotion: true });
+    w.scene.setExploded(true);
+    expect(w.scene.snapshot().parts.map(part => part.position[2])).toEqual([55, 55]);
+    w.scene.setExploded(false);
+    expect(w.scene.snapshot().parts.map(part => part.position[2])).toEqual([5, 5]);
+    w.scene.dispose();
+  });
+
+  it('reports a lost graphics context and removes its DOM on dispose', () => {
+    const w = workspace();
+    const event = new Event('webglcontextlost', { cancelable: true });
+    w.canvas.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(w.events.onError).toHaveBeenCalledWith(expect.stringContaining('context was lost'));
+    w.scene.dispose();
+    expect(w.host.querySelector('.projected-dimensions')).toBeNull();
+  });
+});

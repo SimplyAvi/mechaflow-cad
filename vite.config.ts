@@ -17,6 +17,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // The 3D workspace is the only importer of Three.js; keep its core in a
+          // separate, cacheable chunk under the default size advisory.
+          codeSplitting: { groups: [{ name: 'three-core', test: /node_modules[\\/]three[\\/]build[\\/]three\.core/ }] },
+        },
+      },
+    },
     server: {
       host,
       port,

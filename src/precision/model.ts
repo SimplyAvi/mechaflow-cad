@@ -1,0 +1,102 @@
+import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Shape, Vector3, type BufferGeometry } from 'three';
+import { closedProfile, type ProfileOutline } from './profile';
+
+export type SketchPlane = 'XY' | 'XZ' | 'YZ';
+// u cross v = n. XZ extrudes toward -Y, YZ toward +X.
+export const planeFrames: Record<SketchPlane, { u: Vec3; v: Vec3; n: Vec3 }> = {
+  XY: { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] },
+  XZ: { u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0] },
+  YZ: { u: [0, 1, 0], v: [0, 0, 1], n: [1, 0, 0] },
+};
+export function planeMatrix(plane: SketchPlane): Matrix4 {
+  const f = planeFrames[plane];
+  return new Matrix4().makeBasis(new Vector3(...f.u), new Vector3(...f.v), new Vector3(...f.n));
+}
+export function animationProgress(from: number, to: number, elapsed: number, reduced: boolean): number {
+  const t = reduced ? 1 : Math.min(1, Math.max(0, elapsed / 480));
+  return t === 1 ? to : from + (to - from) * t * t * (3 - 2 * t);
+}
+
+/** Analytic primitive parameters are canonical millimeters, never renderer vertices. */
+export type Vec3 = readonly [number, number, number];
+export type PrimitiveFeature =
+  | { kind: 'extrusion'; plane: SketchPlane; size: Vec3 }
+  | { kind: 'box'; size: Vec3 }
+  | { kind: 'cylinder'; radius: number; length: number };
+/** A disposable document-to-scene projection, never a backend-v1 primitive. */
+export type SolidFeature = PrimitiveFeature
+  | { kind: 'profile-extrusion'; plane: SketchPlane; profile: ProfileOutline; depthMm: number };
+export interface SolidPart {
+  id: string;
+  name: string;
+  feature: SolidFeature;
+  position: Vec3;
+  rotation: Vec3; // XYZ Euler radians, applied in XYZ order
+  color: string;
+  separation: Vec3; // presentation-only exploded displacement
+}
+
+/** What the display meshes can honestly claim. */
+export const kernelCapabilities = Object.freeze({
+  name: 'Analytic primitives / display meshes',
+  box: true,
+  cylinder: true,
+  booleanCut: false,
+  brep: false,
+  constraints: false,
+});
+
+export function assertPositive(...values: number[]): void {
+  if (values.some(value => !Number.isFinite(value) || value <= 0 || value > 100000)) {
+    throw new Error('Dimensions must be finite, greater than zero, and at most 100,000 mm.');
+  }
+}
+
+export function createGeometry(feature: SolidFeature): BufferGeometry {
+  if (feature.kind === 'profile-extrusion') {
+    assertPositive(feature.depthMm);
+    const profile = closedProfile(feature.profile), shape = new Shape();
+    profile.points.forEach(([u, v], i) => i === 0 ? shape.moveTo(u, v) : shape.lineTo(u, v));
+    shape.closePath();
+    // One closed, capped prism. Arcs use bounded chord samples, not a box surrogate.
+    return new ExtrudeGeometry(shape, { depth: feature.depthMm, steps: 1, bevelEnabled: false }).applyMatrix4(planeMatrix(feature.plane));
+  }
+  if (feature.kind !== 'cylinder') {
+    assertPositive(...feature.size);
+    const geometry = new BoxGeometry(...feature.size);
+    // Exact rectangle extrusion, no bevel; first sketch corner is the local origin.
+    if (feature.kind === 'extrusion') geometry.translate(feature.size[0] / 2, feature.size[1] / 2, feature.size[2] / 2).applyMatrix4(planeMatrix(feature.plane));
+    return geometry;
+  }
+  assertPositive(feature.radius, feature.length);
+  // Three cylinders are Y-aligned. The kernel primitive is explicitly Z-aligned.
+  return new CylinderGeometry(feature.radius, feature.radius, feature.length, 64).rotateX(Math.PI / 2);
+}
+
+export function volumeMm3(feature: SolidFeature): number {
+  if (feature.kind === 'profile-extrusion') {
+    assertPositive(feature.depthMm);
+    return closedProfile(feature.profile).areaMm2 * feature.depthMm;
+  }
+  if (feature.kind !== 'cylinder') {
+    assertPositive(...feature.size);
+    return feature.size[0] * feature.size[1] * feature.size[2];
+  }
+  assertPositive(feature.radius, feature.length);
+  return Math.PI * feature.radius ** 2 * feature.length;
+}
+
+export function featureSize(feature: SolidFeature): Vec3 {
+  if (feature.kind === 'profile-extrusion') {
+    const { bounds: [min, max] } = closedProfile(feature.profile);
+    return [max[0] - min[0], max[1] - min[1], feature.depthMm];
+  }
+  return feature.kind !== 'cylinder' ? feature.size : [feature.radius * 2, feature.radius * 2, feature.length];
+}
+
+export function displayPosition(part: SolidPart, progress: number): Vec3 {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) throw new Error('Invalid explode progress.');
+  // Explicit endpoints guarantee exact restore, with no accumulated matrix drift.
+  if (progress === 0) return [...part.position];
+  return part.position.map((value, i) => value + part.separation[i] * progress) as unknown as Vec3;
+}
