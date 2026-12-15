@@ -43,6 +43,14 @@ It includes mocked orchestration data for:
 
 Screenshot evidence for the visual CAD authoring MVP is stored at `docs/screenshots/visual-cad-authoring-mvp.png` and `docs/screenshots/visual-cad-authoring-tools.png`.
 
+## 3D workspace preview
+
+Add `?workspace=precision` to the frontend URL to open the WebGL 3D workspace. Without it the cockpit opens as before.
+
+This preview is the scene and camera layer of the modeling-first workspace, and lives in `src/precision/`. It renders solids from analytic primitives and closed line-and-arc profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, a size callout, and an exploded view. It starts empty and offers a built-in sample assembly. It cannot model, save or open documents, and it does not talk to the backend. The meshes are for display, not exact B-rep solids.
+
+`SceneController` owns the renderer and camera for one canvas: `SolidPart[]` goes in (canonical millimeters, Z up) and selection comes out. Three.js loads only when the workspace is opened.
+
 ## Install
 
 Use Node.js matching `^22.22.2 || ^24.15.0 || >=26.0.0`, as declared in `package.json`.

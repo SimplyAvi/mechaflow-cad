@@ -91,7 +91,9 @@ describe('MechaFlow input-first cockpit', () => {
     render(<App />);
 
     const input = await screen.findByPlaceholderText(/Describe what you want to design/i);
-    await user.type(input, 'Design a compact gripper for 12 kg payload, 0.4 m reach, 5 s cycle, aluminum body, avoid cloud compute, keep wiring serviceable.');
+    // One paste, not 130 keystrokes: each would re-render the whole cockpit and time out on CI.
+    await user.click(input);
+    await user.paste('Design a compact gripper for 12 kg payload, 0.4 m reach, 5 s cycle, aluminum body, avoid cloud compute, keep wiring serviceable.');
 
     const chips = screen.getByLabelText(/Extracted design intent chips/i);
     expect(chips).toHaveTextContent(/Payload 26.5 lb/i);

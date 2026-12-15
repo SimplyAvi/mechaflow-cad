@@ -21,7 +21,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint src --react-plugin --deny-warnings",
-    "smoke": "node scripts/smoke-local.mjs",
+    "smoke": "node --experimental-vm-modules scripts/smoke-local.mjs",
     "captain:smoke": "node scripts/captain-demo-smoke.mjs",
     "publication:path": "node scripts/validate-publication-path.mjs",
     "ports:find": "node scripts/find-ports.mjs",
@@ -29,7 +29,8 @@
   },
   "dependencies": {
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "three": "^0.186.1"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.1",
@@ -38,6 +39,7 @@
     "@types/node": "^26.4.1",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
+    "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^6.1.1",
     "electron": "^44.2.0",
     "jsdom": "^30.0.1",

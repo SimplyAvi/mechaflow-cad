@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { parsePort, resolvePortPair } from './port-utils.mjs';
 
@@ -418,10 +419,24 @@ try {
     throw new Error('Frontend preview did not expose a built JavaScript asset.');
   }
 
-  const assetText = await readFile(path.join('dist', assetMatch[1].replace(/^\//, '')), 'utf8');
   const dom = new JSDOM(html, { url: frontendUrl, runScripts: 'outside-only', pretendToBeVisual: true });
   dom.window.fetch = globalThis.fetch;
-  dom.window.eval(assetText);
+  // The build emits ES modules (the 3D workspace is a lazy chunk), so link them as modules.
+  const context = dom.getInternalVMContext();
+  const modules = new Map();
+  const loadModule = async (file) => {
+    if (!modules.has(file)) {
+      modules.set(file, readFile(file, 'utf8').then((source) => new vm.SourceTextModule(source, {
+        context,
+        identifier: file,
+        initializeImportMeta: (meta) => { meta.url = new URL(path.relative('dist', file), `${frontendUrl}/`).href; },
+      })));
+    }
+    return modules.get(file);
+  };
+  const entry = await loadModule(path.join('dist', assetMatch[1].replace(/^\//, '')));
+  await entry.link((specifier, referrer) => loadModule(path.join(path.dirname(referrer.identifier), specifier)));
+  await entry.evaluate();
   const renderedSource = await waitForDom(dom.window.document);
   if (!renderedSource.includes('/api/projects/project-open-gripper-demo/panel-data')) {
     throw new Error('Built frontend did not render the expected project panel endpoint.');
