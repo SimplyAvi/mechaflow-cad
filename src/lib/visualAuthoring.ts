@@ -238,28 +238,46 @@ const projectWithDesignAuthoring = (design: ReferenceDesign): BackendProject => 
   return next;
 };
 
-export const buildLocalProjectFile = (design: ReferenceDesign): BackendProjectFile => ({
-  format: 'mechaflow-cad.project',
-  schema_version: '1.0',
-  metadata: {
-    exported_at: new Date().toISOString(),
-    source_api_version: '0.1.0-local-visual-authoring',
-    exported_by: 'mechaflow-cad-visual-authoring-workspace',
-    notes: [
-      'Local visual CAD authoring MVP project file.',
-      'Parts, assembly chain metadata, units, equipment blocks, connectors, and wire route polylines are persisted as schema data.',
-      'This is not parametric CAD, FEA, exact electrical validation, or a supplier quote.',
-    ],
-  },
-  project: projectWithDesignAuthoring(design),
-  analysis_readiness_previews: design.analysisReadinessPreviews,
-  extensions: {
-    visual_authoring_mvp: {
-      renderer: 'react-svg-xyz-grid',
-      limitation: 'MVP visual primitives only. Future FreeCAD workers must replace this with real CAD geometry artifacts.',
+// Readiness previews are derived data, and importers accept them only when they cover every assembly and part.
+// After authoring adds or renames targets, omit them so the importer derives a fresh set.
+const exportableReadinessPreviews = (
+  project: BackendProject,
+  previews: AnalysisReadinessPreview[],
+): AnalysisReadinessPreview[] => {
+  const targets = new Map(project.assemblies.flatMap((assembly) => [
+    [assembly.id, `assembly:${assembly.name}`] as const,
+    ...assembly.parts.map((part) => [part.id, `part:${part.name}`] as const),
+  ]));
+  const coversProject = previews.length === targets.size
+    && previews.every((preview) => targets.get(preview.target_id) === `${preview.target_kind}:${preview.target_name}`);
+  return coversProject ? previews : [];
+};
+
+export const buildLocalProjectFile = (design: ReferenceDesign): BackendProjectFile => {
+  const project = projectWithDesignAuthoring(design);
+  return {
+    format: 'mechaflow-cad.project',
+    schema_version: '1.0',
+    metadata: {
+      exported_at: new Date().toISOString(),
+      source_api_version: '0.1.0-local-visual-authoring',
+      exported_by: 'mechaflow-cad-visual-authoring-workspace',
+      notes: [
+        'Local visual CAD authoring MVP project file.',
+        'Parts, assembly chain metadata, units, equipment blocks, connectors, and wire route polylines are persisted as schema data.',
+        'This is not parametric CAD, FEA, exact electrical validation, or a supplier quote.',
+      ],
     },
-  },
-});
+    project,
+    analysis_readiness_previews: exportableReadinessPreviews(project, design.analysisReadinessPreviews),
+    extensions: {
+      visual_authoring_mvp: {
+        renderer: 'react-svg-xyz-grid',
+        limitation: 'MVP visual primitives only. Future FreeCAD workers must replace this with real CAD geometry artifacts.',
+      },
+    },
+  };
+};
 
 export const updateProjectUnits = (project: BackendProject, units: AuthoringUnit): BackendProject => {
   const next = cloneProject(project);
