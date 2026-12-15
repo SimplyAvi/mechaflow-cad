@@ -1,0 +1,351 @@
+import { readFileSync } from 'node:fs';
+import type { Step, StepContext } from '../gate/types';
+import { workspacePath } from '../gate/environment';
+import {
+  addPart, canvas, labelSelectedPart, openAssembly, openAuthoringTools, openCockpit, openMode,
+  openProjectBrowser, selectPart, startNewSession, type Shape,
+} from './cockpit';
+
+export interface PartSpec {
+  name: string;
+  shape: Shape;
+}
+
+export interface JointSpec {
+  child: string;
+  parent: string;
+  type: 'fixed' | 'revolute' | 'prismatic' | 'tool mount';
+}
+
+export const openAndState = (id: string, intent: string, recorded: RegExp[]): Step => ({
+  id: `${id}.intent`,
+  title: 'State what you are building and start a design that records it',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openCockpit(context);
+    await page.getByRole('textbox', { name: 'Describe what you want to design' }).fill(intent);
+    await page.getByRole('button', { name: 'Start design' }).click();
+    const task = page.getByLabel('Active task');
+    for (const fact of recorded) await expect(task).toContainText(fact);
+  },
+});
+
+export const askKind = (id: string, kinds: RegExp[]): Step => ({
+  id: `${id}.asks-kind`,
+  title: 'The app asks which kind you mean before designing',
+  pending: 'F14',
+  run: async (context) => {
+    await openCockpit(context);
+    const question = context.page.getByRole('group', { name: /what kind|which kind/i });
+    for (const kind of kinds) await context.expect(question.getByRole('radio', { name: kind })).toBeVisible();
+  },
+});
+
+export const blankProject = (id: string): Step => ({
+  id: `${id}.blank-project`,
+  title: 'A new design starts empty instead of copying the demo arm',
+  pending: 'F0',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openCockpit(context);
+    await expect(page.getByLabel('Active task')).not.toContainText(/preserved task/i);
+    await expect(page.getByRole('button', { name: /Select .* geometry/ })).toHaveCount(0);
+  },
+});
+
+export const decompose = (id: string, labels: string[]): Step => ({
+  id: `${id}.decomposes`,
+  title: 'The app proposes a labeled part tree to accept',
+  pending: 'F15',
+  run: async (context) => {
+    await openCockpit(context);
+    const proposal = context.page.getByRole('region', { name: /proposed (part|system) tree/i });
+    for (const label of labels) await context.expect(proposal.getByRole('treeitem', { name: label })).toBeVisible();
+  },
+});
+
+export const buildParts = (id: string, parts: PartSpec[]): Step => ({
+  id: `${id}.parts`,
+  title: 'Build the labeled parts in their own assembly and find them in the model tree',
+  run: async (context) => {
+    const { page, expect, memory } = context;
+    await openAuthoringTools(context);
+    await page.getByRole('region', { name: 'Create parts and equipment' })
+      .getByRole('button', { name: 'New assembly' }).click();
+    const [first, ...rest] = parts;
+    await labelSelectedPart(context, first!.name);
+    for (const part of rest) await addPart(context, part.shape, part.name);
+
+    const browser = await openProjectBrowser(context);
+    const assembly = browser.getByRole('combobox', { name: 'Assembly' });
+    memory.assembly = await assembly.locator('option:checked').innerText();
+    for (const part of parts) {
+      await expect(browser.getByRole('button').filter({ has: page.getByText(part.name, { exact: true }) })).toBeVisible();
+    }
+    await expect(page.getByRole('button', { name: /Select .* geometry/ })).toHaveCount(parts.length);
+  },
+});
+
+export const solidsRender = (id: string, parts: PartSpec[]): Step => ({
+  id: `${id}.solids-render`,
+  title: 'Every part renders a solid with area in the 3D view',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openAssembly(context);
+    for (const part of parts) {
+      const solid = page.getByRole('button', { name: `Select ${part.name} geometry`, exact: true });
+      await expect(solid).toBeVisible();
+      // Faces, not the text label, must cover real screen area.
+      await expect.poll(() => solid.evaluate((element) => Array.from(element.querySelectorAll('polygon, ellipse'))
+        .filter((face) => {
+          const box = face.getBoundingClientRect();
+          return box.width > 4 && box.height > 4;
+        }).length)).toBeGreaterThanOrEqual(2);
+    }
+  },
+});
+
+export const editDimension = (id: string, part: string, metres: number): Step => ({
+  id: `${id}.dimension`,
+  title: `Dimension a part exactly (${part})`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await selectPart(context, part);
+    await page.getByRole('combobox', { name: 'Project authoring units' }).selectOption('mm');
+    const millimetres = String(metres * 1000);
+    await page.getByRole('spinbutton', { name: 'length in mm' }).fill(millimetres);
+    await expect(canvas(page).locator('xpath=..')).toContainText(`L ${millimetres} mm`);
+  },
+});
+
+export const joinParts = (id: string, joints: JointSpec[]): Step => ({
+  id: `${id}.joints`,
+  title: 'Assemble the parts into a chain with named joint types',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parent = page.getByRole('combobox', { name: 'Selected part parent' });
+    const type = page.getByRole('combobox', { name: 'Selected part joint type' });
+    // Clear the links added automatically at creation so no temporary cycle blocks the chain.
+    for (const joint of joints) {
+      await selectPart(context, joint.child);
+      await parent.selectOption('');
+    }
+    for (const joint of joints) {
+      await selectPart(context, joint.child);
+      await parent.selectOption({ label: joint.parent });
+      await type.selectOption({ label: joint.type });
+    }
+    for (const joint of joints) {
+      await selectPart(context, joint.child);
+      await expect(parent.locator('option:checked')).toHaveText(joint.parent);
+      await expect(type.locator('option:checked')).toHaveText(joint.type);
+    }
+  },
+});
+
+export const mateMovesChain = (id: string, root: string, tip: string): Step => ({
+  id: `${id}.mate-moves-chain`,
+  title: `A joint constrains motion: moving ${root} carries ${tip} with it`,
+  pending: 'F7',
+  run: async (context) => {
+    const { page, expect } = context;
+    const x = page.getByRole('spinbutton', { name: /Selected part X position/ });
+    await selectPart(context, tip);
+    const before = await x.inputValue();
+    await selectPart(context, root);
+    await page.getByRole('button', { name: 'X +', exact: true }).click();
+    await selectPart(context, tip);
+    await expect(x).not.toHaveValue(before);
+  },
+});
+
+export const motionSemantics = (id: string, anchored: string, moving: string, motion: 'Driven' | 'Free'): Step => ({
+  id: `${id}.motion-semantics`,
+  title: `Declare ${anchored} anchored and ${moving} ${motion.toLowerCase()}`,
+  pending: 'F16',
+  run: async (context) => {
+    const { page, expect } = context;
+    const role = page.getByRole('combobox', { name: /motion role/i });
+    await selectPart(context, anchored);
+    await role.selectOption({ label: 'Ground' });
+    await selectPart(context, moving);
+    await role.selectOption({ label: motion });
+    await expect(page.getByRole('img', { name: new RegExp(`${moving}.*${motion}`, 'i') })).toBeVisible();
+  },
+});
+
+export const wire = (id: string, from: string, to: string): Step => ({
+  id: `${id}.wiring`,
+  title: `Route a visible wire from ${from} to ${to}`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await selectPart(context, from);
+    await page.getByRole('combobox', { name: 'Wire route target part' }).selectOption({ label: to });
+    await page.getByRole('button', { name: 'Route visible wire' }).click();
+    await expect(page.getByRole('list', { name: 'Visible wire routes' })).toContainText(`${from} to ${to} wire route`);
+  },
+});
+
+export const nets = (id: string, from: string, expected: RegExp[]): Step => ({
+  id: `${id}.nets`,
+  title: `Wiring names the ports and nets ${from} actually needs`,
+  pending: 'F10',
+  run: async (context) => {
+    await selectPart(context, from);
+    const list = context.page.getByRole('table', { name: /nets/i });
+    for (const net of expected) await context.expect(list.getByRole('row', { name: net })).toBeVisible();
+  },
+});
+
+const saveThenReopen = async (context: StepContext, fileName: string, parts: PartSpec[]): Promise<void> => {
+  const { page, expect, memory, outputPath } = context;
+  await openAuthoringTools(context);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export .mfcad' }).click();
+  memory.projectFile = outputPath(fileName);
+  await (await download).saveAs(memory.projectFile);
+
+  await startNewSession(context);
+  const browser = await openProjectBrowser(context);
+  await browser.getByLabel('Open existing MechaFlow project file').setInputFiles(memory.projectFile);
+  await expect(browser.getByText(/^Opened .* from /)).toBeVisible();
+  await expect(page.getByLabel('Active task')).toContainText('backend');
+  await openAssembly(context);
+  for (const part of parts) {
+    await expect(page.getByRole('button', { name: `Select ${part.name} geometry`, exact: true })).toBeVisible();
+  }
+};
+
+export const saveAndReopen = (id: string, parts: PartSpec[]): Step => ({
+  id: `${id}.save-reopen`,
+  title: 'Save the project, start a fresh session, and reopen it with the backend',
+  run: (context) => saveThenReopen(context, `${id}.mfcad.json`, parts),
+});
+
+export const keepModeling = (id: string, parts: PartSpec[], added: PartSpec): Step => ({
+  id: `${id}.keep-modeling`,
+  title: `Keep modeling the reopened project (add ${added.name}), save it, and reopen it again`,
+  run: async (context) => {
+    await openAuthoringTools(context);
+    await addPart(context, added.shape, added.name);
+    await saveThenReopen(context, `${id}-continued.mfcad.json`, [...parts, added]);
+  },
+});
+
+const savedPartId = (context: StepContext, name: string): string => {
+  const file = JSON.parse(readFileSync(context.memory.projectFile!, 'utf8')) as {
+    project: { assemblies: Array<{ name: string; parts: Array<{ id: string; name: string }> }> };
+  };
+  const part = file.project.assemblies.find((assembly) => assembly.name === context.memory.assembly)
+    ?.parts.find((candidate) => candidate.name === name);
+  if (!part) throw new Error(`${name} is not in the saved project file`);
+  return part.id;
+};
+
+export const analyzePart = (id: string, part: string): Step => ({
+  id: `${id}.analysis`,
+  title: `Run an analysis job bound to the part you modeled (${part})`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const partId = savedPartId(context, part);
+    await selectPart(context, part);
+    await openMode(context, 'Analysis');
+    await page.getByRole('button', { name: `Run pre-solver screening for ${part}` }).click();
+    await expect(page.getByText('Local pre-solver job completed.')).toBeVisible();
+    await expect(page.getByText(`local-pre-solver-runner for ${partId}`, { exact: true })).toBeVisible();
+    await openMode(context, 'Design');
+  },
+});
+
+export const faceStudy = (id: string, part: string): Step => ({
+  id: `${id}.face-study`,
+  title: `Create a study on ${part} with a load and fixture on named faces`,
+  pending: 'F8',
+  run: async (context) => {
+    const { page, expect } = context;
+    await selectPart(context, part);
+    await page.getByRole('button', { name: `New study for ${part}` }).click();
+    const study = page.getByRole('region', { name: new RegExp(`study.*${part}`, 'i') });
+    await expect(study.getByRole('combobox', { name: /load face/i })).toBeVisible();
+    await expect(study.getByRole('combobox', { name: /fixture face/i })).toBeVisible();
+  },
+});
+
+const openWorkspace = async ({ page, expect }: StepContext): Promise<void> => {
+  await page.goto(workspacePath);
+  await expect(page.getByRole('main', { name: /3D workspace|Document modeling workspace/i })).toBeVisible();
+};
+
+export const workspaceSolids = (id: string): Step => ({
+  id: `${id}.workspace-solids`,
+  title: 'The new 3D workspace renders a sample assembly and measures the solid you select',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'Sample assembly' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    const component = page.getByRole('combobox', { name: 'Component' });
+    await expect.poll(() => component.getByRole('option').count()).toBeGreaterThan(2);
+    await component.selectOption({ index: 1 });
+    const selection = page.getByRole('region', { name: 'Selected solid' });
+    await expect(selection).toContainText(/Volume[\d.,\s]+mm³/);
+
+    // Exploding must change the drawn pixels, so a blank or frozen viewport fails.
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    const assembled = await viewport.screenshot();
+    await page.getByRole('button', { name: 'Explode' }).click();
+    await expect.poll(async () => assembled.equals(await viewport.screenshot())).toBe(false);
+
+    await page.getByRole('link', { name: 'Back to cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const workspaceDocument = (id: string, name: string): Step => ({
+  id: `${id}.workspace-document`,
+  title: `Keep ${name} as its own part document that survives a reload in the new workspace`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New part' }).first().click();
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    await title.fill(name);
+    await title.press('Enter');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${name}` })).toBeVisible();
+
+    await page.reload();
+    await expect(title).toHaveValue(name);
+    await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Isolated part');
+
+    await page.getByRole('link', { name: 'Back to cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const featureHistory = (id: string, part: string): Step => ({
+  id: `${id}.feature-history`,
+  title: `Model ${part} as a sketch and extrude in the new workspace`,
+  pending: 'F1',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New part' }).first().click();
+    await page.getByRole('button', { name: 'New sketch' }).first().click();
+    await page.getByRole('button', { name: /XY/ }).first().click();
+    const points: Array<[number, number]> = [[0, 0], [80, 0], [80, 30], [0, 30]];
+    for (const [u, v] of points) {
+      await page.getByRole('spinbutton', { name: /Point U/ }).fill(String(u));
+      await page.getByRole('spinbutton', { name: /Point V/ }).fill(String(v));
+      await page.getByRole('button', { name: 'Add point' }).click();
+    }
+    await page.getByRole('button', { name: 'Close profile' }).click();
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await page.getByRole('button', { name: 'Extrude' }).first().click();
+    const tree = page.getByRole('complementary', { name: 'Feature and model tree' })
+      .or(page.getByRole('navigation', { name: 'Feature and model tree' }));
+    await expect(tree).toContainText('Sketch');
+    await expect(tree).toContainText('Extrude');
+  },
+});

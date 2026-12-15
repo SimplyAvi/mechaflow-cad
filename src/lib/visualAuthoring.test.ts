@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mockReferenceDesign } from '../data/mockDesign';
+import type { AnalysisReadinessPreview, BackendProject } from '../types';
 import {
   buildLocalProjectFile,
   connectPartToParent,
@@ -31,6 +32,24 @@ describe('visual authoring project helpers', () => {
     }));
     expect(visual.position_mm).toEqual(expect.objectContaining({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) }));
     expect(firstPart.dimensions.length_mm).toBe(design.assemblies[0]!.parts[0]!.authoring.dimensionsMm.lengthMm);
+  });
+
+  it('exports readiness previews only while they cover every assembly and part', () => {
+    const targets = mockReferenceDesign.backendProject.assemblies.flatMap((assembly) => [
+      { id: assembly.id, kind: 'assembly', name: assembly.name },
+      ...assembly.parts.map((part) => ({ id: part.id, kind: 'part', name: part.name })),
+    ]);
+    const previews = targets.map((target) => (
+      { target_id: target.id, target_kind: target.kind, target_name: target.name } as AnalysisReadinessPreview
+    ));
+    const exportedPreviews = (project: BackendProject) => buildLocalProjectFile({
+      ...remapDesignFromProject(mockReferenceDesign, project),
+      analysisReadinessPreviews: previews,
+    }).analysis_readiness_previews;
+
+    expect(exportedPreviews(mockReferenceDesign.backendProject)).toEqual(previews);
+    expect(exportedPreviews(createAssemblyWithBase(mockReferenceDesign.backendProject).project)).toEqual([]);
+    expect(exportedPreviews(updatePartGeometry(mockReferenceDesign.backendProject, 'part-palm-plate', { label: 'Renamed plate' }))).toEqual([]);
   });
 
   it('creates motor primitives and persisted visual wire routes', () => {

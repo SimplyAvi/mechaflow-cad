@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socketserver
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -46,6 +47,14 @@ CONCEPTS = [
 def load_json(path: Path) -> Any:
     with path.open("r", encoding="utf-8") as handle:
         return json.load(handle)
+
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    """Skip HTTPServer's reverse DNS lookup, which can stall startup for half a minute."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class MechaFlowHandler(SimpleHTTPRequestHandler):
@@ -143,7 +152,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     try:
-        server = ThreadingHTTPServer((args.host, args.port), MechaFlowHandler)
+        server = LocalHTTPServer((args.host, args.port), MechaFlowHandler)
     except OSError as exc:
         raise SystemExit(
             f"Could not bind MechaFlow CAD seed app to {args.host}:{args.port}. "

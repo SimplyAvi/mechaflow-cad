@@ -1,0 +1,71 @@
+import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import type { Journey, JourneyResult, StepContext, StepResult } from './types';
+
+export const RESULT_ATTACHMENT = 'gate-results';
+const REQUIRED_TIMEOUT = 10_000;
+const PENDING_TIMEOUT = 2_000;
+
+/** The failed assertion and, when Playwright names one, the element it was waiting for. */
+const summarize = (error: unknown): string => {
+  // Strip terminal colour codes so the job summary stays readable.
+  // eslint-disable-next-line no-control-regex
+  const lines = (error instanceof Error ? error.message : String(error)).replace(/\u001b\[[0-9;]*m/g, '').split('\n');
+  const target = lines.map((line) => line.trim()).find((line) => /^(Locator:|- waiting for)/.test(line));
+  return [lines[0], target?.replace(/^(Locator:|- waiting for)\s*/, '')].filter(Boolean).join(' at ');
+};
+
+/**
+ * Runs a journey in order. Required steps share one page, like a user's session.
+ * Pending steps are probed in a throwaway copy of that session so a half-built
+ * feature can never disturb the required ones.
+ */
+export async function runJourney(
+  journey: Journey,
+  { browser, context, page, testInfo }: { browser: Browser; context: BrowserContext; page: Page; testInfo: TestInfo },
+): Promise<void> {
+  const memory: Record<string, string> = {};
+  const results: StepResult[] = [];
+  const outputPath = (name: string) => testInfo.outputPath(name);
+  const stepContext = (stepPage: Page, timeout: number): StepContext => {
+    stepPage.setDefaultTimeout(timeout);
+    return { page: stepPage, expect: expect.configure({ timeout }), memory, outputPath };
+  };
+  let blockedBy: string | undefined;
+
+  for (const step of journey.steps) {
+    const base = { id: step.id, title: step.title, task: step.pending };
+    if (blockedBy) {
+      results.push({ ...base, status: 'not-run', error: `blocked by ${blockedBy}` });
+      continue;
+    }
+
+    if (step.pending) {
+      const probe = await browser.newContext({ storageState: await context.storageState() });
+      try {
+        await step.run(stepContext(await probe.newPage(), PENDING_TIMEOUT));
+        results.push({ ...base, status: 'promotable' });
+      } catch (error) {
+        results.push({ ...base, status: 'pending', error: summarize(error) });
+      } finally {
+        await probe.close();
+      }
+      continue;
+    }
+
+    try {
+      await test.step(`${step.id}: ${step.title}`, () => step.run(stepContext(page, REQUIRED_TIMEOUT)));
+      results.push({ ...base, status: 'passing' });
+    } catch (error) {
+      blockedBy = step.id;
+      results.push({ ...base, status: 'failed', error: summarize(error) });
+      // Written to disk so CI uploads it with the trace.
+      const screenshot = testInfo.outputPath(`${step.id}.png`);
+      await page.screenshot({ path: screenshot, fullPage: true });
+      await testInfo.attach(`${step.id}.png`, { path: screenshot, contentType: 'image/png' });
+      expect.soft(error, `${step.id} regressed`).toBeUndefined();
+    }
+  }
+
+  const result: JourneyResult = { title: journey.title, steps: results };
+  await testInfo.attach(RESULT_ATTACHMENT, { body: JSON.stringify(result), contentType: 'application/json' });
+}

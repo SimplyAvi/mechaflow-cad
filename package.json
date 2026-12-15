@@ -20,7 +20,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "oxlint src --react-plugin --deny-warnings",
+    "gate": "playwright test",
+    "gate:promote": "GATE_PROMOTE=1 playwright test e2e/ratchet.gate.ts",
+    "lint": "oxlint src e2e playwright.config.ts --react-plugin --deny-warnings",
     "smoke": "node --experimental-vm-modules scripts/smoke-local.mjs",
     "captain:smoke": "node scripts/captain-demo-smoke.mjs",
     "publication:path": "node scripts/validate-publication-path.mjs",
@@ -33,6 +35,7 @@
     "three": "^0.186.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",
