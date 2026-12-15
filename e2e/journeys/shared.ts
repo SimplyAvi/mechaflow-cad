@@ -285,9 +285,10 @@ export const workspaceSolids = (id: string): Step => ({
     await page.getByRole('button', { name: 'Sample assembly' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
 
-    const component = page.getByRole('combobox', { name: 'Component' });
-    await expect.poll(() => component.getByRole('option').count()).toBeGreaterThan(2);
-    await component.selectOption({ index: 1 });
+    const components = page.getByRole('navigation', { name: 'Feature tree' }).getByRole('listitem').getByRole('button');
+    await expect.poll(() => components.count()).toBeGreaterThan(1);
+    await components.first().click();
+    await expect(components.first()).toHaveAttribute('aria-current', 'true');
     const selection = page.getByRole('region', { name: 'Selected solid' });
     await expect(selection).toContainText(/Volume[\d.,\s]+mm³/);
 
@@ -297,7 +298,7 @@ export const workspaceSolids = (id: string): Step => ({
     await page.getByRole('button', { name: 'Explode' }).click();
     await expect.poll(async () => assembled.equals(await viewport.screenshot())).toBe(false);
 
-    await page.getByRole('link', { name: 'Back to cockpit' }).click();
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
   },
 });
@@ -319,7 +320,7 @@ export const workspaceDocument = (id: string, name: string): Step => ({
     await expect(title).toHaveValue(name);
     await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Isolated part');
 
-    await page.getByRole('link', { name: 'Back to cockpit' }).click();
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
   },
 });
@@ -327,25 +328,29 @@ export const workspaceDocument = (id: string, name: string): Step => ({
 export const featureHistory = (id: string, part: string): Step => ({
   id: `${id}.feature-history`,
   title: `Model ${part} as a sketch and extrude in the new workspace`,
-  pending: 'F1',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
     await page.getByRole('button', { name: 'New part' }).first().click();
     await page.getByRole('button', { name: 'New sketch' }).first().click();
-    await page.getByRole('button', { name: /XY/ }).first().click();
+    await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
     const points: Array<[number, number]> = [[0, 0], [80, 0], [80, 30], [0, 30]];
     for (const [u, v] of points) {
-      await page.getByRole('spinbutton', { name: /Point U/ }).fill(String(u));
-      await page.getByRole('spinbutton', { name: /Point V/ }).fill(String(v));
+      await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
+      await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
       await page.getByRole('button', { name: 'Add point' }).click();
     }
-    await page.getByRole('button', { name: 'Close profile' }).click();
+    await page.getByRole('button', { name: 'Close profile' }).first().click();
     await page.getByRole('button', { name: 'Finish sketch' }).first().click();
     await page.getByRole('button', { name: 'Extrude' }).first().click();
-    const tree = page.getByRole('complementary', { name: 'Feature and model tree' })
-      .or(page.getByRole('navigation', { name: 'Feature and model tree' }));
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
     await expect(tree).toContainText('Sketch');
     await expect(tree).toContainText('Extrude');
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*24,000 mm³/);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
   },
 });

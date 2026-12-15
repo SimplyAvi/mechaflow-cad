@@ -6,8 +6,9 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
-import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
+import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
+import { SketchScene, type SketchPresentation } from './SketchScene';
 
 /** Camera basis in world space, for orientation indicators. */
 export interface ViewOrientation {
@@ -17,12 +18,15 @@ export interface ViewOrientation {
 }
 
 export interface SceneEvents {
+  onPlanePick?: (plane: SketchPlane) => void;
+  onSketchPoint?: (uv: [number, number]) => void;
   onSelect: (id: string | null) => void;
   onError: (message: string) => void;
   onViewChange: (orientation: ViewOrientation) => void;
 }
 
-/** Owns renderer resources and camera controls for one canvas. Parts go in, selection comes out. */
+/** Owns renderer resources and camera controls for one canvas. Parts and sketch
+ * presentation go in; selection, plane picks and sketch points come out. */
 export class SceneController {
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -33,6 +37,8 @@ export class SceneController {
   private meshes: Mesh[] = [];
   private parts: SolidPart[] = [];
   private dimensions: ProjectedDimensions;
+  private dimensionContent: DimensionContent | null = null;
+  private sketch: SketchScene;
   private resizeObserver: ResizeObserver;
   private frame = 0;
   private explosionFrame = 0;
@@ -84,7 +90,11 @@ export class SceneController {
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -0.4;
     this.floor.add(shadow, grid);
-    this.scene.add(this.floor, this.solids);
+    this.sketch = new SketchScene({
+      onPlane: plane => this.events.onPlanePick?.(plane),
+      onPoint: uv => this.events.onSketchPoint?.(uv),
+    });
+    this.scene.add(this.floor, this.solids, this.sketch.group);
 
     canvas.addEventListener('pointerdown', this.pointerDown);
     canvas.addEventListener('pointerup', this.pointerUp);
@@ -134,7 +144,8 @@ export class SceneController {
     const forward = this.camera.getWorldDirection(new Vector3());
     // The floor and grid would cover the solids when seen from underneath.
     this.floor.visible = forward.z < 0.01;
-    this.dimensions.update(this.meshes.find(mesh => mesh.userData.partId === this.selected) ?? null, this.meshes, this.camera, this.width, this.height);
+    const owner = this.dimensionContent?.anchor ? null : this.meshes.find(mesh => mesh.userData.partId === this.selected) ?? null;
+    this.dimensions.update(owner, this.meshes, this.camera, this.width, this.height);
     this.renderer.render(this.scene, this.camera);
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
@@ -185,7 +196,14 @@ export class SceneController {
   }
 
   setDimensions(content: DimensionContent | null): void {
+    this.dimensionContent = content;
     this.dimensions.set(content);
+    this.invalidate();
+  }
+
+  setSketch(presentation: SketchPresentation): void {
+    this.sketch.show(presentation);
+    this.canvas.style.cursor = presentation.mode === 'view' ? '' : 'crosshair';
     this.invalidate();
   }
 
@@ -208,7 +226,7 @@ export class SceneController {
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids);
+    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
       this.controls.target.copy(fitCamera(this.camera, bounds, this.width / this.height));
@@ -240,6 +258,7 @@ export class SceneController {
     const ray = new Raycaster();
     this.camera.updateMatrixWorld(true);
     ray.setFromCamera(new Vector2((event.clientX - rect.x) / rect.width * 2 - 1, -(event.clientY - rect.y) / rect.height * 2 + 1), this.camera);
+    if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height)) return;
     this.solids.updateMatrixWorld(true);
     const hit = ray.intersectObjects(this.meshes, false)[0];
     this.events.onSelect(hit ? hit.object.userData.partId as string : null);
@@ -249,8 +268,10 @@ export class SceneController {
     // Leave browser shortcuts such as find and page zoom alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key.toLowerCase() === 'f') { event.preventDefault(); this.fit(); }
-    if (event.key === 'Escape') this.events.onSelect(null);
-    if ((event.key === '[' || event.key === ']') && this.parts.length) {
+    // While sketching, solids are not selectable and Escape belongs to the workspace.
+    const selecting = this.sketch.mode === 'view';
+    if (event.key === 'Escape' && selecting) this.events.onSelect(null);
+    if ((event.key === '[' || event.key === ']') && selecting && this.parts.length) {
       event.preventDefault();
       const step = event.key === ']' ? 1 : -1;
       const current = this.parts.findIndex(part => part.id === this.selected);
@@ -268,6 +289,7 @@ export class SceneController {
       selectedId: this.selected,
       camera: { position: this.camera.position.toArray(), target: this.controls.target.toArray(), zoom: this.camera.zoom, view: this.camera.matrixWorldInverse.toArray(), projection: this.camera.projectionMatrix.toArray() },
       size: [this.width, this.height],
+      sketchMode: this.sketch.mode,
       parts: this.meshes.map(mesh => ({ id: mesh.userData.partId as string, position: mesh.position.toArray() })),
     };
   }
@@ -297,6 +319,7 @@ export class SceneController {
     this.canvas.removeEventListener('keydown', this.keyDown);
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     this.clearSolids();
+    this.sketch.clear();
     this.scene.traverse(object => {
       if (object instanceof Mesh || object instanceof LineSegments) {
         object.geometry.dispose();

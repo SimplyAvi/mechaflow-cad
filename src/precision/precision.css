@@ -29,11 +29,11 @@
   color: inherit;
   font: inherit;
 }
-.precision-app button { cursor: pointer; }
-.precision-app button:hover:not(:disabled) { background: #e7edf3; }
-.precision-app button:active:not(:disabled) { background: #dbe5ef; }
+.precision-app button { cursor: pointer; transition: background-color 90ms ease-out; }
+.precision-app button:hover:not(:disabled, [aria-disabled="true"]) { background: #e7edf3; }
+.precision-app button:active:not(:disabled, [aria-disabled="true"]) { background: #dbe5ef; }
 .precision-app button[aria-pressed="true"] { background: #dce8f4; color: #174f8a; }
-.precision-app button:disabled, .precision-app select:disabled { cursor: not-allowed; opacity: 0.45; }
+.precision-app button:disabled, .precision-app select:disabled, .precision-app button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.45; }
 .precision-app a { color: var(--pw-blue); }
 .precision-app :focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
 
@@ -52,11 +52,23 @@
 .preview-badge { padding: 1px 7px; border: 1px solid var(--pw-line); border-radius: 999px; color: var(--pw-muted); font-size: 11px; }
 .header-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 
-.precision-ribbon { justify-content: flex-start; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
-.ribbon-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 10px; border-left: 1px solid var(--pw-line); }
+.precision-ribbon { position: relative; z-index: 5; justify-content: flex-start; align-items: stretch; flex-wrap: wrap; padding: 4px 8px 2px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
+.ribbon-group { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 0 5px; border-left: 1px solid var(--pw-line); }
 .ribbon-group:first-child { border-left: 0; padding-left: 4px; }
-.component-picker { display: flex; align-items: center; gap: 8px; color: var(--pw-muted); }
-.precision-app .component-picker select { width: 200px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
+/* Two stacked rows per group, as in a CAD ribbon, so every command stays on screen. */
+.ribbon-commands { display: grid; grid-template-rows: repeat(2, 30px); grid-auto-flow: column; grid-auto-columns: max-content; align-items: stretch; gap: 1px 2px; }
+.ribbon-caption { align-self: center; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
+.precision-app .ribbon-commands button { width: 100%; min-height: 30px; padding: 3px 7px; text-align: left; white-space: nowrap; }
+.precision-app .ribbon-commands button.is-primary { background: var(--pw-graphite); color: white; }
+.precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
+.precision-app .ribbon-commands select { border-color: var(--pw-line); background: white; }
+.command { position: relative; display: flex; }
+/* The reason a command is unavailable, shown where the user is looking. */
+.command-reason { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 12px; white-space: normal; pointer-events: none; }
+.command:hover .command-reason, .command:focus-within .command-reason { display: block; }
+/* From the upper row, drop below the lower one so it covers no other command. */
+.command:nth-child(odd) .command-reason { top: calc(200% + 7px); }
+.ribbon-group:last-child .command-reason { left: auto; right: 0; }
 
 .document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
 .document-tabs ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -72,9 +84,36 @@
 .kind-glyph { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-radius: 2px; }
 .kind-assembly { width: 7px; height: 7px; margin: 0 3px 3px 0; box-shadow: 3px 3px 0 -1.5px var(--pw-surface), 3px 3px 0 0 currentColor; }
 
-.precision-stage { position: relative; min-height: 0; overflow: hidden; }
+.precision-stage { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.precision-stage.has-dock { grid-template-columns: 248px minmax(0, 1fr); }
+.precision-viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.precision-dock { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--pw-line); background: var(--pw-surface); }
+
+.feature-tree { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; }
+.precision-app .feature-tree h2 { margin: 0 4px 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.feature-tree ul { margin: 0; padding: 0; list-style: none; }
+.feature-tree ul ul { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--pw-line); }
+.tree-row { display: flex; align-items: center; gap: 2px; border-radius: 5px; }
+.tree-row.is-selected { background: #fdf0db; box-shadow: inset 3px 0 0 var(--pw-amber); }
+.precision-app .tree-row .tree-item { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 30px; padding: 3px 6px 3px 8px; text-align: left; }
+.precision-app .tree-row .tree-toggle { flex: none; min-height: 26px; padding: 1px 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .tree-row .tree-toggle[aria-pressed="true"]:not(:hover) { background: transparent; }
+.precision-app .feature-tree :focus-visible { outline-offset: -2px; }
+.precision-app .tree-row .tree-item:disabled { opacity: 0.7; }
+.tree-heading .tree-label { flex: 1; min-height: 30px; padding: 5px 8px; color: var(--pw-muted); }
+.tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row.is-hidden .tree-label, .tree-row.is-hidden .tree-glyph { opacity: 0.55; }
+.tree-detail { margin-left: auto; flex: none; color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tree-glyph { width: 11px; height: 11px; flex: none; border: 1.5px solid var(--pw-blue); border-radius: 2px; }
+.glyph-plane { transform: skewY(-18deg); border-color: #3f7fbd; background: #3f7fbd1f; }
+.glyph-sketch { border-style: dashed; }
+.glyph-solid { background: var(--pw-blue); }
+.precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
 .precision-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .precision-app .precision-canvas:focus-visible { outline-offset: -3px; }
+
+.view-bar { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 1px; max-width: calc(100% - 320px); padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; background: var(--pw-surface); }
+.precision-app .view-bar button { min-height: 28px; padding: 2px 8px; font-size: 12px; }
 
 .view-cube { position: absolute; top: 12px; right: 12px; width: 112px; height: 112px; overflow: visible; user-select: none; }
 .view-cube [data-view] { cursor: pointer; }
@@ -88,7 +127,7 @@
 .view-cube .view-axis-y line { stroke: #3d7a45; } .view-cube .view-axis-y text { fill: #3d7a45; }
 .view-cube .view-axis-z line { stroke: #225f9f; } .view-cube .view-axis-z text { fill: #225f9f; }
 
-.precision-empty, .precision-error, .precision-selection, .precision-document, .precision-notice {
+.precision-empty, .precision-error, .task-panel, .precision-notice {
   position: absolute;
   border: 1px solid var(--pw-line);
   border-radius: 8px;
@@ -111,31 +150,49 @@
 .precision-app .precision-empty button, .precision-app .precision-error button, .precision-app .precision-help button { background: var(--pw-graphite); color: white; }
 .precision-app .precision-empty button:hover, .precision-app .precision-error button:hover, .precision-app .precision-help button:hover { background: #3a4b60; }
 
-.precision-document { top: 12px; left: 12px; width: 260px; padding: 8px 12px 10px; }
+.precision-document { flex: none; padding: 8px 12px 10px; border-bottom: 1px solid var(--pw-line); }
 .precision-app .document-kind, .precision-app .document-state { color: var(--pw-muted); font-size: 11px; }
 .precision-document input { box-sizing: border-box; width: calc(100% + 12px); margin: 2px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; }
 .precision-document input:hover:not(:disabled), .precision-document input:focus { border-color: var(--pw-line); background: white; }
 .precision-app .document-state.is-unsaved { color: #8a4c06; }
-.precision-notice { z-index: 1; left: 50%; bottom: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
+.precision-notice { z-index: 6; left: 50%; top: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
 .precision-app .precision-notice button { flex: none; border-color: var(--pw-line); }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .precision-app .empty-actions button + button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 .precision-app .empty-actions button + button:hover { background: #e7edf3; }
 .precision-empty > p:last-child { margin-bottom: 0; }
 
-.precision-selection { left: 12px; bottom: 12px; width: 260px; max-height: calc(100% - 24px); overflow: auto; padding: 8px 12px 12px; border-left: 3px solid var(--pw-amber); }
-.selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.precision-app .precision-selection h2 { font-size: 14px; }
-.precision-app .selection-heading button { min-width: 34px; padding: 0; font-size: 20px; }
-.precision-selection dl div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
-.precision-selection dt { color: var(--pw-muted); }
-.precision-selection dd { margin: 0; text-align: right; }
+.task-panel { right: 12px; bottom: 12px; width: 280px; max-height: calc(100% - 148px); box-sizing: border-box; overflow: auto; padding: 10px 12px 12px; border-top: 3px solid var(--pw-blue); }
+.task-panel.is-selection { border-top-color: var(--pw-amber); }
+.task-panel p { margin-top: 6px; }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.precision-app .task-panel h2 { font-size: 14px; }
+.precision-app .panel-heading button { min-height: 28px; padding: 2px 8px; }
+.precision-app .panel-heading .panel-close { min-width: 32px; padding: 0; font-size: 20px; }
+.task-panel dl div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.task-panel dt { color: var(--pw-muted); }
+.task-panel dd { margin: 0; text-align: right; }
+.plane-buttons, .panel-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.precision-app .plane-buttons button, .precision-app .panel-actions button, .precision-app .point-form button, .precision-app .length-form button { border-color: var(--pw-line); }
+.precision-app .task-panel button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .task-panel button.is-primary:hover:not(:disabled) { background: #3a4b60; }
+.plane-buttons button, .panel-actions button { flex: 1; }
+.point-form { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.point-form label { flex: 1; min-width: 0; }
+.task-panel label { display: block; color: var(--pw-muted); font-size: 12px; }
+.task-panel input:not([type="checkbox"]) { box-sizing: border-box; display: block; width: 100%; min-height: 34px; margin-top: 2px; padding: 4px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+.task-panel .panel-check { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.length-form button { width: 100%; margin-top: 8px; }
+.precision-app .task-panel .panel-note { color: var(--pw-muted); font-size: 11px; }
+.precision-app .task-panel .panel-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
 
 .projected-dimensions { position: absolute; inset: 0; pointer-events: none; }
 .projected-dimensions[hidden] { display: none; }
 .projected-dimensions svg { position: absolute; width: 100%; height: 100%; overflow: hidden; }
 .projected-dimensions line { stroke: var(--pw-graphite); stroke-width: 1.5px; }
 .dimension-annotation { position: absolute; width: max-content; max-width: min(240px, calc(100% - 16px)); padding: 5px 9px; border: 1px solid var(--pw-blue); border-radius: 4px; background: var(--pw-surface); font-variant-numeric: tabular-nums; }
+.dimension-annotation.is-editable { pointer-events: auto; cursor: pointer; }
+.dimension-annotation.is-editable:hover { background: #dce8f4; }
 
 .precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
 .status-document { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
@@ -164,33 +221,31 @@
 
 @keyframes pw-appear { from { opacity: 0; } }
 
-/* Below this the views take a row of their own, without a divider hanging at its start. */
-@media (max-width: 1260px) {
-  .ribbon-views { flex-basis: 100%; border-left: 0; padding-left: 4px; }
-}
-
-@media (max-width: 600px) {
+@media (max-width: 760px) {
   .precision-header { padding: 6px 10px; }
-  .precision-app h1 span, .preview-badge { display: none; }
-  .precision-ribbon { padding: 4px 6px; }
-  .ribbon-group { padding: 0 4px; }
-  .ribbon-file, .ribbon-views { flex-basis: 100%; }
-  .ribbon-file { justify-content: space-between; flex-wrap: nowrap; }
-  .precision-app .ribbon-file button { padding-inline: 6px; white-space: nowrap; }
-  .ribbon-component { flex: 1; min-width: 0; }
-  .ribbon-component, .ribbon-display, .ribbon-views { border-left: 0; }
-  .component-picker { flex: 1; min-width: 0; gap: 6px; }
-  .precision-app .component-picker select { flex: 1; width: auto; min-width: 0; }
-  .precision-app .ribbon-group button { padding-inline: 8px; }
+  .precision-app h1 span { display: none; }
+  /* One scrolling row keeps the canvas tall on a small screen. The edge shadow
+   * says there is more, and the covers that scroll with the content hide it at the ends. */
+  .precision-ribbon { flex-wrap: nowrap; overflow-x: auto; background:
+    linear-gradient(to right, var(--pw-surface) 40%, transparent) left / 36px 100% no-repeat local,
+    linear-gradient(to left, var(--pw-surface) 40%, transparent) right / 36px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, #26344440, transparent) left / 16px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, #26344440, transparent) right / 16px 100% no-repeat scroll,
+    var(--pw-surface); }
+  .ribbon-group { flex: none; padding: 0 6px; }
+  .ribbon-commands { grid-template-rows: 32px; }
+  .command-reason { display: none !important; }
+  .precision-stage.has-dock { grid-template-columns: minmax(0, 1fr); }
+  .precision-dock { position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; width: min(248px, 82%); box-shadow: 4px 0 16px #2634441f; }
   .document-tabs { padding-inline: 6px; }
   .view-cube { width: 84px; height: 84px; top: 8px; right: 8px; }
-  .precision-document { top: 8px; left: 8px; width: auto; max-width: calc(100% - 116px); padding: 5px 10px 6px; }
-  .precision-selection { left: 8px; right: 8px; bottom: 8px; width: auto; padding-bottom: 8px; }
-  .precision-selection dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
-  .precision-notice { bottom: 8px; }
+  .view-bar { left: 8px; right: 8px; bottom: 8px; max-width: none; justify-content: center; }
+  .task-panel { left: 8px; right: 8px; bottom: 56px; width: auto; max-height: calc(60% - 56px); }
+  .precision-notice { top: 8px; }
   .precision-status #viewport-instructions { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .precision-empty, .precision-error, .precision-selection, .precision-document, .precision-notice { animation: none; }
+  .precision-app button { transition: none; }
+  .precision-empty, .precision-error, .task-panel, .precision-notice { animation: none; }
 }

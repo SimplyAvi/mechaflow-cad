@@ -3413,3 +3413,9 @@ small,
     padding: 12px;
   }
 }
+
+.workspace-link {
+  color: #7dd3fc;
+  display: inline-block;
+  margin-top: 6px;
+}

@@ -4,8 +4,10 @@ import { saveState } from './useDocuments';
 
 const kindName = { part: 'Part', assembly: 'Assembly' } as const;
 
-export function DocumentTabs({ documents, onClose }: { documents: Documents; onClose: (id: string) => void }) {
-  const { tabs, active, busy } = documents;
+export function DocumentTabs({ documents, locked = false, onClose }: { documents: Documents; locked?: boolean; onClose: (id: string) => void }) {
+  const { tabs, active } = documents;
+  // Switching or closing mid-sketch would drop the drawing.
+  const busy = documents.busy || locked;
   const current = useRef<HTMLLIElement>(null);
   const activeId = active?.file.document.id;
   // The strip scrolls on narrow screens; the active tab must stay in sight.

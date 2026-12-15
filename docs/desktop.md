@@ -23,8 +23,8 @@ npm start
 `npm run desktop:dev` and `npm run desktop:open` are aliases for the same desktop path. The command starts three local pieces with explicit, non-conflicting ports:
 
 - The Node mock API at a free local port.
-- The Vite React cockpit at a free local port.
-- An Electron desktop window identified as `MechaFlow CAD` that loads the local cockpit URL.
+- The Vite React frontend on port 47321, or a free port with a warning when that one is busy. The 3D workspace saves documents in browser storage, which belongs to the port, so a stable port keeps them listed across launches.
+- An Electron desktop window identified as `MechaFlow CAD` that opens the 3D workspace, with the classic cockpit one link away.
 
 The mock API is enough to open the desktop cockpit, author visual primitives, route visible wiring, import/export `.mfcad.json`, inspect analysis-readiness data, and see solver-unavailable UI states. To persist and run the FastAPI local pre-solver runner or CalculiX solver-readiness fixture, start the Python backend instead, then launch the frontend with `VITE_API_BASE_URL` pointing at it.
 
@@ -41,7 +41,7 @@ If either configured port is already in use, startup fails before orchestration 
 Use this path for a fresh captain test with no paid services and no privileged solver install:
 
 1. Run `npm ci`, then `npm start` from the repo root.
-2. In the `MechaFlow CAD` window, confirm the opening state is visual-authoring first: the XYZ grid canvas, unit selector, primitive palette, part inspector, visible wiring controls, one `Describe what you want to design...` command line, compact left project browser, and right context inspector are visible before any advanced panel.
+2. In the `MechaFlow CAD` window, confirm the 3D workspace opens, then choose `Classic cockpit` for the rest of this script. Confirm its opening state is visual-authoring first: the XYZ grid canvas, unit selector, primitive palette, part inspector, visible wiring controls, one `Describe what you want to design...` command line, compact left project browser, and right context inspector are visible before any advanced panel.
 3. Type a design intent with payload, dimensions, timing, units, material, and restrictions, then confirm extracted chips appear. Click `Start design` and verify the app pre-fills editable visual geometry while labeling the result as a local prompt concept, not generated parametric CAD.
 4. Add one or more reference photos or images by upload or drag/drop. Confirm the UI stores local reference metadata only and does not claim photo-to-CAD reconstruction.
 5. Use the left browser to open an existing `.mfcad.json` project through the offline client path, local desktop mock, or backend, reopen the recent project, or load a repository-local ready example. Ready examples are MIT local seeds and do not import external CAD assets.
@@ -62,13 +62,13 @@ Run the automated captain smoke before handing off evidence:
 npm run captain:smoke
 ```
 
-The smoke script launches the Electron desktop smoke path, imports the bundled captain fixture into the local mock API, previews a material substitution, runs local-safe analysis endpoints, confirms solver-unavailable boundaries, and exports the resulting `.mfcad.json` evidence package.
+The smoke script launches the Electron desktop smoke path (the 3D workspace, then the classic cockpit), imports the bundled captain fixture into the local mock API, previews a material substitution, runs local-safe analysis endpoints, confirms solver-unavailable boundaries, and exports the resulting `.mfcad.json` evidence package.
 
 ## What to test visually
 
 The desktop demo centers on a robot arm visual MVP with a wrist gripper. The legacy local project id is still `project-open-gripper-demo` so the backend and smoke-test contracts stay compatible, but the bundled visual seed now shows a base, shoulder, upper arm, elbow, forearm, wrist plate, gripper jaw, and controller PCB. In the window, verify that you can:
 
-1. Land on a calm visual CAD cockpit with compact sidebars, an XYZ grid canvas, a mode rail, a primitive palette, and a prominent command line rather than a long startup checklist.
+1. Choose `Classic cockpit` and land on a calm visual CAD cockpit with compact sidebars, an XYZ grid canvas, a mode rail, a primitive palette, and a prominent command line rather than a long startup checklist.
 2. Choose millimeters, centimeters, meters, or inches and confirm dimension labels update while the project remains exportable.
 3. Type design intent, see payload, reach, cycle, material, constraint, or restriction chips, and start a prompt concept without any false generated-CAD claim.
 4. Add reference images and confirm they are labeled as reference intake only.

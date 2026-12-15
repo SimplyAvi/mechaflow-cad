@@ -4,7 +4,7 @@ This checklist is the captain-facing proof path for MechaFlow CAD visual part se
 
 ## Visual part-selection proof
 
-1. Launch with `npm start` and confirm the app opens directly into the robot-arm CAD workspace.
+1. Launch with `npm start`, then choose `Classic cockpit` and confirm it opens directly into the robot-arm CAD workspace.
 2. In the canvas, click a concrete arm part, for example `Upper arm link`, `Shoulder yoke joint`, `Forearm link`, or `Parallel gripper jaw link`.
 3. Confirm the selected part is unmistakable in three places: the canvas highlight and selected tag, the model tree active row, and the selected-part detail card anchored under the canvas.
 4. Use keyboard focus on a canvas part and press Enter or Space. Confirm it selects the same part as a mouse click.

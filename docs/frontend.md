@@ -4,7 +4,7 @@ The first MechaFlow CAD frontend is a Vite, React, and TypeScript application. I
 
 ## What the cockpit demonstrates
 
-The initial UI is useful before FreeCAD, KiCad, FEA, or supplier workers exist. It now opens as a visual CAD authoring cockpit: a large SVG-based XYZ workspace, one design-intent command line, compact project and model browsing on the left, and selected-part context on the right. Users can choose working units, create editable visual primitives, assemble robot or machine links, place motors and connectors, route visible wiring, and save the authored model as `.mfcad.json`. Advanced analysis, manufacturing, reporting, and backend handoff panels are grouped behind mode buttons instead of appearing as a startup checklist.
+The cockpit is useful before FreeCAD, KiCad, FEA, or supplier workers exist. It opens as a visual CAD authoring cockpit: a large SVG-based XYZ workspace, one design-intent command line, compact project and model browsing on the left, and selected-part context on the right. Users can choose working units, create editable visual primitives, assemble robot or machine links, place motors and connectors, route visible wiring, and save the authored model as `.mfcad.json`. Advanced analysis, manufacturing, reporting, and backend handoff panels are grouped behind mode buttons instead of appearing as a startup checklist.
 
 It includes mocked orchestration data for:
 
@@ -30,7 +30,7 @@ It includes mocked orchestration data for:
 
 ## Visual-authoring user flow
 
-1. Launch the app and start in the visual CAD workspace. Orbit, pan, zoom, explode, or click a concrete part before opening any advanced panel.
+1. Launch the app, choose `Classic cockpit`, and start in its visual CAD workspace. Orbit, pan, zoom, explode, or click a concrete part before opening any advanced panel.
 2. Confirm selection is visible in the canvas, model tree, selected-part detail card, and inspector. Use keyboard focus plus Enter or Space to select a canvas part accessibly.
 3. Choose working units in Design mode. Values are displayed in the selected units while project JSON stores millimeter geometry for backend consistency.
 4. Create parts from the canvas CAD tool palette or primitive palette, then label the selected part and edit length, width, height, XYZ position, rotation, material, process, parent, and joint type.
@@ -43,11 +43,13 @@ It includes mocked orchestration data for:
 
 Screenshot evidence for the visual CAD authoring MVP is stored at `docs/screenshots/visual-cad-authoring-mvp.png` and `docs/screenshots/visual-cad-authoring-tools.png`.
 
-## 3D workspace preview
+## 3D workspace
 
-Add `?workspace=precision` to the frontend URL to open the WebGL 3D workspace. Without it the cockpit opens as before.
+The app opens in the WebGL 3D workspace. The classic cockpit described above is at `?workspace=cockpit`, linked from the workspace header as `Classic cockpit`.
 
-This preview is the scene, camera and document layer of the modeling-first workspace, and lives in `src/precision/`. It renders solids from analytic primitives and closed line-and-arc profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, a size callout, and an exploded view. The meshes are for display, not exact B-rep solids. It does not talk to the backend, and it has no sketch, extrude or insert tools yet.
+The workspace lives in `src/precision/`. A part is modeled by picking a datum plane, drawing one closed loop of lines and 180 degree arcs (by clicking, or by entering U and V), and extruding it. The depth and the first-edge dimension can be edited from the values shown on the model, and the feature tree shares its selection with the viewport. A part holds one sketch and one extrusion. There is no constraint solver, cut, or part insertion yet, and those ribbon commands say why they are unavailable.
+
+It renders solids from analytic primitives and extruded profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, and an exploded view. The meshes are for display, not exact B-rep solids. It does not talk to the backend.
 
 ### Documents
 
@@ -57,7 +59,7 @@ Work is organized as isolated Part and Assembly documents, each in its own tab; 
 - **Download** writes the active document as a native `.mfpart.json` or `.mfassembly.json` file, and **Open** reads one back.
 - An assembly embeds the exact part versions its instances pin. `documents.ts` holds the model, `documentFile.ts` its validation, and `savedDocuments.ts` the content-addressed layout (`project.mfproject.json`, `documents/index.json`, `versions/<id hash>/<content hash>`).
 
-`SceneController` owns the renderer and camera for one canvas: `SolidPart[]` goes in (canonical millimeters, Z up) and selection comes out. Three.js loads only when the workspace is opened.
+`SceneController` owns the renderer and camera for one canvas: `SolidPart[]` goes in (canonical millimeters, Z up) and selection comes out. Each route is its own chunk, so the cockpit loads no Three.js and the workspace loads none of the cockpit's styles.
 
 ## Install
 
@@ -177,7 +179,7 @@ End-to-end local smoke test:
 npm run smoke
 ```
 
-The smoke test chooses unused ports unless `MECHAFLOW_API_PORT` and `MECHAFLOW_FRONTEND_PORT` are set. It starts the mock backend, verifies `/health`, `/api/metadata`, and `/api/projects/sample/panel-data`, builds the frontend with `VITE_API_BASE_URL`, starts Vite preview, executes the built app in a browser-like DOM, and verifies the rendered cockpit loaded project panel data from the configured backend.
+The smoke test chooses unused ports unless `MECHAFLOW_API_PORT` and `MECHAFLOW_FRONTEND_PORT` are set. It starts the mock backend, verifies `/health`, `/api/metadata`, and `/api/projects/sample/panel-data`, builds the frontend with `VITE_API_BASE_URL`, starts Vite preview, executes the built app in a browser-like DOM, verifies the default entry renders the 3D workspace, and verifies the classic cockpit it links to loaded project panel data from the configured backend.
 
 ## Backend contract mirrored by the frontend
 

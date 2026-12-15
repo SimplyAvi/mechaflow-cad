@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { workspaceHref } from './precision/route';
 import {
   applyMaterialSubstitution,
   importProjectFile,
@@ -1196,6 +1197,7 @@ function App() {
               Choose units, create editable 3D primitives, assemble a robot arm or machine, place motors and connectors,
               route visible wiring, then export or import the authored project data.
             </p>
+            <a className="workspace-link" href={workspaceHref(window.location)}>Back to the 3D workspace</a>
           </div>
         </div>
         <details

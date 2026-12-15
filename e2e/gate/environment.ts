@@ -5,8 +5,7 @@ export const webPort = port(process.env.GATE_WEB_PORT, 4789);
 export const apiUrl = `http://127.0.0.1:${apiPort}`;
 export const webUrl = `http://127.0.0.1:${webPort}`;
 
-/**
- * Where the new modeling workspace is reached while it sits behind its flag
- * (`src/precision/route.ts`). This is the only place to change when the flag goes.
- */
-export const workspacePath = process.env.GATE_WORKSPACE_PATH || '/?workspace=precision';
+/** The modeling workspace is the default entry (`src/precision/route.ts`). */
+export const workspacePath = process.env.GATE_WORKSPACE_PATH || '/';
+/** The classic cockpit stays at its own route. */
+export const cockpitPath = '/?workspace=cockpit';

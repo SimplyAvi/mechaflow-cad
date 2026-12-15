@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type DocumentFile } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument, type DocumentFile } from './documents';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import { prepareDocumentSave, SavedDocuments, type DocumentSaveToken, type SavedDocument } from './savedDocuments';
@@ -84,6 +84,14 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
   return {
     storage, busy, tabs, active, savedDocuments, notice, error,
     dismissError: () => setError(''),
+    announce: (message: string) => setNotice(message),
+    /** Take an edited copy of the active document. It is validated and left unsaved. */
+    apply(next: CadDocument, message = '') {
+      if (!active) return;
+      const file = saveDocument(next, active.file);
+      setTabs(current => current.map(tab => idOf(tab) === file.document.id ? { ...tab, file } : tab));
+      setNotice(message);
+    },
     create(kind: 'part' | 'assembly') {
       start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
     },
@@ -102,9 +110,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     rename(name: string) {
       const next = name.trim();
       if (!active || !next || next === active.file.document.name) return;
-      const file = saveDocument(editDocument(active.file.document, draft => { draft.name = next; }), active.file);
-      setTabs(current => current.map(tab => idOf(tab) === file.document.id ? { ...tab, file } : tab));
-      setNotice('');
+      this.apply(editDocument(active.file.document, draft => { draft.name = next; }));
     },
     async openSaved(id: string) {
       const open = tabs.find(tab => idOf(tab) === id);

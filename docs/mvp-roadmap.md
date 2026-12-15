@@ -21,7 +21,7 @@ The current `main` includes:
 
 The captain demo should show a user who:
 
-1. Opens the desktop cockpit directly into the robot arm visual CAD workspace.
+1. Opens the desktop app, chooses `Classic cockpit`, and lands in the robot arm visual CAD workspace.
 2. Chooses units, creates or edits a primitive, places a motor or connector, connects a joint, and routes a visible wire.
 3. Types design intent and sees extracted chips.
 4. Adds reference images that are clearly labeled as local context only.
