@@ -9,6 +9,7 @@ import json
 import os
 import signal
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -36,6 +37,14 @@ def configured_env_port(name: str) -> int | None:
     if value < 1 or value > 65535:
         raise ValueError(f"{name} must be between 1 and 65535 for the dev runner")
     return value
+
+
+class LocalHTTPServer(http.server.ThreadingHTTPServer):
+    """Skip HTTPServer's reverse DNS lookup, which can stall startup for half a minute."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class RuntimeConfigHandler(http.server.SimpleHTTPRequestHandler):
@@ -82,7 +91,7 @@ def main() -> int:
 
     RuntimeConfigHandler.api_base_url = api_base_url
     handler = functools.partial(RuntimeConfigHandler, directory=str(FRONTEND_DIR))
-    frontend = http.server.ThreadingHTTPServer((frontend_host, frontend_port), handler)
+    frontend = LocalHTTPServer((frontend_host, frontend_port), handler)
     frontend_thread = threading.Thread(target=frontend.serve_forever, daemon=True)
     backend: subprocess.Popen[bytes] | None = None
 
