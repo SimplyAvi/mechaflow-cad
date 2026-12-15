@@ -2,6 +2,7 @@
   "required": [
     "arm.analysis",
     "arm.dimension",
+    "arm.feature-history",
     "arm.intent",
     "arm.joints",
     "arm.keep-modeling",
@@ -13,6 +14,7 @@
     "arm.workspace-solids",
     "hand.analysis",
     "hand.dimension",
+    "hand.feature-history",
     "hand.intent",
     "hand.joints",
     "hand.keep-modeling",

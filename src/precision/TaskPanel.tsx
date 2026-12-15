@@ -95,8 +95,8 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
           {draft!.entities.length} {draft!.entities.length === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}
         </p>
         <div className="panel-actions">
-          <button type="button" disabled={!draft!.entities.length || closed} onClick={modeling.closeProfile}>Close loop</button>
-          <button type="button" className="is-primary" disabled={!draft!.entities.length} onClick={modeling.finish}>Finish</button>
+          <button type="button" disabled={!draft!.entities.length || closed} onClick={modeling.closeProfile}>Close profile</button>
+          <button type="button" className="is-primary" disabled={!draft!.entities.length} onClick={modeling.finish}>Finish sketch</button>
         </div>
       </>}
     </>}

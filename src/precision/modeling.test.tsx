@@ -28,7 +28,9 @@ const sketchShown = () => spies.setSketch.mock.lastCall![0] as SketchPresentatio
 const callout = () => spies.setDimensions.mock.lastCall![0] as DimensionContent | null;
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const command = (name: string) => fireEvent.click(commands().getByRole('button', { name }));
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const click = (name: string, region?: string) => fireEvent.click(
+  (region ? within(screen.getByRole('region', { name: region })) : screen).getByRole('button', { name }),
+);
 const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
 const row = (name: string | RegExp) => tree().getByRole('button', { name });
 const status = () => screen.getByRole('contentinfo');
@@ -61,7 +63,7 @@ function sketchRectangle() {
   command('New sketch');
   click('XY');
   for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) addPoint(u, v);
-  click('Close loop');
+  click('Close profile', 'Sketch');
 }
 function extrudedPart(depth = '12') {
   sketchRectangle();
@@ -178,7 +180,7 @@ describe('sketch and extrude a part', () => {
     command('Undo point');
     command('Undo point');
     addPoint(0, 20);
-    click('Close loop');
+    click('Close profile', 'Sketch');
     command('Finish sketch');
     expect(row(/Sketch, ?4 edges/)).toBeVisible();
     fireEvent.click(row(/Extrude, ?12 mm/));
@@ -215,7 +217,7 @@ describe('sketch and extrude a part', () => {
     command('New sketch');
     click('XY');
     for (const [u, v] of [[0, 0], [40, 20], [40, 0], [0, 30]]) addPoint(u, v);
-    click('Close loop');
+    click('Close profile', 'Sketch');
     expect(screen.getByRole('alert')).toHaveTextContent('Self-crossing');
     command('Finish sketch');
     expect(screen.getByRole('alert')).toHaveTextContent('Open profile');

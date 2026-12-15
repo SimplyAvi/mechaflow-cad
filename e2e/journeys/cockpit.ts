@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { cockpitPath } from '../gate/environment';
 import type { StepContext } from '../gate/types';
 
 /*
@@ -10,7 +11,7 @@ import type { StepContext } from '../gate/types';
 export const canvas = (page: Page): Locator => page.getByRole('img', { name: 'Visual CAD authoring canvas' });
 
 export async function openCockpit({ page, expect }: StepContext): Promise<void> {
-  if (page.url() === 'about:blank') await page.goto('/');
+  if (page.url() === 'about:blank') await page.goto(cockpitPath);
   await expect(canvas(page)).toBeVisible();
 }
 
