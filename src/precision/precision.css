@@ -53,12 +53,12 @@
 .header-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 
 .precision-ribbon { position: relative; z-index: 5; justify-content: flex-start; align-items: stretch; flex-wrap: wrap; padding: 4px 8px 2px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
-.ribbon-group { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 0 8px; border-left: 1px solid var(--pw-line); }
+.ribbon-group { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 0 5px; border-left: 1px solid var(--pw-line); }
 .ribbon-group:first-child { border-left: 0; padding-left: 4px; }
 /* Two stacked rows per group, as in a CAD ribbon, so every command stays on screen. */
 .ribbon-commands { display: grid; grid-template-rows: repeat(2, 30px); grid-auto-flow: column; grid-auto-columns: max-content; align-items: stretch; gap: 1px 2px; }
 .ribbon-caption { align-self: center; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
-.precision-app .ribbon-commands button { width: 100%; min-height: 30px; padding: 3px 9px; text-align: left; white-space: nowrap; }
+.precision-app .ribbon-commands button { width: 100%; min-height: 30px; padding: 3px 7px; text-align: left; white-space: nowrap; }
 .precision-app .ribbon-commands button.is-primary { background: var(--pw-graphite); color: white; }
 .precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
 .precision-app .ribbon-commands select { border-color: var(--pw-line); background: white; }
@@ -66,6 +66,8 @@
 /* The reason a command is unavailable, shown where the user is looking. */
 .command-reason { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 12px; white-space: normal; pointer-events: none; }
 .command:hover .command-reason, .command:focus-within .command-reason { display: block; }
+/* From the upper row, drop below the lower one so it covers no other command. */
+.command:nth-child(odd) .command-reason { top: calc(200% + 7px); }
 .ribbon-group:last-child .command-reason { left: auto; right: 0; }
 
 .document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
@@ -222,8 +224,14 @@
 @media (max-width: 760px) {
   .precision-header { padding: 6px 10px; }
   .precision-app h1 span { display: none; }
-  /* One scrolling row keeps the canvas tall on a small screen. */
-  .precision-ribbon { flex-wrap: nowrap; overflow-x: auto; }
+  /* One scrolling row keeps the canvas tall on a small screen. The edge shadow
+   * says there is more, and the covers that scroll with the content hide it at the ends. */
+  .precision-ribbon { flex-wrap: nowrap; overflow-x: auto; background:
+    linear-gradient(to right, var(--pw-surface) 40%, transparent) left / 36px 100% no-repeat local,
+    linear-gradient(to left, var(--pw-surface) 40%, transparent) right / 36px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, #26344440, transparent) left / 16px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, #26344440, transparent) right / 16px 100% no-repeat scroll,
+    var(--pw-surface); }
   .ribbon-group { flex: none; padding: 0 6px; }
   .ribbon-commands { grid-template-rows: 32px; }
   .command-reason { display: none !important; }

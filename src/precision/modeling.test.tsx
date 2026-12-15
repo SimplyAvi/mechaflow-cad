@@ -171,9 +171,12 @@ describe('sketch and extrude a part', () => {
     await workspace();
     extrudedPart();
     command('Edit sketch');
+    // The solid steps aside so the profile is not covered, and returns afterwards.
+    expect(spies.setParts.mock.lastCall![0]).toEqual([]);
     command('Undo point');
     command('Undo point');
     click('Cancel sketch');
+    expect(spies.setParts.mock.lastCall![0]).toHaveLength(1);
     expect(row(/Sketch, ?4 edges/)).toBeVisible();
 
     command('Edit sketch');

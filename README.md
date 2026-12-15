@@ -20,7 +20,8 @@ The business direction is cloud-assisted, not cloud-dependent. Local-first CAD p
 
 The repository now contains a working local MVP foundation plus planning docs:
 
-- A Vite, React, and TypeScript cockpit in `src/` with a visual-authoring-first opening, SVG XYZ grid, orbit/pan/zoom/explode controls, selectable and editable primitives, unit selection, motor and connector placement, visible wire routing, compact CAD-style sidebars, design intent command line, reference-image intake, project/example paths, and mode buttons for Design, Analysis, Manufacturing, Reports, and Backend surfaces.
+- A 3D modeling workspace in `src/precision/`, the default entry: part and assembly documents, sketch on a datum plane, extrude, and a feature tree. See [3D workspace](docs/frontend.md#3d-workspace).
+- A Vite, React, and TypeScript cockpit in `src/`, at `?workspace=cockpit`, with a visual-authoring-first opening, SVG XYZ grid, orbit/pan/zoom/explode controls, selectable and editable primitives, unit selection, motor and connector placement, visible wire routing, compact CAD-style sidebars, design intent command line, reference-image intake, project/example paths, and mode buttons for Design, Analysis, Manufacturing, Reports, and Backend surfaces.
 - A Node mock backend in `scripts/mock-backend.mjs` for one-command desktop and frontend work.
 - An Electron desktop-openable path in `desktop/` and `scripts/desktop-dev.mjs`, launched with `npm start`.
 - A FastAPI backend in `backend/mechaflow_api/` with project, catalog, panel-data, material substitution, wiring/electronics, report, analysis-readiness, analysis job queue, project-file import/export, local pre-solver, and CalculiX solver-readiness fixture contracts.
@@ -33,7 +34,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 
 Do not claim these capabilities exist until code and validation prove them:
 
-- No photo-to-3D, prompt-to-CAD, or parametric CAD generation exists. Reference images and design prompts are local intake metadata and concept guidance only. The current 3D workspace authors SVG visual primitives and persists their project metadata.
+- No photo-to-3D, prompt-to-CAD, or parametric CAD generation exists. Reference images and design prompts are local intake metadata and concept guidance only. The classic cockpit authors SVG visual primitives and persists their project metadata. The 3D workspace extrudes one closed line-and-arc sketch per part into a display mesh, not an exact B-rep solid.
 - No full project FEA exists. The pre-solver runner creates review-required packages and optional nominal demo screening. The CalculiX fixture can prove local executable plumbing for a generated tiny deck, but it does not analyze the selected project geometry.
 - No cloud compute is configured. Queue recommendations may say cloud would be useful when configured, but remote execution, credentials, billing, budget guardrails, and provider approvals are absent.
 - No exact supplier quote, purchase flow, or paid API dependency exists. Cost and lead time are ranged seed estimates.

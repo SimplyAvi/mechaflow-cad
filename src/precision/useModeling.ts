@@ -35,13 +35,14 @@ export function useModeling(documents: Documents) {
   const sketch = part && sketchOf(part);
   const extrusion = part && extrusionOf(part);
   const visibility = useMemo(() => part && partVisibility(part), [part]);
-  const solids = useMemo(() => {
-    if (!document || (document.kind === 'part' && !partVisibility(document).body)) return [];
-    return documentSolids(document);
-  }, [document]);
-
   const [selection, setSelection] = useState<Selection>(null);
   const [session, setSession] = useState<SketchSession | null>(null);
+  const sketching = session !== null;
+  const solids = useMemo(() => {
+    // While sketching, the solid would cover the profile being drawn.
+    if (!document || sketching || (document.kind === 'part' && !partVisibility(document).body)) return [];
+    return documentSolids(document);
+  }, [document, sketching]);
   const [panel, setPanel] = useState<FeaturePanel>(null);
   const [tool, setTool] = useState<SketchTool>('line');
   const [clockwise, setClockwise] = useState(false);
@@ -60,7 +61,6 @@ export function useModeling(documents: Documents) {
   }
 
   const selected = selection?.kind === 'solid' ? solids.find(solid => solid.id === selection.id) : undefined;
-  const sketching = session !== null;
   const draft = session?.draft ?? null;
   const unsavedDrawing = Boolean(draft?.points.length);
 
