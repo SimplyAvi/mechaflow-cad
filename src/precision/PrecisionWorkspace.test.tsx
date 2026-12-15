@@ -1,6 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryProject } from '../test/memoryDirectory';
+import { partFromPrimitive } from './documentAdapter';
+import { saveDocument } from './documentFile';
 import PrecisionWorkspace from './PrecisionWorkspace';
+import { sampleAssembly } from './sampleAssembly';
+import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
@@ -23,27 +28,107 @@ vi.mock('./SceneController', () => ({ SceneController: class {
 
 const events = () => spies.events as SceneEvents;
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+// Ribbon and empty state both offer "New part"; the ribbon is always there.
+const ribbon = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name }));
+const tabs = () => within(screen.getByRole('navigation', { name: 'Open documents' }));
+const card = () => screen.getByRole('region', { name: 'Active document' });
+const rename = (value: string) => {
+  const input = screen.getByLabelText('Document name');
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+};
+const lastParts = () => spies.setParts.mock.lastCall![0];
+
+/** A project that outlives a workspace, as browser storage outlives a reload. */
+const project = () => {
+  const memory = memoryProject();
+  const openProject = async () => memory.directory;
+  const mount = async () => {
+    const view = render(<PrecisionWorkspace openProject={openProject} />);
+    await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
+    return view;
+  };
+  return { ...memory, openProject, mount, documents: new SavedDocuments(memory.directory) };
+};
 
 describe('3D workspace (renderer covered by SceneController tests)', () => {
   beforeEach(() => {
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
     spies.fail = false;
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
   });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('starts empty and honest, with model tools disabled', () => {
-    render(<PrecisionWorkspace />);
-    expect(screen.getByRole('heading', { name: 'No solids yet' })).toBeVisible();
-    expect(screen.getByText(/saving and opening documents are not available/)).toBeVisible();
-    for (const name of ['Fit', 'Explode']) expect(screen.getByRole('button', { name })).toBeDisabled();
+  it('starts with no document and honest, disabled tools', async () => {
+    await project().mount();
+    expect(screen.getByRole('heading', { name: 'No document open' })).toBeVisible();
+    expect(screen.getByText(/tools are not in this preview yet/)).toBeVisible();
+    for (const name of ['Save', 'Download', 'Fit', 'Explode']) expect(screen.getByRole('button', { name })).toBeDisabled();
     expect(screen.getByLabelText('Component')).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Back to cockpit' })).toBeVisible();
   });
 
-  it('shows the sample, selects and measures a solid, explodes and releases the scene', () => {
-    const { unmount } = render(<PrecisionWorkspace />);
-    click('Show sample assembly');
-    expect(spies.setParts.mock.lastCall![0]).toHaveLength(12);
+  it('creates a part, saves it and restores it in a new workspace', async () => {
+    const store = project(), first = await store.mount();
+    ribbon('New part');
+    expect(screen.getByRole('heading', { name: 'This part has no solid yet' })).toBeVisible();
+    expect(card()).toHaveTextContent('Isolated part · revision 1');
+    expect(card()).toHaveTextContent('Not saved yet');
+    rename('Bracket');
+    click('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    expect(card()).not.toHaveTextContent('Not saved');
+    expect((await store.documents.open())!.file.document).toMatchObject({ name: 'Bracket', kind: 'part', revision: 1 });
+    first.unmount();
+
+    await store.mount();
+    expect(screen.getByLabelText('Document name')).toHaveValue('Bracket');
+    expect(card()).toHaveTextContent('Saved');
+    expect(screen.getByText('Reopened Bracket from this browser.')).toBeVisible();
+  });
+
+  it('tracks unsaved changes and advances the revision once per saved edit', async () => {
+    const store = project();
+    await store.mount();
+    ribbon('New part');
+    click('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    rename('Plate');
+    expect(card()).toHaveTextContent('Unsaved changes');
+    expect(tabs().getByRole('button', { name: 'Plate, Part, unsaved changes' })).toHaveAttribute('aria-current', 'page');
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    fireEvent.keyDown(window, { key: 's', metaKey: true });
+    await waitFor(() => expect(card()).toHaveTextContent('revision 2'));
+    expect(card()).toHaveTextContent('Saved');
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+  });
+
+  it('shows only the active document and keeps the camera through rename and save', async () => {
+    await project().mount();
+    ribbon('New part');
+    ribbon('Open…');
+    click('Sample assembly');
+    expect(lastParts()).toHaveLength(12);
     expect(spies.setView).toHaveBeenLastCalledWith('isometric');
+    spies.setParts.mockClear();
+    rename('Slide');
+    click('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    expect(spies.setParts).not.toHaveBeenCalled();
+    fireEvent.click(tabs().getByRole('button', { name: /^Part 1,/ }));
+    expect(lastParts()).toEqual([]);
+    expect(screen.getByLabelText('Component')).toBeDisabled();
+  });
+
+  it('selects and measures a solid of the sample, explodes and releases the scene', async () => {
+    const { unmount } = await project().mount();
+    click('Sample assembly');
     expect(screen.getByLabelText('3D viewport')).toHaveFocus();
     fireEvent.change(screen.getByLabelText('Component'), { target: { value: 'slide-base' } });
     expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base');
@@ -51,7 +136,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     const panel = screen.getByRole('region', { name: 'Selected solid' });
     expect(panel).toHaveTextContent('Local X164 mm');
     expect(panel).toHaveTextContent('150,880 mm³');
-    expect(screen.getByRole('status')).toHaveTextContent('Selected Base plate');
+    expect(screen.getByText('Selected Base plate, 164 × 92 × 10 mm')).toHaveAttribute('role', 'status');
     click('Explode');
     expect(spies.setExploded).toHaveBeenLastCalledWith(true);
     expect(screen.getByRole('button', { name: 'Explode' })).toHaveAttribute('aria-pressed', 'true');
@@ -64,26 +149,89 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     expect(spies.dispose).toHaveBeenCalledOnce();
   });
 
-  it('offers every standard view from the keyboard-reachable ribbon', () => {
-    render(<PrecisionWorkspace />);
+  it('opens a native file in its own units, and refuses a broken one without changing anything', async () => {
+    await project().mount();
+    const part = partFromPrimitive(sampleAssembly()[0]);
+    part.units = 'in';
+    const pick = (content: string, name: string) => fireEvent.change(screen.getByLabelText('Document file'), { target: { files: [new File([content], name)] } });
+    pick(JSON.stringify(saveDocument(part)), 'base.mfpart.json');
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Base plate'));
+    expect(lastParts()).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText('Component'), { target: { value: part.body!.id } });
+    expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('6.45669 in');
+    expect(card()).toHaveTextContent('Not saved yet');
+
+    pick('{"format":"STEP"}', 'broken.mfpart.json');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not open broken.mfpart.json');
+    expect(screen.getByLabelText('Document name')).toHaveValue('Base plate');
+    expect(tabs().getAllByRole('button', { name: /^Close / })).toHaveLength(1);
+  });
+
+  it('asks before discarding unsaved work, and reopens saved documents from the list', async () => {
+    const store = project();
+    await store.mount();
+    ribbon('New part');
+    click('Close Part 1');
+    expect(screen.getByRole('dialog', { name: 'Close without saving?' })).toBeVisible();
+    click('Keep open');
+    expect(tabs().getByRole('button', { name: /^Part 1,/ })).toBeVisible();
+    click('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    click('Close Part 1');
+    expect(screen.getByRole('heading', { name: 'No document open' })).toBeVisible();
+
+    ribbon('Open…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Open a document' })).getByRole('button', { name: /Part 1/ }));
+    expect(await screen.findByDisplayValue('Part 1')).toBeVisible();
+    ribbon('New part');
+    expect(screen.getByLabelText('Document name')).toHaveValue('Part 2');
+  });
+
+  it('refuses to overwrite a newer copy saved from another window', async () => {
+    const store = project();
+    await store.mount();
+    ribbon('New part');
+    click('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    const other = (await store.documents.open())!;
+    await store.documents.save(saveDocument({ ...other.file.document, name: 'Theirs' }, other.file), other.token);
+    rename('Mine');
+    click('Save');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was overwritten');
+    expect(card()).toHaveTextContent('Unsaved changes');
+    expect((await store.documents.open())!.file.document.name).toBe('Theirs');
+  });
+
+  it('says so when storage is unavailable, and still lets work be downloaded', async () => {
+    render(<PrecisionWorkspace openProject={async () => { throw Error('This browser has no private project storage.'); }} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('no private project storage');
+    ribbon('New part');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled();
+    expect(screen.getByText('Not saving in this browser')).toBeVisible();
+  });
+
+  it('offers every standard view from the keyboard-reachable ribbon', async () => {
+    await project().mount();
     const views = within(screen.getByRole('group', { name: 'Standard views' }));
     for (const name of ['Iso', 'Front', 'Back', 'Left', 'Right', 'Top', 'Bottom']) fireEvent.click(views.getByRole('button', { name }));
     expect(spies.setView.mock.calls.map(call => call[0])).toEqual(['isometric', 'front', 'back', 'left', 'right', 'top', 'bottom']);
   });
 
-  it('explains an unavailable WebGL context instead of showing a dead canvas', () => {
+  it('explains an unavailable WebGL context instead of showing a dead canvas', async () => {
     spies.fail = true;
-    render(<PrecisionWorkspace />);
+    const view = render(<PrecisionWorkspace openProject={project().openProject} />);
+    await act(async () => {});
     expect(screen.getByRole('alert')).toHaveTextContent('could not start WebGL');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Show sample assembly' })).not.toBeInTheDocument();
+    expect(view.queryByRole('heading', { name: 'No document open' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iso' })).toBeDisabled();
     expect(screen.getByLabelText('3D viewport')).toHaveAttribute('tabindex', '-1');
     expect(screen.queryByText(/Drag to orbit/)).not.toBeInTheDocument();
   });
 
-  it('surfaces a context lost after startup', () => {
-    render(<PrecisionWorkspace />);
+  it('surfaces a context lost after startup', async () => {
+    await project().mount();
     act(() => events().onError('The graphics context was lost. Reload to restore the 3D view.'));
     expect(screen.getByRole('alert')).toHaveTextContent('context was lost');
   });

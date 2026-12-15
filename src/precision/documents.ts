@@ -1,0 +1,113 @@
+import type { AuthoringUnit } from '../types';
+import type { ManagedReference } from './managedPaths';
+import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
+
+/** Native canonical data only. No camera, mesh, exploded placement or React state. */
+export type Metadata = Record<string, unknown>;
+export interface DatumPlane { id: string; name: string; plane: SketchPlane }
+export interface SketchPoint { id: string; uv: [number, number] }
+export type SketchEntity =
+  | { id: string; kind: 'line'; start: string; end: string }
+  | { id: string; kind: 'arc'; start: string; end: string; center: string; clockwise: boolean };
+export interface SketchDimension {
+  id: string; kind: 'distance'; start: string; end: string; valueMm: number;
+}
+export interface SketchFeature {
+  id: string; kind: 'sketch'; name: string; planeId: string;
+  points: SketchPoint[]; entities: SketchEntity[]; dimensions: SketchDimension[];
+  // Coincidence is structural: adjacent entities refer to the same point identity.
+  constraints: { id: string; kind: 'coincident'; pointId: string }[];
+  metadata: Metadata;
+}
+export type PartFeature = SketchFeature
+  | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
+  | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata };
+interface DocumentBase {
+  id: string; name: string; revision: number; versionId: string;
+  units: AuthoringUnit; metadata: Metadata;
+  managedDependencies?: ManagedReference[];
+}
+export interface PartDocument extends DocumentBase {
+  kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
+  features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
+}
+export interface PartReference {
+  documentId: string; definitionId: string; revision: number; versionId: string;
+  // Optional project-local backing; embedded snapshots remain exact, never latest-version links.
+  managed?: ManagedReference;
+}
+export interface AssemblyInstance {
+  id: string; name: string; reference: PartReference;
+  positionMm: Vec3; rotationRad: Vec3; metadata: Metadata;
+}
+export interface AssemblyDocument extends DocumentBase {
+  kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[];
+  // Informational relationship records, never a claim of solved assembly constraints.
+  relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];
+}
+export type CadDocument = PartDocument | AssemblyDocument;
+export interface DocumentFile {
+  format: 'mechaflow-cad.document'; schema_version: '1.0'; document: CadDocument;
+  metadata: Metadata; extensions: Metadata;
+}
+export const nativeExtension = (document: CadDocument): string => document.kind === 'part' ? '.mfpart.json' : '.mfassembly.json';
+export const identity = (): string => crypto.randomUUID();
+export function newPart(name = 'Untitled part'): PartDocument {
+  return { kind: 'part', id: identity(), definitionId: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, origin: [0, 0, 0],
+    datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null };
+}
+export function newAssembly(name = 'Untitled assembly'): AssemblyDocument {
+  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], relationships: [] };
+}
+export function referenceTo(part: PartDocument): PartReference {
+  return { documentId: part.id, definitionId: part.definitionId, revision: part.revision, versionId: part.versionId };
+}
+export function sameReference(a: PartReference, b: PartReference): boolean {
+  return a.documentId === b.documentId && a.definitionId === b.definitionId && a.revision === b.revision && a.versionId === b.versionId;
+}
+export function resolvePart(assembly: AssemblyDocument, reference: PartReference): PartDocument {
+  const candidates = assembly.parts.filter(p => p.id === reference.documentId);
+  const exact = candidates.find(p => sameReference(referenceTo(p), reference));
+  if (exact) return exact;
+  throw Error(candidates.length ? `Outdated/version-mismatched part reference: ${reference.documentId} revision ${reference.revision}.` : `Missing part reference: ${reference.documentId}.`);
+}
+
+export function insertPart(assembly: AssemblyDocument, part: PartDocument, positionMm: Vec3 = [0, 0, 0], rotationRad: Vec3 = [0, 0, 0]): AssemblyDocument {
+  if (!part.body) throw Error('Insert requires a saved part with a solid body.');
+  const next = structuredClone(assembly), snapshot = structuredClone(part);
+  const existing = next.parts.find(p => p.id === part.id && p.versionId === part.versionId);
+  if (existing && canonicalJson(existing) !== canonicalJson(snapshot)) throw Error('Conflicting content for the same pinned part version.');
+  if (!existing) next.parts.push(snapshot);
+  next.instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: [...positionMm], rotationRad: [...rotationRad], metadata: {} });
+  next.revision++; next.versionId = identity();
+  return next;
+}
+export interface PartEdit {
+  assemblyId: string; assemblyVersionId: string; instanceId: string;
+  base: PartReference; draft: PartDocument;
+}
+export function beginPartEdit(assembly: AssemblyDocument, instanceId: string): PartEdit {
+  const instance = assembly.instances.find(i => i.id === instanceId);
+  if (!instance) throw Error('Select an assembly instance to open its part.');
+  return { assemblyId: assembly.id, assemblyVersionId: assembly.versionId, instanceId, base: structuredClone(instance.reference), draft: structuredClone(resolvePart(assembly, instance.reference)) };
+}
+/** Explicit apply boundary. Updates all instances of exactly the edited pinned version, only in this assembly. */
+export function applyPartEdit(assembly: AssemblyDocument, edit: PartEdit, savedPart: PartDocument): AssemblyDocument {
+  const instance = assembly.instances.find(i => i.id === edit.instanceId);
+  if (assembly.id !== edit.assemblyId || assembly.versionId !== edit.assemblyVersionId || !instance || !sameReference(instance.reference, edit.base)) throw Error('The originating assembly changed; reopen the part before applying.');
+  if (savedPart.id !== edit.base.documentId || savedPart.definitionId !== edit.base.definitionId || savedPart.revision !== edit.base.revision + 1 || savedPart.versionId === edit.base.versionId || !savedPart.body) throw Error('Save-return requires the next saved version of the edited solid part.');
+  const next = structuredClone(assembly);
+  next.parts = next.parts.filter(p => !sameReference(referenceTo(p), edit.base));
+  next.parts.push(structuredClone(savedPart));
+  next.instances = next.instances.map(i => sameReference(i.reference, edit.base) ? { ...i, reference: referenceTo(savedPart) } : i);
+  next.revision++; next.versionId = identity();
+  return next;
+}
+export function saveRevision<T extends CadDocument>(draft: T): T {
+  const next = structuredClone(draft); next.revision++; next.versionId = identity(); return next;
+}
+// Object-key ordering must not turn identical imported metadata into a false version conflict.
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
+}

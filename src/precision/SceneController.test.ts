@@ -147,6 +147,22 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('keeps exploded solids in frame until the user has navigated', () => {
+    const w = workspace({ reducedMotion: true });
+    w.resize(1200, 300);
+    w.scene.fit();
+    w.scene.setExploded(true);
+    w.flush();
+    expect(w.screen([40, 0, 60]).clientY).toBeGreaterThan(0);
+    w.scene.setExploded(false);
+    w.press('+');
+    const zoomed = w.scene.snapshot().camera;
+    w.scene.setExploded(true);
+    w.flush();
+    expect(w.scene.snapshot().camera).toEqual(zoomed);
+    w.scene.dispose();
+  });
+
   it('reports a lost graphics context and removes its DOM on dispose', () => {
     const w = workspace();
     const event = new Event('webglcontextlost', { cancelable: true });

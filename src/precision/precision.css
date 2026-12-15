@@ -11,7 +11,7 @@
   height: 100dvh;
   min-height: 360px;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   background: var(--pw-canvas);
@@ -58,6 +58,20 @@
 .component-picker { display: flex; align-items: center; gap: 8px; color: var(--pw-muted); }
 .precision-app .component-picker select { width: 200px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 
+.document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
+.document-tabs ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.document-tabs li { display: flex; flex: none; align-items: center; border: 1px solid var(--pw-line); border-bottom: 0; border-radius: 6px 6px 0 0; background: #eef1f4; color: var(--pw-muted); }
+.document-tabs li.is-active { background: var(--pw-surface); color: var(--pw-graphite); box-shadow: inset 0 2px 0 var(--pw-blue); }
+.precision-app .document-tab { display: flex; align-items: center; gap: 7px; min-height: 31px; padding: 3px 4px 3px 10px; }
+.document-tab-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.precision-app .document-close { min-width: 28px; min-height: 28px; margin-right: 2px; padding: 0; font-size: 17px; line-height: 1; }
+.precision-app .document-tabs :focus-visible { outline-offset: -2px; }
+.document-tabs-empty { align-self: center; padding: 0 4px 4px; color: var(--pw-muted); }
+.dirty-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--pw-amber); }
+/* A part is one solid block; an assembly is two. */
+.kind-glyph { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-radius: 2px; }
+.kind-assembly { width: 7px; height: 7px; margin: 0 3px 3px 0; box-shadow: 3px 3px 0 -1.5px var(--pw-surface), 3px 3px 0 0 currentColor; }
+
 .precision-stage { position: relative; min-height: 0; overflow: hidden; }
 .precision-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .precision-app .precision-canvas:focus-visible { outline-offset: -3px; }
@@ -74,7 +88,7 @@
 .view-cube .view-axis-y line { stroke: #3d7a45; } .view-cube .view-axis-y text { fill: #3d7a45; }
 .view-cube .view-axis-z line { stroke: #225f9f; } .view-cube .view-axis-z text { fill: #225f9f; }
 
-.precision-empty, .precision-error, .precision-selection {
+.precision-empty, .precision-error, .precision-selection, .precision-document, .precision-notice {
   position: absolute;
   border: 1px solid var(--pw-line);
   border-radius: 8px;
@@ -92,10 +106,22 @@
   padding: 20px 22px;
 }
 .precision-error { border-color: var(--pw-amber); }
-.precision-empty h2, .precision-error h2, .precision-help h2 { font-size: 17px; margin-bottom: 8px; }
+.precision-empty h2, .precision-error h2, .precision-help h2, .precision-dialog h2 { font-size: 17px; margin-bottom: 8px; }
 .precision-empty p, .precision-error p { margin-bottom: 16px; color: var(--pw-muted); }
 .precision-app .precision-empty button, .precision-app .precision-error button, .precision-app .precision-help button { background: var(--pw-graphite); color: white; }
 .precision-app .precision-empty button:hover, .precision-app .precision-error button:hover, .precision-app .precision-help button:hover { background: #3a4b60; }
+
+.precision-document { top: 12px; left: 12px; width: 260px; padding: 8px 12px 10px; }
+.precision-app .document-kind, .precision-app .document-state { color: var(--pw-muted); font-size: 11px; }
+.precision-document input { box-sizing: border-box; width: calc(100% + 12px); margin: 2px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; }
+.precision-document input:hover:not(:disabled), .precision-document input:focus { border-color: var(--pw-line); background: white; }
+.precision-app .document-state.is-unsaved { color: #8a4c06; }
+.precision-notice { z-index: 1; left: 50%; bottom: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
+.precision-app .precision-notice button { flex: none; border-color: var(--pw-line); }
+.empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.precision-app .empty-actions button + button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
+.precision-app .empty-actions button + button:hover { background: #e7edf3; }
+.precision-empty > p:last-child { margin-bottom: 0; }
 
 .precision-selection { left: 12px; bottom: 12px; width: 260px; max-height: calc(100% - 24px); overflow: auto; padding: 8px 12px 12px; border-left: 3px solid var(--pw-amber); }
 .selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
@@ -112,34 +138,59 @@
 .dimension-annotation { position: absolute; width: max-content; max-width: min(240px, calc(100% - 16px)); padding: 5px 9px; border: 1px solid var(--pw-blue); border-radius: 4px; background: var(--pw-surface); font-variant-numeric: tabular-nums; }
 
 .precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
+.status-document { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
+.status-document span:empty { display: none; }
 
-.precision-help { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid #c4cdd7; border-radius: 10px; padding: 22px; color: var(--pw-graphite); background: var(--pw-surface); box-shadow: 0 12px 70px #26344430; }
-.precision-help::backdrop { background: #26344450; }
+.precision-help, .precision-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid #c4cdd7; border-radius: 10px; padding: 22px; color: var(--pw-graphite); background: var(--pw-surface); box-shadow: 0 12px 70px #26344430; }
+.precision-help::backdrop, .precision-dialog::backdrop { background: #26344450; }
 .precision-help dt { font-weight: 600; margin-top: 12px; }
 .precision-help dd { margin: 4px 0; color: var(--pw-muted); }
 .precision-help form { margin-top: 18px; }
+.precision-app .precision-dialog h3 { margin: 6px 0; color: var(--pw-muted); font-size: 12px; font-weight: 600; }
+.precision-dialog p { color: var(--pw-muted); }
+.saved-list { max-height: min(280px, 40dvh); margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--pw-line); border-radius: 6px; }
+.saved-list li + li { border-top: 1px solid var(--pw-line); }
+.precision-app .saved-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; border: 0; border-radius: 0; text-align: left; }
+.precision-app .saved-list button:focus-visible { outline-offset: -2px; }
+.saved-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-meta { flex: none; color: var(--pw-muted); font-size: 11px; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.precision-app .dialog-actions button { border-color: var(--pw-line); }
+.precision-app .dialog-actions button.primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .dialog-actions button.primary:hover { background: #3a4b60; }
+.dialog-actions .dialog-cancel { margin-left: auto; }
 
 .precision-app .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @keyframes pw-appear { from { opacity: 0; } }
+
+/* Below this the views take a row of their own, without a divider hanging at its start. */
+@media (max-width: 1260px) {
+  .ribbon-views { flex-basis: 100%; border-left: 0; padding-left: 4px; }
+}
 
 @media (max-width: 600px) {
   .precision-header { padding: 6px 10px; }
   .precision-app h1 span, .preview-badge { display: none; }
   .precision-ribbon { padding: 4px 6px; }
   .ribbon-group { padding: 0 4px; }
-  .ribbon-group:first-child { flex-basis: 100%; }
-  .ribbon-group:last-child { flex-basis: 100%; border-left: 0; }
-  .component-picker { width: 100%; }
+  .ribbon-file, .ribbon-views { flex-basis: 100%; }
+  .ribbon-file { justify-content: space-between; flex-wrap: nowrap; }
+  .precision-app .ribbon-file button { padding-inline: 6px; white-space: nowrap; }
+  .ribbon-component { flex: 1; min-width: 0; }
+  .ribbon-component, .ribbon-display, .ribbon-views { border-left: 0; }
+  .component-picker { flex: 1; min-width: 0; gap: 6px; }
   .precision-app .component-picker select { flex: 1; width: auto; min-width: 0; }
   .precision-app .ribbon-group button { padding-inline: 8px; }
+  .document-tabs { padding-inline: 6px; }
   .view-cube { width: 84px; height: 84px; top: 8px; right: 8px; }
-  .ribbon-group:nth-child(2) { border-left: 0; }
+  .precision-document { top: 8px; left: 8px; width: auto; max-width: calc(100% - 116px); padding: 5px 10px 6px; }
   .precision-selection { left: 8px; right: 8px; bottom: 8px; width: auto; padding-bottom: 8px; }
   .precision-selection dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .precision-notice { bottom: 8px; }
   .precision-status #viewport-instructions { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .precision-empty, .precision-error, .precision-selection { animation: none; }
+  .precision-empty, .precision-error, .precision-selection, .precision-document, .precision-notice { animation: none; }
 }

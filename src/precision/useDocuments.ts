@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { documentSolids } from './documentAdapter';
+import { editDocument, parseDocument, saveDocument } from './documentFile';
+import { canonicalJson, nativeExtension, newAssembly, newPart, type DocumentFile } from './documents';
+import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
+import { sampleAssemblyDocument } from './sampleAssembly';
+import { prepareDocumentSave, SavedDocuments, type DocumentSaveToken, type SavedDocument } from './savedDocuments';
+
+export interface DocumentTab {
+  file: DocumentFile;
+  /** The bytes this tab came from or last saved (project storage or an opened file). */
+  saved: DocumentFile | null;
+  /** Present once the document has a head in project storage. */
+  token: DocumentSaveToken | null;
+}
+/** Work that exists only in this page and would be lost by closing it. */
+export const atRisk = (tab: DocumentTab): boolean => tab.file !== tab.saved;
+export const saveState = (tab: DocumentTab): 'Saved' | 'Unsaved changes' | 'Not saved yet' =>
+  !tab.token ? 'Not saved yet' : atRisk(tab) ? 'Unsaved changes' : 'Saved';
+
+const idOf = (tab: DocumentTab) => tab.file.document.id;
+const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
+const savedTab = ({ file, token }: SavedDocument): DocumentTab => ({ file, saved: file, token });
+
+/** Open documents, their dirty state and their persistence. No renderer or selection state. */
+export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
+  const store = useRef<SavedDocuments | null>(null);
+  const saving = useRef(false);
+  const [storage, setStorage] = useState<'opening' | 'ready' | 'unavailable'>('opening');
+  const [busy, setBusy] = useState(false);
+  const [tabs, setTabs] = useState<DocumentTab[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [savedDocuments, setSavedDocuments] = useState<SavedDocument[]>([]);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const active = tabs.find(tab => idOf(tab) === activeId);
+  const unsavedWork = tabs.some(atRisk);
+
+  const show = useCallback((tab: DocumentTab) => {
+    setTabs(current => current.some(other => idOf(other) === idOf(tab)) ? current : [...current, tab]);
+    setActiveId(idOf(tab));
+    setError('');
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const documents = new SavedDocuments(await openProject());
+        const list = await documents.list();
+        if (!live) return;
+        store.current = documents;
+        setSavedDocuments(list.documents);
+        const last = list.documents.find(item => item.file.document.id === list.activeDocumentId);
+        if (last) { show(savedTab(last)); setNotice(`Reopened ${last.file.document.name} from this browser.`); }
+        if (list.unreadable.length) {
+          setError(`${list.unreadable.length === 1 ? 'A saved document' : `${list.unreadable.length} saved documents`} could not be opened and was left untouched. ${list.unreadable[0].message}`);
+        }
+        setStorage('ready');
+      } catch (cause) {
+        if (!live) return;
+        setStorage('unavailable');
+        setError(`Saved documents are unavailable. ${reason(cause)}`);
+      }
+    })();
+    return () => { live = false; };
+  }, [openProject, show]);
+
+  useEffect(() => {
+    if (!unsavedWork) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedWork]);
+
+  const nextName = (label: string) => {
+    const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);
+    let index = 1;
+    while (used.has(`${label} ${index}`)) index++;
+    return `${label} ${index}`;
+  };
+  const start = (file: DocumentFile) => { show({ file, saved: null, token: null }); setNotice(''); };
+
+  return {
+    storage, busy, tabs, active, savedDocuments, notice, error,
+    dismissError: () => setError(''),
+    create(kind: 'part' | 'assembly') {
+      start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
+    },
+    openSample() {
+      const open = tabs.find(tab => !tab.token && tab.file.document.name === 'Sample assembly');
+      if (open) show(open); else start(saveDocument(sampleAssemblyDocument()));
+    },
+    activate(id: string) { setActiveId(id); setNotice(''); },
+    close(id: string) {
+      const index = tabs.findIndex(tab => idOf(tab) === id), rest = tabs.filter(tab => idOf(tab) !== id);
+      setTabs(rest);
+      if (id === activeId) setActiveId(rest.length ? idOf(rest[Math.min(index, rest.length - 1)]) : null);
+      setNotice('');
+      setError('');
+    },
+    rename(name: string) {
+      const next = name.trim();
+      if (!active || !next || next === active.file.document.name) return;
+      const file = saveDocument(editDocument(active.file.document, draft => { draft.name = next; }), active.file);
+      setTabs(current => current.map(tab => idOf(tab) === file.document.id ? { ...tab, file } : tab));
+      setNotice('');
+    },
+    async openSaved(id: string) {
+      const open = tabs.find(tab => idOf(tab) === id);
+      if (open) { show(open); return; }
+      setBusy(true);
+      try {
+        const found = await store.current!.open(id);
+        show(savedTab(found!));
+        setNotice(`Opened ${found!.file.document.name}.`);
+      } catch (cause) { setError(`Could not open that document. ${reason(cause)}`); }
+      finally { setBusy(false); }
+    },
+    async openFile(source: File) {
+      setBusy(true);
+      try {
+        if (source.size > MAX_FILE_BYTES) throw Error('Native document exceeds 10 MB.');
+        const file = parseDocument(await source.text());
+        documentSolids(file.document); // Refuse a document that cannot be displayed before showing it.
+        const same = (other: DocumentFile) => canonicalJson(other) === canonicalJson(file);
+        const open = tabs.find(tab => idOf(tab) === file.document.id);
+        if (open && !same(open.file)) throw Error(`A different copy of ${open.file.document.name} is already open. Close it first.`);
+        const stored = savedDocuments.find(item => item.file.document.id === file.document.id);
+        show(open ?? (stored && same(stored.file) ? savedTab(stored) : { file, saved: file, token: null }));
+        setNotice(`Opened ${source.name}.`);
+      } catch (cause) { setError(`Could not open ${source.name}. ${reason(cause)}`); }
+      finally { setBusy(false); }
+    },
+    async save() {
+      const tab = active, documents = store.current;
+      if (!tab || !documents || saving.current) return;
+      saving.current = true;
+      setBusy(true);
+      setError('');
+      const name = tab.file.document.name;
+      try {
+        const result = await documents.save(tab.file, tab.token, tab.saved);
+        setTabs(current => current.map(other => idOf(other) === idOf(tab) ? savedTab(result) : other));
+        setSavedDocuments(current => [...current.filter(item => item.file.document.id !== idOf(tab)), result]);
+        setNotice(`Saved ${name} · revision ${result.file.document.revision}`);
+      } catch (cause) {
+        const next = cause instanceof ProjectError && cause.status === 'conflict' ? ' Download keeps your copy. Close this tab and use Open… to get the saved one.' : '';
+        setNotice('');
+        setError(`Could not save ${name}. ${reason(cause)}${next}`);
+      } finally {
+        saving.current = false;
+        setBusy(false);
+      }
+    },
+    download() {
+      if (!active) return;
+      const file = prepareDocumentSave(active.file, active.saved);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([new Uint8Array(encode(file))], { type: 'application/json' }));
+      link.download = `${file.document.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-')}${nativeExtension(file.document)}`;
+      link.click();
+      // Revoke after the browser has taken the URL for the download.
+      setTimeout(() => URL.revokeObjectURL(link.href), 0);
+      setNotice(`Downloaded ${link.download}`);
+    },
+  };
+}
+export type Documents = ReturnType<typeof useDocuments>;
