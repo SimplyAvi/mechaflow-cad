@@ -1,0 +1,106 @@
+import type { Journey, Step, StepContext } from '../gate/types';
+import { openCockpit, selectPart } from './cockpit';
+import * as shared from './shared';
+import type { JointSpec, PartSpec } from './shared';
+
+const parts: PartSpec[] = [
+  { name: 'Base', shape: 'Base' },
+  { name: 'Shoulder', shape: 'Joint' },
+  { name: 'Elbow', shape: 'Beam' },
+  { name: 'Wrist', shape: 'Joint' },
+  { name: 'Gripper', shape: 'Tool' },
+  { name: 'Shoulder motor', shape: 'Motor' },
+  { name: 'Controller', shape: 'Electronics' },
+];
+
+const joints: JointSpec[] = [
+  { child: 'Shoulder', parent: 'Base', type: 'revolute' },
+  { child: 'Elbow', parent: 'Shoulder', type: 'revolute' },
+  { child: 'Wrist', parent: 'Elbow', type: 'revolute' },
+  { child: 'Gripper', parent: 'Wrist', type: 'tool mount' },
+  { child: 'Shoulder motor', parent: 'Shoulder', type: 'fixed' },
+  { child: 'Controller', parent: 'Base', type: 'fixed' },
+];
+
+/** A pending step whose whole assertion is that one labeled control or view exists. */
+const feature = (
+  id: string,
+  pending: string,
+  title: string,
+  check: (context: StepContext) => Promise<void>,
+): Step => ({ id: `arm.${id}`, title, pending, run: check });
+
+export const robotArm: Journey = {
+  id: 'arm',
+  title: 'Industrial pick-and-place arm',
+  steps: [
+    shared.openAndState('arm', 'Industrial pick and place robot arm, 5 lb payload, 0.5 m reach', [/5 lb payload/, /0\.5 m reach/]),
+    shared.askKind('arm', [/industrial/i, /human/i]),
+    shared.blankProject('arm'),
+    shared.decompose('arm', ['Base', 'Shoulder', 'Elbow', 'Wrist', 'Gripper']),
+    shared.buildParts('arm', parts),
+    shared.solidsRender('arm', parts),
+    shared.editDimension('arm', 'Elbow', 0.3),
+    shared.workspaceSolids('arm'),
+    shared.workspaceDocument('arm', 'Elbow'),
+    shared.featureHistory('arm', 'Elbow'),
+    feature('standard-parts', 'F20', 'Insert a standard M5 screw from the parts library by default', async (context) => {
+      await selectPart(context, 'Shoulder motor');
+      await context.page.getByRole('button', { name: /standard parts library/i }).click();
+      await context.page.getByRole('searchbox', { name: /search parts/i }).fill('M5 socket head');
+      await context.expect(context.page.getByRole('option', { name: /M5.*socket head/i }).first()).toBeVisible();
+    }),
+    shared.joinParts('arm', joints),
+    shared.mateMovesChain('arm', 'Shoulder', 'Gripper'),
+    shared.motionSemantics('arm', 'Base', 'Shoulder', 'Driven'),
+    shared.wire('arm', 'Shoulder motor', 'Controller'),
+    shared.nets('arm', 'Shoulder motor', [/power/i, /signal/i]),
+    feature('print-process', 'F12', 'Choose FDM 3D printing for a custom part', async (context) => {
+      await selectPart(context, 'Elbow');
+      await context.expect(context.page.getByRole('combobox', { name: 'Selected part manufacturing process' })
+        .getByRole('option', { name: /fdm|3d print/i })).toBeAttached();
+    }),
+    shared.saveAndReopen('arm', parts),
+    shared.analyzePart('arm', 'Shoulder'),
+    shared.keepModeling('arm', parts, { name: 'Cable bracket', shape: 'Bracket' }),
+    shared.faceStudy('arm', 'Shoulder'),
+    feature('fabrication-labels', 'F23', 'Every custom part carries a process-aware fabrication label', async (context) => {
+      await openCockpit(context);
+      await context.page.getByRole('button', { name: /fabrication lookup/i }).click();
+      await context.expect(context.page.getByRole('table', { name: /fabrication/i }).getByRole('row', { name: /Elbow.*(FDM|CNC|CAST)-/ })).toBeVisible();
+    }),
+    feature('drawings', 'F24', 'Generate a dimensioned 2D drawing of a custom part', async (context) => {
+      await selectPart(context, 'Elbow');
+      await context.page.getByRole('button', { name: /2D drawing/i }).click();
+      await context.expect(context.page.getByRole('img', { name: /drawing.*Elbow/i })).toBeVisible();
+    }),
+    feature('sourcing', 'F26', 'Rank shops that can make a custom part, separate from standard parts', async (context) => {
+      await openCockpit(context);
+      await context.page.getByRole('button', { name: /sourcing/i }).click();
+      await context.expect(context.page.getByRole('region', { name: /shops for custom parts/i })).toBeVisible();
+      await context.expect(context.page.getByRole('region', { name: /standard parts/i })).toBeVisible();
+    }),
+    feature('rationale-report', 'F18', 'Export a design-rationale report that explains the choices', async (context) => {
+      await openCockpit(context);
+      await context.page.getByRole('button', { name: /design rationale report/i }).click();
+      const report = context.page.getByRole('article', { name: /design rationale/i });
+      await context.expect(report).toContainText(/options considered/i);
+      await context.expect(report).toContainText('Elbow');
+    }),
+    feature('project-charter', 'F28', 'A new project asks for a one-sentence purpose', async (context) => {
+      await openCockpit(context);
+      await context.page.getByRole('button', { name: /new project/i }).click();
+      await context.expect(context.page.getByRole('textbox', { name: /project purpose/i })).toHaveAttribute('required', '');
+    }),
+    feature('multi-project', 'F27', 'Switch between several open projects', async (context) => {
+      await openCockpit(context);
+      await context.page.getByRole('button', { name: /switch project/i }).click();
+      await context.expect(context.page.getByRole('menu', { name: /projects/i }).getByRole('menuitem').nth(1)).toBeVisible();
+    }),
+    feature('shared-library', 'F29', 'Standard parts come from one library shared by all projects', async (context) => {
+      await openCockpit(context);
+      await context.page.getByRole('button', { name: /standard parts library/i }).click();
+      await context.expect(context.page.getByRole('region', { name: /shared standard library/i })).toBeVisible();
+    }),
+  ],
+};

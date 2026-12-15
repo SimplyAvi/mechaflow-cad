@@ -16,6 +16,9 @@ venv/
 # Frontend
 node_modules/
 dist/
+dist-gate/
+test-results/
+playwright-report/
 coverage/
 .vite/
 *.local

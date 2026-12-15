@@ -1,0 +1,67 @@
+# Design acceptance gate
+
+The `Design acceptance gate` CI job builds the app, starts the real FastAPI backend, and drives two design journeys in headless Chromium:
+
+- an industrial pick-and-place arm (`e2e/journeys/robot-arm.ts`)
+- a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
+
+## What a green run proves
+
+Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
+
+In the 3D workspace behind its flag, a sample assembly renders, can be selected and measured, and explodes, and a named part document can be saved and survives a reload.
+
+It does not prove that the model is real CAD. Cockpit parts are still box and cylinder proxies, joint types are labels, and the analysis is screening, not FEA. The steps that would prove more are written already and marked pending.
+
+## Run it
+
+```sh
+pip install -e '.[dev]'     # in .venv, or set MECHAFLOW_PYTHON
+npm ci
+npx playwright install chromium
+npm run gate
+```
+
+It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a little over a minute locally. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
+
+## Results
+
+The job log and the CI job summary list each journey's steps:
+
+| Result | Meaning |
+| --- | --- |
+| PASS | A required step works. |
+| FAIL | A required step regressed. The job fails and later steps in that journey are not run. |
+| pending | The app cannot do this yet. The follow-up id (F1-F29, F0) is from the design-workflow review's task list. |
+| PROMOTE | A pending step now works. CI raises a warning; make it required. |
+
+Pending steps run in a throwaway copy of the session, so they cannot disturb required steps.
+
+## Add a step
+
+Add it to a journey file, or to `e2e/journeys/shared.ts` if both journeys need it. A step is an id, a title, and a `run` function that acts as a user and asserts on what the user can see.
+
+- Select by role and accessible name, never by CSS class.
+- Ids are permanent.
+- Make `run` safe from a fresh page holding only the saved session: start with a helper such as `openCockpit` or `selectPart`.
+- A step that does not work yet takes `pending: '<task id>'`. A step that works is run with `npm run gate:promote` to add it to the ratchet file.
+
+## Turn a pending step into a required one
+
+The pull request that builds a feature:
+
+1. Updates the pending step's selectors to match the UI it built. The names in pending steps are placeholders; the outcome asserted is the requirement.
+2. Deletes its `pending` line.
+3. Runs `npm run gate:promote` and commits `e2e/required-steps.json`.
+
+## The new workspace
+
+Steps for the modeling workspace open it at `/?workspace=precision`. The path is set in one place, `e2e/gate/environment.ts` (or `GATE_WORKSPACE_PATH`). Required steps cover what it does today: the sample assembly renders, can be measured and explodes, and a part document survives a reload.
+
+When a workspace step replaces a cockpit step, retire the old id in `required-steps.json`: remove it from `required` and add `"retired": { "<old id>": "<new required id>" }`.
+
+## Merge rule
+
+A pull request merges only when all CI jobs are green and it does not turn any passing step pending or failing.
+
+The job enforces the second half: a required step cannot be marked pending, deleted, or dropped from `required-steps.json` compared with the base branch unless a required replacement is named. A reviewer still has to check that an edit to a required step does not weaken what it asserts.

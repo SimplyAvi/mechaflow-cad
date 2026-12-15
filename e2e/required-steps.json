@@ -1,0 +1,26 @@
+{
+  "required": [
+    "arm.analysis",
+    "arm.dimension",
+    "arm.intent",
+    "arm.joints",
+    "arm.keep-modeling",
+    "arm.parts",
+    "arm.save-reopen",
+    "arm.solids-render",
+    "arm.wiring",
+    "arm.workspace-document",
+    "arm.workspace-solids",
+    "hand.analysis",
+    "hand.dimension",
+    "hand.intent",
+    "hand.joints",
+    "hand.keep-modeling",
+    "hand.parts",
+    "hand.save-reopen",
+    "hand.solids-render",
+    "hand.wiring",
+    "hand.workspace-document"
+  ],
+  "retired": {}
+}

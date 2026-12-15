@@ -33,6 +33,10 @@ xvfb-run -a npm run captain:smoke
 
 These commands cover TypeScript compilation, Vite production build, React unit and component tests, frontend lint, the mock API plus built frontend smoke, and the captain demo smoke. React tests include visual authoring coverage for unit selection, primitive creation, dimension editing, parent and joint metadata, and visible wire routing. `captain:smoke` includes the Electron desktop launcher smoke, fixture import, material substitution preview, local-safe analysis endpoints, solver-unavailable boundary, and project-file export round trip.
 
+### Design acceptance gate
+
+CI drives the arm and hand design journeys in a real browser with `npm run gate`. See `docs/design-acceptance-gate.md` for what it proves and the merge rule.
+
 ## Local validation before handoff
 
 Use the same project-owned commands locally before opening a PR:
@@ -52,6 +56,8 @@ npm test
 npm run build
 npm run smoke
 npm run captain:smoke
+npx playwright install chromium
+npm run gate
 ```
 
 For future Precision CAD Canvas reboot-section publication branches, also run the branch-ancestry check documented in `docs/reboot-section-publication.md`:
