@@ -1,0 +1,1468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AssemblyDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "assembly",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "versionId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "units": {
+          "enum": [
+            "mm",
+            "cm",
+            "m",
+            "in"
+          ],
+          "title": "Units",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "managedDependencies": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/ManagedReference"
+          },
+          "maxItems": 1000,
+          "title": "Manageddependencies",
+          "type": "array"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/PartDocument"
+          },
+          "maxItems": 1000,
+          "title": "Parts",
+          "type": "array"
+        },
+        "instances": {
+          "items": {
+            "$ref": "#/$defs/AssemblyInstance"
+          },
+          "maxItems": 1000,
+          "title": "Instances",
+          "type": "array"
+        },
+        "mates": {
+          "items": {
+            "$ref": "#/$defs/Mate"
+          },
+          "maxItems": 1000,
+          "title": "Mates",
+          "type": "array"
+        },
+        "relationships": {
+          "items": {
+            "$ref": "#/$defs/ReferenceRelationship"
+          },
+          "maxItems": 1000,
+          "title": "Relationships",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "versionId",
+        "name",
+        "units",
+        "metadata",
+        "parts",
+        "instances",
+        "mates",
+        "relationships"
+      ],
+      "title": "AssemblyDocument",
+      "type": "object"
+    },
+    "AssemblyInstance": {
+      "additionalProperties": false,
+      "description": "One placement of a pinned part version. Transform is position plus XYZ Euler rotation.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/PartReference"
+        },
+        "positionMm": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Positionmm",
+          "type": "array"
+        },
+        "rotationRad": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Rotationrad",
+          "type": "array"
+        },
+        "grounded": {
+          "title": "Grounded",
+          "type": "boolean"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "reference",
+        "positionMm",
+        "rotationRad",
+        "grounded",
+        "metadata"
+      ],
+      "title": "AssemblyInstance",
+      "type": "object"
+    },
+    "Body": {
+      "additionalProperties": false,
+      "description": "Identity of the derived solid. Meshes and faces are rebuilt from features, never stored.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "featureId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Featureid",
+          "type": "string"
+        },
+        "color": {
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Color",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "featureId",
+        "color"
+      ],
+      "title": "Body",
+      "type": "object"
+    },
+    "BoxPrimitive": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "box",
+          "title": "Kind",
+          "type": "string"
+        },
+        "size": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Size",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "size"
+      ],
+      "title": "BoxPrimitive",
+      "type": "object"
+    },
+    "CustomSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "custom",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "CustomSource",
+      "type": "object"
+    },
+    "CylinderPrimitive": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "cylinder",
+          "title": "Kind",
+          "type": "string"
+        },
+        "radius": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Radius",
+          "type": "number"
+        },
+        "length": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Length",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "radius",
+        "length"
+      ],
+      "title": "CylinderPrimitive",
+      "type": "object"
+    },
+    "DatumPlane": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "plane": {
+          "enum": [
+            "XY",
+            "XZ",
+            "YZ"
+          ],
+          "title": "Plane",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "plane"
+      ],
+      "title": "DatumPlane",
+      "type": "object"
+    },
+    "ExtrudeFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "extrude",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "sketchId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Sketchid",
+          "type": "string"
+        },
+        "depthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Depthmm",
+          "type": "number"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "sketchId",
+        "depthMm",
+        "metadata"
+      ],
+      "title": "ExtrudeFeature",
+      "type": "object"
+    },
+    "ExtrusionPrimitive": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "extrusion",
+          "title": "Kind",
+          "type": "string"
+        },
+        "plane": {
+          "enum": [
+            "XY",
+            "XZ",
+            "YZ"
+          ],
+          "title": "Plane",
+          "type": "string"
+        },
+        "size": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Size",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "plane",
+        "size"
+      ],
+      "title": "ExtrusionPrimitive",
+      "type": "object"
+    },
+    "FaceReference": {
+      "additionalProperties": false,
+      "description": "A face named relative to the feature that makes it.",
+      "properties": {
+        "featureId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Featureid",
+          "type": "string"
+        },
+        "face": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Face",
+          "type": "string"
+        }
+      },
+      "required": [
+        "featureId",
+        "face"
+      ],
+      "title": "FaceReference",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "originMm": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Originmm",
+          "type": "array"
+        },
+        "zAxis": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Zaxis",
+          "type": "array"
+        },
+        "xAxis": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Xaxis",
+          "type": "array"
+        }
+      },
+      "required": [
+        "originMm",
+        "zAxis",
+        "xAxis"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "ImportedPrimitiveFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "imported-primitive",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "primitive": {
+          "discriminator": {
+            "mapping": {
+              "box": "#/$defs/BoxPrimitive",
+              "cylinder": "#/$defs/CylinderPrimitive",
+              "extrusion": "#/$defs/ExtrusionPrimitive"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/BoxPrimitive"
+            },
+            {
+              "$ref": "#/$defs/ExtrusionPrimitive"
+            },
+            {
+              "$ref": "#/$defs/CylinderPrimitive"
+            }
+          ],
+          "title": "Primitive"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "primitive",
+        "metadata"
+      ],
+      "title": "ImportedPrimitiveFeature",
+      "type": "object"
+    },
+    "LibrarySource": {
+      "additionalProperties": false,
+      "description": "A part taken from a library, pinned to one version of the item.",
+      "properties": {
+        "kind": {
+          "const": "library",
+          "title": "Kind",
+          "type": "string"
+        },
+        "libraryId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Libraryid",
+          "type": "string"
+        },
+        "itemId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "libraryId",
+        "itemId",
+        "version"
+      ],
+      "title": "LibrarySource",
+      "type": "object"
+    },
+    "ManagedReference": {
+      "additionalProperties": false,
+      "properties": {
+        "projectId": {
+          "pattern": "^[a-zA-Z0-9-]{1,80}$",
+          "title": "Projectid",
+          "type": "string"
+        },
+        "assetId": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Assetid",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "assetId",
+        "sha256"
+      ],
+      "title": "ManagedReference",
+      "type": "object"
+    },
+    "Mate": {
+      "additionalProperties": false,
+      "description": "A recorded joint between two instances. Nothing solves it yet.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "fastened",
+            "revolute",
+            "slider",
+            "cylindrical",
+            "planar",
+            "unspecified"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ends": {
+          "items": {
+            "$ref": "#/$defs/MateEnd"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Ends",
+          "type": "array"
+        },
+        "motion": {
+          "anyOf": [
+            {
+              "enum": [
+                "static",
+                "driven",
+                "free"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Motion"
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MateLimits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "ends",
+        "motion",
+        "limits",
+        "metadata"
+      ],
+      "title": "Mate",
+      "type": "object"
+    },
+    "MateEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "instanceId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Instanceid",
+          "type": "string"
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Portid"
+        }
+      },
+      "required": [
+        "instanceId",
+        "portId"
+      ],
+      "title": "MateEnd",
+      "type": "object"
+    },
+    "MateLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "translationMm": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Translationmm"
+        },
+        "rotationRad": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rotationrad"
+        }
+      },
+      "required": [
+        "translationMm",
+        "rotationRad"
+      ],
+      "title": "MateLimits",
+      "type": "object"
+    },
+    "MaterialReference": {
+      "additionalProperties": false,
+      "properties": {
+        "materialId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Materialid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "materialId",
+        "name"
+      ],
+      "title": "MaterialReference",
+      "type": "object"
+    },
+    "PartDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "part",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "definitionId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Definitionid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "versionId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "units": {
+          "enum": [
+            "mm",
+            "cm",
+            "m",
+            "in"
+          ],
+          "title": "Units",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "managedDependencies": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/ManagedReference"
+          },
+          "maxItems": 1000,
+          "title": "Manageddependencies",
+          "type": "array"
+        },
+        "origin": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Origin",
+          "type": "array"
+        },
+        "datumPlanes": {
+          "items": {
+            "$ref": "#/$defs/DatumPlane"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Datumplanes",
+          "type": "array"
+        },
+        "features": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "extrude": "#/$defs/ExtrudeFeature",
+                "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                "sketch": "#/$defs/SketchFeature"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SketchFeature"
+              },
+              {
+                "$ref": "#/$defs/ExtrudeFeature"
+              },
+              {
+                "$ref": "#/$defs/ImportedPrimitiveFeature"
+              }
+            ]
+          },
+          "maxItems": 1000,
+          "title": "Features",
+          "type": "array"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Body"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/Port"
+          },
+          "maxItems": 1000,
+          "title": "Ports",
+          "type": "array"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaterialReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "custom": "#/$defs/CustomSource",
+              "library": "#/$defs/LibrarySource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CustomSource"
+            },
+            {
+              "$ref": "#/$defs/LibrarySource"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "definitionId",
+        "revision",
+        "versionId",
+        "name",
+        "units",
+        "metadata",
+        "origin",
+        "datumPlanes",
+        "features",
+        "body",
+        "ports",
+        "material",
+        "source"
+      ],
+      "title": "PartDocument",
+      "type": "object"
+    },
+    "PartReference": {
+      "additionalProperties": false,
+      "properties": {
+        "documentId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "definitionId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Definitionid",
+          "type": "string"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "versionId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "managed": {
+          "$ref": "#/$defs/ManagedReference",
+          "default": null
+        }
+      },
+      "required": [
+        "documentId",
+        "definitionId",
+        "revision",
+        "versionId"
+      ],
+      "title": "PartReference",
+      "type": "object"
+    },
+    "Port": {
+      "additionalProperties": false,
+      "description": "A connection point on a part. ``frame`` is null while its position is not modeled.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "mechanical",
+            "electrical"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Frame"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "face": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pins": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Pins",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "frame",
+        "face",
+        "pins",
+        "metadata"
+      ],
+      "title": "Port",
+      "type": "object"
+    },
+    "ReferenceRelationship": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "reference",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instanceIds": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Instanceids",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "instanceIds",
+        "metadata"
+      ],
+      "title": "ReferenceRelationship",
+      "type": "object"
+    },
+    "SketchArc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "arc",
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "End",
+          "type": "string"
+        },
+        "center": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Center",
+          "type": "string"
+        },
+        "clockwise": {
+          "title": "Clockwise",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "start",
+        "end",
+        "center",
+        "clockwise"
+      ],
+      "title": "SketchArc",
+      "type": "object"
+    },
+    "SketchConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "coincident",
+          "title": "Kind",
+          "type": "string"
+        },
+        "pointId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pointid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "pointId"
+      ],
+      "title": "SketchConstraint",
+      "type": "object"
+    },
+    "SketchDimension": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "distance",
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "End",
+          "type": "string"
+        },
+        "valueMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Valuemm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "start",
+        "end",
+        "valueMm"
+      ],
+      "title": "SketchDimension",
+      "type": "object"
+    },
+    "SketchFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "sketch",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "planeId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Planeid",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/SketchPoint"
+          },
+          "maxItems": 1000,
+          "title": "Points",
+          "type": "array"
+        },
+        "entities": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "arc": "#/$defs/SketchArc",
+                "line": "#/$defs/SketchLine"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SketchLine"
+              },
+              {
+                "$ref": "#/$defs/SketchArc"
+              }
+            ]
+          },
+          "maxItems": 1000,
+          "title": "Entities",
+          "type": "array"
+        },
+        "dimensions": {
+          "items": {
+            "$ref": "#/$defs/SketchDimension"
+          },
+          "maxItems": 1000,
+          "title": "Dimensions",
+          "type": "array"
+        },
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/SketchConstraint"
+          },
+          "maxItems": 1000,
+          "title": "Constraints",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "planeId",
+        "points",
+        "entities",
+        "dimensions",
+        "constraints",
+        "metadata"
+      ],
+      "title": "SketchFeature",
+      "type": "object"
+    },
+    "SketchLine": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "line",
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "start",
+        "end"
+      ],
+      "title": "SketchLine",
+      "type": "object"
+    },
+    "SketchPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "uv": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Uv",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "uv"
+      ],
+      "title": "SketchPoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file.",
+  "properties": {
+    "format": {
+      "const": "mechaflow-cad.document",
+      "title": "Format",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "document": {
+      "discriminator": {
+        "mapping": {
+          "assembly": "#/$defs/AssemblyDocument",
+          "part": "#/$defs/PartDocument"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PartDocument"
+        },
+        {
+          "$ref": "#/$defs/AssemblyDocument"
+        }
+      ],
+      "title": "Document"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+    },
+    "extensions": {
+      "additionalProperties": true,
+      "title": "Extensions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "document",
+    "metadata",
+    "extensions"
+  ],
+  "title": "DocumentFile",
+  "type": "object"
+}

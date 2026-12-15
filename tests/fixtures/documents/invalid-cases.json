@@ -1,0 +1,134 @@
+[
+  {
+    "name": "an unknown field",
+    "set": {
+      "/document/surprise": 1
+    }
+  },
+  {
+    "name": "a grounded flag that is not true or false",
+    "set": {
+      "/document/instances/0/grounded": null
+    }
+  },
+  {
+    "name": "a number written as text",
+    "set": {
+      "/document/instances/0/positionMm/0": "0"
+    }
+  },
+  {
+    "name": "a length out of range",
+    "set": {
+      "/document/parts/0/features/1/depthMm": 0
+    }
+  },
+  {
+    "name": "a blank name",
+    "set": {
+      "/document/name": "  "
+    }
+  },
+  {
+    "name": "an unknown mate kind",
+    "set": {
+      "/document/mates/0/kind": "welded"
+    }
+  },
+  {
+    "name": "a mate to a missing instance",
+    "set": {
+      "/document/mates/0/ends/0/instanceId": "gone"
+    }
+  },
+  {
+    "name": "a mate to a missing port",
+    "set": {
+      "/document/mates/0/ends/1/portId": "gone"
+    }
+  },
+  {
+    "name": "a mate joining one instance to itself",
+    "set": {
+      "/document/mates/0/ends/1/instanceId": "servo-1",
+      "/document/mates/0/ends/1/portId": null
+    }
+  },
+  {
+    "name": "reversed mate limits",
+    "set": {
+      "/document/mates/0/limits/rotationRad": [
+        1,
+        -1
+      ]
+    }
+  },
+  {
+    "name": "duplicate port identities",
+    "set": {
+      "/document/parts/1/ports/1/id": "output"
+    }
+  },
+  {
+    "name": "a skewed port frame",
+    "set": {
+      "/document/parts/0/ports/0/frame/xAxis": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  {
+    "name": "a port face on a missing feature",
+    "set": {
+      "/document/parts/0/ports/0/face/featureId": "gone"
+    }
+  },
+  {
+    "name": "an unpinned library source",
+    "set": {
+      "/document/parts/1/source": {
+        "kind": "library",
+        "libraryId": "standard-servos",
+        "itemId": "micro-9g"
+      }
+    }
+  },
+  {
+    "name": "an open profile",
+    "set": {
+      "/document/parts/0/features/0/entities/3/end": "b"
+    }
+  },
+  {
+    "name": "a dimension that disagrees with its points",
+    "set": {
+      "/document/parts/0/features/0/dimensions/0/valueMm": 41
+    }
+  },
+  {
+    "name": "an extrusion of a missing sketch",
+    "set": {
+      "/document/parts/0/features/1/sketchId": "gone"
+    }
+  },
+  {
+    "name": "an instance of an unpinned version",
+    "set": {
+      "/document/instances/0/reference/versionId": "servo-v2"
+    }
+  },
+  {
+    "name": "an explicit null for an absent optional field",
+    "set": {
+      "/document/managedDependencies": null
+    }
+  },
+  {
+    "name": "a future schema version",
+    "set": {
+      "/schema_version": "3.0"
+    }
+  }
+]

@@ -1,0 +1,1734 @@
+[
+  {
+    "format": "mechaflow-cad.document",
+    "schema_version": "2.0",
+    "document": {
+      "kind": "part",
+      "id": "project-open-gripper-demo/part-finger-link",
+      "definitionId": "project-open-gripper-demo/part-finger-link#definition",
+      "revision": 1,
+      "versionId": "ffddc5ebb2efee81f1723e566102ef4a43992e1124ce64a5d8781f88c4df4861",
+      "name": "Finger link",
+      "units": "mm",
+      "metadata": {
+        "project_v1": {
+          "projectId": "project-open-gripper-demo",
+          "part": {
+            "id": "part-finger-link",
+            "name": "Finger link",
+            "category": "load-bearing link",
+            "purpose": "Transfers gripping load from actuator linkage to contact pad.",
+            "material_id": "mat-aluminum-6061-t6",
+            "dimensions": {
+              "length_mm": 140.0,
+              "width_mm": 22.0,
+              "height_mm": null,
+              "diameter_mm": null,
+              "thickness_mm": 6.0,
+              "metadata": {
+                "pin_hole_diameter_mm": 4
+              }
+            },
+            "mass_kg": 0.11,
+            "manufacturing_options": [
+              {
+                "id": "mfg-finger-cnc",
+                "process": "cnc_machining",
+                "description": "2.5D CNC machined plate with deburred edges.",
+                "cost": {
+                  "currency": "USD",
+                  "min": 25.0,
+                  "max": 80.0,
+                  "confidence": "estimated_from_heuristic"
+                },
+                "lead_time_days_min": 3.0,
+                "lead_time_days_max": 10.0,
+                "supplier_url": null,
+                "risk_notes": [
+                  "Best current fit for the preserved 50 lb payload task."
+                ],
+                "confidence": "estimated_from_heuristic"
+              },
+              {
+                "id": "mfg-finger-print",
+                "process": "additive_fdm",
+                "description": "Prototype print for fit checks only unless re-rated.",
+                "cost": {
+                  "currency": "USD",
+                  "min": 3.0,
+                  "max": 12.0,
+                  "confidence": "estimated_from_heuristic"
+                },
+                "lead_time_days_min": 1.0,
+                "lead_time_days_max": 3.0,
+                "supplier_url": null,
+                "risk_notes": [
+                  "Layer direction can make payload rating much lower."
+                ],
+                "confidence": "estimated_from_heuristic"
+              }
+            ],
+            "related_fasteners": [
+              "M4 shoulder screw",
+              "M4 locknut"
+            ],
+            "wiring_route_ids": [
+              "route-finger-sensor"
+            ],
+            "source_file": "gripper.step#finger-link",
+            "metadata": {
+              "service_minutes": 10,
+              "demo_design_criteria": {
+                "load_capacity_lb": 58,
+                "load_capacity_status": "estimated_from_heuristic",
+                "load_capacity_note": "Seeded quick-check limit for the demo finger link. This is not FEA and needs review before the 50 lb task is trusted."
+              }
+            }
+          }
+        }
+      },
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "datumPlanes": [
+        {
+          "id": "project-open-gripper-demo/part-finger-link#XY",
+          "name": "XY",
+          "plane": "XY"
+        },
+        {
+          "id": "project-open-gripper-demo/part-finger-link#XZ",
+          "name": "XZ",
+          "plane": "XZ"
+        },
+        {
+          "id": "project-open-gripper-demo/part-finger-link#YZ",
+          "name": "YZ",
+          "plane": "YZ"
+        }
+      ],
+      "features": [
+        {
+          "id": "project-open-gripper-demo/part-finger-link#geometry",
+          "kind": "imported-primitive",
+          "name": "Imported primitive",
+          "primitive": {
+            "kind": "box",
+            "size": [
+              140.0,
+              22.0,
+              6.0
+            ]
+          },
+          "metadata": {}
+        }
+      ],
+      "body": {
+        "id": "project-open-gripper-demo/part-finger-link#body",
+        "featureId": "project-open-gripper-demo/part-finger-link#geometry",
+        "color": "#356caa"
+      },
+      "ports": [
+        {
+          "id": "conn-finger",
+          "name": "Finger sensor connector",
+          "kind": "electrical",
+          "frame": null,
+          "face": null,
+          "pins": [
+            "5V",
+            "GND",
+            "SIG+",
+            "SIG-"
+          ],
+          "metadata": {
+            "project_v1": {
+              "connector": {
+                "id": "conn-finger",
+                "name": "Finger sensor connector",
+                "pin_count": 4,
+                "part_id": "part-finger-link",
+                "component_id": "ec-finger-force-sensor",
+                "kind": "connector",
+                "gender": "receptacle",
+                "pin_labels": [
+                  "5V",
+                  "GND",
+                  "SIG+",
+                  "SIG-"
+                ],
+                "voltage_rating_v": 24.0,
+                "current_rating_a": 1.0,
+                "mating_connector_id": null,
+                "notes": []
+              }
+            }
+          }
+        }
+      ],
+      "material": {
+        "materialId": "mat-aluminum-6061-t6",
+        "name": "Aluminum 6061-T6"
+      },
+      "source": {
+        "kind": "custom"
+      }
+    },
+    "metadata": {},
+    "extensions": {}
+  },
+  {
+    "format": "mechaflow-cad.document",
+    "schema_version": "2.0",
+    "document": {
+      "kind": "part",
+      "id": "project-open-gripper-demo/part-palm-plate",
+      "definitionId": "project-open-gripper-demo/part-palm-plate#definition",
+      "revision": 1,
+      "versionId": "d887d896c83341d41d787c5bd8b50bfdcbd61db120e5fdc086e7634fd9da53ec",
+      "name": "Palm plate",
+      "units": "mm",
+      "metadata": {
+        "project_v1": {
+          "projectId": "project-open-gripper-demo",
+          "part": {
+            "id": "part-palm-plate",
+            "name": "Palm plate",
+            "category": "base plate",
+            "purpose": "Supports finger pivots and mounts to the robot wrist adapter.",
+            "material_id": "mat-aluminum-6061-t6",
+            "dimensions": {
+              "length_mm": 120.0,
+              "width_mm": 90.0,
+              "height_mm": null,
+              "diameter_mm": null,
+              "thickness_mm": 8.0,
+              "metadata": {}
+            },
+            "mass_kg": 0.24,
+            "manufacturing_options": [
+              {
+                "id": "mfg-palm-cnc",
+                "process": "cnc_machining",
+                "description": "CNC plate with wrist adapter holes and dowel locations.",
+                "cost": {
+                  "currency": "USD",
+                  "min": 45.0,
+                  "max": 120.0,
+                  "confidence": "estimated_from_heuristic"
+                },
+                "lead_time_days_min": 4.0,
+                "lead_time_days_max": 10.0,
+                "supplier_url": null,
+                "risk_notes": [
+                  "Cable pass-through requires a clearance review."
+                ],
+                "confidence": "estimated_from_heuristic"
+              }
+            ],
+            "related_fasteners": [
+              "M6 ISO 9409 screw",
+              "dowel pin"
+            ],
+            "wiring_route_ids": [
+              "route-main-harness"
+            ],
+            "source_file": "gripper.step#palm-plate",
+            "metadata": {
+              "preferred_manufacturing_process": "cnc_machining",
+              "demo_design_criteria": {
+                "load_capacity_lb": 75,
+                "load_capacity_status": "estimated_from_heuristic",
+                "load_capacity_note": "Seeded support capacity for visual triage. Fastener pull-out and wrist adapter loads still need engineering review."
+              }
+            }
+          }
+        }
+      },
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "datumPlanes": [
+        {
+          "id": "project-open-gripper-demo/part-palm-plate#XY",
+          "name": "XY",
+          "plane": "XY"
+        },
+        {
+          "id": "project-open-gripper-demo/part-palm-plate#XZ",
+          "name": "XZ",
+          "plane": "XZ"
+        },
+        {
+          "id": "project-open-gripper-demo/part-palm-plate#YZ",
+          "name": "YZ",
+          "plane": "YZ"
+        }
+      ],
+      "features": [
+        {
+          "id": "project-open-gripper-demo/part-palm-plate#geometry",
+          "kind": "imported-primitive",
+          "name": "Imported primitive",
+          "primitive": {
+            "kind": "box",
+            "size": [
+              120.0,
+              90.0,
+              8.0
+            ]
+          },
+          "metadata": {}
+        }
+      ],
+      "body": {
+        "id": "project-open-gripper-demo/part-palm-plate#body",
+        "featureId": "project-open-gripper-demo/part-palm-plate#geometry",
+        "color": "#356caa"
+      },
+      "ports": [
+        {
+          "id": "conn-palm-main",
+          "name": "Palm pass-through",
+          "kind": "electrical",
+          "frame": null,
+          "face": null,
+          "pins": [
+            "24V",
+            "GND",
+            "IO1",
+            "IO2",
+            "IO3",
+            "IO4",
+            "SCL",
+            "SDA"
+          ],
+          "metadata": {
+            "project_v1": {
+              "connector": {
+                "id": "conn-palm-main",
+                "name": "Palm pass-through",
+                "pin_count": 8,
+                "part_id": "part-palm-plate",
+                "component_id": "ec-palm-pass-through",
+                "kind": "connector",
+                "gender": "inline",
+                "pin_labels": [
+                  "24V",
+                  "GND",
+                  "IO1",
+                  "IO2",
+                  "IO3",
+                  "IO4",
+                  "SCL",
+                  "SDA"
+                ],
+                "voltage_rating_v": 24.0,
+                "current_rating_a": 2.0,
+                "mating_connector_id": null,
+                "notes": []
+              }
+            }
+          }
+        }
+      ],
+      "material": {
+        "materialId": "mat-aluminum-6061-t6",
+        "name": "Aluminum 6061-T6"
+      },
+      "source": {
+        "kind": "custom"
+      }
+    },
+    "metadata": {},
+    "extensions": {}
+  },
+  {
+    "format": "mechaflow-cad.document",
+    "schema_version": "2.0",
+    "document": {
+      "kind": "part",
+      "id": "project-open-gripper-demo/part-actuator-bracket",
+      "definitionId": "project-open-gripper-demo/part-actuator-bracket#definition",
+      "revision": 1,
+      "versionId": "1ec819dd1942feb442b61186e3a45cc5cc32c30a874ba2f8c13a138a4df9d6a4",
+      "name": "Actuator bracket",
+      "units": "mm",
+      "metadata": {
+        "project_v1": {
+          "projectId": "project-open-gripper-demo",
+          "part": {
+            "id": "part-actuator-bracket",
+            "name": "Actuator bracket",
+            "category": "mounting bracket",
+            "purpose": "Locates the linear actuator and resists reaction loads from the gripper stroke.",
+            "material_id": "mat-low-carbon-steel",
+            "dimensions": {
+              "length_mm": 70.0,
+              "width_mm": 45.0,
+              "height_mm": null,
+              "diameter_mm": null,
+              "thickness_mm": 4.0,
+              "metadata": {}
+            },
+            "mass_kg": 0.18,
+            "manufacturing_options": [
+              {
+                "id": "mfg-bracket-sheet",
+                "process": "sheet_metal",
+                "description": "Laser cut and bent low-carbon steel bracket.",
+                "cost": {
+                  "currency": "USD",
+                  "min": 18.0,
+                  "max": 48.0,
+                  "confidence": "estimated_from_heuristic"
+                },
+                "lead_time_days_min": 3.0,
+                "lead_time_days_max": 8.0,
+                "supplier_url": null,
+                "risk_notes": [
+                  "Bend tolerance can shift actuator alignment."
+                ],
+                "confidence": "estimated_from_heuristic"
+              }
+            ],
+            "related_fasteners": [
+              "M5 rail screw",
+              "M3 motor mount screw"
+            ],
+            "wiring_route_ids": [],
+            "source_file": "gripper.step#actuator-bracket",
+            "metadata": {
+              "demo_design_criteria": {
+                "load_capacity_lb": 62,
+                "load_capacity_status": "estimated_from_heuristic",
+                "load_capacity_note": "Seeded bracket reaction-load capacity for the local demo only. Bend radius, fatigue, and actuator mounting loads are not solved."
+              }
+            }
+          }
+        }
+      },
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "datumPlanes": [
+        {
+          "id": "project-open-gripper-demo/part-actuator-bracket#XY",
+          "name": "XY",
+          "plane": "XY"
+        },
+        {
+          "id": "project-open-gripper-demo/part-actuator-bracket#XZ",
+          "name": "XZ",
+          "plane": "XZ"
+        },
+        {
+          "id": "project-open-gripper-demo/part-actuator-bracket#YZ",
+          "name": "YZ",
+          "plane": "YZ"
+        }
+      ],
+      "features": [
+        {
+          "id": "project-open-gripper-demo/part-actuator-bracket#geometry",
+          "kind": "imported-primitive",
+          "name": "Imported primitive",
+          "primitive": {
+            "kind": "box",
+            "size": [
+              70.0,
+              45.0,
+              4.0
+            ]
+          },
+          "metadata": {}
+        }
+      ],
+      "body": {
+        "id": "project-open-gripper-demo/part-actuator-bracket#body",
+        "featureId": "project-open-gripper-demo/part-actuator-bracket#geometry",
+        "color": "#356caa"
+      },
+      "ports": [],
+      "material": {
+        "materialId": "mat-low-carbon-steel",
+        "name": "Low-carbon steel"
+      },
+      "source": {
+        "kind": "custom"
+      }
+    },
+    "metadata": {},
+    "extensions": {}
+  },
+  {
+    "format": "mechaflow-cad.document",
+    "schema_version": "2.0",
+    "document": {
+      "kind": "part",
+      "id": "project-open-gripper-demo/part-controller-pcb",
+      "definitionId": "project-open-gripper-demo/part-controller-pcb#definition",
+      "revision": 1,
+      "versionId": "d618eb3046fc60f96ff7ca65a01dd2ebbef83a4c3fa710c59a3e6da007a522ef",
+      "name": "Controller PCB placeholder",
+      "units": "mm",
+      "metadata": {
+        "project_v1": {
+          "projectId": "project-open-gripper-demo",
+          "part": {
+            "id": "part-controller-pcb",
+            "name": "Controller PCB placeholder",
+            "category": "electronics",
+            "purpose": "Provides connector metadata for PCB clearance and harness routing handoff.",
+            "material_id": "mat-fr4-generic",
+            "dimensions": {
+              "length_mm": 65.0,
+              "width_mm": 45.0,
+              "height_mm": null,
+              "diameter_mm": null,
+              "thickness_mm": 1.6,
+              "metadata": {}
+            },
+            "mass_kg": 0.04,
+            "manufacturing_options": [
+              {
+                "id": "mfg-controller-pcb",
+                "process": "pcb_fabrication",
+                "description": "Prototype PCB fabrication for fit and connector placement review.",
+                "cost": {
+                  "currency": "USD",
+                  "min": 10.0,
+                  "max": 40.0,
+                  "confidence": "estimated_from_heuristic"
+                },
+                "lead_time_days_min": 5.0,
+                "lead_time_days_max": 12.0,
+                "supplier_url": null,
+                "risk_notes": [],
+                "confidence": "estimated_from_heuristic"
+              }
+            ],
+            "related_fasteners": [],
+            "wiring_route_ids": [
+              "route-finger-sensor",
+              "route-main-harness"
+            ],
+            "source_file": null,
+            "metadata": {
+              "demo_design_criteria": {
+                "load_capacity_lb": null,
+                "load_capacity_status": "review-required",
+                "load_capacity_note": "The PCB is not a load-bearing part in this seed assembly. Board support and connector loads need review."
+              }
+            }
+          }
+        }
+      },
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "datumPlanes": [
+        {
+          "id": "project-open-gripper-demo/part-controller-pcb#XY",
+          "name": "XY",
+          "plane": "XY"
+        },
+        {
+          "id": "project-open-gripper-demo/part-controller-pcb#XZ",
+          "name": "XZ",
+          "plane": "XZ"
+        },
+        {
+          "id": "project-open-gripper-demo/part-controller-pcb#YZ",
+          "name": "YZ",
+          "plane": "YZ"
+        }
+      ],
+      "features": [
+        {
+          "id": "project-open-gripper-demo/part-controller-pcb#geometry",
+          "kind": "imported-primitive",
+          "name": "Imported primitive",
+          "primitive": {
+            "kind": "box",
+            "size": [
+              65.0,
+              45.0,
+              1.6
+            ]
+          },
+          "metadata": {}
+        }
+      ],
+      "body": {
+        "id": "project-open-gripper-demo/part-controller-pcb#body",
+        "featureId": "project-open-gripper-demo/part-controller-pcb#geometry",
+        "color": "#356caa"
+      },
+      "ports": [
+        {
+          "id": "conn-controller-finger",
+          "name": "Controller finger-sensor connector",
+          "kind": "electrical",
+          "frame": null,
+          "face": null,
+          "pins": [
+            "5V",
+            "GND",
+            "SIG+",
+            "SIG-"
+          ],
+          "metadata": {
+            "project_v1": {
+              "connector": {
+                "id": "conn-controller-finger",
+                "name": "Controller finger-sensor connector",
+                "pin_count": 4,
+                "part_id": "part-controller-pcb",
+                "component_id": "ec-controller-pcb",
+                "kind": "connector",
+                "gender": "board",
+                "pin_labels": [
+                  "5V",
+                  "GND",
+                  "SIG+",
+                  "SIG-"
+                ],
+                "voltage_rating_v": 24.0,
+                "current_rating_a": 1.0,
+                "mating_connector_id": null,
+                "notes": []
+              }
+            }
+          }
+        },
+        {
+          "id": "conn-controller",
+          "name": "Controller PCB harness connector",
+          "kind": "electrical",
+          "frame": null,
+          "face": null,
+          "pins": [
+            "24V",
+            "GND",
+            "IO1",
+            "IO2",
+            "IO3",
+            "IO4",
+            "SCL",
+            "SDA"
+          ],
+          "metadata": {
+            "project_v1": {
+              "connector": {
+                "id": "conn-controller",
+                "name": "Controller PCB harness connector",
+                "pin_count": 8,
+                "part_id": "part-controller-pcb",
+                "component_id": "ec-controller-pcb",
+                "kind": "connector",
+                "gender": "board",
+                "pin_labels": [
+                  "24V",
+                  "GND",
+                  "IO1",
+                  "IO2",
+                  "IO3",
+                  "IO4",
+                  "SCL",
+                  "SDA"
+                ],
+                "voltage_rating_v": 24.0,
+                "current_rating_a": 2.0,
+                "mating_connector_id": null,
+                "notes": []
+              }
+            }
+          }
+        }
+      ],
+      "material": {
+        "materialId": "mat-fr4-generic",
+        "name": "Generic FR-4 PCB laminate"
+      },
+      "source": {
+        "kind": "custom"
+      }
+    },
+    "metadata": {},
+    "extensions": {}
+  },
+  {
+    "format": "mechaflow-cad.document",
+    "schema_version": "2.0",
+    "document": {
+      "kind": "assembly",
+      "id": "project-open-gripper-demo/asm-open-gripper-demo",
+      "revision": 1,
+      "versionId": "c82638e479ea8e8504eba60809633b8d2435c1d52e561cb24943259555c8ade8",
+      "name": "Open gripper demo assembly",
+      "units": "mm",
+      "metadata": {
+        "project_v1": {
+          "projectId": "project-open-gripper-demo",
+          "assembly": {
+            "id": "asm-open-gripper-demo",
+            "name": "Open gripper demo assembly",
+            "root_node_id": "node-root",
+            "nodes": [
+              {
+                "id": "node-root",
+                "name": "Gripper root",
+                "assembly_id": "asm-open-gripper-demo",
+                "part_id": null,
+                "part_ids": [
+                  "part-palm-plate",
+                  "part-actuator-bracket",
+                  "part-controller-pcb"
+                ],
+                "child_assembly_ids": [
+                  "asm-finger"
+                ],
+                "exploded_transform": {
+                  "translation_mm": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "rotation_deg": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                }
+              },
+              {
+                "id": "node-finger",
+                "name": "Finger subassembly",
+                "assembly_id": "asm-open-gripper-demo",
+                "part_id": "part-finger-link",
+                "part_ids": [
+                  "part-finger-link"
+                ],
+                "child_assembly_ids": [],
+                "exploded_transform": {
+                  "translation_mm": {
+                    "x": 80.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "rotation_deg": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                }
+              }
+            ],
+            "wiring_routes": [
+              {
+                "id": "route-finger-sensor",
+                "name": "Finger force sensor lead",
+                "from_connector": {
+                  "id": "conn-controller-finger",
+                  "name": "Controller finger-sensor connector",
+                  "pin_count": 4,
+                  "part_id": "part-controller-pcb",
+                  "component_id": "ec-controller-pcb",
+                  "kind": "connector",
+                  "gender": "board",
+                  "pin_labels": [
+                    "5V",
+                    "GND",
+                    "SIG+",
+                    "SIG-"
+                  ],
+                  "voltage_rating_v": 24.0,
+                  "current_rating_a": 1.0,
+                  "mating_connector_id": null,
+                  "notes": []
+                },
+                "to_connector": {
+                  "id": "conn-finger",
+                  "name": "Finger sensor connector",
+                  "pin_count": 4,
+                  "part_id": "part-finger-link",
+                  "component_id": "ec-finger-force-sensor",
+                  "kind": "connector",
+                  "gender": "receptacle",
+                  "pin_labels": [
+                    "5V",
+                    "GND",
+                    "SIG+",
+                    "SIG-"
+                  ],
+                  "voltage_rating_v": 24.0,
+                  "current_rating_a": 1.0,
+                  "mating_connector_id": null,
+                  "notes": []
+                },
+                "endpoints": [
+                  {
+                    "connector_id": "conn-controller-finger",
+                    "part_id": "part-controller-pcb",
+                    "pin_label": null,
+                    "role": "source",
+                    "notes": []
+                  },
+                  {
+                    "connector_id": "conn-finger",
+                    "part_id": "part-finger-link",
+                    "pin_label": null,
+                    "role": "sink",
+                    "notes": []
+                  }
+                ],
+                "path_points_mm": [
+                  {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  {
+                    "x": 40.0,
+                    "y": 8.0,
+                    "z": 5.0
+                  },
+                  {
+                    "x": 95.0,
+                    "y": 10.0,
+                    "z": 4.0
+                  }
+                ],
+                "wire_segment_ids": [
+                  "wire-finger-sensor-lead"
+                ],
+                "electronics_component_ids": [
+                  "ec-controller-pcb",
+                  "ec-finger-force-sensor"
+                ],
+                "bend_radius_min_mm": 12.0,
+                "clearance_min_mm": 2.0,
+                "service_loop_mm": 18.0,
+                "rule_set_id": "rule-mvp-gripper-harness",
+                "harness_bom": [
+                  "bom-wire-finger-sensor-lead"
+                ],
+                "diagram_ref": "wireviz://open-gripper/finger-sensor",
+                "risk_notes": [
+                  "Clearance needs a geometry check after exploded-view extraction is real."
+                ],
+                "confidence": "estimated_from_heuristic"
+              },
+              {
+                "id": "route-main-harness",
+                "name": "Main palm harness",
+                "from_connector": {
+                  "id": "conn-controller",
+                  "name": "Controller PCB harness connector",
+                  "pin_count": 8,
+                  "part_id": "part-controller-pcb",
+                  "component_id": "ec-controller-pcb",
+                  "kind": "connector",
+                  "gender": "board",
+                  "pin_labels": [
+                    "24V",
+                    "GND",
+                    "IO1",
+                    "IO2",
+                    "IO3",
+                    "IO4",
+                    "SCL",
+                    "SDA"
+                  ],
+                  "voltage_rating_v": 24.0,
+                  "current_rating_a": 2.0,
+                  "mating_connector_id": null,
+                  "notes": []
+                },
+                "to_connector": {
+                  "id": "conn-palm-main",
+                  "name": "Palm pass-through",
+                  "pin_count": 8,
+                  "part_id": "part-palm-plate",
+                  "component_id": "ec-palm-pass-through",
+                  "kind": "connector",
+                  "gender": "inline",
+                  "pin_labels": [
+                    "24V",
+                    "GND",
+                    "IO1",
+                    "IO2",
+                    "IO3",
+                    "IO4",
+                    "SCL",
+                    "SDA"
+                  ],
+                  "voltage_rating_v": 24.0,
+                  "current_rating_a": 2.0,
+                  "mating_connector_id": null,
+                  "notes": []
+                },
+                "endpoints": [
+                  {
+                    "connector_id": "conn-controller",
+                    "part_id": "part-controller-pcb",
+                    "pin_label": null,
+                    "role": "source",
+                    "notes": []
+                  },
+                  {
+                    "connector_id": "conn-palm-main",
+                    "part_id": "part-palm-plate",
+                    "pin_label": null,
+                    "role": "service_disconnect",
+                    "notes": []
+                  }
+                ],
+                "path_points_mm": [
+                  {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  {
+                    "x": 25.0,
+                    "y": 20.0,
+                    "z": 4.0
+                  },
+                  {
+                    "x": 60.0,
+                    "y": 25.0,
+                    "z": 6.0
+                  }
+                ],
+                "wire_segment_ids": [
+                  "wire-main-palm-harness"
+                ],
+                "electronics_component_ids": [
+                  "ec-controller-pcb",
+                  "ec-palm-pass-through"
+                ],
+                "bend_radius_min_mm": 20.0,
+                "clearance_min_mm": 3.0,
+                "service_loop_mm": 35.0,
+                "rule_set_id": "rule-mvp-gripper-harness",
+                "harness_bom": [
+                  "bom-wire-main-palm-harness",
+                  "bom-palm-grommet"
+                ],
+                "diagram_ref": "wireviz://open-gripper/main-palm-harness",
+                "risk_notes": [
+                  "Board keep-outs and service-loop clearance need a geometry worker check."
+                ],
+                "confidence": "estimated_from_heuristic"
+              }
+            ],
+            "assembly_structure_confidence": "estimated_from_heuristic"
+          },
+          "unplacedPartIds": []
+        }
+      },
+      "parts": [
+        {
+          "kind": "part",
+          "id": "project-open-gripper-demo/part-finger-link",
+          "definitionId": "project-open-gripper-demo/part-finger-link#definition",
+          "revision": 1,
+          "versionId": "ffddc5ebb2efee81f1723e566102ef4a43992e1124ce64a5d8781f88c4df4861",
+          "name": "Finger link",
+          "units": "mm",
+          "metadata": {
+            "project_v1": {
+              "projectId": "project-open-gripper-demo",
+              "part": {
+                "id": "part-finger-link",
+                "name": "Finger link",
+                "category": "load-bearing link",
+                "purpose": "Transfers gripping load from actuator linkage to contact pad.",
+                "material_id": "mat-aluminum-6061-t6",
+                "dimensions": {
+                  "length_mm": 140.0,
+                  "width_mm": 22.0,
+                  "height_mm": null,
+                  "diameter_mm": null,
+                  "thickness_mm": 6.0,
+                  "metadata": {
+                    "pin_hole_diameter_mm": 4
+                  }
+                },
+                "mass_kg": 0.11,
+                "manufacturing_options": [
+                  {
+                    "id": "mfg-finger-cnc",
+                    "process": "cnc_machining",
+                    "description": "2.5D CNC machined plate with deburred edges.",
+                    "cost": {
+                      "currency": "USD",
+                      "min": 25.0,
+                      "max": 80.0,
+                      "confidence": "estimated_from_heuristic"
+                    },
+                    "lead_time_days_min": 3.0,
+                    "lead_time_days_max": 10.0,
+                    "supplier_url": null,
+                    "risk_notes": [
+                      "Best current fit for the preserved 50 lb payload task."
+                    ],
+                    "confidence": "estimated_from_heuristic"
+                  },
+                  {
+                    "id": "mfg-finger-print",
+                    "process": "additive_fdm",
+                    "description": "Prototype print for fit checks only unless re-rated.",
+                    "cost": {
+                      "currency": "USD",
+                      "min": 3.0,
+                      "max": 12.0,
+                      "confidence": "estimated_from_heuristic"
+                    },
+                    "lead_time_days_min": 1.0,
+                    "lead_time_days_max": 3.0,
+                    "supplier_url": null,
+                    "risk_notes": [
+                      "Layer direction can make payload rating much lower."
+                    ],
+                    "confidence": "estimated_from_heuristic"
+                  }
+                ],
+                "related_fasteners": [
+                  "M4 shoulder screw",
+                  "M4 locknut"
+                ],
+                "wiring_route_ids": [
+                  "route-finger-sensor"
+                ],
+                "source_file": "gripper.step#finger-link",
+                "metadata": {
+                  "service_minutes": 10,
+                  "demo_design_criteria": {
+                    "load_capacity_lb": 58,
+                    "load_capacity_status": "estimated_from_heuristic",
+                    "load_capacity_note": "Seeded quick-check limit for the demo finger link. This is not FEA and needs review before the 50 lb task is trusted."
+                  }
+                }
+              }
+            }
+          },
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "datumPlanes": [
+            {
+              "id": "project-open-gripper-demo/part-finger-link#XY",
+              "name": "XY",
+              "plane": "XY"
+            },
+            {
+              "id": "project-open-gripper-demo/part-finger-link#XZ",
+              "name": "XZ",
+              "plane": "XZ"
+            },
+            {
+              "id": "project-open-gripper-demo/part-finger-link#YZ",
+              "name": "YZ",
+              "plane": "YZ"
+            }
+          ],
+          "features": [
+            {
+              "id": "project-open-gripper-demo/part-finger-link#geometry",
+              "kind": "imported-primitive",
+              "name": "Imported primitive",
+              "primitive": {
+                "kind": "box",
+                "size": [
+                  140.0,
+                  22.0,
+                  6.0
+                ]
+              },
+              "metadata": {}
+            }
+          ],
+          "body": {
+            "id": "project-open-gripper-demo/part-finger-link#body",
+            "featureId": "project-open-gripper-demo/part-finger-link#geometry",
+            "color": "#356caa"
+          },
+          "ports": [
+            {
+              "id": "conn-finger",
+              "name": "Finger sensor connector",
+              "kind": "electrical",
+              "frame": null,
+              "face": null,
+              "pins": [
+                "5V",
+                "GND",
+                "SIG+",
+                "SIG-"
+              ],
+              "metadata": {
+                "project_v1": {
+                  "connector": {
+                    "id": "conn-finger",
+                    "name": "Finger sensor connector",
+                    "pin_count": 4,
+                    "part_id": "part-finger-link",
+                    "component_id": "ec-finger-force-sensor",
+                    "kind": "connector",
+                    "gender": "receptacle",
+                    "pin_labels": [
+                      "5V",
+                      "GND",
+                      "SIG+",
+                      "SIG-"
+                    ],
+                    "voltage_rating_v": 24.0,
+                    "current_rating_a": 1.0,
+                    "mating_connector_id": null,
+                    "notes": []
+                  }
+                }
+              }
+            }
+          ],
+          "material": {
+            "materialId": "mat-aluminum-6061-t6",
+            "name": "Aluminum 6061-T6"
+          },
+          "source": {
+            "kind": "custom"
+          }
+        },
+        {
+          "kind": "part",
+          "id": "project-open-gripper-demo/part-palm-plate",
+          "definitionId": "project-open-gripper-demo/part-palm-plate#definition",
+          "revision": 1,
+          "versionId": "d887d896c83341d41d787c5bd8b50bfdcbd61db120e5fdc086e7634fd9da53ec",
+          "name": "Palm plate",
+          "units": "mm",
+          "metadata": {
+            "project_v1": {
+              "projectId": "project-open-gripper-demo",
+              "part": {
+                "id": "part-palm-plate",
+                "name": "Palm plate",
+                "category": "base plate",
+                "purpose": "Supports finger pivots and mounts to the robot wrist adapter.",
+                "material_id": "mat-aluminum-6061-t6",
+                "dimensions": {
+                  "length_mm": 120.0,
+                  "width_mm": 90.0,
+                  "height_mm": null,
+                  "diameter_mm": null,
+                  "thickness_mm": 8.0,
+                  "metadata": {}
+                },
+                "mass_kg": 0.24,
+                "manufacturing_options": [
+                  {
+                    "id": "mfg-palm-cnc",
+                    "process": "cnc_machining",
+                    "description": "CNC plate with wrist adapter holes and dowel locations.",
+                    "cost": {
+                      "currency": "USD",
+                      "min": 45.0,
+                      "max": 120.0,
+                      "confidence": "estimated_from_heuristic"
+                    },
+                    "lead_time_days_min": 4.0,
+                    "lead_time_days_max": 10.0,
+                    "supplier_url": null,
+                    "risk_notes": [
+                      "Cable pass-through requires a clearance review."
+                    ],
+                    "confidence": "estimated_from_heuristic"
+                  }
+                ],
+                "related_fasteners": [
+                  "M6 ISO 9409 screw",
+                  "dowel pin"
+                ],
+                "wiring_route_ids": [
+                  "route-main-harness"
+                ],
+                "source_file": "gripper.step#palm-plate",
+                "metadata": {
+                  "preferred_manufacturing_process": "cnc_machining",
+                  "demo_design_criteria": {
+                    "load_capacity_lb": 75,
+                    "load_capacity_status": "estimated_from_heuristic",
+                    "load_capacity_note": "Seeded support capacity for visual triage. Fastener pull-out and wrist adapter loads still need engineering review."
+                  }
+                }
+              }
+            }
+          },
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "datumPlanes": [
+            {
+              "id": "project-open-gripper-demo/part-palm-plate#XY",
+              "name": "XY",
+              "plane": "XY"
+            },
+            {
+              "id": "project-open-gripper-demo/part-palm-plate#XZ",
+              "name": "XZ",
+              "plane": "XZ"
+            },
+            {
+              "id": "project-open-gripper-demo/part-palm-plate#YZ",
+              "name": "YZ",
+              "plane": "YZ"
+            }
+          ],
+          "features": [
+            {
+              "id": "project-open-gripper-demo/part-palm-plate#geometry",
+              "kind": "imported-primitive",
+              "name": "Imported primitive",
+              "primitive": {
+                "kind": "box",
+                "size": [
+                  120.0,
+                  90.0,
+                  8.0
+                ]
+              },
+              "metadata": {}
+            }
+          ],
+          "body": {
+            "id": "project-open-gripper-demo/part-palm-plate#body",
+            "featureId": "project-open-gripper-demo/part-palm-plate#geometry",
+            "color": "#356caa"
+          },
+          "ports": [
+            {
+              "id": "conn-palm-main",
+              "name": "Palm pass-through",
+              "kind": "electrical",
+              "frame": null,
+              "face": null,
+              "pins": [
+                "24V",
+                "GND",
+                "IO1",
+                "IO2",
+                "IO3",
+                "IO4",
+                "SCL",
+                "SDA"
+              ],
+              "metadata": {
+                "project_v1": {
+                  "connector": {
+                    "id": "conn-palm-main",
+                    "name": "Palm pass-through",
+                    "pin_count": 8,
+                    "part_id": "part-palm-plate",
+                    "component_id": "ec-palm-pass-through",
+                    "kind": "connector",
+                    "gender": "inline",
+                    "pin_labels": [
+                      "24V",
+                      "GND",
+                      "IO1",
+                      "IO2",
+                      "IO3",
+                      "IO4",
+                      "SCL",
+                      "SDA"
+                    ],
+                    "voltage_rating_v": 24.0,
+                    "current_rating_a": 2.0,
+                    "mating_connector_id": null,
+                    "notes": []
+                  }
+                }
+              }
+            }
+          ],
+          "material": {
+            "materialId": "mat-aluminum-6061-t6",
+            "name": "Aluminum 6061-T6"
+          },
+          "source": {
+            "kind": "custom"
+          }
+        },
+        {
+          "kind": "part",
+          "id": "project-open-gripper-demo/part-actuator-bracket",
+          "definitionId": "project-open-gripper-demo/part-actuator-bracket#definition",
+          "revision": 1,
+          "versionId": "1ec819dd1942feb442b61186e3a45cc5cc32c30a874ba2f8c13a138a4df9d6a4",
+          "name": "Actuator bracket",
+          "units": "mm",
+          "metadata": {
+            "project_v1": {
+              "projectId": "project-open-gripper-demo",
+              "part": {
+                "id": "part-actuator-bracket",
+                "name": "Actuator bracket",
+                "category": "mounting bracket",
+                "purpose": "Locates the linear actuator and resists reaction loads from the gripper stroke.",
+                "material_id": "mat-low-carbon-steel",
+                "dimensions": {
+                  "length_mm": 70.0,
+                  "width_mm": 45.0,
+                  "height_mm": null,
+                  "diameter_mm": null,
+                  "thickness_mm": 4.0,
+                  "metadata": {}
+                },
+                "mass_kg": 0.18,
+                "manufacturing_options": [
+                  {
+                    "id": "mfg-bracket-sheet",
+                    "process": "sheet_metal",
+                    "description": "Laser cut and bent low-carbon steel bracket.",
+                    "cost": {
+                      "currency": "USD",
+                      "min": 18.0,
+                      "max": 48.0,
+                      "confidence": "estimated_from_heuristic"
+                    },
+                    "lead_time_days_min": 3.0,
+                    "lead_time_days_max": 8.0,
+                    "supplier_url": null,
+                    "risk_notes": [
+                      "Bend tolerance can shift actuator alignment."
+                    ],
+                    "confidence": "estimated_from_heuristic"
+                  }
+                ],
+                "related_fasteners": [
+                  "M5 rail screw",
+                  "M3 motor mount screw"
+                ],
+                "wiring_route_ids": [],
+                "source_file": "gripper.step#actuator-bracket",
+                "metadata": {
+                  "demo_design_criteria": {
+                    "load_capacity_lb": 62,
+                    "load_capacity_status": "estimated_from_heuristic",
+                    "load_capacity_note": "Seeded bracket reaction-load capacity for the local demo only. Bend radius, fatigue, and actuator mounting loads are not solved."
+                  }
+                }
+              }
+            }
+          },
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "datumPlanes": [
+            {
+              "id": "project-open-gripper-demo/part-actuator-bracket#XY",
+              "name": "XY",
+              "plane": "XY"
+            },
+            {
+              "id": "project-open-gripper-demo/part-actuator-bracket#XZ",
+              "name": "XZ",
+              "plane": "XZ"
+            },
+            {
+              "id": "project-open-gripper-demo/part-actuator-bracket#YZ",
+              "name": "YZ",
+              "plane": "YZ"
+            }
+          ],
+          "features": [
+            {
+              "id": "project-open-gripper-demo/part-actuator-bracket#geometry",
+              "kind": "imported-primitive",
+              "name": "Imported primitive",
+              "primitive": {
+                "kind": "box",
+                "size": [
+                  70.0,
+                  45.0,
+                  4.0
+                ]
+              },
+              "metadata": {}
+            }
+          ],
+          "body": {
+            "id": "project-open-gripper-demo/part-actuator-bracket#body",
+            "featureId": "project-open-gripper-demo/part-actuator-bracket#geometry",
+            "color": "#356caa"
+          },
+          "ports": [],
+          "material": {
+            "materialId": "mat-low-carbon-steel",
+            "name": "Low-carbon steel"
+          },
+          "source": {
+            "kind": "custom"
+          }
+        },
+        {
+          "kind": "part",
+          "id": "project-open-gripper-demo/part-controller-pcb",
+          "definitionId": "project-open-gripper-demo/part-controller-pcb#definition",
+          "revision": 1,
+          "versionId": "d618eb3046fc60f96ff7ca65a01dd2ebbef83a4c3fa710c59a3e6da007a522ef",
+          "name": "Controller PCB placeholder",
+          "units": "mm",
+          "metadata": {
+            "project_v1": {
+              "projectId": "project-open-gripper-demo",
+              "part": {
+                "id": "part-controller-pcb",
+                "name": "Controller PCB placeholder",
+                "category": "electronics",
+                "purpose": "Provides connector metadata for PCB clearance and harness routing handoff.",
+                "material_id": "mat-fr4-generic",
+                "dimensions": {
+                  "length_mm": 65.0,
+                  "width_mm": 45.0,
+                  "height_mm": null,
+                  "diameter_mm": null,
+                  "thickness_mm": 1.6,
+                  "metadata": {}
+                },
+                "mass_kg": 0.04,
+                "manufacturing_options": [
+                  {
+                    "id": "mfg-controller-pcb",
+                    "process": "pcb_fabrication",
+                    "description": "Prototype PCB fabrication for fit and connector placement review.",
+                    "cost": {
+                      "currency": "USD",
+                      "min": 10.0,
+                      "max": 40.0,
+                      "confidence": "estimated_from_heuristic"
+                    },
+                    "lead_time_days_min": 5.0,
+                    "lead_time_days_max": 12.0,
+                    "supplier_url": null,
+                    "risk_notes": [],
+                    "confidence": "estimated_from_heuristic"
+                  }
+                ],
+                "related_fasteners": [],
+                "wiring_route_ids": [
+                  "route-finger-sensor",
+                  "route-main-harness"
+                ],
+                "source_file": null,
+                "metadata": {
+                  "demo_design_criteria": {
+                    "load_capacity_lb": null,
+                    "load_capacity_status": "review-required",
+                    "load_capacity_note": "The PCB is not a load-bearing part in this seed assembly. Board support and connector loads need review."
+                  }
+                }
+              }
+            }
+          },
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "datumPlanes": [
+            {
+              "id": "project-open-gripper-demo/part-controller-pcb#XY",
+              "name": "XY",
+              "plane": "XY"
+            },
+            {
+              "id": "project-open-gripper-demo/part-controller-pcb#XZ",
+              "name": "XZ",
+              "plane": "XZ"
+            },
+            {
+              "id": "project-open-gripper-demo/part-controller-pcb#YZ",
+              "name": "YZ",
+              "plane": "YZ"
+            }
+          ],
+          "features": [
+            {
+              "id": "project-open-gripper-demo/part-controller-pcb#geometry",
+              "kind": "imported-primitive",
+              "name": "Imported primitive",
+              "primitive": {
+                "kind": "box",
+                "size": [
+                  65.0,
+                  45.0,
+                  1.6
+                ]
+              },
+              "metadata": {}
+            }
+          ],
+          "body": {
+            "id": "project-open-gripper-demo/part-controller-pcb#body",
+            "featureId": "project-open-gripper-demo/part-controller-pcb#geometry",
+            "color": "#356caa"
+          },
+          "ports": [
+            {
+              "id": "conn-controller-finger",
+              "name": "Controller finger-sensor connector",
+              "kind": "electrical",
+              "frame": null,
+              "face": null,
+              "pins": [
+                "5V",
+                "GND",
+                "SIG+",
+                "SIG-"
+              ],
+              "metadata": {
+                "project_v1": {
+                  "connector": {
+                    "id": "conn-controller-finger",
+                    "name": "Controller finger-sensor connector",
+                    "pin_count": 4,
+                    "part_id": "part-controller-pcb",
+                    "component_id": "ec-controller-pcb",
+                    "kind": "connector",
+                    "gender": "board",
+                    "pin_labels": [
+                      "5V",
+                      "GND",
+                      "SIG+",
+                      "SIG-"
+                    ],
+                    "voltage_rating_v": 24.0,
+                    "current_rating_a": 1.0,
+                    "mating_connector_id": null,
+                    "notes": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "conn-controller",
+              "name": "Controller PCB harness connector",
+              "kind": "electrical",
+              "frame": null,
+              "face": null,
+              "pins": [
+                "24V",
+                "GND",
+                "IO1",
+                "IO2",
+                "IO3",
+                "IO4",
+                "SCL",
+                "SDA"
+              ],
+              "metadata": {
+                "project_v1": {
+                  "connector": {
+                    "id": "conn-controller",
+                    "name": "Controller PCB harness connector",
+                    "pin_count": 8,
+                    "part_id": "part-controller-pcb",
+                    "component_id": "ec-controller-pcb",
+                    "kind": "connector",
+                    "gender": "board",
+                    "pin_labels": [
+                      "24V",
+                      "GND",
+                      "IO1",
+                      "IO2",
+                      "IO3",
+                      "IO4",
+                      "SCL",
+                      "SDA"
+                    ],
+                    "voltage_rating_v": 24.0,
+                    "current_rating_a": 2.0,
+                    "mating_connector_id": null,
+                    "notes": []
+                  }
+                }
+              }
+            }
+          ],
+          "material": {
+            "materialId": "mat-fr4-generic",
+            "name": "Generic FR-4 PCB laminate"
+          },
+          "source": {
+            "kind": "custom"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "part-finger-link",
+          "name": "Finger link",
+          "reference": {
+            "documentId": "project-open-gripper-demo/part-finger-link",
+            "definitionId": "project-open-gripper-demo/part-finger-link#definition",
+            "revision": 1,
+            "versionId": "ffddc5ebb2efee81f1723e566102ef4a43992e1124ce64a5d8781f88c4df4861"
+          },
+          "positionMm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationRad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "grounded": false,
+          "metadata": {}
+        },
+        {
+          "id": "part-palm-plate",
+          "name": "Palm plate",
+          "reference": {
+            "documentId": "project-open-gripper-demo/part-palm-plate",
+            "definitionId": "project-open-gripper-demo/part-palm-plate#definition",
+            "revision": 1,
+            "versionId": "d887d896c83341d41d787c5bd8b50bfdcbd61db120e5fdc086e7634fd9da53ec"
+          },
+          "positionMm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationRad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "grounded": false,
+          "metadata": {}
+        },
+        {
+          "id": "part-actuator-bracket",
+          "name": "Actuator bracket",
+          "reference": {
+            "documentId": "project-open-gripper-demo/part-actuator-bracket",
+            "definitionId": "project-open-gripper-demo/part-actuator-bracket#definition",
+            "revision": 1,
+            "versionId": "1ec819dd1942feb442b61186e3a45cc5cc32c30a874ba2f8c13a138a4df9d6a4"
+          },
+          "positionMm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationRad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "grounded": false,
+          "metadata": {}
+        },
+        {
+          "id": "part-controller-pcb",
+          "name": "Controller PCB placeholder",
+          "reference": {
+            "documentId": "project-open-gripper-demo/part-controller-pcb",
+            "definitionId": "project-open-gripper-demo/part-controller-pcb#definition",
+            "revision": 1,
+            "versionId": "d618eb3046fc60f96ff7ca65a01dd2ebbef83a4c3fa710c59a3e6da007a522ef"
+          },
+          "positionMm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotationRad": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "grounded": false,
+          "metadata": {}
+        }
+      ],
+      "mates": [],
+      "relationships": []
+    },
+    "metadata": {},
+    "extensions": {}
+  },
+  {
+    "format": "mechaflow-cad.document",
+    "schema_version": "2.0",
+    "document": {
+      "kind": "assembly",
+      "id": "project-open-gripper-demo/asm-finger",
+      "revision": 1,
+      "versionId": "90ca92454de399bb73cf432ac1332b3917a8f4af90992d80ccb2a5c62fef623a",
+      "name": "Finger subassembly",
+      "units": "mm",
+      "metadata": {
+        "project_v1": {
+          "projectId": "project-open-gripper-demo",
+          "assembly": {
+            "id": "asm-finger",
+            "name": "Finger subassembly",
+            "root_node_id": "node-finger-assembly",
+            "nodes": [
+              {
+                "id": "node-finger-assembly",
+                "name": "Finger subassembly visual",
+                "assembly_id": "asm-finger",
+                "part_id": "part-finger-link",
+                "part_ids": [],
+                "child_assembly_ids": [],
+                "exploded_transform": {
+                  "translation_mm": {
+                    "x": 80.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "rotation_deg": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                }
+              }
+            ],
+            "wiring_routes": [],
+            "assembly_structure_confidence": "unknown_or_needs_review"
+          },
+          "unplacedPartIds": []
+        }
+      },
+      "parts": [],
+      "instances": [],
+      "mates": [],
+      "relationships": []
+    },
+    "metadata": {},
+    "extensions": {}
+  }
+]

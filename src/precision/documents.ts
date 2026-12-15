@@ -2,7 +2,10 @@ import type { AuthoringUnit } from '../types';
 import type { ManagedReference } from './managedPaths';
 import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 
-/** Native canonical data only. No camera, mesh, exploded placement or React state. */
+/** Native canonical data only. No camera, mesh, exploded placement or React state.
+ * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
+ * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
+export const DOCUMENT_SCHEMA_VERSION = '2.0';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -27,9 +30,22 @@ interface DocumentBase {
   units: AuthoringUnit; metadata: Metadata;
   managedDependencies?: ManagedReference[];
 }
+/** A face named relative to the feature that makes it. */
+export interface FaceReference { featureId: string; face: string }
+/** A connection point on a part. `frame` is null while its position is not modeled. */
+export interface Port {
+  id: string; name: string; kind: 'mechanical' | 'electrical';
+  frame: { originMm: Vec3; zAxis: Vec3; xAxis: Vec3 } | null;
+  face: FaceReference | null;
+  pins: string[]; metadata: Metadata;
+}
+export interface MaterialReference { materialId: string; name: string }
+/** A library part is pinned to one version of the library item. */
+export type PartSource = { kind: 'custom' } | { kind: 'library'; libraryId: string; itemId: string; version: string };
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
+  ports: Port[]; material: MaterialReference | null; source: PartSource;
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;
@@ -38,26 +54,36 @@ export interface PartReference {
 }
 export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
-  positionMm: Vec3; rotationRad: Vec3; metadata: Metadata;
+  positionMm: Vec3; rotationRad: Vec3; grounded: boolean; metadata: Metadata;
 }
+/** A recorded joint between two instances. Nothing solves it yet. */
+export interface Mate {
+  id: string; name: string;
+  kind: 'fastened' | 'revolute' | 'slider' | 'cylindrical' | 'planar' | 'unspecified';
+  ends: [MateEnd, MateEnd];
+  motion: 'static' | 'driven' | 'free' | null;
+  limits: { translationMm: [number, number] | null; rotationRad: [number, number] | null } | null;
+  metadata: Metadata;
+}
+export interface MateEnd { instanceId: string; portId: string | null }
 export interface AssemblyDocument extends DocumentBase {
-  kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[];
+  kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
   // Informational relationship records, never a claim of solved assembly constraints.
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];
 }
 export type CadDocument = PartDocument | AssemblyDocument;
 export interface DocumentFile {
-  format: 'mechaflow-cad.document'; schema_version: '1.0'; document: CadDocument;
+  format: 'mechaflow-cad.document'; schema_version: typeof DOCUMENT_SCHEMA_VERSION; document: CadDocument;
   metadata: Metadata; extensions: Metadata;
 }
 export const nativeExtension = (document: CadDocument): string => document.kind === 'part' ? '.mfpart.json' : '.mfassembly.json';
 export const identity = (): string => crypto.randomUUID();
 export function newPart(name = 'Untitled part'): PartDocument {
   return { kind: 'part', id: identity(), definitionId: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, origin: [0, 0, 0],
-    datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null };
+    datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null, ports: [], material: null, source: { kind: 'custom' } };
 }
 export function newAssembly(name = 'Untitled assembly'): AssemblyDocument {
-  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], relationships: [] };
+  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], relationships: [] };
 }
 export function referenceTo(part: PartDocument): PartReference {
   return { documentId: part.id, definitionId: part.definitionId, revision: part.revision, versionId: part.versionId };
@@ -78,7 +104,7 @@ export function insertPart(assembly: AssemblyDocument, part: PartDocument, posit
   const existing = next.parts.find(p => p.id === part.id && p.versionId === part.versionId);
   if (existing && canonicalJson(existing) !== canonicalJson(snapshot)) throw Error('Conflicting content for the same pinned part version.');
   if (!existing) next.parts.push(snapshot);
-  next.instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: [...positionMm], rotationRad: [...rotationRad], metadata: {} });
+  next.instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: [...positionMm], rotationRad: [...rotationRad], grounded: false, metadata: {} });
   next.revision++; next.versionId = identity();
   return next;
 }

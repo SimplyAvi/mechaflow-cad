@@ -57,7 +57,7 @@ Work is organized as isolated Part and Assembly documents, each in its own tab; 
 
 - **Save** (Ctrl/Cmd+S) writes to the browser's private storage for this origin (OPFS). It survives reload, is separate per origin and port, and is removed when site data is cleared. The last saved document reopens on load. A save never overwrites a version that another window saved in the meantime.
 - **Download** writes the active document as a native `.mfpart.json` or `.mfassembly.json` file, and **Open** reads one back.
-- An assembly embeds the exact part versions its instances pin. `documents.ts` holds the model, `documentFile.ts` its validation, and `savedDocuments.ts` the content-addressed layout (`project.mfproject.json`, `documents/index.json`, `versions/<id hash>/<content hash>`).
+- An assembly embeds the exact part versions its instances pin. `documents.ts` holds the model, `documentFile.ts` its validation ([document schema](document-schema.md), shared with the backend), and `savedDocuments.ts` the content-addressed layout (`project.mfproject.json`, `documents/index.json`, `versions/<id hash>/<content hash>`).
 
 `SceneController` owns the renderer and camera for one canvas: `SolidPart[]` goes in (canonical millimeters, Z up) and selection comes out. Each route is its own chunk, so the cockpit loads no Three.js and the workspace loads none of the cockpit's styles.
 

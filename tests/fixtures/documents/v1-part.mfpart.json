@@ -1,0 +1,147 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "1.0",
+  "document": {
+    "kind": "part",
+    "id": "7cbb9f84-e11d-46e2-942e-1041573b8900",
+    "definitionId": "adf8e473-64a7-42ed-8082-6f0f1b9c118b",
+    "revision": 1,
+    "versionId": "94bb7101-2e77-437b-8c1c-f08b73bcd5e8",
+    "name": "Part 2",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "e095137a-36d2-4d30-98d4-ecc5767aadb9",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "eb86fdb7-92e1-4d8f-9239-b1b64cd06464",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "f5c55208-d038-4751-96e0-94c60947095f",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "58242c25-f436-4272-b325-f6a90bc542f3",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "eb86fdb7-92e1-4d8f-9239-b1b64cd06464",
+        "points": [
+          {
+            "id": "64f33f46-e627-485a-b7b8-d3a2dc6902f8",
+            "uv": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "67767a11-33d7-4c73-be97-5277231a1814",
+            "uv": [
+              80,
+              0
+            ]
+          },
+          {
+            "id": "b025a481-d606-4cd8-b05c-695ca1a754eb",
+            "uv": [
+              80,
+              30
+            ]
+          },
+          {
+            "id": "41bd17d9-e74b-4eec-a142-df3f6407d766",
+            "uv": [
+              0,
+              30
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "ac06c335-6a61-4060-84fd-3d5eb5bde948",
+            "kind": "line",
+            "start": "64f33f46-e627-485a-b7b8-d3a2dc6902f8",
+            "end": "67767a11-33d7-4c73-be97-5277231a1814"
+          },
+          {
+            "id": "564f7973-6257-4888-afd8-7d3d174e8d7f",
+            "kind": "line",
+            "start": "67767a11-33d7-4c73-be97-5277231a1814",
+            "end": "b025a481-d606-4cd8-b05c-695ca1a754eb"
+          },
+          {
+            "id": "13f6200a-6431-46a7-90df-3f02aed91fe5",
+            "kind": "line",
+            "start": "b025a481-d606-4cd8-b05c-695ca1a754eb",
+            "end": "41bd17d9-e74b-4eec-a142-df3f6407d766"
+          },
+          {
+            "id": "dd58ae53-4e25-4e92-9ecd-73ed170e3193",
+            "kind": "line",
+            "start": "41bd17d9-e74b-4eec-a142-df3f6407d766",
+            "end": "64f33f46-e627-485a-b7b8-d3a2dc6902f8"
+          }
+        ],
+        "dimensions": [
+          {
+            "id": "cd0ae3e4-26bb-4f4e-b614-5eb683086f64",
+            "kind": "distance",
+            "start": "64f33f46-e627-485a-b7b8-d3a2dc6902f8",
+            "end": "67767a11-33d7-4c73-be97-5277231a1814",
+            "valueMm": 80
+          }
+        ],
+        "constraints": [
+          {
+            "id": "78cba8e5-d9bb-47b9-bae9-a2c13685a328",
+            "kind": "coincident",
+            "pointId": "64f33f46-e627-485a-b7b8-d3a2dc6902f8"
+          },
+          {
+            "id": "35188506-3c67-4c73-9467-3b6f4fea5f4d",
+            "kind": "coincident",
+            "pointId": "67767a11-33d7-4c73-be97-5277231a1814"
+          },
+          {
+            "id": "6f771d7b-a5e5-409b-b195-b56441090c20",
+            "kind": "coincident",
+            "pointId": "b025a481-d606-4cd8-b05c-695ca1a754eb"
+          },
+          {
+            "id": "a0029d74-6fdf-45d0-af80-3407697fc1bb",
+            "kind": "coincident",
+            "pointId": "41bd17d9-e74b-4eec-a142-df3f6407d766"
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "id": "39606dab-9527-421e-8df4-dfaa8dc597d9",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "58242c25-f436-4272-b325-f6a90bc542f3",
+        "depthMm": 10,
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "9f314744-2d09-4acf-92f7-58d26c4fef0c",
+      "featureId": "39606dab-9527-421e-8df4-dfaa8dc597d9",
+      "color": "#356caa"
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}
