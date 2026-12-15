@@ -1,0 +1,93 @@
+import { useEffect, useRef, type RefObject } from 'react';
+import type { Documents } from './useDocuments';
+import { saveState } from './useDocuments';
+
+const kindName = { part: 'Part', assembly: 'Assembly' } as const;
+
+export function DocumentTabs({ documents, onClose }: { documents: Documents; onClose: (id: string) => void }) {
+  const { tabs, active, busy } = documents;
+  const current = useRef<HTMLLIElement>(null);
+  const activeId = active?.file.document.id;
+  // The strip scrolls on narrow screens; the active tab must stay in sight.
+  useEffect(() => { current.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [activeId]);
+  return <nav className="document-tabs" aria-label="Open documents">
+    {!tabs.length && <span className="document-tabs-empty">No document open</span>}
+    <ul>
+      {tabs.map(tab => {
+        const { id, name, kind } = tab.file.document, state = saveState(tab);
+        return <li key={id} ref={tab === active ? current : undefined} className={tab === active ? 'is-active' : ''}>
+          <button type="button" className="document-tab" aria-current={tab === active ? 'page' : undefined} disabled={busy} onClick={() => documents.activate(id)}>
+            <span className={`kind-glyph kind-${kind}`} aria-hidden="true" />
+            <span className="document-tab-name">{name}</span>
+            <span className="sr-only">, {kindName[kind]}{state === 'Saved' ? '' : `, ${state.toLowerCase()}`}</span>
+            {state !== 'Saved' && <span className="dirty-dot" aria-hidden="true" title={state} />}
+          </button>
+          <button type="button" className="document-close" aria-label={`Close ${name}`} disabled={busy} onClick={() => onClose(id)}>×</button>
+        </li>;
+      })}
+    </ul>
+  </nav>;
+}
+
+export function OpenDialog({ documents, dialog }: { documents: Documents; dialog: RefObject<HTMLDialogElement | null> }) {
+  const input = useRef<HTMLInputElement>(null);
+  const done = () => dialog.current?.close();
+  const stored = [...documents.savedDocuments].sort((a, b) => a.file.document.name.localeCompare(b.file.document.name, 'en', { numeric: true }));
+  return <dialog ref={dialog} className="precision-dialog" aria-labelledby="open-title">
+    <h2 id="open-title">Open a document</h2>
+    <h3>Saved in this browser</h3>
+    {documents.storage === 'unavailable' ? <p>Saved documents are unavailable. You can still open a file.</p>
+      : !stored.length ? <p>Nothing saved yet.</p>
+        : <ul className="saved-list">
+          {stored.map(({ file: { document } }) => <li key={document.id}>
+            <button type="button" onClick={() => { done(); void documents.openSaved(document.id); }}>
+              <span className={`kind-glyph kind-${document.kind}`} aria-hidden="true" />
+              <span className="saved-name">{document.name}</span>
+              <span className="saved-meta">{kindName[document.kind]} · revision {document.revision}</span>
+            </button>
+          </li>)}
+        </ul>}
+    <input ref={input} type="file" name="document-file" hidden accept=".mfpart.json,.mfassembly.json,.json" aria-label="Document file"
+      onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) { done(); void documents.openFile(file); }
+      }} />
+    <div className="dialog-actions">
+      <button type="button" className="primary" onClick={() => input.current?.click()}>Open a file…</button>
+      <button type="button" onClick={() => { done(); documents.openSample(); }}>Sample assembly</button>
+      <button type="button" className="dialog-cancel" onClick={done}>Cancel</button>
+    </div>
+  </dialog>;
+}
+
+export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialog: RefObject<HTMLDialogElement | null>; onDiscard: () => void }) {
+  return <dialog ref={dialog} className="precision-dialog" aria-labelledby="discard-title">
+    <h2 id="discard-title">Close without saving?</h2>
+    <p>{name} has changes that are not saved. Closing discards them.</p>
+    <div className="dialog-actions">
+      <button type="button" className="primary" onClick={() => dialog.current?.close()}>Keep open</button>
+      <button type="button" onClick={() => { dialog.current?.close(); onDiscard(); }}>Discard changes</button>
+    </div>
+  </dialog>;
+}
+
+/** Identity and saved state of the active document, with its one editable property. */
+export function DocumentCard({ documents }: { documents: Documents }) {
+  const tab = documents.active;
+  if (!tab) return null;
+  const { id, name, kind, revision } = tab.file.document, state = saveState(tab);
+  return <section className="precision-document" data-workspace-overlay="true" aria-label="Active document">
+    <p className="document-kind">{kind === 'part' ? 'Isolated part' : 'Assembly'} · revision {revision}</p>
+    <label>
+      <span className="sr-only">Document name</span>
+      <input key={`${id}:${name}`} name="document-name" defaultValue={name} maxLength={120} disabled={documents.busy}
+        onBlur={event => { documents.rename(event.target.value); if (!event.target.value.trim()) event.target.value = name; }}
+        onKeyDown={event => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') { event.currentTarget.value = name; event.currentTarget.blur(); }
+        }} />
+    </label>
+    <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
+  </section>;
+}

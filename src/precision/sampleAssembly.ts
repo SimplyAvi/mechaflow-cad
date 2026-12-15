@@ -1,6 +1,8 @@
+import { partFromPrimitive } from './documentAdapter';
+import { newAssembly, referenceTo, type AssemblyDocument } from './documents';
 import type { SolidPart, Vec3 } from './model';
 
-/** Original procedural geometry for exercising the viewport. Not a saved project or a solved assembly. */
+/** Original procedural geometry for trying the workspace. Not a solved assembly. */
 export function sampleAssembly(): SolidPart[] {
   const box = (id: string, name: string, size: Vec3, position: Vec3, color: string, separation: Vec3): SolidPart =>
     ({ id, name, feature: { kind: 'box', size }, position, rotation: [0, 0, 0], color, separation });
@@ -18,4 +20,15 @@ export function sampleAssembly(): SolidPart[] {
     ...([-14, 14].flatMap((x, i) => [-18, 18].map((y, j) =>
       cylinder(`cap-${i}-${j}`, `Mounting cap ${i * 2 + j + 1}`, 3.5, 4, [x, y, 56], [0, 0, 0], '#455363', [0, 0, 110])))),
   ];
+}
+
+/** The sample as a real Assembly document: one pinned Part per solid, placed by instance. */
+export function sampleAssemblyDocument(): AssemblyDocument {
+  const assembly = newAssembly('Sample assembly');
+  for (const solid of sampleAssembly()) {
+    const part = partFromPrimitive(solid);
+    assembly.parts.push(part);
+    assembly.instances.push({ id: solid.id, name: solid.name, reference: referenceTo(part), positionMm: [...solid.position], rotationRad: [...solid.rotation], metadata: {} });
+  }
+  return assembly;
 }

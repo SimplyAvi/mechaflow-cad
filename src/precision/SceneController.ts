@@ -197,7 +197,9 @@ export class SceneController {
     const tick = () => {
       this.explosion = animationProgress(from, target, performance.now() - start, this.reducedMotion.matches);
       this.meshes.forEach((mesh, i) => mesh.position.fromArray(displayPosition(this.parts[i], this.explosion)));
-      this.invalidate();
+      // Keep separating parts in frame, unless the user has taken over the camera.
+      if (this.fitted) this.fit();
+      else this.invalidate();
       if (this.explosion !== target) this.explosionFrame = requestAnimationFrame(tick);
     };
     tick();

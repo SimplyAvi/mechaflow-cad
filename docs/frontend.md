@@ -47,7 +47,15 @@ Screenshot evidence for the visual CAD authoring MVP is stored at `docs/screensh
 
 Add `?workspace=precision` to the frontend URL to open the WebGL 3D workspace. Without it the cockpit opens as before.
 
-This preview is the scene and camera layer of the modeling-first workspace, and lives in `src/precision/`. It renders solids from analytic primitives and closed line-and-arc profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, a size callout, and an exploded view. It starts empty and offers a built-in sample assembly. It cannot model, save or open documents, and it does not talk to the backend. The meshes are for display, not exact B-rep solids.
+This preview is the scene, camera and document layer of the modeling-first workspace, and lives in `src/precision/`. It renders solids from analytic primitives and closed line-and-arc profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, a size callout, and an exploded view. The meshes are for display, not exact B-rep solids. It does not talk to the backend, and it has no sketch, extrude or insert tools yet.
+
+### Documents
+
+Work is organized as isolated Part and Assembly documents, each in its own tab; the viewport shows only the active one. You can create, rename, save, open and download documents, or open the built-in sample assembly.
+
+- **Save** (Ctrl/Cmd+S) writes to the browser's private storage for this origin (OPFS). It survives reload, is separate per origin and port, and is removed when site data is cleared. The last saved document reopens on load. A save never overwrites a version that another window saved in the meantime.
+- **Download** writes the active document as a native `.mfpart.json` or `.mfassembly.json` file, and **Open** reads one back.
+- An assembly embeds the exact part versions its instances pin. `documents.ts` holds the model, `documentFile.ts` its validation, and `savedDocuments.ts` the content-addressed layout (`project.mfproject.json`, `documents/index.json`, `versions/<id hash>/<content hash>`).
 
 `SceneController` owns the renderer and camera for one canvas: `SolidPart[]` goes in (canonical millimeters, Z up) and selection comes out. Three.js loads only when the workspace is opened.
 
