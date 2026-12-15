@@ -2,6 +2,7 @@ import { Matrix4, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
+import type { SketchFeature } from './documents';
 
 // Only the GPU is unavailable in jsdom: real controls, projection and raycasting run.
 vi.mock('three', async importOriginal => {
@@ -34,7 +35,7 @@ function workspace({ reducedMotion = false } = {}) {
   canvas.releasePointerCapture = vi.fn();
   Object.defineProperties(canvas, { clientWidth: { get: () => width }, clientHeight: { get: () => height } });
   vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height));
-  const events = { onSelect: vi.fn(), onError: vi.fn(), onViewChange: vi.fn<(orientation: ViewOrientation) => void>() };
+  const events = { onSelect: vi.fn(), onError: vi.fn(), onViewChange: vi.fn<(orientation: ViewOrientation) => void>(), onPlanePick: vi.fn(), onSketchPoint: vi.fn() };
   const scene = new SceneController(canvas, events);
   scene.setParts([plate('left', -40), plate('right', 40)]);
   scene.fit();
@@ -160,6 +161,53 @@ describe('scene controller', () => {
     w.scene.setExploded(true);
     w.flush();
     expect(w.scene.snapshot().camera).toEqual(zoomed);
+    w.scene.dispose();
+  });
+
+  it('takes plane and point clicks while sketching, without selecting solids', () => {
+    const w = workspace();
+    w.scene.setParts([]);
+    w.scene.setSketch({ mode: 'pick-plane', planes: ['XY'], activePlane: null, sketches: [] });
+    w.scene.setView('top');
+    w.flush();
+    expect(w.canvas.style.cursor).toBe('crosshair');
+    w.click(w.screen([10, 10, 0]));
+    expect(w.events.onPlanePick).toHaveBeenLastCalledWith('XY');
+
+    const sketch: SketchFeature = {
+      id: 's', kind: 'sketch', name: 'Sketch', planeId: 'p', dimensions: [], constraints: [], metadata: {},
+      points: [{ id: 'a', uv: [0, 0] }, { id: 'b', uv: [40, 0] }], entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }],
+    };
+    w.scene.setSketch({ mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false }] });
+    w.flush();
+    // Clicks land on the 1 mm grid; a click beside the start point closes onto it.
+    w.click(w.screen([40.3, 19.8, 0]));
+    expect(w.events.onSketchPoint).toHaveBeenLastCalledWith([40, 20]);
+    w.click(w.screen([0.4, 0.3, 0]));
+    expect(w.events.onSketchPoint).toHaveBeenLastCalledWith([0, 0]);
+    w.events.onSelect.mockClear();
+    w.press('Escape');
+    w.press(']');
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    w.scene.dispose();
+  });
+
+  it('frames a sketch with no solid, and a displayed sketch leaves solids selectable', () => {
+    const w = workspace();
+    const sketch: SketchFeature = {
+      id: 's', kind: 'sketch', name: 'Sketch', planeId: 'p', dimensions: [], constraints: [], metadata: {},
+      points: [{ id: 'a', uv: [0, 0] }, { id: 'b', uv: [900, 0] }], entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }],
+    };
+    w.scene.setSketch({ mode: 'view', planes: ['XY'], activePlane: null, sketches: [] });
+    w.click(w.screen([40, 0, 10]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
+    expect(w.events.onSketchPoint).not.toHaveBeenCalled();
+    w.scene.setParts([]);
+    w.scene.setSketch({ mode: 'view', planes: [], activePlane: null, sketches: [{ plane: 'XY', sketch, highlighted: true }] });
+    w.scene.setView('top');
+    w.flush();
+    expect(w.screen([900, 0, 0]).clientX).toBeLessThan(1200);
+    expect(w.screen([0, 0, 0]).clientX).toBeGreaterThan(0);
     w.scene.dispose();
   });
 

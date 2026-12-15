@@ -1,12 +1,17 @@
 import { Mesh, OrthographicCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { placeDimension, type Rect } from './dimensionPlacement';
+import type { Vec3 } from './model';
 
 export interface DimensionContent {
   owner: string;
   text: string;
+  /** A fixed world point, such as a sketch edge; without it the owner mesh is used. */
+  anchor?: Vec3;
+  /** Pointer shortcut to edit the value. The ribbon is the keyboard equivalent. */
+  onActivate?: () => void;
 }
 
-/** Scene-owned size callout for the selected solid. No React state feedback,
+/** Scene-owned size callout for the selected solid or sketch edge. No React state feedback,
  * camera writes or idle loop. The anchor is an actual, visible vertex of the
  * displayed mesh; when no truthful placement exists the callout is hidden.
  * It repeats the selection panel, so it is hidden from assistive technology.
@@ -28,6 +33,7 @@ export class ProjectedDimensions {
     canvas.parentElement!.append(this.root);
     this.observer = new ResizeObserver(invalidate);
     this.root.hidden = true;
+    this.label.addEventListener('click', () => this.content?.onActivate?.());
   }
 
   set(content: DimensionContent | null): void {
@@ -35,6 +41,8 @@ export class ProjectedDimensions {
     if (content) {
       this.label.textContent = content.text;
       this.label.dataset.owner = content.owner;
+      this.label.classList.toggle('is-editable', Boolean(content.onActivate));
+      this.label.title = content.onActivate ? 'Edit this dimension' : '';
     } else this.root.hidden = true;
     this.observer.disconnect();
     this.observer.observe(this.label);
@@ -52,7 +60,8 @@ export class ProjectedDimensions {
   }
 
   update(owner: Mesh | null, meshes: Mesh[], camera: OrthographicCamera, width: number, height: number): void {
-    if (!this.content || !owner) {
+    const fixed = this.content?.anchor;
+    if (!this.content || (!owner && !fixed)) {
       this.suppress('inactive');
       return;
     }
@@ -75,7 +84,7 @@ export class ProjectedDimensions {
       return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
     }).filter(box => box.width > 0 && box.height > 0);
     const ray = new Raycaster();
-    const visible = (vertices.get(owner) ?? []).filter(vertex => {
+    const visible = fixed ? [project(new Vector3(...fixed))] : (vertices.get(owner!) ?? []).filter(vertex => {
       const p = project(vertex);
       if (p.z < -1 || p.z > 1 || p.x < 0 || p.x > width || p.y < 0 || p.y > height) return false;
       ray.setFromCamera(new Vector2(p.x / width * 2 - 1, 1 - p.y / height * 2), camera);
@@ -88,7 +97,8 @@ export class ProjectedDimensions {
       return;
     }
     this.root.hidden = false;
-    const placement = placeDimension(visible, this.label.getBoundingClientRect(), { width, height }, solids, controls);
+    // A sketch edge lies on the profile it measures, so solids do not block its callout.
+    const placement = placeDimension(visible, this.label.getBoundingClientRect(), { width, height }, fixed ? [] : solids, controls);
     if (!placement) {
       this.suppress('no clear placement');
       return;

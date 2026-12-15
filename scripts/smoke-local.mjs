@@ -80,15 +80,62 @@ const waitForText = async (url, attempts = 50) => {
   throw lastError;
 };
 
-const waitForDom = async (document, attempts = 50) => {
+const waitFor = async (read, message, attempts = 80) => {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const source = [...document.querySelectorAll('.task-card small')].find((node) =>
-      node.textContent?.includes('Data source:'),
-    );
-    if (source?.textContent?.includes('backend panel data')) return source.textContent;
+    const value = read();
+    if (value) return value;
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
-  throw new Error('Built frontend did not render data from the configured backend.');
+  throw new Error(message);
+};
+
+// Run the built app in a browser-like DOM. The build emits ES modules and each
+// route is a lazy chunk, so link and import them as modules.
+const openApp = async (html, url) => {
+  const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
+  dom.window.fetch = globalThis.fetch;
+  // Vite waits for a chunk's stylesheet to load; jsdom never fetches it.
+  new dom.window.MutationObserver((records) => {
+    for (const node of records.flatMap((record) => [...record.addedNodes])) {
+      if (node.rel === 'stylesheet') node.dispatchEvent(new dom.window.Event('load'));
+    }
+  }).observe(dom.window.document.head, { childList: true });
+
+  const context = dom.getInternalVMContext();
+  const modules = new Map();
+  const loadModule = (file) => {
+    if (!modules.has(file)) {
+      modules.set(file, readFile(file, 'utf8').then((source) => new vm.SourceTextModule(source, {
+        context,
+        identifier: file,
+        initializeImportMeta: (meta) => { meta.url = new URL(path.relative('dist', file), `${frontendUrl}/`).href; },
+        importModuleDynamically: async (specifier, referrer) => {
+          const module = await loadModule(path.join(path.dirname(referrer.identifier), specifier));
+          await evaluate(module);
+          return module;
+        },
+      })));
+    }
+    return modules.get(file);
+  };
+  const link = (specifier, referrer) => loadModule(path.join(path.dirname(referrer.identifier), specifier));
+  const evaluations = new Map();
+  const evaluate = (module) => {
+    if (!evaluations.has(module)) {
+      evaluations.set(module, (async () => {
+        if (module.status === 'unlinked') await module.link(link);
+        if (module.status === 'linked') await module.evaluate();
+      })());
+    }
+    return evaluations.get(module);
+  };
+
+  const assetMatch = html.match(/<script[^>]*src="(\/assets\/[^"]+\.js)"/);
+  if (!assetMatch) {
+    throw new Error('Frontend preview did not expose a built JavaScript asset.');
+  }
+  await evaluate(await loadModule(path.join('dist', assetMatch[1].replace(/^\//, ''))));
+  return dom;
 };
 
 const shutdown = () => {
@@ -410,40 +457,35 @@ try {
     : './node_modules/.bin/vite';
   spawnChild('preview', vitePreview, ['preview', '--host', host, '--port', String(frontendPort), '--strictPort']);
   const html = await waitForText(frontendUrl);
-  if (!html.includes('MechaFlow CAD Cockpit')) {
+  if (!html.includes('<title>MechaFlow CAD</title>')) {
     throw new Error('Frontend preview did not serve the expected app shell.');
   }
 
-  const assetMatch = html.match(/src="(\/assets\/[^\"]+\.js)"/);
-  if (!assetMatch) {
-    throw new Error('Frontend preview did not expose a built JavaScript asset.');
+  // The default entry is the 3D workspace. jsdom has no WebGL, so only its shell is checked here.
+  const workspace = await openApp(html, frontendUrl);
+  const cockpitLink = await waitFor(
+    () => [...workspace.window.document.querySelectorAll('.precision-app a')].find((node) => node.textContent === 'Classic cockpit'),
+    'Built frontend did not open the 3D workspace by default.',
+  );
+  const commands = [...workspace.window.document.querySelectorAll('[role="toolbar"] button')].map((node) => node.textContent);
+  for (const command of ['New part', 'New sketch', 'Extrude', 'Save']) {
+    if (!commands.includes(command)) throw new Error(`3D workspace ribbon is missing "${command}".`);
   }
+  const cockpitUrl = new URL(cockpitLink.getAttribute('href'), frontendUrl).href;
+  workspace.window.close();
 
-  const dom = new JSDOM(html, { url: frontendUrl, runScripts: 'outside-only', pretendToBeVisual: true });
-  dom.window.fetch = globalThis.fetch;
-  // The build emits ES modules (the 3D workspace is a lazy chunk), so link them as modules.
-  const context = dom.getInternalVMContext();
-  const modules = new Map();
-  const loadModule = async (file) => {
-    if (!modules.has(file)) {
-      modules.set(file, readFile(file, 'utf8').then((source) => new vm.SourceTextModule(source, {
-        context,
-        identifier: file,
-        initializeImportMeta: (meta) => { meta.url = new URL(path.relative('dist', file), `${frontendUrl}/`).href; },
-      })));
-    }
-    return modules.get(file);
-  };
-  const entry = await loadModule(path.join('dist', assetMatch[1].replace(/^\//, '')));
-  await entry.link((specifier, referrer) => loadModule(path.join(path.dirname(referrer.identifier), specifier)));
-  await entry.evaluate();
-  const renderedSource = await waitForDom(dom.window.document);
+  const cockpit = await openApp(html, cockpitUrl);
+  const renderedSource = await waitFor(
+    () => [...cockpit.window.document.querySelectorAll('.task-card small')]
+      .find((node) => node.textContent?.includes('backend panel data'))?.textContent,
+    'Built cockpit did not render data from the configured backend.',
+  );
   if (!renderedSource.includes('/api/projects/project-open-gripper-demo/panel-data')) {
     throw new Error('Built frontend did not render the expected project panel endpoint.');
   }
-  dom.window.close();
+  cockpit.window.close();
 
-  console.log('Smoke test passed: backend health, metadata, project panel API, frontend preview, and configured API URL are wired.');
+  console.log('Smoke test passed: backend health, metadata, project panel API, frontend preview, default 3D workspace, classic cockpit, and configured API URL are wired.');
 } finally {
   shutdown();
 }

@@ -34,6 +34,8 @@ const expected = [
   `frontend: http://127.0.0.1:${frontendPort}`,
   'desktop: Electron shell loading the frontend URL',
   `${appName} Electron shell loaded http://127.0.0.1:${frontendPort}`,
+  `${appName} rendered the 3D workspace`,
+  `${appName} rendered the classic cockpit`,
 ];
 
 for (const fragment of expected) {

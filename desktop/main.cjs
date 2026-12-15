@@ -47,7 +47,7 @@ const createWindow = async () => {
     minWidth: 1180,
     minHeight: 760,
     title: appName,
-    backgroundColor: '#08111f',
+    backgroundColor: '#eef1f4',
     show: !smokeMode,
     autoHideMenuBar: true,
     ...(appIcon.isEmpty() ? {} : { icon: appIcon }),
@@ -74,8 +74,39 @@ const createWindow = async () => {
   await window.loadURL(desktopUrl);
   if (smokeMode) {
     console.log(`${appName} Electron shell loaded ${desktopUrl}`);
-    app.quit();
+    try {
+      await runSmoke(window);
+      app.quit();
+    } catch (error) {
+      console.error(error.message);
+      app.exit(1);
+    }
   }
+};
+
+const waitForSelector = (window, selector) => window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+  const deadline = Date.now() + 15000;
+  const check = () => {
+    if (document.querySelector(${JSON.stringify(selector)})) resolve(true);
+    else if (Date.now() > deadline) reject(new Error('timed out'));
+    else setTimeout(check, 100);
+  };
+  check();
+})`).catch(() => { throw new Error(`Desktop smoke did not find ${selector}`); });
+
+// The default entry is the 3D workspace; the classic cockpit stays one link away.
+const runSmoke = async (window) => {
+  await waitForSelector(window, '.precision-app [role="toolbar"]');
+  const viewport = await window.webContents.executeJavaScript(
+    "document.querySelector('.precision-error') ? 'unavailable' : 'ready'",
+  );
+  console.log(`${appName} rendered the 3D workspace (viewport ${viewport})`);
+  const cockpit = await window.webContents.executeJavaScript(
+    "[...document.querySelectorAll('.precision-app a')].find((link) => link.textContent === 'Classic cockpit').href",
+  );
+  await window.loadURL(cockpit);
+  await waitForSelector(window, '.workspace-topbar');
+  console.log(`${appName} rendered the classic cockpit`);
 };
 
 app.whenReady().then(createWindow);

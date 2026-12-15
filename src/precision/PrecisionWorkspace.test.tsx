@@ -10,7 +10,7 @@ import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
   fail: false, events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) {
@@ -22,6 +22,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   fit = spies.fit;
   setSelected = spies.setSelected;
   setDimensions = spies.setDimensions;
+  setSketch = spies.setSketch;
   setExploded = spies.setExploded;
   dispose = spies.dispose;
 } }));
@@ -32,6 +33,8 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const ribbon = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name }));
 const tabs = () => within(screen.getByRole('navigation', { name: 'Open documents' }));
 const card = () => screen.getByRole('region', { name: 'Active document' });
+const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
+const unavailable = (name: string) => expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
 const rename = (value: string) => {
   const input = screen.getByLabelText('Document name');
   fireEvent.change(input, { target: { value } });
@@ -64,10 +67,9 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
   it('starts with no document and honest, disabled tools', async () => {
     await project().mount();
     expect(screen.getByRole('heading', { name: 'No document open' })).toBeVisible();
-    expect(screen.getByText(/tools are not in this preview yet/)).toBeVisible();
-    for (const name of ['Save', 'Download', 'Fit', 'Explode']) expect(screen.getByRole('button', { name })).toBeDisabled();
-    expect(screen.getByLabelText('Component')).toBeDisabled();
-    expect(screen.getByRole('link', { name: 'Back to cockpit' })).toBeVisible();
+    for (const name of ['Save', 'Download', 'Fit', 'New sketch', 'Edit sketch', 'Extrude', 'Cut', 'Rectangle']) unavailable(name);
+    expect(tree().getByText('Open or create a document to see its tree.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Classic cockpit' })).toHaveAttribute('href', '/?workspace=cockpit');
   });
 
   it('creates a part, saves it and restores it in a new workspace', async () => {
@@ -123,16 +125,21 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     expect(spies.setParts).not.toHaveBeenCalled();
     fireEvent.click(tabs().getByRole('button', { name: /^Part 1,/ }));
     expect(lastParts()).toEqual([]);
-    expect(screen.getByLabelText('Component')).toBeDisabled();
+    expect(tree().queryByRole('button', { name: /Base plate/ })).not.toBeInTheDocument();
   });
 
   it('selects and measures a solid of the sample, explodes and releases the scene', async () => {
     const { unmount } = await project().mount();
     click('Sample assembly');
     expect(screen.getByLabelText('3D viewport')).toHaveFocus();
-    fireEvent.change(screen.getByLabelText('Component'), { target: { value: 'slide-base' } });
+    fireEvent.click(tree().getByRole('button', { name: 'Base plate' }));
     expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base');
-    expect(spies.setDimensions).toHaveBeenLastCalledWith({ owner: 'slide-base', text: '164 × 92 × 10 mm' });
+    expect(spies.setDimensions).toHaveBeenLastCalledWith({ owner: 'slide-base', text: '164 × 92 × 10 mm', onActivate: undefined });
+    // A pick in the viewport moves the tree's selection, and the other way round.
+    act(() => events().onSelect('carriage'));
+    expect(tree().getByRole('button', { name: 'Sliding carriage' })).toHaveAttribute('aria-current', 'true');
+    expect(tree().getByRole('button', { name: 'Base plate' })).not.toHaveAttribute('aria-current');
+    fireEvent.click(tree().getByRole('button', { name: 'Base plate' }));
     const panel = screen.getByRole('region', { name: 'Selected solid' });
     expect(panel).toHaveTextContent('Local X164 mm');
     expect(panel).toHaveTextContent('150,880 mm³');
@@ -157,7 +164,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     pick(JSON.stringify(saveDocument(part)), 'base.mfpart.json');
     await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Base plate'));
     expect(lastParts()).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText('Component'), { target: { value: part.body!.id } });
+    fireEvent.click(tree().getByRole('button', { name: /Imported primitive/ }));
     expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('6.45669 in');
     expect(card()).toHaveTextContent('Not saved yet');
 
@@ -206,8 +213,8 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     render(<PrecisionWorkspace openProject={async () => { throw Error('This browser has no private project storage.'); }} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('no private project storage');
     ribbon('New part');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled();
+    unavailable('Save');
+    expect(screen.getByRole('button', { name: 'Download' })).not.toHaveAttribute('aria-disabled');
     expect(screen.getByText('Not saving in this browser')).toBeVisible();
   });
 
@@ -228,6 +235,8 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     expect(screen.getByRole('button', { name: 'Iso' })).toBeDisabled();
     expect(screen.getByLabelText('3D viewport')).toHaveAttribute('tabindex', '-1');
     expect(screen.queryByText(/Drag to orbit/)).not.toBeInTheDocument();
+    ribbon('New part');
+    unavailable('New sketch');
   });
 
   it('surfaces a context lost after startup', async () => {

@@ -6,6 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { assertPortAvailable, parsePort, resolvePortPair } from './port-utils.mjs';
 
+// The workspace saves documents in browser storage, which belongs to the page's
+// address, so a launch without a chosen port reuses the same one.
+const DESKTOP_FRONTEND_PORT = 47321;
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appName = process.env.MECHAFLOW_DESKTOP_APP_NAME || 'MechaFlow CAD';
 const frontendHost = process.env.MECHAFLOW_FRONTEND_HOST || process.env.FRONTEND_HOST || '127.0.0.1';
@@ -18,11 +22,22 @@ const configuredFrontendPort = parsePort(
   process.env.MECHAFLOW_FRONTEND_PORT || process.env.FRONTEND_PORT || process.env.PORT,
   'MECHAFLOW_FRONTEND_PORT',
 );
+let stablePort = configuredFrontendPort === undefined && configuredBackendPort !== DESKTOP_FRONTEND_PORT
+  ? DESKTOP_FRONTEND_PORT
+  : undefined;
+if (stablePort !== undefined) {
+  try {
+    await assertPortAvailable(stablePort, frontendHost);
+  } catch {
+    console.warn(`Port ${stablePort} is busy, so this launch uses another. Documents saved in earlier launches will not be listed.`);
+    stablePort = undefined;
+  }
+}
 const { backendPort, frontendPort } = await resolvePortPair({
   backendHost,
   frontendHost,
   backendPort: configuredBackendPort,
-  frontendPort: configuredFrontendPort,
+  frontendPort: configuredFrontendPort ?? stablePort,
 });
 
 if (configuredBackendPort !== undefined) await assertPortAvailable(backendPort, backendHost);
