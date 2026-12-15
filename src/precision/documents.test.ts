@@ -90,7 +90,7 @@ describe('independent native documents and pinned instances', () => {
   });
   it('rejects invalid native envelopes, future versions, dimensions and dangling ownership', () => {
     const file = saveDocument(solidPart());
-    expect(() => openDocument({ ...file, schema_version: '2.0' })).toThrow('native version 1');
+    expect(() => openDocument({ ...file, schema_version: '3.0' })).toThrow('native version 1 or 2');
     expect(() => parseDocument('{')).toThrow();
     expect(() => openDocument({ ...file, metadata: { invalid: Infinity } })).toThrow('Non-finite');
     const invalid = structuredClone(file);

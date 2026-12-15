@@ -1,0 +1,182 @@
+"""The unified document schema: round trips, version 1 compatibility and seed data.
+
+The fixtures under tests/fixtures/documents are shared with
+src/precision/documentSchema.test.ts, so both sides are held to the same files.
+"""
+
+import copy
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
+
+from mechaflow_api.catalog import DEFAULT_ASSEMBLY
+from mechaflow_api.documents import document_json_schema, dump_document, read_document
+from mechaflow_api.main import create_app
+from mechaflow_api.models import Project
+from mechaflow_api.project_documents import documents_from_project
+from mechaflow_api.storage import build_sample_project
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures" / "documents"
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from generate_document_schema import generated_files  # noqa: E402
+
+
+def load(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def patched(document: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    result = copy.deepcopy(document)
+    for path, value in changes.items():
+        *parents, last = path.strip("/").split("/")
+        target: Any = result
+        for key in parents:
+            target = target[int(key)] if isinstance(target, list) else target[key]
+        target[int(last) if isinstance(target, list) else last] = value
+    return result
+
+
+def schema_validator() -> Draft202012Validator:
+    return Draft202012Validator(json.loads((ROOT / "schema" / "document.schema.json").read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("path", sorted(generated_files()), ids=lambda path: path.name)
+def test_generated_files_are_current(path: Path) -> None:
+    # Regenerate with: python scripts/generate_document_schema.py
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(generated_files()[path])
+
+
+def test_json_schema_is_valid_and_matches_the_models() -> None:
+    Draft202012Validator.check_schema(document_json_schema())
+
+
+@pytest.mark.parametrize("name", ["full.mfassembly.json", "v2-part.mfpart.json", "v2-assembly.mfassembly.json"])
+def test_current_documents_round_trip_unchanged(name: str) -> None:
+    saved = load(name)
+    schema_validator().validate(saved)
+    assert dump_document(read_document(json.dumps(saved))) == saved
+
+
+@pytest.mark.parametrize("kind", ["part.mfpart.json", "assembly.mfassembly.json"])
+def test_version_1_saved_documents_upgrade_without_changing_their_content(kind: str) -> None:
+    saved = load(f"v1-{kind}")
+    untouched = copy.deepcopy(saved)
+    upgraded = dump_document(read_document(saved))
+    assert saved == untouched
+    assert upgraded == load(f"v2-{kind}")
+    assert upgraded["schema_version"] == "2.0"
+    assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
+    assert upgraded["document"]["revision"] == saved["document"]["revision"]
+
+
+@pytest.mark.parametrize("case", load("invalid-cases.json"), ids=lambda case: case["name"])
+def test_invalid_documents_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("full.mfassembly.json"), case["set"]))
+
+
+def test_non_finite_metadata_is_rejected() -> None:
+    with pytest.raises(ValueError, match="non-finite"):
+        read_document(patched(load("full.mfassembly.json"), {"/metadata": {"load": float("nan")}}))
+
+
+def test_seed_project_reads_as_documents() -> None:
+    project = build_sample_project()
+    files = documents_from_project(project)
+    parts = {file.document.name: file.document for file in files if file.document.kind == "part"}
+    assemblies = {file.document.name: file.document for file in files if file.document.kind == "assembly"}
+
+    assert set(parts) == {part.name for part in DEFAULT_ASSEMBLY.parts}
+    assert set(assemblies) == {assembly.name for assembly in project.assemblies}
+    gripper = assemblies[DEFAULT_ASSEMBLY.name]
+    assert [instance.name for instance in gripper.instances] == [part.name for part in DEFAULT_ASSEMBLY.parts]
+
+    finger = parts["Finger link"]
+    assert finger.features[0].primitive.size == [140, 22, 6]
+    assert finger.material.name == next(m.name for m in project.materials if m.id == "mat-aluminum-6061-t6")
+    assert finger.source.kind == "custom"
+    assert [(port.id, port.kind, port.pins) for port in finger.ports] == [
+        ("conn-finger", "electrical", ["5V", "GND", "SIG+", "SIG-"])
+    ]
+    original = finger.metadata["project_v1"]["part"]
+    assert original == DEFAULT_ASSEMBLY.parts[0].model_dump(mode="json")
+
+    assert documents_from_project(project) == files, "reading the same project twice must be stable"
+    for file in files:
+        schema_validator().validate(dump_document(file))
+
+
+def test_project_pose_joints_and_missing_geometry_are_read() -> None:
+    def part(identity: str, visual: dict[str, Any], dimensions: dict[str, float]) -> dict[str, Any]:
+        return {
+            "id": identity,
+            "name": identity.title(),
+            "category": "test",
+            "dimensions": dimensions,
+            "metadata": {"visual_authoring": visual},
+        }
+
+    box = {"length_mm": 100, "width_mm": 20, "height_mm": 10}
+    project = Project.model_validate(
+        {
+            "id": "arm",
+            "name": "Arm",
+            "assemblies": [
+                {
+                    "id": "asm",
+                    "name": "Arm assembly",
+                    "root_node_id": "root",
+                    "parts": [
+                        part("base", {"color": "#38bdf8"}, box),
+                        part(
+                            "shoulder",
+                            {
+                                "primitive": "cylinder_joint",
+                                "position_mm": {"x": 130, "y": -60, "z": 36},
+                                "rotation_deg": {"x": 0, "y": 0, "z": 90},
+                                "parent_part_id": "base",
+                                "joint_type": "revolute",
+                            },
+                            {"diameter_mm": 72, "height_mm": 40},
+                        ),
+                        part("label", {"parent_part_id": "base", "joint_type": "fixed"}, {}),
+                    ],
+                }
+            ],
+        }
+    )
+
+    files = documents_from_project(project)
+    assembly = files[-1].document
+    shoulder = assembly.instances[1]
+    assert shoulder.position_mm == [130, -60, 36]
+    assert shoulder.rotation_rad == pytest.approx([0, 0, 1.5707963267948966])
+    assert assembly.parts[1].features[0].primitive.radius == 36
+    assert assembly.parts[0].body.color == "#38bdf8"
+    assert [(mate.kind, [end.instance_id for end in mate.ends]) for mate in assembly.mates] == [
+        ("revolute", ["base", "shoulder"])
+    ]
+    assert assembly.metadata["project_v1"]["unplacedPartIds"] == ["label"]
+    assert [file.document.name for file in files if file.document.kind == "part"] == ["Base", "Shoulder", "Label"]
+
+
+def test_captain_demo_project_reads_as_documents() -> None:
+    saved = json.loads((ROOT / "data" / "captain-demo-project.mfcad.json").read_text(encoding="utf-8"))["project"]
+    # Its analysis jobs use artifact kinds only the mock backend knows; documents do not read them.
+    project = Project.model_validate({**saved, "analysis_jobs": [], "reports": []})
+    files = documents_from_project(project)
+    assembly = next(file.document for file in files if file.document.id.endswith("/asm-open-gripper-demo"))
+    assert len(assembly.instances) == len(saved["assemblies"][0]["parts"])
+
+
+def test_schemas_endpoint_publishes_the_document_models() -> None:
+    schemas = TestClient(create_app()).get("/api/schemas").json()
+    assert {"DocumentFile", "PartDocument", "AssemblyDocument"} <= set(schemas)
+    assert "mates" in schemas["AssemblyDocument"]["properties"]

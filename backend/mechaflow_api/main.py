@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from .adapters import choose_adapter, get_adapter_for_job, list_adapter_statuses
 from .catalog import DEFAULT_ASSEMBLY, DEFAULT_MATERIALS, DEFAULT_REFERENCE_DESIGNS
+from .documents import AssemblyDocument, DocumentFile, PartDocument
 from .models import (
     AnalysisArtifact,
     AnalysisConstraint,
@@ -178,6 +179,9 @@ SCHEMA_MODELS = [
     ProjectFileMetadata,
     ProjectFileImportResponse,
     BOMItem,
+    DocumentFile,
+    PartDocument,
+    AssemblyDocument,
 ]
 
 

@@ -235,7 +235,7 @@ Core entities:
 - CachedArtifactReference
 - SupplierOption
 
-`backend/mechaflow_api/models.py` is the authoritative current schema. Update docs after schema changes, not before.
+`backend/mechaflow_api/models.py` is the authoritative current schema for projects, and `backend/mechaflow_api/documents.py` for Part and Assembly documents ([document schema](document-schema.md)). Update docs after schema changes, not before.
 
 ## Job types and execution boundaries
 

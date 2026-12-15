@@ -28,7 +28,7 @@ export function sampleAssemblyDocument(): AssemblyDocument {
   for (const solid of sampleAssembly()) {
     const part = partFromPrimitive(solid);
     assembly.parts.push(part);
-    assembly.instances.push({ id: solid.id, name: solid.name, reference: referenceTo(part), positionMm: [...solid.position], rotationRad: [...solid.rotation], metadata: {} });
+    assembly.instances.push({ id: solid.id, name: solid.name, reference: referenceTo(part), positionMm: [...solid.position], rotationRad: [...solid.rotation], grounded: false, metadata: {} });
   }
   return assembly;
 }

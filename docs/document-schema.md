@@ -1,0 +1,59 @@
+# Part and assembly document schema
+
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.0`.
+
+It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
+
+## Where it lives
+
+| File | Role |
+| --- | --- |
+| `backend/mechaflow_api/documents.py` | The source: Pydantic models, referential checks and the version reader. Also served by `GET /api/schemas`. |
+| `schema/document.schema.json` | Generated from the models. The frontend validates shape against it. |
+| `src/precision/documents.ts` | The matching TypeScript types and document commands. |
+| `src/precision/documentFile.ts` | Frontend reader: shape from the schema, then referential and profile checks. |
+| `tests/fixtures/documents/` | Files both test suites read, including saved version 1 documents and the invalid cases both sides must reject. |
+
+After changing a model, run `python scripts/generate_document_schema.py`, update the TypeScript types, and add any new referential rule to both readers with a case in `invalid-cases.json`.
+
+Both sides check types, ranges, unknown fields, identities and references. Only the frontend checks profile geometry (self-crossing, zero area), because that needs the modeling kernel.
+
+## Shape
+
+Lengths are millimetres and angles radians; `units` only chooses how they are displayed.
+
+- **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
+- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`).
+- **Assembly**: `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`.
+
+Every object rejects unknown fields. Free-form data belongs in a `metadata` or `extensions` object.
+
+## Versions and compatibility
+
+Readers accept `1.0` and `2.0` and write `2.0`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`; identities, revision and version id do not change. In browser storage the saved `1.0` revision stays as it is until the document is changed and saved.
+
+Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
+
+## Reading a version 1 project
+
+`documents_from_project` in `backend/mechaflow_api/project_documents.py` reads the seed project, or the `project` in a `.mfcad.json` file, as one document per part and per assembly:
+
+- dimensions become an imported box or cylinder; a part without enough of them gets no solid and is listed in the assembly's `unplacedPartIds` instead of being placed
+- cockpit position and rotation become the instance transform, and parent and joint type become a mate
+- connectors become electrical ports with no modeled position, and the assigned material becomes `material`
+- the original part and assembly records are kept under `metadata.project_v1`
+
+It is one-way. Tasks, material properties, electronics, wire segments and routes, jobs and reports stay in the project.
+
+## Extension points
+
+Nothing here is implemented yet. It records where each later step attaches.
+
+| Step | Attaches as |
+| --- | --- |
+| Mates and motion (F7, F16) | `Mate.kind`, `ends` (instance and optional port), `motion` (`static`, `driven`, `free`) and `limits` exist and are stored but not solved. Ground is `AssemblyInstance.grounded`. A solver reads these; solved poses keep using the instance transform. |
+| Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). The face naming scheme comes with the geometry kernel (F6). Mate-borne loads refer to mate ids. |
+| Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
+| Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
+| Multi-project and library tiers (F27, F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
+| Subassemblies and empty tree nodes (F15) | Instances currently reference parts with a solid body only. Allowing assembly references or empty parts widens `PartReference`. |

@@ -1,0 +1,107 @@
+/* The unified document schema on the frontend. The fixtures are shared with
+ * tests/test_document_schema.py, so both sides are held to the same files. */
+import { describe, expect, it } from 'vitest';
+import invalidCases from '../../tests/fixtures/documents/invalid-cases.json';
+import full from '../../tests/fixtures/documents/full.mfassembly.json';
+import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
+import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
+import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
+import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
+import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
+import { memoryProject } from '../test/memoryDirectory';
+import { documentSolids } from './documentAdapter';
+import { openDocument, saveDocument } from './documentFile';
+import { assertShape } from './documentSchema';
+import { insertPart, newAssembly, newPart, type DocumentFile } from './documents';
+import { encode, PROJECT_MANIFEST, sha256 } from './projectDirectory';
+import { sampleAssemblyDocument } from './sampleAssembly';
+import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
+import { addPoint, closeLoop, finishSketch, newSketch } from './sketchDraft';
+import { extrudeSketch, setPartVisibility } from './partAuthoring';
+
+const patched = (source: unknown, changes: Record<string, unknown>) => {
+  const result = structuredClone(source) as Record<string, never>;
+  for (const [path, value] of Object.entries(changes)) {
+    const keys = path.slice(1).split('/'), last = keys.pop()!;
+    let target = result as Record<string, unknown>;
+    for (const key of keys) target = target[key] as Record<string, unknown>;
+    target[last] = value;
+  }
+  return result;
+};
+
+describe('documents shared with the backend', () => {
+  it('writes documents that satisfy the generated schema', () => {
+    let part = newPart();
+    let sketch = newSketch(part.datumPlanes[0].id);
+    for (const uv of [[0, 0], [40, 0], [40, 20]] as [number, number][]) sketch = addPoint(sketch, uv, 'line');
+    part = finishSketch(part, closeLoop(sketch));
+    part = extrudeSketch(part, sketch.id, 8);
+    part = setPartVisibility(part, { kind: 'planes' }, true);
+    const assembly = insertPart(newAssembly(), part);
+    for (const document of [newPart(), newAssembly(), part, assembly, sampleAssemblyDocument()]) {
+      const file = saveDocument(document);
+      expect(file.schema_version).toBe('2.0');
+      expect(() => assertShape('DocumentFile', JSON.parse(JSON.stringify(file)))).not.toThrow();
+    }
+  });
+
+  it.each([['full', full], ['part', v2Part], ['assembly', v2Assembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+    const file = openDocument(fixture);
+    expect(file).toEqual(fixture);
+    expect(saveDocument(file.document, file)).toEqual(fixture);
+  });
+
+  it('displays the parts of the full fixture at their transforms', () => {
+    const [servo, link] = documentSolids(openDocument(full).document);
+    expect(servo.position).toEqual([0, 0, 18]);
+    expect(link.feature).toMatchObject({ kind: 'profile-extrusion', depthMm: 6 });
+  });
+
+  it.each(invalidCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(full, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('opens the seed project as read by the backend', () => {
+    const documents = seedDocuments.map(file => openDocument(file).document);
+    const gripper = documents.find(document => document.kind === 'assembly' && document.instances.length)!;
+    expect(documentSolids(gripper).map(solid => solid.name)).toEqual(['Finger link', 'Palm plate', 'Actuator bracket', 'Controller PCB placeholder']);
+  });
+});
+
+describe('version 1 saved documents', () => {
+  it.each([['part', v1Part, v2Part], ['assembly', v1Assembly, v2Assembly]])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
+    const untouched = structuredClone(saved);
+    const file = openDocument(saved);
+    expect(file).toEqual(expected);
+    expect(saved).toEqual(untouched);
+    expect(documentSolids(file.document).length).toBeGreaterThan(0);
+  });
+
+  it('refuses a version 1 file that breaks a rule, as before', () => {
+    expect(() => openDocument(patched(v1Part, { '/document/body/featureId': 'gone' }))).toThrow('dependency');
+    expect(() => openDocument(patched(v1Assembly, { '/document/parts': [] }))).toThrow('Missing part reference');
+  });
+
+  it('reopens version 1 browser storage, keeps its bytes until a change, then saves version 2', async () => {
+    const { files, directory } = memoryProject();
+    const bytes = encode(v1Part), hash = await sha256(bytes), id = v1Part.document.id;
+    const path = `versions/${await sha256(new TextEncoder().encode(id))}/${hash}.mfpart.json`;
+    files.set(PROJECT_MANIFEST, encode({ format: 'mechaflow-cad.managed-project', schema_version: '1.0', id: 'project-1', name: 'My project', assets: [] }));
+    files.set(DOCUMENT_INDEX, encode({ format: 'mechaflow-cad.saved-documents', schema_version: '1.0', projectId: 'project-1', activeDocumentId: id, documents: [{ documentId: id, kind: 'part', sha256: hash }] }));
+    files.set(path, bytes);
+    const documents = new SavedDocuments(directory);
+
+    const opened = (await documents.open())!;
+    expect(opened.file).toEqual(v2Part);
+    const resaved = await documents.save(opened.file, opened.token, opened.file);
+    expect(resaved.token.sha256).toBe(hash);
+    expect(files.get(path)).toEqual(bytes);
+
+    const renamed: DocumentFile = saveDocument({ ...opened.file.document, name: 'Renamed' }, opened.file);
+    const saved = await documents.save(renamed, resaved.token, resaved.file);
+    expect(saved.file).toMatchObject({ schema_version: '2.0', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
+    expect(files.get(path)).toEqual(bytes);
+    expect((await documents.open())!.file).toEqual(saved.file);
+  });
+});
