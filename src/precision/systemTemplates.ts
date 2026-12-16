@@ -19,6 +19,8 @@ export interface TemplateNode {
   item: string | null;
   /** Included only when the design has this digit. */
   digit: string | null;
+  /** Included only when the design has at least this many fingers, whichever they are. */
+  finger: number | null;
   children: TemplateNode[];
 }
 export interface SystemTemplate {
@@ -77,7 +79,7 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
         if (!(name in fragments)) fail(`${where} uses the unknown fragment ${name}.`);
         return nodes(fragments[name], `fragment ${name}`, [...used, name]);
       }
-      const node = record(entry, where, ['key', 'name', 'role', 'fidelity', 'requirements', 'item', 'digit', 'children']);
+      const node = record(entry, where, ['key', 'name', 'role', 'fidelity', 'requirements', 'item', 'digit', 'finger', 'children']);
       const key = text(node.key, `${where} node key`);
       const at = `${where}/${key}`;
       // Keys become part of record identities, joined by "/".
@@ -91,8 +93,10 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
       if (item && node.children !== undefined) fail(`${at} cannot be a standard part and have children.`);
       const digit = node.digit === undefined ? null : text(node.digit, `${at} digit`);
       if (digit && !digits.some(known => known.id === digit)) fail(`${at} names the unknown digit ${digit}.`);
+      const finger = node.finger === undefined ? null : Number(node.finger);
+      if (finger !== null && !(Number.isInteger(finger) && finger > 0)) fail(`${at}: finger is a whole number above zero.`);
       return [{
-        key, name: text(node.name, `${at} name`), role: text(node.role, `${at} role`), fidelity, requirements, item, digit,
+        key, name: text(node.name, `${at} name`), role: text(node.role, `${at} role`), fidelity, requirements, item, digit, finger,
         children: node.children === undefined ? [] : nodes(node.children, at, used),
       }];
     });

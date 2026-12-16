@@ -36,6 +36,8 @@ Inserting an item (the first component of an assembly is grounded) adds a part w
 
 A [system tree](document-schema.md#system-tree) template marks some nodes as bought parts of a kind, such as a joint motor or a bearing. `templateItems` in the seed data says which library items can fill each kind. Choosing one places it under the node's name; choosing again swaps it and keeps the position and demand. Kinds the library lacks say so.
 
+A node with nothing chosen can instead be [opened and modeled](frontend.md#part-tree) as an outline and placed. The bill of materials lists it with no library part chosen, and choosing one later swaps that component.
+
 ## Analysis
 
 The backend and cockpit offer no structural analysis for a part with a `library_item`: its readiness state is `not_applicable`, and an assembly aggregates only its custom parts.

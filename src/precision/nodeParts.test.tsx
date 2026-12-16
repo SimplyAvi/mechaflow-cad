@@ -1,0 +1,205 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildBrief } from '../intent/brief';
+import { billOfMaterials } from '../library/bom';
+import { choosePart } from '../library/breakdown';
+import { insertItem } from '../library/part';
+import { memoryProject } from '../test/memoryDirectory';
+import { openDocument, saveDocument } from './documentFile';
+import { newAssembly, resolvePart, type AssemblyDocument } from './documents';
+import { designOf, nodeModel } from './nodeParts';
+import PrecisionWorkspace from './PrecisionWorkspace';
+import { acceptProposals, reopenProposal } from './proposals';
+import { SavedDocuments } from './savedDocuments';
+import { loadSketchSolver } from './sketchSolver';
+import { acceptableIds, proposeSystemTree } from './systemTree';
+import { removeInstance } from './mates';
+import { insertComponent, updateComponent } from './useAssembly';
+
+vi.mock('./SceneController', () => ({ SceneController: class {
+  setSelected() {} setJoint() {} setCenterOfMass() {} setPoses() {} setParts() {} setPicking() {} setView() {}
+  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setGlyphs() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
+} }));
+
+const design = (): AssemblyDocument => {
+  const brief = buildBrief({ statement: 'A robot gripper', domain: { id: 'hand', chosen: true }, kind: { id: 'robot', chosen: true }, entries: {} });
+  const proposed = proposeSystemTree({ ...newAssembly('Gripper'), brief });
+  return acceptProposals(proposed, acceptableIds(proposed));
+};
+const nodeNamed = (assembly: AssemblyDocument, name: string) => assembly.nodes.find(node => node.name === name)!;
+const pinnedBy = (assembly: AssemblyDocument, name: string) => resolvePart(assembly, nodeNamed(assembly, name).part!);
+/** A later saved version of a node's part, with a solid. */
+const modeled = (assembly: AssemblyDocument, name: string, revision = 2) => {
+  const part = structuredClone(pinnedBy(assembly, name)), id = `${part.id}:box`;
+  part.features = [{ id, kind: 'imported-primitive', name: 'Box', primitive: { kind: 'box', size: [40, 20, 10] }, metadata: {} }];
+  part.body = { id: `${part.id}:body`, featureId: id, color: '#356caa' };
+  return { ...part, revision, versionId: `${part.id}:v${revision}` };
+};
+
+describe('a tree node and its part', () => {
+  it('follows the part it places, and the version the component moves to', () => {
+    const accepted = design(), first = modeled(accepted, 'Gripper body');
+    const { assembly, instanceId } = insertComponent(accepted, first);
+    expect(nodeNamed(assembly, 'Gripper body').part!.versionId).toBe(first.versionId);
+    // The empty version nothing refers to is gone, and every other node is untouched.
+    expect(assembly.parts.filter(part => part.id === first.id)).toEqual([first]);
+    expect(nodeNamed(assembly, 'Mounting flange')).toEqual(nodeNamed(accepted, 'Mounting flange'));
+    expect(openDocument(JSON.parse(JSON.stringify(saveDocument(assembly)))).document).toEqual(assembly);
+
+    const second = modeled(accepted, 'Gripper body', 3);
+    const updated = updateComponent(assembly, instanceId, second);
+    expect(nodeNamed(updated, 'Gripper body').part!.versionId).toBe(second.versionId);
+    expect(updated.parts.filter(part => part.id === first.id)).toEqual([second]);
+
+    const model = nodeModel(updated, nodeNamed(updated, 'Gripper body'), () => ({ unsaved: false }))!;
+    expect(model.instances.map(instance => instance.id)).toEqual([instanceId]);
+    expect(model.placeable).toEqual(second);
+    expect(designOf(first.id, [updated])!.node.name).toBe('Gripper body');
+    expect(designOf('elsewhere', [updated])).toBeUndefined();
+    expect(nodeModel(updated, nodeNamed(updated, 'Finger drive'), () => ({ unsaved: false }))).toBeNull();
+    // Accepting the node cannot be taken back once it has been built on.
+    const proposal = updated.proposals.find(item => item.title === 'Gripper body')!;
+    expect(() => reopenProposal(updated, proposal.id)).toThrow('changed since');
+  });
+
+  it('counts only the copy a node placed of a part the library shares', () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    const filled = insertItem(choosePart(accepted, id, 'bearing-6000zz'), 'bearing-6000zz');
+    const at = (assembly: AssemblyDocument) => nodeModel(assembly, nodeNamed(assembly, 'Drive bearing'), () => ({ unsaved: false }))!;
+    expect(filled.instances).toHaveLength(2);
+    expect(at(filled).instances.map(instance => instance.id)).toEqual([`${id}:instance`]);
+
+    // With its own copy gone the other one does not stand in, and placing restores it.
+    const removed = removeInstance(filled, `${id}:instance`);
+    expect(at(removed)).toMatchObject({ library: true, instances: [] });
+    const restored = insertComponent(removed, at(removed).placeable!, id);
+    expect(restored.instanceId).toBe(`${id}:instance`);
+    expect(at(restored.assembly).instances).toHaveLength(1);
+  });
+
+  it('swaps a hand-modeled outline for the library part chosen later', () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    const outline = insertComponent(accepted, modeled(accepted, 'Drive bearing'));
+    expect(outline.instanceId).toBe(`${id}:instance`);
+    expect(billOfMaterials(outline.assembly).lines).toMatchObject([{ kind: 'standard', designation: 'No library part chosen', price: null }]);
+    const chosen = choosePart(outline.assembly, id, 'bearing-6000zz');
+    expect(chosen.instances.map(instance => instance.id)).toEqual([`${id}:instance`]);
+    expect(chosen.instances[0].positionMm).toEqual(outline.assembly.instances[0].positionMm);
+    expect(chosen.parts.filter(part => part.id === pinnedBy(accepted, 'Drive bearing').id)).toEqual([]);
+  });
+});
+
+const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
+const command = (name: string) => fireEvent.click(commands().getByRole('button', { name }));
+const click = (name: string, region?: string) => fireEvent.click(
+  (region ? within(screen.getByRole('region', { name: region })) : screen).getByRole('button', { name }),
+);
+const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
+const nodeRow = (name: string) => within(tree().getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name });
+const select = (name: string) => fireEvent.keyDown(nodeRow(name), { key: 'Enter' });
+const panel = () => screen.getByRole('region', { name: 'Selected node' });
+const card = () => screen.getByRole('region', { name: 'Active document' });
+
+async function workspace(assembly: AssemblyDocument) {
+  await loadSketchSolver();
+  const memory = memoryProject(), documents = new SavedDocuments(memory.workspace.project('projects/my-project'));
+  const mount = async () => {
+    const view = render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
+    await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
+    return view;
+  };
+  await documents.save(saveDocument(assembly), null);
+  return { view: await mount(), mount, documents };
+}
+
+/** Sketch a rectangle on XY, extrude it and save, in the open part. */
+async function modelBlock(name: string) {
+  command('New sketch');
+  click('XY');
+  for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) {
+    fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
+    fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
+    click('Add point');
+  }
+  click('Close profile', 'Sketch');
+  command('Finish sketch');
+  command('Extrude');
+  fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: '12' } });
+  click('Create extrusion');
+  command('Save');
+  await waitFor(() => expect(screen.getByText(`Saved ${name} · revision 2`)).toBeInTheDocument());
+}
+
+describe('from a breakdown to placed parts', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  it('opens a node, models it, places it and mates two of them', async () => {
+    const accepted = design();
+    const { view, mount, documents } = await workspace(accepted);
+    expect(screen.getByRole('heading', { name: 'Nothing is placed yet' })).toBeVisible();
+    for (const [name, placed] of [['Gripper body', 0], ['Finger 1 link', 1]] as const) {
+      select(name);
+      expect(within(panel()).getByRole('status')).toHaveTextContent('No geometry yet.');
+      expect(within(panel()).queryByRole('button', { name: 'Place in assembly' })).toBeNull();
+      click('Open part', 'Selected node');
+      await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue(name));
+      expect(card()).toHaveTextContent('Part of Gripper');
+      expect(card()).toHaveTextContent('Not saved yet');
+      await modelBlock(name);
+
+      click('Back to design', 'Active document');
+      await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2. Not placed yet.'));
+      expect(nodeRow(name)).toHaveTextContent('Modeled');
+      click('Place in assembly', 'Selected node');
+      expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${placed ? 'Free' : 'Grounded'}$`) })).toBeVisible();
+      expect(nodeRow(name)).toHaveTextContent('Placed');
+    }
+    select('Gripper body');
+    expect(panel()).toHaveTextContent('Placed in the assembly.');
+    click('Select component', 'Selected node');
+    expect(screen.getByRole('region', { name: 'Selected solid' })).toBeVisible();
+
+    command('Mate');
+    click('Create mate');
+    expect(tree().getByRole('button', { name: /^Revolute 1/ })).toBeVisible();
+
+    command('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    const saved = (await documents.open())!.file.document as AssemblyDocument;
+    expect(saved.instances.map(instance => instance.name)).toEqual(['Gripper body', 'Finger 1 link']);
+    for (const instance of saved.instances) expect(resolvePart(saved, nodeNamed(saved, instance.name).part!).versionId).toBe(instance.reference.versionId);
+    view.unmount();
+    await mount();
+    expect(nodeRow('Gripper body')).toHaveTextContent('Placed');
+  });
+
+  it('reaches the part from the ribbon, and reopens the one already open', async () => {
+    await workspace(design());
+    expect(commands().getByRole('button', { name: 'Open part' })).toHaveAttribute('aria-disabled', 'true');
+    select('Gripper actuator');
+    expect(panel()).toHaveTextContent('Choose a library part, or model its outline.');
+    command('Open part');
+    await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue('Gripper actuator'));
+    click('Back to design', 'Active document');
+    await waitFor(() => expect(panel()).toBeVisible());
+    command('Open part');
+    await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Open documents' })).getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  it('places a chosen library part again, and offers nothing to model', async () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    await workspace(removeInstance(choosePart(accepted, id, 'bearing-6000zz'), `${id}:instance`));
+    select('Drive bearing');
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Chosen, not placed.');
+    expect(within(panel()).queryByRole('button', { name: 'Open part' })).toBeNull();
+    expect(commands().getByRole('button', { name: 'Open part' })).toHaveAttribute('aria-disabled', 'true');
+    click('Place in assembly', 'Selected node');
+    expect(nodeRow('Drive bearing')).toHaveTextContent('Placed');
+    select('Drive bearing');
+    expect(within(panel()).getByRole('button', { name: 'Change standard part' })).toBeVisible();
+  });
+});

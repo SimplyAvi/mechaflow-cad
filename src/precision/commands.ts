@@ -64,6 +64,10 @@ export interface CommandContext {
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
+  /** Opens the part behind the selected component or tree node, when one is selected. */
+  onOpenPart?: () => void;
+  /** Why the selection has no part to open. */
+  openPartReason?: string;
   onHelp: () => void;
   onToggleTree: () => void;
   onToggleExploded: () => void;
@@ -81,7 +85,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -254,7 +258,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       hint: 'Hold the selected component in place', run: () => assembling.ground(component!.id, !component!.grounded),
     },
     removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
-    openPart: unavailable('Open part', 'Opening a part from its assembly is not in this workspace yet.'),
+    openPart: {
+      label: 'Open part', hint: 'Open the selected component or tree node to model it',
+      reason: locked || (!onOpenPart && (openPartReason ?? 'Select a component or a part in the system tree first.')), run: () => onOpenPart?.(),
+    },
     explode: {
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
       reason: noScene || (modeling.solids.length < 2 && 'Exploding needs at least two components.'),

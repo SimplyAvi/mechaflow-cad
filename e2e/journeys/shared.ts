@@ -676,6 +676,12 @@ const modelLink = async (context: StepContext, { name, size: [length, width, dep
   await documentCommand(page, 'New part').click();
   await nameDocument(context, name);
   await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Aluminum 6061-T6' });
+  await extrudeBlock(context, [length, width, depth]);
+  await saveDocumentNamed(context, name);
+};
+
+/** Sketch a rectangle on XY in the open part and extrude it. */
+const extrudeBlock = async ({ page }: StepContext, [length, width, depth]: LinkSpec['size']): Promise<void> => {
   await documentCommand(page, 'New sketch').click();
   await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
   for (const [u, v] of [[0, 0], [length, 0], [length, width], [0, width]]) {
@@ -688,7 +694,6 @@ const modelLink = async (context: StepContext, { name, size: [length, width, dep
   await page.getByRole('button', { name: 'Extrude' }).first().click();
   await page.getByRole('textbox', { name: /Extrusion depth/ }).fill(String(depth));
   await page.getByRole('button', { name: 'Create extrusion' }).click();
-  await saveDocumentNamed(context, name);
 };
 
 const component = (page: StepContext['page'], name: string) =>
@@ -1438,5 +1443,122 @@ export const kernelFeatures = (id: string, part: string): Step => ({
     await expect(tree).not.toContainText('Failed');
 
     await leaveForCockpit(context);
+  },
+});
+
+/** Start a design, accept its whole part tree and save it. Returns the design's name. */
+const breakDown = async (context: StepContext, sentence: string, kind: RegExp): Promise<string> => {
+  const { page } = context;
+  await openWorkspace(context);
+  await page.getByRole('button', { name: 'New design…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New design' });
+  await stateSentence(dialog, sentence, 'Continue');
+  await dialog.getByRole('radio', { name: kind }).check();
+  await dialog.getByRole('button', { name: 'Create blank design' }).click();
+  await page.getByRole('button', { name: /^Accept all \d+$/ }).click();
+  const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+  await saveDocumentNamed(context, name);
+  return name;
+};
+
+const treeNode = (page: StepContext['page'], name: string) =>
+  page.getByRole('tree', { name: 'System tree' }).getByRole('treeitem', { name, exact: true });
+const nodePanel = (page: StepContext['page']) => page.getByRole('region', { name: 'Selected node' });
+
+/** From a node of the design, open its empty part, model it, save it and come back. */
+const modelNode = async (context: StepContext, name: string, size: LinkSpec['size']): Promise<void> => {
+  const { page, expect } = context;
+  await treeNode(page, name).press('Enter');
+  await expect(nodePanel(page)).toContainText('No geometry yet');
+  await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(name);
+  await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Isolated part');
+  await extrudeBlock(context, size);
+  await saveDocumentNamed(context, name);
+  await page.getByRole('button', { name: 'Back to design', exact: true }).click();
+  await expect(nodePanel(page)).toContainText('Modeled');
+};
+
+export const modelTreeNode = (id: string, sentence: string, kind: RegExp, node: LinkSpec): Step => ({
+  id: `${id}.node-modeled`,
+  title: `Open the accepted ${node.name} node and model it as its own part, kept through a reload`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const design = await breakDown(context, sentence, kind);
+    await modelNode(context, node.name, node.size);
+
+    await page.reload();
+    const active = page.getByRole('region', { name: 'Active document' });
+    await expect(active).toContainText(`Part of ${design}`);
+    await active.getByRole('button', { name: 'Back to design', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(design);
+    await expect(nodePanel(page)).toContainText(/Modeled, revision \d/);
+    await expect(treeNode(page, node.name)).toContainText('Modeled');
+    await leaveWorkspace(context);
+  },
+});
+
+export const placeTreeNodes = (
+  id: string, sentence: string, kind: RegExp, fixed: LinkSpec, moving: LinkSpec, mate: 'Revolute' | 'Slider',
+): Step => ({
+  id: `${id}.node-placed`,
+  title: `Place the modeled ${fixed.name} and ${moving.name} nodes into the assembly and mate them so ${moving.name} moves`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const design = await breakDown(context, sentence, kind);
+    for (const node of [fixed, moving]) {
+      await modelNode(context, node.name, node.size);
+      await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+      await expect(component(page, node.name)).toBeVisible();
+      await expect(treeNode(page, node.name)).toContainText('Placed');
+    }
+
+    await documentCommand(page, 'Mate').click();
+    const form = page.getByRole('region', { name: 'New mate' });
+    await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: fixed.name });
+    await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+X face' });
+    await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: moving.name });
+    await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−X face' });
+    await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: mate });
+    await form.getByRole('button', { name: 'Create mate' }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Assembly properties' })).toContainText('Degrees of freedom1');
+
+    const center = async (name: string): Promise<string> => {
+      await component(page, name).click();
+      const panel = page.getByRole('region', { name: 'Selected solid' });
+      await expect(panel.getByRole('heading', { name })).toBeVisible();
+      return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
+    };
+    const movingBefore = await center(moving.name), fixedBefore = await center(fixed.name);
+    const mateRow = page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${mate} 1\\b`) });
+    await mateRow.click();
+    const value = page.getByRole('textbox', { name: mate === 'Revolute' ? 'Rotation (°)' : /^Travel \(/ });
+    await value.fill('15');
+    await value.press('Enter');
+    expect(await center(moving.name), `${moving.name} follows the joint`).not.toBe(movingBefore);
+    expect(await center(fixed.name), `${fixed.name} is grounded`).toBe(fixedBefore);
+
+    await saveDocumentNamed(context, design);
+    await page.reload();
+    await expect(mateRow).toBeVisible();
+    for (const node of [fixed, moving]) await expect(treeNode(page, node.name)).toContainText('Placed');
+    await leaveWorkspace(context);
+  },
+});
+
+export const gripperTree = (id: string): Step => ({
+  id: `${id}.gripper-tree`,
+  title: 'A robot gripper is broken down around its drive, with the number of fingers asked for',
+  run: async (context) => {
+    const { page, expect } = context;
+    await breakDown(context, 'A two-finger robot gripper', /robot hand or gripper/i);
+    for (const name of ['Mounting flange', 'Gripper body', 'Finger drive', 'Gripper actuator', 'Finger 1', 'Finger 2', 'Finger 2 pad']) {
+      await expect(treeNode(page, name)).toBeVisible();
+    }
+    await expect(treeNode(page, 'Finger 3')).toHaveCount(0);
+    await treeNode(page, 'Gripper actuator').press('Enter');
+    await expect(nodePanel(page)).toContainText('Standard part: Servo actuator');
+    await leaveWorkspace(context);
   },
 });

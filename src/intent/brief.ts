@@ -40,7 +40,7 @@ function near(text: string, words: string, units: string): ReadValue | undefined
 const numberWords = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 function readDigits(text: string): ReadValue | undefined {
-  const counted = new RegExp(String.raw`\b(\d+|${numberWords.join('|')})[ -](?:jointed )?(fingers?|fingered|digits?)\b`, 'i').exec(text);
+  const counted = new RegExp(String.raw`\b(\d+|${numberWords.join('|')})[ -](?:jointed )?(fingers?|fingered|digits?|jaws?)\b`, 'i').exec(text);
   const thumb = /\bthumb\b/i.test(text);
   if (counted) {
     const count = Number(counted[1]) || numberWords.indexOf(counted[1].toLowerCase()) + 1;

@@ -8,6 +8,7 @@ import {
   type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type PartDocument,
 } from '../precision/documents';
 import { featureSize, type Vec3 } from '../precision/model';
+import { systemTemplates } from '../precision/systemTemplates';
 import { itemById, LIBRARY_ID, type LibraryItem } from './catalog';
 
 const PLACEMENT_GAP_MM = 15;
@@ -29,9 +30,15 @@ export function libraryPartDocument(itemId: string): PartDocument {
   };
 }
 
+/** Whether a part was taken from this library, at whatever version. */
+export const isLibraryPart = (part: PartDocument): boolean => part.source.kind === 'library' && part.source.libraryId === LIBRARY_ID;
+
+/** A bought part a system tree template asks for, with no library item chosen for it. */
+export const isUnchosen = (part: PartDocument): boolean => part.source.kind === 'library' && part.source.libraryId === systemTemplates.library.id;
+
 /** The library item a part was taken from, if this library still holds that version. */
 export function itemFor(part: PartDocument): LibraryItem | undefined {
-  if (part.source.kind !== 'library' || part.source.libraryId !== LIBRARY_ID) return undefined;
+  if (part.source.kind !== 'library' || !isLibraryPart(part)) return undefined;
   const item = itemById(part.source.itemId);
   return item?.version === part.source.version ? item : undefined;
 }

@@ -5,11 +5,15 @@ const fidelityShort = { placeholder: '', approximate: 'Approx.', detailed: 'Deta
 
 /** The system tree as one tab stop: arrows move and open branches, Home and End jump.
  * Moving with the keyboard or clicking selects; tabbing in selects nothing by itself. */
-export function SystemTreeView({ entries, label, selectedId, onSelect, review = false }: {
+export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, progress, review = false }: {
   entries: TreeEntry[];
   label: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Double-click: open the node's part. */
+  onOpen?: (id: string) => void;
+  /** How far each node's part has come, by node id. */
+  progress?: ReadonlyMap<string, string>;
   /** Show what has been decided about each node. */
   review?: boolean;
 }) {
@@ -81,7 +85,7 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, review = 
       <div className={`system-row is-${status}`} onClick={event => {
         event.currentTarget.parentElement!.focus();
         onSelect(node.id);
-      }}>
+      }} onDoubleClick={() => onOpen?.(node.id)}>
         <span className="system-twisty" aria-hidden="true" onClick={event => {
           if (!branch) return;
           event.stopPropagation();
@@ -90,7 +94,9 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, review = 
         <span className={`system-glyph is-${node.kind}${item ? ' is-standard' : ''}`} aria-hidden="true" />
         <span id={name} className="system-name">{node.name}</span>
         <span id={meta} className="system-meta">
-          {item && <span>Standard</span>}
+          {/* Once there is progress to show, the round glyph says standard on screen, and the name keeps its line. */}
+          {item && <span className={progress?.has(node.id) ? 'sr-only' : undefined}>Standard</span>}
+          {progress?.has(node.id) && <span className="system-progress">{progress.get(node.id)}</span>}
           {fidelityShort[node.fidelity] && !review && <span>{fidelityShort[node.fidelity]}</span>}
           {review && <span className={status === 'pending' ? 'sr-only' : `system-status is-${status}`}>
             {{ pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' }[status]}

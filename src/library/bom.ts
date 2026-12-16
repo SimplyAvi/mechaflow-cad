@@ -1,7 +1,7 @@
 /* The bill of materials of an assembly. Standard parts are priced from the library;
  * custom parts have no price here, and the totals say how much is missing. */
 import { resolvePart, type AssemblyDocument } from '../precision/documents';
-import { itemFor } from './part';
+import { isUnchosen, itemFor } from './part';
 import type { Price } from './catalog';
 import { checkSelection, verdictLabels } from './selection';
 
@@ -38,7 +38,8 @@ export function billOfMaterials(assembly: AssemblyDocument): Bom {
       line: {
         key, name: item?.name ?? part.name,
         kind: part.source.kind === 'library' ? 'standard' as const : 'custom' as const,
-        designation: item?.designation ?? (part.source.kind === 'library' ? `${part.source.itemId} v${part.source.version}, not in this library` : 'Custom part'),
+        designation: item?.designation ?? (part.source.kind !== 'library' ? 'Custom part'
+          : isUnchosen(part) ? 'No library part chosen' : `${part.source.itemId} v${part.source.version}, not in this library`),
         price: item?.price ?? null,
       },
       quantity: 0, verdicts: [],

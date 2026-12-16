@@ -17,7 +17,7 @@ import {
 
 export const SYSTEM_TREE_RECIPE = 'system-tree';
 
-export interface DigitChoice { ids: Set<string>; uncovered: number }
+export interface DigitChoice { ids: Set<string>; count: number; uncovered: number }
 
 /** Which digits the design has: the ones its sentence names, filled up to the recorded count. */
 export function chooseDigits(brief: DesignBrief, digits = systemTemplates.digits): DigitChoice {
@@ -30,7 +30,7 @@ export function chooseDigits(brief: DesignBrief, digits = systemTemplates.digits
   const thumb = !noThumb && (count >= 2 || named.includes('thumb'));
   const order = [...new Set([...(thumb ? ['thumb'] : []), ...fingers.filter(id => named.includes(id)), ...fingers])];
   const ids = new Set(order.slice(0, count));
-  return { ids, uncovered: Math.max(0, count - ids.size) };
+  return { ids, count, uncovered: Math.max(0, count - ids.size) };
 }
 
 export interface PlannedNode {
@@ -46,11 +46,12 @@ export function planSystemTree(brief: DesignBrief, template: SystemTemplate, dat
   const digits = chooseDigits(brief, data.digits);
   const plan = (nodes: TemplateNode[], parentPath: string | null): PlannedNode[] => nodes.flatMap(spec => {
     if (spec.digit && !digits.ids.has(spec.digit)) return [];
+    if (spec.finger && spec.finger > digits.count) return [];
     const path = parentPath ? `${parentPath}/${spec.key}` : spec.key;
     const children = plan(spec.children, path);
     // A group whose every member was left out is left out too.
     if (spec.children.length && !children.length) return [];
-    const ids = ['kind', ...spec.requirements, ...(spec.digit ? ['digits'] : [])];
+    const ids = ['kind', ...spec.requirements, ...(spec.digit || spec.finger ? ['digits'] : [])];
     const requirements = [...new Set(ids)].flatMap(id => findRequirement(brief, id as 'kind') ?? []);
     return [{ path, parentPath, spec, requirements }, ...children];
   });
@@ -68,7 +69,7 @@ function rationale(planned: PlannedNode, template: SystemTemplate, uncovered: nu
     `From the “${template.label}” template (${template.id}, version ${template.version})${kind ? `, chosen by ${requirementLine(kind)}` : ''}.`,
     ...others.length ? [`Linked requirements: ${others.map(requirementLine).join('; ')}.`] : [],
     ...spec.item ? ['A standard part: bought rather than modeled. No size or supplier is chosen yet.'] : [],
-    ...spec.digit && uncovered ? [`The template has five digits, so ${uncovered} more you asked for ${uncovered === 1 ? 'is' : 'are'} not covered.`] : [],
+    ...(spec.digit || spec.finger) && uncovered ? [`The template has five ${spec.finger ? 'fingers' : 'digits'}, so ${uncovered} more you asked for ${uncovered === 1 ? 'is' : 'are'} not covered.`] : [],
   ];
 }
 

@@ -71,7 +71,9 @@ Every component is marked **Ground**, **Static**, **Driven** or **Free** in the 
 
 ### Part tree
 
-Starting a design of a kind with a template (industrial arm, human or prosthetic arm, anatomical hand) also proposes its system tree; `Part tree` in the ribbon proposes it for a design that has none. The queue shows it as one tree: accept a node, a node with everything below it, or the whole tree, and set each node's fidelity target. Every node names the template and requirements that produced it. Accepted nodes appear in the model tree as empty parts and subassemblies; standard parts are marked, and each can be filled from the [standard parts](standard-parts.md#the-part-tree) library. Nothing else is shaped, placed or analyzed, and a custom node's part cannot yet be opened to model.
+Starting a design of a kind with a template (industrial arm, human or prosthetic arm, anatomical hand, robot gripper) also proposes its system tree; `Part tree` in the ribbon proposes it for a design that has none. The queue shows it as one tree: accept a node, a node with everything below it, or the whole tree, and set each node's fidelity target. Every node names the template and requirements that produced it. Accepted nodes appear in the model tree as empty parts and subassemblies; standard parts are marked, and each can be filled from the [standard parts](standard-parts.md#the-part-tree) library. Accepting shapes, places and analyzes nothing else.
+
+`Open part` on a selected part node (or a double-click in the tree) opens its Part document, which starts empty from the copy the design pins and is kept once saved; a standard part with nothing chosen is opened the same way to model its outline, and a chosen library part is bought as it is, so it is not opened. The part leads back with `Back to design`. A saved solid can then be put in the assembly with `Place in assembly`, where it is mated like any component. The tree marks each node `Modeled` or `Placed`. `Open part` also works on a selected component.
 
 ### Documents
 

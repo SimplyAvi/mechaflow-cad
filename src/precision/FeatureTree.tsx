@@ -47,11 +47,14 @@ const roleState = (role: ComponentMotion['role']) =>
   role ? roleStates[role] : 'Not solved';
 
 /** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
+export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNode, progress }: {
   modeling: Modeling; loading: boolean;
   /** The selected system tree node of an assembly. */
   nodeId: string | null;
   onSelectNode: (id: string) => void;
+  onOpenNode: (id: string) => void;
+  /** How far each node's part has come, by node id. */
+  progress: ReadonlyMap<string, string>;
 }) {
   const { document, part, units, extrusion, visibility, selection, failure, sketching: locked, assembling } = modeling;
   const assembly = assembling.shown;
@@ -72,7 +75,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
     <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show or Hide.</span>
     {built.length > 0 && <>
       <h2>System tree</h2>
-      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} />
+      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} />
     </>}
     {(!built.length || (document?.kind === 'assembly' && document.instances.length > 0))
       && <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>}

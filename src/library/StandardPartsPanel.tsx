@@ -9,7 +9,7 @@ import {
   categoryLabels, LIBRARY_NOTE, quantities, searchItems, sourceById, type Category, type LibraryItem, type Quantity,
 } from './catalog';
 import { removeInstance } from '../precision/mates';
-import { insertItem, setDemand, standardInstances, type Placed } from './part';
+import { insertItem, isUnchosen, setDemand, standardInstances, type Placed } from './part';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
 import './library.css';
 
@@ -259,7 +259,7 @@ function CheckView({ placed, selectedId, locked, onSelect, onDemand, onRemove }:
         <button type="button" aria-pressed={entry === chosen} onClick={() => { setPicked(entry.instance.id); onSelect(entry.instance.id); }}>
           <span className="parts-name">{entry.instance.name}</span>
           {entry.item ? <VerdictTag verdict={checkSelection(entry.item, entry.instance.demand).verdict} />
-            : <span className="parts-meta">Not in this library</span>}
+            : <span className="parts-meta">{isUnchosen(entry.part) ? 'Nothing chosen' : 'Not in this library'}</span>}
         </button>
       </li>)}
     </ul>
@@ -284,7 +284,9 @@ function CheckView({ placed, selectedId, locked, onSelect, onDemand, onRemove }:
         {item.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
           <ul>{item.ratings.map(rating => <li key={rating.quantity}>{rating.label}, {amount(rating.quantity, rating.limit)}: {rating.basis} <Source id={rating.sourceId} /></li>)}</ul>
         </details>}
-      </> : <p className="parts-basis">This part is pinned to a library item or version this library does not have, so it cannot be checked here.</p>}
+      </> : <p className="parts-basis">{isUnchosen(chosen.part)
+        ? 'No library part is chosen for this one, so there is no rating to check it against. Choose one from its node in the system tree.'
+        : 'This part is pinned to a library item or version this library does not have, so it cannot be checked here.'}</p>}
       <button type="button" className="parts-remove" disabled={locked} onClick={() => onRemove(chosen)}>Remove from assembly</button>
     </section>
   </div>;

@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
+import { isLibraryPart } from '../library/part';
 import { resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { densityOf, massRollUp, partMassKg } from './massProperties';
 import {
@@ -359,6 +360,9 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
       <button type="button" disabled={assembly.instances.length < 2} onClick={() => assembling.startMate(instanceId)}>Mate…</button>
       <button type="button" onClick={() => assembling.remove(instanceId)}>Remove</button>
     </div>
+    {!isLibraryPart(part) && <div className="panel-actions">
+      <button type="button" disabled={documents.busy} onClick={() => void documents.openPart(part)}>Open part</button>
+    </div>}
     {saved && <div className="panel-actions">
       <button type="button" onClick={() => assembling.update(instanceId, saved)}>Update to revision {saved.revision}</button>
     </div>}
