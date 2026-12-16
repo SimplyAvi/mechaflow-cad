@@ -48,20 +48,20 @@ jobs:
       - name: Diagnose reaction totals (temporary)
         run: |
           python - <<'PY'
-          import sys, tempfile, threading
+          import collections, sys, tempfile, threading
           from pathlib import Path
           sys.path[:0] = ['backend', 'tests']
-          from test_part_solver import request, load
+          from test_part_solver import FREE_END, load, request
           from mechaflow_api.part_solver import solve
           from mechaflow_api.part_solver.models import SolveRequest
-          for threads in ('1', '2', '4'):
-              for attempt in range(3):
-                  solve._threads = lambda: threads
-                  work = Path(tempfile.mkdtemp())
-                  result = solve.solve(SolveRequest(**request([load('gravity', [0, 0, -9.80665])])), work, threading.Event(), lambda _: None)
-                  print('THREADS', threads, result.reaction_force_n, result.summary.max_displacement_mm, result.summary.max_von_mises_mpa)
-          print((work / 'study.dat').read_text())
-          print((work / 'ccx.log').read_text()[:4000])
+          for threads in ('4', '1'):
+              solve._threads = lambda: threads
+              seen = collections.Counter()
+              for attempt in range(150):
+                  result = solve.solve(SolveRequest(**request([load('force', [0, 0, -100.0], FREE_END)])), Path(tempfile.mkdtemp()), threading.Event(), lambda _: None)
+                  stress = result.surface.von_mises
+                  seen[(round(result.summary.max_displacement_mm, 5), round(sum(stress) / len(stress), 3), round(result.reaction_force_n[2], 3))] += 1
+              print('DISTINCT threads=' + threads, dict(seen))
           PY
 
       - name: Run Python test suite
