@@ -686,10 +686,17 @@
 .precision-app .wiring-components button { flex: none; min-height: 28px; padding: 2px 8px; font-size: 12px; }
 .glyph-port { border-radius: 50% 50% 2px 2px; border-color: var(--pw-graphite); }
 
-@media (max-width: 1100px) {
-  /* Tighter commands, so every group stays on the ribbon's one row. */
+/* Tighter commands, then smaller labels, so every group stays on the ribbon's one row. */
+@media (max-width: 1500px) {
   .ribbon-group { padding: 0 3px; }
   .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 5px; }
+}
+@media (min-width: 761px) and (max-width: 1365px) {
+  .precision-ribbon { padding-inline: 4px; }
+  .ribbon-group { padding: 0 2px; }
+  .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 4px; font-size: 12px; }
+}
+@media (max-width: 1100px) {
   .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 280px; }
   .precision-stage.has-dock.has-queue { grid-template-columns: 208px minmax(0, 1fr) 280px; }
   .precision-stage.has-wiring { grid-template-columns: minmax(0, 1fr) 312px; }
