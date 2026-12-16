@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  acceptedSuggestions, normalizePurpose, pendingSuggestions, purposeProblem, revisePurpose, suggestionLabel, suggestionValue,
+  acceptedSuggestions, normalizePurpose, pendingSuggestions, purposeProblem, revisePurpose, withPrintEverything, suggestionLabel, suggestionValue,
 } from './charter';
 import { PurposeField, type Purpose } from './PurposeField';
 import type { ProjectEntry } from './workspace';
@@ -19,7 +19,7 @@ export function CharterDialog({ projects, project, onReview, reviewHref, onClose
   const charter = projects.charters[project.id] ?? null;
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const [purpose, setPurpose] = useState<Purpose>({ text: charter?.purpose ?? '', source: charter?.source ?? 'typed' });
+  const [purpose, setPurpose] = useState<Purpose>({ text: charter?.purpose ?? '', source: charter?.source ?? 'typed', printEverything: charter?.printEverything ?? false });
   const [problem, setProblem] = useState('');
   const title = useId();
   const accepted = acceptedSuggestions(charter), waiting = pendingSuggestions(charter).length;
@@ -34,9 +34,10 @@ export function CharterDialog({ projects, project, onReview, reviewHref, onClose
       const found = purposeProblem(purpose.text);
       if (found) { setProblem(found); field.current?.focus(); return; }
       dialog.current?.close();
-      if (charter?.purpose === normalizePurpose(purpose.text)) return;
+      const printEverything = purpose.printEverything ?? false;
+      if (charter?.purpose === normalizePurpose(purpose.text) && (charter.printEverything ?? false) === printEverything) return;
       void projects.changeCharter(project.id, `${charter ? 'Edit' : 'Add'} purpose of ${project.name}`, `Saved what ${project.name} is for.`,
-        current => revisePurpose(current, purpose.text, purpose.source));
+        current => withPrintEverything(revisePurpose(current, purpose.text, purpose.source), printEverything));
     }}>
       <PurposeField field={field} value={purpose} problem={problem} autoFocus onChange={next => { setPurpose(next); setProblem(''); }} />
       {accepted.length > 0 && <>

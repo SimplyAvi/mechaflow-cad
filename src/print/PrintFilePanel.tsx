@@ -150,7 +150,7 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce }:
 
   const result = shown?.phase === 'sliced' ? shown.result : null;
   const cannotSlice = !settings && (process ? 'Slicing from here is for FDM filament printing. Open it in PrusaSlicer for other printers.'
-    : 'Choose FDM 3D printing under Manufacturing process to slice it from here.');
+    : 'The process is not decided. Choose FDM 3D printing under Manufacturing process to slice it from here.');
   return <>
     <p className="print-program">PrusaSlicer {status.version ?? ''} on this computer</p>
     {status.config_problem && <p className="study-problem" role="alert">{status.config_problem}</p>}

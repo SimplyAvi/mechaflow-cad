@@ -62,7 +62,7 @@ describe('a quote packet', () => {
     expect(files.map(file => file.path)).toContain('Cover/Cover.stl');
     expect(files.map(file => file.path)).toContain('cover-2/cover.step');
     expect(request.parts[0].processSettings).toEqual(['Layer height 0.2 mm', 'Infill 20%']);
-    expect(request.parts[1].notDecided).toEqual(['Material', 'Process']);
+    expect(request.parts[1].notDecided).toEqual(['Material', 'Process', 'Tolerance']);
     expect(fileOf(files, 'README.txt')).toContain('Material: not chosen - please advise');
     expect(packetName(items, 'Arm: left')).toBe('quote-Arm- left.zip');
   });

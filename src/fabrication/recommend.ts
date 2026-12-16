@@ -12,6 +12,7 @@ import {
 import type { Vec3 } from '../precision/model';
 import { baseFeature, solidExtent } from '../precision/partSolid';
 import { defaultProfile, limitText, processes } from '../precision/processRules';
+import { analysisOf, type PartAnalysis } from './analysis';
 import { isLaminate, stepChoices, termOf } from './label';
 
 /** What the designs using a part say about how it is used. */
@@ -24,11 +25,13 @@ export interface FabricationFacts {
   loaded: boolean;
   /** A design brief says it is used outdoors. */
   outdoor: boolean;
+  /** The current solved study of it. No process is recommended while there is none. */
+  analysis: PartAnalysis | null;
 }
-export const noFacts: FabricationFacts = { turning: false, sliding: false, loaded: false, outdoor: false };
+export const noFacts: FabricationFacts = { turning: false, sliding: false, loaded: false, outdoor: false, analysis: null };
 
 export function factsFor(part: PartDocument, documents: CadDocument[]): FabricationFacts {
-  const facts = { ...noFacts };
+  const facts = { ...noFacts, analysis: analysisOf(part, documents) };
   const loads = (document: CadDocument, instanceId: string | null) =>
     (document.studies ?? []).some(study => study.instanceId === instanceId && study.loads.some(load => load.kind !== 'gravity'));
   facts.loaded = loads(part, null);
@@ -73,6 +76,26 @@ export interface Advice {
   steps: Recommendation[];
   /** Why there is no advice. */
   problem?: string;
+  /** There is none yet because the part has not been analyzed. */
+  needsAnalysis?: boolean;
+}
+
+export const NEEDS_ANALYSIS = 'Not decided. A process is recommended after analysis: solve a study of the part, or choose its process yourself.';
+
+/** A circuit board's laminate is the one material that leaves no process to choose. */
+export const awaitsAnalysis = (part: PartDocument, documents: CadDocument[]): boolean =>
+  !part.manufacturing && !isLaminate(part.material?.materialId) && !analysisOf(part, documents);
+
+const twoFigures = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 });
+/** What the analysis adds to the reason for a process. */
+function analysisNote(analysis: PartAnalysis | null | undefined, process: string): string {
+  if (!analysis) return '';
+  const { study, safetyFactor } = analysis;
+  if (safetyFactor === null) return ` ${study} is solved.`;
+  const factor = safetyFactor > 100 ? 'over 100' : twoFigures.format(safetyFactor);
+  if (safetyFactor < 1) return ` ${study} gives a safety factor of ${factor}, below 1: it yields under that load. Change the part or its material before settling how to make it.`;
+  return ` ${study} gives a safety factor of ${factor}.`
+    + (process === 'fdm' || process === 'sla' || process === 'sls' ? ' A print is weaker across its layers, so solve it again once the process is set.' : '');
 }
 
 /* Citations */
@@ -465,7 +488,11 @@ export function recommend(part: PartDocument, facts: FabricationFacts): Advice {
       : 'Set the part’s material first: every recommendation depends on it.');
   }
   const sizes = sizesOf(part);
-  const advised = part.manufacturing || isLaminate(part.material?.materialId) ? null : processAdvice(part, family, sizes);
+  const unformed = !part.manufacturing && !isLaminate(part.material?.materialId);
+  // Facts recorded before analysis was asked for leave it out, and are taken as they are.
+  if (unformed && facts.analysis === null) return { ...none(NEEDS_ANALYSIS), needsAnalysis: true };
+  const found = unformed ? processAdvice(part, family, sizes) : null;
+  const advised = found && { ...found, why: found.why + analysisNote(facts.analysis, found.chosen) };
   const process = part.manufacturing?.process ?? (isLaminate(part.material?.materialId) ? 'pcb' : advised?.chosen as ProcessId | undefined) ?? null;
   if (!process) return none('No process is listed for this material. Choose one on the part.');
   const subject: Subject = { part, family, process, facts, wearName: WEAR_NAME.test(part.name), sizes };

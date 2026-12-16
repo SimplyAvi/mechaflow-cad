@@ -3,7 +3,7 @@ import { workspacePath } from '../gate/environment';
 import { documentCommand, expectRecorded, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { beat, rest, said, scrollThrough, type, type Actions } from './film';
 
-const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 3D printed, 1 kg payload, 0.5 m reach, budget 300 euros';
+const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 1 kg payload, 0.5 m reach, budget 300 euros';
 const sentence = 'An industrial pick-and-place arm with a two-finger gripper, 1 kg payload, 0.5 m reach';
 
 export const project = 'Gripper arm';
@@ -91,11 +91,13 @@ export const design: Actions = {
       await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
       await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
       await beat(page);
-      await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+      await page.getByRole('combobox', { name: 'Manufacturing process' }).hover();
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Isolated part');
-      await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('fdm');
+      // Nothing has said how it is made, so nothing is assumed.
+      await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('');
+      await expect(page.getByRole('button', { name: 'Recommend fabrication' })).toBeDisabled();
     },
   },
   S07: {
@@ -141,7 +143,7 @@ export const design: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(page.getByText(/Mass 81\.\d+ g/)).toBeVisible();
-      await expect(page.getByText('FDM-PETG-X-X-X').first()).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('');
     },
   },
   S09: {

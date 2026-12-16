@@ -2,6 +2,7 @@
  * project's purpose, decided the same way as a proposal. Nothing is part of the
  * project until it is accepted here. */
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react';
+import { statedInPurpose } from '../fabrication/userChoice';
 import { fields, type FieldId } from '../intent/templates';
 import { provenanceLabels } from '../intent/brief';
 import {
@@ -10,6 +11,7 @@ import {
   type Charter, type CharterSuggestion,
 } from '../workspace/charter';
 import type { Projects } from '../workspace/useWorkspace';
+import { printProcesses } from './printing';
 
 const statusNames = { pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' } as const;
 const basisNames = { stated: provenanceLabels['user-stated'], inferred: provenanceLabels.inferred, edited: 'You set' } as const;
@@ -17,6 +19,15 @@ const basisNames = { stated: provenanceLabels['user-stated'], inferred: provenan
 const choices = (item: CharterSuggestion): [string, string][] => item.field === 'template'
   ? templateChoices.map(choice => [choice.id, `${choice.domain.label}: ${choice.label}`])
   : Object.entries(item.field === 'process' ? processNames : regionNames);
+
+/** What is applied without being accepted here: only what the user said outright about 3D printing. */
+function printNote(charter: Charter): string {
+  if (charter.printEverything) return 'Nothing is used until you accept it. You chose to 3D print every part, so each part starts that way when you open it.';
+  const said = statedInPurpose(charter);
+  if (!said) return 'Nothing is used until you accept it.';
+  const which = said.scope === 'all' ? 'each part' : 'the parts it names';
+  return `Nothing is used until you accept it, except your own words “${said.quote}”: ${which} will start as ${printProcesses[said.process].shortName} when you open ${said.scope === 'all' ? 'it' : 'them'}.`;
+}
 
 function EditForm({ item, onSubmit, onCancel }: {
   item: CharterSuggestion; onSubmit: (value: string, unit?: string | null) => void; onCancel: () => void;
@@ -160,7 +171,7 @@ export function CharterQueue({ projects, crowded, asked, onAnswered }: {
       </button>
     </h3>
     {open && <>
-      <p className="charter-about">Read from the purpose of {project.name}. Nothing is used until you accept it.</p>
+      <p className="charter-about">Read from the purpose of {project.name}. {printNote(charter)}</p>
       {all.length > 1 && <button type="button" className="charter-all"
         onClick={() => decide(`Accept ${all.length} charter suggestions`, `Accepted ${all.length} suggestions.`, acceptAllSuggestions)}>Accept all {all.length}</button>}
       <ol>

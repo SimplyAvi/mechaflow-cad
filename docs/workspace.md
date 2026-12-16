@@ -50,7 +50,7 @@ A project says what it is for in one sentence. Creating a project requires it, t
 
 ![A new project asks for its purpose](screenshots/charter-new-project.png)
 
-The sentence is read, by rule, into suggestions: the design template (the intent front door's classification), requirements including a budget, fabrication process, region, and standards to check. They wait in the **Project charter** section of the Proposals panel, and each is accepted, edited or rejected there. Only accepted ones count: they are what a new design in the project starts from, where its own sentence does not say otherwise. Accepted standards are recorded on the charter. They are pointers to check, not a compliance claim.
+The sentence is read, by rule, into suggestions: the design template (the intent front door's classification), requirements including a budget, fabrication process, region, and standards to check. They wait in the **Project charter** section of the Proposals panel, and each is accepted, edited or rejected there. Only accepted ones count, except that the sentence's own statement that the thing is 3D printed is applied to parts, as is the **I will 3D print every part I make** box (`printEverything` in the manifest); see [fabrication](fabrication.md#not-decided-until-you-or-the-analysis-say). Accepted suggestions are what a new design in the project starts from, where its own sentence does not say otherwise. Accepted standards are recorded on the charter. They are pointers to check, not a compliance claim.
 
 ![Suggestions waiting for review](screenshots/charter-review.png)
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from '../precision/commandStack';
 import { migrateRecentProjects, settleCockpitSaves } from './cockpitSession';
-import { newCharter, purposeProblem, type Charter, type PurposeSource } from './charter';
+import { newCharter, purposeProblem, withPrintEverything, type Charter, type PurposeSource } from './charter';
 import { openProjects, projectNameProblem, Workspace, type OpenProjects, type ProjectEntry, type WorkspaceState } from './workspace';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
@@ -249,11 +249,11 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         summary = `Imported ${entry.name} from ${file.name}.`;
       });
     },
-    create: (name: string, purpose: string, source: PurposeSource) =>
+    create: (name: string, purpose: string, source: PurposeSource, printEverything = false) =>
       recorded(`New project ${name.trim()}`, `Created project ${name.trim()}.`, async current => {
         const problem = purposeProblem(purpose);
         if (problem) throw Error(problem);
-        const { id } = await current.create(name, { charter: newCharter(purpose, source) });
+        const { id } = await current.create(name, { charter: withPrintEverything(newCharter(purpose, source), printEverything) });
         setLoaded(previous => ({ ...previous, createdId: id }));
       }),
     close: (project: ProjectEntry) => recorded(`Close ${project.name}`, `Closed ${project.name}. It is under Recent projects.`, current => current.close(project.id)),

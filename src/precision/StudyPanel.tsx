@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { faceKey } from '../kernel/references';
 import type { KernelFace } from '../kernel/types';
-import type { CadDocument, StudyFixture, StudyLoad, StudyTarget } from './documents';
+import { isStandardPart, type CadDocument, type PartDocument, type StudyFixture, type StudyLoad, type StudyTarget } from './documents';
+import { isLaminate } from '../fabrication/label';
 import { densityOf, partMassKg } from './massProperties';
 import { massText } from './AssemblyPanels';
 import type { Vec3 } from './model';
@@ -48,7 +49,9 @@ function TargetSelect({ label, value, faces, mates, onChange }: {
   </label>;
 }
 
-export function StudyPanel({ modeling, documents, instanceId, locked, solver, display, onDisplay, onReview, onClose }: {
+export function StudyPanel({ modeling, documents, instanceId, locked, solver, display, onDisplay, onReview, onClose, onRecommend }: {
+  /** Put fabrication recommendations in the studied part's queue. */
+  onRecommend?: (part: PartDocument) => void;
   modeling: Modeling;
   documents: Documents;
   /** The component studied, or null for the open part. */
@@ -278,6 +281,15 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
       <SolveSection solver={solver} prepared={prepared} state={solveState} density={density} onDensity={setDensity} locked={locked}
         onSolve={startSolve} onCancel={() => { solver.cancel(key); focusNext.current = panel => panel.querySelector<HTMLElement>('.solve-start button'); }}
         display={display(key)} onDisplay={next => onDisplay(key, next)} />
+
+      {/* The analysis is done, so how to make the part can be asked. */}
+      {solveState?.phase === 'solved' && solveState.fingerprint === fingerprint && !subject.part.manufacturing
+        && subject.part.source.kind === 'custom' && !isStandardPart(subject.part) && !isLaminate(subject.part.material?.materialId)
+        && <section className="study-next" aria-labelledby={`${id}-make`}>
+          <h3 id={`${id}-make`}>How should it be made?</h3>
+          <p>The process is not decided. Now that {subject.name} is analyzed, a recommendation can be made, with its reasons.</p>
+          <button type="button" disabled={locked || !onRecommend || documents.busy} onClick={() => onRecommend?.(subject.part)}>Recommend fabrication</button>
+        </section>}
 
       {/* Once a study can be solved, proposing more is the lesser action. */}
       <div className={`study-suggest${check.state === 'defined' ? ' is-secondary' : ''}`}>

@@ -32,6 +32,8 @@ export interface Charter {
   purpose: string;
   source: PurposeSource;
   suggestions: CharterSuggestion[];
+  /** The user says every part they make here will be 3D printed. */
+  printEverything?: boolean;
 }
 
 export const normalizePurpose = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -183,6 +185,11 @@ export function suggestCharter(purpose: string): CharterSuggestion[] {
   return out;
 }
 
+export const withPrintEverything = (charter: Charter, printEverything: boolean): Charter => {
+  const { printEverything: _previous, ...rest } = charter;
+  return printEverything ? { ...rest, printEverything } : rest;
+};
+
 export const newCharter = (purpose: string, source: PurposeSource): Charter =>
   ({ version: 1, purpose: normalizePurpose(purpose), source, suggestions: suggestCharter(purpose) });
 
@@ -322,7 +329,8 @@ export function readCharter(value: unknown): Charter | null {
   if (value === undefined || value === null) return null;
   const charter = value as Partial<Charter>;
   if (charter.version !== 1 || !isText(charter.purpose) || !charter.purpose.trim() || (charter.source !== 'typed' && charter.source !== 'voice')
-    || !Array.isArray(charter.suggestions) || !charter.suggestions.every(sound)) {
+    || !Array.isArray(charter.suggestions) || !charter.suggestions.every(sound)
+    || (charter.printEverything !== undefined && typeof charter.printEverything !== 'boolean')) {
     throw Error('This project’s purpose was saved in a form this version cannot read. It was left untouched.');
   }
   return charter as Charter;

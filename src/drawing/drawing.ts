@@ -9,7 +9,8 @@ import { fabricationLabel, labelValues, termOf } from '../fabrication/label';
 import { unwritable } from './pdf';
 import type { Sheet } from './sheet';
 
-const machined = (setup: ManufacturingSetup | undefined) => !setup || setup.process === 'cnc-milling' || setup.process === 'sheet-metal';
+// A part with no process is assumed to be neither machined nor anything else.
+const machined = (setup: ManufacturingSetup | undefined) => setup?.process === 'cnc-milling' || setup?.process === 'sheet-metal';
 
 /** What a part that has never been edited here is drawn with. ISO 2768 covers metal
  * removal and sheet metal, so a printed or molded part is given no class. */
@@ -27,7 +28,7 @@ export const acceptedNote = (part: PartDocument, aspect: 'finish' | 'heat-treatm
 
 export function titleOf(part: PartDocument, date: string): TitleBlock {
   const material = part.material ? materials.find(item => item.materialId === part.material!.materialId)?.name ?? part.material.name : 'Not chosen';
-  const process = part.manufacturing ? processes[part.manufacturing.process].name : 'Not chosen';
+  const process = part.manufacturing ? processes[part.manufacturing.process].name : 'Not decided';
   const { finish, heatTreatment } = drawingOf(part);
   return {
     name: part.name, material, process, label: fabricationLabel(part).code, revision: part.revision, date,
@@ -45,7 +46,7 @@ export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date:
   const title = titleOf(part, date);
   const note = (text: string) => plan.findings.push({ kind: 'note', text });
   if (!part.material) note('No material is chosen, so the title block says so.');
-  if (!part.manufacturing) note('No process is chosen. Set one under Process so the machinist knows how it is made.');
+  if (!part.manufacturing) note('The process is not decided, so no process notes or general tolerance are assumed. Set one under Process when it is.');
   if (setup.generalTolerance === null && !setup.tolerances.length) note('No tolerance is stated. Choose a general tolerance class, or put one on the dimensions that matter.');
   const strange = unwritable([part.name, setup.finish, setup.heatTreatment, setup.surfaceFinish, setup.notes, ...setup.tolerances.map(item => item.text)]);
   if (strange.length) note(`The PDF cannot write ${strange.join(' ')}; ${strange.length === 1 ? 'it shows' : 'they show'} as question marks there.`);

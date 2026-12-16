@@ -1,10 +1,12 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, type RefObject } from 'react';
+import materials from '../../schema/materials.json';
+import { chooseProcess, processChoiceOf } from '../fabrication/userChoice';
 import { editDocument } from './documentFile';
 import { massText } from './AssemblyPanels';
 import { materialOptions, partMassKg } from './massProperties';
 import { isPrintSetup, isStandardPart, type PartDocument, type ProcessId } from './documents';
 import { fabricationLabel } from '../fabrication/label';
-import { printMaterialProblem, printProcesses, printsWith, setProcess } from './printing';
+import { printMaterialProblem, printProcesses, printsWith } from './printing';
 import { processes, processIds } from './processRules';
 import type { Documents } from './useDocuments';
 import { saveState } from './useDocuments';
@@ -83,10 +85,22 @@ export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialo
   </dialog>;
 }
 
-function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
+/** What a material that is only ever printed or etched leaves unsaid. */
+function implied(part: PartDocument): string | null {
+  const processes = materials.find(item => item.materialId === part.material?.materialId)?.processes ?? [];
+  if (!processes.length) return null;
+  if (processes.every(process => process === 'pcb_fabrication')) return 'This material is only made as a circuit board, so its label reads PCB.';
+  return processes.every(process => process.startsWith('additive_')) ? 'This material is usually 3D printed. That does not decide the process.' : null;
+}
+
+function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis }: {
+  awaitingAnalysis: boolean;
   part: PartDocument; documents: Documents; size?: PartSize | null; setupOpen: boolean; onProcessSetup: () => void; printOpen: boolean; onPrintFile: () => void;
   onRecommend?: (part: PartDocument) => void;
 }) {
+  const adviceNote = useId();
+  const waiting = awaitingAnalysis && !isStandardPart(part);
+  const choice = processChoiceOf(part);
   const current = part.material?.materialId ?? '';
   const known = materialOptions.some(item => item.materialId === current);
   const mass = partMassKg(part);
@@ -114,12 +128,15 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
     {part.source.kind === 'custom' && <label>Manufacturing process
       <select name="process" value={process ?? ''} disabled={documents.busy} onChange={event => {
         const next = (event.target.value || null) as ProcessId | null;
-        documents.apply(setProcess(part, next), 'Set manufacturing process');
+        documents.apply(chooseProcess(part, next), 'Set manufacturing process');
       }}>
         <option value="">Not decided</option>
         {processIds.map(id => <option key={id} value={id}>{processes[id].name}</option>)}
       </select>
     </label>}
+    {part.source.kind === 'custom' && process && choice?.process === process
+      && <p className="document-process-note">Your choice, from {choice.from}.</p>}
+    {part.source.kind === 'custom' && !process && implied(part) && <p className="document-process-note">{implied(part)}</p>}
     {printed && size?.check && <p className={`document-size is-${size.check.status}`}>
       Printer size: {statusText(size.check).toLowerCase()}{size.source === 'generic' && !size.printers.length ? '. Checked against a generic printer; add yours in print setup.' : ` on ${size.printer.name}`}
     </p>}
@@ -127,14 +144,18 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
     {part.body && !isStandardPart(part) && <button type="button" className="document-print" aria-expanded={printOpen} onClick={onPrintFile}>Export STL or 3MF</button>}
     {!isStandardPart(part) && <>
       {(process || part.fabrication) && <p className="document-label">Label <code>{fabricationLabel(part).code}</code></p>}
-      {part.material && <button type="button" className="document-print" disabled={documents.busy || !onRecommend}
-        onClick={() => onRecommend?.(part)}>Recommend fabrication</button>}
+      {part.material && <button type="button" className="document-print" disabled={documents.busy || !onRecommend || waiting}
+        aria-describedby={waiting ? adviceNote : undefined} onClick={() => onRecommend?.(part)}>Recommend fabrication</button>}
+      {part.material && waiting && part.source.kind === 'custom'
+        && <p id={adviceNote} className="document-process-note">Recommended after analysis. Solve a study of this part first, or choose the process above.</p>}
     </>}
   </div>;
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
+export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis = false }: {
+  /** The open part has no process and no solved study to recommend one from. */
+  awaitingAnalysis?: boolean;
   /** How the open printed part sits on the printers, once checked. */
   size?: PartSize | null;
   documents: Documents;
@@ -163,7 +184,7 @@ export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup,
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
-    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} size={size} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} />}
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} size={size} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} awaitingAnalysis={awaitingAnalysis} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>

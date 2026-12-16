@@ -1,4 +1,5 @@
-/* Episode 2, Prove: check and draw the plate, study it, assemble the arm, pick standard parts. */
+/* Episode 2, Prove: study the plate, decide how to make it, check and draw it, assemble the arm,
+ * pick standard parts. */
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
@@ -28,12 +29,12 @@ const openNode = async (page: Page, name: string): Promise<void> => {
 
 const backToDesign = (page: Page) => page.getByRole('button', { name: 'Back to design', exact: true }).click();
 
-/** Models a printed bar in an empty node of the tree and comes back to the design. */
+/** Models a plastic bar in an empty node of the tree and comes back to the design. How it is
+ * made is left open: it has not been analyzed. */
 const modelBar = async (context: StepContext, name: string, [length, width, depth]: [number, number, number]) => {
   const { page } = context;
   await openNode(page, name);
   await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
-  await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
   await documentCommand(page, 'New sketch').click();
   await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
   for (const [u, v] of [[0, 0], [length, 0], [length, width], [0, width]]) {
@@ -88,6 +89,11 @@ export const prove: Actions = {
       await expect(print.getByRole('region', { name: 'Printer size' })).toContainText(/Fits.*assumed common size/s);
       await expect(print.getByRole('list', { name: 'Printability checks' }).getByRole('listitem').first()).toBeVisible();
       await expect(print.getByRole('region', { name: 'Print estimate' })).toContainText('Estimate, not a quote');
+      await ribbonTab(page, 'Analyze');
+      await page.getByRole('button', { name: /^Problems/ }).click();
+      await expect(page.getByRole('region', { name: 'Problems', exact: true })).toContainText(/nothing to fix/i);
+      await beat(page, 2000);
+      await page.getByRole('button', { name: 'Print setup and checks' }).click();
     },
   },
   S11: {
@@ -111,17 +117,36 @@ export const prove: Actions = {
   },
   S12: {
     actions: async (context) => {
-      const { page, expect } = context;
-      await ribbonTab(page, 'Analyze');
-      await documentCommand(page, 'Problems').or(page.getByRole('button', { name: /^Problems/ })).first().click();
-      await expect(page.getByRole('region', { name: 'Problems', exact: true })).toContainText(/nothing to fix/i);
+      const { page } = context;
+      const study = page.getByRole('region', { name: 'Study of Base plate' });
+      const ask = study.getByRole('button', { name: 'Recommend fabrication' });
+      await ask.scrollIntoViewIfNeeded();
       await beat(page, 2000);
-      await page.getByRole('button', { name: 'Recommend fabrication' }).click();
+      await ask.click();
+      await beat(page, 2500);
       await acceptAll(page);
       await saveDocumentNamed(context, 'Base plate');
     },
     check: async ({ page, expect }) => {
       await expect(page.getByText('FDM-PETG-0-0-MI').first()).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('fdm');
+    },
+  },
+  S15c: {
+    actions: async ({ page }) => {
+      const study = page.getByRole('region', { name: 'Study of Base plate' });
+      if (!await study.isVisible()) {
+        await ribbonTab(page, 'Analyze');
+        await documentCommand(page, 'Study').click();
+      }
+      await study.getByRole('button', { name: 'Solve again' }).click();
+    },
+    check: async (context) => {
+      const { page, expect } = context;
+      const study = page.getByRole('region', { name: 'Study of Base plate' });
+      await expect(study.getByRole('status')).toContainText('Solved.', { timeout: 180_000 });
+      await expect(study.getByRole('table', { name: 'Strength by direction' })).toBeVisible();
+      await saveDocumentNamed(context, 'Base plate');
     },
   },
   S13: {

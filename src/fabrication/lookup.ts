@@ -12,7 +12,7 @@ import { factsFor, recommend, type Recommendation } from './recommend';
 
 export const statusLabels = {
   decided: 'Decided', partly: 'Partly decided', suggested: 'Suggested only', waiting: 'Waiting for review',
-  check: 'Check record', material: 'Needs material', unadvised: 'No advice',
+  check: 'Check record', material: 'Needs material', analysis: 'Needs analysis', unadvised: 'No advice',
 } as const;
 export type Status = keyof typeof statusLabels;
 
@@ -37,6 +37,7 @@ export interface LookupRow {
   /** Fabrication records that no longer describe the part. */
   stale: string[];
   problem?: string;
+  needsAnalysis?: boolean;
 }
 
 /** Every custom part once: its own document, or else the copy a design pins. */
@@ -82,8 +83,8 @@ export function lookupRow(part: PartDocument, documents: CadDocument[]): LookupR
       : segmentKeys.every(key => decided[key] !== undefined) ? 'decided'
         : segmentKeys.some(key => key !== 'material' && decided[key] !== undefined) ? 'partly'
           : !part.material ? 'material'
-            : advice.problem ? 'unadvised' : 'suggested';
-  return { part, designs: designsUsing(part, documents), code: encodeLabel(decided), shown, segments, status, stale, problem: advice.problem };
+            : advice.needsAnalysis ? 'analysis' : advice.problem ? 'unadvised' : 'suggested';
+  return { part, designs: designsUsing(part, documents), code: encodeLabel(decided), shown, segments, status, stale, problem: advice.problem, needsAnalysis: advice.needsAnalysis };
 }
 
 export const lookupRows = (documents: CadDocument[]): LookupRow[] => customParts(documents).map(part => lookupRow(part, documents));

@@ -13,11 +13,11 @@ export function NodeFabrication({ name, modeled }: { name: string; modeled: bool
       <h3>{advice.title}</h3>
       <p>Because {advice.because}</p>
       <BasisList basis={advice.basis} />
-      <p className="system-note">{modeled
-        ? 'Its modeled part gets fuller recommendations: open the part and choose Recommend fabrication.'
-        : 'Model the part and give it a material for process, heat treatment, finish and marking.'}</p>
+      <p className="system-note">This decides nothing: the process stays not decided. {modeled
+        ? 'Solve a study of its part to get a recommendation, or choose the process on it.'
+        : 'Model the part, give it a material and solve a study of it to get a recommendation.'}</p>
     </article> : <p id={id} role="status" className="system-note">
-      Its name does not say how it is loaded or shaped. Model the part and give it a material to get a recommendation.
+      Its name does not say how it is loaded or shaped. Model the part and solve a study of it to get a recommendation.
     </p>)}
   </div>;
 }
