@@ -73,7 +73,14 @@ export async function labelSelectedPart({ page }: StepContext, name: string): Pr
 
 export async function startNewSession(context: StepContext): Promise<void> {
   const { page } = context;
-  await page.evaluate(() => window.localStorage.clear());
+  // Nothing of the old session may answer for the new one: not settings, not projects.
+  await page.evaluate(async () => {
+    window.localStorage.clear();
+    const origin = await navigator.storage.getDirectory() as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
+    const names: string[] = [];
+    for await (const name of origin.keys()) names.push(name);
+    for (const name of names) await origin.removeEntry(name, { recursive: true });
+  });
   await page.reload();
   await openCockpit(context);
 }

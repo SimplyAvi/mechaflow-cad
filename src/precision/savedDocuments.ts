@@ -1,7 +1,8 @@
 import { openDocument, parseDocument, saveDocument } from './documentFile';
 import { canonicalJson, saveRevision, type DocumentFile } from './documents';
 import { digest } from './managedPaths';
-import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, ProjectError, sha256, type ProjectDirectory } from './projectDirectory';
+import { encode, PROJECT_MANIFEST, ProjectError, sha256, type ProjectDirectory } from './projectDirectory';
+import { decodeProjectFile, DOCUMENT_INDEX, manifestId, newManifest } from './projectManifest';
 
 /*
  * Content-addressed project layout:
@@ -9,7 +10,7 @@ import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, ProjectError, sha256, type Pr
  *   documents/index.json                      one head (a content hash) per document
  *   versions/<sha256 of id>/<sha256>.mf*.json immutable revisions
  */
-export const DOCUMENT_INDEX = 'documents/index.json';
+export { DOCUMENT_INDEX };
 interface Head { documentId: string; kind: 'part' | 'assembly'; sha256: string }
 interface Index {
   format: 'mechaflow-cad.saved-documents'; schema_version: '1.0'; projectId: string;
@@ -26,20 +27,8 @@ export interface SavedList {
 }
 const conflict = (): never => { throw new ProjectError('conflict', 'This document already has a different saved version. Nothing was overwritten.'); };
 const equal = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
-const decode = (bytes: Uint8Array): string => {
-  if (!bytes.length || bytes.length > MAX_FILE_BYTES) throw Error('Saved document data must be at most 10 MB.');
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-};
-/** The project's identity, or null if nothing has been saved here yet. Other fields are left as found. */
-function manifestId(bytes: Uint8Array | null): string | null {
-  if (bytes === null) return null;
-  const value = JSON.parse(decode(bytes)) as { format?: unknown; schema_version?: unknown; id?: unknown };
-  if (value?.format !== 'mechaflow-cad.managed-project' || value.schema_version !== '1.0') throw Error('Unsupported project manifest.');
-  if (typeof value.id !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(value.id)) throw Error('Invalid project identity.');
-  return value.id;
-}
 function indexData(bytes: Uint8Array, projectId: string): Index {
-  const value = JSON.parse(decode(bytes)) as Index;
+  const value = JSON.parse(decodeProjectFile(bytes)) as Index;
   if (value?.format !== 'mechaflow-cad.saved-documents' || value.schema_version !== '1.0') throw Error('Unsupported saved document index.');
   if (value.projectId !== projectId) throw new ProjectError('wrong-project', 'Saved document index belongs to another project.');
   if (!Array.isArray(value.documents) || value.documents.length > 1000) throw Error('At most 1,000 saved document heads are supported.');
@@ -86,7 +75,7 @@ export class SavedDocuments {
     return { projectId, index: indexData(bytes, projectId), bytes };
   }
   private async createProject(): Promise<void> {
-    try { await this.directory.write(PROJECT_MANIFEST, encode({ format: 'mechaflow-cad.managed-project', schema_version: '1.0', id: crypto.randomUUID(), name: 'My project', assets: [] }), null); }
+    try { await this.directory.write(PROJECT_MANIFEST, encode(newManifest('My project')), null); }
     catch (cause) {
       // Another writer created it first; its identity wins.
       if (!await this.directory.read(PROJECT_MANIFEST)) throw cause;
@@ -96,7 +85,7 @@ export class SavedDocuments {
     const bytes = await this.directory.read(await revisionPath(head));
     if (!bytes) throw new ProjectError('missing', 'Saved document revision is missing. No alternate bytes were opened.');
     if (await sha256(bytes) !== head.sha256) throw new ProjectError('tampered', 'Saved document revision hash mismatch. No alternate bytes were opened.');
-    const file = parseDocument(decode(bytes));
+    const file = parseDocument(decodeProjectFile(bytes));
     if (file.document.id !== head.documentId || file.document.kind !== head.kind) throw new ProjectError('identity-mismatch', 'Saved document identity disagrees with its head.');
     return { file, token: { projectId, documentId: head.documentId, sha256: head.sha256 } };
   }

@@ -8,6 +8,7 @@ import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
 import type { ModifierKind } from './useFeatureEditor';
 import type { Modeling } from './useModeling';
+import type { Projects } from '../workspace/useWorkspace';
 
 /* Every command the workspace offers, once. The ribbon, the viewport bars, their
  * tooltips, the hotkeys and the help dialog all read this. */
@@ -45,6 +46,8 @@ export const standardViews: { view: StandardView; label: string; key: string }[]
 export interface CommandContext {
   documents: Documents;
   modeling: Modeling;
+  /** Opening and closing projects undo here while it is the last thing done. */
+  projects: Pick<Projects, 'busy' | 'undoLabel' | 'redoLabel' | 'undo' | 'redo'>;
   /** The scene could not start, so nothing that needs the canvas can run. */
   sceneError: boolean;
   treeOpen: boolean;
@@ -75,14 +78,17 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsertPart, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsertPart, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
-  const unready = storage === 'opening' || busy ? 'Working…' : false;
+  const unready = storage === 'opening' || busy || projects.busy ? 'Working…' : false;
   const locked = unready || (sketching && 'Finish or cancel the sketch first.');
   const noDocument = !active && 'Open or create a document first.';
   const noScene = sceneError && 'The 3D view is unavailable.';
+  // Inside a sketch the keys walk its own edits.
+  const undo = !sketching && projects.undoLabel ? { label: projects.undoLabel, run: () => void projects.undo() } : { label: modeling.undoLabel, run: modeling.undo };
+  const redo = !sketching && projects.redoLabel ? { label: projects.redoLabel, run: () => void projects.redo() } : { label: modeling.redoLabel, run: modeling.redo };
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
   /** Cut, hole, fillet and chamfer change an extruded solid. */
   const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
@@ -135,15 +141,15 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, r
 
     undo: {
       label: 'Undo', shortcuts: [{ key: 'z', mod: true }],
-      hint: modeling.undoLabel && `Undo ${modeling.undoLabel}`,
-      reason: unready || (!modeling.undoLabel && nothingTo('undo')),
-      run: modeling.undo,
+      hint: undo.label && `Undo ${undo.label}`,
+      reason: unready || (!undo.label && nothingTo('undo')),
+      run: undo.run,
     },
     redo: {
       label: 'Redo', shortcuts: [{ key: 'z', mod: true, shift: true }, { key: 'y', mod: true }],
-      hint: modeling.redoLabel && `Redo ${modeling.redoLabel}`,
-      reason: unready || (!modeling.redoLabel && nothingTo('redo')),
-      run: modeling.redo,
+      hint: redo.label && `Redo ${redo.label}`,
+      reason: unready || (!redo.label && nothingTo('redo')),
+      run: redo.run,
     },
 
     propose: { label: 'Propose…', reason: locked, run: onPropose },

@@ -102,5 +102,5 @@ Nothing here is implemented yet. It records where each later step attaches.
 | Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
-| Multi-project and library tiers (F27, F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
+| Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
 | Modeling a tree node | A part node pins an empty part. Opening it to model, and placing it, is not built: instances still need a solid. |

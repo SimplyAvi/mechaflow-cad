@@ -16,10 +16,12 @@ import type { SketchPlane, SolidPart, Vec3 } from './model';
 import type { FaceReference } from './documents';
 import { faceKey } from '../kernel/references';
 import { cockpitHref } from './route';
-import { openBrowserProject } from './browserProjectDirectory';
-import { openDesktopProject } from './desktopProjectDirectory';
 import type { ProjectDirectory } from './projectDirectory';
-import { atRisk, saveState, useDocuments } from './useDocuments';
+import { atRisk, saveState, useDocuments, type DocumentSession } from './useDocuments';
+import { NoProject } from '../workspace/NoProject';
+import { ProjectSwitcher } from '../workspace/ProjectSwitcher';
+import { useWorkspace, type Projects } from '../workspace/useWorkspace';
+import { openDefaultWorkspace, type WorkspaceDirectory } from '../workspace/workspaceDirectory';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
 import { documentSolids } from './documentAdapter';
 import { ProposalPanel } from './ProposalPanel';
@@ -54,16 +56,63 @@ const storedSingleKeys = () => {
 /** The tree stays open where there is room beside the canvas. */
 const roomForTree = () => !window.matchMedia?.('(max-width: 760px)').matches;
 
-const defaultProject = () => window.mechaflowProject ? openDesktopProject() : openBrowserProject();
+const unsavedIn = (session: DocumentSession) => session.tabs.some(atRisk);
 
 interface WorkspaceProps {
-  openProject?: () => Promise<ProjectDirectory>;
+  openWorkspace?: () => Promise<WorkspaceDirectory>;
   /** How to start the geometry kernel; by default in its own worker. */
   createKernel?: () => GeometryKernel;
 }
 
-export default function PrecisionWorkspace({ openProject = defaultProject, createKernel }: WorkspaceProps) {
-  const documents = useDocuments(openProject);
+/** The workspace: which project is on screen, and what the others are holding. */
+export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace, createKernel }: WorkspaceProps) {
+  const projects = useWorkspace(openWorkspace);
+  // Unsaved tabs and undo history stay with their project while another is shown.
+  const [sessions] = useState(() => new Map<string, DocumentSession>());
+  const [shown, setShown] = useState<string | null>(null);
+  const { status, active } = projects;
+
+  // The page on screen warns for itself; this also covers the projects that are not on it.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if ([...sessions.values()].some(unsavedIn)) event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [sessions]);
+
+  const key = status === 'opening' ? null : active?.id ?? status;
+  if (key && shown === null) setShown(key);
+
+  if (status === 'opening') return <main className="workspace-bootstrap" aria-label="Opening workspace" aria-busy="true">
+    <section role="status"><p>Opening saved documents…</p></section>
+  </main>;
+  if (status === 'ready' && !active) return <NoProject projects={projects} />;
+  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} createKernel={createKernel} />;
+}
+
+interface ProjectWorkspaceProps {
+  createKernel?: () => GeometryKernel;
+  projects: Projects;
+  sessions: Map<string, DocumentSession>;
+  /** This replaced another project's page, so focus returns to the switcher. */
+  switched: boolean;
+}
+
+/** Everything that belongs to one project. Remounted for each, so nothing carries over. */
+function ProjectWorkspace({ projects, sessions, switched, createKernel }: ProjectWorkspaceProps) {
+  const id = projects.active?.id ?? '';
+  const [openProject] = useState(() => {
+    const directory = projects.active ? projects.directory(id) : null;
+    const unavailable = projects.error;
+    return async (): Promise<ProjectDirectory> => {
+      if (!directory) throw Error(unavailable);
+      return directory;
+    };
+  });
+  const documents = useDocuments(openProject, {
+    session: sessions.get(id),
+    onSessionChange: session => { if (id) sessions.set(id, session); },
+    onUserChange: projects.yieldHistory,
+  });
   const references = useReferences(openProject);
   const { active, storage } = documents;
   const modeling = useModeling(documents, createKernel);
@@ -334,8 +383,18 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
   // A part with a solid and nothing on screen would look like a failure.
   const allHidden = part?.body && !sketching && !solids.length && !presentation.sketches.length && !presentation.planes.length;
 
+  // What happened to the projects is said on the page that follows it.
+  const { announcement } = projects;
+  const announceArrival = useEffectEvent((text: string) => documents.announce(text));
+  useEffect(() => {
+    if (announcement) announceArrival(announcement.text);
+  }, [announcement]);
+
+  const unsaved = new Set([...sessions].filter(([project, session]) => project !== id && unsavedIn(session)).map(([project]) => project));
+  if (documents.tabs.some(atRisk)) unsaved.add(id);
+
   const commands = workspaceCommands({
-    documents, modeling, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
+    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onInsertPart: () => openParts('library'), onProposeFasteners: proposeFasteners,
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
@@ -409,6 +468,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
         <span className="brand-symbol" aria-hidden="true">M</span>
         <h1>MechaFlow <span>3D workspace</span></h1>
       </div>
+      <ProjectSwitcher projects={projects} unsaved={unsaved} focusOnMount={switched} onExplain={explain}
+        blocked={(sketching && 'Finish or cancel the sketch before switching projects.') || (documents.busy && 'Working…') || (storage === 'opening' && 'Saved documents are still opening.')} />
       <nav className="header-actions" aria-label="Workspace">
         <CommandButton command={commands.help} singleKeys={singleKeys} onExplain={explain} />
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
@@ -446,7 +507,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
-        {storage === 'opening' && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
+        {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
         {storage !== 'opening' && !active && !error && <section className="precision-empty is-front-door" data-workspace-overlay="true" aria-label="Start a design">

@@ -46,13 +46,13 @@ const addPoint = (u: number, v: number) => {
 
 async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
   const memory = memoryProject();
-  const openProject = async () => memory.directory;
+  const openWorkspace = async () => memory.workspace;
   const mount = async () => {
-    const view = render(<PrecisionWorkspace openProject={openProject} createKernel={createKernel} />);
+    const view = render(<PrecisionWorkspace openWorkspace={openWorkspace} createKernel={createKernel} />);
     await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
     return view;
   };
-  return { view: await mount(), mount, documents: new SavedDocuments(memory.directory) };
+  return { view: await mount(), mount, documents: new SavedDocuments(memory.workspace.project('projects/my-project')) };
 }
 
 /** An 80 x 30 x 10 plate on XY. */

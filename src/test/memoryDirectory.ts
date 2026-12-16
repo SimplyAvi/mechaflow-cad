@@ -1,11 +1,12 @@
 import { vi } from 'vitest';
 import { BrowserProjectDirectory } from '../precision/browserProjectDirectory';
+import { browserWorkspace } from '../workspace/workspaceDirectory';
 
 const notFound = () => new DOMException('Not found', 'NotFoundError');
 
-/** An in-memory stand-in for the browser's directory handles, so tests drive the real adapter. */
+/** An in-memory stand-in for the browser's directory handles, so tests drive the real adapters. */
 export function memoryProject() {
-  const files = new Map<string, Uint8Array>();
+  const files = new Map<string, Uint8Array>(), folders = new Set<string>();
   const fileHandle = (path: string) => ({
     path,
     getFile: async () => {
@@ -21,17 +22,34 @@ export function memoryProject() {
       };
     },
   });
+  const exists = (prefix: string) => folders.has(prefix) || [...files.keys()].some(path => path.startsWith(prefix));
   const directory = (prefix: string): unknown => ({
     path: prefix.replace(/\/$/, ''),
     name: 'memory',
-    getDirectoryHandle: async (name: string) => directory(`${prefix}${name}/`),
+    getDirectoryHandle: async (name: string, options?: { create?: boolean }) => {
+      const next = `${prefix}${name}/`;
+      if (options?.create) folders.add(next);
+      else if (!exists(next)) throw notFound();
+      return directory(next);
+    },
     getFileHandle: async (name: string, options?: { create?: boolean }) => {
       if (!files.has(prefix + name) && !options?.create) throw notFound();
       return fileHandle(prefix + name);
     },
-    resolve: async (handle: { path: string }) => handle.path ? handle.path.split('/') : [],
+    // As the real handles do: the path from this directory, or null outside it.
+    resolve: async (handle: { path: string }) => handle.path === prefix.replace(/\/$/, '') ? []
+      : handle.path.startsWith(prefix) ? handle.path.slice(prefix.length).split('/') : null,
   });
   // jsdom has no Web Locks; tests run one writer at a time.
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: { request: async (_name: string, run: () => Promise<void>) => run() } }));
-  return { files, directory: new BrowserProjectDirectory(directory('') as FileSystemDirectoryHandle) };
+  const root = directory('') as FileSystemDirectoryHandle;
+  return { files, root, directory: new BrowserProjectDirectory(root), workspace: browserWorkspace(root) };
+}
+
+/** Stands the in-memory directory in for the browser's private storage. */
+export function stubBrowserStorage() {
+  const memory = memoryProject();
+  const origin = { getDirectoryHandle: async () => memory.root };
+  Object.defineProperty(navigator, 'storage', { configurable: true, value: { getDirectory: async () => origin } });
+  return memory;
 }

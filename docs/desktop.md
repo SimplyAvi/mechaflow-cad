@@ -23,7 +23,7 @@ npm start
 `npm run desktop:dev` and `npm run desktop:open` are aliases for the same desktop path. The command starts three local pieces with explicit, non-conflicting ports:
 
 - The Node mock API at a free local port.
-- The Vite React frontend on port 47321, or a free port with a warning when that one is busy. The 3D workspace saves documents in browser storage, which belongs to the port, so a stable port keeps them listed across launches.
+- The Vite React frontend on port 47321, or a free port with a warning when that one is busy. Browser storage belongs to the port, so a stable port keeps what lives there across launches. Projects themselves are files in the workspace folder.
 - An Electron desktop window identified as `MechaFlow CAD` that opens the 3D workspace, with the classic cockpit one link away.
 
 The mock API is enough to open the desktop cockpit, author visual primitives, route visible wiring, import/export `.mfcad.json`, inspect analysis-readiness data, and see solver-unavailable UI states. To persist and run the FastAPI local pre-solver runner or CalculiX solver-readiness fixture, start the Python backend instead, then launch the frontend with `VITE_API_BASE_URL` pointing at it.
@@ -35,6 +35,10 @@ MECHAFLOW_API_PORT=7331 MECHAFLOW_FRONTEND_PORT=7332 npm start
 ```
 
 If either configured port is already in use, startup fails before orchestration begins and names the busy port. Close the desktop window or press `Ctrl+C` in the terminal to stop the local API and frontend.
+
+## Workspace folder
+
+The desktop app keeps projects in a workspace folder, chosen with `Open workspace folder…` in the project switcher. `npm start` begins with `.mechaflow-project/` in the repository. See [Workspace and projects](workspace.md) for the layout and the environment variables that override it.
 
 ## Captain demo script
 
@@ -172,7 +176,7 @@ Run the desktop smoke check without opening a visible window:
 npm run desktop:smoke
 ```
 
-The smoke check allocates an explicit backend/frontend port pair, launches the mock API, Vite, and Electron shell, verifies the `MechaFlow CAD` app identity appears in the launcher output, and exits through Electron smoke mode.
+The smoke check allocates an explicit backend/frontend port pair, launches the mock API, Vite, and Electron shell on a temporary workspace folder, creates and switches between two projects, checks each one's files on disk and that the cockpit renders, and exits through Electron smoke mode.
 
 Run the repeat-run reliability gate with `npm run desktop:reliability`.
 

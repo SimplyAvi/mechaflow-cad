@@ -37,6 +37,11 @@ import {
   updateProjectUnits,
 } from './lib/visualAuthoring';
 import type { AuthoringUnit, BackendProject, CADJointType, CADPrimitiveShape } from './types';
+import { cockpitSession, type ReferenceImageRecord } from './workspace/cockpitSession';
+import { NoProject } from './workspace/NoProject';
+import { ProjectSwitcher } from './workspace/ProjectSwitcher';
+import { useWorkspace, type Projects } from './workspace/useWorkspace';
+import { openDefaultWorkspace, type WorkspaceDirectory } from './workspace/workspaceDirectory';
 import './App.css';
 
 const formatCurrency = (value: number): string => {
@@ -201,69 +206,6 @@ type WorkspaceMode = 'design' | 'analysis' | 'manufacturing' | 'reports' | 'back
 type SpeechState = 'idle' | 'listening' | 'unsupported' | 'error';
 type ReferenceImageSource = 'upload' | 'drop';
 
-interface ReferenceImageRecord {
-  id: string;
-  name: string;
-  type: string;
-  size: number;
-  sizeLabel: string;
-  lastModified: number;
-  source: ReferenceImageSource;
-}
-
-interface RecentProjectSnapshot {
-  design: ReferenceDesign;
-  intentText: string;
-  referenceImages: ReferenceImageRecord[];
-  savedAt: number;
-}
-
-const RECENT_PROJECTS_STORAGE_KEY = 'mechaflow.recent-projects.v1';
-
-const readRecentProject = (): RecentProjectSnapshot | null => {
-  try {
-    const raw = window.localStorage.getItem(RECENT_PROJECTS_STORAGE_KEY);
-    if (!raw) return null;
-    const snapshots = JSON.parse(raw) as unknown;
-    if (!Array.isArray(snapshots) || snapshots.length === 0) return null;
-    const snapshot = snapshots[0] as Partial<RecentProjectSnapshot>;
-    const candidate = snapshot.design as Partial<ReferenceDesign> | undefined;
-    if (!candidate || typeof candidate !== 'object' || typeof candidate.id !== 'string'
-      || typeof candidate.name !== 'string' || !Array.isArray(candidate.assemblies)
-      || !candidate.backend || typeof candidate.backend !== 'object') return null;
-    return {
-      design: snapshot.design as ReferenceDesign,
-      intentText: typeof snapshot.intentText === 'string' ? snapshot.intentText : '',
-      referenceImages: Array.isArray(snapshot.referenceImages) ? snapshot.referenceImages as ReferenceImageRecord[] : [],
-      savedAt: typeof snapshot.savedAt === 'number' ? snapshot.savedAt : 0,
-    };
-  } catch {
-    return null;
-  }
-};
-
-const rememberRecentProject = (
-  design: ReferenceDesign,
-  intentText: string,
-  referenceImages: ReferenceImageRecord[],
-) => {
-  try {
-    const raw = window.localStorage.getItem(RECENT_PROJECTS_STORAGE_KEY);
-    const stored = raw ? JSON.parse(raw) as unknown : [];
-    const snapshots = Array.isArray(stored) ? stored as RecentProjectSnapshot[] : [];
-    const nextSnapshot: RecentProjectSnapshot = {
-      design: JSON.parse(JSON.stringify(design)) as ReferenceDesign,
-      intentText,
-      referenceImages: JSON.parse(JSON.stringify(referenceImages)) as ReferenceImageRecord[],
-      savedAt: Date.now(),
-    };
-    const remaining = snapshots.filter((snapshot) => snapshot.design?.id !== design.id);
-    window.localStorage.setItem(RECENT_PROJECTS_STORAGE_KEY, JSON.stringify([nextSnapshot, ...remaining].slice(0, 6)));
-  } catch {
-    return;
-  }
-};
-
 interface SpeechRecognitionResultEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
 }
@@ -358,7 +300,25 @@ const reviewWarningsForPart = (part: Part, selectedOption?: MaterialOption): str
   return [...new Set(warnings)].slice(0, 6);
 };
 
-function App() {
+/** The cockpit of the active project. Switching remounts it, so nothing carries over. */
+function App({ openWorkspace = openDefaultWorkspace }: { openWorkspace?: () => Promise<WorkspaceDirectory> }) {
+  const projects = useWorkspace(openWorkspace);
+  const [shown, setShown] = useState<string | null>(null);
+  const { status, active } = projects;
+  const key = status === 'opening' ? null : active?.id ?? status;
+  if (key && shown === null) setShown(key);
+
+  if (status === 'opening') return <main className="loading-shell">Loading MechaFlow cockpit...</main>;
+  if (status === 'ready' && !active) return <NoProject projects={projects} />;
+  return <Cockpit key={key} projects={projects} switched={shown !== null && shown !== key} />;
+}
+
+function Cockpit({ projects, switched }: { projects: Projects; switched: boolean }) {
+  const [saveProblem, setSaveProblem] = useState('');
+  // Null where there is no project storage: the cockpit then works for this visit only.
+  const [session] = useState(() => projects.active
+    ? cockpitSession(projects.active.id, projects.directory(projects.active.id), setSaveProblem)
+    : null);
   const [design, setDesign] = useState<ReferenceDesign | null>(null);
   const [selectedAssemblyId, setSelectedAssemblyId] = useState('');
   const [selectedPartId, setSelectedPartId] = useState('part-palm-plate');
@@ -411,6 +371,19 @@ function App() {
     setDownstreamPanelsReviewed((current) => ({ ...current, [panel]: true }));
   };
 
+  const rememberDesign = (nextDesign: ReferenceDesign, intent: string, images: ReferenceImageRecord[]) => {
+    session?.save({ design: nextDesign, intentText: intent, referenceImages: images, savedAt: Date.now() });
+  };
+  /** The project's saved design, or null when it has none or cannot be read. */
+  const readDesign = async () => {
+    try {
+      return await session?.load() ?? null;
+    } catch (error) {
+      setSaveProblem(`The saved design could not be read. ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  };
+
   const applyLoadedDesign = (loadedDesign: ReferenceDesign) => {
     projectLoadVersion.current += 1;
     setSubstitutionPreview(null);
@@ -440,15 +413,14 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
-    loadCockpitDesign().then((loadedDesign) => {
+    Promise.all([loadCockpitDesign(), readDesign()]).then(([loadedDesign, recentProject]) => {
       if (!cancelled) {
-        const recentProject = readRecentProject();
         const initialProject = recentProject?.design ?? loadedDesign;
         applyLoadedDesign(initialProject);
         setIntentText(recentProject?.intentText ?? '');
         setReferenceImages(recentProject?.referenceImages ?? []);
         if (recentProject) {
-          setIntentMessage(`Reopened ${initialProject.name} from local recent-project history.`);
+          setIntentMessage(`Reopened ${initialProject.name} from this project.`);
         }
         const loadedProjectVersion = projectLoadVersion.current;
         if (initialProject.backend.apiBaseUrl) {
@@ -468,6 +440,7 @@ function App() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once; a switch remounts.
   }, []);
 
   const selectableAssemblies = useMemo(
@@ -535,7 +508,7 @@ function App() {
     setSelectedPartId(options.selectedPartId ?? nextAssembly.parts[0]?.id ?? '');
     setSubstitutionPreview(null);
     if (options.message) setAuthoringMessage(options.message);
-    rememberRecentProject(nextDesign, intentText, referenceImages);
+    rememberDesign(nextDesign, intentText, referenceImages);
   };
 
   const changeProjectUnits = (units: AuthoringUnit) => {
@@ -660,7 +633,7 @@ function App() {
     const nextDesign = blankDesignFromBrief(brief);
     applyLoadedDesign(nextDesign);
     setIntentText(brief.statement);
-    rememberRecentProject(nextDesign, brief.statement, referenceImages);
+    rememberDesign(nextDesign, brief.statement, referenceImages);
     setWorkspaceMode('design');
     setCanvasToolsOpen(true);
     setAuthoringMessage('Blank design: add the first part from CAD tools.');
@@ -678,14 +651,16 @@ function App() {
     const nextDesign = buildReadyExampleDesign(loadedDesign, exampleId);
     applyLoadedDesign(nextDesign);
     setReferenceImages([]);
-    rememberRecentProject(nextDesign, example?.intent ?? '', []);
+    rememberDesign(nextDesign, example?.intent ?? '', []);
     setWorkspaceMode('design');
     setIntentText(example?.intent ?? '');
     setIntentMessage(`${example?.title ?? 'Ready example'} loaded. Example data is repository-local and does not import external CAD assets.`);
   };
 
-  const openRecentProject = () => {
-    const recentProject = readRecentProject();
+  const openRecentProject = async () => {
+    const requested = projectLoadVersion.current;
+    const recentProject = await readDesign();
+    if (projectLoadVersion.current !== requested) return;
     if (!recentProject) {
       setWorkspaceMode('design');
       setIntentMessage('No saved recent project is available. Import a local .mfcad.json project or load a ready example to create one.');
@@ -695,7 +670,7 @@ function App() {
     setIntentText(recentProject.intentText);
     setReferenceImages(recentProject.referenceImages);
     setWorkspaceMode('design');
-    setIntentMessage(`Reopened ${recentProject.design.name} from local recent-project history.`);
+    setIntentMessage(`Reopened ${recentProject.design.name} from this project.`);
     const reopenedProjectVersion = projectLoadVersion.current;
     if (recentProject.design.backend.apiBaseUrl) {
       loadLocalSolverReadiness(recentProject.design.backend.apiBaseUrl)
@@ -718,7 +693,7 @@ function App() {
     }
     const nextReferenceImages = [...images, ...referenceImages].slice(0, 8);
     setReferenceImages(nextReferenceImages);
-    if (design) rememberRecentProject(design, intentText, nextReferenceImages);
+    if (design) rememberDesign(design, intentText, nextReferenceImages);
     setIntentMessage(`${images.length} reference image${images.length === 1 ? '' : 's'} added. Images guide the concept only; no photo-to-CAD reconstruction is running in this MVP.`);
   };
 
@@ -786,7 +761,7 @@ function App() {
       if (projectLoadVersion.current !== requestVersion) return;
       if (result.persisted) {
         setDesign(result.design);
-        rememberRecentProject(result.design, intentText, referenceImages);
+        rememberDesign(result.design, intentText, referenceImages);
         setSubstitutionPreview(null);
         setSelectedOptionId('');
         setSubstitutionMessage('Applied substitution to the backend project. BOM, manufacturing, readiness, and reports were reloaded from persisted state.');
@@ -827,7 +802,7 @@ function App() {
         analysisJobs: [job, ...design.analysisJobs.filter((candidate) => candidate.id !== job.id)],
       };
       setDesign(nextDesign);
-      rememberRecentProject(nextDesign, intentText, referenceImages);
+      rememberDesign(nextDesign, intentText, referenceImages);
       setAnalysisRunMessage('Local pre-solver job completed. Artifact is review-required and not FEA.');
       if (isSuccessfulLocalAnalysisJob(job)) markDemoStep('local-analysis');
     } catch (error) {
@@ -860,7 +835,7 @@ function App() {
         analysisJobs: [job, ...design.analysisJobs.filter((candidate) => candidate.id !== job.id)],
       };
       setDesign(nextDesign);
-      rememberRecentProject(nextDesign, intentText, referenceImages);
+      rememberDesign(nextDesign, intentText, referenceImages);
       const refreshed = await loadLocalSolverReadiness(design.backend.apiBaseUrl);
       if (projectLoadVersion.current !== requestVersion) return;
       setSolverReadiness(refreshed);
@@ -953,7 +928,7 @@ function App() {
       applyLoadedDesign(importedDesign);
       setIntentText('');
       setReferenceImages([]);
-      rememberRecentProject(importedDesign, '', []);
+      rememberDesign(importedDesign, '', []);
       setProjectFileMessage(`Opened ${importedDesign.name} from ${file.name}.`);
       if (roundTripVerified) markDemoStep('export-import');
       const importedProjectVersion = projectLoadVersion.current;
@@ -1164,6 +1139,8 @@ function App() {
               route visible wiring, then export or import the authored project data.
             </p>
             <a className="workspace-link" href={workspaceHref(window.location)}>Back to the 3D workspace</a>
+            <ProjectSwitcher projects={projects} focusOnMount={switched} />
+            {saveProblem && <p role="alert" className="project-file-message">{saveProblem}</p>}
           </div>
         </div>
         <details
@@ -1232,7 +1209,7 @@ function App() {
                 type="file"
               />
             </label>
-            <button className="secondary-start" onClick={openRecentProject} type="button">
+            <button className="secondary-start" onClick={() => void openRecentProject()} type="button">
               <span>Recent project</span>
               <small>{design.name}</small>
             </button>

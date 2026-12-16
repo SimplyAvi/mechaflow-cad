@@ -29,7 +29,7 @@ const makeIPC = () => {
     ipcMain,
     dialog: {},
     window,
-    projectRoot: undefined,
+    workspaceRoot: undefined,
     desktopUrl: 'http://127.0.0.1:64712/',
   });
   return { handlers, window, projectIPC };

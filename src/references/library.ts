@@ -5,9 +5,10 @@
  * The shipped entries are not stored here.
  */
 import { encode, MAX_FILE_BYTES, sha256, type ProjectDirectory } from '../precision/projectDirectory';
+import { REFERENCE_INDEX } from '../precision/projectManifest';
 import { readAttachedFile, readEntry, seedEntries, type AttachedFile, type ReferenceEntry } from './entry';
 
-export const REFERENCE_INDEX = 'references/index.json';
+export { REFERENCE_INDEX };
 const filePath = (file: AttachedFile) => `references/files/${file.sha256}/${file.storedName}`;
 const seeded = new Set(seedEntries.map(entry => entry.id));
 
