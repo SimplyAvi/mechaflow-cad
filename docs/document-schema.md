@@ -119,7 +119,7 @@ The workspace's motion preview sweeps every driven and free joint through the dr
 
 Every record has a `target` (gravity has none), a `provenance` (`user-stated`, `inferred`, `defaulted` or `estimated`) and a `reason`. A target is a `face`, named as [features](geometry-kernel.md) name it, or, in an assembly, a `mate` whose connector the component has. Readers do not require a target to exist: an edit that removes a face or mate leaves the record in place, and the study reports that binding as broken.
 
-A study is a definition, not a result, and no verdict is stored. `src/precision/studies.ts` works out from the document whether it is unresolved (and what is missing) or defined; a defined study is still unsolved, because no solver runs yet. Library parts get [rated-limit checks](standard-parts.md) and no study.
+A study is a definition, not a result, and no verdict or result is stored. `src/precision/studies.ts` works out from the document whether it is unresolved (and what is missing) or defined. The [part solver](part-solver.md) solves a defined study, and its result lasts for the browser session. Library parts get [rated-limit checks](standard-parts.md) and no study.
 
 `src/precision/studyAutomation.ts` proposes gravity, payload, carried weight and joint moment loads, and mate and fastener-hole fixtures, one proposal each. It follows each mate's [motion](#mates): a moment is a motor reaction only at a driven joint, and a free joint passes on no moment about its axis and no force along its travel. Their values are static, at the saved pose, and labeled as estimates where computed; nothing is in a study until accepted.
 
@@ -148,6 +148,6 @@ It records where each later step attaches.
 | Step | Attaches as |
 | --- | --- |
 | Motor sizing | A driven mate's `drive` states the speed and range to meet. No load or torque is recorded yet. |
-| Solver path (F9) | A [study](#studies) already names its faces, mates, loads and material. A solver adds mesh settings and results to it, labeled apart from the estimated loads. |
+| Saved solver results | The [part solver](part-solver.md) keeps results in the session. Saving them needs the mesh setting and the inputs they were solved from, so a stale result can still be told apart. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |

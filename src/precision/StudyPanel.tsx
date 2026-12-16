@@ -11,11 +11,15 @@ import {
 } from './studies';
 import { pendingFor, proposeStudy } from './studyAutomation';
 import type { Labelled } from './topologyLabels';
+import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
+import { prepareStudy } from '../solver/spec';
+import { solveKey, type Solver } from '../solver/useSolver';
+import type { MeshDensity } from '../solver/api';
 import type { Documents } from './useDocuments';
 import type { Modeling } from './useModeling';
 
-/* One part's study: what holds it, what loads it, and what is still missing. It
- * defines an analysis; it never shows a result, because nothing has been solved. */
+/* One part's study: what holds it, what loads it, what is still missing, and,
+ * once it is complete, solving it. */
 
 const directions: { name: string; unit: Vec3 }[] = [
   { name: 'Down (−Z)', unit: [0, 0, -1] }, { name: 'Up (+Z)', unit: [0, 0, 1] },
@@ -60,13 +64,17 @@ function TargetSelect({ label, value, faces, mates, onChange }: {
   </label>;
 }
 
-export function StudyPanel({ modeling, documents, instanceId, locked, onReview, onClose }: {
+export function StudyPanel({ modeling, documents, instanceId, locked, solver, display, onDisplay, onReview, onClose }: {
   modeling: Modeling;
   documents: Documents;
   /** The component studied, or null for the open part. */
   instanceId: string | null;
   /** A sketch is in progress, so the document cannot change. */
   locked: boolean;
+  solver: Solver;
+  /** How the result of the study with this key is drawn on the part. */
+  display: (key: string) => ResultDisplay;
+  onDisplay: (key: string, display: ResultDisplay) => void;
   /** Show the review queue. */
   /** Open the queue at this suggestion. */
   onReview: (proposalId: string) => void;
@@ -80,6 +88,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
   const [loadTarget, setLoadTarget] = useState('');
   const [magnitude, setMagnitude] = useState('');
   const [direction, setDirection] = useState(directions[0].name);
+  const [density, setDensity] = useState<MeshDensity>('medium');
   /** The load being changed; a new one otherwise. */
   const [editing, setEditing] = useState<StudyLoad | null>(null);
   /** What takes focus once the form has changed under it. */
@@ -105,16 +114,30 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
   if (!study || refusal) return <section ref={panel} className="precision-queue study-panel" aria-label={title} tabIndex={-1}>
     {heading}
     <div className="queue-empty">
-      <p>{refusal ?? 'No study yet. A study says what holds this part and what loads it, ready for a solver. Nothing is solved here.'}</p>
+      <p>{refusal ?? 'No study yet. A study says what holds this part and what loads it, for the solver to work from.'}</p>
       {!refusal && <button type="button" disabled={locked} onClick={() => modeling.newStudy(instanceId)}>New study for {subject.name}</button>}
     </div>
   </section>;
 
-  const { faces, known } = modeling.facesOf(subject.part);
+  const built = modeling.facesOf(subject.part);
+  const { faces, known } = built;
   const mates = matesOf(document, instanceId).map(mate => ({ id: mate.id, label: mateLabel(document, instanceId, mate.id)! }));
   const check = checkStudy(document, study, known);
   const suggestions = pendingFor(document, study.id);
   const massKg = partMassKg(subject.part, modeling.assembling.rebuilt);
+  const key = solveKey(document.id, study.id);
+  const solveState = solver.states.get(key);
+  const prepared = prepareStudy(document, study, built);
+  const fingerprint = prepared && 'spec' in prepared ? prepared.spec.fingerprint : null;
+  const startSolve = () => {
+    if (!prepared || !('spec' in prepared)) return;
+    onDisplay(key, { ...display(key), shown: true, deformed: false });
+    // A face marked while the study was defined would cover the result's colors.
+    modeling.select(null);
+    void solver.solve(key, prepared.spec, density);
+    // The button gives way to the progress; its Cancel takes the focus.
+    focusNext.current = panel => panel.querySelector<HTMLElement>('.solve-progress button');
+  };
 
   const targetName = (target: StudyTarget) => target.kind === 'mate'
     ? mateLabel(document, instanceId, target.mateId) ?? 'A mate that is gone'
@@ -230,7 +253,11 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
     {heading}
     <div className="study-body">
       <div className={`study-state is-${check.state}`} role="status">
-        {check.state === 'defined' ? <p><strong>Defined, not solved.</strong> No solver has run, so there are no results.</p>
+        {check.state === 'defined' ? <p>{solveState?.phase === 'running' ? <strong>Solving…</strong>
+          : solveState?.phase === 'solved' && solveState.fingerprint === fingerprint ? <><strong>Solved.</strong> CalculiX computed the results below from this study.</>
+            : <><strong>Defined, not solved.</strong> {solveState?.phase === 'solved' ? 'The study or part changed after the last solve.'
+              : solveState?.phase === 'failed' && solveState.fingerprint === fingerprint ? 'The last solve failed, so there are no results.'
+                : solveState?.phase === 'cancelled' ? 'The last solve was cancelled.' : 'No solver has run, so there are no results.'}</>}</p>
           : check.state === 'checking' ? <p><strong>Checking faces…</strong></p>
             : <>
               <p><strong>Unresolved.</strong> Still needed:</p>
@@ -242,7 +269,12 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
         <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
       </dl>
 
-      <div className="study-suggest">
+      <SolveSection solver={solver} prepared={prepared} state={solveState} density={density} onDensity={setDensity} locked={locked}
+        onSolve={startSolve} onCancel={() => { solver.cancel(key); focusNext.current = panel => panel.querySelector<HTMLElement>('.solve-start button'); }}
+        display={display(key)} onDisplay={next => onDisplay(key, next)} />
+
+      {/* Once a study can be solved, proposing more is the lesser action. */}
+      <div className={`study-suggest${check.state === 'defined' ? ' is-secondary' : ''}`}>
         <button type="button" disabled={locked || 'building' in known} onClick={propose}>Propose loads and fixtures</button>
         {suggestions.length > 0 && <p>{suggestions.length} {suggestions.length === 1 ? 'suggestion waits' : 'suggestions wait'} for review. <button type="button" onClick={() => onReview(suggestions[0].id)}>Review</button></p>}
       </div>
@@ -291,7 +323,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
       {problem && <p className="study-problem" role="alert">{problem}</p>}
 
       <button type="button" className="study-delete" disabled={locked} onClick={() => {
-        if (apply(() => removeStudy(document, study.id), 'Delete study', `Study of ${subject.name} deleted. Undo brings it back.`)) onClose();
+        if (apply(() => removeStudy(document, study.id), 'Delete study', `Study of ${subject.name} deleted. Undo brings it back.`)) { solver.cancel(key); onClose(); }
       }}>Delete study</button>
     </div>
   </section>;

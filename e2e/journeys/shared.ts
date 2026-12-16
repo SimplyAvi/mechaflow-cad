@@ -280,6 +280,57 @@ export const keepModeling = (id: string, parts: PartSpec[], added: PartSpec): St
   },
 });
 
+/** Needs `gmsh` and `ccx` on PATH: the backend meshes and solves for real. */
+export const solveStudy = (id: string, part: string): Step => ({
+  id: `${id}.solve-study`,
+  title: `Solve ${part}’s study with CalculiX and see the result on the part, labeled with its inputs`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    await tree.getByRole('button', { name: `Study of ${part}: Not solved` }).click();
+    const study = page.getByRole('region', { name: new RegExp(`study.*${part}`, 'i') });
+    const state = study.getByRole('status');
+    await expect(state).toContainText('Defined, not solved.');
+    await study.getByRole('button', { name: 'Solve', exact: true }).click();
+    await expect(state).toContainText('Solved.', { timeout: 90_000 });
+
+    const result = study.getByRole('article', { name: 'Solver result' });
+    await expect(result).toContainText(/CalculiX \d+\.\d+/);
+    await expect(result.getByRole('definition').nth(0)).toHaveText(/^[\d.,]+ MPa$/);
+    await expect(result.getByRole('definition').nth(1)).toHaveText(/^[\d.,E-]+ mm$/);
+    await expect(result.getByRole('definition').nth(2)).toHaveText(/^(over 100|[\d.,]+)$/);
+    // The estimated and assumed inputs behind a real solve are named.
+    await expect(result).toContainText('Some inputs are not your own figures');
+    await result.getByText('Solver inputs and versions').click();
+    await expect(result).toContainText(/Gmsh \d+\.\d+/);
+    await expect(result).toContainText(/[\d,]+ elements/);
+    await expect(result).toContainText('Force on Top face: (0, 0, -12) N, spread over the top face (you said)');
+    await expect(result).toContainText('whole face is held still');
+
+    const key = page.getByRole('region', { name: 'Color key: Von Mises stress' });
+    await expect(key).toContainText(`Solver result · ${part}`);
+    await expect(tree.getByRole('button', { name: `Study of ${part}: Solved` })).toBeVisible();
+    await result.getByRole('radio', { name: 'Safety factor' }).check();
+    await expect(page.getByRole('region', { name: 'Color key: Safety factor' })).toContainText('Below 1: yields');
+    await result.getByRole('checkbox', { name: 'Color the part by result' }).uncheck();
+    await expect(page.getByRole('region', { name: /^Color key/ })).toBeHidden();
+    await result.getByRole('checkbox', { name: 'Color the part by result' }).check();
+
+    // A change to the study makes the result out of date; it is never shown as current.
+    await study.getByRole('button', { name: 'Edit Force on Top face' }).click();
+    await study.getByRole('textbox', { name: 'Size (N)' }).fill('40');
+    await study.getByRole('button', { name: 'Update load' }).click();
+    await expect(state).toContainText('Defined, not solved.');
+    await expect(study.getByRole('article', { name: 'Out of date solver result' })).toBeVisible();
+    await expect(page.getByRole('region', { name: /^Color key/ })).toBeHidden();
+    await expect(tree.getByRole('button', { name: `Study of ${part}: Not solved` })).toBeVisible();
+    await study.getByRole('button', { name: 'Solve again' }).click();
+    await expect(state).toContainText('Solved.', { timeout: 90_000 });
+    await expect(page.getByRole('region', { name: /^Color key/ })).toBeVisible();
+  },
+});
+
 const savedPartId = (context: StepContext, name: string): string => {
   const file = JSON.parse(readFileSync(context.memory.projectFile!, 'utf8')) as {
     project: { assemblies: Array<{ name: string; parts: Array<{ id: string; name: string }> }> };

@@ -1,7 +1,7 @@
 /* A study says what one part is to be analyzed under: what holds it and what
  * pushes on it, bound to named faces or mate connectors. It is a definition only.
- * Whether it is complete is worked out here from the document, never stored, and a
- * complete study is still unsolved. */
+ * Whether it is complete is worked out here from the document, never stored.
+ * Solving a complete one is `src/solver`; results are not saved in the document. */
 
 import { faceKey } from '../kernel/references';
 import { editDocument } from './documentFile';
@@ -166,11 +166,12 @@ export function checkStudy(document: CadDocument, study: Study, faces: KnownFace
   return { state: issues.length ? 'unresolved' : building || 'building' in faces ? 'checking' : 'defined', issues, broken };
 }
 
-/** A component's study in the fewest words, for the tree. Never "ready": nothing has been solved. */
-export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces): string {
+/** A component's study in the fewest words, for the tree. "Solved" only while a
+ * solver result for this very definition is at hand. */
+export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces, solved = false): string {
   const subject = subjectOf(document, instanceId);
   if (subject?.part.source.kind === 'library') return 'Not analyzed';
   const study = studyFor(document, instanceId);
   if (!study) return 'No study';
-  return { unresolved: 'Unresolved', checking: 'Checking', defined: 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];
+  return { unresolved: 'Unresolved', checking: 'Checking', defined: solved ? 'Solved' : 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];
 }

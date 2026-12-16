@@ -17,7 +17,7 @@ import { removeInstance } from './mates';
 import { insertComponent, updateComponent } from './useAssembly';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setSelected() {} setJoint() {} setCenterOfMass() {} setPoses() {} setParts() {} setPicking() {} setView() {}
+  setSelected() {} setJoint() {} setCenterOfMass() {} setResult() {} setPoses() {} setParts() {} setPicking() {} setView() {}
   setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setGlyphs() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 

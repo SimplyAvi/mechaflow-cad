@@ -325,8 +325,9 @@ function describe(kernel: OcctKernel, solid: Named): KernelSolid {
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
- * and the solid returned is the last good one. All shapes are freed before returning. */
-export function evaluatePart(kernel: OcctKernel, part: KernelPart): KernelEvaluation {
+ * and the solid returned is the last good one. All shapes are freed before returning.
+ * `brep` also writes that solid out, from the same build its faces are read from. */
+export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false } = {}): KernelEvaluation {
   let solid: Named | null = null;
   let failure: KernelEvaluation['failure'] = null;
   try {
@@ -341,7 +342,7 @@ export function evaluatePart(kernel: OcctKernel, part: KernelPart): KernelEvalua
         break;
       }
     }
-    return { solid: solid ? describe(kernel, solid) : null, failure };
+    return { solid: solid ? describe(kernel, solid) : null, failure, ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}) };
   } finally {
     kernel.releaseAll();
   }

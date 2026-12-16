@@ -66,6 +66,7 @@ from .job_queue import (
     build_execution_target_recommendation,
     enrich_analysis_job_for_queue,
 )
+from .part_solver.api import solver_router
 from .runners import (
     LOCAL_PRE_SOLVER_RUNNER_NAME,
     PRE_SOLVER_SCREENING_RUNNER,
@@ -258,6 +259,10 @@ def create_app(settings: Settings | None = None, project_store: ProjectStore | N
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    solver_routes, solve_jobs = solver_router(settings.api_prefix, settings.artifact_dir)
+    app.include_router(solver_routes)
+    app.router.add_event_handler("shutdown", solve_jobs.close)
 
     def get_project_or_404(project_id: str) -> Project:
         stored_project = project_store.get_project(project_id)

@@ -96,6 +96,7 @@ export const robotArm: Journey = {
     shared.analyzePart('arm', 'Shoulder'),
     shared.keepModeling('arm', parts, { name: 'Cable bracket', shape: 'Bracket' }),
     shared.faceStudy('arm', 'Shoulder'),
+    shared.solveStudy('arm', 'Shoulder'),
     feature('fabrication-labels', 'F23', 'Every custom part carries a process-aware fabrication label', async (context) => {
       await openCockpit(context);
       await context.page.getByRole('button', { name: /fabrication lookup/i }).click();

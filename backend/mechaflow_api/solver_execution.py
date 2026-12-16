@@ -139,12 +139,12 @@ def build_local_solver_readiness_summary(api_prefix: str = "/api") -> LocalSolve
             status="review_required" if not full_stack_missing else "solver_unavailable",
             summary=(
                 "Requires FreeCAD geometry preparation, Gmsh meshing, and CalculiX solving with named regions. "
-                "This MVP exposes the boundary and readiness artifacts, but full part FEA is not implemented yet."
+                "This mode only exposes the boundary and readiness artifacts; the workspace part solver analyzes one part."
             ),
             required_tools=["FreeCAD", "Gmsh", "CalculiX"],
             missing_tools=full_stack_missing,
             review_required=[
-                "FreeCAD and Gmsh worker implementation is still required before project geometry can be solved.",
+                "FreeCAD and Gmsh worker implementation is still required before this mode can solve project geometry.",
                 "Named faces, fixtures, mesh quality, and engineering review are mandatory before release use.",
             ],
             endpoints=[
@@ -206,7 +206,7 @@ MAX_ARTIFACT_BUNDLES = 100
 ARTIFACT_STORE_LOCK = Lock()
 
 
-def _prepare_artifact_root(artifact_root: Path, reserved_bundles: int = 0) -> None:
+def prepare_artifact_root(artifact_root: Path, reserved_bundles: int = 0) -> None:
     artifact_root.mkdir(parents=True, exist_ok=True)
     cutoff = datetime.now(timezone.utc).timestamp() - ARTIFACT_RETENTION_DAYS * 86400
     bundles = sorted((path for path in artifact_root.iterdir() if path.is_dir()), key=lambda path: path.stat().st_mtime)
@@ -222,7 +222,7 @@ def _prepare_artifact_root(artifact_root: Path, reserved_bundles: int = 0) -> No
 def _persist_fixture_files(fixture: FixtureRunArtifacts, artifact_root: Path, bundle_id: str) -> Path:
     try:
         with ARTIFACT_STORE_LOCK:
-            _prepare_artifact_root(artifact_root, reserved_bundles=1)
+            prepare_artifact_root(artifact_root, reserved_bundles=1)
             artifact_root = artifact_root.resolve()
             destination = (artifact_root / bundle_id).resolve()
             if not destination.is_relative_to(artifact_root):

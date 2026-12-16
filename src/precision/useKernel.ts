@@ -69,6 +69,8 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
 
   return useMemo(() => ({
     rebuild,
+    /** The solid with its BREP text, built fresh for a solver. Not cached: the text is large. */
+    exportSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { brep: true }),
     /** Check a candidate before it is applied to a document. */
     async check(part: KernelPart): Promise<KernelEvaluation> {
       const evaluation = await get().evaluate(part);

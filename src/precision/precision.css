@@ -493,6 +493,7 @@
 .study-suggest { margin-top: 10px; }
 .precision-app .study-suggest > button { width: 100%; min-height: 32px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .study-suggest > button:disabled { opacity: 0.6; }
+.precision-app .study-suggest.is-secondary > button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 .precision-app .study-suggest p { margin: 6px 0 0; color: var(--pw-muted); }
 .precision-app .study-suggest p button { min-height: 24px; padding: 0 8px; border-color: var(--pw-line); background: white; }
 .study-records { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }

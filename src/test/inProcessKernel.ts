@@ -8,7 +8,7 @@ export function inProcessKernel(): GeometryKernel {
   shared ??= OcctKernel.init();
   return {
     load: async () => { await shared; },
-    evaluate: async part => evaluatePart(await shared!, structuredClone(part)),
+    evaluate: async (part, options) => evaluatePart(await shared!, structuredClone(part), options),
     dispose() {},
   };
 }

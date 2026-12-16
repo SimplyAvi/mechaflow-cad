@@ -22,6 +22,7 @@ import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
 import { solidTopology } from './topology';
 import { TopologyScene, type Highlight } from './TopologyScene';
+import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
 
 /** What a click or a bracket key selects. */
 export type SelectionFilter = 'body' | 'face' | 'edge';
@@ -54,6 +55,8 @@ export interface SceneEvents {
   onLabel?: (id: string) => void;
   onPickFace?: (face: FaceReference, point: Vec3) => void;
   onPickEdge?: (edge: EdgeReference) => void;
+  /** The result value under the pointer, in canvas pixels, or null off the solved part. */
+  onProbe?: (probe: { x: number; y: number; value: number } | null) => void;
   /** `element` names a face or edge of the solid when the filter asks for one. */
   onSelect: (id: string | null, element?: string) => void;
   onError: (message: string) => void;
@@ -94,6 +97,8 @@ export class SceneController {
   private picking: 'face' | 'edge' | null = null;
   private pointerStart: { x: number; y: number } | null = null;
   private drag: { id: string; start: Point; move: (to: Point) => JointValues; active: boolean } | null = null;
+  private result: ResultView | null = null;
+  private overlay: Overlay | null = null;
   private joint: ReturnType<typeof jointMarker> | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
   private width = 1;
@@ -153,6 +158,7 @@ export class SceneController {
     canvas.addEventListener('pointermove', this.pointerMove);
     canvas.addEventListener('pointerup', this.pointerUp);
     canvas.addEventListener('pointercancel', this.pointerCancel);
+    canvas.addEventListener('pointerleave', this.pointerLeave);
     canvas.addEventListener('keydown', this.keyDown);
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
@@ -208,6 +214,7 @@ export class SceneController {
     const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
     this.joint?.scale.setScalar(millimetresPerPixel * 34);
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
+    this.overlay?.peak.scale.setScalar(millimetresPerPixel * 6);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
     this.glyphs.update(this.centerOnScreen);
@@ -325,7 +332,43 @@ export class SceneController {
       this.meshes.push(mesh);
       this.solids.add(mesh);
     }
+    this.showResult();
     this.setSelected(this.selected);
+  }
+
+  /** Draw a solved part's field in place of its solid, or go back to the solids. */
+  setResult(result: ResultView | null): void {
+    this.result = result;
+    this.showResult();
+    this.invalidate();
+  }
+
+  /** The result is a child of its solid, so it follows the component's pose. */
+  private showResult(): void {
+    this.overlay?.dispose();
+    this.overlay = null;
+    this.events.onProbe?.(null);
+    const solved = this.result && this.meshes.find(mesh => mesh.userData.partId === this.result!.id);
+    this.meshes.forEach((mesh, i) => {
+      const part = this.parts[i];
+      if (part.proposed) return;
+      const material = mesh.material as MeshStandardMaterial;
+      const edges = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
+      // The other components step back, so the solved one can be read.
+      const faded = Boolean(part.ghost) || (Boolean(solved) && mesh !== solved);
+      material.transparent = faded;
+      material.opacity = faded ? (part.ghost ? 0.22 : 0.14) : 1;
+      material.depthWrite = !faded;
+      material.needsUpdate = true;
+      mesh.castShadow = !faded && mesh !== solved;
+      material.visible = mesh !== solved;
+      // The outline stays over a result: it gives the unlit colors their shape, and under
+      // an exaggerated shape it shows how far the part moved.
+      edges.opacity = mesh === solved ? 0.8 : 0.35;
+    });
+    if (!solved) return;
+    this.overlay = buildOverlay(this.result!);
+    solved.add(this.overlay.mesh);
   }
 
   /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones. */
@@ -534,7 +577,12 @@ export class SceneController {
   private pointerMove = (event: PointerEvent) => {
     const point = this.local(event);
     if (!this.drag) {
-      if (event.buttons) return;
+      if (event.buttons) { this.events.onProbe?.(null); return; }
+      if (this.overlay && this.sketch.mode === 'view') {
+        this.solids.updateMatrixWorld(true);
+        const value = this.overlay.probe(this.ray(point));
+        this.events.onProbe?.(value === null ? null : { ...point, value });
+      }
       // While drawing, the pointer previews the shape being placed.
       if (this.sketch.mode === 'draw') {
         this.sketch.hover(this.ray(point));
@@ -572,6 +620,8 @@ export class SceneController {
     this.pointerStart = null;
     this.endDrag(false);
   };
+
+  private pointerLeave = () => this.events.onProbe?.(null);
 
   private pointerCancel = () => {
     this.pointerStart = null;
@@ -677,12 +727,15 @@ export class SceneController {
       camera: { position: this.camera.position.toArray(), target: this.controls.target.toArray(), zoom: this.camera.zoom, view: this.camera.matrixWorldInverse.toArray(), projection: this.camera.projectionMatrix.toArray() },
       size: [this.width, this.height],
       sketchMode: this.sketch.mode,
+      result: this.overlay && this.result ? { id: this.result.id, field: this.result.field, deform: this.result.deform } : null,
       parts: this.meshes.map(mesh => ({ id: mesh.userData.partId as string, position: mesh.position.toArray() })),
     };
   }
 
   private clearSolids(): void {
     this.clearHighlight();
+    this.overlay?.dispose();
+    this.overlay = null;
     for (const mesh of this.meshes) {
       mesh.geometry.dispose();
       (mesh.material as MeshStandardMaterial).dispose();
@@ -709,6 +762,7 @@ export class SceneController {
     this.canvas.removeEventListener('pointermove', this.pointerMove);
     this.canvas.removeEventListener('pointerup', this.pointerUp);
     this.canvas.removeEventListener('pointercancel', this.pointerCancel);
+    this.canvas.removeEventListener('pointerleave', this.pointerLeave);
     this.canvas.removeEventListener('keydown', this.keyDown);
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     this.clearSolids();

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
-import { kernelPart, type KernelFace, type KernelSolid } from '../kernel/types';
+import { kernelPart, type KernelSolid } from '../kernel/types';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import type { AuthoringUnit } from '../types';
@@ -27,12 +27,13 @@ import { loadedSolver, loadSketchSolver, type SketchAnalysis, type SketchSolver 
 import type { SelectionFilter } from './SceneController';
 import { solidTopology } from './topology';
 import { noHighlight, type Highlight } from './TopologyScene';
-import { faceLabels, type Labelled } from './topologyLabels';
-import { createStudy, studyFor, subjectOf, type KnownFaces } from './studies';
+import { faceLabels } from './topologyLabels';
+import { createStudy, studyFor, subjectOf } from './studies';
 import { useAssembly } from './useAssembly';
 import type { Documents } from './useDocuments';
 import { partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
+import type { StudyFaces } from '../solver/spec';
 
 export const sketchPlanes: SketchPlane[] = ['XY', 'XZ', 'YZ'];
 
@@ -193,15 +194,15 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return solid ? { solid, revision: revisionOf(solid) } : null;
   };
   /** A part's named faces, and whether they are known yet, for binding and checking studies. */
-  const facesOf = (used: PartDocument): { faces: Labelled<KernelFace>[]; known: KnownFaces } => {
+  const facesOf = (used: PartDocument): StudyFaces => {
     // An imported primitive has no named faces to lose.
-    if (!extrusionOf(used)) return { faces: [], known: { keys: new Set() } };
+    if (!extrusionOf(used)) return { faces: [], known: { keys: new Set() }, solid: null };
     const rebuild = rebuilds[jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId))];
-    if (!rebuild || rebuild.status === 'building') return { faces: [], known: { building: true } };
-    if (rebuild.status === 'unavailable') return { faces: [], known: { problem: 'Faces cannot be read because the geometry kernel is not running.' } };
+    if (!rebuild || rebuild.status === 'building') return { faces: [], known: { building: true }, solid: null };
+    if (rebuild.status === 'unavailable') return { faces: [], known: { problem: 'Faces cannot be read because the geometry kernel is not running.' }, solid: null };
     const { solid, failure: broken } = rebuild.evaluation;
     const faces = solid ? faceLabels(solid, used) : [];
-    return { faces, known: solid && !broken ? { keys: new Set(faces.map(face => face.key)) } : { problem: `${used.name} does not rebuild, so its faces cannot be checked.` } };
+    return { faces, solid: broken ? null : solid, known: solid && !broken ? { keys: new Set(faces.map(face => face.key)) } : { problem: `${used.name} does not rebuild, so its faces cannot be checked.` } };
   };
 
   /** Add the study of a part, or open the one it has. */
@@ -620,7 +621,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   return {
     assembling, selectedMate, highlighted,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
-    studying, setStudying, newStudy, facesOf,
+    studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid,
     selection, selected, element, select, filter, setFilter, feature,
     editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,

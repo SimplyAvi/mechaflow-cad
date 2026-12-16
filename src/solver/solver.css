@@ -1,0 +1,79 @@
+.solve-section .solve-note, .result-legend-source, .result-peak { color: var(--pw-muted); }
+.precision-app .solve-section .solve-note { margin: 6px 0 0; font-size: 11px; }
+.solve-start { display: flex; align-items: flex-end; gap: 8px; margin-top: 6px; }
+.solve-start label { flex: 1; min-width: 0; color: var(--pw-muted); }
+.precision-app .solve-start select { box-sizing: border-box; display: block; width: 100%; min-height: 32px; margin-top: 2px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+.precision-app .solve-start button { min-height: 32px; padding: 0 18px; border-color: var(--pw-blue); background: var(--pw-blue); color: white; font-weight: 600; }
+.precision-app .solve-start button:disabled { opacity: 0.6; }
+
+.solve-progress, .solve-unavailable, .solve-error { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; overflow-wrap: anywhere; }
+.solve-progress ol { margin: 0; padding: 0; list-style: none; }
+.solve-progress li { position: relative; padding: 2px 0 2px 18px; color: var(--pw-muted); }
+.solve-progress li::before { content: ''; position: absolute; left: 1px; top: 7px; width: 8px; height: 8px; border: 1.5px solid #9aa9b8; border-radius: 50%; box-sizing: border-box; }
+.solve-progress li.is-done::before { border-color: var(--pw-blue); background: var(--pw-blue); }
+.solve-progress li.is-current { color: var(--pw-graphite); font-weight: 600; }
+.solve-progress li.is-current::before { border: 2px solid var(--pw-blue); border-right-color: transparent; animation: solve-turn 900ms linear infinite; }
+@keyframes solve-turn { to { transform: rotate(360deg); } }
+.solve-progress-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; color: var(--pw-muted); font-variant-numeric: tabular-nums; }
+.precision-app .solve-progress button, .precision-app .solve-unavailable button { min-height: 28px; padding: 0 10px; border-color: var(--pw-line); background: white; }
+
+.solve-unavailable { border-color: #d9b98c; background: #fdf6ec; }
+.precision-app .solve-unavailable p { margin: 0 0 6px; }
+.solve-unavailable ul { margin: 0 0 8px; padding-left: 16px; }
+.precision-app .solve-unavailable code { color: inherit; font-size: 11px; }
+.solve-error { border-color: #c98b84; background: #fdf0ee; }
+.precision-app .solve-error p { margin: 0; }
+.solve-error summary { margin-top: 4px; cursor: pointer; }
+.solve-error pre { max-height: 180px; margin: 6px 0 0; overflow: auto; font-size: 10px; white-space: pre-wrap; }
+
+.solve-result { margin-top: 10px; padding: 8px 10px; border: 1px solid #6c9bd0; border-radius: 8px; background: white; }
+.solve-result.is-stale { border-color: var(--pw-amber); border-style: dashed; }
+.solve-result.is-stale .solve-summary { color: var(--pw-muted); }
+.solve-result-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.precision-app .solve-result-head h4 { margin: 0; font-size: 12px; }
+.solve-result-head span { color: var(--pw-muted); font-size: 11px; }
+.precision-app .solve-summary, .precision-app .solve-inputs dl { margin: 6px 0 0; }
+.solve-summary div, .solve-inputs dl div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.solve-summary dt, .solve-inputs dt { flex: none; color: var(--pw-muted); }
+.precision-app .solve-summary dd { margin: 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.precision-app .solve-inputs dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.precision-app .solve-display { margin: 8px 0 0; padding: 6px 0 0; border: 0; border-top: 1px solid var(--pw-line); }
+.solve-display legend { float: left; width: 100%; margin-bottom: 2px; padding: 0; color: var(--pw-muted); font-size: 11px; }
+.solve-display label { display: flex; align-items: center; gap: 6px; clear: both; min-height: 24px; }
+.solve-fields { padding-left: 19px; }
+.precision-app .solve-display input { margin: 0; }
+.solve-warnings { margin: 8px 0 0; padding-left: 16px; color: var(--pw-muted); font-size: 11px; }
+.solve-warnings li + li { margin-top: 3px; }
+.solve-inputs { margin-top: 8px; border-top: 1px solid var(--pw-line); }
+.solve-inputs summary { min-height: 24px; padding-top: 6px; cursor: pointer; }
+.precision-app .solve-inputs h5 { margin: 8px 0 2px; font-size: 11px; }
+.solve-inputs ul { margin: 0; padding-left: 16px; overflow-wrap: anywhere; }
+.solve-files { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Below the selection filter, at the left of the view. */
+.result-legend { position: absolute; z-index: 2; top: 54px; left: 12px; box-sizing: border-box; width: 244px; max-width: calc(100% - 24px); padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: var(--pw-surface); font-size: 11px; }
+.result-legend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.precision-app .result-legend h2 { margin: 0; font-size: 12px; }
+.result-legend h2 span { color: var(--pw-muted); font-weight: 400; }
+.precision-app .result-legend button { min-width: 24px; min-height: 24px; margin: -4px -6px 0 0; padding: 0; border-color: transparent; background: none; font-size: 15px; line-height: 1; }
+.precision-app .result-legend p { margin: 2px 0 0; }
+.result-ramp { height: 10px; margin-top: 8px; border-radius: 2px; }
+.result-ticks { display: flex; justify-content: space-between; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.result-bands { margin: 6px 0 0; padding: 0; list-style: none; }
+.result-bands li { display: flex; align-items: center; gap: 7px; padding: 1px 0; }
+.result-bands span { width: 14px; height: 10px; flex: none; border-radius: 2px; }
+.precision-app .result-legend .result-peak { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.result-peak span { width: 9px; height: 9px; flex: none; box-sizing: border-box; border: 2px solid #17202b; border-radius: 50%; background: #17202b; box-shadow: inset 0 0 0 1px white; }
+.result-probe { position: absolute; z-index: 3; transform: translate(12px, -130%); padding: 2px 7px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+
+/* A narrow view keeps only the scale, so the key does not cover the part. */
+@media (max-width: 760px) {
+  .result-legend { top: 48px; left: 8px; width: 164px; padding: 5px 8px; }
+  .precision-app .result-legend .result-legend-source, .precision-app .result-legend .result-peak { display: none; }
+  .result-ramp { margin-top: 4px; }
+  .result-bands { margin-top: 3px; }
+  .result-bands li { padding: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .solve-progress li.is-current::before { animation: none; border-right-color: var(--pw-blue); }
+}
