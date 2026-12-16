@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.11`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.12`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -74,7 +74,7 @@ An automated change is never written straight into a document. It is added to th
 - `source`: what produced it. `recipeId`, `recipeVersion`, a `groupId` shared by the proposals of one request, the `prompt` (or null), and `parameters`, each with a `basis` of `stated`, `defaulted` or `edited`
 - `rationale`: why, in sentences
 - `requires`: ids of earlier proposals that must be accepted first
-- `changes`: the diff. Each names a `collection` and holds the whole record `before` and `after`; no `before` adds it, no `after` removes it. A part proposes `features`, `ports` and `body`; an assembly proposes `parts`, `instances`, `mates` and `nodes`
+- `changes`: the diff. Each names a `collection` and holds the whole record `before` and `after`; no `before` adds it, no `after` removes it. A part proposes `features`, `ports` and `body`; an assembly proposes `parts`, `instances`, `mates` and `nodes`; either proposes `studyLoads` and `studyFixtures`, which also name the `studyId` they belong to
 
 Accepting applies the changes if the document still matches every `before`. Undoing an accepted proposal restores them if it still matches every `after`. Both are decisions recorded in the document, so they survive a reload.
 
@@ -121,9 +121,19 @@ An assembly's `nets` say what is connected. Each has a `name`, a `signal` (`powe
 
 The wires between two connectors are one cable run, wired from each net's first pin. A run is routed automatically and nothing is stored for it. A `routes` record keeps only what the user decided about a run, named by its two connectors in `ends`: `via` waypoints (each in one component's part coordinates, so it moves with that component), a cut `lengthMm` and a `minBendRadiusMm`. Null means automatic. How routes are checked is described in [wiring and electronics](wiring-electronics.md#harness-design-in-the-3d-workspace).
 
+## Studies
+
+`studies` is an optional list on a Part or an Assembly: what one part is to be analyzed under. A part document studies its own part (`instanceId` null); an assembly studies a component, at most once each. A study has `fixtures` (what holds the part) and `loads` (`gravity` with `accelerationMS2`, `force` with `forceN`, `moment` with `momentNm`), as vectors in the document's coordinates. A null value has not been decided.
+
+Every record has a `target` (gravity has none), a `provenance` (`user-stated`, `inferred`, `defaulted` or `estimated`) and a `reason`. A target is a `face`, named as [features](geometry-kernel.md) name it, or, in an assembly, a `mate` whose connector the component has. Readers do not require a target to exist: an edit that removes a face or mate leaves the record in place, and the study reports that binding as broken.
+
+A study is a definition, not a result, and no verdict is stored. `src/precision/studies.ts` works out from the document whether it is unresolved (and what is missing) or defined; a defined study is still unsolved, because no solver runs yet. Library parts get [rated-limit checks](standard-parts.md) and no study.
+
+`src/precision/studyAutomation.ts` proposes gravity, payload, carried weight and joint moment loads, and mate and fastener-hole fixtures, one proposal each. It follows each mate's [motion](#mates): a moment is a motor reaction only at a driven joint, and a free joint passes on no moment about its axis and no force along its travel. Their values are static, at the saved pose, and labeled as estimates where computed; nothing is in a study until accepted.
+
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, `2.7`, `2.8`, `2.9`, `2.10` and `2.11` and write `2.11`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Version `2.8` added the connector `frame` on mate ends, including proposed ones; upgrading sets it to null. Version `2.9` added the `stack` primitive and the optional instance `demand`, so a `2.8` file changes only its version number. Version `2.10` added the optional `drive` on mates, so a `2.9` file changes only its version number too. Version `2.11` added the assembly `nets` and `routes` and the optional port `connector`, so every earlier assembly gains two empty lists and a `2.10` part changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, `2.7`, `2.8`, `2.9`, `2.10`, `2.11` and `2.12` and write `2.12`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Version `2.8` added the connector `frame` on mate ends, including proposed ones; upgrading sets it to null. Version `2.9` added the `stack` primitive and the optional instance `demand`, so a `2.8` file changes only its version number. Version `2.10` added the optional `drive` on mates, so a `2.9` file changes only its version number too. Version `2.11` added the optional `studies` list, so a `2.10` file also changes only its version number. Version `2.12` added the assembly `nets` and `routes` and the optional port `connector`, so every earlier assembly gains two empty lists and a `2.11` part changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 
@@ -146,5 +156,5 @@ It records where each later step attaches.
 | Step | Attaches as |
 | --- | --- |
 | Motor sizing | A driven mate's `drive` states the speed and range to meet. No load or torque is recorded yet. |
-| Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
+| Solver path (F9) | A [study](#studies) already names its faces, mates, loads and material. A solver adds mesh settings and results to it, labeled apart from the estimated loads. |
 | Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |

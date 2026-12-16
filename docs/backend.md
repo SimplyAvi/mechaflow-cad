@@ -180,7 +180,7 @@ reports that no corresponding change occurred. Readiness cache invalidation is t
 
 Analysis readiness previews are pre-solver artifacts. They record what a future solver worker needs and what still requires review:
 
-The API accepts either a part or an assembly target. Assembly previews aggregate every included part, require complete aggregate geometry, dimensions, and material inputs before reporting `pre_solver_ready`, and remain review-required when those inputs are missing or mixed. Aggregate previews do not invent part-level demo estimates.
+The API accepts either a part or an assembly target. Assembly previews aggregate every included part, and report `blocked_missing_inputs` when aggregate geometry, dimensions, or material inputs are missing or mixed. A preview is derived from the project's task, not from a [study](document-schema.md#studies) bound to named faces, so its best state is `review_required`: it never reports a target as ready to solve. `pre_solver_ready` stays in the enum for earlier saved files. Aggregate previews do not invent part-level demo estimates.
 
 - Load cases with magnitude, unit, direction, application region, and confidence.
 - Constraints with fixture or fastener regions and constrained degrees of freedom.

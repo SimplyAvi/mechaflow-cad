@@ -30,9 +30,15 @@ import v27Assembly from '../../tests/fixtures/documents/v27-assembly.mfassembly.
 import v28Assembly from '../../tests/fixtures/documents/v28-assembly.mfassembly.json';
 import v28Part from '../../tests/fixtures/documents/v28-part.mfpart.json';
 import standardParts from '../../tests/fixtures/documents/standard-parts.mfassembly.json';
+import studied from '../../tests/fixtures/documents/studied.mfassembly.json';
+import invalidStudyCases from '../../tests/fixtures/documents/invalid-study-cases.json';
 import v210Assembly from '../../tests/fixtures/documents/v210-assembly.mfassembly.json';
 import v210Part from '../../tests/fixtures/documents/v210-part.mfpart.json';
 import v210StandardParts from '../../tests/fixtures/documents/v210-standard-parts.mfassembly.json';
+import v211Assembly from '../../tests/fixtures/documents/v211-assembly.mfassembly.json';
+import v211Part from '../../tests/fixtures/documents/v211-part.mfpart.json';
+import v211StandardParts from '../../tests/fixtures/documents/v211-standard-parts.mfassembly.json';
+import v211Studied from '../../tests/fixtures/documents/v211-studied.mfassembly.json';
 import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
 import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -88,7 +94,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  it.each([['full', full], ['featured', featured], ['standard parts', standardParts], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -173,9 +179,15 @@ describe('earlier saved documents', () => {
     ['2.9 assembly of library parts', v29StandardParts, standardParts],
     ['2.10 part', v210Part, featured], ['2.10 assembly', v210Assembly, unwired(v210Assembly)],
     ['2.10 assembly of library parts', v210StandardParts, standardParts],
+    ['2.11 part', v211Part, featured], ['2.11 assembly', v211Assembly, unwired(v211Assembly)],
+    ['2.11 assembly of library parts', v211StandardParts, standardParts], ['2.11 studied assembly', v211Studied, studied],
   ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
+  });
+
+  it.each(invalidStudyCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(studied, set as Record<string, unknown>))).toThrow();
   });
 
   it('refuses a version 1 file that breaks a rule, as before', () => {

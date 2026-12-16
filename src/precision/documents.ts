@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.11';
+export const DOCUMENT_SCHEMA_VERSION = '2.12';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -54,9 +54,14 @@ export interface ProposalSource {
 }
 /** One record added (no `before`), removed (no `after`) or replaced. */
 export type Delta<C extends string, T> = { collection: C; before: T | null; after: T | null };
-export type PartChange = Delta<'features', PartFeature> | Delta<'ports', Port> | Delta<'body', NonNullable<PartDocument['body']>>;
+/** One load or fixture of one study, so each can be decided on its own. */
+export type StudyChange =
+  | (Delta<'studyLoads', StudyLoad> & { studyId: string })
+  | (Delta<'studyFixtures', StudyFixture> & { studyId: string });
+export type PartChange = Delta<'features', PartFeature> | Delta<'ports', Port> | Delta<'body', NonNullable<PartDocument['body']>>
+  | StudyChange;
 export type AssemblyChange = Delta<'parts', PartDocument> | Delta<'instances', AssemblyInstance> | Delta<'mates', Mate>
-  | Delta<'nodes', SystemNode>;
+  | Delta<'nodes', SystemNode> | StudyChange;
 /** An automated change waiting for the user's decision. It changes nothing until accepted. */
 export interface Proposal<C = PartChange | AssemblyChange> {
   id: string; title: string; status: 'pending' | 'accepted' | 'rejected';
@@ -89,11 +94,31 @@ export interface Port {
 export interface MaterialReference { materialId: string; name: string }
 /** A library part is pinned to one version of the library item. */
 export type PartSource = { kind: 'custom' } | { kind: 'library'; libraryId: string; itemId: string; version: string };
+/** Where a load or fixture came from. `estimated` is computed from the modeled geometry. */
+export type StudyProvenance = Provenance | 'estimated';
+/** A face of the part, or the connector the component has on one of its mates. A target
+ * that no longer exists is kept, so the study can say which binding broke. */
+export type StudyTarget = { kind: 'face'; face: FaceReference } | { kind: 'mate'; mateId: string };
+interface StudyRecord { id: string; name: string; provenance: StudyProvenance; reason: string }
+export type StudyFixture = StudyRecord & { target: StudyTarget };
+/** Vectors are in the coordinates of the document that holds the study. A null value has not been decided. */
+export type StudyLoad = StudyRecord & (
+  | { kind: 'gravity'; accelerationMS2: Vec3 }
+  | { kind: 'force'; target: StudyTarget; forceN: Vec3 | null }
+  | { kind: 'moment'; target: StudyTarget; momentNm: Vec3 | null });
+/** What one part is to be analyzed under: a definition, never a result. */
+export interface Study {
+  id: string; name: string;
+  /** The component analyzed, in an assembly. Null in a part document. */
+  instanceId: string | null;
+  fixtures: StudyFixture[]; loads: StudyLoad[]; metadata: Metadata;
+}
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
   ports: Port[]; material: MaterialReference | null; source: PartSource;
   proposals: Proposal<PartChange>[];
+  studies?: Study[];
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;
@@ -199,6 +224,7 @@ export interface AssemblyDocument extends DocumentBase {
   // Informational relationship records, never a claim of solved assembly constraints.
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];
   proposals: Proposal<AssemblyChange>[];
+  studies?: Study[];
 }
 export type CadDocument = PartDocument | AssemblyDocument;
 export interface DocumentFile {

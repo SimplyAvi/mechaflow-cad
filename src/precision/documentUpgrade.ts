@@ -4,7 +4,7 @@
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
 /** Oldest first: an upgrade step applies to every version before the one that made it unnecessary. */
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '2.10'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '2.10', '2.11'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -53,7 +53,7 @@ function document(value: unknown, version: unknown): unknown {
   // Since 2.4 nothing has been added but optional fields, feature kinds and new assembly records.
   const filled = before(version, '2.4') ? beforeProposals(value, version) : value;
   if (!isRecord(filled) || filled.kind !== 'assembly') return filled;
-  // The system tree arrived in 2.7, wiring in 2.9. A proposed mate is compared with the applied one, so both gain the same field.
+  // The system tree arrived in 2.7, wiring in 2.12. A proposed mate is compared with the applied one, so both gain the same field.
   return { ...(before(version, '2.7') ? { nodes: [] } : {}), nets: [], routes: [], ...filled, mates: each(filled.mates, mate), proposals: each(filled.proposals, proposal) };
 }
 

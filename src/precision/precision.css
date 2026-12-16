@@ -410,6 +410,8 @@
 .has-tree:has(.charter-toggle[aria-expanded="true"]) .system-review { flex: none; }
 .charter-queue .proposal-request .basis { margin-left: 0; }
 .precision-queue ol > li + li { margin-top: 8px; }
+/* A card scrolled to clears the heading that stays at the top. */
+.precision-queue .proposal { scroll-margin-top: 48px; }
 .queue-empty { padding: 4px 12px; color: var(--pw-muted); }
 .precision-app .queue-empty button { margin-top: 10px; border-color: var(--pw-line); color: var(--pw-graphite); }
 .precision-app .queue-note { padding: 4px 12px 14px; color: var(--pw-muted); font-size: 11px; }
@@ -464,6 +466,57 @@
 .glyph-joint { border-radius: 50%; }
 .precision-app .feature-tree ul + h2 { margin-top: 14px; }
 
+/* Studies. A status in the tree, and the panel that defines one. */
+.precision-app .tree-row .tree-study { width: auto; padding: 1px 7px; border-color: var(--pw-line); border-radius: 999px; white-space: nowrap; }
+.precision-app .tree-row .tree-study.is-unresolved { border-color: #d9b98c; color: #8a4c06; }
+.precision-app .tree-row .tree-study.is-not-solved { border-color: #6c9bd0; color: #174f8a; }
+/* Beside a study's chip, how the component moves goes under its name, as a joint's does, so
+ * the name is not squeezed away. */
+.precision-app .tree-row:has(.tree-study) .tree-item { flex-wrap: wrap; row-gap: 0; min-height: 40px; }
+.tree-row:has(.tree-study) .tree-detail { flex-basis: 100%; margin-left: 0; padding-left: 19px; text-align: left; }
+.glyph-study { border-style: dashed; border-radius: 50%; }
+.study-source { display: inline-block; flex: none; padding: 0 6px; border: 1px solid var(--pw-blue); border-radius: 999px; color: var(--pw-graphite); font-size: 10px; line-height: 16px; white-space: nowrap; }
+.study-source.is-inferred { border-style: dashed; }
+.study-source.is-defaulted { border-style: dotted; border-color: var(--pw-muted); color: var(--pw-muted); }
+.study-source.is-estimated { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
+.study-panel:focus { outline: none; }
+.study-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 14px; font-size: 12px; }
+.precision-app .study-body h3 { margin: 16px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.study-state { padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }
+.study-state.is-unresolved { border-color: #d9b98c; background: #fdf6ec; }
+.study-state.is-defined { border-color: #6c9bd0; background: #eef5fd; }
+.precision-app .study-state p { margin: 0; }
+.study-state ul { margin: 4px 0 0; padding-left: 16px; }
+.study-state li + li { margin-top: 2px; }
+.precision-app .study-facts { margin: 8px 0 0; }
+.study-facts div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.study-facts dt { color: var(--pw-muted); }
+.precision-app .study-facts dd { margin: 0; text-align: right; }
+.study-suggest { margin-top: 10px; }
+.precision-app .study-suggest > button { width: 100%; min-height: 32px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .study-suggest > button:disabled { opacity: 0.6; }
+.precision-app .study-suggest p { margin: 6px 0 0; color: var(--pw-muted); }
+.precision-app .study-suggest p button { min-height: 24px; padding: 0 8px; border-color: var(--pw-line); background: white; }
+.study-records { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.study-records li { padding: 7px 9px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; animation: pw-appear 140ms ease-out; }
+.study-records li.is-broken { border-color: var(--pw-amber); }
+.study-record-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.precision-app .study-record-head h4 { min-width: 0; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .study-binding { margin: 3px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.precision-app .study-reason { margin: 2px 0 0; color: var(--pw-muted); font-size: 11px; }
+.study-record-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.precision-app .study-record-actions button { min-height: 24px; padding: 0 8px; border-color: var(--pw-line); font-size: 11px; }
+.precision-app .study-empty { margin: 0; color: var(--pw-muted); }
+.study-form { margin-top: 8px; }
+.study-form label { display: block; margin-top: 6px; color: var(--pw-muted); }
+.precision-app .study-form select, .precision-app .study-form input { box-sizing: border-box; display: block; width: 100%; min-height: 32px; margin-top: 2px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+.study-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.study-form-actions { display: flex; gap: 6px; }
+.precision-app .study-form button { flex: 1; width: 100%; min-height: 32px; margin-top: 8px; border-color: var(--pw-line); background: white; }
+.precision-app .study-editing { margin: 6px 0 0; font-weight: 600; }
+.precision-app .study-problem { margin: 10px 0 0; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
+.precision-app .study-delete { margin-top: 18px; padding: 3px 0; color: var(--pw-muted); text-decoration: underline; }
+
 /* The system tree: in the model dock as built, and in the review queue as proposed. */
 .system-tree, .system-tree ul { margin: 0; padding: 0; list-style: none; }
 .precision-app .feature-tree .system-tree ul, .system-tree ul { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--pw-line); }
@@ -501,6 +554,12 @@
 .precision-app .system-review-head p { flex-basis: 100%; color: var(--pw-muted); font-size: 11px; }
 .precision-app .system-accept-all { min-height: 30px; padding: 3px 9px; border-color: var(--pw-line); }
 .system-review-tree { flex: 1 1 0; min-height: 150px; overflow: auto; padding: 2px 6px 6px; border-top: 1px solid var(--pw-line); }
+/* With other suggestions below the tree, the queue scrolls as one and nothing is squeezed
+ * to fit: a squeezed tree would paint over the cards. */
+.precision-queue.has-tree:has(> ol) { overflow: auto; }
+.has-tree:has(> ol) .system-review { flex: none; }
+.has-tree:has(> ol) .system-review-tree { flex: none; max-height: 40vh; }
+.has-tree:has(> ol) .system-detail { flex: none; max-height: none; }
 .system-detail { flex: 0 1 auto; max-height: 50%; overflow: auto; padding: 10px 12px 12px; border-top: 1px solid var(--pw-line); background: white; }
 .system-detail header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .precision-app .system-detail h3 { min-width: 0; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
@@ -675,6 +734,10 @@
   .task-panel, .task-panel.is-tall { z-index: 5; left: 8px; right: 8px; bottom: 56px; width: auto; max-height: calc(60% - 56px); }
   /* The queue gives way while a panel is open, so the panel fits and the model it acts on stays in sight. */
   .precision-stage.has-queue:has(.task-panel) { grid-template-rows: minmax(0, 75%) minmax(0, 25%); }
+  /* Not for a study: choosing a face in its form marks it on the model, and the card that comes
+   * with a selection would take the room being typed in. */
+  .precision-stage:has(.study-panel) .task-panel.is-selection { display: none; }
+  .precision-stage.has-queue:has(.study-panel):has(.task-panel.is-selection) { grid-template-rows: minmax(0, 45%) minmax(0, 55%); }
   .precision-notice { top: 8px; }
   /* Below the view cube, which has no room beside it here. */
   .motion-bar { top: 100px; width: calc(100% - 16px); min-width: 0; }
@@ -684,5 +747,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .precision-app button { transition: none; }
-  .precision-empty, .precision-error, .task-panel, .precision-notice, .proposal { animation: none; }
+  .precision-empty, .precision-error, .task-panel, .precision-notice, .proposal, .study-records li { animation: none; }
 }

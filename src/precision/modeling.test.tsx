@@ -159,7 +159,8 @@ describe('sketch and extrude a part', () => {
     fireEvent.keyDown(row('XY plane'), { key: 'ArrowDown' });
     expect(row('XZ plane')).toHaveFocus();
     fireEvent.keyDown(row('XZ plane'), { key: 'End' });
-    expect(row(/Extrude/)).toHaveFocus();
+    // The part's study closes the tree.
+    expect(row(/^Study/)).toHaveFocus();
   });
 
   it('constrains a rectangle to fully defined, over-defines it and recovers', async () => {

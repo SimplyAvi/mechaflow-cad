@@ -399,20 +399,6 @@ export const analyzePart = (id: string, part: string): Step => ({
   },
 });
 
-export const faceStudy = (id: string, part: string): Step => ({
-  id: `${id}.face-study`,
-  title: `Create a study on ${part} with a load and fixture on named faces`,
-  pending: 'F8',
-  run: async (context) => {
-    const { page, expect } = context;
-    await selectPart(context, part);
-    await page.getByRole('button', { name: `New study for ${part}` }).click();
-    const study = page.getByRole('region', { name: new RegExp(`study.*${part}`, 'i') });
-    await expect(study.getByRole('combobox', { name: /load face/i })).toBeVisible();
-    await expect(study.getByRole('combobox', { name: /fixture face/i })).toBeVisible();
-  },
-});
-
 const openWorkspace = async ({ page, expect }: StepContext): Promise<void> => {
   await page.goto(workspacePath);
   await expect(page.getByRole('main', { name: /3D workspace|Document modeling workspace/i })).toBeVisible();
@@ -692,7 +678,7 @@ export const proposedJoint = (id: string): Step => ({
     for (const item of [mount, link, joint]) await item.press('Accept');
     const joints = page.getByRole('list', { name: 'Mates' });
     await expect(joints).toContainText('Motor joint');
-    await tree.getByRole('button', { name: 'Motor mount plate' }).click();
+    await component(page, 'Motor mount plate').click();
     await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*12,5\d\d mm³/);
     await joint.press('Undo accept');
     await expect(joints).toHaveCount(0);
@@ -1293,6 +1279,83 @@ export const renameAndDeleteProject = (id: string): Step => ({
     await expect(trigger).not.toContainText('Renamed project');
     await choose(first);
     await expect(trigger).toContainText(first);
+  },
+});
+
+export const faceStudy = (id: string, part: string): Step => ({
+  id: `${id}.face-study`,
+  title: `Create a study on ${part} with a load and fixture bound to its geometry, never shown as solved`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const assembly = `${part} study rig`, mount = `${part} mount`;
+    await openWorkspace(context);
+    await modelLink(context, { name: mount, size: [60, 60, 20] });
+    await modelLink(context, { name: part, size: [100, 30, 20] });
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, assembly);
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    for (const name of [mount, part]) await dialog.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await documentCommand(page, 'Mate').click();
+    const mate = page.getByRole('region', { name: 'New mate' });
+    await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: mount });
+    await mate.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+X face' });
+    await mate.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: part });
+    await mate.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−X face' });
+    await mate.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Revolute' });
+    await mate.getByRole('combobox', { name: 'Axis' }).selectOption({ label: 'Y' });
+    await mate.getByRole('button', { name: 'Create mate' }).click();
+
+    // The tree says each part's study status, and the study is made from the part.
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    await expect(tree.getByRole('button', { name: `Study of ${part}: No study` })).toBeVisible();
+    await component(page, part).click();
+    await page.getByRole('button', { name: `New study for ${part}` }).click();
+    const study = page.getByRole('region', { name: new RegExp(`study.*${part}`, 'i') });
+    const state = study.getByRole('status');
+    await expect(state).toContainText('Unresolved');
+    await expect(study.getByRole('combobox', { name: /load face/i })).toBeVisible();
+    await expect(study.getByRole('combobox', { name: /fixture face/i })).toBeVisible();
+
+    // Automation only proposes: each suggestion says where it came from and why.
+    await study.getByRole('button', { name: 'Propose loads and fixtures' }).click();
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+    const fixture = queue.getByRole('article', { name: /Fixture: mate/ });
+    // The suggestions just asked for are where review starts.
+    await expect(fixture).toBeFocused();
+    await expect(fixture).toContainText('Inferred');
+    await expect(fixture).toContainText(/Why.*grounded/is);
+    const gravity = queue.getByRole('article', { name: 'Load: gravity on the part' });
+    await expect(gravity).toContainText('Assumed');
+    await fixture.getByRole('button', { name: 'Accept' }).click();
+    await gravity.getByRole('button', { name: 'Accept' }).click();
+
+    // A load of the user's own on a named face of the real geometry.
+    await tree.getByRole('button', { name: `Study of ${part}: Not solved` }).click();
+    await study.getByRole('combobox', { name: /load face/i }).selectOption({ label: 'Top face' });
+    await study.getByRole('textbox', { name: 'Size (N)' }).fill('12');
+    await study.getByRole('button', { name: 'Add load' }).click();
+    const added = study.getByRole('listitem').filter({ hasText: 'Force on Top face' });
+    await expect(added).toContainText('12 N, Down (−Z) · Top face');
+    await expect(added).toContainText('You said');
+    await expect(state).toContainText('Defined, not solved.');
+    // Editing by keyboard goes to the value and comes back to the load.
+    const editLoad = study.getByRole('button', { name: 'Edit Force on Top face' });
+    await editLoad.press('Enter');
+    const loadSize = study.getByRole('textbox', { name: 'Size (N)' });
+    await expect(loadSize).toBeFocused();
+    await loadSize.press('Enter');
+    await expect(editLoad).toBeFocused();
+    await expect(study).not.toContainText(/ready for solve|pre-solver ready|safety factor/i);
+
+    await documentCommand(page, 'Save').click();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${assembly}` })).toBeVisible();
+    await page.reload();
+    await tree.getByRole('button', { name: `Study of ${part}: Not solved` }).click();
+    await expect(added).toContainText('Top face');
+    await expect(state).toContainText('Defined, not solved.');
+    await leaveWorkspace(context);
   },
 });
 

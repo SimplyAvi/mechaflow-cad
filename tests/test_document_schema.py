@@ -161,17 +161,39 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
     "saved_name",
     [
         f"v{version}-{kind}"
-        for version in ("29", "210")
+        for version in ("29", "210", "211")
         for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
-    ],
+    ]
+    + ["v211-studied.mfassembly.json"],
 )
-def test_a_2_9_or_2_10_document_opens_with_its_content(saved_name: str) -> None:
+def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] in ("2.9", "2.10")
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     # Before wiring, so nothing changes but the version and an assembly's two empty lists.
     assert opened == load_current(saved_name)
+    if saved["schema_version"] != "2.11":
+        assert "studies" not in opened["document"]
+
+
+def test_studies_round_trip_with_their_bindings_and_suggestions() -> None:
+    saved = load("studied.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(json.dumps(saved))) == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-study-cases.json"), ids=lambda case: case["name"])
+def test_invalid_studies_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("studied.mfassembly.json"), case["set"]))
+
+
+def test_a_part_study_cannot_bind_to_a_mate() -> None:
+    saved = load("featured.mfpart.json")
+    saved["document"]["studies"] = [{**load("studied.mfassembly.json")["document"]["studies"][0], "instanceId": None}]
+    with pytest.raises(ValueError, match="no mates"):
+        read_document(saved)
 
 
 @pytest.mark.parametrize(

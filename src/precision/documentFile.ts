@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature } from './documents';
+import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -74,6 +74,18 @@ function frameAxes(frame: Frame | null): void {
   const off = [Math.hypot(...zAxis) - 1, Math.hypot(...xAxis) - 1, zAxis.reduce((sum, value, i) => sum + value * xAxis[i], 0)];
   if (off.some(value => Math.abs(value) > 1e-6)) fail('Frame axes must be perpendicular unit vectors.');
 }
+/** Each part or component has at most one study. Targets may dangle: a study reports that itself. */
+function studies(items: Study[], subjects: Set<string | null>, what: string): void {
+  unique(items);
+  const seen = new Set<string | null>();
+  for (const study of items) {
+    json(study.metadata);
+    unique(study.fixtures); unique(study.loads);
+    if (!subjects.has(study.instanceId)) fail(`A study must analyze ${what}.`);
+    if (seen.has(study.instanceId)) fail('A part has one study.');
+    seen.add(study.instanceId);
+  }
+}
 function part(doc: PartDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
@@ -111,6 +123,9 @@ function part(doc: PartDocument): void {
   }
   if (doc.body === null) { if (solid) fail('Solid feature is missing its body identity.'); }
   else if (doc.body.featureId !== solid?.id) fail('Invalid solid body or feature dependency.');
+  studies(doc.studies ?? [], new Set([null]), 'this part');
+  const targets = (doc.studies ?? []).flatMap(study => [...study.fixtures, ...study.loads]).flatMap(record => 'target' in record ? [record.target] : []);
+  if (targets.some(target => target.kind === 'mate')) fail('A part study has no mates to bind to.');
   unique(doc.ports);
   for (const port of doc.ports) {
     json(port.metadata); frameAxes(port.frame);
@@ -180,6 +195,7 @@ function assembly(doc: AssemblyDocument): void {
     if (!resolved.body) fail('Assembly instance references an empty part.');
     placed.set(i.id, resolved);
   }
+  studies(doc.studies ?? [], new Set(placed.keys()), 'a component of this assembly');
   unique(doc.mates);
   for (const mate of doc.mates) {
     json(mate.metadata);

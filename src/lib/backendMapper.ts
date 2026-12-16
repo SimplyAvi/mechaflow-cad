@@ -461,6 +461,10 @@ const offTheShelfReadiness = (targetId: string, targetName: string, targetKind: 
   recommended_job_request: null,
 });
 
+/** These inputs are derived from the task, not from a study bound to named faces, so the
+ * preview can report what is missing but never that the target is ready to solve. */
+const UNRESOLVED_SUMMARY = 'Unresolved: no study binds loads and fixtures to named faces here. Define one on the part in the 3D workspace. No FEA was run.';
+
 const buildFallbackAnalysisReadiness = (
   part: BackendPart,
   material: BackendMaterial | undefined,
@@ -480,7 +484,7 @@ const buildFallbackAnalysisReadiness = (
     ...(!hasPayloadTask ? ['No load-bearing task was available for an explicit structural load case.'] : []),
     ...(!dimensionsReady ? ['Geometry dimensions are incomplete for mesh sizing.'] : []),
   ];
-  const state = blockingReview.length > 0 ? 'blocked_missing_inputs' : 'pre_solver_ready';
+  const state = blockingReview.length > 0 ? 'blocked_missing_inputs' : 'review_required';
   return {
     project_id: projectId,
     target_id: part.id,
@@ -488,8 +492,8 @@ const buildFallbackAnalysisReadiness = (
     target_kind: 'part',
     state,
     trust_label: 'pre_solver_input',
-    summary: state === 'pre_solver_ready'
-      ? 'Pre-solver ready: explicit loads, constraints, material properties, and expected solver artifacts are recorded. This is not a real FEA result.'
+    summary: state === 'review_required'
+      ? UNRESOLVED_SUMMARY
       : 'Review required before meshing or solving: one or more required analysis inputs are missing. No FEA was run.',
     criteria: [
       'Load path: tie the active task load to named CAD faces, fasteners, bearings, or contact pads.',
@@ -624,7 +628,7 @@ const buildFallbackAssemblyReadiness = (
     ...(!allDimensionsReady ? ['Aggregate assembly dimensions are incomplete for mesh sizing.'] : []),
     ...(!base.load_cases.length ? ['No load-bearing task was available for an explicit structural load case.'] : []),
   ];
-  const state = blockingReview.length > 0 ? 'blocked_missing_inputs' : 'pre_solver_ready';
+  const state = blockingReview.length > 0 ? 'blocked_missing_inputs' : 'review_required';
   const sourceFile = allGeometryReady ? parts.map((part) => part.source_file).join(', ') : null;
   return {
     ...base,
@@ -632,8 +636,8 @@ const buildFallbackAssemblyReadiness = (
     target_name: assembly.name,
     target_kind: 'assembly',
     state,
-    summary: state === 'pre_solver_ready'
-      ? 'Pre-solver ready: aggregate assembly loads, constraints, material properties, and expected solver artifacts are recorded. This is not a real FEA result.'
+    summary: state === 'review_required'
+      ? UNRESOLVED_SUMMARY
       : 'Review required before meshing or solving: aggregate assembly inputs are missing. No FEA was run.',
     criteria: [
       'Assembly load path: review how the active task load transfers across included parts, fixtures, and contacts.',
