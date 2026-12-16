@@ -57,21 +57,22 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
     Draft202012Validator.check_schema(document_json_schema())
 
 
-@pytest.mark.parametrize("name", ["full.mfassembly.json", "v2-part.mfpart.json", "v2-assembly.mfassembly.json"])
+@pytest.mark.parametrize("name", ["full.mfassembly.json", "v21-part.mfpart.json", "v21-assembly.mfassembly.json"])
 def test_current_documents_round_trip_unchanged(name: str) -> None:
     saved = load(name)
     schema_validator().validate(saved)
     assert dump_document(read_document(json.dumps(saved))) == saved
 
 
+@pytest.mark.parametrize("version", ["v1", "v2"])
 @pytest.mark.parametrize("kind", ["part.mfpart.json", "assembly.mfassembly.json"])
-def test_version_1_saved_documents_upgrade_without_changing_their_content(kind: str) -> None:
-    saved = load(f"v1-{kind}")
+def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: str, version: str) -> None:
+    saved = load(f"{version}-{kind}")
     untouched = copy.deepcopy(saved)
     upgraded = dump_document(read_document(saved))
     assert saved == untouched
-    assert upgraded == load(f"v2-{kind}")
-    assert upgraded["schema_version"] == "2.0"
+    assert upgraded == load(f"v21-{kind}")
+    assert upgraded["schema_version"] == "2.1"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
 
@@ -180,3 +181,30 @@ def test_schemas_endpoint_publishes_the_document_models() -> None:
     schemas = TestClient(create_app()).get("/api/schemas").json()
     assert {"DocumentFile", "PartDocument", "AssemblyDocument"} <= set(schemas)
     assert "mates" in schemas["AssemblyDocument"]["properties"]
+
+
+def sketch_part(entities: list[dict[str, Any]], points: dict[str, list[float]], constraints: list[dict[str, Any]]) -> dict[str, Any]:
+    """The version 2.1 part fixture with its sketch replaced, still extruded."""
+
+    saved = load("v21-part.mfpart.json")
+    sketch = saved["document"]["features"][0]
+    sketch["points"] = [{"id": key, "uv": uv} for key, uv in points.items()]
+    sketch["entities"] = entities
+    sketch["constraints"] = constraints
+    sketch["dimensions"] = []
+    return saved
+
+
+def test_an_extruded_sketch_may_be_a_circle_or_edges_joined_by_coincidence() -> None:
+    read_document(sketch_part([{"id": "o", "kind": "circle", "center": "c", "radius": 5}], {"c": [0, 0]}, []))
+
+    # Drawn out of order, one edge backwards, with a corner held together by a constraint.
+    line = lambda name, start, end: {"id": name, "kind": "line", "start": start, "end": end}
+    points = {"a": [0, 0], "b": [40, 0], "b2": [40, 0], "c": [0, 30]}
+    edges = [line("ab", "a", "b"), line("ca", "a", "c"), line("bc", "b2", "c")]
+    joined = [{"id": "j", "kind": "coincident", "refs": ["b", "b2"]}]
+    read_document(sketch_part(edges, points, joined))
+    with pytest.raises(ValueError, match="open profile"):
+        read_document(sketch_part(edges, points, []))
+    with pytest.raises(ValueError, match="closed loop on its own"):
+        read_document(sketch_part([*edges, {"id": "o", "kind": "circle", "center": "a", "radius": 5}], points, joined))

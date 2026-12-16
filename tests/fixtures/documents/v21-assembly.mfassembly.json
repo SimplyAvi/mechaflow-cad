@@ -1,0 +1,984 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.1",
+  "document": {
+    "kind": "assembly",
+    "id": "356a13a6-70eb-496f-be08-f0ef6a9db36f",
+    "revision": 1,
+    "versionId": "928634cb-f167-4545-8245-cd8ee59110f1",
+    "name": "Sample assembly",
+    "units": "mm",
+    "metadata": {},
+    "parts": [
+      {
+        "kind": "part",
+        "id": "f9372342-c89d-42a9-a25b-f3790a7213ce",
+        "definitionId": "1d4069c7-4106-48d7-944a-5942934c6828",
+        "revision": 1,
+        "versionId": "f904eac4-fc44-47d5-aef6-e20b7ebe492f",
+        "name": "Base plate",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "bd9e4781-14be-4589-8f33-b6fd81e680bd",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "4641f09a-a884-498b-9895-cba7c635bd85",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "832adc0d-eea5-4e87-8960-46016c7f570f",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "76044024-9437-4742-a200-ee8d2f6ad0be",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                164.0,
+                92.0,
+                10.0
+              ]
+            },
+            "metadata": {
+              "sourceId": "slide-base"
+            }
+          }
+        ],
+        "body": {
+          "id": "ac297895-cc6b-44a4-9237-90737617999d",
+          "featureId": "76044024-9437-4742-a200-ee8d2f6ad0be",
+          "color": "#586574"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "0bad9fe1-77bd-4042-8fb7-5587614384c0",
+        "definitionId": "e6b2a3f1-0449-4c18-be97-3a8cbb94467c",
+        "revision": 1,
+        "versionId": "d1d413ba-d5ab-4382-b20f-ef6baaeae51b",
+        "name": "Left rail support",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "8e00f2a0-aebd-44f0-ba11-a79aac218bce",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "06d9f7d2-d5f1-46b3-b6fc-b9068d3d6c6c",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "9f31bd33-8fa0-4a35-940a-571a02e80b16",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "04483517-8fc7-47df-a012-d3326c09d137",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                14.0,
+                78.0,
+                28.0
+              ]
+            },
+            "metadata": {
+              "sourceId": "support-left"
+            }
+          }
+        ],
+        "body": {
+          "id": "eb7e56a3-d8d5-49bc-8095-55d6694e871e",
+          "featureId": "04483517-8fc7-47df-a012-d3326c09d137",
+          "color": "#9ba8b5"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "6cc277e7-c36d-43d5-b86e-e109c6ffc6e9",
+        "definitionId": "f06829ec-4a09-45d3-9afa-cf03fbb4c204",
+        "revision": 1,
+        "versionId": "9282e311-53a0-4af0-ae67-eefc1d64ddef",
+        "name": "Right rail support",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "e98dfa6a-5369-4c3b-a4c2-d467859c77e2",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "6b0215e5-3778-4c51-8fa7-a1d3ae0e8cd8",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fd95b299-4cd0-4976-8cdb-a09def00ba7a",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "4ecfe7c8-a5dc-4ee7-af72-aa9340009012",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                14.0,
+                78.0,
+                28.0
+              ]
+            },
+            "metadata": {
+              "sourceId": "support-right"
+            }
+          }
+        ],
+        "body": {
+          "id": "9d22db24-92ba-49f2-a7b3-7398e1a82384",
+          "featureId": "4ecfe7c8-a5dc-4ee7-af72-aa9340009012",
+          "color": "#9ba8b5"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "30f1bc7f-9f9c-48a1-a1b3-864737341009",
+        "definitionId": "f4b6f9ea-e390-4921-9eb8-505a62ae98bc",
+        "revision": 1,
+        "versionId": "c3f069d5-19a9-4629-a3f6-06fbb59c4190",
+        "name": "Front guide rail",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "e7f80c0c-96cb-4111-9e85-c60848573a94",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "31b17244-6730-4113-8398-6a75ddf44064",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "b317c097-88f9-4d18-b5c0-f34edd8c176b",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "1ed4e8c2-b078-4089-8f79-4ecc8ab4d5fe",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 5.0,
+              "length": 146.0
+            },
+            "metadata": {
+              "sourceId": "rail-front"
+            }
+          }
+        ],
+        "body": {
+          "id": "2c7f2e51-6683-47d2-b490-dcc8829888a2",
+          "featureId": "1ed4e8c2-b078-4089-8f79-4ecc8ab4d5fe",
+          "color": "#d1dae3"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "9ddee40e-7c61-4797-9a98-689ffb84e4ef",
+        "definitionId": "e6621fb5-fe2a-456a-87de-97c138da0f9e",
+        "revision": 1,
+        "versionId": "d79d7256-5b5a-4d01-ae6d-d7d049fc8e2d",
+        "name": "Rear guide rail",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "16d222f8-ed9f-4ef3-ab8b-b54a01e54ae3",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "2f4ea0cf-3509-4208-8922-842ba91e1e46",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "8b4146aa-200c-4d74-b971-863d1831f164",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "5979682b-672c-446c-8478-9c44c8d3df68",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 5.0,
+              "length": 146.0
+            },
+            "metadata": {
+              "sourceId": "rail-back"
+            }
+          }
+        ],
+        "body": {
+          "id": "77959fc3-887e-4fb0-91d4-13f8450a6f5c",
+          "featureId": "5979682b-672c-446c-8478-9c44c8d3df68",
+          "color": "#d1dae3"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "31571628-4b41-4d5f-a172-5daeeac7a7fd",
+        "definitionId": "50822ae2-599b-439e-a0d8-bedb0a70fc33",
+        "revision": 1,
+        "versionId": "dc955b26-703b-4cb2-99ec-8dff4b79d91f",
+        "name": "Drive shaft",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "9948b268-bfe1-4172-8e79-7ae7d36fc228",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "40985936-eebf-4e1f-9dff-0a172fed8b3d",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "601f79bc-16e5-4dd7-aa0e-34abf4d7debf",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "6498c226-8077-46cf-8d15-62132261cda7",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 4.0,
+              "length": 156.0
+            },
+            "metadata": {
+              "sourceId": "drive-shaft"
+            }
+          }
+        ],
+        "body": {
+          "id": "71357283-1ffd-4027-bbea-543d2aeeec6f",
+          "featureId": "6498c226-8077-46cf-8d15-62132261cda7",
+          "color": "#ba9462"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "11e59f65-8ab2-4391-9a41-a3f0e8cd0604",
+        "definitionId": "1cd37f94-18af-4d13-a373-c1659d75ffdf",
+        "revision": 1,
+        "versionId": "250280a1-8a10-4c3b-8e2a-b0bbed68f757",
+        "name": "Sliding carriage",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "d87938b8-3d7b-4971-9a20-64b802b062d3",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "900a7d4e-b4f7-4020-bb6e-4b55d249b568",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "2f36aad2-bfa0-4123-bfd6-936b483bf89f",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "26fccca4-22aa-4986-9faf-325ada93ed5b",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                52.0,
+                68.0,
+                16.0
+              ]
+            },
+            "metadata": {
+              "sourceId": "carriage"
+            }
+          }
+        ],
+        "body": {
+          "id": "43f99557-85de-4dd8-b6ef-fd27ac49a89a",
+          "featureId": "26fccca4-22aa-4986-9faf-325ada93ed5b",
+          "color": "#356caa"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "bbc8f8d7-a4c3-4052-b58a-4921b5c77f05",
+        "definitionId": "bc347531-b899-47e2-966f-895fe787bd3c",
+        "revision": 1,
+        "versionId": "2936a5a3-00be-4754-9623-a8bee9470475",
+        "name": "Tool mounting plate",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "222a22a5-9b40-4c35-868a-44f863c0b107",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "21745985-abb5-4724-8506-d72d2efd4b11",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "06c51bcc-1118-4c89-b491-ba70ef22f014",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "deb90c27-b499-4d7c-a1d7-f11914e74008",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                44.0,
+                52.0,
+                8.0
+              ]
+            },
+            "metadata": {
+              "sourceId": "tool-plate"
+            }
+          }
+        ],
+        "body": {
+          "id": "da6fde92-460f-4d13-bfd7-e1acd11e0838",
+          "featureId": "deb90c27-b499-4d7c-a1d7-f11914e74008",
+          "color": "#acbac8"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "fa0f0c5f-1b57-41d6-836a-9be1e596adbb",
+        "definitionId": "599eff23-400d-431c-bda9-ed560d62eb5c",
+        "revision": 1,
+        "versionId": "acc23b5b-9e72-42c0-b448-066776317bee",
+        "name": "Mounting cap 1",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "bdc69199-2300-47b6-90cb-921ae1921712",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "e925a111-876e-4b83-954c-01e90eaca9c8",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "2f4dfd9c-4351-46ef-af96-c875e79a3d8e",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "0acd27fc-b4e0-40b0-81e1-4114f792ed20",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 3.5,
+              "length": 4.0
+            },
+            "metadata": {
+              "sourceId": "cap-0-0"
+            }
+          }
+        ],
+        "body": {
+          "id": "77e8f25d-c172-4c67-b4c7-4b8b9bb48a3a",
+          "featureId": "0acd27fc-b4e0-40b0-81e1-4114f792ed20",
+          "color": "#455363"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "58a11e44-19e6-442f-9c31-dde9ccdee194",
+        "definitionId": "c0db2dc3-1d47-4bba-83e6-3c6f64985431",
+        "revision": 1,
+        "versionId": "00dfe757-768c-49f2-90ea-1c9a668424dd",
+        "name": "Mounting cap 2",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "77a6bd19-65c9-4456-bd57-516f24b68484",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "5e67266b-26b9-4ab7-a550-773836951eff",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fe7d5a8c-9831-49b6-90a2-9220cc481c30",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "9dc247cb-eccc-4758-9623-8e6805f1048c",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 3.5,
+              "length": 4.0
+            },
+            "metadata": {
+              "sourceId": "cap-0-1"
+            }
+          }
+        ],
+        "body": {
+          "id": "6ee5c894-35d3-4f56-8d8b-0885d94c36a9",
+          "featureId": "9dc247cb-eccc-4758-9623-8e6805f1048c",
+          "color": "#455363"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "1352a49a-e31a-4d2c-8661-2f945c70762a",
+        "definitionId": "fd661434-25d1-4040-9f7d-76a0c66897fe",
+        "revision": 1,
+        "versionId": "11b9923c-3953-402c-93e6-99f07f52df48",
+        "name": "Mounting cap 3",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "bcfa31b5-07dd-41ac-9272-23636ea7532b",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "87d76ced-be6f-439b-a134-8cb75d5fea0f",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "a41837a7-0532-447a-8a9e-e09ef0f343c8",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "059145ea-1bb7-4310-a8be-962feff20ed6",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 3.5,
+              "length": 4.0
+            },
+            "metadata": {
+              "sourceId": "cap-1-0"
+            }
+          }
+        ],
+        "body": {
+          "id": "8db7281d-e7a9-4a50-bd7e-93a6753ffe96",
+          "featureId": "059145ea-1bb7-4310-a8be-962feff20ed6",
+          "color": "#455363"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "0ba73a19-9395-4382-a783-40ae00a91544",
+        "definitionId": "41accc26-eeb3-4ebd-89e1-8f57d8ef1135",
+        "revision": 1,
+        "versionId": "3094be0d-ee70-4325-b39c-6d53568283e7",
+        "name": "Mounting cap 4",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "datumPlanes": [
+          {
+            "id": "d315395c-c292-4d89-a721-f298700375e1",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "4c0dd120-2b64-4ea5-a377-f8dfaa165977",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "5e7984eb-6324-41f1-bdc6-4917f8eccb3b",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "f71372d1-fe85-4b9e-9184-17131332da78",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "cylinder",
+              "radius": 3.5,
+              "length": 4.0
+            },
+            "metadata": {
+              "sourceId": "cap-1-1"
+            }
+          }
+        ],
+        "body": {
+          "id": "536d9e56-a515-418b-adc4-39b6332e82ed",
+          "featureId": "f71372d1-fe85-4b9e-9184-17131332da78",
+          "color": "#455363"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        }
+      }
+    ],
+    "instances": [
+      {
+        "id": "slide-base",
+        "name": "Base plate",
+        "reference": {
+          "documentId": "f9372342-c89d-42a9-a25b-f3790a7213ce",
+          "definitionId": "1d4069c7-4106-48d7-944a-5942934c6828",
+          "revision": 1,
+          "versionId": "f904eac4-fc44-47d5-aef6-e20b7ebe492f"
+        },
+        "positionMm": [
+          0.0,
+          0.0,
+          5.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "support-left",
+        "name": "Left rail support",
+        "reference": {
+          "documentId": "0bad9fe1-77bd-4042-8fb7-5587614384c0",
+          "definitionId": "e6b2a3f1-0449-4c18-be97-3a8cbb94467c",
+          "revision": 1,
+          "versionId": "d1d413ba-d5ab-4382-b20f-ef6baaeae51b"
+        },
+        "positionMm": [
+          -65.0,
+          0.0,
+          24.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "support-right",
+        "name": "Right rail support",
+        "reference": {
+          "documentId": "6cc277e7-c36d-43d5-b86e-e109c6ffc6e9",
+          "definitionId": "f06829ec-4a09-45d3-9afa-cf03fbb4c204",
+          "revision": 1,
+          "versionId": "9282e311-53a0-4af0-ae67-eefc1d64ddef"
+        },
+        "positionMm": [
+          65.0,
+          0.0,
+          24.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "rail-front",
+        "name": "Front guide rail",
+        "reference": {
+          "documentId": "30f1bc7f-9f9c-48a1-a1b3-864737341009",
+          "definitionId": "f4b6f9ea-e390-4921-9eb8-505a62ae98bc",
+          "revision": 1,
+          "versionId": "c3f069d5-19a9-4629-a3f6-06fbb59c4190"
+        },
+        "positionMm": [
+          0.0,
+          -27.0,
+          27.0
+        ],
+        "rotationRad": [
+          0.0,
+          1.5707963267948966,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "rail-back",
+        "name": "Rear guide rail",
+        "reference": {
+          "documentId": "9ddee40e-7c61-4797-9a98-689ffb84e4ef",
+          "definitionId": "e6621fb5-fe2a-456a-87de-97c138da0f9e",
+          "revision": 1,
+          "versionId": "d79d7256-5b5a-4d01-ae6d-d7d049fc8e2d"
+        },
+        "positionMm": [
+          0.0,
+          27.0,
+          27.0
+        ],
+        "rotationRad": [
+          0.0,
+          1.5707963267948966,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "drive-shaft",
+        "name": "Drive shaft",
+        "reference": {
+          "documentId": "31571628-4b41-4d5f-a172-5daeeac7a7fd",
+          "definitionId": "50822ae2-599b-439e-a0d8-bedb0a70fc33",
+          "revision": 1,
+          "versionId": "dc955b26-703b-4cb2-99ec-8dff4b79d91f"
+        },
+        "positionMm": [
+          0.0,
+          0.0,
+          23.0
+        ],
+        "rotationRad": [
+          0.0,
+          1.5707963267948966,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "carriage",
+        "name": "Sliding carriage",
+        "reference": {
+          "documentId": "11e59f65-8ab2-4391-9a41-a3f0e8cd0604",
+          "definitionId": "1cd37f94-18af-4d13-a373-c1659d75ffdf",
+          "revision": 1,
+          "versionId": "250280a1-8a10-4c3b-8e2a-b0bbed68f757"
+        },
+        "positionMm": [
+          0.0,
+          0.0,
+          38.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "tool-plate",
+        "name": "Tool mounting plate",
+        "reference": {
+          "documentId": "bbc8f8d7-a4c3-4052-b58a-4921b5c77f05",
+          "definitionId": "bc347531-b899-47e2-966f-895fe787bd3c",
+          "revision": 1,
+          "versionId": "2936a5a3-00be-4754-9623-a8bee9470475"
+        },
+        "positionMm": [
+          0.0,
+          0.0,
+          50.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "cap-0-0",
+        "name": "Mounting cap 1",
+        "reference": {
+          "documentId": "fa0f0c5f-1b57-41d6-836a-9be1e596adbb",
+          "definitionId": "599eff23-400d-431c-bda9-ed560d62eb5c",
+          "revision": 1,
+          "versionId": "acc23b5b-9e72-42c0-b448-066776317bee"
+        },
+        "positionMm": [
+          -14.0,
+          -18.0,
+          56.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "cap-0-1",
+        "name": "Mounting cap 2",
+        "reference": {
+          "documentId": "58a11e44-19e6-442f-9c31-dde9ccdee194",
+          "definitionId": "c0db2dc3-1d47-4bba-83e6-3c6f64985431",
+          "revision": 1,
+          "versionId": "00dfe757-768c-49f2-90ea-1c9a668424dd"
+        },
+        "positionMm": [
+          -14.0,
+          18.0,
+          56.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "cap-1-0",
+        "name": "Mounting cap 3",
+        "reference": {
+          "documentId": "1352a49a-e31a-4d2c-8661-2f945c70762a",
+          "definitionId": "fd661434-25d1-4040-9f7d-76a0c66897fe",
+          "revision": 1,
+          "versionId": "11b9923c-3953-402c-93e6-99f07f52df48"
+        },
+        "positionMm": [
+          14.0,
+          -18.0,
+          56.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "cap-1-1",
+        "name": "Mounting cap 4",
+        "reference": {
+          "documentId": "0ba73a19-9395-4382-a783-40ae00a91544",
+          "definitionId": "41accc26-eeb3-4ebd-89e1-8f57d8ef1135",
+          "revision": 1,
+          "versionId": "3094be0d-ee70-4325-b39c-6d53568283e7"
+        },
+        "positionMm": [
+          14.0,
+          18.0,
+          56.0
+        ],
+        "rotationRad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "grounded": false,
+        "metadata": {}
+      }
+    ],
+    "mates": [],
+    "relationships": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

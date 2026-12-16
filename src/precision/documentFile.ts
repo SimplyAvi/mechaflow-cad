@@ -1,8 +1,10 @@
 import type { AssemblyDocument, CadDocument, DocumentFile, PartDocument, SketchFeature } from './documents';
-import { DOCUMENT_SCHEMA_VERSION, resolvePart } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
-import { upgradeDocumentFile } from './documentUpgrade';
+import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
+import { accepts, satisfied } from './sketchConstraints';
+import { entityOf, profileOf } from './sketchGeometry';
 import { validateManagedReference } from './managedPaths';
 
 /* The generated schema checks shape (types, ranges, required and unknown fields).
@@ -27,18 +29,30 @@ function json(value: unknown, depth = 0): void {
 }
 function sketch(value: SketchFeature, planeIds: Set<string>): void {
   if (!planeIds.has(value.planeId)) fail('Sketch has a missing datum plane.');
-  const ids = unique(value.points);
-  unique(value.entities); unique(value.dimensions); unique(value.constraints);
+  const ids = unique(value.points), entityIds = unique(value.entities);
+  if ([...ids, ...entityIds].includes(ORIGIN) || [...entityIds].some(id => ids.has(id))) fail('Sketch identities must be distinct.');
+  const dimensionIds = unique(value.dimensions);
+  if ([...unique(value.constraints)].some(id => dimensionIds.has(id))) fail('Sketch identities must be distinct.');
   for (const e of value.entities) {
+    if (e.kind === 'circle') {
+      if (!ids.has(e.center)) fail('Invalid circle.');
+      continue;
+    }
     if (!ids.has(e.start) || !ids.has(e.end) || e.start === e.end) fail('Invalid sketch endpoint topology.');
     if (e.kind === 'arc' && !ids.has(e.center)) fail('Invalid circular arc.');
   }
+  const point = (id: string) => id === ORIGIN || ids.has(id);
+  const kind = (id: string) => entityOf(value, id)?.kind;
   for (const d of value.dimensions) {
-    if (!ids.has(d.start) || !ids.has(d.end)) fail('Unsupported or dangling sketch dimension.');
-    const a = value.points.find(p => p.id === d.start)!.uv, b = value.points.find(p => p.id === d.end)!.uv;
-    if (Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - d.valueMm) > 1e-8 * Math.max(1, d.valueMm)) fail('Dimension disagrees with canonical sketch points.');
+    const named = d.kind === 'distance' ? point(d.start) && point(d.end) && d.start !== d.end
+      : d.kind === 'diameter' ? kind(d.entityId) === 'arc' || kind(d.entityId) === 'circle'
+        : kind(d.a) === 'line' && kind(d.b) === 'line' && d.a !== d.b;
+    if (!named) fail('Unsupported or dangling sketch dimension.');
+    if (!satisfied(value, d)) fail('Dimension disagrees with canonical sketch points.');
   }
-  for (const c of value.constraints) if (!ids.has(c.pointId)) fail('Unsupported sketch constraint.');
+  for (const c of value.constraints) {
+    if (!accepts(value, c.kind, c.refs)) fail('Unsupported or dangling sketch constraint.');
+  }
 }
 function frameAxes(port: PartDocument['ports'][number]): void {
   if (!port.frame) return;
@@ -61,7 +75,7 @@ function part(doc: PartDocument): void {
     if (f.kind === 'extrude') {
       const source = priorSketches.get(f.sketchId);
       if (!source) fail('Extrusion must depend on an earlier sketch.');
-      closedProfile(source!);
+      closedProfile(profileOf(source!));
     }
     if (solid) fail('One solid-producing feature per part is supported, not implicit Boolean unions.');
     solid = f.id;
@@ -118,10 +132,10 @@ export function validateDocument(value: unknown): asserts value is CadDocument {
   assertShape(kind === 'part' ? 'PartDocument' : 'AssemblyDocument', value);
   if (kind === 'part') part(value as PartDocument); else assembly(value as AssemblyDocument);
 }
-/** Read a current or version 1 document file into a detached, validated current one. */
+/** Read a current or earlier document file into a detached, validated current one. */
 export function openDocument(value: unknown): DocumentFile {
   const input = object(value);
-  if (input.format !== 'mechaflow-cad.document' || !['1.0', DOCUMENT_SCHEMA_VERSION].includes(input.schema_version as string)) {
+  if (input.format !== 'mechaflow-cad.document' || ![...EARLIER_VERSIONS, DOCUMENT_SCHEMA_VERSION].includes(input.schema_version as string)) {
     fail('Open a native version 1 or 2 .mfpart.json or .mfassembly.json document.');
   }
   // Validate everything before returning a detached candidate; caller installation remains atomic.

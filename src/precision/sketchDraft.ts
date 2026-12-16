@@ -1,97 +1,180 @@
-import { identity, type PartDocument, type SketchFeature } from './documents';
-import { addDistanceDimension, addSketch, replaceSketch, scaleProfileToDimension, sketchOf } from './partAuthoring';
+import { identity, ORIGIN, type PartDocument, type SketchFeature } from './documents';
+import { addSketch, replaceSketch } from './partAuthoring';
 import { closedProfile, type UV } from './profile';
+import { elementKind, entityEnds, entityPoints, isProfileClosed, pointAt, pointUv, profileOf, refsOf } from './sketchGeometry';
 
-/* A sketch being drawn: one ordered loop of lines and semicircular arcs. It is a
- * detached copy until finishSketch, so cancelling leaves the part untouched. */
+/* A sketch being drawn. It is a detached copy until finishSketch, so cancelling
+ * leaves the part untouched. Every command returns a new draft. */
 
-export type SketchTool = 'line' | 'arc';
+export type DrawTool = 'line' | 'rectangle' | 'circle' | 'arc';
+export type SketchTool = DrawTool | 'select';
+
+export interface Draft {
+  sketch: SketchFeature;
+  /** The open run of edges that the next line or arc continues. */
+  chain: { first: string; last: string } | null;
+  /** Clicks of a shape that is not complete yet. */
+  pending: UV[];
+}
+
 const SAME_POINT_MM = 0.01;
-/** Pointer clicks land on this grid, so right angles can be drawn without a solver. */
+/** Pointer clicks land on this grid unless they are near an existing point. */
 export const SKETCH_SNAP_MM = 1;
-export const SKETCH_SNAP_TEXT = `clicks snap to ${SKETCH_SNAP_MM} mm`;
+export const SKETCH_SNAP_TEXT = `clicks snap to points and a ${SKETCH_SNAP_MM} mm grid`;
 
 export function newSketch(planeId: string): SketchFeature {
   return { id: identity(), kind: 'sketch', name: 'Sketch', planeId, points: [], entities: [], dimensions: [], constraints: [], metadata: {} };
 }
 
-export const isClosed = (sketch: SketchFeature): boolean =>
-  sketch.entities.length > 1 && sketch.entities.at(-1)!.end === sketch.entities[0].start;
+export const newDraft = (sketch: SketchFeature): Draft => ({ sketch, chain: null, pending: [] });
 
-const uvOf = (sketch: SketchFeature, id: string): UV => sketch.points.find(point => point.id === id)!.uv;
 const apart = (a: UV, b: UV): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) >= SAME_POINT_MM;
 
-/** Place the next endpoint. A point on the first one closes the loop. */
-export function addPoint(sketch: SketchFeature, uv: [number, number], tool: SketchTool, clockwise = false): SketchFeature {
+function requireCoordinates(uv: UV): void {
   if (uv.some(value => !Number.isFinite(value) || Math.abs(value) > 100000)) throw Error('Enter coordinates within 100,000 mm.');
-  if (isClosed(sketch)) throw Error('This loop is closed. Finish the sketch, or undo the last point.');
-  const next = structuredClone(sketch);
-  const first = next.points[0];
-  if (!first) {
-    next.points.push({ id: identity(), uv });
-    return next;
-  }
-  const lastId = next.entities.at(-1)?.end ?? first.id;
-  const last = next.points.find(point => point.id === lastId)!;
-  if (!apart(uv, last.uv)) throw Error('Place the next point away from the previous one.');
-  const closing = !apart(uv, first.uv);
-  const end = closing ? first : { id: identity(), uv };
-  if (!closing) {
-    if (next.points.some(point => !apart(point.uv, uv) && next.entities.some(edge => edge.start === point.id || edge.end === point.id))) {
-      throw Error('The profile cannot pass through the same point twice.');
-    }
-    next.points.push(end);
+}
+
+/** The point already at `uv`, or a new one. The origin is held by a constraint. */
+function pointFor(sketch: SketchFeature, uv: UV): string {
+  const found = sketch.points.find(point => !apart(point.uv, uv));
+  if (found) return found.id;
+  const id = identity();
+  sketch.points.push({ id, uv: [uv[0], uv[1]] });
+  if (!apart(uv, [0, 0])) sketch.constraints.push({ id: identity(), kind: 'coincident', refs: [id, ORIGIN] });
+  return id;
+}
+
+/** Connects the chain to the point at `uv` with a line or an arc through `via`. */
+function extend(draft: Draft, uv: UV, via: UV | null): Draft {
+  const sketch = structuredClone(draft.sketch);
+  const chain = draft.chain!;
+  const last = pointUv(sketch, chain.last);
+  if (!apart(uv, last)) throw Error('Place the next point away from the previous one.');
+  const end = pointFor(sketch, uv);
+  const uses = sketch.entities.filter(entity => entityEnds(entity).includes(end)).length;
+  if (uses > 1) throw Error('The profile cannot pass through the same point twice.');
+  const closing = uses === 1;
+  if (via) {
+    const center = circumcenter(last, uv, via);
+    const id = identity();
+    sketch.points.push({ id, uv: [center[0], center[1]] });
+    sketch.entities.push({ id: identity(), kind: 'arc', start: chain.last, end, center: id, clockwise: turn(last, via, uv) < 0 });
+  } else sketch.entities.push({ id: identity(), kind: 'line', start: chain.last, end });
+  // Refuse the closing edge rather than accept a loop that cannot become a solid.
+  if (closing && isProfileClosed(sketch)) closedProfile(profileOf(sketch));
+  return { sketch, chain: closing ? null : { first: chain.first, last: end }, pending: [] };
+}
+
+const turn = (a: UV, b: UV, c: UV): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+function circumcenter(a: UV, b: UV, c: UV): UV {
+  const bx = b[0] - a[0], by = b[1] - a[1], cx = c[0] - a[0], cy = c[1] - a[1];
+  const area = 2 * (bx * cy - by * cx);
+  if (Math.abs(area) < 1e-6 * Math.max(1, Math.hypot(bx, by) * Math.hypot(cx, cy))) throw Error('An arc needs a third point off the straight line between its ends.');
+  const b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+  return [a[0] + (cy * b2 - by * c2) / area, a[1] + (bx * c2 - cx * b2) / area];
+}
+
+/** Take one point, typed or clicked, with the current drawing tool. */
+export function addPoint(draft: Draft, uv: UV, tool: DrawTool): Draft {
+  requireCoordinates(uv);
+  const pending = [...draft.pending, uv];
+  if (tool === 'line') {
+    if (draft.chain) return extend(draft, uv, null);
+    const sketch = structuredClone(draft.sketch);
+    const id = pointFor(sketch, uv);
+    return { sketch, chain: { first: id, last: id }, pending: [] };
   }
   if (tool === 'arc') {
-    const center = { id: identity(), uv: [(last.uv[0] + end.uv[0]) / 2, (last.uv[1] + end.uv[1]) / 2] as [number, number] };
-    next.points.push(center);
-    next.entities.push({ id: identity(), kind: 'arc', start: last.id, end: end.id, center: center.id, clockwise });
-  } else next.entities.push({ id: identity(), kind: 'line', start: last.id, end: end.id });
-  next.constraints.push({ id: identity(), kind: 'coincident', pointId: last.id });
-  // Refuse the closing edge rather than accept a loop that cannot become a solid.
-  if (closing) closedProfile(next);
-  return next;
+    // Start (unless a chain supplies it), then end, then a point the arc passes through.
+    const need = draft.chain ? 2 : 3;
+    if (pending.length < need) {
+      const from = draft.chain ? pointUv(draft.sketch, draft.chain.last) : draft.pending[0];
+      if (from && !apart(from, uv)) throw Error('Place the next point away from the previous one.');
+      return { ...draft, pending };
+    }
+    let base = draft;
+    if (!draft.chain) {
+      const sketch = structuredClone(draft.sketch);
+      const id = pointFor(sketch, pending[0]);
+      base = { sketch, chain: { first: id, last: id }, pending: [] };
+    }
+    const [end, via] = pending.slice(-2);
+    return extend(base, end, via);
+  }
+  if (pending.length < 2) return { ...draft, pending };
+  const [a, b] = pending;
+  const sketch = structuredClone(draft.sketch);
+  if (tool === 'circle') {
+    if (!apart(a, b)) throw Error('Place the rim away from the center.');
+    const center = pointFor(sketch, a);
+    sketch.entities.push({ id: identity(), kind: 'circle', center, radius: Math.hypot(b[0] - a[0], b[1] - a[1]) });
+  } else {
+    if (Math.abs(a[0] - b[0]) < SAME_POINT_MM || Math.abs(a[1] - b[1]) < SAME_POINT_MM) throw Error('A rectangle needs corners that differ in both U and V.');
+    const corners: UV[] = [a, [b[0], a[1]], b, [a[0], b[1]]];
+    const ids = corners.map(corner => pointFor(sketch, corner));
+    ids.forEach((start, i) => {
+      const id = identity();
+      sketch.entities.push({ id, kind: 'line', start, end: ids[(i + 1) % 4] });
+      sketch.constraints.push({ id: identity(), kind: i % 2 ? 'vertical' : 'horizontal', refs: [id] });
+    });
+  }
+  return { sketch, chain: null, pending: [] };
 }
 
-/** Join the last point back to the first with a line. */
-export function closeLoop(sketch: SketchFeature): SketchFeature {
-  if (sketch.entities.length < 1) throw Error('Add at least one edge before closing the profile.');
-  return isClosed(sketch) ? sketch : addPoint(sketch, [...uvOf(sketch, sketch.points[0].id)] as [number, number], 'line');
+/** Join the end of the open run back to where it started. */
+export function closeLoop(draft: Draft): Draft {
+  if (!draft.chain || draft.chain.first === draft.chain.last) throw Error('Add at least one edge before closing the profile.');
+  return extend(draft, pointUv(draft.sketch, draft.chain.first), null);
 }
 
-/** Remove the last edge, or the start point when there is no edge yet. */
-export function undoPoint(sketch: SketchFeature): SketchFeature {
+export const canCloseLoop = (draft: Draft): boolean => Boolean(draft.chain) && draft.chain!.first !== draft.chain!.last;
+
+/** Abandon an unfinished shape, dropping a start point that no edge uses. */
+export function endShape(draft: Draft): Draft {
+  return { sketch: prune(draft.sketch), chain: null, pending: [] };
+}
+
+/** Remove points no curve uses, and whatever referred to them. */
+function prune(sketch: SketchFeature): SketchFeature {
+  const used = new Set(sketch.entities.flatMap(entityPoints));
+  if (sketch.points.every(point => used.has(point.id))) return sketch;
   const next = structuredClone(sketch);
-  const removed = next.entities.pop();
-  // Each edge recorded one coincidence at its start; take it back with the edge.
-  const recorded = next.constraints.map(constraint => constraint.pointId).lastIndexOf(removed?.start ?? '');
-  if (recorded >= 0) next.constraints.splice(recorded, 1);
-  const used = new Set(next.entities.flatMap(edge => edge.kind === 'arc' ? [edge.start, edge.end, edge.center] : [edge.start, edge.end]));
-  if (sketch.entities.length && !used.size) used.add(sketch.entities[0].start);
   next.points = next.points.filter(point => used.has(point.id));
-  next.dimensions = next.dimensions.filter(dimension => used.has(dimension.start) && used.has(dimension.end));
-  next.constraints = next.constraints.filter(constraint => used.has(constraint.pointId));
+  const keep = (id: string) => elementKind(next, id) !== undefined;
+  next.constraints = next.constraints.filter(item => refsOf(item).every(keep));
+  next.dimensions = next.dimensions.filter(item => refsOf(item).every(keep));
   return next;
 }
 
-/** The distance shown on the model: the stored dimension, else the first edge's chord. */
-export function profileDimension(sketch: SketchFeature): { start: UV; end: UV; valueMm: number } | null {
-  const stored = sketch.dimensions[0];
-  const ids = stored ?? sketch.entities[0];
-  if (!ids) return null;
-  const start = uvOf(sketch, ids.start), end = uvOf(sketch, ids.end);
-  return { start, end, valueMm: stored?.valueMm ?? Math.hypot(end[0] - start[0], end[1] - start[1]) };
+/** Delete curves and points; a point takes the curves built on it with it. */
+export function deleteElements(draft: Draft, ids: string[]): Draft {
+  const sketch = structuredClone(draft.sketch);
+  const gone = new Set(ids);
+  sketch.entities = sketch.entities.filter(entity => !gone.has(entity.id) && !entityPoints(entity).some(id => gone.has(id)));
+  const removed = new Set([...draft.sketch.entities.map(entity => entity.id), ...gone]);
+  sketch.entities.forEach(entity => removed.delete(entity.id));
+  sketch.constraints = sketch.constraints.filter(item => !refsOf(item).some(id => removed.has(id)));
+  sketch.dimensions = sketch.dimensions.filter(item => !refsOf(item).some(id => removed.has(id)));
+  return { sketch: prune(sketch), chain: null, pending: [] };
 }
 
-/** Add or replace the part's sketch. The first edge gets a distance dimension. */
+export function removeItem(draft: Draft, id: string): Draft {
+  const sketch = structuredClone(draft.sketch);
+  sketch.constraints = sketch.constraints.filter(item => item.id !== id);
+  sketch.dimensions = sketch.dimensions.filter(item => item.id !== id);
+  return { ...draft, sketch };
+}
+
+/** Where a pointer click lands: on a nearby point, else on the grid. */
+export function snapPoint(draft: Draft, uv: UV, tolerance: number): UV {
+  const grid = uv.map(value => Math.round(value / SKETCH_SNAP_MM) * SKETCH_SNAP_MM + 0) as unknown as UV;
+  const near = pointAt(draft.sketch, uv, tolerance);
+  return near ? [...pointUv(draft.sketch, near)] as unknown as UV : grid;
+}
+
+/** Add or replace the part's sketch. */
 export function finishSketch(part: PartDocument, sketch: SketchFeature): PartDocument {
-  closedProfile(sketch);
-  const next = part.features.some(feature => feature.id === sketch.id) ? replaceSketch(part, sketch) : addSketch(part, sketch);
-  return sketch.dimensions.length ? next : addDistanceDimension(next, sketch.id, sketch.entities[0].start, sketch.entities[0].end);
-}
-
-/** Resize a closed profile so that its dimensioned edge measures `valueMm`. */
-export function resizeSketch(part: PartDocument, sketch: SketchFeature, valueMm: number): PartDocument {
-  const finished = finishSketch(part, sketch);
-  return scaleProfileToDimension(finished, sketch.id, sketchOf(finished)!.dimensions[0].id, valueMm);
+  closedProfile(profileOf(sketch));
+  return part.features.some(feature => feature.id === sketch.id) ? replaceSketch(part, sketch) : addSketch(part, sketch);
 }

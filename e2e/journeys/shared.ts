@@ -354,3 +354,95 @@ export const featureHistory = (id: string, part: string): Step => ({
     await openCockpit(context);
   },
 });
+
+/** A new sketch on XY in the new workspace, with one drawing tool chosen. */
+const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') => {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  await page.getByRole('button', { name: 'New part' }).first().click();
+  await page.getByRole('button', { name: 'New sketch' }).first().click();
+  await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
+  await page.getByRole('button', { name: tool, exact: true }).click();
+
+  const elements = page.getByRole('navigation', { name: 'Sketch elements' });
+  return {
+    elements,
+    /** The sketch's definition state, as the sketch panel announces it. */
+    state: page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status'),
+    entity: (name: string, definition: string) => expect(elements.getByRole('button', { name: new RegExp(`^${name} ?, ?${definition}$`) })).toBeVisible(),
+    addPoint: async (u: number, v: number) => {
+      await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
+      await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
+      await page.getByRole('button', { name: 'Add point' }).click();
+    },
+    dimension: async (element: string, field: RegExp, value: number) => {
+      await page.getByRole('button', { name: 'Select', exact: true }).click();
+      await elements.getByRole('button', { name: new RegExp(`^${element}\\b`) }).click();
+      await page.getByRole('button', { name: 'Dimension', exact: true }).click();
+      await page.getByRole('textbox', { name: field }).fill(String(value));
+      await page.getByRole('button', { name: 'Apply dimension' }).click();
+    },
+  };
+};
+
+const leaveForCockpit = async (context: StepContext) => {
+  await context.page.getByRole('link', { name: 'Classic cockpit' }).click();
+  await openCockpit(context);
+};
+
+export const sketchConstraints = (id: string): Step => ({
+  id: `${id}.sketch-constraints`,
+  title: 'Constrain a sketch until it is fully defined, seeing under, fully and over-defined states',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Rectangle');
+    await sketch.addPoint(0, 0);
+    await sketch.addPoint(60, 20);
+    await expect(sketch.state).toContainText('Under-defined · 2 degrees of freedom');
+
+    await sketch.dimension('Line 1', /Distance/, 80);
+    await expect(sketch.state).toContainText('Under-defined · 1 degree of freedom');
+    await sketch.entity('Line 1', 'fully defined');
+    await sketch.entity('Line 2', 'under-defined');
+    await sketch.dimension('Line 2', /Distance/, 30);
+    await expect(sketch.state).toContainText('Fully defined');
+    await sketch.entity('Line 2', 'fully defined');
+
+    await sketch.dimension('Line 3', /Distance/, 50);
+    await expect(sketch.state).toContainText('Over-defined · conflicting constraints');
+    await sketch.entity('Line 3', 'over-defined');
+    await sketch.elements.getByRole('button', { name: /^Remove Distance 50 mm/ }).click();
+    await expect(sketch.state).toContainText('Fully defined');
+
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+    await page.getByRole('button', { name: 'Extrude' }).first().click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+    // The dimensions, not the clicked corners, decide the solid.
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*24,000 mm³/);
+
+    await leaveForCockpit(context);
+  },
+});
+
+export const sketchCircle = (id: string): Step => ({
+  id: `${id}.sketch-circle`,
+  title: 'Draw a circle and define it with a diameter',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Circle');
+    // A center on the origin is held there, so only the radius is left free.
+    await sketch.addPoint(0, 0);
+    await sketch.addPoint(10, 0);
+    await expect(sketch.state).toContainText('Under-defined · 1 degree of freedom');
+    await sketch.entity('Circle 1', 'under-defined');
+    await sketch.dimension('Circle 1', /Diameter/, 25);
+    await expect(sketch.state).toContainText('Fully defined');
+    await sketch.entity('Circle 1', 'fully defined');
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+
+    await leaveForCockpit(context);
+  },
+});

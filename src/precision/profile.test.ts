@@ -13,7 +13,7 @@ function dProfile(): ProfileOutline {
 const extrusion = (profile: ProfileOutline, depthMm: number, plane: SketchPlane = 'XY') => ({ kind: 'profile-extrusion', plane, profile, depthMm }) satisfies SolidFeature;
 const reversed = (profile: ProfileOutline): ProfileOutline => ({
   ...profile,
-  entities: [...profile.entities].reverse().map(e => ({ ...e, start: e.end, end: e.start, ...(e.kind === 'arc' ? { clockwise: !e.clockwise } : {}) })),
+  entities: [...profile.entities].reverse().flatMap(e => e.kind === 'circle' ? [] : [e]).map(e => ({ ...e, start: e.end, end: e.start, ...(e.kind === 'arc' ? { clockwise: !e.clockwise } : {}) })),
 });
 
 // Independent scalar mesh oracle: no production geometry or matrix helpers.

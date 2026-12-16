@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.0`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.1`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -23,14 +23,16 @@ Both sides check types, ranges, unknown fields, identities and references. Only 
 Lengths are millimetres and angles radians; `units` only chooses how they are displayed.
 
 - **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
-- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`).
+- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`).
 - **Assembly**: `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`.
+
+A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one circle, or one loop of edges joined by shared points or coincidence constraints, in any order.
 
 Every object rejects unknown fields. Free-form data belongs in a `metadata` or `extensions` object.
 
 ## Versions and compatibility
 
-Readers accept `1.0` and `2.0` and write `2.0`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`; identities, revision and version id do not change. In browser storage the saved `1.0` revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0` and `2.1` and write `2.1`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 

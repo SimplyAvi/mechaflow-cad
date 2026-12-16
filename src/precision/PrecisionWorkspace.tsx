@@ -9,6 +9,7 @@ import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments } from './useDocuments';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
 import { FeatureTree } from './FeatureTree';
+import { SketchBrowser } from './SketchBrowser';
 import { Ribbon } from './Ribbon';
 import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
@@ -65,7 +66,8 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
   }
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
-  const onSketchPoint = useEffectEvent(modeling.point);
+  const onSketchPoint = useEffectEvent(modeling.click);
+  const onLabel = useEffectEvent(modeling.openDimension);
   const onPick = useEffectEvent((id: string | null) => modeling.select(id ? { kind: 'solid', id } : null));
 
   // A ref callback, so the scene exists before the effects below and leaves with its canvas.
@@ -74,7 +76,8 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
     try {
       scene.current = new SceneController(node, {
         onSelect: id => onPick(id), onError: setError, onViewChange: setOrientation,
-        onPlanePick: plane => onPlanePick(plane), onSketchPoint: uv => onSketchPoint(uv),
+        onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
+        onLabel: id => onLabel(id),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -96,6 +99,11 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
     scene.current?.setSketch(JSON.parse(sketchKey) as SketchPresentation);
   }, [sketchKey]);
 
+  const labelKey = JSON.stringify(modeling.labels);
+  useEffect(() => {
+    scene.current?.setSketchLabels(JSON.parse(labelKey) as typeof modeling.labels);
+  }, [labelKey]);
+
   // After the two effects above, so Fit sees what is now on screen.
   useEffect(() => {
     if (hasContent) scene.current?.setView(view);
@@ -114,13 +122,25 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
   });
   const escape = useEffectEvent(() => {
     if (modeling.panel) modeling.openPanel(null);
-    // Escape never throws away points that are already placed.
-    else if (sketching && !modeling.draft?.points.length) modeling.cancel();
+    else if (sketching) modeling.escape();
+  });
+  /** Undo and delete while sketching; a text field keeps its own keys. */
+  const edit = useEffectEvent((event: KeyboardEvent) => {
+    if (!sketching || (event.target instanceof HTMLElement && event.target.matches('input, select, textarea'))) return;
+    const command = event.metaKey || event.ctrlKey;
+    if (command && !event.shiftKey && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      modeling.undo();
+    } else if (!command && (event.key === 'Delete' || event.key === 'Backspace') && modeling.picked.length) {
+      event.preventDefault();
+      modeling.deletePicked();
+    }
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (window.document.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') { escape(); return; }
+      edit(event);
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
       event.preventDefault(); // never the browser's "save page"
       // Commit a name still being typed before saving it.
@@ -149,7 +169,7 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
 
   const instructions = error ? '3D view unavailable'
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
-      : presentation.mode === 'draw' ? 'Click to place points · Drag to orbit · Scroll to zoom'
+      : presentation.mode === 'draw' ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
         : 'Drag to orbit · Shift-drag to pan · Scroll to zoom · Click a solid to select';
 
   return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'}>
@@ -159,7 +179,8 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
         <h1>MechaFlow <span>3D workspace</span></h1>
       </div>
       <nav className="header-actions" aria-label="Workspace">
-        <button type="button" onClick={() => help.current?.showModal()}>Help</button>
+        {/* Focus starts on Close, not on the first link in the text. */}
+        <button type="button" onClick={() => { help.current?.showModal(); help.current?.querySelector('button')?.focus(); }}>Help</button>
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
       </nav>
     </header>
@@ -172,8 +193,10 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
 
     <main className={`precision-stage${treeOpen ? ' has-dock' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
-        <DocumentCard documents={documents} />
-        <FeatureTree modeling={modeling} />
+        {sketching ? <SketchBrowser modeling={modeling} /> : <>
+          <DocumentCard documents={documents} />
+          <FeatureTree modeling={modeling} />
+        </>}
       </aside>}
       <div className="precision-viewport">
         <canvas
@@ -242,7 +265,9 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
       <h2 id="help-title">Using the workspace</h2>
       <dl>
         <dt>Model a part</dt>
-        <dd>New part, New sketch, pick a datum plane, place points until the loop closes, Finish, then Extrude.</dd>
+        <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
+        <dt>Constrain a sketch</dt>
+        <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined. Ctrl or ⌘ + Z undoes, Delete removes the selection.</dd>
         <dt>Pointer</dt>
         <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
         <dt>Keyboard, with the viewport focused</dt>
@@ -252,7 +277,9 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
         <dt>Documents</dt>
         <dd>Ctrl or ⌘ + S saves to this browser's private storage, which clearing site data removes. Download keeps a copy as a file.</dd>
         <dt>What you are seeing</dt>
-        <dd>Display meshes in millimeters, not exact B-rep solids. Sketches have no constraint solver. The sample is not a solved assembly.</dd>
+        <dd>Display meshes in millimeters, not exact B-rep solids. The sample is not a solved assembly.</dd>
+        <dt>Constraint solver</dt>
+        <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       </dl>
       <form method="dialog"><button type="submit">Close</button></form>
     </dialog>

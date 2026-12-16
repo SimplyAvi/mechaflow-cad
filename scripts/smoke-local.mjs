@@ -93,7 +93,8 @@ const waitFor = async (read, message, attempts = 80) => {
 // route is a lazy chunk, so link and import them as modules.
 const openApp = async (html, url) => {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
-  dom.window.fetch = globalThis.fetch;
+  // A browser resolves relative requests, such as the sketch solver's .wasm, against the page.
+  dom.window.fetch = (input, init) => globalThis.fetch(typeof input === 'string' ? new URL(input, url) : input, init);
   // Vite waits for a chunk's stylesheet to load; jsdom never fetches it.
   new dom.window.MutationObserver((records) => {
     for (const node of records.flatMap((record) => [...record.addedNodes])) {
