@@ -29,10 +29,10 @@ function strip(colors: string[], smooth: boolean): DataTexture {
 
 export interface Overlay {
   mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
-  /** A dot at the largest value of the field, sized by the scene. */
+  /** A dot where the field's reported figure is, sized by the scene. */
   peak: Mesh;
   /** The field's value under the ray, or null off the part. */
-  probe(ray: Raycaster): number | null;
+  probe(ray: Raycaster): { value: number; nearHeldEdge: boolean } | null;
   dispose(): void;
 }
 
@@ -61,11 +61,17 @@ export function buildOverlay({ result, field, deform }: ResultView): Overlay {
   const mesh = new Mesh(geometry, material);
   mesh.castShadow = true;
 
-  let worst = 0;
-  for (let i = 1; i < values.length; i++) if (field === 'safety' ? values[i] < values[worst] : values[i] > values[worst]) worst = i;
+  // Where the reported figure was read, which can lie between vertices: it moves
+  // with the vertex nearest to it.
+  const { summary } = result;
+  const at = (field === 'stress' ? summary.max_von_mises_at : field === 'safety' ? summary.min_safety_factor_at : summary.max_displacement_at)
+    ?? summary.max_von_mises_at;
+  const apart = (i: number) => Math.hypot(...at.map((value, axis) => surface.positions[i * 3 + axis] - value));
+  let nearest = 0;
+  for (let i = 1; i < values.length; i++) if (apart(i) < apart(nearest)) nearest = i;
   const peak = new Mesh(new SphereGeometry(1, 16, 12), new MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true }));
   const ring = new Mesh(new SphereGeometry(0.62, 16, 12), new MeshBasicMaterial({ color: '#17202b', depthTest: false, transparent: true }));
-  peak.position.fromArray(positions, worst * 3);
+  peak.position.fromArray(at.map((value, axis) => value + surface.displacements[nearest * 3 + axis] * deform));
   peak.renderOrder = 3;
   ring.renderOrder = 4;
   peak.add(ring);
@@ -79,7 +85,9 @@ export function buildOverlay({ result, field, deform }: ResultView): Overlay {
       const corners = [hit.face.a, hit.face.b, hit.face.c];
       const [a, b, c] = corners.map(index => new Vector3().fromArray(positions, index * 3));
       const weights = new Triangle(a, b, c).getBarycoord(mesh.worldToLocal(hit.point.clone()), new Vector3());
-      return weights ? corners.reduce((sum, index, i) => sum + values[index] * weights.getComponent(i), 0) : null;
+      if (!weights) return null;
+      const under = (of: ArrayLike<number>) => corners.reduce((sum, index, i) => sum + of[index] * weights.getComponent(i), 0);
+      return { value: under(values), nearHeldEdge: under(surface.near_held_edge) > 0.5 };
     },
     dispose() {
       mesh.removeFromParent();

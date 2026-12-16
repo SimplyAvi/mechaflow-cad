@@ -65,7 +65,7 @@ export interface SceneEvents {
   onPickFace?: (face: FaceReference, point: Vec3) => void;
   onPickEdge?: (edge: EdgeReference) => void;
   /** The result value under the pointer, in canvas pixels, or null off the solved part. */
-  onProbe?: (probe: { x: number; y: number; value: number } | null) => void;
+  onProbe?: (probe: { x: number; y: number; value: number; nearHeldEdge: boolean } | null) => void;
   /** `element` names a face or edge of the solid when the filter asks for one. */
   onSelect: (id: string | null, element?: string) => void;
   onError: (message: string) => void;
@@ -611,8 +611,8 @@ export class SceneController {
       if (event.buttons) { this.events.onProbe?.(null); return; }
       if (this.overlay && this.sketch.mode === 'view') {
         this.solids.updateMatrixWorld(true);
-        const value = this.overlay.probe(this.ray(point));
-        this.events.onProbe?.(value === null ? null : { ...point, value });
+        const read = this.overlay.probe(this.ray(point));
+        this.events.onProbe?.(read && { ...point, ...read });
       }
       // While drawing, the pointer previews the shape being placed.
       if (this.sketch.mode === 'draw') {

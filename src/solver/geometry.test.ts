@@ -26,6 +26,11 @@ const rectangle = (width: number, height: number, circles: [number, number, numb
     ],
   };
 };
+const outline = (corners: [number, number][]): SketchFeature => ({
+  id: 'sketch', name: 'Sketch 1', kind: 'sketch', planeId: 'xy', dimensions: [], constraints: [], metadata: {},
+  points: corners.map((uv, i) => ({ id: `p${i}`, uv })),
+  entities: corners.map((_, i) => ({ id: `e${i}`, kind: 'line' as const, start: `p${i}`, end: `p${(i + 1) % corners.length}` })),
+});
 const extruded = (sketch: SketchFeature, depthMm: number): KernelPart => ({
   datumPlanes: [{ id: 'xy', name: 'Top', plane: 'XY' }],
   features: [sketch, { id: 'extrude', name: 'Extrude 1', kind: 'extrude', sketchId: sketch.id, depthMm, metadata: {} }],
@@ -36,6 +41,8 @@ const parts: Record<string, KernelPart> = {
   cantilever: extruded(rectangle(100, 20), 10),
   /** A bracket plate with two screw holes, so round faces are found in the mesh too. */
   'holed-bracket': extruded(rectangle(80, 40, [[15, 20, 4], [30, 20, 4]]), 6),
+  /** An angle with a sharp inside corner, where stress has no finite value. */
+  angle: extruded(outline([[0, 0], [60, 0], [60, 10], [10, 10], [10, 60], [0, 60]]), 20),
 };
 
 describe('solver geometry', () => {

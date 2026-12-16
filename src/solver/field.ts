@@ -71,6 +71,29 @@ export function caveats({ fixtures, loads, warnings }: SolveResult, notes: strin
   ];
 }
 
+/** Where the stress and safety factor were read, or nothing for the whole part. */
+export function readWhere({ summary }: SolveResult): string | null {
+  return summary.read_distance_mm === null ? null
+    : `Stress and safety factor are read ${valueText(summary.read_distance_mm)} mm or more from held edges.`;
+}
+
+/** The peak nearer a held edge, which rises with a finer mesh. */
+export function heldEdgeText({ summary }: SolveResult): string | null {
+  const edge = summary.held_edge;
+  if (!edge) return null;
+  return `${valueText(edge.max_von_mises_mpa)} MPa`
+    + (edge.min_safety_factor === null ? '' : `, safety factor ${safetyText(edge.min_safety_factor)}`);
+}
+
+/** Whether the figure has settled between meshes, in a few words. */
+export function convergenceText({ convergence }: SolveResult): string {
+  if (convergence.converged === null) return 'Mesh convergence not checked';
+  const apart = `${convergence.change! < 0.01 ? 'under 1' : Math.round(convergence.change! * 100)}%`;
+  return convergence.converged
+    ? `Mesh converged: ${apart} apart on ${convergence.levels.length} meshes`
+    : `Mesh not converged: ${apart} apart on ${convergence.levels.length} meshes`;
+}
+
 /** What the safety factor divides by what, or nothing for a material with no strength. */
 export function safetyBasis({ material, summary }: SolveResult): string | null {
   if (summary.min_safety_factor === null) return null;

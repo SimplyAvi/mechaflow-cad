@@ -81,6 +81,30 @@ describe('solve panel', () => {
     expect(shown.textContent).toContain('40 MPa within a layer, 24 MPa across (assumed)');
   });
 
+  it('shows the reported figures, the held-edge singularity apart, and the mesh check', () => {
+    show({}, { phase: 'solved', fingerprint: 'now', result: solverResult(), notes: [] });
+    const shown = screen.getByRole('article', { name: 'Solver result' });
+    expect(screen.getAllByRole('definition')[2]).toHaveTextContent(/^1\.38$/);
+    expect(shown).toHaveTextContent('Stress and safety factor are read 4.69 mm or more from held edges.');
+    expect(shown).toHaveTextContent('Singularity at held edges: 310 MPa, safety factor 0.89');
+    expect(shown).toHaveTextContent('Mesh converged: 1% apart on 3 meshes');
+    const table = screen.getByRole('table', { name: 'Lowest safety factor on each mesh' });
+    expect([...table.querySelectorAll('tbody tr')].map(row => row.textContent)).toEqual(['3001.41.1', '5001.390.99', '600 (this result)1.380.89']);
+  });
+
+  it('says when the figures have not settled, or could not be checked', () => {
+    const unsettled = solverResult();
+    unsettled.convergence = { ...unsettled.convergence, converged: false, change: 0.24 };
+    show({}, { phase: 'solved', fingerprint: 'now', result: unsettled, notes: [] });
+    expect(screen.getByText('Mesh not converged: 24% apart on 3 meshes')).toBeInTheDocument();
+
+    const unchecked = solverResult();
+    unchecked.convergence = { ...unchecked.convergence, levels: unchecked.convergence.levels.slice(-1), converged: null, change: null, note: 'A coarser mesh could not be solved.' };
+    show({}, { phase: 'solved', fingerprint: 'now', result: unchecked, notes: [] });
+    expect(screen.getByText('Mesh convergence not checked')).toBeInTheDocument();
+    expect(screen.getByText('A coarser mesh could not be solved.')).toBeInTheDocument();
+  });
+
   it('marks a result of an earlier study as out of date and stops offering it on the part', () => {
     show({}, { phase: 'solved', fingerprint: 'before', result: solverResult(), notes: [] });
     expect(screen.getByRole('article', { name: 'Out of date solver result' })).toBeInTheDocument();

@@ -11,7 +11,7 @@ export function PrintStrength({ material }: { material: PrintedMaterial }) {
       <thead><tr><td /><th scope="col">Within a layer</th><th scope="col">Across layers</th></tr></thead>
       <tbody>
         <tr><th scope="row">Stiffness</th><td>{rounded(material.inLayer.stiffnessGpa)} GPa</td><td>{rounded(material.acrossLayers.stiffnessGpa)} GPa</td></tr>
-        <tr><th scope="row">Strength</th><td>{rounded(material.inLayer.strengthMpa)} MPa</td><td>{rounded(material.acrossLayers.strengthMpa)} MPa</td></tr>
+        <tr><th scope="row">Strength at break</th><td>{rounded(material.inLayer.strengthMpa)} MPa</td><td>{rounded(material.acrossLayers.strengthMpa)} MPa</td></tr>
       </tbody>
     </table>
     {material.notes.map(note => <p key={note} className="study-reason">{note}</p>)}
