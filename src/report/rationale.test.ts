@@ -139,12 +139,22 @@ describe('solver results in the report', () => {
     const results = tables(studies).find(table => table.caption === 'Solver results of Bar study')!;
     expect(results.rows.map(row => row.slice(0, 2))).toEqual([
       ['Maximum von Mises stress', '200 MPa'], ['Maximum displacement', '1 mm'], ['Minimum safety factor', '1.38'],
+      ['Singularity at held edges', '310 MPa, safety factor 0.89'], ['Mesh convergence', 'Mesh converged: 1% apart on 3 meshes'],
     ]);
-    expect(results.rows[0][2]).toBe('Result: CalculiX 2.21');
+    expect(results.rows[0][2]).toBe('Result: CalculiX 2.21, read 4.69 mm or more from held edges');
     expect(results.rows[2][2]).toContain('catalog yield strength of 276 MPa (Estimate)');
+    expect(results.rows[4][2]).toBe('Safety factor on meshes of 300, 500, 600 elements: 1.4, 1.39, 1.38');
     expect(words(studies)).toContain('Some inputs are not your own figures (Push: estimated)');
     expect(words(studies)).toContain('The whole face is held.');
     expect(words(section(report, 'About this report'))).not.toContain('No solver has run');
+  });
+
+  it('lists a result whose mesh has not settled among the open items', async () => {
+    const { document, built, fingerprint } = await studiedBar();
+    const result = solverResult();
+    result.convergence = { ...result.convergence, converged: false, change: 0.24 };
+    const report = buildReport(input({ documents: [document], facesOf: () => built, solvedRun: () => ({ fingerprint, result, notes: [] }) }));
+    expect(words(section(report, 'Open items and assumptions'))).toContain('have not settled between meshes');
   });
 
   it('says which way a printed part was built and what its safety factor rests on', async () => {

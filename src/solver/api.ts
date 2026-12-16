@@ -38,6 +38,33 @@ export interface SolveRequest {
 export interface SolverTool { name: string; available: boolean; version: string | null; path: string | null; install: string }
 export interface SolverStatus { available: boolean; tools: SolverTool[] }
 
+/** What CalculiX computed nearer a held face's edge than the figures are read. It
+ * rises as the mesh is refined, so it is not a figure to design to. */
+export interface HeldEdge {
+  max_von_mises_mpa: number;
+  max_von_mises_at: Vector;
+  min_safety_factor: number | null;
+  safety_across_layers: boolean;
+}
+/** The same study solved on one mesh. */
+export interface MeshLevel {
+  element_size_mm: number;
+  elements: number;
+  max_von_mises_mpa: number;
+  min_safety_factor: number | null;
+  held_edge_max_von_mises_mpa: number | null;
+  held_edge_min_safety_factor: number | null;
+}
+/** Whether the reported figure stays put as the mesh is refined. */
+export interface Convergence {
+  limit: number;
+  /** Coarsest first; the last is the mesh the result is from. */
+  levels: MeshLevel[];
+  change: number | null;
+  /** Null where it could not be checked, and `note` says why. */
+  converged: boolean | null;
+  note: string | null;
+}
 export interface SolveSurface {
   positions: number[];
   triangles: number[];
@@ -45,6 +72,8 @@ export interface SolveSurface {
   von_mises: number[];
   /** Null where the material has no strength to divide by. */
   safety_factor: number[] | null;
+  /** 1 where a vertex is nearer a held edge than the figures are read. */
+  near_held_edge: number[];
 }
 export interface SolveResult {
   kind: 'solver_result';
@@ -67,13 +96,20 @@ export interface SolveResult {
   mesh: { density: MeshDensity; element_size_mm: number; element_type: string; nodes: number; elements: number };
   fixtures: SolveFixture[];
   loads: SolveLoad[];
+  /** The stress and safety factor are read `read_distance_mm` or more from the edges
+   * of held faces; without a distance they are over the whole part. */
   summary: {
-    max_von_mises_mpa: number; max_von_mises_at: Vector;
-    max_displacement_mm: number; max_displacement_at: Vector;
+    max_von_mises_mpa: number;
+    max_von_mises_at: Vector;
+    max_displacement_mm: number;
+    max_displacement_at: Vector;
     min_safety_factor: number | null;
-    /** The lowest factor is set by the pull or shear between printed layers. */
     safety_across_layers: boolean;
+    min_safety_factor_at: Vector | null;
+    read_distance_mm: number | null;
+    held_edge: HeldEdge | null;
   };
+  convergence: Convergence;
   applied_force_n: Vector;
   reaction_force_n: Vector | null;
   warnings: string[];
@@ -83,7 +119,7 @@ export interface SolveResult {
   files: { name: string; url: string }[];
 }
 
-export type RunStage = 'queued' | 'meshing' | 'solving' | 'reading';
+export type RunStage = 'queued' | 'meshing' | 'solving' | 'checking' | 'reading';
 export interface Run {
   id: string;
   state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
