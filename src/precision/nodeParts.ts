@@ -51,6 +51,17 @@ export function nodeModel(assembly: AssemblyDocument, node: SystemNode, state: (
 export const nodeProgress = (model: NodeModel): 'Placed' | 'Modeled' | undefined =>
   model.instances.length ? 'Placed' : model.placeable && !model.library ? 'Modeled' : undefined;
 
+/** The components pinned to an older version of their part than the saved one, by
+ * instance id, each with the version it can move to. A part saved without a solid
+ * cannot be placed, so it offers nothing. */
+export function newerParts(assembly: AssemblyDocument, saved: CadDocument[]): Map<string, PartDocument> {
+  const parts = new Map(saved.flatMap(item => item.kind === 'part' && item.body ? [[item.id, item] as const] : []));
+  return new Map(assembly.instances.flatMap(instance => {
+    const part = parts.get(instance.reference.documentId);
+    return part && part.revision > instance.reference.revision ? [[instance.id, part] as const] : [];
+  }));
+}
+
 /** Move nodes onto a version of their part, and drop the versions nothing refers to. Edits `draft`. */
 export function followPart(draft: AssemblyDocument, part: PartDocument, follows: (node: SystemNode) => boolean): void {
   if (!draft.parts.some(item => sameReference(referenceTo(item), referenceTo(part)))) draft.parts.push(structuredClone(part));

@@ -462,6 +462,31 @@ export const openWorkspace = async ({ page, expect }: StepContext): Promise<void
   await expect(page.getByRole('main', { name: /3D workspace|Document modeling workspace/i })).toBeVisible();
 };
 
+export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.intent-card-fits`,
+  title: 'The start card shows all its questions without scrolling, at 1440x900 and 1280x800',
+  run: async (context) => {
+    const { page, expect } = context;
+    const full = page.viewportSize()!;
+    try {
+      for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+        await page.setViewportSize(size);
+        await openWorkspace(context);
+        const card = page.getByRole('region', { name: 'Start a design' });
+        await stateSentence(card, sentence, 'Continue');
+        await card.getByRole('radio', { name: kind }).check();
+        for (const control of [
+          card.getByRole('textbox', { name: 'What are you building?' }),
+          card.getByRole('button', { name: 'Create blank design' }),
+        ]) await expect(control).toBeInViewport({ ratio: 1 });
+        await expect.poll(() => card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+      }
+    } finally {
+      await page.setViewportSize(full);
+    }
+  },
+});
+
 export const decompose = (id: string, sentence: string, kind: RegExp, root: string, labels: string[]): Step => ({
   id: `${id}.decomposes`,
   title: 'The app proposes a labeled part tree, applied only when accepted, with a fidelity target per node',

@@ -1,11 +1,12 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { NewerRevision } from './NewerRevision';
 import type { TreeEntry } from './systemTree';
 
 const fidelityShort = { placeholder: '', approximate: 'Approx.', detailed: 'Detailed' } as const;
 
 /** The system tree as one tab stop: arrows move and open branches, Home and End jump.
  * Moving with the keyboard or clicking selects; tabbing in selects nothing by itself. */
-export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, progress, review = false }: {
+export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, progress, newer, review = false }: {
   entries: TreeEntry[];
   label: string;
   selectedId: string | null;
@@ -14,6 +15,8 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
   onOpen?: (id: string) => void;
   /** How far each node's part has come, by node id. */
   progress?: ReadonlyMap<string, string>;
+  /** Nodes whose placed part has a newer saved version, by node id. */
+  newer?: ReadonlyMap<string, { revision: number; busy: boolean; onUpdate: () => void }>;
   /** Show what has been decided about each node. */
   review?: boolean;
 }) {
@@ -40,6 +43,9 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
   walk(null);
   const stop = [focused, selectedId].find(item => item && visible.includes(item)) ?? visible[0];
 
+  /** Whether a closed branch is hiding a mark. */
+  const newerBelow = (nodeId: string): boolean => (children.get(nodeId) ?? []).some(({ node }) => newer?.has(node.id) || newerBelow(node.id));
+
   const toggle = (nodeId: string, open: boolean) => setClosed(current => {
     const next = new Set(current);
     if (open) next.delete(nodeId); else next.add(nodeId);
@@ -52,6 +58,13 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
     const at = items.indexOf(item), nodeId = item.dataset.node!;
     const expanded = item.getAttribute('aria-expanded');
+    // On a row's button, Enter and Space press it and Left goes back to the row.
+    const onButton = event.target !== item;
+    if (onButton && (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      if (event.key === 'ArrowLeft') { event.preventDefault(); item.focus(); }
+      event.stopPropagation();
+      return;
+    }
     const go = (target: HTMLElement | null | undefined) => {
       if (!target) return;
       target.focus();
@@ -64,6 +77,7 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
     else if (event.key === 'ArrowRight') {
       if (expanded === 'false') toggle(nodeId, true);
       else if (expanded === 'true') go(items[at + 1]);
+      else item.querySelector<HTMLElement>('.tree-update')?.focus();
     } else if (event.key === 'ArrowLeft') {
       if (expanded === 'true') toggle(nodeId, false);
       else go(item.parentElement?.closest<HTMLElement>('[role="treeitem"]'));
@@ -77,12 +91,13 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
   const render = (parent: string | null, level: number) => (children.get(parent) ?? []).map(({ node, status, item }) => {
     const branch = node.kind === 'subassembly' && children.has(node.id);
     const open = !closed.has(node.id);
-    const name = `${id}-${node.id}`, meta = `${name}-meta`;
+    const name = `${id}-${node.id}`, meta = `${name}-meta`, mark = `${name}-newer`;
+    const update = newer?.get(node.id);
     return <li key={node.id} role="treeitem" data-node={node.id} tabIndex={node.id === stop ? 0 : -1}
       aria-level={level} aria-expanded={branch ? open : undefined} aria-selected={node.id === selectedId}
-      aria-labelledby={name} aria-describedby={meta}
+      aria-labelledby={name} aria-describedby={update ? `${meta} ${mark}` : meta}
       onFocus={event => { if (event.target === event.currentTarget) setFocused(node.id); }}>
-      <div className={`system-row is-${status}`} onClick={event => {
+      <div className={`system-row is-${status}${update ? ' is-outdated' : ''}`} onClick={event => {
         event.currentTarget.parentElement!.focus();
         onSelect(node.id);
       }} onDoubleClick={() => onOpen?.(node.id)}>
@@ -97,11 +112,19 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
           {/* Once there is progress to show, the round glyph says standard on screen, and the name keeps its line. */}
           {item && <span className={progress?.has(node.id) ? 'sr-only' : undefined}>Standard</span>}
           {progress?.has(node.id) && <span className="system-progress">{progress.get(node.id)}</span>}
+          {branch && !open && newerBelow(node.id) && <span className="system-newer-inside">Newer revision inside</span>}
           {fidelityShort[node.fidelity] && !review && <span>{fidelityShort[node.fidelity]}</span>}
           {review && <span className={status === 'pending' ? 'sr-only' : `system-status is-${status}`}>
             {{ pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' }[status]}
           </span>}
         </span>
+        {update && <NewerRevision id={mark} name={node.name} revision={update.revision} disabled={update.busy}
+          tabIndex={node.id === stop ? 0 : -1} onUpdate={event => {
+            event.stopPropagation();
+            // The button leaves with the mark, so focus goes back to its node first.
+            event.currentTarget.closest<HTMLElement>('[role="treeitem"]')!.focus();
+            update.onUpdate();
+          }} />}
       </div>
       {branch && open && <ul role="group">{render(node.id, level + 1)}</ul>}
     </li>;
