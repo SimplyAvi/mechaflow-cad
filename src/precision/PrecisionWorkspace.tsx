@@ -49,6 +49,9 @@ import { probeChannel, ResultLegend } from '../solver/ResultLegend';
 import type { ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, useSolver } from '../solver/useSolver';
+import { DecisionPanel } from './DecisionPanel';
+import { projectDocuments } from './decisions';
+import { acceptedFacts, ReportView } from '../report/ReportView';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
@@ -193,9 +196,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
-  /** Proposals, references, standard parts, a study and wiring share the right edge, so one shows
+  /** Proposals, references, standard parts, a study, wiring and decisions share the right edge, so one shows
    * at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -246,6 +249,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     deform: displayOf(onResult.key).deformed ? exaggeration(onResult.result) : 0,
   } : null;
   const resultKey = JSON.stringify(resultView && [resultView.id, resultView.result.solved_at, resultView.field, resultView.deform, onResult!.key]);
+  /** The component whose decisions are shown, or null for the document itself. */
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
+  const [reporting, setReporting] = useState(false);
+  /** Where focus was, so closing the report puts it back. */
+  const reportOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
   const proposeDialog = useRef<HTMLDialogElement>(null);
@@ -378,7 +387,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setShownDocument(activeDocument?.id);
     setExploded(false);
     // A study belongs to the document being left; references and parts do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' ? null : current);
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -671,8 +680,25 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   if (documents.tabs.some(atRisk)) unsaved.add(id);
 
   const closeStudy = () => { setSide(null); modeling.setStudying(null); focusViewport(); };
+  const toggleDecisions = (instanceId: string | null) => {
+    setDeciding(instanceId);
+    setSide(current => current === 'decisions' && deciding === instanceId ? null : 'decisions');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const openReport = () => {
+    reportOpener.current = window.document.activeElement as HTMLElement | null;
+    setReporting(true);
+  };
+  const closeReport = () => setReporting(false);
+  // Focus goes back once the workspace can take it again.
+  useEffect(() => {
+    if (reporting || !reportOpener.current) return;
+    if (reportOpener.current.isConnected) reportOpener.current.focus();
+    reportOpener.current = null;
+  }, [reporting]);
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
+    decisionsOpen, onToggleDecisions: toggleDecisions, onReport: openReport,
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleWiring: () => {
       setSide(wiringOpen ? null : 'wiring');
@@ -714,6 +740,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || window.document.querySelector('dialog[open]')) return;
+    // The report covers the workspace; its keys are its own.
+    if (reporting) {
+      if (event.key === 'Escape') closeReport();
+      return;
+    }
     if (event.key === 'Escape') { escape(); return; }
     const target = event.target as HTMLElement;
     const applies = (shortcut: Shortcut) => {
@@ -753,7 +784,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             : assembling.shown?.mates.length ? 'Drag a mated part to move its joint · Drag the background to orbit · Scroll to zoom'
               : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
-  return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} onFocus={event => { focused.current = event.target; }}>
+  return <><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={reporting} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
       <div className="precision-brand">
         <span className="brand-symbol" aria-hidden="true">M</span>
@@ -774,7 +805,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -918,6 +949,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
         solver={solver} display={displayOf} onDisplay={setDisplay}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
+      {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
+        instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
     </main>
 
     <footer className="precision-status">
@@ -951,5 +984,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
-  </div>;
+  </div>
+    {reporting && <ReportView evaluate={modeling.evaluate} onClose={closeReport} input={{
+      project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
+      documents: projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)), date: new Date().toISOString().slice(0, 10),
+    }} />}
+  </>;
 }

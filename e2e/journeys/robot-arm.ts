@@ -115,13 +115,7 @@ export const robotArm: Journey = {
       await context.expect(context.page.getByRole('region', { name: /shops for custom parts/i })).toBeVisible();
       await context.expect(context.page.getByRole('region', { name: /standard parts/i })).toBeVisible();
     }),
-    feature('rationale-report', 'F18', 'Export a design-rationale report that explains the choices', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /design rationale report/i }).click();
-      const report = context.page.getByRole('article', { name: /design rationale/i });
-      await context.expect(report).toContainText(/options considered/i);
-      await context.expect(report).toContainText('Elbow');
-    }),
+    shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',
       purpose: 'An industrial pick-and-place arm for a classroom in Europe, 3D printed, 2 kg payload',

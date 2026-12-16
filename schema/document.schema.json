@@ -211,6 +211,15 @@
           "maxItems": 1000,
           "title": "Studies",
           "type": "array"
+        },
+        "decisions": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/Decision"
+          },
+          "maxItems": 1000,
+          "title": "Decisions",
+          "type": "array"
         }
       },
       "required": [
@@ -852,6 +861,461 @@
         "plane"
       ],
       "title": "DatumPlane",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "material-process",
+            "parameter",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Question",
+          "type": "string"
+        },
+        "instanceId": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instanceid"
+        },
+        "subject": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "parameter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecisionParameter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/DecisionOption"
+          },
+          "maxItems": 64,
+          "minItems": 2,
+          "title": "Options",
+          "type": "array"
+        },
+        "chosenId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Chosenid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/DecisionRequirement"
+          },
+          "maxItems": 1000,
+          "title": "Requirements",
+          "type": "array"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/CitedReference"
+          },
+          "maxItems": 1000,
+          "title": "References",
+          "type": "array"
+        },
+        "author": {
+          "enum": [
+            "user",
+            "automation"
+          ],
+          "title": "Author",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "$ref": "#/$defs/DecisionEvent"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "History",
+          "type": "array"
+        },
+        "inputs": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Inputs"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "question",
+        "instanceId",
+        "subject",
+        "parameter",
+        "options",
+        "chosenId",
+        "reason",
+        "requirements",
+        "references",
+        "author",
+        "history",
+        "inputs",
+        "metadata"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "DecisionEvent": {
+      "additionalProperties": false,
+      "description": "One time the decision was recorded or changed.",
+      "properties": {
+        "at": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "At",
+          "type": "string"
+        },
+        "chosen": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Chosen",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "author": {
+          "enum": [
+            "user",
+            "automation"
+          ],
+          "title": "Author",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "chosen",
+        "reason",
+        "author"
+      ],
+      "title": "DecisionEvent",
+      "type": "object"
+    },
+    "DecisionMetric": {
+      "additionalProperties": false,
+      "description": "One figure an option was compared by. Only a solver run makes a ``result``; everything\nelse, catalog values included, is an ``estimate``.",
+      "properties": {
+        "key": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "basis": {
+          "enum": [
+            "result",
+            "estimate"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "method": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Method",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "value",
+        "unit",
+        "basis",
+        "method",
+        "source"
+      ],
+      "title": "DecisionMetric",
+      "type": "object"
+    },
+    "DecisionOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaterialReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "process": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Process"
+        },
+        "valueMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valuemm"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/DecisionMetric"
+          },
+          "maxItems": 1000,
+          "title": "Metrics",
+          "type": "array"
+        },
+        "rejectedReason": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rejectedreason"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "material",
+        "process",
+        "valueMm",
+        "metrics",
+        "rejectedReason"
+      ],
+      "title": "DecisionOption",
+      "type": "object"
+    },
+    "DecisionParameter": {
+      "additionalProperties": false,
+      "description": "The feature dimension a sweep varies.",
+      "properties": {
+        "featureId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Featureid",
+          "type": "string"
+        },
+        "field": {
+          "enum": [
+            "depthMm",
+            "diameterMm",
+            "radiusMm",
+            "distanceMm"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "featureId",
+        "field",
+        "label"
+      ],
+      "title": "DecisionParameter",
+      "type": "object"
+    },
+    "DecisionRequirement": {
+      "additionalProperties": false,
+      "description": "A requirement the decision serves, copied from the design brief that records it.",
+      "properties": {
+        "documentId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "requirementId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Requirementid",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "documentId",
+        "requirementId",
+        "label",
+        "value"
+      ],
+      "title": "DecisionRequirement",
       "type": "object"
     },
     "DesignBrief": {
@@ -2622,6 +3086,15 @@
           "maxItems": 1000,
           "title": "Studies",
           "type": "array"
+        },
+        "decisions": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/Decision"
+          },
+          "maxItems": 1000,
+          "title": "Decisions",
+          "type": "array"
         }
       },
       "required": [
@@ -4029,7 +4502,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.12",
+      "const": "2.13",
       "title": "Schema Version",
       "type": "string"
     },

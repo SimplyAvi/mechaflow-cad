@@ -99,6 +99,29 @@ const sizeFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 
 /** One rounding for a load wherever it is shown, so a suggestion reads as the record it becomes. */
 export const amountText = (value: number): string => sizeFormat.format(value);
 
+export const directions: { name: string; unit: Vec3 }[] = [
+  { name: 'Down (−Z)', unit: [0, 0, -1] }, { name: 'Up (+Z)', unit: [0, 0, 1] },
+  { name: '+X', unit: [1, 0, 0] }, { name: '−X', unit: [-1, 0, 0] },
+  { name: '+Y', unit: [0, 1, 0] }, { name: '−Y', unit: [0, -1, 0] },
+];
+export const vectorSize = (vector: Vec3): number => Math.hypot(...vector);
+export const directionName = (vector: Vec3): string | undefined =>
+  directions.find(({ unit }) => unit.every((value, i) => Math.abs(value - vector[i] / vectorSize(vector)) < 1e-6))?.name;
+export const loadKinds = {
+  force: { label: 'Force', unit: 'N' },
+  moment: { label: 'Torque', unit: 'N·m' },
+  gravity: { label: 'Gravity', unit: 'm/s²' },
+} as const;
+
+/** "12 N, Down (−Z)". */
+export function vectorText(load: StudyLoad): string {
+  const vector = loadVector(load);
+  if (!vector) return 'Size not decided';
+  const along = vectorSize(vector) ? directionName(vector) : undefined;
+  return along ? `${amountText(vectorSize(vector))} ${loadKinds[load.kind].unit}, ${along}`
+    : `${amountText(vectorSize(vector))} ${loadKinds[load.kind].unit} (${vector.map(amountText).join(', ')})`;
+}
+
 /** The mates that join a component, which its study can bind to. */
 export const matesOf = (document: CadDocument, instanceId: string | null): Mate[] =>
   document.kind === 'assembly' && instanceId !== null ? document.mates.filter(mate => mate.ends.some(end => end.instanceId === instanceId)) : [];

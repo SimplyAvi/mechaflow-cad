@@ -348,6 +348,14 @@ describe('what a project is for', () => {
     await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Pick-and-place arm'));
   });
 
+  it('keeps every decision made while an earlier one is still being saved', async () => {
+    await workspace();
+    await newProject('Arm', purpose);
+    const names = ['Design template: Industrial pick-and-place', 'Payload: 2 kg'];
+    for (const name of names) fireEvent.click(card(name).getByRole('button', { name: 'Accept' }));
+    for (const name of names) await waitFor(() => expect(card(name).getByRole('button', { name: 'Undo accept' })).toBeVisible());
+  });
+
   it('opens the charter for review from the intent box, once', async () => {
     await workspace();
     await newProject('Arm', purpose);
