@@ -1,12 +1,12 @@
 /* The renderer's side of the kernel worker. Requests are matched by id; a worker
  * that dies or hangs is discarded and the next request starts a fresh one. */
-import type { KernelEvaluation, KernelPart, KernelRequest, KernelResponse } from './types';
+import type { EvaluateOptions, KernelEvaluation, KernelPart, KernelRequest, KernelResponse } from './types';
 
 export interface GeometryKernel {
   /** Download and start the kernel. Safe to call again; rejects if it cannot run. */
   load(): Promise<void>;
-  /** `brep` also returns the solid as BREP text. */
-  evaluate(part: KernelPart, options?: { brep?: boolean }): Promise<KernelEvaluation>;
+  /** `brep` also returns the solid as BREP text, `drawing` its projected views. */
+  evaluate(part: KernelPart, options?: EvaluateOptions): Promise<KernelEvaluation>;
   dispose(): void;
 }
 
@@ -28,7 +28,7 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     for (const [id, settle] of [...pending]) settle({ id, ok: false, message });
   };
 
-  const request = (part: KernelPart | null, timeoutMs: number, brep?: boolean) => new Promise<KernelEvaluation | null>((resolve, reject) => {
+  const request = (part: KernelPart | null, timeoutMs: number, options?: EvaluateOptions) => new Promise<KernelEvaluation | null>((resolve, reject) => {
     if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
       reject(Error(UNSUPPORTED));
       return;
@@ -46,7 +46,7 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
       if (response.ok) resolve(response.evaluation);
       else reject(Error(response.message));
     });
-    worker.postMessage({ id, part, ...(brep ? { brep } : {}) } as KernelRequest);
+    worker.postMessage({ id, part, ...options } as KernelRequest);
   });
 
   const load = () => {
@@ -63,7 +63,7 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     load,
     evaluate: async (part, options) => {
       await load();
-      return (await request(part, EVALUATE_TIMEOUT_MS, options?.brep))!;
+      return (await request(part, EVALUATE_TIMEOUT_MS, options))!;
     },
     dispose: () => stop('The workspace closed.'),
   };

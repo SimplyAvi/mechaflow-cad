@@ -1545,6 +1545,169 @@
       "title": "DistanceDimension",
       "type": "object"
     },
+    "DrawingExtraDimension": {
+      "additionalProperties": false,
+      "description": "A dimension the user added between two positions along one axis of the part.",
+      "properties": {
+        "axis": {
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "title": "Axis",
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "axis",
+        "start",
+        "end"
+      ],
+      "title": "DrawingExtraDimension",
+      "type": "object"
+    },
+    "DrawingSetup": {
+      "additionalProperties": false,
+      "description": "What the user decided about a part's 2D drawing. Views and dimensions are generated from\nthe solid and never stored.",
+      "properties": {
+        "projection": {
+          "enum": [
+            "first-angle",
+            "third-angle"
+          ],
+          "title": "Projection",
+          "type": "string"
+        },
+        "sheet": {
+          "enum": [
+            "auto",
+            "A4",
+            "A3"
+          ],
+          "title": "Sheet",
+          "type": "string"
+        },
+        "generalTolerance": {
+          "anyOf": [
+            {
+              "enum": [
+                "f",
+                "m",
+                "c",
+                "v"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generaltolerance"
+        },
+        "surfaceFinish": {
+          "maxLength": 256,
+          "title": "Surfacefinish",
+          "type": "string"
+        },
+        "finish": {
+          "maxLength": 256,
+          "title": "Finish",
+          "type": "string"
+        },
+        "heatTreatment": {
+          "maxLength": 256,
+          "title": "Heattreatment",
+          "type": "string"
+        },
+        "notes": {
+          "maxLength": 2000,
+          "title": "Notes",
+          "type": "string"
+        },
+        "hidden": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Hidden",
+          "type": "array"
+        },
+        "added": {
+          "items": {
+            "$ref": "#/$defs/DrawingExtraDimension"
+          },
+          "maxItems": 1000,
+          "title": "Added",
+          "type": "array"
+        },
+        "tolerances": {
+          "items": {
+            "$ref": "#/$defs/DrawingTolerance"
+          },
+          "maxItems": 1000,
+          "title": "Tolerances",
+          "type": "array"
+        }
+      },
+      "required": [
+        "projection",
+        "sheet",
+        "generalTolerance",
+        "surfaceFinish",
+        "finish",
+        "heatTreatment",
+        "notes",
+        "hidden",
+        "added",
+        "tolerances"
+      ],
+      "title": "DrawingSetup",
+      "type": "object"
+    },
+    "DrawingTolerance": {
+      "additionalProperties": false,
+      "description": "A tolerance or fit written after one dimension, such as \"H7\" or \"\u00b10.05\".",
+      "properties": {
+        "dimension": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Dimension",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dimension",
+        "text"
+      ],
+      "title": "DrawingTolerance",
+      "type": "object"
+    },
     "EdgeReference": {
       "additionalProperties": false,
       "description": "The edge between two faces. ``index`` tells apart edges the same two faces share.",
@@ -3569,6 +3732,10 @@
           "maxItems": 1000,
           "title": "Decisions",
           "type": "array"
+        },
+        "drawing": {
+          "$ref": "#/$defs/DrawingSetup",
+          "default": null
         }
       },
       "required": [
@@ -5092,7 +5259,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.16",
+      "const": "2.17",
       "title": "Schema Version",
       "type": "string"
     },

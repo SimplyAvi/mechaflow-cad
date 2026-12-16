@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.16"
+DOCUMENT_SCHEMA_VERSION = "2.17"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -987,6 +987,53 @@ class Decision(DocumentModel):
         return self
 
 
+# Drawings
+
+
+ShortNote = Annotated[str, Field(max_length=256)]
+
+
+class DrawingExtraDimension(DocumentModel):
+    """A dimension the user added between two positions along one axis of the part."""
+
+    axis: Literal["x", "y", "z"]
+    start: Text
+    end: Text
+
+
+class DrawingTolerance(DocumentModel):
+    """A tolerance or fit written after one dimension, such as "H7" or "±0.05"."""
+
+    dimension: Text
+    text: Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
+
+
+class DrawingSetup(DocumentModel):
+    """What the user decided about a part's 2D drawing. Views and dimensions are generated from
+    the solid and never stored."""
+
+    projection: Literal["first-angle", "third-angle"]
+    sheet: Literal["auto", "A4", "A3"]
+    # An ISO 2768-1 tolerance class. The standard is referenced by name, not reproduced.
+    general_tolerance: Literal["f", "m", "c", "v"] | None
+    surface_finish: ShortNote
+    finish: ShortNote
+    heat_treatment: ShortNote
+    notes: Annotated[str, Field(max_length=2000)]
+    # Generated dimensions left off the sheet, by id.
+    hidden: list[Text] = Field(max_length=1000)
+    added: list[DrawingExtraDimension] = Records
+    tolerances: list[DrawingTolerance] = Records
+
+    @model_validator(mode="after")
+    def check_entries(self) -> DrawingSetup:
+        if len(set(self.hidden)) != len(self.hidden):
+            raise ValueError("a dimension is left off once")
+        if len({item.dimension for item in self.tolerances}) != len(self.tolerances):
+            raise ValueError("a dimension has one tolerance")
+        return self
+
+
 # Parts and assemblies
 
 
@@ -1014,6 +1061,8 @@ class PartDocument(DocumentModel):
     # Optional in the same way: absent while no process has been chosen.
     manufacturing: ManufacturingSetup = Field(default=None)
     decisions: list[Decision] = Field(default=None, max_length=1000)
+    # Optional in the same way: absent until the user changes something about the drawing.
+    drawing: DrawingSetup = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -1072,6 +1121,9 @@ class PartDocument(DocumentModel):
         if (self.manufacturing is not None and self.source.kind == "library"
                 and self.source.library_id != USER_LIBRARY_ID):
             raise ValueError("a standard part is bought, not made")
+        if (self.drawing is not None and self.source.kind == "library"
+                and self.source.library_id != USER_LIBRARY_ID):
+            raise ValueError("a standard part is not drawn for manufacture")
         _unique(self.ports, "port")
         _check_studies(self.studies or [], {None}, "this part")
         _unique(self.decisions or [], "decision")
@@ -1465,7 +1517,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.16"] = Field(alias="schema_version")
+    schema_version: Literal["2.17"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1539,8 +1591,8 @@ def upgrade_document(data: Any) -> Any:
     routes, with the optional connector type on ports (2.12) and the optional decision records
     (2.13), the optional print setup on a part (2.14), an assembly's optional analysis
     assumptions (2.15) and other processes and machine profiles on a part's process setup
-    (2.16). Every change is deterministic, so a part and the copy pinned inside an assembly
-    stay identical.
+    (2.16) and a part's optional drawing setup (2.17). Every change is deterministic, so a part
+    and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

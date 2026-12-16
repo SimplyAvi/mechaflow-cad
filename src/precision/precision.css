@@ -760,10 +760,16 @@
   .ribbon-group { padding: 0 3px; }
   .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 4px; }
 }
-@media (min-width: 761px) and (max-width: 1399px) {
+@media (min-width: 761px) and (max-width: 1519px) {
   .precision-ribbon { padding-inline: 2px; }
   .ribbon-group { padding: 0 2px; }
   .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 3px; font-size: 12px; }
+}
+/* Then closer columns, down to 1280. */
+@media (min-width: 761px) and (max-width: 1365px) {
+  .ribbon-group { padding: 0 1px; }
+  .ribbon-commands { column-gap: 1px; }
+  .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 2px; }
 }
 @media (max-width: 1100px) {
   .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 280px; }

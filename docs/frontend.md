@@ -75,6 +75,8 @@ Each component, and each modeled part, can have a [study](document-schema.md#stu
 
 **Decisions** records what was considered at a design choice and why one option won, and **Report** turns those records into a Markdown or PDF write-up. See [decision records and the rationale report](design-rationale.md).
 
+**2D drawing** draws the open part for a machinist, dimensioned from datums, with a section and a title block, and saves it as PDF, DXF or SVG. See [2D manufacturing drawings](drawings.md).
+
 ![A study of a mated component, with its fixtures, loads and status](screenshots/study-defined.png)
 
 ### Part tree

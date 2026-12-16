@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.16';
+export const DOCUMENT_SCHEMA_VERSION = '2.17';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -199,6 +199,29 @@ export const isMoldSetup = (setup: ManufacturingSetup): setup is MoldSetup =>
   setup.process === 'sand-casting' || setup.process === 'injection-molding';
 export const isPrintSetup = (setup: ManufacturingSetup | undefined): setup is PrintSetup =>
   setup?.process === 'fdm' || setup?.process === 'sla' || setup?.process === 'sls';
+export type ProjectionConvention = 'first-angle' | 'third-angle';
+export type SheetSize = 'A4' | 'A3';
+/** An ISO 2768-1 general tolerance class. The standard is referenced by name, not reproduced. */
+export type ToleranceClass = 'f' | 'm' | 'c' | 'v';
+export type DrawingAxis = 'x' | 'y' | 'z';
+/** A dimension the user added between two positions along one axis of the part. */
+export interface DrawingExtraDimension { axis: DrawingAxis; start: string; end: string }
+/** What the user decided about a part's 2D drawing. Views and dimensions are generated from
+ * the solid and never stored. */
+export interface DrawingSetup {
+  projection: ProjectionConvention;
+  sheet: 'auto' | SheetSize;
+  generalTolerance: ToleranceClass | null;
+  surfaceFinish: string;
+  finish: string;
+  heatTreatment: string;
+  notes: string;
+  /** Generated dimensions left off the sheet, by id. */
+  hidden: string[];
+  added: DrawingExtraDimension[];
+  /** A tolerance or fit written after one dimension, such as "H7". */
+  tolerances: { dimension: string; text: string }[];
+}
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
@@ -208,6 +231,8 @@ export interface PartDocument extends DocumentBase {
   /** Absent while no process has been chosen. */
   manufacturing?: ManufacturingSetup;
   decisions?: Decision[];
+  /** Absent until the user changes something about the drawing. */
+  drawing?: DrawingSetup;
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;

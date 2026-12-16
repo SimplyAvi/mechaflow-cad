@@ -56,6 +56,14 @@ import v214Assembly from '../../tests/fixtures/documents/v214-assembly.mfassembl
 import v214Part from '../../tests/fixtures/documents/v214-part.mfpart.json';
 import v214StandardParts from '../../tests/fixtures/documents/v214-standard-parts.mfassembly.json';
 import v214Studied from '../../tests/fixtures/documents/v214-studied.mfassembly.json';
+import v216Assembly from '../../tests/fixtures/documents/v216-assembly.mfassembly.json';
+import v216Decided from '../../tests/fixtures/documents/v216-decided.mfassembly.json';
+import v216Part from '../../tests/fixtures/documents/v216-part.mfpart.json';
+import v216Printed from '../../tests/fixtures/documents/v216-printed.mfpart.json';
+import v216StandardParts from '../../tests/fixtures/documents/v216-standard-parts.mfassembly.json';
+import v216Studied from '../../tests/fixtures/documents/v216-studied.mfassembly.json';
+import drawn from '../../tests/fixtures/documents/drawn.mfpart.json';
+import invalidDrawingCases from '../../tests/fixtures/documents/invalid-drawing-cases.json';
 import v215Assembly from '../../tests/fixtures/documents/v215-assembly.mfassembly.json';
 import v215Decided from '../../tests/fixtures/documents/v215-decided.mfassembly.json';
 import v215Part from '../../tests/fixtures/documents/v215-part.mfpart.json';
@@ -217,6 +225,9 @@ describe('earlier saved documents', () => {
     ['2.15 part', v215Part, featured], ['2.15 assembly', v215Assembly, full],
     ['2.15 assembly of library parts', v215StandardParts, standardParts], ['2.15 studied assembly', v215Studied, studied],
     ['2.15 decided assembly', v215Decided, decided], ['2.15 printed part', v215Printed, printed],
+    ['2.16 part', v216Part, featured], ['2.16 assembly', v216Assembly, full],
+    ['2.16 assembly of library parts', v216StandardParts, standardParts], ['2.16 studied assembly', v216Studied, studied],
+    ['2.16 decided assembly', v216Decided, decided], ['2.16 printed part', v216Printed, printed],
   ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
@@ -232,6 +243,19 @@ describe('earlier saved documents', () => {
 
   it.each(invalidStudyCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(studied, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('keeps a drawing setup through a round trip', () => {
+    expect(openDocument(drawn)).toEqual(drawn);
+  });
+
+  it.each(invalidDrawingCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(drawn, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('refuses a drawing setup on a standard part', () => {
+    const source = { kind: 'library', libraryId: 'mechaflow-standard', itemId: 'bolt', version: '1' };
+    expect(() => openDocument(patched(drawn, { '/document/source': source }))).toThrow('not drawn');
   });
 
   it('reads decision records unchanged', () => {
