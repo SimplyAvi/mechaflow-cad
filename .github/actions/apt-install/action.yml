@@ -1,0 +1,50 @@
+name: Install system packages (cached, time-bounded)
+description: apt packages with cached downloads, a limit per attempt and a fallback mirror. See docs/ci.md.
+
+inputs:
+  cache-name:
+    description: Keeps each job's package cache apart.
+    required: true
+  packages:
+    description: Space-separated apt package names.
+    default: ''
+  playwright-browser:
+    description: Also install the libraries this Playwright browser needs.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Name the package cache
+      id: key
+      shell: bash
+      env:
+        WANTED: ${{ inputs.packages }} ${{ inputs.playwright-browser }}
+      run: |
+        echo "prefix=apt-${{ inputs.cache-name }}-$ImageOS-$(printf '%s' "$WANTED" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    - name: Restore downloaded packages
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/apt-debs
+        key: ${{ steps.key.outputs.prefix }}-${{ steps.key.outputs.image }}
+        restore-keys: ${{ steps.key.outputs.prefix }}-
+
+    - name: Install packages
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        BROWSER: ${{ inputs.playwright-browser }}
+      run: |
+        # Word splitting of PACKAGES is the point: one argument per package.
+        bash scripts/ci/apt-install.sh "$HOME/apt-debs" ${BROWSER:+--playwright "$BROWSER"} $PACKAGES
+
+    # Saved here and not after the job, so a later test failure still keeps it.
+    - name: Save downloaded packages
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/apt-debs
+        key: ${{ steps.restore.outputs.cache-primary-key }}

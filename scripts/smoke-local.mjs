@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
+import { stage } from './ci-stage.mjs';
 import { parsePort, resolvePortPair } from './port-utils.mjs';
 
 const host = process.env.FRONTEND_HOST || process.env.BACKEND_HOST || process.env.MECHAFLOW_API_HOST || '127.0.0.1';
@@ -147,6 +148,7 @@ const shutdown = () => {
 
 try {
   console.log(`Smoke test using backend ${apiBaseUrl} and frontend ${frontendUrl}`);
+  stage('frontend smoke: mock backend start and API checks');
   spawnChild('api', process.execPath, ['scripts/mock-backend.mjs'], {
     BACKEND_HOST: host,
     BACKEND_PORT: String(backendPort),
@@ -442,6 +444,7 @@ try {
     throw new Error('Mock backend did not persist the accepted project modification.');
   }
 
+  stage('frontend smoke: production build');
   await new Promise((resolve, reject) => {
     const build = spawn('npm', ['run', 'build'], {
       env: { ...process.env, VITE_API_BASE_URL: apiBaseUrl },
@@ -453,6 +456,7 @@ try {
     });
   });
 
+  stage('frontend smoke: built app in a browser-like page');
   const vitePreview = process.platform === 'win32'
     ? './node_modules/.bin/vite.cmd'
     : './node_modules/.bin/vite';

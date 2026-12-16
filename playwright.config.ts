@@ -10,6 +10,8 @@ export default defineConfig({
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 180_000,
+  // CI sets this under the step's time limit, so a slow run ends itself and keeps its traces.
+  globalTimeout: Number(process.env.GATE_GLOBAL_TIMEOUT_MS ?? 0),
   reporter: [['list'], ['./e2e/gate/reporter.ts']],
   use: {
     ...devices['Desktop Chrome'],

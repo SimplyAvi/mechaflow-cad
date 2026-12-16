@@ -14,6 +14,11 @@ const marks: Record<StepStatus, string> = {
 export default class GateReporter implements Reporter {
   private journeys: JourneyResult[] = [];
 
+  // The list reporter names a journey only when it ends; CI needs to know which one is running.
+  onTestBegin(test: TestCase): void {
+    console.log(`[stage] gate journey: ${test.title}`);
+  }
+
   onTestEnd(_test: TestCase, result: TestResult): void {
     const body = result.attachments.find((attachment) => attachment.name === RESULT_ATTACHMENT)?.body;
     if (body) this.journeys.push(JSON.parse(body.toString()) as JourneyResult);

@@ -10,6 +10,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# `bash` turns on pipefail, so piping a command into its log keeps its exit code.
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUNBUFFERED: '1'
+
+# Every step has a time limit, so a stuck one fails by name while its job can
+# still report. The last job says why the run did not pass. See docs/ci.md.
 jobs:
   python-validation:
     name: Python, catalog, and local app smoke
@@ -18,46 +28,72 @@ jobs:
 
     steps:
       - name: Check out repository
+        timeout-minutes: 3
         uses: actions/checkout@v4
 
       - name: Set up Python
+        timeout-minutes: 3
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
 
       - name: Set up Node.js for smoke proof
+        timeout-minutes: 3
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
 
       - name: Install Python dependencies
+        timeout-minutes: 4
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev]'
 
       - name: Install Node.js dependencies for browser-like smoke proof
+        timeout-minutes: 4
         run: npm ci
 
       - name: Install Gmsh and CalculiX for the part solver
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gmsh calculix-ccx
+        timeout-minutes: 7
+        uses: ./.github/actions/apt-install
+        with:
+          cache-name: solvers
+          packages: gmsh calculix-ccx
 
       - name: Run Python test suite
+        timeout-minutes: 8
         env:
           # A missing solver fails the run instead of skipping the solver tests.
           MECHAFLOW_REQUIRE_SOLVERS: '1'
-        run: pytest
+          # One stuck test fails by name, with its stack, instead of stalling the step.
+          PYTEST_TIMEOUT: '120'
+        run: |
+          mkdir -p ci-logs
+          pytest -v --durations=15 --junitxml=ci-logs/pytest.xml 2>&1 | tee ci-logs/pytest.log
 
       - name: Validate catalog and seed data
+        timeout-minutes: 2
         run: |
           python scripts/validate_catalog.py
           python -m unittest discover -s tests -p 'test_seed_data_validation.py'
 
       - name: Run local seed app smoke test
-        run: PYTHONPATH=src python tests/smoke_test.py
+        timeout-minutes: 3
+        run: |
+          mkdir -p ci-logs
+          PYTHONPATH=src python tests/smoke_test.py 2>&1 | tee ci-logs/local-app-smoke.log
+
+      - name: Upload logs and test results
+        if: ${{ !success() }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-validation-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+          retention-days: 14
 
   frontend-validation:
     name: Frontend, smoke, and captain desktop smoke
@@ -66,42 +102,66 @@ jobs:
 
     steps:
       - name: Check out repository
+        timeout-minutes: 3
         uses: actions/checkout@v4
 
       - name: Set up Node.js
+        timeout-minutes: 3
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
 
       - name: Install Node.js dependencies
+        timeout-minutes: 4
         run: npm ci
 
       - name: Lint frontend
+        timeout-minutes: 2
         run: npm run lint
 
       - name: Run frontend tests
-        run: npm test
+        timeout-minutes: 6
+        run: |
+          mkdir -p ci-logs
+          npm test -- --reporter=verbose 2>&1 | tee ci-logs/frontend-tests.log
 
       - name: Build frontend
+        timeout-minutes: 3
         run: npm run build
 
       - name: Run frontend and mock backend smoke
-        run: npm run smoke
+        timeout-minutes: 3
+        run: npm run smoke 2>&1 | tee ci-logs/frontend-smoke.log
 
       - name: Install headless display for Electron smoke
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb
+        timeout-minutes: 7
+        uses: ./.github/actions/apt-install
+        with:
+          cache-name: xvfb
+          packages: xvfb
 
       - name: Run captain desktop smoke headlessly
-        run: xvfb-run -a npm run captain:smoke
+        timeout-minutes: 4
+        run: xvfb-run -a npm run captain:smoke 2>&1 | tee ci-logs/captain-smoke.log
 
       - name: Run Electron desktop shell smoke headlessly
-        run: xvfb-run -a npm run desktop:smoke
+        timeout-minutes: 3
+        run: xvfb-run -a npm run desktop:smoke 2>&1 | tee ci-logs/desktop-smoke.log
 
       - name: Run repeated Electron desktop shell smoke headlessly
-        run: xvfb-run -a npm run desktop:reliability
+        timeout-minutes: 8
+        run: xvfb-run -a npm run desktop:reliability 2>&1 | tee ci-logs/desktop-reliability.log
+
+      - name: Upload logs
+        if: ${{ !success() }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-validation-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+          retention-days: 14
 
   design-acceptance:
     name: Design acceptance gate
@@ -110,38 +170,48 @@ jobs:
 
     steps:
       - name: Check out repository
+        timeout-minutes: 3
         uses: actions/checkout@v4
 
       - name: Set up Python
+        timeout-minutes: 3
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
 
       - name: Set up Node.js
+        timeout-minutes: 3
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
 
       - name: Install Python dependencies
+        timeout-minutes: 4
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev]'
 
       - name: Install Node.js dependencies
+        timeout-minutes: 4
         run: npm ci
 
-      - name: Install headless Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+      - name: Install system packages for Chromium and the part solver
+        timeout-minutes: 7
+        uses: ./.github/actions/apt-install
+        with:
+          cache-name: design-gate
+          packages: gmsh calculix-ccx
+          playwright-browser: chromium
 
-      - name: Install Gmsh and CalculiX for the part solver
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gmsh calculix-ccx
+      - name: Install headless Chromium
+        timeout-minutes: 4
+        run: npx playwright install --only-shell chromium
 
       - name: Read the base branch's required steps
         if: github.event_name == 'pull_request'
+        timeout-minutes: 2
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -152,13 +222,44 @@ jobs:
           fi
 
       - name: Drive the design journeys in a real browser
-        run: npm run gate
+        timeout-minutes: 10
+        env:
+          GATE_GLOBAL_TIMEOUT_MS: '540000'
+        run: |
+          mkdir -p ci-logs
+          npm run gate 2>&1 | tee ci-logs/design-gate.log
 
-      - name: Upload screenshots and traces
-        if: failure()
+      - name: Upload screenshots, traces and logs
+        if: ${{ !success() }}
+        timeout-minutes: 3
         uses: actions/upload-artifact@v4
         with:
           name: design-acceptance-failures
-          path: test-results/
+          path: |
+            test-results/
+            ci-logs/
           if-no-files-found: ignore
           retention-days: 14
+
+  explain:
+    name: Why the run passed or failed
+    needs: [python-validation, frontend-validation, design-acceptance]
+    # Also after a failure, a time limit or a newer push.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+
+    steps:
+      - name: Check out repository
+        timeout-minutes: 2
+        uses: actions/checkout@v4
+
+      - name: Explain each job's result
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/explain_run.py

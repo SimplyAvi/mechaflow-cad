@@ -1,0 +1,38 @@
+# Reading a CI run that did not pass
+
+The workflow is `.github/workflows/ci.yml`; what each job checks is listed in `docs/validation.md`.
+
+## Start at the run's summary page
+
+Open the run and read the **Summary** page. The last job, "Why the run passed or failed", writes one line per job there, then for each job that did not pass: the reason, the test or script stage that was running, the failing lines, how long every step took, and the last lines of the step that stopped. The same text is in that job's log, so this also works from a terminal:
+
+```sh
+gh run view <run-id> --log --job <explain-job-id>
+```
+
+GitHub shows both a time limit and a replaced run as "cancelled" in the run list, so read the reason:
+
+| The summary says | What happened | What to do |
+| --- | --- | --- |
+| Step "…" failed | A command exited with an error. | Read the failing lines; download the artifact. |
+| Step "…" hit its N minute time limit | That one step was stuck or too slow. | Look at the test or stage it names. |
+| Hit the job's N time limit | Every step stayed under its own limit but together they did not fit. | Use the step times to find what grew. |
+| Replaced by a newer push | `cancel-in-progress` stopped the run. Nothing failed. | Read the newer run. |
+| Cancelled … no time limit and no newer push | A person cancelled it, or GitHub lost the runner. | Re-run. |
+| System package install failed | Both Ubuntu mirrors were unreachable or too slow. | Re-run. Nothing in the repository was tested. |
+
+## Logs and outputs
+
+A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-validation-logs` (test and smoke logs) or `design-acceptance-failures` (gate log, screenshots and Playwright traces).
+
+```sh
+gh run download <run-id> -n python-validation-logs
+```
+
+## What keeps a failure explainable
+
+- Every step has `timeout-minutes`, set well above its usual time. A stuck step then fails by name while the job can still upload its logs. Give a new step one too, and do not raise a job's limit to hide a slow step.
+- System packages are installed through `.github/actions/apt-install`. It caches the downloaded files, limits each download attempt and falls back to a second mirror, because a slow Ubuntu mirror has taken over 11 minutes for under 100 MB.
+- `pytest` runs with `-v`, so each test is named before it runs, lists the 15 slowest, and fails any single test after 120 s with its stack (`PYTEST_TIMEOUT`).
+- Smoke scripts print `[stage]` lines (`scripts/ci-stage.mjs`), and the design gate prints each journey as it starts and ends itself before its step limit, so that traces are kept.
+- A `run:` step that pipes into `ci-logs/` keeps its exit code, because the workflow's shell is `bash` with `pipefail`.

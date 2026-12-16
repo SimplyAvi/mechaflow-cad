@@ -4,7 +4,7 @@ MechaFlow CAD keeps pull-request validation local-first and CI-safe. CI runs onl
 
 ## CI coverage
 
-The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pull requests and pushes to `main`.
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pull requests and pushes to `main`. To read a failed or cancelled run, see `docs/ci.md`.
 
 ### Python, catalog, and local app smoke
 
@@ -29,6 +29,7 @@ npm test
 npm run build
 npm run smoke
 xvfb-run -a npm run captain:smoke
+xvfb-run -a npm run desktop:smoke
 xvfb-run -a npm run desktop:reliability
 ```
 
