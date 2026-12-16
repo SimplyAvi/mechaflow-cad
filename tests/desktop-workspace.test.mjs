@@ -32,6 +32,16 @@ describe('desktop workspace folder', () => {
     expect(await store.read('projects/arm', 'cockpit/session.json')).toBeNull();
   });
 
+  it('keeps the shop directory and each project’s sourcing choices, and no other file beside them', async () => {
+    const store = await new DesktopWorkspaceStore(root).initialize();
+    await store.write('', 'shops/directory.json', bytes('shops'), null);
+    await store.write('', 'shops/directory.json', bytes('more shops'), bytes('shops'));
+    await store.write('projects/arm', 'sourcing/plan.json', bytes('plan'), null);
+    expect(String(await store.read('', 'shops/directory.json'))).toBe('more shops');
+    expect(await fs.readFile(path.join(root, 'projects/arm/.mechaflow/sourcing/plan.json'), 'utf8')).toBe('plan');
+    await expect(store.write('', 'shops/other.json', bytes('x'), null)).rejects.toMatchObject({ code: 'invalid' });
+  });
+
   it('creates nothing when a missing project is read', async () => {
     const store = await new DesktopWorkspaceStore(root).initialize();
     expect(await store.read('projects/ghost', 'project.mfproject.json')).toBeNull();

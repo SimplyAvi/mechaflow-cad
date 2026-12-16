@@ -1,6 +1,8 @@
-/* The bill of materials of an assembly. Standard parts are priced from the library;
- * custom parts have no price here, and the totals say how much is missing. */
+/* The bill of materials of an assembly, split into what is bought and what is made.
+ * Standard parts are priced from the library; custom parts have no price here, and the
+ * totals say how much is missing. */
 import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
+import { processes } from '../precision/processRules';
 import { isUnchosen } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
 import type { Price } from './catalog';
@@ -11,6 +13,8 @@ export interface BomLine {
   name: string;
   kind: 'standard' | 'custom';
   designation: string;
+  /** For your own parts, how and from what each is to be made. Null for bought ones. */
+  made: { process: string | null; material: string | null } | null;
   quantity: number;
   price: Price | null;
   totalUsd: number | null;
@@ -46,6 +50,8 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
             : isStandardPart(part) ? `${part.source.itemId} v${part.source.version}, not in this library`
               : `My library, version ${part.source.version}`),
         price: item?.price ?? null,
+        made: isStandardPart(part) ? null
+          : { process: part.manufacturing ? processes[part.manufacturing.process].name : null, material: part.material?.name ?? null },
       },
       quantity: 0, verdicts: [],
     };
@@ -77,10 +83,11 @@ const cell = (value: string | number): string => {
 };
 
 export function bomCsv(bom: Bom): string {
-  const header = ['Quantity', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check'];
+  const header = ['Quantity', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check', 'Buy or make', 'Process', 'Material'];
   const rows = bom.lines.map(line => [
     line.quantity, line.name, line.designation, line.kind, line.price ? decimal.format(line.price.amountUsd) : '', line.totalUsd === null ? '' : decimal.format(line.totalUsd),
     line.price?.retrievedOn ?? '', line.price?.url ?? '', line.price?.note ?? '', line.check,
+    line.made ? 'make' : 'buy', line.made?.process ?? '', line.made?.material ?? '',
   ]);
   return [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }

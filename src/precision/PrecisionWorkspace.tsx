@@ -8,6 +8,7 @@ import { itemById, LIBRARY_ID } from '../library/catalog';
 import { downloadBundle } from '../library/bundleFiles';
 import { isLibraryPart } from '../library/part';
 import { ProjectBrowser } from '../library/ProjectBrowser';
+import { ShopDirectoryDialog } from '../shops/ShopDirectoryDialog';
 import { UpgradeDialog } from '../library/UpgradeDialog';
 import { useProjectLibrary } from '../library/useProjectLibrary';
 import { StandardPartsPanel, type Choosing, type PartsView } from '../library/StandardPartsPanel';
@@ -688,6 +689,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt);
   const problemsOpen = side === 'problems' && activeDocument !== undefined;
   const machineProfiles = useMachineProfiles(sharedDirectory);
+  const [shopsOpen, setShopsOpen] = useState(false);
   /** The profile the editor opens on, while it is open. */
   const [editingProfile, setEditingProfile] = useState<string | null>(null);
   const showView = (next: StandardView) => scene.current?.setView(next);
@@ -734,6 +736,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       // On a small screen the two panels would cover each other.
       if (!analyzed && !roomForTree()) setTreeOpen(false);
     },
+    shopsOpen, onOpenShops: () => setShopsOpen(true),
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleWiring: () => {
       setSide(wiringOpen ? null : 'wiring');
@@ -1029,6 +1032,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     {editingProfile !== null && <ProfilesDialog initialId={editingProfile} profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
+    {shopsOpen && <ShopDirectoryDialog shared={sharedDirectory} onClose={() => setShopsOpen(false)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
     {reporting && <ReportView evaluate={modeling.evaluate} onClose={closeReport} input={{
