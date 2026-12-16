@@ -41,17 +41,18 @@ def element_size(geometry: Geometry, density: Density) -> float:
     return max(wanted, budget)
 
 
-def generate(gmsh: str, geometry: Geometry, density: Density, workdir: Path, cancel: Event, straight_edges: bool = False) -> Mesh:
+def generate(gmsh: str, geometry: Geometry, density: Density, workdir: Path, cancel: Event, straight_edges: bool = False, size: float = 1.0) -> Mesh:
     """Second-order tetrahedra. ``straight_edges`` keeps mid-side nodes off curved faces,
-    for geometry whose curved elements come out inverted."""
-    size = element_size(geometry, density)
+    for geometry whose curved elements come out inverted. ``size`` scales the density's
+    elements, curves included."""
+    scale, size = size, size * element_size(geometry, density)
     (workdir / "part.brep").write_text(geometry.brep, encoding="utf-8")
     mesh_file, log = workdir / "mesh.msh", workdir / "gmsh.log"
     mesh_file.unlink(missing_ok=True)
     command = [
         gmsh, "part.brep", "-3", "-order", "2", "-format", "msh22", "-save_all",
         "-clmin", f"{size / 6:.6g}", "-clmax", f"{size:.6g}",
-        "-setnumber", "Mesh.MeshSizeFromCurvature", "16",
+        "-setnumber", "Mesh.MeshSizeFromCurvature", f"{16 / scale:.6g}",
         "-setnumber", "Mesh.SecondOrderLinear", "1" if straight_edges else "0",
         "-setnumber", "Mesh.HighOrderOptimize", "0" if straight_edges else "2",
         "-o", mesh_file.name,
