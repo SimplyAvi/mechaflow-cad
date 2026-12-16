@@ -148,7 +148,7 @@ function bearings(): LibraryItem[] {
     designation: bearing.designation,
     facts: [
       ['Bore', `${bearing.boreMm} mm`], ['Outside', `${bearing.outerMm} mm`], ['Width', `${bearing.widthMm} mm`],
-      ['Dynamic load rating C', `${bearing.dynamicLoadN} N`],
+      ['Dynamic load rating C', `${bearing.dynamicLoadN.toLocaleString('en-US')} N`],
     ],
     geometry: stack(0, ['circle', bearing.outerMm, bearing.widthMm, bearing.boreMm]),
     color: BEARING,

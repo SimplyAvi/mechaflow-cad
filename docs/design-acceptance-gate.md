@@ -56,7 +56,7 @@ The pull request that builds a feature:
 
 ## The new workspace
 
-The modeling workspace is the default entry, so its steps open `/`, and cockpit steps open `/?workspace=cockpit`. Both paths are set in `e2e/gate/environment.ts` (`GATE_WORKSPACE_PATH` overrides the first). Required steps cover what the workspace does today: the sample assembly renders, can be measured and explodes, a part document survives a reload, a sketch extrudes into a solid, the sketch constraint solver reports each definition state, and the geometry kernel features rebuild to exact volumes.
+The modeling workspace is the default entry, so its steps open `/`, and cockpit steps open `/?workspace=cockpit`. Both paths are set in `e2e/gate/environment.ts` (`GATE_WORKSPACE_PATH` overrides the first). Required steps cover what the workspace does today: the sample assembly renders, can be measured and explodes, a part document survives a reload, a sketch extrudes into a solid, the sketch constraint solver reports each definition state, the geometry kernel features rebuild to exact volumes, and standard parts are inserted, checked against their ratings, proposed as fasteners and chosen for tree nodes.
 
 When a workspace step replaces a cockpit step, retire the old id in `required-steps.json`: remove it from `required` and add `"retired": { "<old id>": "<new required id>" }`.
 

@@ -65,12 +65,10 @@ export const robotArm: Journey = {
     shared.undoRedo('arm'),
     shared.keyboardSelection('arm'),
     shared.kernelFeatures('arm', 'Elbow'),
-    feature('standard-parts', 'F20', 'Insert a standard M5 screw from the parts library by default', async (context) => {
-      await selectPart(context, 'Shoulder motor');
-      await context.page.getByRole('button', { name: /standard parts library/i }).click();
-      await context.page.getByRole('searchbox', { name: /search parts/i }).fill('M5 socket head');
-      await context.expect(context.page.getByRole('option', { name: /M5.*socket head/i }).first()).toBeVisible();
-    }),
+    shared.standardParts('arm'),
+    shared.selectionCheck('arm'),
+    shared.standardFasteners('arm'),
+    shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
     shared.mateMovesChain('arm', 'Shoulder', 'Gripper'),
     shared.motionSemantics('arm', 'Base', 'Shoulder', 'Driven'),

@@ -218,7 +218,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
 
     insert: { label: 'Insert component', hint: 'Insert a standard part from the library. Custom parts cannot be inserted yet.', reason: locked, run: onInsertPart },
     parts: {
-      label: 'Standard parts library', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
+      label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
       expanded: partsOpen, run: onToggleParts,
     },
     fasteners: {

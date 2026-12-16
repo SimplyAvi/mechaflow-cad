@@ -396,6 +396,140 @@ export const decompose = (id: string, sentence: string, kind: RegExp, root: stri
   },
 });
 
+/** An empty assembly and the library opened from it. Nothing is saved. */
+const openLibrary = async (context: StepContext): Promise<Locator> => {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  await page.getByRole('button', { name: 'New assembly' }).first().click();
+  // The empty assembly offers a standard part first.
+  await page.getByRole('button', { name: 'Insert a standard part' }).click();
+  const parts = page.getByRole('complementary', { name: 'Standard parts' });
+  await expect(parts.getByRole('searchbox', { name: 'Search parts' })).toBeFocused();
+  return parts;
+};
+
+const insertFromLibrary = async (parts: Locator, query: string, option: RegExp): Promise<void> => {
+  await parts.getByRole('searchbox', { name: 'Search parts' }).fill(query);
+  await parts.getByRole('option', { name: option }).first().click();
+  await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+};
+
+export const standardParts = (id: string): Step => ({
+  id: `${id}.standard-parts`,
+  title: 'Insert a standard M5 screw from the parts library by default',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parts = await openLibrary(context);
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('M5 socket head');
+    const options = parts.getByRole('listbox', { name: 'Parts' }).getByRole('option');
+    await expect(options.first()).toHaveAccessibleName(/M5.*socket head/i);
+    await expect(options.filter({ hasNotText: /M5.*socket head/i })).toHaveCount(0);
+
+    // Ratings and where they come from are shown before anything is inserted.
+    await parts.getByRole('option', { name: /M5 × 16 socket head/ }).click();
+    const detail = parts.getByRole('group', { name: /^Details of M5 × 16/ });
+    await expect(detail).toContainText('Proof load (tension)');
+    await expect(detail).toContainText('8,230 N');
+    await expect(detail.getByRole('link', { name: /Optimas/ }).first()).toHaveAttribute('href', /^https:/);
+    await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    await expect(tree).toContainText('M5 × 16 socket head cap screw');
+    await expect(tree).toContainText('standard');
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const selectionCheck = (id: string): Step => ({
+  id: `${id}.selection-check`,
+  title: 'A standard part is checked against its rating, with the margin, and priced in the bill of materials',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parts = await openLibrary(context);
+    await insertFromLibrary(parts, '608', /608ZZ/);
+
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    const load = parts.getByRole('textbox', { name: 'Radial load (N)' });
+    const run = parts.getByRole('button', { name: 'Check against rating' });
+    const result = parts.getByRole('region', { name: /^Selection check/ }).getByRole('status');
+    await expect(result).toContainText('Not checked');
+    await load.fill('200');
+    await run.click();
+    // 200 N × 1.5 against the 1,370 N static rating.
+    await expect(result).toContainText('Within rating');
+    await expect(result).toContainText('margin 357%');
+    await load.fill('2000');
+    await run.click();
+    await expect(result).toContainText('Over rating');
+    await expect(result).toContainText('short by');
+
+    await parts.getByRole('button', { name: 'Materials' }).click();
+    const bill = parts.getByRole('table');
+    await expect(bill.getByRole('row', { name: /608ZZ/ })).toContainText('$1.74');
+    await expect(bill.getByRole('row', { name: /608ZZ/ })).toContainText('Over rating');
+    await expect(bill.getByRole('row', { name: /Priced total/ })).toContainText('$1.74');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const standardFasteners = (id: string): Step => ({
+  id: `${id}.standard-fasteners`,
+  title: 'Standard screws for the holes of a design are proposed, and added only when accepted',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A joint with a NEMA 17 motor mount');
+    for (const title of ['Motor mount plate', 'Output link']) await proposal(queue, title).press('Accept');
+    for (const title of [/motor from the library/, /motor screws with washers/]) await queue.getByRole('article', { name: title }).getByRole('button', { name: 'Reject' }).click();
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    await expect(tree).not.toContainText('washer');
+
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    const screws = queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ });
+    await expect(screws).toContainText('ISO 4762');
+    await expect(tree).not.toContainText('washer');
+    await screws.getByRole('button', { name: 'Accept' }).click();
+    await expect(tree).toContainText('M3 plain washer');
+    await expect(tree).toContainText('socket head cap screw');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const standardNode = (id: string, sentence: string, kind: RegExp, node: string): Step => ({
+  id: `${id}.standard-node`,
+  title: 'A standard part in the part tree is filled from the parts library',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(dialog, sentence, 'Continue');
+    await dialog.getByRole('radio', { name: kind }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+    await page.getByRole('region', { name: /proposed (part|system) tree/i }).getByRole('button', { name: /^Accept all \d+$/ }).click();
+
+    await page.getByRole('tree', { name: 'System tree' }).getByRole('treeitem', { name: node, exact: true }).press('Enter');
+    const selected = page.getByRole('region', { name: 'Selected node' });
+    await expect(selected).toContainText('Standard part: Joint motor');
+    await selected.getByRole('button', { name: 'Choose a standard part' }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await expect(parts).toContainText(`Choosing the part for ${node}`);
+    await parts.getByRole('option', { name: /NEMA 17/ }).click();
+    await parts.getByRole('button', { name: 'Use this part' }).click();
+    await expect(selected).toContainText(/Standard part: NEMA 17/);
+    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText(node);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const workspaceSolids = (id: string): Step => ({
   id: `${id}.workspace-solids`,
   title: 'The new 3D workspace renders a sample assembly and measures the solid you select',

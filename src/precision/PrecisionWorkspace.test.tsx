@@ -534,4 +534,58 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(screen.queryByLabelText('Document name')).not.toBeInTheDocument();
     });
   });
+
+  describe('standard parts', () => {
+    const panel = () => within(screen.getByRole('complementary', { name: 'Standard parts' }));
+    const search = (value: string) => fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value } });
+    const listed = () => within(panel().getByRole('listbox', { name: 'Parts' })).getAllByRole('option');
+
+    it('walks the results with the keyboard and starts an assembly by inserting one', async () => {
+      await project().mount();
+      click('Standard parts');
+      expect(panel().getByRole('searchbox', { name: 'Search parts' })).toHaveFocus();
+      search('608');
+      fireEvent.keyDown(panel().getByRole('searchbox'), { key: 'ArrowDown' });
+      expect(listed()[0]).toHaveFocus();
+      expect(listed()[0]).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+      expect(tree().getByRole('button', { name: /608ZZ/ })).toHaveTextContent('standard');
+      expect(tabs().getByRole('button', { name: /^Assembly 1,/ })).toBeInTheDocument();
+      // One step, which Undo takes back.
+      click('Undo');
+      expect(tree().queryByRole('button', { name: /608ZZ/ })).not.toBeInTheDocument();
+    });
+
+    it('closes on Escape and gives focus back to what opened it', async () => {
+      await project().mount();
+      const opener = screen.getByRole('button', { name: 'Standard parts' });
+      opener.focus();
+      fireEvent.click(opener);
+      fireEvent.keyDown(panel().getByRole('searchbox'), { key: 'Escape' });
+      expect(screen.queryByRole('complementary', { name: 'Standard parts' })).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+    });
+
+    it('shows every part that fits a tree node, whatever was searched before', async () => {
+      await project().mount();
+      click('Standard parts');
+      search('608');
+      ribbon('New design…');
+      const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
+      fireEvent.change(dialog.getByRole('textbox', { name: 'What are you building?' }), { target: { value: 'A robot arm, 5 lb payload' } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(dialog.getByRole('radio', { name: /industrial/i }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Create blank design' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Accept all \d+$/ }));
+      const node = within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name: 'Shoulder motor' });
+      fireEvent.keyDown(node, { key: 'Enter' });
+      click('Choose a standard part');
+      expect(panel().getByRole('searchbox')).toHaveValue('');
+      expect(listed().length).toBeGreaterThan(1);
+      fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+      fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
+      expect(screen.getByRole('region', { name: 'Selected node' })).toHaveTextContent('Standard part: NEMA 17');
+      expect(screen.queryByRole('complementary', { name: 'Standard parts' })).not.toBeInTheDocument();
+    });
+  });
 });

@@ -27,7 +27,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Cross-reference requirements</dt>
       <dd>References searches the standards, regulations, datasheets and library parts you import, plus the built-in advisory rules. Link one to a requirement, record whether it is met and why. The judgement is yours; nothing here certifies compliance.</dd>
       <dt>Use standard parts</dt>
-      <dd>Standard parts library holds screws, nuts, washers, bearings and motors with their published ratings. Insert one, state what the design asks of it under Check, and read the bill of materials. Add fasteners proposes screws for the clearance holes you have. A check compares numbers; it does not certify a design.</dd>
+      <dd>Standard parts holds screws, nuts, washers, bearings and motors with their published ratings. Insert one, state what the design asks of it under Check, and read the bill of materials. Add fasteners proposes screws for the clearance holes you have. A check compares numbers; it does not certify a design.</dd>
       <dt>Model a part</dt>
       <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
       <dt>Proposals</dt>

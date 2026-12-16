@@ -78,7 +78,7 @@ function ItemDetail({ item, assembly, locked, choosing, onInsert }: {
         : <p className="parts-basis">No price recorded. The bill of materials lists it as not priced.</p>}
       <h4>Sources</h4>
       <ul className="parts-sources">{item.sourceIds.map(sourceId => <li key={sourceId}><Source id={sourceId} /></li>)}</ul>
-      <p className="parts-basis">The view shows a simplified envelope, not the maker's model.</p>
+      <p className="parts-basis">The view shows a simplified envelope, not the maker's model. {LIBRARY_NOTE}</p>
     </div>
     <form className="parts-insert" onSubmit={submit} noValidate>
       {!choosing && <>
@@ -102,6 +102,16 @@ function LibraryView({ assembly, request, locked, choosing, onInsert, onBrowse }
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  // An earlier search must not hide the parts that can fill a node just asked about.
+  const [askedFor, setAskedFor] = useState(choosing?.nodeId);
+  if (askedFor !== choosing?.nodeId) {
+    setAskedFor(choosing?.nodeId);
+    if (choosing) {
+      setQuery('');
+      setCategory('all');
+      setChosen(null);
+    }
+  }
   const results = searchItems(query, category).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
   const item = results.find(entry => entry.itemId === chosen) ?? (query.trim() ? results[0] : undefined);
   /** The option Tab lands on: the chosen one, or the first. */
@@ -136,7 +146,7 @@ function LibraryView({ assembly, request, locked, choosing, onInsert, onBrowse }
       <button type="button" onClick={onBrowse}>Browse all</button>
     </div>}
     <div className="parts-find">
-      <input ref={search} type="search" name="part-search" aria-label="Search parts" placeholder="M5 socket head, 608, NEMA 17" value={query}
+      <input ref={search} type="search" name="part-search" aria-label="Search parts" placeholder="M5, 608, NEMA 17" value={query}
         aria-controls={`${id}-list`} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
           if (event.key !== 'ArrowDown' || !results.length) return;
@@ -160,7 +170,7 @@ function LibraryView({ assembly, request, locked, choosing, onInsert, onBrowse }
       <button type="button" onClick={() => { setQuery(''); setCategory('all'); search.current?.focus(); }}>Show all parts</button>
     </div>}
     {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} onInsert={count => onInsert(item, count)} />
-      : results.length > 0 && <p className="parts-hint">Choose a part to see its ratings and insert it.</p>}
+      : results.length > 0 && <p className="parts-hint">Choose a part to see its ratings and insert it. {LIBRARY_NOTE}</p>}
   </>;
 }
 
@@ -216,7 +226,7 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
     {fields.map(quantity => field(quantity, fieldLabel(quantity)))}
     {field('safetyFactor', 'Safety factor on loads')}
     {problem && <p id={`${id}-problem`} className="parts-problem" role="alert">{problem.text}</p>}
-    <button type="submit" className="is-primary" disabled={locked}>Check</button>
+    <button type="submit" className="is-primary" disabled={locked}>Check against rating</button>
   </form>;
 }
 
@@ -375,7 +385,6 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
     {/* Kept mounted, so a search survives a look at the other views. */}
     <div className="parts-body" hidden={view !== 'library'}>
       <LibraryView assembly={assembly} request={request} locked={locked} choosing={choosing} onInsert={insert} onBrowse={onBrowse} />
-      <p className="parts-note">{LIBRARY_NOTE}</p>
     </div>
     {view === 'check' && (placed.length
       ? <CheckView key={assembly!.id} placed={placed} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onRemove={remove} />

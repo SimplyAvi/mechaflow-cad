@@ -189,6 +189,8 @@ The API accepts either a part or an assembly target. Assembly previews aggregate
 - Solver input placeholders for geometry source, mesh sizing, FreeCAD documents, Gmsh models, and CalculiX decks.
 - Expected artifacts for FreeCAD geometry prep, Gmsh mesh, CalculiX input and result files, and a report JSON.
 
+A part with a `library_item` is off the shelf and checked by selection ([standard parts](standard-parts.md)). Its readiness state is `not_applicable`, assembly previews aggregate only custom parts, and queuing a structural analysis job for it returns `409`.
+
 These previews are not FEA results. Any seeded capacity is labeled as a demo estimate and remains review-required until a real solver and engineering review replace it.
 
 ## Analysis job queue and recommendations

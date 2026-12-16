@@ -21,7 +21,6 @@
 .precision-app .parts-basis { color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
 .parts-basis em { margin-left: 5px; padding: 0 5px; border: 1px solid var(--pw-line); border-radius: 4px; color: var(--pw-muted); font-size: 10px; font-style: normal; }
 .precision-app .parts-hint { padding: 10px 12px; color: var(--pw-muted); font-size: 12px; }
-.precision-app .parts-note { flex: none; padding: 6px 12px 8px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 10px; line-height: 1.4; }
 .precision-app .parts-padded { padding: 0 12px 10px; }
 .precision-app .parts-problem { padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
 .parts-empty { padding: 16px; color: var(--pw-muted); }
@@ -33,7 +32,9 @@
 .precision-app .system-choose:hover:not(:disabled) { background: #3a4b60; }
 .parts-find { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) 104px; gap: 6px; padding: 0 12px 6px; border-bottom: 1px solid var(--pw-line); }
 .precision-app .parts-count { grid-column: 1 / -1; color: var(--pw-muted); font-size: 11px; }
-.parts-body > .parts-list { flex: 1 1 40%; min-height: 72px; overflow: auto; }
+/* A short list takes only what it needs, so the detail below gets the rest. */
+.parts-body > .parts-list { flex: 0 1 auto; min-height: 56px; max-height: 45%; overflow: auto; }
+.parts-body > .parts-list:has(~ .parts-hint) { max-height: none; }
 .parts-body > .parts-empty, .parts-body > .parts-hint { flex: none; }
 .parts-list li { display: block; padding: 5px 12px; border-bottom: 1px solid #e6ebf0; cursor: pointer; }
 .parts-list li:hover { background: #eef3f8; }
@@ -43,7 +44,7 @@
 .parts-name { font-weight: 600; line-height: 1.35; }
 .parts-meta { color: var(--pw-muted); font-size: 11px; font-weight: 400; }
 
-.parts-detail { display: flex; flex: 1 1 60%; flex-direction: column; min-height: 0; border-top: 2px solid var(--pw-line); background: white; }
+.parts-detail { display: flex; flex: 1 1 0; flex-direction: column; min-height: min(220px, 48%); border-top: 2px solid var(--pw-line); background: white; }
 .parts-detail-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 10px; }
 .precision-app .parts-detail-scroll:focus-visible { outline-offset: -2px; }
 .precision-app .parts-facts { margin-top: 6px; font-size: 12px; }
@@ -108,11 +109,16 @@
   .precision-stage.has-parts { grid-template-columns: minmax(0, 1fr) 300px; }
   .precision-stage.has-dock.has-parts { grid-template-columns: 208px minmax(0, 1fr) 300px; }
 }
+/* Beside the panel the view is narrow: keep the presets on one line next to the selection card. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .precision-app .precision-stage.has-parts .task-panel { width: 240px; }
+  .precision-stage.has-parts .view-bar { max-width: calc(100% - 272px); }
+  .precision-app .precision-stage.has-parts .view-bar button { padding-inline: 5px; }
+}
 @media (max-width: 760px) {
   /* Under the view, so an inserted part is seen arriving. */
   .precision-stage.has-parts, .precision-stage.has-dock.has-parts { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 36%) minmax(0, 64%); }
   .parts-panel { border-top: 1px solid var(--pw-line); border-left: 0; }
-  .precision-app .parts-note { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .parts-meter span { transition: none; }
