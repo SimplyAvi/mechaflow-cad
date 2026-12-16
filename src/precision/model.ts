@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Path, Shape, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { KernelSolid } from '../kernel/types';
 import type { FeatureHistory } from './topologyLabels';
 import { closedProfile, type ProfileOutline } from './profile';
@@ -21,10 +22,14 @@ export function animationProgress(from: number, to: number, elapsed: number, red
 
 /** Analytic primitive parameters are canonical millimeters, never renderer vertices. */
 export type Vec3 = readonly [number, number, number];
+/** One prism of a stack. `sizeMm` is a circle's diameter, a hexagon's width across flats
+ * or a square's side; `boreMm` is a hole through its centre. */
+export interface StackSection { shape: 'circle' | 'hexagon' | 'square'; sizeMm: number; boreMm: number | null; lengthMm: number }
 export type PrimitiveFeature =
   | { kind: 'extrusion'; plane: SketchPlane; size: Vec3 }
   | { kind: 'box'; size: Vec3 }
-  | { kind: 'cylinder'; radius: number; length: number };
+  | { kind: 'cylinder'; radius: number; length: number }
+  | { kind: 'stack'; baseMm: number; sections: StackSection[] };
 /** A disposable document-to-scene projection, never a backend-v1 primitive. */
 export type SolidFeature = PrimitiveFeature
   | { kind: 'profile-extrusion'; plane: SketchPlane; profile: ProfileOutline; depthMm: number }
@@ -50,6 +55,35 @@ export function assertPositive(...values: number[]): void {
   }
 }
 
+export function sectionAreaMm2({ shape, sizeMm, boreMm }: StackSection): number {
+  const outline = shape === 'circle' ? Math.PI * sizeMm ** 2 / 4 : shape === 'hexagon' ? Math.sqrt(3) / 2 * sizeMm ** 2 : sizeMm ** 2;
+  return outline - (boreMm ? Math.PI * boreMm ** 2 / 4 : 0);
+}
+
+/** The corners of a polygonal section, counterclockwise about its centre. */
+export function sectionCorners({ shape, sizeMm }: StackSection): [number, number][] {
+  const half = sizeMm / 2;
+  if (shape === 'square') return [[-half, -half], [half, -half], [half, half], [-half, half]];
+  return Array.from({ length: 6 }, (_, i) => [sizeMm / Math.sqrt(3) * Math.cos(i * Math.PI / 3), sizeMm / Math.sqrt(3) * Math.sin(i * Math.PI / 3)]);
+}
+
+function stackGeometry(baseMm: number, sections: StackSection[]): BufferGeometry {
+  let z = baseMm;
+  const prisms = sections.map(section => {
+    assertPositive(section.sizeMm, section.lengthMm);
+    const shape = new Shape();
+    if (section.shape === 'circle') shape.absarc(0, 0, section.sizeMm / 2, 0, Math.PI * 2, false);
+    else sectionCorners(section).forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
+    if (section.boreMm) shape.holes.push(new Path().absarc(0, 0, section.boreMm / 2, 0, Math.PI * 2, true));
+    const prism = new ExtrudeGeometry(shape, { depth: section.lengthMm, steps: 1, bevelEnabled: false, curveSegments: 32 }).translate(0, 0, z);
+    z += section.lengthMm;
+    return prism;
+  });
+  const merged = mergeGeometries(prisms);
+  prisms.forEach(prism => prism.dispose());
+  return merged;
+}
+
 export function createGeometry(feature: SolidFeature): BufferGeometry {
   if (feature.kind === 'profile-extrusion') {
     assertPositive(feature.depthMm);
@@ -71,6 +105,7 @@ export function createGeometry(feature: SolidFeature): BufferGeometry {
     geometry.setIndex(new BufferAttribute(feature.solid.indices.slice(), 1));
     return geometry;
   }
+  if (feature.kind === 'stack') return stackGeometry(feature.baseMm, feature.sections);
   if (feature.kind !== 'cylinder') {
     assertPositive(...feature.size);
     const geometry = new BoxGeometry(...feature.size);
@@ -89,6 +124,7 @@ export function volumeMm3(feature: SolidFeature): number {
     return closedProfile(feature.profile).areaMm2 * feature.depthMm;
   }
   if (feature.kind === 'mesh') return feature.solid.volumeMm3;
+  if (feature.kind === 'stack') return feature.sections.reduce((total, section) => total + sectionAreaMm2(section) * section.lengthMm, 0);
   if (feature.kind !== 'cylinder') {
     assertPositive(...feature.size);
     return feature.size[0] * feature.size[1] * feature.size[2];
@@ -105,6 +141,11 @@ export function featureSize(feature: SolidFeature): Vec3 {
   if (feature.kind === 'mesh') {
     const [min, max] = feature.solid.bounds;
     return [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+  }
+  if (feature.kind === 'stack') {
+    // A hexagon is drawn with two corners on the X axis, so X is its width across corners.
+    const across = (section: StackSection, axis: 0 | 1) => section.shape === 'hexagon' && axis === 0 ? section.sizeMm * 2 / Math.sqrt(3) : section.sizeMm;
+    return [Math.max(...feature.sections.map(s => across(s, 0))), Math.max(...feature.sections.map(s => across(s, 1))), feature.sections.reduce((sum, s) => sum + s.lengthMm, 0)];
   }
   return feature.kind !== 'cylinder' ? feature.size : [feature.radius * 2, feature.radius * 2, feature.length];
 }

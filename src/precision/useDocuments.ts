@@ -152,6 +152,14 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     create(kind: 'part' | 'assembly') {
       start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
     },
+    /** A new assembly with a first change already made, so Undo takes it back. */
+    startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {
+      changed();
+      const blank = saveDocument(newAssembly(nextName('Assembly')));
+      const file = fileWith({ file: blank, saved: null, token: null, history: emptyStack() }, build(blank.document as AssemblyDocument));
+      show({ file, saved: null, token: null, history: record(emptyStack(), label, blank.document) });
+      setNotice(message);
+    },
     /** A blank assembly that carries what the user said they are building. */
     startDesign(brief: DesignBrief) {
       const base = designName(brief);

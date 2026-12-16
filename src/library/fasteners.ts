@@ -1,0 +1,273 @@
+/* Standard-first proposals for the review queue. On an assembly: screws, washers and
+ * nuts from the library for the clearance holes its custom parts have. On a part: a
+ * standard size for a hole that is close to one. Nothing here is applied without
+ * review, and no joint is analyzed or sized for load. */
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { fromFaceUV } from '../kernel/references';
+import { editDocument } from '../precision/documentFile';
+import {
+  identity, referenceTo, resolvePart,
+  type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
+  type PartDocument, type PartFeature, type Proposal, type SketchFeature,
+} from '../precision/documents';
+import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
+import { itemById, items, type LibraryItem } from './catalog';
+import { clearanceThread, holeSizes, tappingThread } from './holeSizes';
+import { libraryPartDocument } from './part';
+
+export const FASTENER_RECIPE = 'standard-fasteners';
+export const HOLE_RECIPE = 'standard-holes';
+
+/** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`. */
+export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number }
+
+const scaled = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+const plus = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
+/** The circles of a sketch that are holes: all of them, less the rim of a round outline. */
+function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterMm: number }[] {
+  const points = new Map(sketch.points.map(point => [point.id, point.uv]));
+  const circles = sketch.entities.flatMap(entity => entity.kind === 'circle' ? [{ at: points.get(entity.center)!, diameterMm: entity.radius * 2 }] : []);
+  if (circles.length === sketch.entities.length && circles.length) {
+    circles.splice(circles.findIndex(circle => circle.diameterMm === Math.max(...circles.map(item => item.diameterMm))), 1);
+  }
+  return circles;
+}
+
+/** The holes that run along the extrusion: from its sketch, from cuts on the same
+ * plane and from hole features on its two caps. Holes in side faces are not read. */
+export function holesOf(part: PartDocument): Hole[] {
+  if (part.source.kind === 'library') return [];
+  const extrude = part.features.find((item): item is Extract<PartFeature, { kind: 'extrude' }> => item.kind === 'extrude');
+  if (!extrude) return [];
+  const sketch = (id: string) => part.features.find((item): item is SketchFeature => item.kind === 'sketch' && item.id === id)!;
+  const planeOf = (feature: SketchFeature): SketchPlane => part.datumPlanes.find(item => item.id === feature.planeId)!.plane;
+  const base = sketch(extrude.sketchId), plane = planeOf(base), { u, v, n } = planeFrames[plane];
+  const depth = extrude.depthMm;
+  const onPlane = ([a, b]: [number, number]): Vec3 => plus(scaled(u, a), scaled(v, b));
+  const holes: Hole[] = sketchCircles(base).map(circle => ({ from: onPlane(circle.at), axis: n, lengthMm: depth, diameterMm: circle.diameterMm }));
+  for (const feature of part.features) {
+    if (feature.kind === 'cut') {
+      const source = sketch(feature.sketchId), [circle] = source.entities;
+      // A cut is a round hole only when its profile is one circle.
+      if (planeOf(source) !== plane || source.entities.length !== 1 || circle.kind !== 'circle') continue;
+      const center = source.points.find(point => point.id === circle.center)!.uv;
+      holes.push({ from: onPlane(center), axis: n, lengthMm: Math.min(depth, feature.depthMm ?? depth), diameterMm: circle.radius * 2 });
+    }
+    if (feature.kind === 'hole' && feature.face.featureId === extrude.id && (feature.face.face === 'start' || feature.face.face === 'end')) {
+      const top = feature.face.face === 'end';
+      const normal = scaled(n, top ? 1 : -1);
+      const center = fromFaceUV(feature.at, normal, scaled(n, top ? depth : 0));
+      const lengthMm = Math.min(depth, feature.depthMm ?? depth);
+      // Stored from its low end along the plane normal, whichever cap it starts on.
+      holes.push({ from: top ? plus(center, scaled(n, -lengthMm)) : center, axis: n, lengthMm, diameterMm: feature.diameterMm });
+    }
+  }
+  return holes;
+}
+
+/* Fasteners for an assembly */
+
+/** Holes on one line through the assembly, measured along `direction`. */
+interface Stack { direction: Vector3; foot: Vector3; spans: { low: number; high: number; diameterMm: number; instanceId: string }[] }
+const LINE_TOLERANCE_MM = 0.2;
+
+const upward = (axis: Vector3): Vector3 => {
+  const sign = Math.abs(axis.z) > 1e-6 ? Math.sign(axis.z) : Math.abs(axis.y) > 1e-6 ? Math.sign(axis.y) : Math.sign(axis.x);
+  return axis.clone().multiplyScalar(sign);
+};
+
+const placement = (instance: AssemblyInstance) => new Matrix4().makeRotationFromEuler(new Euler(...instance.rotationRad, 'XYZ')).setPosition(...instance.positionMm);
+
+function stacks(assembly: AssemblyDocument): Stack[] {
+  const lines: Stack[] = [];
+  for (const instance of assembly.instances) {
+    const part = resolvePart(assembly, instance.reference), matrix = placement(instance);
+    for (const hole of holesOf(part)) {
+      const start = new Vector3(...hole.from).applyMatrix4(matrix);
+      const end = new Vector3(...plus(hole.from, scaled(hole.axis, hole.lengthMm))).applyMatrix4(matrix);
+      const direction = upward(end.clone().sub(start).normalize());
+      const foot = start.clone().addScaledVector(direction, -start.dot(direction));
+      let line = lines.find(item => item.direction.dot(direction) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
+      if (!line) lines.push(line = { direction, foot, spans: [] });
+      const ends = [start.dot(direction), end.dot(direction)];
+      line.spans.push({ low: Math.min(...ends), high: Math.max(...ends), diameterMm: hole.diameterMm, instanceId: instance.id });
+    }
+  }
+  return lines;
+}
+
+const screwsFor = (thread: string): LibraryItem[] => items.filter(item => item.category === 'screw' && item.thread === thread).sort((a, b) => a.lengthMm! - b.lengthMm!);
+export const washerFor = (thread: string): LibraryItem => items.find(item => item.category === 'washer' && item.thread === thread)!;
+export const nutFor = (thread: string): LibraryItem => items.find(item => item.category === 'nut' && item.thread === thread)!;
+/** The shortest library screw at least `neededMm` long and no longer than `limitMm`,
+ * or else the longest that stays within the limit and reaches `leastMm`. */
+export function screwOfLength(thread: string, neededMm: number, limitMm = Infinity, leastMm = neededMm): LibraryItem | undefined {
+  const fitting = screwsFor(thread).filter(item => item.lengthMm! <= limitMm + 1e-9);
+  return fitting.find(item => item.lengthMm! >= neededMm - 1e-9) ?? fitting.reverse().find(item => item.lengthMm! >= leastMm - 1e-9);
+}
+
+/** The rotation that turns a library part's +Z axis onto `direction`. */
+function rotationTo(direction: Vector3): Vec3 {
+  const euler = new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), direction), 'XYZ');
+  return [euler.x, euler.y, euler.z].map(value => Math.abs(value) < 1e-9 ? 0 : value) as unknown as Vec3;
+}
+const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
+
+/** `host` is the component the item sits on. */
+export interface Seat { point: Vec3; rotationRad: Vec3; host: string }
+/** Changes that add one library item at each seat, reusing the part when the assembly has it,
+ * each fastened to its host so it moves with that component. */
+export function placements(assembly: AssemblyDocument, item: LibraryItem, seats: Seat[], prefix: string): AssemblyChange[] {
+  const part = libraryPartDocument(item.itemId);
+  const present = assembly.instances.filter(instance => instance.reference.versionId === part.versionId).length;
+  return [
+    { collection: 'parts', before: null, after: part },
+    ...seats.flatMap(({ point, rotationRad, host }, i): AssemblyChange[] => {
+      const id = `${prefix}-${item.itemId}-${i + 1}`, name = present + i ? `${part.name} (${present + i + 1})` : part.name;
+      return [
+        {
+          collection: 'instances', before: null,
+          after: { id, name, reference: referenceTo(part), positionMm: point.map(tidy) as unknown as Vec3, rotationRad, grounded: false, metadata: {} },
+        },
+        {
+          collection: 'mates', before: null,
+          // No connector frames: the mate keeps the placement above.
+          after: {
+            id: `${id}-mate`, name, kind: 'fastened', motion: null, limits: null, metadata: {},
+            ends: [{ instanceId: host, portId: null, frame: null }, { instanceId: id, portId: null, frame: null }],
+          },
+        },
+      ];
+    }),
+  ];
+}
+
+const proposal = (id: string, groupId: string, title: string, rationale: string[], changes: Proposal['changes'], recipeId: string, requires: string[] = []): Proposal => ({
+  id, title, status: 'pending', requires, rationale, changes,
+  source: { recipeId, recipeVersion: 1, groupId, prompt: null, parameters: [] },
+});
+
+function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
+  const taken = assembly.instances.filter(instance => {
+    const source = resolvePart(assembly, instance.reference).source;
+    return source.kind === 'library' && itemById(source.itemId)?.category === 'screw';
+  }).map(instance => {
+    const direction = new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
+    const at = new Vector3(...instance.positionMm);
+    return { direction: upward(direction), foot: at.clone().addScaledVector(upward(direction), -at.dot(upward(direction))) };
+  });
+  interface Group { thread: string; screw: LibraryItem; tapped: boolean; seats: Seat[]; nutSeats: Seat[]; grips: number[] }
+  const groups = new Map<string, Group>();
+  const unmatched = new Map<number, number>();
+  let fitted = 0;
+  for (const line of stacks(assembly)) {
+    const clearance = line.spans.filter(span => clearanceThread(span.diameterMm));
+    if (!clearance.length) {
+      for (const span of line.spans) unmatched.set(tidy(span.diameterMm), (unmatched.get(tidy(span.diameterMm)) ?? 0) + 1);
+      continue;
+    }
+    // The smallest clearance hole on the line decides the screw.
+    const thread = clearanceThread(Math.min(...clearance.map(span => span.diameterMm)))!;
+    if (taken.some(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM)) {
+      fitted++;
+      continue;
+    }
+    const { screwMm } = holeSizes[thread], washer = washerFor(thread);
+    let low = Math.min(...clearance.map(span => span.low)), high = Math.max(...clearance.map(span => span.high));
+    const tap = line.spans.find(span => tappingThread(span.diameterMm) === thread && (span.high <= low + 1e-6 || span.low >= high - 1e-6));
+    // The head goes on the far side from the thread; by default on top.
+    let direction = line.direction;
+    if (tap && tap.low >= high - 1e-6) {
+      direction = direction.clone().negate();
+      [low, high] = [-high, -low];
+    }
+    const grip = high - low + washer.lengthMm!;
+    const screw = tap
+      ? screwOfLength(thread, grip + screwMm, grip + (tap.high - tap.low), grip + screwMm / 2)
+      : screwOfLength(thread, grip + screwMm);
+    if (!screw) continue;
+    const key = `${screw.itemId}:${Boolean(tap)}`;
+    const group = groups.get(key) ?? { thread, screw, tapped: Boolean(tap), seats: [], nutSeats: [], grips: [] };
+    const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
+    // The parts the head and the nut bear on: the outermost ones at each end.
+    const flipped = direction !== line.direction;
+    const outer = (end: 'low' | 'high') => clearance.reduce((found, span) => (end === 'high') !== flipped
+      ? span.high > found.high ? span : found
+      : span.low < found.low ? span : found).instanceId;
+    group.seats.push(seat(high, outer('high')));
+    if (!tap) group.nutSeats.push(seat(low - nutFor(thread).lengthMm!, outer('low')));
+    group.grips.push(grip);
+    groups.set(key, group);
+  }
+
+  const others = [...unmatched].map(([diameter, count]) => `${count} × Ø${diameter}`).join(', ');
+  const skipped = others ? [`Not fastened, no standard clearance size matches: ${others} mm.`] : [];
+  if (!groups.size) {
+    throw Error(fitted ? 'Every standard clearance hole already has a library screw.'
+      : `No standard screw clearance holes (M3 to M8) were found in the custom parts.${others ? ` Holes found: ${others} mm.` : ''}`);
+  }
+  const groupId = identity();
+  // Proposals build on one another, so later ones number and reuse parts correctly.
+  let working = assembly;
+  const add = (changes: AssemblyChange[]) => {
+    working = { ...working, instances: [...working.instances, ...changes.flatMap(change => change.collection === 'instances' ? [change.after!] : [])] };
+    return changes;
+  };
+  return [...groups.values()].flatMap(({ thread, screw, tapped, seats, nutSeats, grips }, i) => {
+    const id = `${groupId}:screws-${i + 1}`, washer = washerFor(thread), count = seats.length;
+    const washerSeats = seats;
+    const screwSeats = seats.map(({ point, rotationRad, host }): Seat => ({
+      point: new Vector3(...point).addScaledVector(new Vector3(0, 0, 1).applyEuler(new Euler(...rotationRad, 'XYZ')), washer.lengthMm!).toArray() as Vec3,
+      rotationRad, host,
+    }));
+    const plural = count === 1 ? '' : 's';
+    const screws = proposal(id, groupId, `${count} × ${thread} × ${screw.lengthMm} screw${plural} with washer${plural}`, [
+      `Standard ${screw.designation} for ${count} ${holeSizes[thread].holeMm} mm clearance hole${plural}, the ISO 273 medium size for ${thread}.`,
+      tapped
+        ? `It threads into the ${holeSizes[thread].tapMm} mm tapping hole behind. The tapped thread is not modeled.`
+        : `The length leaves at least ${holeSizes[thread].screwMm} mm past ${tidy(Math.max(...grips))} mm of washer and parts, for a nut.`,
+      'State the load on a placed screw in Standard parts to check it.',
+      ...i ? [] : skipped,
+    ], [...add(placements(working, washer, washerSeats, id)), ...add(placements(working, screw, screwSeats, id))], FASTENER_RECIPE);
+    if (tapped) return [screws];
+    const nut = nutFor(thread), nutId = `${groupId}:nuts-${i + 1}`;
+    return [screws, proposal(nutId, groupId, `${count} × ${thread} nut${plural}`, [
+      `Standard ${nut.designation} behind the parts. Reject this if the screw goes into a thread or a part that is not modeled.`,
+    ], add(placements(working, nut, nutSeats, nutId)), FASTENER_RECIPE, [id])];
+  });
+}
+
+/* Hole sizes for a part */
+
+/** A hole this close to a standard size is taken to have meant it. */
+const NEAR_MM = 0.6;
+
+function holeProposals(part: PartDocument): Proposal[] {
+  const groupId = identity();
+  const list = part.features.flatMap(feature => {
+    if (feature.kind !== 'hole' || clearanceThread(feature.diameterMm) || tappingThread(feature.diameterMm)) return [];
+    const [thread, gap] = Object.entries(holeSizes)
+      .map(([name, size]) => [name, Math.abs(size.holeMm - feature.diameterMm)] as const)
+      .sort((a, b) => a[1] - b[1])[0];
+    if (gap > NEAR_MM) return [];
+    const { holeMm } = holeSizes[thread];
+    const changes: PartChange[] = [{ collection: 'features', before: feature, after: { ...feature, diameterMm: holeMm } }];
+    return [proposal(`${groupId}:${feature.id}`, groupId, `${feature.name}: ${tidy(feature.diameterMm)} mm to ${holeMm} mm`, [
+      `${holeMm} mm is the ISO 273 medium clearance size for a standard ${thread} screw.`,
+      'Keep the size you have if something other than a screw goes through it.',
+    ], changes, HOLE_RECIPE)];
+  });
+  if (!list.length) throw Error('Every hole is already a standard size, or not close to one.');
+  return list;
+}
+
+/** The document with standard-part proposals added for review. */
+export function proposeStandardParts<T extends CadDocument>(document: T): T {
+  const recipe = document.kind === 'assembly' ? FASTENER_RECIPE : HOLE_RECIPE;
+  if (document.proposals.some(item => item.status === 'pending' && item.source.recipeId === recipe)) {
+    throw Error('These are already waiting in the review queue. Accept or reject them first.');
+  }
+  const added = document.kind === 'assembly' ? fastenerProposals(document) : holeProposals(document);
+  return editDocument(document, draft => { draft.proposals = [...draft.proposals, ...added] as typeof draft.proposals; });
+}

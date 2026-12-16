@@ -23,6 +23,10 @@ import v27Part from '../../tests/fixtures/documents/v27-part.mfpart.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
 import v2Mated from '../../tests/fixtures/documents/v2-mated.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
+import v27Assembly from '../../tests/fixtures/documents/v27-assembly.mfassembly.json';
+import v28Assembly from '../../tests/fixtures/documents/v28-assembly.mfassembly.json';
+import v28Part from '../../tests/fixtures/documents/v28-part.mfpart.json';
+import standardParts from '../../tests/fixtures/documents/standard-parts.mfassembly.json';
 import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
 import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -74,7 +78,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  it.each([['full', full], ['featured', featured], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['standard parts', standardParts], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -152,9 +156,9 @@ describe('earlier saved documents', () => {
     expect(openDocument(v26Part)).toEqual(featured);
   });
 
-  it('opens a 2.7 part unchanged', () => {
-    expect(v27Part.schema_version).toBe('2.7');
-    expect(openDocument(v27Part)).toEqual(featured);
+  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(full)], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, full]])('opens a saved %s from an earlier release', (name, saved, expected) => {
+    expect(name.startsWith(saved.schema_version)).toBe(true);
+    expect(openDocument(saved)).toEqual(expected);
   });
 
   it('refuses a version 1 file that breaks a rule, as before', () => {

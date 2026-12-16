@@ -83,9 +83,12 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
     Draft202012Validator.check_schema(document_json_schema())
 
 
-@pytest.mark.parametrize("name", ["full.mfassembly.json", "featured.mfpart.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"])
+@pytest.mark.parametrize(
+    "name",
+    ["full.mfassembly.json", "featured.mfpart.json", "standard-parts.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"],
+)
 def test_current_documents_round_trip_unchanged(name: str) -> None:
-    saved = load(name) if name.startswith(("full", "featured")) else load_current(name)
+    saved = load(name) if name.startswith(("full", "featured", "standard")) else load_current(name)
     schema_validator().validate(saved)
     assert dump_document(read_document(json.dumps(saved))) == saved
 
@@ -120,12 +123,6 @@ def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) 
     assert dump_document(read_document(saved)) == expected
 
 
-def test_a_2_7_part_opens_with_its_content() -> None:
-    saved = load("v27-part.mfpart.json")
-    assert saved["schema_version"] == "2.7"
-    assert dump_document(read_document(saved)) == load("featured.mfpart.json")
-
-
 @pytest.mark.parametrize(
     ("saved_name", "current_name"),
     [("v26-part.mfpart.json", "featured.mfpart.json"), ("v26-assembly.mfassembly.json", None)],
@@ -135,6 +132,42 @@ def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: st
     assert saved["schema_version"] == "2.6"
     expected = load(current_name) if current_name else unframed(load_current(saved_name))
     assert dump_document(read_document(saved)) == expected
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [("v27-part.mfpart.json", "featured.mfpart.json"), ("v27-assembly.mfassembly.json", "full.mfassembly.json")],
+)
+def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.7"
+    current = load(current_name)
+    assert dump_document(read_document(saved)) == (unframed(current) if "assembly" in saved_name else current)
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [("v28-part.mfpart.json", "featured.mfpart.json"), ("v28-assembly.mfassembly.json", "full.mfassembly.json")],
+)
+def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.8"
+    assert dump_document(read_document(saved)) == load(current_name)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"/document/instances/0/demand/safetyFactor": 0.5},
+        {"/document/instances/0/demand/axialN": -1},
+        {"/document/instances/0/demand/loadN": 5},
+        {"/document/parts/0/features/0/primitive/sections": []},
+        {"/document/parts/0/features/0/primitive/sections/0/boreMm": 500},
+    ],
+)
+def test_invalid_demands_and_stacks_are_rejected(change: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("standard-parts.mfassembly.json"), change))
 
 
 def test_a_project_design_brief_reaches_its_first_assembly() -> None:
@@ -208,7 +241,8 @@ def test_seed_project_reads_as_documents() -> None:
         ("conn-finger", "electrical", ["5V", "GND", "SIG+", "SIG-"])
     ]
     original = finger.metadata["project_v1"]["part"]
-    assert original == DEFAULT_ASSEMBLY.parts[0].model_dump(mode="json")
+    # An unset library reference is left out, so documents from custom parts are unchanged.
+    assert original == DEFAULT_ASSEMBLY.parts[0].model_dump(mode="json", exclude={"library_item"})
 
     assert documents_from_project(project) == files, "reading the same project twice must be stable"
     for file in files:

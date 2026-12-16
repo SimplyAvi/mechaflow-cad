@@ -802,6 +802,7 @@ small,
   border: 1px solid rgba(245, 158, 11, 0.28);
 }
 
+.readiness-banner.state-not_applicable,
 .readiness-banner.state-solver_result_available {
   background: rgba(56, 189, 248, 0.12);
   border: 1px solid rgba(56, 189, 248, 0.28);
@@ -1067,6 +1068,7 @@ small,
   background: #86efac;
 }
 
+.readiness-pill.state-not_applicable,
 .readiness-pill.state-solver_result_available,
 .readiness-pill.state-available_not_fea {
   background: #7dd3fc;

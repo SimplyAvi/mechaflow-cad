@@ -1,0 +1,81 @@
+/* The bill of materials of an assembly. Standard parts are priced from the library;
+ * custom parts have no price here, and the totals say how much is missing. */
+import { resolvePart, type AssemblyDocument } from '../precision/documents';
+import { isUnchosen, itemFor } from './part';
+import type { Price } from './catalog';
+import { checkSelection, verdictLabels } from './selection';
+
+export interface BomLine {
+  key: string;
+  name: string;
+  kind: 'standard' | 'custom';
+  designation: string;
+  quantity: number;
+  price: Price | null;
+  totalUsd: number | null;
+  /** For standard parts: the worst selection check among the placements. */
+  check: string;
+}
+export interface Bom {
+  lines: BomLine[];
+  quantity: number;
+  pricedUsd: number;
+  /** Lines and pieces with no price, custom ones included. */
+  unpricedLines: number;
+  unpricedQuantity: number;
+}
+
+const cents = (value: number) => Math.round(value * 100) / 100;
+const worst = ['over', 'incomplete', 'not-checked', 'within'] as const;
+
+export function billOfMaterials(assembly: AssemblyDocument): Bom {
+  const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][] }>();
+  for (const instance of assembly.instances) {
+    const part = resolvePart(assembly, instance.reference);
+    const item = itemFor(part);
+    const key = item ? `${item.itemId}@${item.version}` : part.versionId;
+    const group = groups.get(key) ?? {
+      line: {
+        key, name: item?.name ?? part.name,
+        kind: part.source.kind === 'library' ? 'standard' as const : 'custom' as const,
+        designation: item?.designation ?? (part.source.kind !== 'library' ? 'Custom part'
+          : isUnchosen(part) ? 'No library part chosen' : `${part.source.itemId} v${part.source.version}, not in this library`),
+        price: item?.price ?? null,
+      },
+      quantity: 0, verdicts: [],
+    };
+    group.quantity++;
+    if (item) group.verdicts.push(checkSelection(item, instance.demand).verdict);
+    groups.set(key, group);
+  }
+  const lines = [...groups.values()]
+    .map(({ line, quantity, verdicts }): BomLine => ({
+      ...line, quantity,
+      totalUsd: line.price ? cents(line.price.amountUsd * quantity) : null,
+      check: verdicts.length ? verdictLabels[worst.find(verdict => verdicts.includes(verdict))!] : '',
+    }))
+    .sort((a, b) => Number(b.kind === 'standard') - Number(a.kind === 'standard') || a.name.localeCompare(b.name));
+  const unpriced = lines.filter(line => line.totalUsd === null);
+  return {
+    lines,
+    quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+    pricedUsd: cents(lines.reduce((sum, line) => sum + (line.totalUsd ?? 0), 0)),
+    unpricedLines: unpriced.length,
+    unpricedQuantity: unpriced.reduce((sum, line) => sum + line.quantity, 0),
+  };
+}
+
+/** A spreadsheet must not run a part's name as a formula. */
+const cell = (value: string | number): string => {
+  const text = String(value), safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+export function bomCsv(bom: Bom): string {
+  const header = ['Quantity', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check'];
+  const rows = bom.lines.map(line => [
+    line.quantity, line.name, line.designation, line.kind, line.price?.amountUsd.toFixed(2) ?? '', line.totalUsd?.toFixed(2) ?? '',
+    line.price?.retrievedOn ?? '', line.price?.url ?? '', line.price?.note ?? '', line.check,
+  ]);
+  return [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}

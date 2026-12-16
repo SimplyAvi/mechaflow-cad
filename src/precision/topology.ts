@@ -3,7 +3,7 @@
  * worked out from its dimensions; a kernel solid's are the B-rep's own. */
 import { edgeKey, faceKey } from '../kernel/references';
 import type { KernelSolid } from '../kernel/types';
-import { planeFrames, type SolidFeature, type Vec3 } from './model';
+import { planeFrames, sectionAreaMm2, sectionCorners, type SolidFeature, type StackSection, type Vec3 } from './model';
 import { closedProfile, type ProfileOutline, type UV } from './profile';
 import { edgeNames, faceLabels, type FeatureHistory } from './topologyLabels';
 
@@ -72,6 +72,53 @@ function cylinderTopology(radius: number, length: number): Topology {
       { key: 'edge-top', label: 'Top rim', lengthMm: rim, points: circle(length / 2) },
     ],
     faceAt: (_, normal) => Math.abs(normal[2]) > 0.9 ? `face-${normal[2] > 0 ? 'top' : 'bottom'}` : 'face-side',
+  };
+}
+
+/** Screws, nuts and motors: prisms on one axis. An end face is named by its height, a
+ * side by its section, counted from the bottom. */
+function stackTopology(baseMm: number, sections: StackSection[]): Topology {
+  const heights = sections.reduce((all, section) => [...all, all[all.length - 1] + section.lengthMm], [baseMm]);
+  const faces: FaceInfo[] = [], edges: EdgeInfo[] = [];
+  const edge = (lengthMm: number, points: Vec3[]) => edges.push({ key: `edge-${edges.length}`, label: `Edge ${edges.length + 1}`, lengthMm, points });
+  const circle = (radius: number, z: number) => edge(2 * Math.PI * radius, along(CIRCLE_SEGMENTS, t => [radius * Math.cos(t * 2 * Math.PI), radius * Math.sin(t * 2 * Math.PI), z] as Vec3));
+  const solid = sections.map(section => sectionAreaMm2({ ...section, boreMm: null }));
+  sections.forEach((section, i) => {
+    const [low, high] = [heights[i], heights[i + 1]];
+    if (section.shape === 'circle') {
+      circle(section.sizeMm / 2, low);
+      circle(section.sizeMm / 2, high);
+    } else {
+      const corners = sectionCorners(section);
+      corners.forEach(([x, y], n) => {
+        const [u, v] = corners[(n + 1) % corners.length];
+        for (const z of [low, high]) edge(Math.hypot(u - x, v - y), [[x, y, z], [u, v, z]]);
+        edge(section.lengthMm, [[x, y, low], [x, y, high]]);
+      });
+    }
+    if (section.boreMm) { circle(section.boreMm / 2, low); circle(section.boreMm / 2, high); }
+  });
+  const bore = (section: StackSection) => section.boreMm ? Math.PI * section.boreMm ** 2 / 4 : 0;
+  faces.push({ key: 'face-0', label: 'Bottom face', areaMm2: solid[0] - bore(sections[0]) });
+  for (let i = 1; i < sections.length; i++) faces.push({ key: `face-${i}`, label: `Step face ${i}`, areaMm2: Math.abs(solid[i] - solid[i - 1]) });
+  faces.push({ key: `face-${sections.length}`, label: 'Top face', areaMm2: solid[sections.length - 1] - bore(sections[sections.length - 1]) });
+  sections.forEach((section, i) => {
+    const perimeter = section.shape === 'circle' ? Math.PI * section.sizeMm : section.shape === 'hexagon' ? 2 * Math.sqrt(3) * section.sizeMm : 4 * section.sizeMm;
+    faces.push({ key: `face-side-${i}`, label: sections.length > 1 ? `Side ${i + 1}` : 'Side', areaMm2: perimeter * section.lengthMm });
+    if (section.boreMm) faces.push({ key: `face-bore-${i}`, label: sections.length > 1 ? `Bore ${i + 1}` : 'Bore', areaMm2: Math.PI * section.boreMm * section.lengthMm });
+  });
+  return {
+    faces,
+    edges,
+    faceAt: (point, normal) => {
+      if (Math.abs(normal[2]) > 0.9) {
+        const gaps = heights.map(z => Math.abs(z - point[2]));
+        return `face-${gaps.indexOf(Math.min(...gaps))}`;
+      }
+      const i = Math.max(0, Math.min(sections.length - 1, heights.findIndex((z, n) => n > 0 && point[2] <= z + 1e-6) - 1));
+      const { boreMm, sizeMm } = sections[i];
+      return boreMm && Math.hypot(point[0], point[1]) < (boreMm + sizeMm) / 4 ? `face-bore-${i}` : `face-side-${i}`;
+    },
   };
 }
 
@@ -154,6 +201,7 @@ export function solidTopology(feature: SolidFeature): Topology {
   if (feature.kind === 'mesh') return kernelTopology(feature.solid, feature.history);
   if (feature.kind === 'profile-extrusion') return profileTopology(feature);
   if (feature.kind === 'cylinder') return cylinderTopology(feature.radius, feature.length);
+  if (feature.kind === 'stack') return stackTopology(feature.baseMm, feature.sections);
   const [x, y, z] = feature.size;
   if (feature.kind === 'box') {
     return boxTopology(feature.size, { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] }, [-x / 2, -y / 2, -z / 2],

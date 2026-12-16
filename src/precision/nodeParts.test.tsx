@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildBrief } from '../intent/brief';
+import { billOfMaterials } from '../library/bom';
+import { choosePart } from '../library/breakdown';
+import { insertItem } from '../library/part';
 import { memoryProject } from '../test/memoryDirectory';
 import { openDocument, saveDocument } from './documentFile';
 import { newAssembly, resolvePart, type AssemblyDocument } from './documents';
@@ -10,6 +13,7 @@ import { acceptProposals, reopenProposal } from './proposals';
 import { SavedDocuments } from './savedDocuments';
 import { loadSketchSolver } from './sketchSolver';
 import { acceptableIds, proposeSystemTree } from './systemTree';
+import { removeInstance } from './mates';
 import { insertComponent, updateComponent } from './useAssembly';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -56,6 +60,32 @@ describe('a tree node and its part', () => {
     // Accepting the node cannot be taken back once it has been built on.
     const proposal = updated.proposals.find(item => item.title === 'Gripper body')!;
     expect(() => reopenProposal(updated, proposal.id)).toThrow('changed since');
+  });
+
+  it('counts only the copy a node placed of a part the library shares', () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    const filled = insertItem(choosePart(accepted, id, 'bearing-6000zz'), 'bearing-6000zz');
+    const at = (assembly: AssemblyDocument) => nodeModel(assembly, nodeNamed(assembly, 'Drive bearing'), () => ({ unsaved: false }))!;
+    expect(filled.instances).toHaveLength(2);
+    expect(at(filled).instances.map(instance => instance.id)).toEqual([`${id}:instance`]);
+
+    // With its own copy gone the other one does not stand in, and placing restores it.
+    const removed = removeInstance(filled, `${id}:instance`);
+    expect(at(removed)).toMatchObject({ library: true, instances: [] });
+    const restored = insertComponent(removed, at(removed).placeable!, id);
+    expect(restored.instanceId).toBe(`${id}:instance`);
+    expect(at(restored.assembly).instances).toHaveLength(1);
+  });
+
+  it('swaps a hand-modeled outline for the library part chosen later', () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    const outline = insertComponent(accepted, modeled(accepted, 'Drive bearing'));
+    expect(outline.instanceId).toBe(`${id}:instance`);
+    expect(billOfMaterials(outline.assembly).lines).toMatchObject([{ kind: 'standard', designation: 'No library part chosen', price: null }]);
+    const chosen = choosePart(outline.assembly, id, 'bearing-6000zz');
+    expect(chosen.instances.map(instance => instance.id)).toEqual([`${id}:instance`]);
+    expect(chosen.instances[0].positionMm).toEqual(outline.assembly.instances[0].positionMm);
+    expect(chosen.parts.filter(part => part.id === pinnedBy(accepted, 'Drive bearing').id)).toEqual([]);
   });
 });
 
@@ -151,12 +181,25 @@ describe('from a breakdown to placed parts', () => {
     await workspace(design());
     expect(commands().getByRole('button', { name: 'Open part' })).toHaveAttribute('aria-disabled', 'true');
     select('Gripper actuator');
-    expect(panel()).toHaveTextContent('Model its outline to place it.');
+    expect(panel()).toHaveTextContent('Choose a library part, or model its outline.');
     command('Open part');
     await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue('Gripper actuator'));
     click('Back to design', 'Active document');
     await waitFor(() => expect(panel()).toBeVisible());
     command('Open part');
     await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Open documents' })).getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  it('places a chosen library part again, and offers nothing to model', async () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    await workspace(removeInstance(choosePart(accepted, id, 'bearing-6000zz'), `${id}:instance`));
+    select('Drive bearing');
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Chosen, not placed.');
+    expect(within(panel()).queryByRole('button', { name: 'Open part' })).toBeNull();
+    expect(commands().getByRole('button', { name: 'Open part' })).toHaveAttribute('aria-disabled', 'true');
+    click('Place in assembly', 'Selected node');
+    expect(nodeRow('Drive bearing')).toHaveTextContent('Placed');
+    select('Drive bearing');
+    expect(within(panel()).getByRole('button', { name: 'Change standard part' })).toBeVisible();
   });
 });

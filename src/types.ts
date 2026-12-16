@@ -1,7 +1,7 @@
 export type JobStatus = 'queued' | 'running' | 'blocked' | 'solver-unavailable' | 'review-required' | 'failed' | 'complete';
 export type RiskLevel = 'low' | 'medium' | 'high' | 'unknown';
 export type RatingStatus = 'passes' | 'watch' | 'fails';
-export type AnalysisReadinessState = 'pre_solver_ready' | 'review_required' | 'blocked_missing_inputs' | 'solver_result_available';
+export type AnalysisReadinessState = 'pre_solver_ready' | 'review_required' | 'blocked_missing_inputs' | 'solver_result_available' | 'not_applicable';
 export type AnalysisResultTrust = 'demo_estimate' | 'pre_solver_input' | 'solver_result';
 export type AuthoringUnit = 'mm' | 'cm' | 'm' | 'in';
 export type CADPrimitiveShape = 'base_plate' | 'beam' | 'cylinder_joint' | 'bracket' | 'motor_block' | 'connector' | 'electronics' | 'tool';
@@ -650,6 +650,8 @@ export interface BackendPart {
   related_fasteners: string[];
   wiring_route_ids: string[];
   source_file?: string | null;
+  /** Set for an existing part bought as it is. */
+  library_item?: { library_id: string; item_id: string; version: string } | null;
   metadata: Record<string, unknown>;
 }
 

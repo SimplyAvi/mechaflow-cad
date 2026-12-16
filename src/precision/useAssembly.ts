@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Box3, Vector3 } from 'three';
 import { editDocument } from './documentFile';
+import { nodeInstanceId, templateItemOf } from '../library/breakdown';
+import { isLibraryPart } from '../library/part';
 import { insertPart, referenceTo, sameReference, type AssemblyDocument, type Mate, type PartDocument } from './documents';
 import type { DragJoint } from './jointDrag';
 import {
@@ -22,17 +24,25 @@ export function componentBounds(assembly: AssemblyDocument, instanceId: string, 
 
 const INSERT_GAP_MM = 20;
 
-/** Insert beside what is already there. The first component is grounded. */
-export function insertComponent(assembly: AssemblyDocument, part: PartDocument): { assembly: AssemblyDocument; instanceId: string } {
+/** Insert beside what is already there. The first component is grounded. `nodeId` is the
+ * tree node being placed, when the request came from one. */
+export function insertComponent(assembly: AssemblyDocument, part: PartDocument, nodeId?: string): { assembly: AssemblyDocument; instanceId: string } {
   const extent = solidExtent(baseFeature(part)!);
   const occupied = assembly.instances.reduce((box, instance) => box.union(componentBounds(assembly, instance.id)), new Box3());
   const position: Vec3 = occupied.isEmpty() ? [0, 0, 0] : [Math.round((occupied.max.x + INSERT_GAP_MM - extent.min[0]) * 1000) / 1000, 0, 0];
+  // A standard node's component takes the node's id, so choosing a library part later swaps it.
+  // A library part only fills the node that asks for it.
+  const node = assembly.nodes.find(item => (nodeId ? item.id === nodeId : !isLibraryPart(part))
+    && item.part?.documentId === part.id && templateItemOf(item) !== null
+    && !assembly.instances.some(instance => instance.id === nodeInstanceId(item.id)));
   const names = new Set(assembly.instances.map(instance => instance.name));
-  let name = part.name;
-  for (let n = 2; names.has(name); n++) name = `${part.name} ${n}`;
+  const base = node?.name ?? part.name;
+  let name = base;
+  for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
   const inserted = insertPart(assembly, part, position);
   const instance = inserted.instances[inserted.instances.length - 1];
   instance.name = name;
+  if (node) instance.id = nodeInstanceId(node.id);
   instance.grounded = assembly.instances.length === 0;
   // A tree node whose part this is now stands for the version just placed.
   followPart(inserted, part, node => node.part!.documentId === part.id);
@@ -105,10 +115,10 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     startMate(movingId?: string) { setMating({ movingId }); },
     cancelMate() { setMating(null); },
 
-    insert(part: PartDocument) {
+    insert(part: PartDocument, nodeId?: string) {
       attempt(() => {
         if (!assembly) return;
-        const next = insertComponent(assembly, part);
+        const next = insertComponent(assembly, part, nodeId);
         documents.apply(next.assembly, `Insert ${part.name}`, `Inserted ${part.name}${assembly.instances.length ? '' : ' and grounded it'}.`);
         selectSolid(next.instanceId);
       });

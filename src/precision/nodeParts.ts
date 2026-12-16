@@ -2,6 +2,8 @@
  * and where it is placed. None of this is recorded; it is read from the version the
  * node pins, the saved and open part documents, and the assembly's components. */
 
+import { nodeInstanceId } from '../library/breakdown';
+import { isLibraryPart } from '../library/part';
 import {
   referenceTo, sameReference,
   type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartDocument, type SystemNode,
@@ -10,6 +12,8 @@ import {
 export interface NodeModel {
   /** The version the node pins. */
   pinned: PartDocument;
+  /** Filled from the parts library: bought as it is, not modeled. */
+  library: boolean;
   /** The latest shape that can be placed: the saved part's, or the pinned one if it was never saved. */
   placeable: PartDocument | null;
   /** The components that stand for this node. */
@@ -31,19 +35,21 @@ export function nodeModel(assembly: AssemblyDocument, node: SystemNode, state: (
   const reference = node.part;
   if (!reference) return null;
   const pinned = assembly.parts.find(part => sameReference(referenceTo(part), reference))!;
-  const { saved: found, unsaved } = state(pinned.id);
+  const library = isLibraryPart(pinned);
+  const { saved: found, unsaved } = library ? { saved: undefined, unsaved: false } : state(pinned.id);
   const saved = found?.kind === 'part' ? found : null;
   const latest = saved ?? pinned;
   return {
-    pinned, saved, unsaved,
+    pinned, library, saved, unsaved,
     placeable: latest.body ? latest : null,
-    instances: assembly.instances.filter(instance => instance.reference.documentId === pinned.id),
+    instances: assembly.instances.filter(instance => library
+      ? instance.id === nodeInstanceId(node.id) : instance.reference.documentId === pinned.id),
   };
 }
 
 /** One word on how far a node has come, for its row in the tree. */
 export const nodeProgress = (model: NodeModel): 'Placed' | 'Modeled' | undefined =>
-  model.instances.length ? 'Placed' : model.placeable ? 'Modeled' : undefined;
+  model.instances.length ? 'Placed' : model.placeable && !model.library ? 'Modeled' : undefined;
 
 /** Move nodes onto a version of their part, and drop the versions nothing refers to. Edits `draft`. */
 export function followPart(draft: AssemblyDocument, part: PartDocument, follows: (node: SystemNode) => boolean): void {

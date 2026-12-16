@@ -448,12 +448,26 @@ const buildDesignCriteria = (
   ];
 };
 
+const offTheShelfReadiness = (targetId: string, targetName: string, targetKind: 'part' | 'assembly', projectId: string): AnalysisReadinessPreview => ({
+  project_id: projectId,
+  target_id: targetId,
+  target_name: targetName,
+  target_kind: targetKind,
+  state: 'not_applicable',
+  trust_label: 'pre_solver_input',
+  summary: 'Off-the-shelf part: it is checked by selection against its rated limits, so no structural analysis is offered.',
+  criteria: [], load_cases: [], constraints: [], material_properties: null, thermal_guidance: null,
+  solver_inputs: { units: 'mm, N, MPa', notes: [] }, expected_result_artifacts: [], solver_pipeline: [], demo_estimates: [], review_required: [],
+  recommended_job_request: null,
+});
+
 const buildFallbackAnalysisReadiness = (
   part: BackendPart,
   material: BackendMaterial | undefined,
   task: BackendTaskRequirement,
   projectId: string,
 ): AnalysisReadinessPreview => {
+  if (part.library_item) return offTheShelfReadiness(part.id, part.name, 'part', projectId);
   const demoCriteria = demoDesignCriteria(part);
   const demoLoadCapacityLb = numberMetadata(demoCriteria.load_capacity_lb);
   const hasPayloadTask = task.kind === 'lift_payload' && typeof task.target_value === 'number';
@@ -568,18 +582,21 @@ const buildFallbackAssemblyReadiness = (
   task: BackendTaskRequirement,
   projectId: string,
 ): AnalysisReadinessPreview => {
-  const partIds = assembly.parts.map((part) => part.id);
-  const materialIds = new Set(assembly.parts.map((part) => part.material_id));
+  // Only the parts to be made are analyzed.
+  const parts = assembly.parts.filter((part) => !part.library_item);
+  if (assembly.parts.length > 0 && parts.length === 0) return offTheShelfReadiness(assembly.id, assembly.name, 'assembly', projectId);
+  const partIds = parts.map((part) => part.id);
+  const materialIds = new Set(parts.map((part) => part.material_id));
   const aggregateMaterialId = materialIds.size === 1 ? [...materialIds][0] : undefined;
   const aggregateMaterial = aggregateMaterialId ? materialsById.get(aggregateMaterialId) : undefined;
-  const allGeometryReady = assembly.parts.length > 0 && assembly.parts.every(
+  const allGeometryReady = parts.length > 0 && parts.every(
     (part) => typeof part.source_file === 'string' && part.source_file.trim() !== '',
   );
-  const allDimensionsReady = assembly.parts.length > 0 && assembly.parts.every(
+  const allDimensionsReady = parts.length > 0 && parts.every(
     (part) => Object.values(part.dimensions).some((value) => typeof value === 'number' && Number.isFinite(value)),
   );
   const base = buildFallbackAnalysisReadiness(
-    assembly.parts[0] ?? {
+    parts[0] ?? {
       id: assembly.id,
       name: assembly.name,
       category: 'assembly',
@@ -608,7 +625,7 @@ const buildFallbackAssemblyReadiness = (
     ...(!base.load_cases.length ? ['No load-bearing task was available for an explicit structural load case.'] : []),
   ];
   const state = blockingReview.length > 0 ? 'blocked_missing_inputs' : 'pre_solver_ready';
-  const sourceFile = allGeometryReady ? assembly.parts.map((part) => part.source_file).join(', ') : null;
+  const sourceFile = allGeometryReady ? parts.map((part) => part.source_file).join(', ') : null;
   return {
     ...base,
     target_id: assembly.id,

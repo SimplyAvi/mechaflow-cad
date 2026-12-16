@@ -1,0 +1,72 @@
+/* Selection checks: stated demand against a part's published rating. This replaces
+ * finite-element analysis for off-the-shelf parts. It compares numbers; it does not
+ * say a design is safe. */
+import type { InstanceDemand } from '../precision/documents';
+import { quantities, type LibraryItem, type Quantity, type Rating } from './catalog';
+
+/** `within` and `over` compare a demand with a rating; the others could not. */
+export type CheckState = 'within' | 'over' | 'no-rating' | 'not-stated';
+export interface Check {
+  quantity: Quantity;
+  state: CheckState;
+  rating?: Rating;
+  demand?: number;
+  /** The demand with the safety factor, for loads. */
+  factored?: number;
+  /** Share of the rating used, 1 being all of it. */
+  utilization?: number;
+  /** Rating over factored demand, less one: 0.4 means 40% to spare. */
+  margin?: number;
+}
+export type Verdict = 'over' | 'incomplete' | 'within' | 'not-checked';
+export interface SelectionCheck { verdict: Verdict; checks: Check[] }
+
+export const DEFAULT_SAFETY_FACTOR = 1.5;
+/** Loads are multiplied by the safety factor; a speed or temperature is a limit as it stands. */
+const factoredQuantities: Quantity[] = ['axialN', 'shearN', 'radialN', 'torqueNm'];
+const order = Object.keys(quantities) as Quantity[];
+
+export function checkSelection(item: LibraryItem, demand: InstanceDemand | undefined): SelectionCheck {
+  const checks = order.flatMap((quantity): Check[] => {
+    const rating = item.ratings.find(entry => entry.quantity === quantity);
+    const stated = demand?.[quantity];
+    if (stated === undefined) return rating ? [{ quantity, rating, state: 'not-stated' }] : [];
+    if (!rating) return [{ quantity, demand: stated, state: 'no-rating' }];
+    if (quantity === 'temperatureC') {
+      const within = stated <= rating.limit && stated >= (rating.min ?? -Infinity);
+      return [{ quantity, rating, demand: stated, state: within ? 'within' : 'over' }];
+    }
+    const factored = factoredQuantities.includes(quantity) ? stated * demand!.safetyFactor : stated;
+    return [{
+      quantity, rating, demand: stated, factored,
+      utilization: factored / rating.limit,
+      margin: factored > 0 ? rating.limit / factored - 1 : undefined,
+      // Rounding noise must not turn a demand of exactly the rating into a failure.
+      state: factored <= rating.limit * (1 + 1e-9) ? 'within' : 'over',
+    }];
+  });
+  const has = (state: CheckState) => checks.some(check => check.state === state);
+  return { checks, verdict: has('over') ? 'over' : has('no-rating') ? 'incomplete' : has('within') ? 'within' : 'not-checked' };
+}
+
+export const verdictLabels: Record<Verdict, string> = {
+  over: 'Over rating', incomplete: 'No rating for a stated load', within: 'Within rating', 'not-checked': 'Not checked',
+};
+
+const percent = (value: number) => `${Math.round(value * 100).toLocaleString('en-US')}%`;
+const number = (value: number) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(value);
+export const amount = (quantity: Quantity, value: number): string => `${number(value)} ${quantities[quantity].unit}`;
+export const limitText = (rating: Rating): string => rating.min === undefined
+  ? amount(rating.quantity, rating.limit)
+  : `${number(rating.min)} to ${amount(rating.quantity, rating.limit)}`;
+
+/** One check in words, with the margin where there is one. */
+export function checkText(check: Check): string {
+  const { quantity, state, rating, demand, factored, utilization, margin } = check;
+  if (state === 'not-stated') return `No ${quantities[quantity].label.toLowerCase()} stated. Rated ${limitText(rating!)}.`;
+  if (state === 'no-rating') return `The library has no ${quantities[quantity].label.toLowerCase()} rating for this part. ${amount(quantity, demand!)} is not checked.`;
+  if (quantity === 'temperatureC') return `${amount(quantity, demand!)} is ${state === 'within' ? 'inside' : 'outside'} the rated ${limitText(rating!)}.`;
+  const load = factored === demand ? amount(quantity, demand!) : `${amount(quantity, demand!)} × safety factor = ${amount(quantity, factored!)}`;
+  const spare = margin === undefined ? 'no load' : margin >= 0 ? `margin ${percent(margin)}` : `short by ${percent(-margin)}`;
+  return `${load} against ${limitText(rating!)}: uses ${percent(utilization!)}, ${spare}.`;
+}

@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
+import { proposeStandardParts } from '../library/fasteners';
+import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
+import { itemById } from '../library/catalog';
+import { isLibraryPart } from '../library/part';
+import { StandardPartsPanel, type Choosing, type PartsView } from '../library/StandardPartsPanel';
 import { linksFor } from '../references/links';
 import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
 import { useReferences } from '../references/useReferences';
@@ -44,7 +49,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import { resolvePart, type DesignBrief, type PartDocument } from './documents';
+import { resolvePart, type DesignBrief, type PartDocument, type SystemNode } from './documents';
 import './precision.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
@@ -143,11 +148,17 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
-  /** Proposals and references share the right edge, so one shows at a time.
+  /** Proposals, references and standard parts share the right edge, so one shows at a time.
    * A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
+  const partsOpen = side === 'parts';
+  const [partsView, setPartsView] = useState<PartsView>('library');
+  const [partsRequest, setPartsRequest] = useState(0);
+  /** The system tree node a library part is being chosen for. */
+  const [choosing, setChoosing] = useState<Choosing | null>(null);
+  const partsOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
   const proposeDialog = useRef<HTMLDialogElement>(null);
@@ -206,15 +217,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     return reached ? [[entry.node.id, reached] as const] : [];
   }));
   const nodePart = treeParts.find(item => item.entry.node.id === node?.node.id)?.model ?? null;
-  const openNodePart = (model: NodeModel) => void documents.openPart(model.pinned);
+  const nothingToModel = 'A library part is bought as it is, so there is nothing to model.';
+  const openNodePart = (model: NodeModel) => {
+    if (model.library) documents.announce(nothingToModel);
+    else void documents.openPart(model.pinned);
+  };
   // What to do next while nothing is placed: place what is modeled, else model something.
   const toPlace = treeParts.find(({ model }) => model.placeable && !model.instances.length);
   const toModel = treeParts.find(({ entry }) => entry.item === null) ?? treeParts[0];
 
   // The part behind what is selected, for the ribbon.
   const component = assembly?.instances.find(item => item.id === selected?.id);
-  const openable: PartDocument | undefined = nodePart ? nodePart.pinned
-    : component && resolvePart(assembly!, component.reference);
+  const behind: PartDocument | undefined = nodePart ? nodePart.pinned : component && resolvePart(assembly!, component.reference);
+  const bought = behind !== undefined && isLibraryPart(behind);
+  const openable = bought ? undefined : behind;
 
   // A part of a design says so, and leads back to its node.
   const home = activeDocument?.kind === 'part'
@@ -397,6 +413,47 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     if (opener?.isConnected) opener.focus();
     else focusViewport();
   };
+  const openParts = (view: PartsView = partsView, choice: Choosing | null = null) => {
+    if (!partsOpen) partsOpener.current = window.document.activeElement as HTMLElement | null;
+    setChoosing(choice);
+    setPartsView(view);
+    if (view === 'library') setPartsRequest(count => count + 1);
+    setSide('parts');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  /** Only while its node is still in the design on screen. */
+  const choice = activeDocument?.kind === 'assembly' && activeDocument.nodes.some(item => item.id === choosing?.nodeId) ? choosing : null;
+  const chooseFor = (target: SystemNode) => openParts('library', {
+    nodeId: target.id, name: target.name, itemIds: partsFitting(templateItemOf(target)!).map(item => item.itemId),
+  });
+  const applyChoice = (itemId: string) => {
+    if (activeDocument?.kind !== 'assembly' || !choice) return;
+    documents.apply(choosePart(activeDocument, choice.nodeId, itemId), 'Choose standard part', `${itemById(itemId)!.name} is now the part for ${choice.name}.`);
+    setChoosing(null);
+    closeParts();
+  };
+  const closeParts = () => {
+    const inside = window.document.activeElement?.closest('.parts-panel');
+    setSide(null);
+    setChoosing(null);
+    if (!inside) return;
+    const opener = partsOpener.current;
+    if (opener?.isConnected) opener.focus();
+    else focusViewport();
+  };
+  const proposeFasteners = () => {
+    if (!activeDocument) return;
+    try {
+      const next = proposeStandardParts(activeDocument);
+      const count = pendingProposals(next).length - waiting;
+      documents.apply(next, 'Propose standard parts', `${count} ${count === 1 ? 'proposal' : 'proposals'} added. Nothing is applied until you accept.`);
+      reviewNext.current = true;
+      setPreview(true);
+      setQueueOpen(true);
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   // Mounted only while open, like the design dialog, so it starts empty and focused.
   useEffect(() => {
@@ -445,11 +502,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   if (documents.tabs.some(atRisk)) unsaved.add(id);
 
   const commands = workspaceCommands({
-    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, exploded,
+    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
+    onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners,
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onInsert: () => insertDialog.current?.showModal(),
-    onOpenPart: openable && (() => void documents.openPart(openable)),
+    onOpenPart: openable && (() => void documents.openPart(openable)), openPartReason: bought ? nothingToModel : undefined,
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
     onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
@@ -538,7 +596,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} home={backToDesign} />
@@ -600,22 +658,24 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         {activeDocument?.kind === 'assembly' && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
-            <p>Open a part from the system tree to model it, then place it here. Mates make placed parts move.</p>
+            <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
             <div className="empty-actions">
-              {toPlace ? <button type="button" onClick={() => { assembling.insert(toPlace.model.placeable!); focusViewport(); }}>Place {toPlace.entry.node.name}</button>
+              {toPlace ? <button type="button" onClick={() => { assembling.insert(toPlace.model.placeable!, toPlace.entry.node.id); focusViewport(); }}>Place {toPlace.entry.node.name}</button>
                 : toModel && <button type="button" onClick={() => openNodePart(toModel.model)}>Model {toModel.entry.node.name}</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
             </div>
           </> : <>
             <h2 id="empty-title">{briefed ? 'Blank design' : 'This assembly is empty'}</h2>
             <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
-              : briefed ? 'Its requirements are recorded. Model each part as its own document, then insert it here.' : 'Insert saved parts, then mate them to make them move.'}</p>
+              : briefed ? 'Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.'
+                : 'Use standard parts where they fit. Insert saved parts, then mate them to make them move.'}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
                 if (queueOpen) focusReview();
                 else { reviewNext.current = true; setQueueOpen(true); }
               }}>Review part tree</button>
                 : briefed && !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+              <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
               {briefed && <button type="button" onClick={() => documents.create('part')}>New part</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
               {briefed && <button type="button" onClick={() => setProposing(true)}>Propose…</button>}
@@ -641,7 +701,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         </p>}
         {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} />}
         {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node}
-          model={nodePart} assembling={assembling}
+          model={nodePart} assembling={assembling} onChoose={chooseFor}
           onOpenPart={() => openNodePart(nodePart!)}
           onSelectComponent={instanceId => { modeling.select({ kind: 'solid', id: instanceId }); focusViewport(); }}
           onClose={() => { setNodeId(null); focusViewport(); }} />}
@@ -655,6 +715,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
+      <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
+        selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
@@ -686,7 +749,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         <button type="button" className="dialog-cancel" onClick={() => proposeDialog.current?.close()}>Cancel</button>
       </div>
     </dialog>
-    <InsertDialog documents={documents} assembling={assembling} dialog={insertDialog} />
+    <InsertDialog documents={documents} assembling={assembling} dialog={insertDialog} onStandard={() => openParts('library')} />
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />

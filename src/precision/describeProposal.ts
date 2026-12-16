@@ -5,6 +5,7 @@ import type {
   AssemblyDocument, CadDocument, DatumPlane, Mate, PartChange, PartDocument, PartFeature, Port, Proposal,
   SketchFeature,
 } from './documents';
+import { itemFor } from '../library/part';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 import { lengthText } from './useModeling';
@@ -37,29 +38,41 @@ function describeSketch(sketch: SketchFeature, planes: DatumPlane[], units: Auth
 function describeFeature(feature: PartFeature, planes: DatumPlane[], units: AuthoringUnit): string {
   if (feature.kind === 'sketch') return describeSketch(feature, planes, units);
   if (feature.kind === 'extrude') return `Extrude ${lengthText(feature.depthMm, units)} ${units}`;
+  if (feature.kind === 'hole') return `${feature.name}: Ø${lengthText(feature.diameterMm, units)} ${units}`;
   return feature.name;
 }
 
 const portLine = (ports: Port[], kind: DiffLine['kind']): DiffLine[] =>
   ports.length ? [{ kind, text: `Connection points: ${ports.map(port => port.name).join(', ')}` }] : [];
 
-/** The sketch, solid and connection points of a part being added. */
-const partDetail = (part: PartDocument, units: AuthoringUnit): DiffLine[] => [
+/** The sketch, solid and connection points of a part being added. A standard part
+ * is what the library says it is, so it is named by its designation instead. */
+const partDetail = (part: PartDocument, units: AuthoringUnit): DiffLine[] => part.source.kind === 'library' ? [
+  { kind: 'add', text: `From the standard-parts library: ${itemFor(part)?.designation ?? part.source.itemId}` },
+] : [
   ...part.features.map(feature => ({ kind: 'add' as const, text: describeFeature(feature, part.datumPlanes, units) })),
   ...portLine(part.ports, 'add'),
 ];
 
 function describeMate(mate: Mate, names: Map<string, string>): string {
   const [first, second] = mate.ends.map(end => names.get(end.instanceId) ?? 'a missing component');
+  // Hardware comes with one of these each, so it reads as the one thing it does.
+  if (mate.kind === 'fastened') return `Fasten “${second}” to “${first}”`;
+  if (mate.kind === 'unspecified') return `Joint “${mate.name}” between ${first} and ${second}, which constrains no motion`;
   const kind = mate.kind[0].toUpperCase() + mate.kind.slice(1);
-  return `${mate.kind === 'unspecified' ? 'Joint' : `${kind} joint`} “${mate.name}” between ${first} and ${second}, motion not solved`;
+  return `${kind} joint “${mate.name}” between ${first} and ${second}`;
 }
 
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {
   if (document.kind === 'part') {
     const changes = proposal.changes as PartChange[];
     const lines: DiffLine[] = changes.flatMap(change => change.collection === 'features'
-      ? [{ kind: verb(change.before, change.after), text: describeFeature((change.after ?? change.before)!, document.datumPlanes, units) }]
+      ? [{
+        kind: verb(change.before, change.after),
+        text: change.before?.kind === 'hole' && change.after?.kind === 'hole'
+          ? `${change.after.name}: Ø${lengthText(change.before.diameterMm, units)} becomes Ø${lengthText(change.after.diameterMm, units)} ${units}`
+          : describeFeature((change.after ?? change.before)!, document.datumPlanes, units),
+      }]
       : []);
     const ports = changes.flatMap(change => change.collection === 'ports' ? [change] : []);
     return [

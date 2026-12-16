@@ -52,13 +52,19 @@ export interface CommandContext {
   sceneError: boolean;
   treeOpen: boolean;
   referencesOpen: boolean;
+  partsOpen: boolean;
   exploded: boolean;
   onToggleReferences: () => void;
+  onToggleParts: () => void;
+  /** Open the library to insert from it. */
+  onProposeFasteners: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
   onOpenPart?: () => void;
+  /** Why the selection has no part to open. */
+  openPartReason?: string;
   onHelp: () => void;
   onToggleTree: () => void;
   onToggleExploded: () => void;
@@ -76,7 +82,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onInsert, onOpenPart, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -226,7 +232,20 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
 
-    insert: { label: 'Insert component', primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert },
+    insert: {
+      label: 'Insert component', hint: 'Insert a standard part or a saved part',
+      primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert,
+    },
+    parts: {
+      label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
+      expanded: partsOpen, run: onToggleParts,
+    },
+    fasteners: {
+      // On a part this standardizes hole sizes; on an assembly it fastens the holes.
+      label: modeling.document?.kind === 'part' ? 'Standard holes' : 'Add fasteners',
+      hint: modeling.document?.kind === 'part' ? 'Propose standard sizes for holes that are close to one' : 'Propose library screws, washers and nuts for the clearance holes',
+      reason: noDocument || locked, run: onProposeFasteners,
+    },
     mate: {
       label: 'Mate', expanded: Boolean(assembling.mating), reason: locked || (components.length < 2 && 'A mate needs two components.'),
       run: () => assembling.startMate(component?.id),
@@ -238,7 +257,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
     openPart: {
       label: 'Open part', hint: 'Open the selected component or tree node to model it',
-      reason: locked || (!onOpenPart && 'Select a component or a part in the system tree first.'), run: () => onOpenPart?.(),
+      reason: locked || (!onOpenPart && (openPartReason ?? 'Select a component or a part in the system tree first.')), run: () => onOpenPart?.(),
     },
     explode: {
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,

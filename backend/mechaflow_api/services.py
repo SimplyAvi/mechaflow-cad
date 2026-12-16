@@ -558,6 +558,23 @@ def _analysis_solver_pipeline() -> list[SolverPipelineStep]:
     ]
 
 
+OFF_THE_SHELF_REASON = (
+    "Off-the-shelf part: it is checked by selection against its rated limits, so no structural analysis is offered."
+)
+
+
+def is_off_the_shelf(project: Project, target_id: str) -> bool:
+    """Whether a part, or every part of an assembly, is bought as it is."""
+
+    for assembly in project.assemblies:
+        if assembly.id == target_id:
+            return bool(assembly.parts) and all(part.library_item for part in assembly.parts)
+        for part in assembly.parts:
+            if part.id == target_id:
+                return part.library_item is not None
+    return False
+
+
 def build_analysis_readiness_preview(
     project: Project,
     target_id: str,
@@ -569,6 +586,18 @@ def build_analysis_readiness_preview(
     target_assembly = next((assembly for assembly in project.assemblies if assembly.id == target_id), None)
     if target_part is None and target_assembly is None:
         raise PartNotFoundError(target_id)
+
+    if is_off_the_shelf(project, target_id):
+        return AnalysisReadinessPreview(
+            project_id=project.id,
+            target_id=target_id,
+            target_name=(target_part or target_assembly).name,
+            target_kind="part" if target_part is not None else "assembly",
+            state=AnalysisReadinessState.not_applicable,
+            summary=OFF_THE_SHELF_REASON,
+        )
+    # Only the parts to be made are analyzed.
+    assembly_parts = [] if target_assembly is None else [part for part in target_assembly.parts if not part.library_item]
 
     if target_part is not None:
         part_ids = [target_part.id]
@@ -588,16 +617,16 @@ def build_analysis_readiness_preview(
         fastener_region = ", ".join(target_part.related_fasteners) or "fixture faces need CAD naming"
         demo_capacity_lb, demo_note = _part_demo_estimate(target_part)
     else:
-        part_ids = [part.id for part in target_assembly.parts]
+        part_ids = [part.id for part in assembly_parts]
         target_name = target_assembly.name
         target_kind = "assembly"
-        material_ids = {part.material_id for part in target_assembly.parts}
+        material_ids = {part.material_id for part in assembly_parts}
         material = (
-            _find_material(project, target_assembly.parts[0])
-            if len(material_ids) == 1 and target_assembly.parts and None not in material_ids
+            _find_material(project, assembly_parts[0])
+            if len(material_ids) == 1 and assembly_parts and None not in material_ids
             else None
         )
-        source_files = [part.source_file for part in target_assembly.parts]
+        source_files = [part.source_file for part in assembly_parts]
         source_file = ", ".join(source.strip() for source in source_files) if source_files and all(
             source and source.strip() for source in source_files
         ) else None
@@ -608,7 +637,7 @@ def build_analysis_readiness_preview(
                 part.dimensions.height_mm,
                 part.dimensions.thickness_mm,
             ))
-            for part in target_assembly.parts
+            for part in assembly_parts
         )
         fastener_region = "assembly fixtures and contact sets need CAD naming"
         demo_capacity_lb, demo_note = None, None
@@ -708,6 +737,8 @@ def build_analysis_readiness_preview(
         if state is AnalysisReadinessState.pre_solver_ready
         else "Review required before meshing or solving: one or more required analysis inputs are missing. No FEA was run."
     )
+    excluded = 0 if target_assembly is None else len(target_assembly.parts) - len(assembly_parts)
+
     demo_estimates = []
     if include_demo_estimates and demo_capacity_lb is not None:
         demo_estimates.append(
@@ -722,6 +753,8 @@ def build_analysis_readiness_preview(
         "Thermal: use heat-deflection or service temperature as a screening limit, not a thermal result.",
         "Manufacturing: process, grain direction, print orientation, and fastener preload remain review-required.",
     ]
+    if excluded:
+        criteria.append(f"Off-the-shelf parts left out, checked by selection instead: {excluded}.")
 
     return AnalysisReadinessPreview(
         project_id=project.id,

@@ -9,7 +9,7 @@ const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
   { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
   { title: 'Features', ids: ['extrude', 'editDepth'] },
-  { title: 'View and selection', ids: ['fit', 'tree', 'references', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
+  { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
 export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
@@ -26,6 +26,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>The project menu beside the title switches, creates and closes projects. Each keeps its own documents. Closing one moves it to Recent and deletes nothing; Undo straight afterwards reopens it.</dd>
       <dt>Cross-reference requirements</dt>
       <dd>References searches the standards, regulations, datasheets and library parts you import, plus the built-in advisory rules. Link one to a requirement, record whether it is met and why. The judgement is yours; nothing here certifies compliance.</dd>
+      <dt>Use standard parts</dt>
+      <dd>Standard parts holds screws, nuts, washers, bearings and motors with their published ratings. Insert one, state what the design asks of it under Check, and read the bill of materials. Add fasteners proposes screws for the clearance holes you have. A check compares numbers; it does not certify a design.</dd>
       <dt>Model a part</dt>
       <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
       <dt>Proposals</dt>

@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { provenanceLabels, requirementText } from '../intent/brief';
+import { itemById } from '../library/catalog';
 import type { DesignBrief, Fidelity } from './documents';
 import type { TreeEntry } from './systemTree';
 import { fidelities, systemTemplates } from './systemTemplates';
@@ -27,13 +28,15 @@ export function SystemNodeDetail({ entry, brief, disabled, onFidelity, actions, 
   const origin = node.origin;
   const template = origin && systemTemplates.templates.find(candidate => candidate.id === origin.templateId);
   const requirements = origin ? origin.requirementIds.flatMap(key => brief?.requirements.find(requirement => requirement.id === key) ?? []) : [];
+  // A template names a kind of part; choosing one replaces that with a library item.
+  const unchosen = item !== null && item in systemTemplates.standardItems;
   const type = node.kind === 'subassembly' ? 'Subassembly'
-    : item ? `Standard part: ${systemTemplates.standardItems[item] ?? item}` : 'Custom part';
+    : item ? `Standard part: ${unchosen ? systemTemplates.standardItems[item] : itemById(item)?.name ?? item}` : 'Custom part';
 
   return <>
     <p className="system-type">{type}</p>
     <p className="system-role">{node.role}</p>
-    {item && <p className="system-note">No size or supplier is chosen yet.</p>}
+    {unchosen && <p className="system-note">No size or supplier is chosen yet.</p>}
     {actions}
     <label className="system-fidelity" htmlFor={`${id}-fidelity`}>Fidelity target</label>
     <select id={`${id}-fidelity`} value={node.fidelity} disabled={disabled} aria-describedby={`${id}-hint`}

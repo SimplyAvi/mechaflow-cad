@@ -322,6 +322,7 @@
 .saved-list li + li { border-top: 1px solid var(--pw-line); }
 .precision-app .saved-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; border: 0; border-radius: 0; text-align: left; }
 .precision-app .saved-list button:focus-visible { outline-offset: -2px; }
+.saved-list.insert-standard { margin-bottom: 10px; }
 .precision-app .precision-dialog [role="status"] { margin-top: 10px; }
 .saved-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-meta { flex: none; color: var(--pw-muted); font-size: 11px; }
@@ -490,6 +491,9 @@
 @keyframes pw-tip { from { visibility: hidden; } }
 
 @media (max-width: 1100px) {
+  /* Tighter commands, so every group stays on the ribbon's one row. */
+  .ribbon-group { padding: 0 3px; }
+  .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 5px; }
   .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 280px; }
   .precision-stage.has-dock.has-queue { grid-template-columns: 208px minmax(0, 1fr) 280px; }
 }
