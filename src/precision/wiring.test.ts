@@ -13,6 +13,7 @@ import { billOfMaterials, bomCsv, harnessOf, wireVizYaml } from './harness';
 import { driveMates, removeInstance } from './mates';
 import type { Vec3 } from './model';
 import { extrusionOf, setExtrusionDepth } from './partAuthoring';
+import { setMateDrive, setMateMotion } from './motion';
 import { facePlane, frameOnFace, portFrame } from './portFrames';
 import { bendRadii, checkHarness, filletPath, routeLines, wireDiameterMm, type RunCheck } from './routing';
 import { updateComponent } from './useAssembly';
@@ -257,6 +258,23 @@ describe('routes', () => {
     const short = setRoute(assembly, automatic.run.ends, { lengthMm: Math.ceil(automatic.lengthMm) + 1 });
     const [result] = check(short);
     expect(problems(result)).toContainEqual(expect.stringMatching(/^Too short: a .* wire goes taut before the joints reach the end of their travel\. It needs at least/));
+  });
+
+  it('do not sweep a joint held static', () => {
+    const assembly = jointed({ translationMm: [0, 150], rotationRad: null }, 'slider');
+    const [moving] = check(assembly), [held] = check(setMateMotion(assembly, assembly.mates[0].id, 'static'));
+    expect(held.joints).toEqual([]);
+    expect(held.requiredMm).toBeCloseTo(held.lengthMm);
+    expect(held.requiredMm).toBeLessThan(moving.requiredMm);
+  });
+
+  it('check a driven joint without limits over the range it is asked to cover', () => {
+    const assembly = jointed(null, 'slider'), [{ id }] = assembly.mates;
+    const driven = setMateMotion(assembly, id, 'driven');
+    const [unstated] = check(driven);
+    const [stated] = check(setMateDrive(driven, id, { rotationRadPerS: null, translationMmPerS: null, rotationRad: null, translationMm: [0, 150] }));
+    expect(stated.findings.map(item => item.text)).not.toContainEqual(expect.stringContaining('has no travel limit'));
+    expect(stated.requiredMm).toBeGreaterThan(unstated.requiredMm + 50);
   });
 
   it('warn where a joint turns without limit or slides without one', () => {

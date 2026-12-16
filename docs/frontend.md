@@ -63,6 +63,10 @@ Two recipes exist: a mounting plate with four ISO 273 clearance holes (M3 to M6)
 
 **Insert component** adds saved parts to an assembly; the first one is grounded. **Mate** joins a point on one component (its center, a face center or a placed port) to a point on another as fastened, revolute, slider, cylindrical or planar, with optional limits. The moving component is brought onto the base point and is not turned. Drag a mated part to move its joint, or select the mate and use its slider or exact value. **Explode** separates components along their mate axes. Each part takes a material, and the assembly shows its degrees of freedom, mass and center of mass. Inserting, mating, each joint move, grounding and removing are each one undo step, and Delete removes the selected mate or component. The solver and its limits are described under [mates](document-schema.md#mates). Electrical connectors are added to parts and wired in the assembly; see [wiring](wiring-electronics.md#harness-design-in-the-3d-workspace).
 
+Every component is marked **Ground**, **Static**, **Driven** or **Free** in the view, the tree and the inspector. **Motion role** on a component, or **Motion** on a mate, sets it. A driven mate records a speed and range for sizing a motor later. **Preview motion** sweeps the driven and free joints without saving anything; with reduced motion it moves only by its slider. See [motion](document-schema.md#motion).
+
+![Components marked Ground, Driven, Free and Static](screenshots/motion-roles.png)
+
 ![A selected revolute mate with its axis drawn on the model](screenshots/assembly-joint-selected.png)
 
 ### Part tree

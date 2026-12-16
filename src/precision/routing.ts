@@ -7,7 +7,8 @@
  */
 import { Matrix4, Vector3 } from 'three';
 import { resolvePart, type AssemblyDocument, type Frame, type PortEnd, type RouteWaypoint } from './documents';
-import { isRotation, jointSweep, limitsOf, mateDofs, type Joint, type JointValues } from './mates';
+import { isRotation, jointSweep, limitsOf, movableDofs, type Joint, type JointValues } from './mates';
+import { driveRangeOf } from './motion';
 import type { Vec3 } from './model';
 import { portFrame } from './portFrames';
 import { connectorAt, connectorName, type CableRun } from './wiring';
@@ -34,22 +35,22 @@ const tidyVec = (value: Vector3): Vec3 => [tidy(value.x), tidy(value.y), tidy(va
 
 interface Placement { world: Map<string, Matrix4>; sweep: ReturnType<typeof jointSweep> }
 
-/** Every joint at zero, or as close as its limits allow, so a route does not depend on the
- * pose the assembly happens to be saved in. */
+/** Every movable joint at zero, or as close as its limits allow, so a route does not depend on
+ * the pose the assembly happens to be saved in. A static joint stays where it is held. */
 function atHome(assembly: AssemblyDocument): Placement {
   const sweep = jointSweep(assembly);
-  const home = new Map(sweep.links.map(({ mate }) => {
-    const values: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
-    for (const dof of mateDofs(mate.kind)) {
+  const home = new Map(sweep.links.map(({ mate, values: held }) => {
+    const values: JointValues = { ...held };
+    for (const dof of movableDofs(mate)) {
       const range = limitsOf(mate, dof);
-      if (range) values[dof] = Math.min(range[1], Math.max(range[0], 0));
+      values[dof] = range ? Math.min(range[1], Math.max(range[0], 0)) : 0;
     }
     return [mate.id, values];
   }));
   return { sweep, world: sweep.at(home) };
 }
 
-/** The joints with freedom that stand between two components: what moves one against the other. */
+/** The joints that can move and stand between two components: what moves one against the other. */
 function movingBetween({ sweep }: Placement, from: string, to: string): Joint[] {
   const above = new Map(sweep.tree.joints.map(joint => [joint.childId, joint]));
   const chain = (id: string) => {
@@ -59,7 +60,7 @@ function movingBetween({ sweep }: Placement, from: string, to: string): Joint[] 
   };
   const up = chain(from), down = chain(to);
   while (up.length && down.length && up.at(-1)!.mate.id === down.at(-1)!.mate.id) { up.pop(); down.pop(); }
-  return [...up, ...down.reverse()].filter(joint => mateDofs(joint.mate.kind).length > 0);
+  return [...up, ...down.reverse()].filter(joint => movableDofs(joint.mate).length > 0);
 }
 
 function frameOf(assembly: AssemblyDocument, end: PortEnd): Frame | null {
@@ -85,7 +86,7 @@ function automaticVia(placement: Placement, ends: [PortEnd, PortEnd], frames: [F
   const middle = exits[0].clone().add(exits[1]).multiplyScalar(0.5);
   // Sliding joints change the length wherever the wire crosses them.
   const hinges = movingBetween(placement, ends[0].instanceId, ends[1].instanceId)
-    .filter(joint => { const dofs = mateDofs(joint.mate.kind); return dofs.includes('rz') && !dofs.includes('tx'); });
+    .filter(joint => { const dofs = movableDofs(joint.mate); return dofs.includes('rz') && !dofs.includes('tx'); });
   const onAxis = hinges.map(joint => {
     const link = sweep.links.find(item => item.mate.id === joint.mate.id)!;
     const frame = world.get(joint.parentId)!.clone().multiply(link.near);
@@ -214,8 +215,9 @@ interface Travel { mateId: string; dof: keyof JointValues; from: number; to: num
 
 /** Where each joint the route crosses can go, and what cannot be checked. */
 function travelOf(joints: Joint[], placement: Placement, findings: Finding[]): Travel[] {
-  return joints.flatMap(({ mate }) => mateDofs(mate.kind).map(dof => {
-    const limits = limitsOf(mate, dof), current = placement.sweep.links.find(link => link.mate.id === mate.id)!.values[dof];
+  return joints.flatMap(({ mate }) => movableDofs(mate).map(dof => {
+    // Without limits, the range a driven joint is asked to cover is the travel to survive.
+    const limits = limitsOf(mate, dof) ?? driveRangeOf(mate, dof), current = placement.sweep.links.find(link => link.mate.id === mate.id)!.values[dof];
     if (isRotation(dof) && (!limits || limits[1] - limits[0] > 2 * Math.PI + 1e-9)) {
       findings.push({ severity: 'warning', text: `${mate.name} turns more than a full revolution, so the wire across it winds up. Set rotation limits, or use a slip ring.` });
     }

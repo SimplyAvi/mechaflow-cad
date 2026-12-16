@@ -54,6 +54,9 @@ export interface CommandContext {
   referencesOpen: boolean;
   partsOpen: boolean;
   exploded: boolean;
+  /** Whether any joint of the assembly can move. */
+  canMove: boolean;
+  onToggleMotion: () => void;
   onToggleReferences: () => void;
   onToggleParts: () => void;
   /** Open the library to insert from it. */
@@ -80,7 +83,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -270,6 +273,12 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
       reason: noScene || (modeling.solids.length < 2 && 'Exploding needs at least two components.'),
       run: onToggleExploded,
+    },
+    previewMotion: {
+      label: 'Preview motion', pressed: Boolean(assembling.motion),
+      hint: 'Sweep every driven and free joint through its range. Nothing is saved.',
+      reason: locked || noScene || (!canMove && 'No joint can move. Add a revolute or slider mate, or set a static one to Driven or Free.'),
+      run: onToggleMotion,
     },
     editInContext: unavailable('Edit in context', 'Editing a part inside its assembly is not implemented.'),
 

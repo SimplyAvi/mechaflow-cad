@@ -11,7 +11,8 @@ import { pruneWiring } from './wiring';
  * each instance. Its degrees of freedom are the motion of the second frame seen from the
  * first: rotation about and translation along Z, or for a planar mate in X and Y. No joint
  * value is stored: instance transforms are the state, and values are read back from them.
- * Lengths are millimetres and angles radians. Closed loops are reported, not solved.
+ * A static joint is held where it is. Lengths are millimetres and angles radians. Closed
+ * loops are reported, not solved.
  */
 
 export type Dof = 'tx' | 'ty' | 'tz' | 'rz';
@@ -30,6 +31,8 @@ export const mateKinds: { kind: Exclude<MateKind, 'unspecified'>; label: string;
 /** An unspecified mate records a connection but constrains nothing. */
 export const mateDofs = (kind: MateKind): Dof[] => mateKinds.find(item => item.kind === kind)?.dofs ?? [];
 const solves = (mate: Mate) => mate.kind !== 'unspecified';
+/** The freedom that can actually move: none while the joint is held static. */
+export const movableDofs = (mate: Mate): Dof[] => mate.motion === 'static' ? [] : mateDofs(mate.kind);
 
 export const isRotation = (dof: Dof): boolean => dof === 'rz';
 export const limitsOf = (mate: Mate, dof: Dof): [number, number] | null =>
@@ -197,7 +200,8 @@ export function solvePoses(assembly: AssemblyDocument, drive: Record<string, Par
   const moves = mateTree(assembly, hold).joints.map(joint => ({
     ...joint,
     frames: mateFrames(assembly, joint.mate),
-    values: clampValues(joint.mate, { ...mateValues(assembly, joint.mate), ...drive[joint.mate.id] }),
+    // A held joint ignores what it is asked to do.
+    values: clampValues(joint.mate, { ...mateValues(assembly, joint.mate), ...(movableDofs(joint.mate).length ? drive[joint.mate.id] : {}) }),
   }));
   for (const { parentId, childId, reversed, frames, values } of moves) {
     const motion = new Matrix4().makeRotationZ(values.rz).setPosition(values.tx, values.ty, values.tz);
@@ -264,6 +268,8 @@ export interface MateInput {
   moving: { instanceId: string; anchorId: string };
   axis: Axis;
   limits: Mate['limits'];
+  /** Left out, the joint's motion is not declared. */
+  motion?: Mate['motion'];
 }
 
 /** Why two components cannot be mated, or null when they can. */
@@ -302,7 +308,7 @@ export function addMate(assembly: AssemblyDocument, input: MateInput, rebuilt?: 
     frame: localFrame(side.instance, world(side), input.axis),
   });
   const next = editDocument(assembly, draft => {
-    draft.mates.push({ id: mateId, name: `${label} ${number}`, kind: input.kind, ends: [end(base), end(moving)], motion: null, limits: input.limits, metadata: {} });
+    draft.mates.push({ id: mateId, name: `${label} ${number}`, kind: input.kind, ends: [end(base), end(moving)], motion: input.motion ?? null, limits: input.limits, metadata: {} });
   });
   // Zero is where the anchors meet; limits that exclude it then move to the nearest end.
   return { assembly: editDocument(next, draft => { draft.instances = driveMates(draft, { [mateId]: zero() }, base.instance.id).instances; }), mateId };
@@ -350,12 +356,12 @@ export interface Mobility {
   grounded: boolean;
   loops: number;
 }
-/** A floating group has the six of a rigid body, and every mate adds its own. */
+/** A floating group has the six of a rigid body, and every mate that can move adds its own. */
 export function mobility(assembly: AssemblyDocument): Mobility {
   const { joints, loops, groups } = mateTree(assembly);
   const floating = [...new Set(groups.values())].filter(group => !group.some(id => instanceOf(assembly, id).grounded));
   return {
-    dof: loops.length ? null : floating.length * 6 + joints.reduce((sum, joint) => sum + mateDofs(joint.mate.kind).length, 0),
+    dof: loops.length ? null : floating.length * 6 + joints.reduce((sum, joint) => sum + movableDofs(joint.mate).length, 0),
     grounded: assembly.instances.some(instance => instance.grounded),
     loops: loops.length,
   };
@@ -368,7 +374,7 @@ export function drivenJoint(assembly: AssemblyDocument, instanceId: string): Joi
   for (;;) {
     const joint = joints.find(item => item.childId === current);
     if (!joint) return null;
-    if (mateDofs(joint.mate.kind).length) return joint;
+    if (movableDofs(joint.mate).length) return joint;
     current = joint.parentId;
   }
 }

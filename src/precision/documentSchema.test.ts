@@ -30,6 +30,9 @@ import v27Assembly from '../../tests/fixtures/documents/v27-assembly.mfassembly.
 import v28Assembly from '../../tests/fixtures/documents/v28-assembly.mfassembly.json';
 import v28Part from '../../tests/fixtures/documents/v28-part.mfpart.json';
 import standardParts from '../../tests/fixtures/documents/standard-parts.mfassembly.json';
+import v210Assembly from '../../tests/fixtures/documents/v210-assembly.mfassembly.json';
+import v210Part from '../../tests/fixtures/documents/v210-part.mfpart.json';
+import v210StandardParts from '../../tests/fixtures/documents/v210-standard-parts.mfassembly.json';
 import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
 import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -168,6 +171,8 @@ describe('earlier saved documents', () => {
     ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, unwired(v28Assembly)],
     ['2.9 part', v29Part, featured], ['2.9 assembly', v29Assembly, unwired(v29Assembly)],
     ['2.9 assembly of library parts', v29StandardParts, standardParts],
+    ['2.10 part', v210Part, featured], ['2.10 assembly', v210Assembly, unwired(v210Assembly)],
+    ['2.10 assembly of library parts', v210StandardParts, standardParts],
   ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);

@@ -159,11 +159,15 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
 
 @pytest.mark.parametrize(
     "saved_name",
-    ["v29-part.mfpart.json", "v29-assembly.mfassembly.json", "v29-standard-parts.mfassembly.json"],
+    [
+        f"v{version}-{kind}"
+        for version in ("29", "210")
+        for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
+    ],
 )
-def test_a_2_9_document_opens_with_its_content(saved_name: str) -> None:
+def test_a_2_9_or_2_10_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] == "2.9"
+    assert saved["schema_version"] in ("2.9", "2.10")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     # Before wiring, so nothing changes but the version and an assembly's two empty lists.

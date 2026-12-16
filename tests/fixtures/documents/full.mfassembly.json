@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.10",
+  "schema_version": "2.11",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -597,6 +597,7 @@
             1.5
           ]
         },
+        "drive": {"rotationRadPerS": 1.5, "translationMmPerS": null, "rotationRad": [-1, 1], "translationMm": null},
         "metadata": {}
       }
     ],
@@ -725,6 +726,7 @@
                   1.5
                 ]
               },
+              "drive": {"rotationRadPerS": 1.5, "translationMmPerS": null, "rotationRad": [-1, 1], "translationMm": null},
               "metadata": {}
             }
           }

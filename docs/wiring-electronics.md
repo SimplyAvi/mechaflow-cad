@@ -12,13 +12,13 @@ Wiring is designed with the parts, in the [part and assembly documents](document
 
 ### How a route is made and checked
 
-The automatic route leaves each connector straight, loops out if the connector faces away, and crosses a revolute or cylindrical joint on its axis when that neither bends the wire harder than going straight across nor makes the route more than half again as long. It is computed with every joint at zero, so it does not depend on the pose the assembly was saved in.
+The automatic route leaves each connector straight, loops out if the connector faces away, and crosses a revolute or cylindrical joint on its axis when that neither bends the wire harder than going straight across nor makes the route more than half again as long. It is computed with every movable joint at zero, so it does not depend on the pose the assembly was saved in. A joint held [static](document-schema.md#motion) stays where it is.
 
-The checks move the joints between the two connectors through their limits (a full turn for a revolute joint without limits) on a sampled grid, and report:
+The checks move the driven and free joints between the two connectors on a sampled grid: through their limits, else through the range a driven joint is asked to cover, else a full turn for a revolute joint. The motion preview moves the wires with the parts. The checks report:
 
 - a cut length too short for the longest path. The automatic length is the longest path plus 10%, rounded up to 5 mm
 - a bend tighter than the minimum radius: your value, or else an estimate of 4 cable diameters, 10 where a joint flexes the wire. Cable diameters are estimated from the gauge
-- connectors with no position, joints without travel limits, and closed loops of mates, which are not solved
+- connectors with no position, joints without a travel range, and closed loops of mates, which are not solved
 
 A route is straight segments between points. It does not sag, takes no slack into account, and is not checked for collisions with solids. Current rating, voltage drop, EMI and flex life are not analyzed, and there is no electrical simulation or PCB design.
 
