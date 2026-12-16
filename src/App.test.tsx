@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { mockBackendMetadata, mockProjectPanelData } from './data/mockDesign';
+import { stubBrowserStorage } from './test/memoryDirectory';
 
 describe('MechaFlow input-first cockpit', () => {
   afterEach(() => {
@@ -159,6 +160,7 @@ describe('MechaFlow input-first cockpit', () => {
   it('reopens the most recently saved local project and reports when history is empty', async () => {
     vi.stubEnv('VITE_API_BASE_URL', '');
     const user = userEvent.setup();
+    stubBrowserStorage();
 
     render(<App />);
     await screen.findByRole('img', { name: /Visual CAD authoring canvas/i });
@@ -168,13 +170,14 @@ describe('MechaFlow input-first cockpit', () => {
     expect((await screen.findAllByText(/Compact gantry proxy assembly/i)).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: /Recent project/i }));
-    expect(await screen.findByText(/Reopened Compact pick-and-place gantry concept from local recent-project history/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Reopened Compact pick-and-place gantry concept from this project/i)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'What are you building?' })).toHaveValue(
       'Design a compact pick-and-place gantry for 8 lb payload, 0.45 m travel, 3 s cycle, aluminum frame, local-only analysis.',
     );
 
     cleanup();
     window.localStorage.clear();
+    stubBrowserStorage();
     render(<App />);
     await screen.findByRole('img', { name: /Visual CAD authoring canvas/i });
     await user.click(screen.getByRole('button', { name: /Recent project/i }));

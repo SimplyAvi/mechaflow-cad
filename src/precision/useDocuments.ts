@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
@@ -39,19 +39,29 @@ function fileWith(tab: DocumentTab, content: CadDocument): DocumentFile {
   return tab.saved && sameFile(file, tab.saved) ? tab.saved : file;
 }
 
+/** One project's open documents, kept while another project is on screen. */
+export interface DocumentSession { tabs: DocumentTab[]; activeId: string | null }
+export interface DocumentOptions {
+  /** How this project was left, if it has been open in this page before. */
+  session?: DocumentSession;
+  onSessionChange?: (session: DocumentSession) => void;
+  /** The user opened, closed or changed a document. */
+  onUserChange?: () => void;
+}
+
 /** Open documents, their dirty state and their persistence. No renderer or selection state. */
-export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
+export function useDocuments(openProject: () => Promise<ProjectDirectory>, { session, onSessionChange, onUserChange }: DocumentOptions = {}) {
   const store = useRef<SavedDocuments | null>(null);
   const saving = useRef(false);
   const [storage, setStorage] = useState<'opening' | 'ready' | 'unavailable'>('opening');
   const [busy, setBusy] = useState(false);
-  const [tabs, setTabs] = useState<DocumentTab[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [restored] = useState(session);
+  const [tabs, setTabs] = useState<DocumentTab[]>(restored?.tabs ?? []);
+  const [activeId, setActiveId] = useState<string | null>(restored?.activeId ?? null);
   const [savedDocuments, setSavedDocuments] = useState<SavedDocument[]>([]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const active = tabs.find(tab => idOf(tab) === activeId);
-  const unsavedWork = tabs.some(atRisk);
 
   const show = useCallback((tab: DocumentTab) => {
     setTabs(current => current.some(other => idOf(other) === idOf(tab)) ? current : [...current, tab]);
@@ -69,7 +79,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
         store.current = documents;
         setSavedDocuments(list.documents);
         const last = list.documents.find(item => item.file.document.id === list.activeDocumentId);
-        if (last) { show(savedTab(last)); setNotice(`Reopened ${last.file.document.name} from this browser.`); }
+        if (last && !restored) { show(savedTab(last)); setNotice(`Reopened ${last.file.document.name} from this project.`); }
         if (list.unreadable.length) {
           setError(`${list.unreadable.length === 1 ? 'A saved document' : `${list.unreadable.length} saved documents`} could not be opened and was left untouched. ${list.unreadable[0].message}`);
         }
@@ -81,14 +91,13 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       }
     })();
     return () => { live = false; };
-  }, [openProject, show]);
+  }, [openProject, show, restored]);
 
+  const keep = useEffectEvent((next: DocumentSession) => onSessionChange?.(next));
   useEffect(() => {
-    if (!unsavedWork) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [unsavedWork]);
+    // Until storage has been read there may still be a document to reopen.
+    if (storage !== 'opening' || restored) keep({ tabs, activeId });
+  }, [tabs, activeId, storage, restored]);
 
   const nextName = (label: string) => {
     const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);
@@ -96,12 +105,14 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     while (used.has(`${label} ${index}`)) index++;
     return `${label} ${index}`;
   };
-  const start = (file: DocumentFile) => { show({ file, saved: null, token: null, history: emptyStack() }); setNotice(''); };
+  const changed = () => onUserChange?.();
+  const start = (file: DocumentFile) => { changed(); show({ file, saved: null, token: null, history: emptyStack() }); setNotice(''); };
   const replace = (next: DocumentTab) => setTabs(current => current.map(tab => idOf(tab) === idOf(next) ? next : tab));
   const travel = (step: typeof undoStep<CadDocument>, verb: string) => {
     // A save in flight would overwrite the result with what it wrote.
     const move = active && !saving.current ? step(active.history, active.file.document) : null;
     if (!move) return false;
+    changed();
     replace({ ...active!, file: fileWith(active!, move.state), history: move.stack });
     setNotice(`${verb} ${move.label}.`);
     return true;
@@ -116,7 +127,10 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     apply(next: CadDocument, label: string, message = '') {
       if (!active) return;
       const file = fileWith(active, next);
-      if (file !== active.file) replace({ ...active, file, history: record(active.history, label, active.file.document) });
+      if (file !== active.file) {
+        changed();
+        replace({ ...active, file, history: record(active.history, label, active.file.document) });
+      }
       setNotice(message);
     },
     undoLabel: active?.history.past.at(-1)?.label,
@@ -148,10 +162,11 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     },
     openSample() {
       const open = tabs.find(tab => !tab.token && tab.file.document.name === 'Sample assembly');
-      if (open) show(open); else start(saveDocument(sampleAssemblyDocument()));
+      if (open) { changed(); show(open); } else start(saveDocument(sampleAssemblyDocument()));
     },
-    activate(id: string) { setActiveId(id); setNotice(''); },
+    activate(id: string) { changed(); setActiveId(id); setNotice(''); },
     close(id: string) {
+      changed();
       const index = tabs.findIndex(tab => idOf(tab) === id), rest = tabs.filter(tab => idOf(tab) !== id);
       setTabs(rest);
       if (id === activeId) setActiveId(rest.length ? idOf(rest[Math.min(index, rest.length - 1)]) : null);
@@ -164,6 +179,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       this.apply(editDocument(active.file.document, draft => { draft.name = next; }), 'Rename');
     },
     async openSaved(id: string) {
+      changed();
       const open = tabs.find(tab => idOf(tab) === id);
       if (open) { show(open); return; }
       setBusy(true);
@@ -176,6 +192,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       finally { setBusy(false); }
     },
     async openFile(source: File) {
+      changed();
       setBusy(true);
       setNotice(`Opening ${source.name}…`);
       try {
@@ -194,6 +211,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     async openDevice() {
       const bridge: DesktopProjectBridge | undefined = window.mechaflowProject;
       if (!bridge || !store.current) return;
+      changed();
       setBusy(true);
       try {
         const info = await bridge.currentProject();

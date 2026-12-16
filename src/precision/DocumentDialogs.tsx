@@ -37,7 +37,7 @@ export function OpenDialog({ documents, dialog }: { documents: Documents; dialog
   const stored = [...documents.savedDocuments].sort((a, b) => a.file.document.name.localeCompare(b.file.document.name, 'en', { numeric: true }));
   return <dialog ref={dialog} className="precision-dialog" aria-labelledby="open-title">
     <h2 id="open-title">Open a document</h2>
-    <h3>Saved in this browser</h3>
+    <h3>Saved in this project</h3>
     {documents.storage === 'unavailable' ? <p>Saved documents are unavailable. You can still open a file.</p>
       : !stored.length ? <p>Nothing saved yet.</p>
         : <ul className="saved-list">

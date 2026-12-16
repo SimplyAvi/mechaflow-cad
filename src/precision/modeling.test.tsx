@@ -56,14 +56,14 @@ const enterLength = (label: string, value: string, submit: string) => {
 async function workspace() {
   await loadSketchSolver();
   const memory = memoryProject();
-  const openProject = async () => memory.directory;
+  const openWorkspace = async () => memory.workspace;
   const mount = async () => {
-    const view = render(<PrecisionWorkspace openProject={openProject} />);
+    const view = render(<PrecisionWorkspace openWorkspace={openWorkspace} />);
     await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
     return view;
   };
   const view = await mount();
-  return { view, mount, documents: new SavedDocuments(memory.directory) };
+  return { view, mount, documents: new SavedDocuments(memory.workspace.project('projects/my-project')) };
 }
 
 /** A 40 x 20 rectangle on XY, entered by keyboard. */

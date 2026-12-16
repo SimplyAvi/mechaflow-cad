@@ -164,7 +164,8 @@ try {
   start('desktop', electronBin, electronArgs, {
     MECHAFLOW_DESKTOP_APP_NAME: appName,
     MECHAFLOW_DESKTOP_URL: frontendOrigin,
-    MECHAFLOW_PROJECT_ROOT: process.env.MECHAFLOW_PROJECT_ROOT || path.join(repoRoot, '.mechaflow-project'),
+    // Where the desktop app keeps projects until another folder is chosen in the app.
+    MECHAFLOW_DEFAULT_WORKSPACE_ROOT: path.join(repoRoot, '.mechaflow-project'),
     MECHAFLOW_DESKTOP_SMOKE: process.env.MECHAFLOW_DESKTOP_SMOKE || '0',
   });
 } catch (error) {

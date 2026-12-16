@@ -57,7 +57,7 @@ const addPoint = (u: number, v: number) => {
 async function workspace() {
   await loadSketchSolver();
   const memory = memoryProject();
-  render(<PrecisionWorkspace openProject={async () => memory.directory} />);
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
 }
 

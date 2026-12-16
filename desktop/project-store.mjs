@@ -19,7 +19,9 @@ export function boundedBytes(value) {
 }
 function role(relative) {
   projectPath(relative);
-  if (relative === 'project.mfproject.json') return 'mutable';
+  // One project's manifest, document heads and cockpit design, and in a workspace's
+  // root the index of its projects.
+  if (['project.mfproject.json', 'workspace.mfworkspace.json', 'documents/index.json', 'cockpit/session.json'].includes(relative)) return 'mutable';
   const parts = relative.split('/');
   if (['library', 'dependencies'].includes(parts[0]) && parts.length >= 3) return 'asset';
   if (parts[0] === 'documents' && parts.length === 2 && /\.mf(part|assembly)\.json$/.test(parts[1])) return 'mutable';
