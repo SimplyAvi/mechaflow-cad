@@ -60,7 +60,9 @@ An assembly's `nodes` say what the design is made of. It is separate from how it
 
 Each node has an `id`, a `parentId` (null at the top), a `kind` (`subassembly` or `part`), a `name`, a `role` sentence and a `fidelity` target (`placeholder`, `approximate` or `detailed`) with `fidelitySource` (`template` or `user`). A `part` node's `part` pins a part in `parts`, which may still have no solid; a standard part has a `library` source. A parent is a subassembly listed before its children. `origin` records the `templateId`, `templateVersion` and `nodeKey` that produced the node, and the `requirementIds` of the `brief` that bear on it.
 
-The templates are data in `data/system-templates.json` (industrial arm, human arm, jointed hand), read strictly by `src/precision/systemTemplates.ts`. `src/precision/systemTree.ts` turns a brief into one proposal per node, so nothing is added until it is accepted. A template's `standardItems` name kinds of bought part, pinned as items of the `mechaflow.system-templates` library with no size or supplier; the standard-parts library (F20) replaces them with real items.
+The templates are data in `data/system-templates.json` (industrial arm, human arm, jointed hand, robot gripper), read strictly by `src/precision/systemTemplates.ts`. `src/precision/systemTree.ts` turns a brief into one proposal per node, so nothing is added until it is accepted. A template's `standardItems` name kinds of bought part, pinned as items of the `mechaflow.system-templates` library with no size or supplier; the standard-parts library (F20) replaces them with real items. A template node with `digit` is kept when the design has that digit, one with `finger: n` when it has at least `n` fingers.
+
+A node is not tied to a component by any field of its own: the components that stand for it are the instances of its part document. A part document for a node starts from the pinned version, so its first save carries that history on. Placing it, or moving its component to a newer version, re-pins the node to that version.
 
 ## Proposals
 
@@ -120,4 +122,3 @@ It records where each later step attaches.
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
 | Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
-| Modeling a tree node | A part node pins an empty part. Opening it to model, and placing it, is not built: instances still need a solid. |

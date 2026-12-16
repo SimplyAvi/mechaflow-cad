@@ -12,11 +12,13 @@ const fidelityHints: Record<Fidelity, string> = {
 };
 
 /** What a node is, how far to model it, and which template and requirements produced it. */
-export function SystemNodeDetail({ entry, brief, disabled, onFidelity, children }: {
+export function SystemNodeDetail({ entry, brief, disabled, onFidelity, actions, children }: {
   entry: TreeEntry;
   brief: DesignBrief | undefined;
   disabled: boolean;
   onFidelity: (fidelity: Fidelity) => void;
+  /** What can be done with the node's part. */
+  actions?: ReactNode;
   /** Decisions, where the node is being reviewed. */
   children?: ReactNode;
 }) {
@@ -32,6 +34,7 @@ export function SystemNodeDetail({ entry, brief, disabled, onFidelity, children 
     <p className="system-type">{type}</p>
     <p className="system-role">{node.role}</p>
     {item && <p className="system-note">No size or supplier is chosen yet.</p>}
+    {actions}
     <label className="system-fidelity" htmlFor={`${id}-fidelity`}>Fidelity target</label>
     <select id={`${id}-fidelity`} value={node.fidelity} disabled={disabled} aria-describedby={`${id}-hint`}
       onChange={event => onFidelity(event.target.value as Fidelity)}>

@@ -20,6 +20,7 @@ const brief = (statement: string, domain: string, kind: string): DesignBrief => 
 const industrial = () => brief('Industrial pick and place robot arm, 5 lb payload, 0.5 m reach', 'arm', 'industrial');
 const humanArm = () => brief('A prosthetic arm', 'arm', 'human');
 const hand = () => brief('A human hand with a palm, an index finger and a thumb', 'hand', 'anatomical');
+const gripper = (statement = 'A robot gripper') => brief(statement, 'hand', 'robot');
 
 const withDigits = (statement: string, value: number): DesignBrief => ({
   ...hand(), statement,
@@ -35,14 +36,14 @@ const under = (document: AssemblyDocument, parent: string) => {
 const idOf = (document: AssemblyDocument, name: string) => proposedTree(document).find(entry => entry.node.name === name)!.proposal!.id;
 
 describe('loading the templates', () => {
-  it('reads all three from data, each for a kind the front door can ask for', () => {
-    expect(systemTemplates.templates.map(template => template.id)).toEqual(['arm-industrial', 'arm-human', 'hand']);
+  it('reads all four from data, each for a kind the front door can ask for', () => {
+    expect(systemTemplates.templates.map(template => template.id)).toEqual(['arm-industrial', 'arm-human', 'hand', 'hand-robot']);
     const asked = domains.flatMap(domain => domain.kinds.map(kind => kind.templateId));
     for (const template of systemTemplates.templates) {
       for (const id of template.appliesTo) expect(asked).toContain(id);
     }
     expect(systemTemplateFor('hand-anatomical')!.id).toBe('hand');
-    expect(systemTemplateFor('hand-robot')).toBeUndefined();
+    expect(systemTemplateFor('hand-robot')!.id).toBe('hand-robot');
     expect(systemTemplateFor(null)).toBeUndefined();
   });
 
@@ -62,6 +63,7 @@ describe('loading the templates', () => {
     ['an unknown fidelity', copy => { first(copy).fidelity = 'perfect'; }, /unknown fidelity/],
     ['a repeated key', copy => { first(copy).children[1].key = 'plate'; }, /repeats plate/],
     ['a repeated name', copy => { first(copy).children[1].name = 'Base'; }, /repeats Base/],
+    ['a finger that is not a count', copy => { first(copy).finger = 'two'; }, /finger is a whole number/],
     ['a standard part with children', copy => { first(copy).item = 'bearing'; }, /cannot be a standard part/],
     ['an unnamed node', copy => { first(copy).name = ' '; }, /name must be text/],
   ])('refuses %s', (_, change, message) => {
@@ -118,6 +120,31 @@ describe('generating a tree', () => {
     expect(choice.uncovered).toBe(uncovered);
   });
 
+  it.each<[string, number]>([
+    ['A robot gripper', 3],
+    ['A two-finger robot gripper', 2],
+    ['A robot gripper with 4 jaws', 4],
+  ])('breaks “%s” into %i fingers around one drive', (statement, fingers) => {
+    const document = design(gripper(statement));
+    const top = proposedTree(document).filter(entry => entry.node.parentId === null).map(entry => entry.node.name);
+    const expected = Array.from({ length: fingers }, (_, i) => `Finger ${i + 1}`);
+    expect(top).toEqual(['Mounting flange', 'Gripper body', 'Finger drive', ...expected, 'Electrical']);
+    expect(under(document, 'Finger drive')).toEqual(['Gripper actuator', 'Drive linkage', 'Drive bearing']);
+    expect(under(document, 'Finger 1')).toEqual(['Finger 1 link', 'Finger 1 pad']);
+    const last = proposedTree(document).find(entry => entry.node.name === `Finger ${fingers}`)!;
+    expect(last.node.origin!.requirementIds).toEqual(['kind', 'grip-force', 'digits']);
+    // Names are unique, so a part is never ambiguous.
+    expect(new Set(names(document)).size).toBe(document.proposals.length);
+  });
+
+  it('says which fingers a gripper template cannot cover', () => {
+    const document = design(gripper('A robot gripper with 7 fingers'));
+    expect(names(document)).toContain('Finger 5');
+    expect(names(document)).not.toContain('Finger 6');
+    const fifth = proposedTree(document).find(entry => entry.node.name === 'Finger 5')!;
+    expect(fifth.proposal!.rationale.join(' ')).toContain('five fingers, so 2 more you asked for are not covered');
+  });
+
   it('records which template and requirements produced each node', () => {
     const document = design(industrial());
     const entry = proposedTree(document).find(item => item.node.name === 'Upper arm link')!;
@@ -127,7 +154,7 @@ describe('generating a tree', () => {
   });
 
   it('proposes nothing for a design it has no template for', () => {
-    expect(() => systemTreeProposals(brief('A robot gripper', 'hand', 'robot'))).toThrow('no part tree template');
+    expect(() => systemTreeProposals({ ...gripper(), templateId: null })).toThrow('no part tree template');
     expect(systemTreeProblem(newAssembly())).toContain('New design');
     expect(systemTreeProblem(design(hand()))).toContain('already has its part tree');
   });

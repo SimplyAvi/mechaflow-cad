@@ -261,6 +261,9 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
       <button type="button" disabled={assembly.instances.length < 2} onClick={() => assembling.startMate(instanceId)}>Mate…</button>
       <button type="button" onClick={() => assembling.remove(instanceId)}>Remove</button>
     </div>
+    <div className="panel-actions">
+      <button type="button" disabled={documents.busy} onClick={() => void documents.openPart(part)}>Open part</button>
+    </div>
     {saved && <div className="panel-actions">
       <button type="button" onClick={() => assembling.update(instanceId, saved)}>Update to revision {saved.revision}</button>
     </div>}

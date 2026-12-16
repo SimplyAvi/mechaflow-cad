@@ -75,6 +75,10 @@ export const robotArm: Journey = {
     shared.kernelFeatures('arm', 'Elbow'),
     shared.assemblyInsert('arm', 'Arm linkage', links),
     shared.mateMovesChain('arm', 'Arm linkage', chain, 'Gripper'),
+    shared.modelTreeNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, { name: 'Base plate', size: [120, 100, 12] }),
+    shared.gripperTree('arm'),
+    shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
+      { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
     feature('standard-parts', 'F20', 'Insert a standard M5 screw from the parts library by default', async (context) => {
       await selectPart(context, 'Shoulder motor');
       await context.page.getByRole('button', { name: /standard parts library/i }).click();

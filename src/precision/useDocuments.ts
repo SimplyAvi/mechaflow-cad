@@ -3,7 +3,7 @@ import { emptyStack, record, redoStep, undoStep, type CommandStack } from './com
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -202,7 +202,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     async openSaved(id: string) {
       changed();
       const open = tabs.find(tab => idOf(tab) === id);
-      if (open) { show(open); return; }
+      if (open) { show(open); setNotice(''); return; }
       setBusy(true);
       setNotice('Opening the saved document…');
       try {
@@ -211,6 +211,18 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         setNotice(`Opened ${found!.file.document.name}.`);
       } catch (cause) { setNotice(''); setError(`Could not open that document. ${reason(cause)}`); }
       finally { setBusy(false); }
+    },
+    /** Open the part behind a component or a tree node. One never saved starts from the copy
+     * the assembly pins, so its first save carries on from that version. */
+    async openPart(pinned: PartDocument) {
+      if (tabs.some(tab => idOf(tab) === pinned.id) || savedDocuments.some(item => item.file.document.id === pinned.id)) {
+        await this.openSaved(pinned.id);
+        return;
+      }
+      const file = saveDocument(pinned);
+      changed();
+      show({ file, saved: file, token: null, history: emptyStack() });
+      setNotice(`Opened ${pinned.name}. Save it to keep it as its own document.`);
     },
     async openFile(source: File) {
       changed();

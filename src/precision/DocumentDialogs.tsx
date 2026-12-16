@@ -100,7 +100,11 @@ function PartMaterial({ part, documents }: { part: PartDocument; documents: Docu
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents }: { documents: Documents }) {
+export function DocumentCard({ documents, home }: {
+  documents: Documents;
+  /** The design whose tree holds the active part. */
+  home?: { design: string; onBack: () => void };
+}) {
   const tab = documents.active;
   if (!tab) return null;
   const { id, name, kind, revision } = tab.file.document, state = saveState(tab);
@@ -117,5 +121,9 @@ export function DocumentCard({ documents }: { documents: Documents }) {
     </label>
     {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
+    {home && <div className="document-home">
+      <p>Part of {home.design}</p>
+      <button type="button" disabled={documents.busy} onClick={home.onBack}>Back to design</button>
+    </div>}
   </section>;
 }

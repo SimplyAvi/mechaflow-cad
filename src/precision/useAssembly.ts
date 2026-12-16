@@ -8,6 +8,7 @@ import {
   removeInstance, removeMate, setGrounded, setMateLimits, type Joint, type JointValues, type MateInput,
 } from './mates';
 import type { Vec3 } from './model';
+import { followPart } from './nodeParts';
 import { baseFeature, solidExtent, solidFeature, type Rebuilt } from './partSolid';
 import type { Documents } from './useDocuments';
 
@@ -33,6 +34,8 @@ export function insertComponent(assembly: AssemblyDocument, part: PartDocument):
   const instance = inserted.instances[inserted.instances.length - 1];
   instance.name = name;
   instance.grounded = assembly.instances.length === 0;
+  // A tree node whose part this is now stands for the version just placed.
+  followPart(inserted, part, node => node.part!.documentId === part.id);
   // Saving advances the revision, once, like any other edit.
   return { assembly: { ...inserted, revision: assembly.revision, versionId: assembly.versionId }, instanceId: instance.id };
 }
@@ -41,10 +44,8 @@ export function insertComponent(assembly: AssemblyDocument, part: PartDocument):
 export function updateComponent(assembly: AssemblyDocument, instanceId: string, part: PartDocument): AssemblyDocument {
   return editDocument(assembly, draft => {
     const pinned = draft.instances.find(instance => instance.id === instanceId)!.reference;
-    const kept = draft.nodes.some(node => node.part && sameReference(node.part, pinned));
-    draft.parts = draft.parts.filter(item => kept || !sameReference(referenceTo(item), pinned));
-    draft.parts.push(structuredClone(part));
     draft.instances = draft.instances.map(item => sameReference(item.reference, pinned) ? { ...item, reference: referenceTo(part) } : item);
+    followPart(draft, part, node => sameReference(node.part!, pinned));
   });
 }
 

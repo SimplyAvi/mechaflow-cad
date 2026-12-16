@@ -27,6 +27,7 @@ import { ProposalPanel } from './ProposalPanel';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
+import { designOf, nodeModel, nodeProgress, type NodeModel } from './nodeParts';
 import { builtTree, SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import type { RecipeId } from './recipes';
 import { FeatureTree } from './FeatureTree';
@@ -41,7 +42,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import type { DesignBrief } from './documents';
+import { resolvePart, type DesignBrief, type PartDocument } from './documents';
 import './precision.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
@@ -183,12 +184,52 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const briefed = activeDocument?.kind === 'assembly' && activeDocument.brief ? activeDocument : undefined;
   const treePending = briefed?.proposals.some(item => item.status === 'pending' && item.source.recipeId === SYSTEM_TREE_RECIPE);
 
+  // How far each node of the design on screen has come, from its part's documents.
+  const savedParts = new Map(documents.savedDocuments.map(item => [item.file.document.id, item.file.document]));
+  const partState = (partId: string) => ({
+    saved: savedParts.get(partId),
+    // Opened from the design and untouched, a tab holds nothing the design does not.
+    unsaved: documents.tabs.some(tab => tab.file.document.id === partId && atRisk(tab)),
+  });
+  const assembly = modeling.assembling.assembly;
+  const treeParts = !assembly ? [] : builtTree(assembly).flatMap(entry => {
+    const model = nodeModel(assembly, entry.node, partState);
+    return model ? [{ entry, model }] : [];
+  });
+  const progress = new Map(treeParts.flatMap(({ entry, model }) => {
+    const reached = nodeProgress(model);
+    return reached ? [[entry.node.id, reached] as const] : [];
+  }));
+  const nodePart = treeParts.find(item => item.entry.node.id === node?.node.id)?.model ?? null;
+  const openNodePart = (model: NodeModel) => void documents.openPart(model.saved ?? model.pinned);
+  // What to do next while nothing is placed: place what is modeled, else model something.
+  const toPlace = treeParts.find(({ model }) => model.placeable && !model.instances.length);
+  const toModel = treeParts.find(({ entry }) => entry.item === null) ?? treeParts[0];
+
+  // The part behind what is selected, for the ribbon.
+  const component = assembly?.instances.find(item => item.id === selected?.id);
+  const openable: PartDocument | undefined = nodePart ? nodePart.saved ?? nodePart.pinned
+    : component && resolvePart(assembly!, component.reference);
+
+  // A part of a design says so, and leads back to its node.
+  const home = activeDocument?.kind === 'part'
+    ? designOf(activeDocument.id, [...documents.tabs.map(tab => tab.file.document), ...savedParts.values()]) : undefined;
+  const [returnTo, setReturnTo] = useState<{ documentId: string; nodeId: string } | null>(null);
+  const backToDesign = home && {
+    design: home.design.name,
+    onBack: () => {
+      setReturnTo({ documentId: home.design.id, nodeId: home.node.id });
+      void documents.openSaved(home.design.id);
+    },
+  };
+
   const [shownDocument, setShownDocument] = useState(activeDocument?.id);
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
     setQueueOpen(waiting > 0);
-    setNodeId(null);
+    setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
+    setReturnTo(null);
   }
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
@@ -395,6 +436,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onInsert: () => insertDialog.current?.showModal(),
+    onOpenPart: openable && (() => void documents.openPart(openable)),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
     onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
@@ -483,14 +525,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
-          <DocumentCard documents={documents} />
+          <DocumentCard documents={documents} home={backToDesign} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null}
-            onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }} />
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null} progress={progress}
+            onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}
+            onOpenNode={id => {
+              const found = treeParts.find(item => item.entry.node.id === id);
+              if (found) openNodePart(found.model);
+            }} />
           {assembling.shown && assembling.shown.instances.length > 0 && <AssemblySummary assembling={assembling} units={units} building={building} />}
         </>}
       </aside>}
@@ -537,10 +583,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         </section>}
         {activeDocument?.kind === 'assembly' && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
-            <h2 id="empty-title">No geometry yet</h2>
-            <p>The system tree holds empty parts. Model each as its own document, then insert it here.</p>
+            <h2 id="empty-title">Nothing is placed yet</h2>
+            <p>Open a part from the system tree to model it, then place it here. Mates make placed parts move.</p>
             <div className="empty-actions">
-              <button type="button" onClick={() => documents.create('part')}>New part</button>
+              {toPlace ? <button type="button" onClick={() => { assembling.insert(toPlace.model.placeable!); focusViewport(); }}>Place {toPlace.entry.node.name}</button>
+                : toModel && <button type="button" onClick={() => openNodePart(toModel.model)}>Model {toModel.entry.node.name}</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
             </div>
           </> : <>
@@ -578,6 +625,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         </p>}
         {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} />}
         {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node}
+          model={nodePart} assembling={assembling}
+          onOpenPart={() => openNodePart(nodePart!)}
+          onSelectComponent={instanceId => { modeling.select({ kind: 'solid', id: instanceId }); focusViewport(); }}
           onClose={() => { setNodeId(null); focusViewport(); }} />}
         {error && <section className="precision-error" role="alert">
           <h2>3D view unavailable</h2>
