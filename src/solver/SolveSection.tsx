@@ -3,9 +3,9 @@
  * output is shown here; nothing in this section is estimated by the app. */
 
 import { useEffect, useState } from 'react';
-import type { MeshDensity, SolveLoad } from './api';
+import type { MeshDensity, SolveLoad, SolveResult } from './api';
 import { directionText } from '../precision/printing';
-import { caveats, exaggeration, fieldNames, fieldsOf, provenanceWords, safetyBasis, safetyText, valueText, type Field } from './field';
+import { caveats, convergenceText, exaggeration, fieldNames, fieldsOf, heldEdgeText, provenanceWords, readWhere, safetyBasis, safetyText, valueText, type Field } from './field';
 import type { Prepared } from './spec';
 import type { Solver, SolveState } from './useSolver';
 import './solver.css';
@@ -17,6 +17,7 @@ const STAGES = [
   ['exporting', 'Exporting the exact geometry'],
   ['meshing', 'Meshing with Gmsh'],
   ['solving', 'Solving with CalculiX'],
+  ['checking', 'Checking against coarser meshes'],
   ['reading', 'Reading the results'],
 ] as const;
 const densities: [MeshDensity, string][] = [['coarse', 'Coarse (quicker)'], ['medium', 'Medium'], ['fine', 'Fine (slower)']];
@@ -62,6 +63,28 @@ function Unavailable({ solver }: { solver: Solver }) {
   </div>;
 }
 
+/** The figure on each mesh, beside what the held edge computed on it. */
+function Convergence({ result }: { result: SolveResult }) {
+  const { convergence, summary } = result;
+  const { levels, converged, note } = convergence;
+  const bySafety = summary.min_safety_factor !== null;
+  const text = (value: number | null) => value === null ? '-' : bySafety ? safetyText(value) : `${valueText(value)} MPa`;
+  const edged = summary.held_edge !== null;
+  return <div className="solve-convergence">
+    <p className={converged ? 'is-settled' : 'is-unsettled'}><span aria-hidden="true">{converged ? '✓' : '!'}</span>{convergenceText(result)}</p>
+    {note && <p className="solve-note">{note}</p>}
+    {levels.length > 1 && <table>
+      <caption>{bySafety ? 'Lowest safety factor' : 'Highest von Mises stress'} on each mesh</caption>
+      <thead><tr><th scope="col">Elements</th><th scope="col">{edged ? 'Reported' : 'Whole part'}</th>{edged && <th scope="col">At held edges</th>}</tr></thead>
+      <tbody>{levels.map((level, i) => <tr key={i} className={i === levels.length - 1 ? 'is-result' : undefined}>
+        <th scope="row">{level.elements.toLocaleString('en-US')}{i === levels.length - 1 && <span> (this result)</span>}</th>
+        <td>{text(bySafety ? level.min_safety_factor : level.max_von_mises_mpa)}</td>
+        {edged && <td>{text(bySafety ? level.held_edge_min_safety_factor : level.held_edge_max_von_mises_mpa)}</td>}
+      </tr>)}</tbody>
+    </table>}
+  </div>;
+}
+
 function Result({ state, stale, display, onDisplay, fileUrl }: {
   state: Extract<SolveState, { phase: 'solved' }>;
   stale: boolean;
@@ -73,6 +96,8 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
   const { summary, material, mesh } = result;
   const { layers } = material;
   const basis = safetyBasis(result);
+  const where = readWhere(result);
+  const edge = heldEdgeText(result);
   const mpa = (value: number | null) => value === null ? 'Not recorded' : `${valueText(value)} MPa`;
   const factor = exaggeration(result);
   const vector = (load: SolveLoad) => `(${load.vector.map(valueText).join(', ')}) ${loadUnits[load.kind]}`;
@@ -86,7 +111,13 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
       <div><dt>Max displacement</dt><dd>{valueText(summary.max_displacement_mm)} mm</dd></div>
       <div><dt>Min safety factor</dt><dd>{summary.min_safety_factor === null ? 'No strength recorded' : safetyText(summary.min_safety_factor)}</dd></div>
     </dl>
+    {where && <p className="solve-note">{where}</p>}
     {basis && <p className="solve-note">{basis}</p>}
+    {edge && <div className="solve-singular">
+      <p><strong>Singularity at held edges:</strong> {edge}</p>
+      <p>From CalculiX. It rises as the mesh is refined, so it is not a figure to design to.</p>
+    </div>}
+    <Convergence result={result} />
 
     {!stale && <fieldset className="solve-display">
       <legend>Show on the part</legend>
