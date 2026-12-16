@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
           // separate, cacheable chunk under the default size advisory.
           codeSplitting: { groups: [
             { name: 'three-core', test: /node_modules[\\/]three[\\/]build[\\/]three\.core/ },
+            { name: 'three-renderer', test: /node_modules[\\/]three[\\/](build[\\/]three\.module|examples[\\/]jsm)/ },
             // Validates documents against schema/document.schema.json; split out for the same reason.
             { name: 'schema-validator', test: /node_modules[\\/](ajv|fast-deep-equal|fast-uri|json-schema-traverse)[\\/]/ },
           ] },
