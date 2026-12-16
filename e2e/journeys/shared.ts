@@ -975,6 +975,64 @@ export const keyboardSelection = (id: string): Step => ({
   },
 });
 
+export const renameAndDeleteProject = (id: string): Step => ({
+  id: `${id}.rename-delete-project`,
+  title: 'Rename a project with its files, delete it only after confirming, and restore it',
+  run: async (context) => {
+    const { page, expect } = context;
+    const trigger = page.getByRole('button', { name: /switch project/i });
+    const menu = page.getByRole('menu', { name: /projects/i });
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    const choose = async (item: string) => {
+      await trigger.click();
+      await menu.getByRole('menuitem', { name: item }).click();
+    };
+    const nameIn = async (dialog: string, name: string, submit: string) => {
+      const form = page.getByRole('dialog', { name: dialog });
+      await form.getByRole('textbox', { name: 'Project name' }).fill(name);
+      await form.getByRole('button', { name: submit }).click();
+      await expect(trigger).toContainText(name);
+    };
+
+    await openWorkspace(context);
+    const first = await trigger.locator('.project-current').innerText();
+    await choose('New project…');
+    await nameIn('New project', 'Scratch project', 'Create project');
+    await page.getByRole('button', { name: 'New part' }).first().click();
+    await title.fill('Scratch part');
+    await title.press('Enter');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved Scratch part' })).toBeVisible();
+
+    await choose('Rename Scratch project…');
+    await nameIn('Rename Scratch project', 'Renamed project', 'Rename project');
+    await expect(title).toHaveValue('Scratch part');
+    await page.reload();
+    await expect(trigger).toContainText('Renamed project');
+    await expect(title).toHaveValue('Scratch part');
+
+    await choose('Delete Renamed project…');
+    const confirm = page.getByRole('dialog', { name: 'Delete Renamed project?' });
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(trigger).toContainText('Renamed project');
+    await choose('Delete Renamed project…');
+    await confirm.getByRole('button', { name: 'Delete Renamed project' }).click();
+    await expect(trigger).not.toContainText('Renamed project');
+
+    // Deleted is recoverable, also after the page is left.
+    await page.reload();
+    await choose('Restore Renamed project');
+    await expect(trigger).toContainText('Renamed project');
+    await expect(title).toHaveValue('Scratch part');
+
+    await choose('Delete Renamed project…');
+    await confirm.getByRole('button', { name: 'Delete Renamed project' }).click();
+    await expect(trigger).not.toContainText('Renamed project');
+    await choose(first);
+    await expect(trigger).toContainText(first);
+  },
+});
+
 export const multiProject = (id: string, part: string): Step => ({
   id: `${id}.multi-project`,
   title: 'Switch between several open projects, each with its own designs and documents',

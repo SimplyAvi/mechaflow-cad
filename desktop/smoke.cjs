@@ -24,6 +24,13 @@ const helpers = `
     await press(project, '.project-menu');
     await current(project);
   };
+  const nameProject = async (name, submit) => {
+    const field = await until('the name field', () => document.querySelector('.project-dialog input'));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, name);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await press(submit, '.project-dialog');
+    await current(name);
+  };
   const documents = () => [...document.querySelectorAll('.document-tab-name')].map((tab) => tab.textContent);
   const expectDocuments = (names) => until('documents ' + names.join(', '), () => documents().join('|') === names.join('|'));
   const saved = (name) => until(name + ' saved', () =>
@@ -58,11 +65,7 @@ module.exports = async function runSmoke(window, appName) {
 
     document.querySelector('.project-trigger').click();
     await press('New project…', '.project-menu');
-    const name = await until('the name field', () => document.querySelector('.project-dialog input'));
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, 'Smoke second');
-    name.dispatchEvent(new Event('input', { bubbles: true }));
-    await press('Create project', '.project-dialog');
-    await current('Smoke second');
+    await nameProject('Smoke second', 'Create project');
     await expectDocuments([]);
     await press('New assembly', '.precision-ribbon');
     await press('Save', '.precision-ribbon');
@@ -73,11 +76,21 @@ module.exports = async function runSmoke(window, appName) {
     await switchTo('Smoke second');
     await expectDocuments(['Assembly 1']);
   `);
+  await inPage(window, 'the renamed project', `
+    document.querySelector('.project-trigger').click();
+    await press('Rename Smoke second…', '.project-menu');
+    await nameProject('Smoke renamed', 'Rename project');
+    await expectDocuments(['Assembly 1']);
+    await switchTo('My project');
+    await switchTo('Smoke renamed');
+    await expectDocuments(['Assembly 1']);
+  `);
+  console.log(`${appName} renamed a project and kept its documents`);
   // The folder remembers which project was active and what it holds.
   await new Promise((resolve) => { window.webContents.once('did-finish-load', resolve); window.webContents.reload(); });
   await waitForSelector(window, '.precision-app [role="toolbar"]');
   await inPage(window, 'the reopened project', `
-    await current('Smoke second');
+    await current('Smoke renamed');
     await expectDocuments(['Assembly 1']);
   `);
   console.log(`${appName} opened a workspace with two projects and kept them apart`);
@@ -87,6 +100,6 @@ module.exports = async function runSmoke(window, appName) {
   );
   await window.loadURL(cockpit);
   await waitForSelector(window, '.workspace-topbar');
-  await inPage(window, 'the active project in the cockpit', "await current('Smoke second');");
+  await inPage(window, 'the active project in the cockpit', "await current('Smoke renamed');");
   console.log(`${appName} rendered the classic cockpit`);
 };

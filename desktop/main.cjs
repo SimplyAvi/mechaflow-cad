@@ -91,7 +91,7 @@ const createWindow = async () => {
   const { registerProjectIPC } = await import('./project-ipc.mjs');
   // Smoke opens only the throwaway workspace its launcher made, never a user's.
   const root = smokeMode ? process.env.MECHAFLOW_WORKSPACE_ROOT : workspaceRoot();
-  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, workspaceRoot: root, desktopUrl, onWorkspaceChosen: rememberWorkspace });
+  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, workspaceRoot: root, desktopUrl, onWorkspaceChosen: rememberWorkspace, trashItem: target => shell.trashItem(target) });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isDesktopOrigin(url)) return { action: 'allow' };
     shell.openExternal(url);

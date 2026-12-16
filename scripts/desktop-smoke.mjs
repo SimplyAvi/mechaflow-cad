@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { getFreePorts } from './port-utils.mjs';
@@ -42,6 +42,7 @@ const expected = [
   'desktop: Electron shell loading the frontend URL',
   `${appName} Electron shell loaded http://127.0.0.1:${frontendPort}`,
   `${appName} rendered the 3D workspace`,
+  `${appName} renamed a project and kept its documents`,
   `${appName} opened a workspace with two projects and kept them apart`,
   `${appName} rendered the classic cockpit`,
 ];
@@ -57,9 +58,13 @@ const stored = (...segments) => JSON.parse(readFileSync(path.join(workspace, ...
 const { projects } = stored('.mechaflow', 'workspace.mfworkspace.json');
 const holds = projects.map((project) => [project.name, project.folder,
   stored(project.folder, '.mechaflow', 'documents', 'index.json').documents.map((document) => document.kind).join()]);
-const wanted = [['My project', 'projects/my-project', 'part'], ['Smoke second', 'projects/smoke-second', 'assembly']];
+const wanted = [['My project', 'projects/my-project', 'part'], ['Smoke renamed', 'projects/smoke-renamed', 'assembly']];
 if (JSON.stringify(holds) !== JSON.stringify(wanted)) {
   throw new Error(`Desktop workspace folder holds ${JSON.stringify(holds)}, expected ${JSON.stringify(wanted)}.`);
+}
+
+if (existsSync(path.join(workspace, 'projects', 'smoke-second'))) {
+  throw new Error('The renamed project left its old folder behind.');
 }
 
 console.log(`Desktop launcher smoke passed for ${appName} on backend ${backendPort} and frontend ${frontendPort}.`);

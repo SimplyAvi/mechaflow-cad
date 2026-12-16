@@ -17,6 +17,7 @@ const messages = {
   immutable: 'Managed objects and revisions are immutable.',
   tampered: 'Selected bytes do not match the expected content hash.',
   permission: 'Project storage permission denied.',
+  trash: 'The project folder could not be moved to the Trash.',
   io: 'Project storage is unavailable. Check the configured project and filesystem.',
 };
 function deny(code) { throw new StoreError(code, messages[code]); }
@@ -25,18 +26,18 @@ function fields(request, names) {
 }
 /** All failures cross IPC as fixed messages, never native paths or Error stacks.
  * `onWorkspaceChosen` is told the folder the user picked, to reopen it next launch. */
-export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, desktopUrl, onWorkspaceChosen = () => {} }) {
+export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, desktopUrl, trashItem, onWorkspaceChosen = () => {} }) {
   const origin = new URL(desktopUrl).origin;
   const webContents = window.webContents;
   let context = randomUUID(), closed = false;
   let store, ready;
-  const open = root => {
-    ready = (async () => { store = new DesktopWorkspaceStore(root); await store.initialize(); })();
+  // The folder asked for, which is what an unavailable one is reported as.
+  let chosenRoot = workspaceRoot;
+  if (chosenRoot) {
+    ready = (async () => { store = new DesktopWorkspaceStore(chosenRoot, { trashItem }); await store.initialize(); })();
     // Initialization is eager and prompt-free; failure is surfaced through currentProject.
     ready.catch(() => {});
-  };
-  if (workspaceRoot) open(workspaceRoot);
-  else ready = Promise.resolve();
+  } else ready = Promise.resolve();
   const revoke = () => { context = randomUUID(); };
   const navigating = (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) revoke(); };
   webContents.on('did-start-navigation', navigating);
@@ -48,11 +49,11 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
   const handler = async (event, request) => {
     try {
       authenticate(event);
-      fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected', 'filename', 'sha256']);
+      fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected', 'filename', 'sha256', 'from', 'to']);
       const grant = context;
       const check = () => { authenticate(event); if (grant !== context || (request.operation !== 'currentProject' && request.context !== context)) deny('stale'); };
       check();
-      if (!workspaceRoot) {
+      if (!chosenRoot) {
         if (request.operation === 'currentProject') return { ok: true, value: { available: false, reason: messages.unavailable } };
         deny('unavailable');
       }
@@ -63,18 +64,25 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         const selected = await dialog.showOpenDialog(window, { title: 'Open workspace folder', properties: ['openDirectory', 'createDirectory'] });
         check();
         if (selected.canceled || selected.filePaths.length !== 1) return { ok: true, value: false };
+        // The user may reach their folder through a link; the store refuses links, so it is
+        // resolved here, once. Links inside the workspace are still refused.
+        const folder = await fs.realpath(selected.filePaths[0]);
+        // Opened before anything is given up: a folder that cannot be used changes nothing.
+        const next = new DesktopWorkspaceStore(folder, { trashItem });
+        await next.initialize();
+        check();
         store?.revoke();
-        store = undefined;
-        open(selected.filePaths[0]);
+        store = next;
+        chosenRoot = folder;
+        ready = Promise.resolve();
         revoke();
-        await ready;
-        await onWorkspaceChosen(selected.filePaths[0]);
+        await onWorkspaceChosen(folder);
         return { ok: true, value: true };
       }
       if (request.operation === 'currentProject') {
         fields(request, ['operation']);
         try { await ready; }
-        catch { check(); return { ok: true, value: { available: false, reason: messages.io, context: grant, name: path.basename(workspaceRoot) } }; }
+        catch { check(); return { ok: true, value: { available: false, reason: messages.io, context: grant, name: path.basename(chosenRoot) } }; }
         check();
         return { ok: true, value: { available: true, context: grant, name: store.name } };
       }
@@ -86,6 +94,12 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         case 'write':
           fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
           await store.write(request.project, request.path, request.bytes, request.expected, check); value = null; break;
+        case 'moveProject':
+          fields(request, ['operation', 'context', 'from', 'to']);
+          value = await store.move(request.from, request.to); break;
+        case 'trashProject':
+          fields(request, ['operation', 'context', 'project']);
+          await store.trash(request.project); value = null; break;
         case 'import':
         case 'relink': {
           fields(request, request.operation === 'relink' ? ['operation', 'context', 'sha256'] : ['operation', 'context']);
