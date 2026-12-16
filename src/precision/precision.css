@@ -275,6 +275,13 @@
 .precision-empty > p:last-child { margin-bottom: 0; }
 /* Centred, so the same room is left above as the view bar needs below. */
 .precision-empty.is-front-door { width: min(480px, calc(100% - 32px)); max-height: calc(100% - 112px); }
+/* The open questions take width rather than height: a short window must not cut them off. */
+.precision-empty.is-front-door:has(.intent-questions) { width: min(780px, calc(100% - 32px)); max-height: calc(100% - 96px); padding-block: 14px; }
+.precision-dialog:has(.intent-questions) { width: min(780px, calc(100vw - 32px)); }
+/* The wider card would run under the view cube, which has no model to turn yet. */
+@container (max-width: 1027px) {
+  .precision-viewport:has(.is-front-door .intent-questions) .view-cube { display: none; }
+}
 .precision-app .precision-empty .empty-or { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--pw-line); font-size: 12px; }
 /* Under the front door the question is the primary action, so these stay quiet. */
 .precision-app .is-front-door .empty-actions button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
