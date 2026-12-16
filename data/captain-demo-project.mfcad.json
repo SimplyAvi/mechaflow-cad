@@ -1479,7 +1479,7 @@
         },
         "artifacts": [
           {
-            "kind": "assembly_tree",
+            "kind": "cad_metadata",
             "title": "Selectable robot arm assembly tree",
             "id": "artifact-job-import-design-1",
             "job_id": "job-import-design",
@@ -1528,7 +1528,7 @@
         "status": "running",
         "target_id": "part-upper-arm-link",
         "project_id": "project-open-gripper-demo",
-        "adapter_name": "capability-heuristic-worker",
+        "adapter_name": "calculix-fea-worker",
         "local_compute_preferred": true,
         "input_summary": {
           "load_lb": 50,
@@ -1540,13 +1540,13 @@
         },
         "artifacts": [
           {
-            "kind": "advisory_note",
+            "kind": "payload_rerating",
             "title": "Heuristic payload triage",
             "id": "artifact-job-rerate-payload-1",
             "job_id": "job-rerate-payload",
             "summary": "Heuristic payload triage",
             "payload": {},
-            "generated_by": "capability-heuristic-worker",
+            "generated_by": "calculix-fea-worker",
             "created_at": "2026-09-05T23:49:55.172Z"
           }
         ],
@@ -1570,7 +1570,7 @@
         },
         "artifacts": [
           {
-            "kind": "future_fea_result",
+            "kind": "fea_summary",
             "title": "Future stress and deflection plots",
             "id": "artifact-job-future-fea-1",
             "job_id": "job-future-fea",
@@ -1603,7 +1603,7 @@
         },
         "artifacts": [
           {
-            "kind": "wiring_review",
+            "kind": "wiring_check",
             "title": "Wrist and elbow harness review",
             "id": "artifact-job-wire-clearance-1",
             "job_id": "job-wire-clearance",

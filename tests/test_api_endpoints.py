@@ -388,6 +388,19 @@ def test_project_file_export_import_round_trip_preserves_mvp_data() -> None:
     }
 
 
+def test_captain_demo_project_imports_into_real_backend() -> None:
+    project_file = json.loads(
+        (ROOT / "data" / "captain-demo-project.mfcad.json").read_text(encoding="utf-8")
+    )
+    local_client = TestClient(main_module.create_app())
+
+    imported = local_client.post("/api/projects/import-file", json=project_file)
+
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["project_id"] == project_file["project"]["id"]
+    assert imported.json()["panel_data"]["project"]["name"] == project_file["project"]["name"]
+
+
 def test_project_file_import_rejects_malformed_and_unsupported_files_without_erasing_state() -> None:
     local_client = TestClient(main_module.create_app())
     original = local_client.get("/api/projects/project-open-gripper-demo").json()
