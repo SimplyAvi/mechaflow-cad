@@ -65,9 +65,9 @@ await picture(['--gcodeviewer', gcode], layers);
 const length = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', narration]).toString()) + 1;
 const half = (length / 2).toFixed(3);
 // A wide window is trimmed at its empty side, keeping the side panel that says what is shown.
-const fit = (x) => `crop='min(iw,ih*1.7)':ih:${x}:0,scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2:color=0x263444,setsar=1,fps=25,format=yuv420p`;
+const fit = (aspect, x) => `crop='min(iw,ih*${aspect})':ih:${x}:0,scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2:color=0x263444,setsar=1,fps=25,format=yuv420p`;
 const insert = join(out, 'inserts', 'S11.mp4');
 rmSync(insert, { force: true });
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-t', half, '-i', opened, '-loop', '1', '-t', half, '-i', layers,
-  '-filter_complex', `[0:v]${fit('iw-ow')}[a];[1:v]${fit('0')}[b];[a][b]concat=n=2:v=1[v]`, '-map', '[v]', '-c:v', 'libx264', '-crf', '18', insert]);
+  '-filter_complex', `[0:v]${fit(2, 'iw-ow')}[a];[1:v]${fit(1.86, '0')}[b];[a][b]concat=n=2:v=1[v]`, '-map', '[v]', '-c:v', 'libx264', '-crf', '18', insert]);
 console.log(`${insert} (${length.toFixed(1)} s)`);
