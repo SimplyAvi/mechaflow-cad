@@ -10,13 +10,18 @@ const parsePort = (value: string | undefined, fallback: number): number => {
   return parsed;
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const port = parsePort(env.MECHAFLOW_FRONTEND_PORT ?? env.FRONTEND_PORT ?? env.PORT, 5173);
   const host = env.MECHAFLOW_FRONTEND_HOST || env.FRONTEND_HOST || '127.0.0.1';
 
   return {
     plugins: [react()],
+    // The kernel's Emscripten glue imports node:module on a branch only Node takes.
+    resolve: command === 'build' ? { alias: { 'node:module': '/src/kernel/noNodeModule.ts' } } : undefined,
+    // Only the worker imports the kernel, so the dev server would otherwise find it late
+    // and reload the page, losing unsaved work, the first time a feature needs it.
+    optimizeDeps: { exclude: ['occt-wasm'] },
     build: {
       rolldownOptions: {
         // The sketch solver imports node:module only when it finds itself running under Node.

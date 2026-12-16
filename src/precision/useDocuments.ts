@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
@@ -83,7 +83,8 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     return () => { live = false; };
   }, [openProject, show]);
 
-  useEffect(() => {
+  // In step with the screen: the warning is armed exactly while it says there is unsaved work.
+  useLayoutEffect(() => {
     if (!unsavedWork) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);

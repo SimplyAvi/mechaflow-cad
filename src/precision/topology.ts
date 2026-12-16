@@ -1,8 +1,11 @@
-/* The faces and edges of an analytic solid, in the local coordinates of its
- * display mesh. They name what a pick landed on and measure it exactly; this is
- * not a B-rep, and nothing here can be edited. */
+/* The faces and edges of a solid, in the local coordinates of its display mesh.
+ * They name what a pick landed on and measure it exactly. An analytic solid's are
+ * worked out from its dimensions; a kernel solid's are the B-rep's own. */
+import { edgeKey, faceKey } from '../kernel/references';
+import type { KernelSolid } from '../kernel/types';
 import { planeFrames, type SolidFeature, type Vec3 } from './model';
 import { closedProfile, type ProfileOutline, type UV } from './profile';
+import { edgeNames, faceLabels, type FeatureHistory } from './topologyLabels';
 
 export interface FaceInfo { key: string; label: string; areaMm2: number }
 export interface EdgeInfo {
@@ -15,8 +18,9 @@ export interface EdgeInfo {
 export interface Topology {
   faces: FaceInfo[];
   edges: EdgeInfo[];
-  /** The face a surface point belongs to, given the surface normal there. */
-  faceAt: (point: Vec3, normal: Vec3) => string;
+  /** The face a surface point belongs to, given the surface normal and the
+   * display mesh triangle there. */
+  faceAt: (point: Vec3, normal: Vec3, triangle?: number) => string;
 }
 
 const CIRCLE_SEGMENTS = 64;
@@ -135,7 +139,19 @@ function profileTopology(feature: Extract<SolidFeature, { kind: 'profile-extrusi
   };
 }
 
+function kernelTopology(solid: KernelSolid, history: FeatureHistory): Topology {
+  const owners = new Array<string>(solid.indices.length / 3);
+  for (const face of solid.faces) owners.fill(faceKey(face.ref), face.triangleStart, face.triangleStart + face.triangleCount);
+  const points = (flat: Float32Array) => Array.from({ length: flat.length / 3 }, (_, i) => [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]] as Vec3);
+  return {
+    faces: faceLabels(solid, history).map(({ key, label, item }) => ({ key, label, areaMm2: item.areaMm2 })),
+    edges: edgeNames(solid, history).map(({ label, item }) => ({ key: edgeKey(item.ref!), label, lengthMm: item.lengthMm, points: points(item.points) })),
+    faceAt: (_, __, triangle) => owners[triangle!],
+  };
+}
+
 export function solidTopology(feature: SolidFeature): Topology {
+  if (feature.kind === 'mesh') return kernelTopology(feature.solid, feature.history);
   if (feature.kind === 'profile-extrusion') return profileTopology(feature);
   if (feature.kind === 'cylinder') return cylinderTopology(feature.radius, feature.length);
   const [x, y, z] = feature.size;

@@ -11,7 +11,7 @@ import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setPicking: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -22,6 +22,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketch = spies.setSketch;
   setFilter() {}
   setSketchLabels = spies.setSketchLabels;
+  setPicking = spies.setPicking;
   fit() {}
   setExploded() {}
   dispose() {}
@@ -342,7 +343,8 @@ describe('sketch and extrude a part', () => {
     await workspace();
     command('New part');
     for (const [name, reason] of [
-      ['Cut', 'Boolean cut is not implemented.'],
+      ['Cut', 'Extrude a sketch first.'],
+      ['Fillet', 'Extrude a sketch first.'],
       ['Datum plane', 'Only the three default datum planes are available.'],
       ['Extrude', 'Finish a closed sketch first.'],
     ]) {

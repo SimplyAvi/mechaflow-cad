@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
+import { isModifier } from './documents';
 import { stateNames } from './SketchBrowser';
-import { lengthText, type Modeling } from './useModeling';
+import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { useRovingTree } from './useRovingTree';
 
 interface RowProps {
@@ -11,20 +12,25 @@ interface RowProps {
   onSelect: () => void;
   onOpen?: () => void;
   visible?: boolean;
+  failed?: boolean;
+  /** Leave room where the other rows have a show/hide button. */
+  column?: boolean;
   /** Names the thing in the show/hide button. */
   subject?: string;
   onToggle?: () => void;
   locked: boolean;
 }
 
-function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, subject, onToggle, locked }: RowProps) {
-  return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}`}>
+function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, locked }: RowProps) {
+  return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}${failed ? ' is-failed' : ''}`}>
     <button type="button" className="tree-item" data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
       onClick={onSelect} onDoubleClick={onOpen}>
       <span className={`tree-glyph glyph-${glyph}`} aria-hidden="true" />
       <span className="tree-label">{label}</span>
       {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
     </button>
+    {/* Keeps a feature's value in the same column as its neighbours'. */}
+    {!onToggle && column && <span className="tree-toggle-space" />}
     {onToggle && <button type="button" className="tree-toggle" disabled={locked} aria-pressed={!visible}
       aria-label={`Hide ${subject}`} title={`${visible ? 'Hide' : 'Show'} ${subject} (H when selected)`} onClick={onToggle}>
       {visible ? 'Hide' : 'Show'}
@@ -34,10 +40,11 @@ function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, subjec
 
 /** The model tree. Its selection is the viewport's selection. */
 export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading: boolean }) {
-  const { document, part, units, sketch, extrusion, visibility, selection, sketching: locked } = modeling;
+  const { document, part, units, extrusion, visibility, selection, failure, sketching: locked } = modeling;
+  const failedAt = failure ? part?.features.findIndex(item => item.id === failure.featureId) ?? -1 : -1;
   // A new selection takes the tab stop with it.
   const roving = useRovingTree<HTMLElement>(JSON.stringify(selection && [selection.kind, selection.id]));
-  const is = (kind: 'solid' | 'sketch' | 'plane', id: string) => selection?.kind === kind && selection.id === id;
+  const is = (kind: 'solid' | 'sketch' | 'plane' | 'feature', id: string) => selection?.kind === kind && selection.id === id;
 
   // A pick in the viewport may select a row that is scrolled out of sight.
   useEffect(() => {
@@ -62,19 +69,34 @@ export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading
             onSelect={() => modeling.select({ kind: 'plane', id: plane.id })} />
         </li>)}</ul>
       </li>
-      {sketch && <li>
-        <Row glyph="sketch" label={sketch.name} detail={modeling.analysis ? stateNames[modeling.analysis.state] : undefined} locked={locked} selected={is('sketch', sketch.id)}
-          onSelect={() => modeling.select({ kind: 'sketch', id: sketch.id })} onOpen={modeling.editSketch}
-          visible={visibility!.sketch(sketch.id)} subject="sketch"
-          onToggle={() => modeling.setVisible({ kind: 'sketch', id: sketch.id }, !visibility!.sketch(sketch.id))} />
-      </li>}
-      {part.features.filter(feature => feature.kind !== 'sketch').map(feature => <li key={feature.id}>
-        <Row glyph="solid" label={feature.name} detail={feature === extrusion ? `${lengthText(extrusion.depthMm, units)} ${units}` : undefined}
-          locked={locked} selected={part.body?.featureId === feature.id && is('solid', part.body.id)}
-          onSelect={() => { if (part.body) modeling.select({ kind: 'solid', id: part.body.id }); }}
-          visible={visibility!.body} subject="solid"
-          onToggle={() => modeling.setVisible({ kind: 'body' }, !visibility!.body)} />
-      </li>)}
+      {part.features.map((feature, position) => {
+        if (feature.kind === 'sketch') {
+          const shown = visibility!.sketch(feature.id);
+          const state = modeling.sketchState(feature.id);
+          return <li key={feature.id}>
+            <Row glyph="sketch" label={feature.name} detail={state ? stateNames[state] : undefined} locked={locked} selected={is('sketch', feature.id)}
+              onSelect={() => modeling.select({ kind: 'sketch', id: feature.id })} onOpen={() => modeling.editSketch()}
+              visible={shown} subject={feature.name.toLowerCase()}
+              onToggle={() => modeling.setVisible({ kind: 'sketch', id: feature.id }, !shown)} />
+          </li>;
+        }
+        if (isModifier(feature)) {
+          const broken = failure?.featureId === feature.id, unbuilt = failedAt >= 0 && position > failedAt;
+          return <li key={feature.id}>
+            <Row glyph={feature.kind} label={feature.name} failed={broken} column
+              detail={broken ? 'Failed' : unbuilt ? 'Not built' : featureDetail(feature, units).split(', ')[0]}
+              locked={locked} selected={is('feature', feature.id)}
+              onSelect={() => modeling.select({ kind: 'feature', id: feature.id })} onOpen={() => modeling.openFeature(feature.kind, feature.id)} />
+          </li>;
+        }
+        return <li key={feature.id}>
+          <Row glyph="solid" label={feature.name} detail={feature === extrusion ? `${lengthText(extrusion.depthMm, units)} ${units}` : undefined}
+            locked={locked} selected={part.body?.featureId === feature.id && is('solid', part.body.id)}
+            onSelect={() => { if (part.body) modeling.select({ kind: 'solid', id: part.body.id }); }}
+            visible={visibility!.body} subject="solid"
+            onToggle={() => modeling.setVisible({ kind: 'body' }, !visibility!.body)} />
+        </li>;
+      })}
     </ul>}
 
     {part && !part.features.length && <p className="tree-empty">{part.proposals.some(item => item.status === 'pending')

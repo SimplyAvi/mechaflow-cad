@@ -35,7 +35,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
       {group('Edit', buttons('undo', 'redo'))}
       {group('Automate', buttons('propose', 'proposals'))}
       {document?.kind !== 'assembly' && group('Sketch', buttons('newSketch', 'editSketch'))}
-      {document?.kind !== 'assembly' && group('Features', buttons('extrude', 'editDepth', 'cut', 'datumPlane'))}
+      {document?.kind !== 'assembly' && group('Features', buttons('extrude', 'editDepth', 'cut', 'hole', 'fillet', 'chamfer', 'datumPlane'))}
       {document?.kind === 'assembly' && group('Assembly', buttons('insert', 'openPart', 'explode', 'editInContext'))}
     </>}
 

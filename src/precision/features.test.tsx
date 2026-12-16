@@ -1,0 +1,319 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GeometryKernel } from '../kernel/client';
+import { inProcessKernel } from '../test/inProcessKernel';
+import { memoryProject } from '../test/memoryDirectory';
+import PrecisionWorkspace from './PrecisionWorkspace';
+import { SavedDocuments } from './savedDocuments';
+import type { SceneEvents } from './SceneController';
+import { loadSketchSolver } from './sketchSolver';
+import { solidTopology } from './topology';
+import type { Highlight } from './TopologyScene';
+
+const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn() }));
+vi.mock('./SceneController', () => ({ SceneController: class {
+  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
+  setParts = spies.setParts;
+  setPicking = spies.setPicking;
+  setView() {}
+  setSelected() {}
+  setDimensions() {}
+  setSketch() {}
+  setSketchLabels() {}
+  setFilter() {}
+  fit() {}
+  setExploded() {}
+  dispose() {}
+} }));
+
+const events = () => spies.events as Required<SceneEvents>;
+const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
+const command = (name: string) => fireEvent.click(commands().getByRole('button', { name }));
+const region = (name: string | RegExp) => within(screen.getByRole('region', { name }));
+const press = (name: string, inside: string | RegExp) => fireEvent.click(region(inside).getByRole('button', { name }));
+const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
+const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const status = () => screen.getByRole('contentinfo');
+const shownSolid = () => (spies.setParts.mock.lastCall![0] as { feature: { kind: string; solid?: { volumeMm3: number } }; ghost?: boolean }[])[0];
+const volume = () => shownSolid().feature.solid!.volumeMm3;
+const picking = () => spies.setPicking.mock.lastCall as [string | null, Highlight];
+const addPoint = (u: number, v: number) => {
+  fill('Point U (mm)', String(u));
+  fill('Point V (mm)', String(v));
+  press('Add point', 'Sketch');
+};
+
+async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
+  const memory = memoryProject();
+  const openProject = async () => memory.directory;
+  const mount = async () => {
+    const view = render(<PrecisionWorkspace openProject={openProject} createKernel={createKernel} />);
+    await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
+    return view;
+  };
+  return { view: await mount(), mount, documents: new SavedDocuments(memory.directory) };
+}
+
+/** An 80 x 30 x 10 plate on XY. */
+function plate() {
+  command('New part');
+  command('New sketch');
+  press('XY', 'Sketch');
+  for (const [u, v] of [[0, 0], [80, 0], [80, 30], [0, 30]]) addPoint(u, v);
+  press('Close profile', 'Sketch');
+  command('Finish sketch');
+  command('Extrude');
+  fill('Extrusion depth (mm)', '10');
+  press('Create extrusion', 'Feature');
+}
+
+/** Pick a face by its label once the kernel has listed them. */
+async function startFace(label: string) {
+  const select = await screen.findByLabelText('Start face');
+  const option = within(select).getByRole('option', { name: label }) as HTMLOptionElement;
+  fireEvent.change(select, { target: { value: option.value } });
+}
+const tick = async (name: RegExp) => fireEvent.click(await screen.findByRole('checkbox', { name }));
+
+describe('cut, hole, fillet and chamfer in the workspace', () => {
+  beforeAll(async () => { await loadSketchSolver(); });
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  it('sketches a window, cuts it through, then saves and rebuilds it after a reload', async () => {
+    const store = await workspace();
+    plate();
+    command('Cut');
+    expect(status()).toHaveTextContent('draw the area to remove');
+    press('XY', 'Sketch');
+    // The solid stays in view, see-through, so the cut can be placed against it.
+    expect(shownSolid().ghost).toBe(true);
+    for (const [u, v] of [[10, 10], [30, 10], [30, 20], [10, 20]]) addPoint(u, v);
+    press('Close profile', 'Sketch');
+    command('Finish sketch');
+    expect(region('Cut').getByRole('radio', { name: 'Through all' })).toBeChecked();
+    press('Create cut', 'Cut');
+    await waitFor(() => expect(status()).toHaveTextContent('Cut made'));
+    await waitFor(() => expect(volume()).toBeCloseTo(22000, 6));
+    expect(tree().getByRole('button', { name: /Cut 1, ?Through/ })).toHaveAttribute('aria-current', 'true');
+    // Both sketches say how defined they are.
+    await waitFor(() => expect(tree().getByRole('button', { name: /Sketch 2, ?under-defined/i })).toBeVisible());
+    expect(tree().getByRole('button', { name: /^Sketch, ?under-defined/i })).toBeVisible();
+    expect(region('Selected feature').getByText('Through')).toBeVisible();
+
+    // The cut's own sketch can be reopened from the tree, and the solid follows it.
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Sketch 2/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Sketch elements' })).getByRole('button', { name: /^Line 1(,|$)/ }));
+    command('Dimension');
+    fill('Distance (mm)', '30');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply dimension' }));
+    command('Finish sketch');
+    // Nothing else holds the other sides, so only the direction of the change is certain: more is removed.
+    await waitFor(() => expect(volume()).toBeLessThan(21500));
+    command('Undo');
+    await waitFor(() => expect(volume()).toBeCloseTo(22000, 6));
+
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved Part 1'));
+    expect((await store.documents.open())!.file).toMatchObject({ schema_version: '2.6', document: { features: [{ kind: 'sketch' }, { kind: 'extrude' }, { kind: 'sketch' }, { kind: 'cut', depthMm: null }] } });
+    store.view.unmount();
+    spies.setParts.mockClear();
+    await store.mount();
+    await waitFor(() => expect(volume()).toBeCloseTo(22000, 6));
+  });
+
+  it('drills a hole on a chosen or clicked face and edits it from the tree', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    // Faces read in the same order as the edge list, whatever order the kernel holds them in.
+    expect([...screen.getByLabelText<HTMLSelectElement>('Start face').options].slice(1).map(option => option.textContent))
+      .toEqual(['Top face', 'Bottom face', 'Front face', 'Back face', 'Right face', 'Left face']);
+    expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
+    expect(picking()[0]).toBe('face');
+    expect(picking()[1].faces).toHaveLength(1);
+    // A click in the view moves the center there, to the nearest millimetre.
+    const [, marked] = picking();
+    const [featureId, face] = marked.faces[0].split('/');
+    act(() => events().onPickFace({ featureId, face }, [20.3, 14.8, 10]));
+    expect(screen.getByLabelText('Center X (mm)')).toHaveValue('20');
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
+    fill('Diameter (mm)', '10');
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 250, 5));
+
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1, ?⌀ 10 mm/ }));
+    fill('Diameter (mm)', '6');
+    fireEvent.click(await screen.findByRole('radio', { name: 'To a depth' }));
+    fill('Depth (mm)', '4');
+    press('Apply', 'Edit Hole 1');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole 1 updated'));
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 9 * 4, 5));
+  });
+
+  it('undoes and redoes features as document edits, closing any open editor', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fill('Diameter (mm)', '10');
+    press('Create hole', 'Hole');
+    const drilled = 24000 - Math.PI * 250;
+    await waitFor(() => expect(volume()).toBeCloseTo(drilled, 5));
+
+    command('Undo');
+    expect(status()).toHaveTextContent('Undid Hole.');
+    expect(tree().queryByRole('button', { name: /Hole 1/ })).not.toBeInTheDocument();
+    // A plain extrusion is drawn again without the kernel.
+    expect(shownSolid().feature.kind).toBe('profile-extrusion');
+    command('Redo');
+    expect(status()).toHaveTextContent('Redid Hole.');
+    await waitFor(() => expect(volume()).toBeCloseTo(drilled, 5));
+
+    // An open editor would still show the value from before, so undo closes it.
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    fill('Diameter (mm)', '6');
+    press('Apply', 'Edit Hole 1');
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 90, 5));
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    command('Undo');
+    expect(status()).toHaveTextContent('Undid Edit Hole 1.');
+    expect(screen.queryByRole('region', { name: 'Edit Hole 1' })).not.toBeInTheDocument();
+    await waitFor(() => expect(volume()).toBeCloseTo(drilled, 5));
+
+    // Delete removes the selected feature, and undo brings it back.
+    fireEvent.click(tree().getByRole('button', { name: /Hole 1/ }));
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(status()).toHaveTextContent('Hole 1 removed.');
+    expect(tree().queryByRole('button', { name: /Hole 1/ })).not.toBeInTheDocument();
+    command('Undo');
+    expect(status()).toHaveTextContent('Undid Remove Hole 1.');
+    expect(tree().getByRole('button', { name: /Hole 1/ })).toBeVisible();
+  });
+
+  it('selects faces and edges of an exact solid through the selection filter', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    // The filter would fight the panel for the same clicks.
+    expect(screen.getByRole('button', { name: 'Faces' })).toHaveAttribute('aria-disabled', 'true');
+    fill('Diameter (mm)', '10');
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 250, 5));
+
+    const solid = shownSolid() as unknown as { id: string; feature: Parameters<typeof solidTopology>[0] };
+    const { faces, edges, faceAt } = solidTopology(solid.feature);
+    expect(faces.map(face => face.label)).toContain('Hole 1 wall');
+    const top = faces.find(face => face.label === 'Top face')!;
+    expect(top.areaMm2).toBeCloseTo(2400 - Math.PI * 25, 5);
+    expect(edges.map(edge => edge.label)).toContain('Top / Hole 1 wall');
+    // Every mesh triangle belongs to exactly one named face.
+    const triangles = (solid.feature as { solid: { indices: Uint32Array } }).solid.indices.length / 3;
+    const owners = new Set(Array.from({ length: triangles }, (_, triangle) => faceAt([0, 0, 0], [0, 0, 1], triangle)));
+    expect([...owners].sort()).toEqual(faces.map(face => face.key).sort());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Faces' }));
+    act(() => events().onSelect(solid.id, top.key));
+    expect(region('Selected face').getByRole('heading', { name: 'Top face' })).toBeVisible();
+  });
+
+  it('refuses what the kernel cannot build and changes nothing', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fill('Center X (mm)', '500');
+    press('Create hole', 'Hole');
+    expect(await region('Hole').findByRole('alert')).toHaveTextContent('misses the solid');
+    expect(tree().queryByRole('button', { name: /Hole 1/ })).not.toBeInTheDocument();
+    fill('Diameter (mm)', '0');
+    press('Create hole', 'Hole');
+    expect(region('Hole').getByRole('alert')).toHaveTextContent('diameter greater than zero');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Hole' })).not.toBeInTheDocument();
+
+    command('Fillet');
+    await tick(/Top \/ Front, 80 mm/);
+    fill('Radius (mm)', '50');
+    press('Create fillet', 'Fillet');
+    expect(await region('Fillet').findByRole('alert')).toHaveTextContent('does not fit');
+    expect(tree().queryByRole('button', { name: /Fillet 1/ })).not.toBeInTheDocument();
+  });
+
+  it('fillets and chamfers chosen edges, follows a depth edit, and removes a feature', async () => {
+    await workspace();
+    plate();
+    command('Fillet');
+    // The keyboard lands on the first edge, without marking it as chosen.
+    await waitFor(() => expect(region('Fillet').getAllByRole('checkbox')[0]).toHaveFocus());
+    await tick(/Top \/ Front, 80 mm/);
+    expect(picking()[0]).toBe('edge');
+    expect(picking()[1].edges).toHaveLength(1);
+    fill('Radius (mm)', '3');
+    press('Create fillet', 'Fillet');
+    const rounded = (depth: number) => 80 * 30 * depth - (1 - Math.PI / 4) * 9 * 80;
+    await waitFor(() => expect(volume()).toBeCloseTo(rounded(10), 5));
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+
+    command('Chamfer');
+    await tick(/Bottom \/ Back, 80 mm/);
+    press('Create chamfer', 'Chamfer');
+    await waitFor(() => expect(volume()).toBeCloseTo(rounded(10) - 2 * 80, 5));
+
+    // The same edges are blended after the plate gets thicker.
+    command('Edit depth');
+    fill('Extrusion depth (mm)', '18');
+    press('Apply depth', 'Feature');
+    await waitFor(() => expect(volume()).toBeCloseTo(rounded(18) - 2 * 80, 5));
+
+    fireEvent.click(tree().getByRole('button', { name: /Chamfer 1/ }));
+    press('Remove', 'Selected feature');
+    await waitFor(() => expect(volume()).toBeCloseTo(rounded(18), 5));
+    expect(tree().queryByRole('button', { name: /Chamfer 1/ })).not.toBeInTheDocument();
+  });
+
+  it('marks a feature that an edit broke, and says why', async () => {
+    await workspace();
+    plate();
+    command('Fillet');
+    await tick(/Top \/ Front, 80 mm/);
+    fill('Radius (mm)', '8');
+    press('Create fillet', 'Fillet');
+    await waitFor(() => expect(status()).toHaveTextContent('Edges filleted'));
+    fireEvent.click(tree().getByRole('button', { name: /Extrude/ }));
+    command('Edit depth');
+    fill('Extrusion depth (mm)', '2');
+    press('Apply depth', 'Feature');
+    await waitFor(() => expect(tree().getByRole('button', { name: /Fillet 1, ?Failed/ })).toBeVisible());
+    fireEvent.click(tree().getByRole('button', { name: /Fillet 1/ }));
+    expect(region('Selected feature').getByRole('alert')).toHaveTextContent('does not fit');
+    // The plate up to the failed feature is still what is shown.
+    await waitFor(() => expect(volume()).toBeCloseTo(80 * 30 * 2, 5));
+  });
+
+  it('says so when the kernel cannot start, and keeps the document', async () => {
+    let fail = true;
+    const flaky = (): GeometryKernel => {
+      const real = inProcessKernel();
+      return { ...real, evaluate: part => fail ? Promise.reject(Error('Download failed.')) : real.evaluate(part) };
+    };
+    await workspace(flaky);
+    plate();
+    command('Fillet');
+    expect(await region('Fillet').findByRole('alert')).toHaveTextContent('Download failed.');
+    expect(region('Fillet').getByRole('button', { name: 'Create fillet' })).toBeDisabled();
+    fail = false;
+    press('Retry', 'Fillet');
+    await tick(/Top \/ Front, 80 mm/);
+    expect(region('Fillet').queryByRole('alert')).not.toBeInTheDocument();
+  });
+});

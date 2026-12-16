@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.5';
+export const DOCUMENT_SCHEMA_VERSION = '2.6';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -33,7 +33,16 @@ export interface SketchFeature {
 }
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
-  | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata };
+  | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
+  | ModifierFeature;
+/** A feature that changes the solid made by the extrusion before it. `depthMm: null` is through all. */
+export type ModifierFeature =
+  | { id: string; kind: 'cut'; name: string; sketchId: string; depthMm: number | null; metadata: Metadata }
+  | { id: string; kind: 'hole'; name: string; face: FaceReference; at: [number, number]; diameterMm: number; depthMm: number | null; metadata: Metadata }
+  | { id: string; kind: 'fillet'; name: string; edges: EdgeReference[]; radiusMm: number; metadata: Metadata }
+  | { id: string; kind: 'chamfer'; name: string; edges: EdgeReference[]; distanceMm: number; metadata: Metadata };
+export const isModifier = (feature: PartFeature): feature is ModifierFeature =>
+  feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'fillet' || feature.kind === 'chamfer';
 /** One input of a recipe, and where its value came from. Lengths are millimetres. */
 export interface ProposalParameter {
   name: string; label: string; value: number | string; unit: 'mm' | null;
@@ -62,6 +71,8 @@ interface DocumentBase {
 }
 /** A face named relative to the feature that makes it. */
 export interface FaceReference { featureId: string; face: string }
+/** The edge between two faces. `index` tells apart edges the same two faces share. */
+export interface EdgeReference { faces: [FaceReference, FaceReference]; index: number }
 /** A connection point on a part. `frame` is null while its position is not modeled. */
 export interface Port {
   id: string; name: string; kind: 'mechanical' | 'electrical';
