@@ -399,6 +399,11 @@ def test_captain_demo_project_imports_into_real_backend() -> None:
     assert imported.status_code == 200, imported.text
     assert imported.json()["project_id"] == project_file["project"]["id"]
     assert imported.json()["panel_data"]["project"]["name"] == project_file["project"]["name"]
+    imported_jobs = {job["id"]: job for job in imported.json()["project"]["analysis_jobs"]}
+    heuristic_job = imported_jobs["job-rerate-payload"]
+    assert heuristic_job["adapter_name"] == "capability-heuristic-worker"
+    assert heuristic_job["artifacts"][0]["generated_by"] == "capability-heuristic-worker"
+    assert "heuristic" in heuristic_job["result_summary"]["message"].lower()
 
 
 def test_project_file_import_rejects_malformed_and_unsupported_files_without_erasing_state() -> None:
