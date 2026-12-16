@@ -55,7 +55,9 @@ import { ProfilesDialog } from './ProfilesDialog';
 import { useChecks, warningCount } from './useChecks';
 import { useMachineProfiles } from './useMachineProfiles';
 import { DecisionPanel } from './DecisionPanel';
+import { editDocument } from './documentFile';
 import { projectDocuments } from './decisions';
+import { DrawingView } from '../drawing/DrawingView';
 import { acceptedFacts, ReportView } from '../report/ReportView';
 import { AnalysisPanel } from '../analysis/AnalysisPanel';
 import { ProposeForm } from './ProposeForm';
@@ -260,9 +262,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
-  const [reporting, setReporting] = useState(false);
-  /** Where focus was, so closing the report puts it back. */
-  const reportOpener = useRef<HTMLElement | null>(null);
+  /** The full-screen view over the workspace: the rationale report, or a part's drawing by its id. */
+  const [overlay, setOverlay] = useState<'report' | { drawing: string } | null>(null);
+  const drawn = overlay && overlay !== 'report' && modeling.part?.id === overlay.drawing ? modeling.part : null;
+  const covered = overlay === 'report' || drawn !== null;
+  /** Where focus was, so closing the view puts it back. */
+  const overlayOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
   const proposeDialog = useRef<HTMLDialogElement>(null);
@@ -711,20 +716,25 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setSide(current => current === 'decisions' && deciding === instanceId ? null : 'decisions');
     if (!roomForTree()) setTreeOpen(false);
   };
-  const openReport = () => {
-    reportOpener.current = window.document.activeElement as HTMLElement | null;
-    setReporting(true);
+  const openOverlay = (next: NonNullable<typeof overlay>) => {
+    overlayOpener.current = window.document.activeElement as HTMLElement | null;
+    setOverlay(next);
   };
-  const closeReport = () => setReporting(false);
+  const closeOverlay = () => setOverlay(null);
   // Focus goes back once the workspace can take it again.
   useEffect(() => {
-    if (reporting || !reportOpener.current) return;
-    if (reportOpener.current.isConnected) reportOpener.current.focus();
-    reportOpener.current = null;
-  }, [reporting]);
+    if (covered || !overlayOpener.current) return;
+    if (overlayOpener.current.isConnected) overlayOpener.current.focus();
+    overlayOpener.current = null;
+  }, [covered]);
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
-    decisionsOpen, onToggleDecisions: toggleDecisions, onReport: openReport,
+    decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onDrawing: () => {
+      if (!modeling.part) return;
+      // The bar over the drawing announces only what happens while it is open.
+      documents.announce('');
+      openOverlay({ drawing: modeling.part.id });
+    },
     problemsOpen, problems: warningCount(processChecks), onToggleProblems: () => {
       setSide(problemsOpen ? null : 'problems');
       if (!roomForTree()) setTreeOpen(false);
@@ -775,9 +785,21 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || window.document.querySelector('dialog[open]')) return;
-    // The report covers the workspace; its keys are its own.
-    if (reporting) {
-      if (event.key === 'Escape') closeReport();
+    // The report and the drawing cover the workspace; their keys are their own.
+    if (covered) {
+      const typing = isTextEntry(event.target as HTMLElement);
+      if (event.key === 'Escape') {
+        // A first Escape keeps what is being typed by leaving the field.
+        if (typing) (event.target as HTMLElement).blur();
+        else closeOverlay();
+        return;
+      }
+      // A drawing is edited, so it can still be saved and its edits undone.
+      const command = drawn && !typing && [commands.undo, commands.redo, commands.save].find(item => item.shortcuts?.some(shortcut => matchesShortcut(event, shortcut)));
+      if (!command) return;
+      event.preventDefault();
+      if (command.reason) explain(command.reason);
+      else command.run();
       return;
     }
     if (event.key === 'Escape') { escape(); return; }
@@ -819,7 +841,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             : assembling.shown?.mates.length ? 'Drag a mated part to move its joint · Drag the background to orbit · Scroll to zoom'
               : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
-  return <><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={reporting} onFocus={event => { focused.current = event.target; }}>
+  return <><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
       <div className="precision-brand">
         <span className="brand-symbol" aria-hidden="true">M</span>
@@ -995,7 +1017,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
         instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
       {analyzed && <AnalysisPanel key={analyzed.id} documents={documents} assembly={analyzed} rebuilt={assembling.rebuilt} library={assembling.library}
-        locked={sketching} onReport={openReport} onClose={() => { setSide(null); focusViewport(); }} />}
+        locked={sketching} onReport={() => openOverlay('report')} onClose={() => { setSide(null); focusViewport(); }} />}
     </main>
 
     <footer className="precision-status">
@@ -1031,7 +1053,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     {editingProfile !== null && <ProfilesDialog initialId={editingProfile} profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
-    {reporting && <ReportView evaluate={modeling.evaluate} onClose={closeReport} input={{
+    {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
+      undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}
+      onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)} />}
+    {overlay === 'report' && <ReportView evaluate={modeling.evaluate} onClose={closeOverlay} input={{
       solvedRun: (documentId, studyId) => {
         const state = solver.states.get(solveKey(documentId, studyId));
         return state?.phase === 'solved' ? state : undefined;

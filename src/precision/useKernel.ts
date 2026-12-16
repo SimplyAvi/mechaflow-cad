@@ -71,6 +71,8 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
     rebuild,
     /** The solid with its BREP text, built fresh for a solver. Not cached: the text is large. */
     exportSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { brep: true }),
+    /** The solid with its projected views, built fresh for a drawing. */
+    drawSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { drawing: true }),
     /** Check a candidate before it is applied to a document. */
     async check(part: KernelPart): Promise<KernelEvaluation> {
       const evaluation = await get().evaluate(part);

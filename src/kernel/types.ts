@@ -1,5 +1,6 @@
 /* What crosses the worker boundary. Plain data only: the renderer never holds a
  * kernel shape, and the kernel never sees React state. Lengths are millimetres. */
+import type { DrawingGeometry } from '../drawing/geometry';
 import type { DatumPlane, EdgeReference, FaceReference, PartDocument, PartFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 
@@ -47,9 +48,13 @@ export interface KernelEvaluation {
   failure: { featureId: string; message: string } | null;
   /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
   brep?: string;
+  /** Projected views and surfaces, only when asked for, for a 2D drawing. */
+  drawing?: DrawingGeometry;
 }
+/** What to return besides the solid. */
+export interface EvaluateOptions { brep?: boolean; drawing?: boolean }
 
-export type KernelRequest = { id: number; part: KernelPart; brep?: boolean } | { id: number; part: null };
+export type KernelRequest = ({ id: number; part: KernelPart } & EvaluateOptions) | { id: number; part: null };
 export type KernelResponse =
   | { id: number; ok: true; evaluation: KernelEvaluation | null; loadMs: number; evaluateMs: number }
   | { id: number; ok: false; message: string };

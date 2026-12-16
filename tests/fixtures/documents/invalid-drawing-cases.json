@@ -1,0 +1,79 @@
+[
+  {
+    "name": "an unknown projection",
+    "set": {
+      "/document/drawing/projection": "second-angle"
+    }
+  },
+  {
+    "name": "an unknown sheet",
+    "set": {
+      "/document/drawing/sheet": "A0"
+    }
+  },
+  {
+    "name": "an unknown tolerance class",
+    "set": {
+      "/document/drawing/generalTolerance": "x"
+    }
+  },
+  {
+    "name": "a note that is not text",
+    "set": {
+      "/document/drawing/finish": 3
+    }
+  },
+  {
+    "name": "a note longer than the sheet holds",
+    "set": {
+      "/document/drawing/heatTreatment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  {
+    "name": "a dimension left off twice",
+    "set": {
+      "/document/drawing/hidden": [
+        "size:x",
+        "size:x"
+      ]
+    }
+  },
+  {
+    "name": "an added dimension along no axis",
+    "set": {
+      "/document/drawing/added": [
+        {
+          "axis": "w",
+          "start": "datum",
+          "end": "a"
+        }
+      ]
+    }
+  },
+  {
+    "name": "two tolerances for one dimension",
+    "set": {
+      "/document/drawing/tolerances": [
+        {
+          "dimension": "a",
+          "text": "H7"
+        },
+        {
+          "dimension": "a",
+          "text": "h6"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an empty tolerance",
+    "set": {
+      "/document/drawing/tolerances": [
+        {
+          "dimension": "a",
+          "text": " "
+        }
+      ]
+    }
+  }
+]

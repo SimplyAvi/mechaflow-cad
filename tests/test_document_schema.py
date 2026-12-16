@@ -161,16 +161,16 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
     "saved_name",
     [
         f"v{version}-{kind}"
-        for version in ("29", "210", "211", "212", "213", "214", "215")
+        for version in ("29", "210", "211", "212", "213", "214", "215", "216")
         for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
     ]
-    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214", "215")]
-    + [f"v{version}-decided.mfassembly.json" for version in ("213", "214", "215")]
-    + ["v214-printed.mfpart.json", "v215-printed.mfpart.json"],
+    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214", "215", "216")]
+    + [f"v{version}-decided.mfassembly.json" for version in ("213", "214", "215", "216")]
+    + ["v214-printed.mfpart.json", "v215-printed.mfpart.json", "v216-printed.mfpart.json"],
 )
 def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15")
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     # Nothing changes but the version and, before wiring, an assembly's two empty lists.
@@ -179,7 +179,7 @@ def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None
     # A part had no print setup before 2.14.
     if "printed" not in saved_name:
         assert "manufacturing" not in json.dumps(opened)
-    if saved["schema_version"] not in ("2.13", "2.14", "2.15"):
+    if saved["schema_version"] not in ("2.13", "2.14", "2.15", "2.16"):
         assert "decisions" not in opened["document"]
     if saved["schema_version"] in ("2.9", "2.10"):
         assert "studies" not in opened["document"]
@@ -232,6 +232,27 @@ def test_a_part_of_your_own_library_keeps_its_print_setup() -> None:
 def test_invalid_print_setups_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("printed.mfpart.json"), case["set"]))
+
+
+def test_a_drawing_setup_round_trips() -> None:
+    saved = load("drawn.mfpart.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(json.dumps(saved))) == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-drawing-cases.json"), ids=lambda case: case["name"])
+def test_invalid_drawing_setups_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("drawn.mfpart.json"), case["set"]))
+
+
+def test_a_standard_part_is_not_drawn() -> None:
+    saved = load("drawn.mfpart.json")
+    saved["document"]["source"] = {
+        "kind": "library", "libraryId": "mechaflow-standard", "itemId": "bolt", "version": "1",
+    }
+    with pytest.raises(ValueError, match="not drawn"):
+        read_document(saved)
 
 
 def test_analysis_assumptions_round_trip_and_are_unique_per_figure() -> None:

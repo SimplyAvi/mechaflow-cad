@@ -159,6 +159,11 @@ function part(doc: PartDocument): void {
       if (backwards) fail(backwards);
     }
   }
+  if (doc.drawing) {
+    if (isStandardPart(doc)) fail('A standard part is not drawn for manufacture.');
+    if (new Set(doc.drawing.hidden).size !== doc.drawing.hidden.length) fail('A dimension is left off once.');
+    if (new Set(doc.drawing.tolerances.map(item => item.dimension)).size !== doc.drawing.tolerances.length) fail('A dimension has one tolerance.');
+  }
   unique(doc.ports);
   for (const port of doc.ports) {
     json(port.metadata); frameAxes(port.frame);

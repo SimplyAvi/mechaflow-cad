@@ -1,6 +1,6 @@
 import { analysisProblem } from '../analysis/run';
 import type { StandardView } from './camera';
-import { isModifier, type ConstraintKind } from './documents';
+import { isModifier, isStandardPart, type ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
@@ -69,6 +69,7 @@ export interface CommandContext {
   onToggleProblems: () => void;
   onToggleDecisions: (instanceId: string | null) => void;
   onReport: () => void;
+  onDrawing: () => void;
   onToggleReferences: () => void;
   onToggleParts: () => void;
   /** Open the library to insert from it. */
@@ -100,7 +101,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -277,6 +278,14 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       label: 'Problems', expanded: problemsOpen, hint: 'Check parts against the limits of how they are made',
       reason: locked || noDocument, run: onToggleProblems,
       badge: problems ? { count: problems, label: `${problems} to check` } : undefined,
+    },
+    drawing: {
+      label: '2D drawing', hint: 'Dimensioned views of this part for a machinist, as PDF, DXF or SVG',
+      reason: noDocument || locked
+        || (!part ? 'A drawing is of one part. Open the part, or use Open part on a component.'
+          : isStandardPart(part) ? 'A standard part is bought, not drawn.'
+            : !extrusion && (part.body ? 'This imported solid has no exact geometry to draw yet.' : 'Extrude a sketch first.')),
+      run: onDrawing,
     },
     report: {
       label: 'Report', hint: 'Design rationale: the choices of this project and why, as Markdown or PDF',

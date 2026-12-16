@@ -1,5 +1,5 @@
 import type { Journey, Step, StepContext } from '../gate/types';
-import { openCockpit, selectPart } from './cockpit';
+import { openCockpit } from './cockpit';
 import * as shared from './shared';
 import type { JointSpec, LinkSpec, PartSpec } from './shared';
 
@@ -101,11 +101,7 @@ export const robotArm: Journey = {
       await context.page.getByRole('button', { name: /fabrication lookup/i }).click();
       await context.expect(context.page.getByRole('table', { name: /fabrication/i }).getByRole('row', { name: /Elbow.*(FDM|CNC|CAST)-/ })).toBeVisible();
     }),
-    feature('drawings', 'F24', 'Generate a dimensioned 2D drawing of a custom part', async (context) => {
-      await selectPart(context, 'Elbow');
-      await context.page.getByRole('button', { name: /2D drawing/i }).click();
-      await context.expect(context.page.getByRole('img', { name: /drawing.*Elbow/i })).toBeVisible();
-    }),
+    shared.partDrawing('arm', 'Elbow'),
     feature('sourcing', 'F26', 'Rank shops that can make a custom part, separate from standard parts', async (context) => {
       await openCockpit(context);
       await context.page.getByRole('button', { name: /sourcing/i }).click();

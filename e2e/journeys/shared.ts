@@ -1941,6 +1941,69 @@ export const gripperTree = (id: string): Step => ({
   },
 });
 
+/** A machinist's drawing of a drilled part: dimensioned from datums, checked, toleranced,
+ * exported, and kept with the part. */
+export const partDrawing = (id: string, part: string): Step => ({
+  id: `${id}.drawings`,
+  title: `Generate a dimensioned 2D drawing of ${part}, toleranced and exported as PDF, DXF and SVG`,
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const name = `${part} bracket`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [90, 24, 16]);
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Aluminum 6061-T6' });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'CNC milling' });
+    await documentCommand(page, 'Hole').click();
+    await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+    await page.getByRole('textbox', { name: /Center X/ }).fill('20');
+    await page.getByRole('textbox', { name: /Center Y/ }).fill('12');
+    await page.getByRole('textbox', { name: /Diameter/ }).fill('8');
+    await page.getByRole('button', { name: 'Create hole' }).click();
+    await expect(page.getByRole('contentinfo')).toContainText('Hole made');
+
+    const open = documentCommand(page, '2D drawing');
+    await open.click();
+    const drawing = page.getByRole('region', { name: `2D drawing ${name}` });
+    const sheet = drawing.getByRole('img', { name: `2D drawing of ${name}` });
+    // The hole is located from two datum faces, and sized once.
+    for (const text of ['Ø8 THRU', 'SECTION A-A', 'Aluminum 6061-T6', 'CNC milling', 'ISO 2768-m']) await expect(sheet).toContainText(text);
+    for (const dimension of ['X 20', 'X 90', 'Y 12', 'Y 24', 'Z 16']) await expect(drawing.getByRole('checkbox', { name: new RegExp(`^${dimension}\\b`) })).toBeChecked();
+    const checks = drawing.getByRole('region', { name: 'Checks' });
+    await expect(checks).toContainText('Every position and size is given once.');
+
+    const position = drawing.getByRole('checkbox', { name: /^X 20\b/ });
+    await position.uncheck();
+    await expect(checks).toContainText('Along X, the hole center at 20 mm has no dimension.');
+    await position.check();
+    await drawing.getByRole('textbox', { name: 'Tolerance for Ø8 THRU' }).fill('H9');
+    await drawing.getByRole('textbox', { name: 'Finish', exact: true }).fill('Clear anodize');
+    await drawing.getByRole('textbox', { name: 'Finish', exact: true }).press('Enter');
+    await expect(sheet).toContainText('Ø8 THRU H9');
+    await expect(sheet).toContainText('Clear anodize');
+
+    for (const [format, start] of [['PDF', '%PDF-1.4'], ['DXF', '0\nSECTION'], ['SVG', '<?xml']] as const) {
+      const download = page.waitForEvent('download');
+      await drawing.getByRole('button', { name: `Download ${format}` }).click();
+      const file = outputPath(`${id}-drawing.${format.toLowerCase()}`);
+      await (await download).saveAs(file);
+      expect(readFileSync(file, 'utf8').startsWith(start)).toBe(true);
+    }
+
+    await drawing.getByRole('button', { name: 'Close drawing' }).click();
+    await expect(open).toBeFocused();
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await open.click();
+    await expect(sheet).toContainText('Ø8 THRU H9');
+    await expect(sheet).toContainText('Clear anodize');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await leaveWorkspace(context);
+  },
+});
+
 export const rationaleReport = (id: string, part: string): Step => ({
   id: `${id}.rationale-report`,
   title: `Record why ${part}'s material was chosen and export the design-rationale report`,

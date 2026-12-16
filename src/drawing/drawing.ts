@@ -1,0 +1,41 @@
+/* One part's drawing: its settings, its dimensions and the sheet they make. */
+import materials from '../../schema/materials.json';
+import type { DrawingSetup, ManufacturingSetup, PartDocument, SheetSize } from '../precision/documents';
+import { processes } from '../precision/processRules';
+import { planDimensions, type DimensionPlan } from './dimensions';
+import type { DrawingGeometry } from './geometry';
+import { layoutSheet, type TitleBlock } from './layout';
+import { unwritable } from './pdf';
+import type { Sheet } from './sheet';
+
+const machined = (setup: ManufacturingSetup | undefined) => !setup || setup.process === 'cnc-milling' || setup.process === 'sheet-metal';
+
+/** What a part that has never been edited here is drawn with. ISO 2768 covers metal
+ * removal and sheet metal, so a printed or molded part is given no class. */
+export const defaultDrawing = (part: PartDocument): DrawingSetup => ({
+  projection: 'first-angle', sheet: 'auto', generalTolerance: machined(part.manufacturing) ? 'm' : null,
+  surfaceFinish: '', finish: '', heatTreatment: '',
+  notes: machined(part.manufacturing) ? 'Remove burrs and break sharp edges.' : '',
+  hidden: [], added: [], tolerances: [],
+});
+export const drawingOf = (part: PartDocument): DrawingSetup => part.drawing ?? defaultDrawing(part);
+
+export function titleOf(part: PartDocument, date: string): TitleBlock {
+  const material = part.material ? materials.find(item => item.materialId === part.material!.materialId)?.name ?? part.material.name : 'Not chosen';
+  return { name: part.name, material, process: part.manufacturing ? processes[part.manufacturing.process].name : 'Not chosen', revision: part.revision, date };
+}
+
+export interface Drawing { plan: DimensionPlan; sheet: Sheet & { size: SheetSize } }
+
+export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date: string): Drawing {
+  const setup = drawingOf(part);
+  const plan = planDimensions({ geometry, features: part.features, units: part.units, setup });
+  const title = titleOf(part, date);
+  const note = (text: string) => plan.findings.push({ kind: 'note', text });
+  if (!part.material) note('No material is chosen, so the title block says so.');
+  if (!part.manufacturing) note('No process is chosen. Set one under Process so the machinist knows how it is made.');
+  if (setup.generalTolerance === null && !setup.tolerances.length) note('No tolerance is stated. Choose a general tolerance class, or put one on the dimensions that matter.');
+  const strange = unwritable([part.name, setup.finish, setup.heatTreatment, setup.surfaceFinish, setup.notes, ...setup.tolerances.map(item => item.text)]);
+  if (strange.length) note(`The PDF cannot write ${strange.join(' ')}; ${strange.length === 1 ? 'it shows' : 'they show'} as question marks there.`);
+  return { plan, sheet: layoutSheet({ geometry, plan, units: part.units, setup, title }) };
+}

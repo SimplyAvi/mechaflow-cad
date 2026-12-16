@@ -21,7 +21,7 @@ self.onmessage = async ({ data }: MessageEvent<KernelRequest>) => {
   try {
     const { instance, loadMs } = await load();
     const started = performance.now();
-    const evaluation = data.part ? evaluatePart(instance, data.part, { brep: data.brep }) : null;
+    const evaluation = data.part ? evaluatePart(instance, data.part, { brep: data.brep, drawing: data.drawing }) : null;
     const solid = evaluation?.solid;
     send({ id: data.id, ok: true, evaluation, loadMs, evaluateMs: performance.now() - started },
       solid ? [solid.positions.buffer, solid.normals.buffer, solid.indices.buffer] : []);
