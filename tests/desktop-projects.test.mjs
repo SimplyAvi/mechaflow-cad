@@ -1,5 +1,6 @@
 // @vitest-environment node
 // The workspace over the real main-process storage, with Electron stood in for.
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -32,7 +33,7 @@ afterEach(async () => {
 });
 
 /** What `desktop/preload.cjs` puts on the page, calling the real handler. */
-function bridge(dialog = {}) {
+function bridge(dialog = {}, dedicatedRoot) {
   let handler;
   const window = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
@@ -40,7 +41,7 @@ function bridge(dialog = {}) {
   });
   registerProjectIPC({
     ipcMain: { handle: (_channel, next) => { handler = next; }, removeHandler: () => {} },
-    window, desktopUrl: url, workspaceRoot: root, dialog,
+    window, desktopUrl: url, workspaceRoot: root, dedicatedRoot, dialog,
     trashItem: target => fs.rename(target, path.join(trash, path.basename(target))),
   });
   const invoke = async request => {
@@ -86,6 +87,38 @@ it('renames the folder on disk, deletes to the Trash and restores once it is put
   await workspace.recover(id);
   expect(await palm()).toEqual(['Palm']);
 });
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('saves a document after the folder stops being writable, in a copy the same page reads back', async () => {
+  const dedicatedRoot = path.join(temporary, 'MechaFlow');
+  await fs.mkdir(dedicatedRoot);
+  const workspace = await Workspace.open(await openDesktopWorkspace(bridge({}, dedicatedRoot)));
+  const { id } = await workspace.create('Hand');
+  const documents = () => new SavedDocuments(workspace.project(id));
+  await documents().save(saveDocument(newPart('Palm')), null);
+
+  execFileSync('chmod', ['-R', 'a-w', root]);
+  try {
+    await documents().save(saveDocument(newPart('Thumb')), null);
+    expect((await documents().list()).documents.map(item => item.file.document.name).sort()).toEqual(['Palm', 'Thumb']);
+    expect(await exists(dedicatedRoot, 'workspace copy/projects/hand/.mechaflow/documents/index.json')).toBe(true);
+    expect(await fs.readFile(path.join(root, 'projects/hand/.mechaflow/documents/index.json'), 'utf8')).not.toContain('Thumb');
+  } finally { execFileSync('chmod', ['-R', 'u+w', root]); }
+});
+
+it.each([['the workspace folder', ''], ['the project folder', 'projects/hand']])(
+  'saves a document after %s disappears, with the earlier ones', async (_what, gone) => {
+    const dedicatedRoot = path.join(temporary, 'MechaFlow');
+    await fs.mkdir(dedicatedRoot);
+    const workspace = await Workspace.open(await openDesktopWorkspace(bridge({}, dedicatedRoot)));
+    const { id } = await workspace.create('Hand');
+    const documents = () => new SavedDocuments(workspace.project(id));
+    await documents().save(saveDocument(newPart('Palm')), null);
+
+    await fs.rm(path.join(root, gone), { recursive: true });
+    await documents().save(saveDocument(newPart('Thumb')), null);
+    expect((await documents().list()).documents.map(item => item.file.document.name).sort()).toEqual(['Palm', 'Thumb']);
+    expect(await exists(dedicatedRoot, 'workspace copy/projects/hand/.mechaflow/documents/index.json')).toBe(true);
+  });
 
 it('files the project on disk by assembly, and writes nowhere else', async () => {
   const workspace = await Workspace.open(await openDesktopWorkspace(bridge()));

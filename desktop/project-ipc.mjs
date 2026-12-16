@@ -3,10 +3,12 @@ import path from 'node:path';
 import { constants } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
 import { boundedBytes, MAX_BYTES, StoreError } from './project-store.mjs';
-import { DesktopWorkspaceStore } from './workspace-store.mjs';
-import { assetFilename, digest } from '../src/precision/managedPathRules.mjs';
+import { folderName, HeldWorkspace, isDenied, moveToDedicated, openForSaving, unwritableFolder } from './workspace-folder.mjs';
+import { assetFilename, digest, projectFolder } from '../src/precision/managedPathRules.mjs';
 
 export const PROJECT_CHANNEL = 'mechaflow:project';
+/** Tells the page that its work moved to another folder while it was open. */
+export const MOVED_CHANNEL = 'mechaflow:workspace-moved';
 /** A copy saved outside the workspace can be a mesh or a sliced file, which run larger than a document. */
 const MAX_EXPORT_BYTES = 256 * 1024 * 1024;
 const exportKinds = { json: 'Native CAD document', stl: 'STL mesh', '3mf': '3MF model', gcode: 'G-code', zip: 'Quote packet' };
@@ -24,26 +26,112 @@ const messages = {
   io: 'Project storage is unavailable. Check the configured project and filesystem.',
 };
 function deny(code) { throw new StoreError(code, messages[code]); }
-const codeOf = error => error instanceof StoreError ? error.code : ['EACCES', 'EPERM', 'EROFS'].includes(error.code) ? 'permission' : error.code === 'EEXIST' ? 'conflict' : error.code === 'ELOOP' ? 'unsafe' : error instanceof TypeError ? 'invalid' : 'io';
-/** A folder is told to the user by its own name, never by its path. */
-const folderName = folder => path.basename(folder) || folder;
+const codeOf = error => error instanceof StoreError ? error.code : isDenied(error) ? 'permission' : error.code === 'EEXIST' ? 'conflict' : error.code === 'ELOOP' ? 'unsafe' : error instanceof TypeError ? 'invalid' : 'io';
 function fields(request, names) {
   if (!request || typeof request !== 'object' || Array.isArray(request) || Object.keys(request).some(key => !names.includes(key))) deny('invalid');
 }
 /** All failures cross IPC as fixed messages, never native paths or Error stacks.
- * `onWorkspaceChosen` is told the folder the user picked, to reopen it next launch. */
-export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, desktopUrl, trashItem, onWorkspaceChosen = () => {} }) {
+ * `workspaceRoot` is the folder asked for and `dedicatedRoot` the app's own, where the
+ * work goes on when the other cannot be written to. `onWorkspaceChosen` is told the
+ * folder to reopen next launch. */
+export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, dedicatedRoot, desktopUrl, trashItem, onWorkspaceChosen = () => {} }) {
   const origin = new URL(desktopUrl).origin;
   const webContents = window.webContents;
   let context = randomUUID(), closed = false;
-  let store, ready;
-  // The folder asked for, which is what an unavailable one is reported as.
-  let chosenRoot = workspaceRoot;
+  /** The folder worked in, which is what an unavailable one is reported as. */
+  let chosenRoot = workspaceRoot ?? dedicatedRoot;
+  const dedicated = dedicatedRoot ?? chosenRoot;
+  /** `held` is what was last seen of the folder's files; `notice` why it is not the
+   * folder asked for. */
+  let store, held, notice;
+  const options = reuse => ({ dedicated, trashItem, reuse });
+
+  /* One thing at a time, so a copy taken of the folder misses no save. */
+  let turn = Promise.resolve();
+  const inTurn = task => {
+    const next = turn.then(task);
+    turn = next.catch(() => {});
+    return next;
+  };
+  /** Work in the folder just opened. `remember` is false when the one asked for may
+   * be back next time. */
+  async function adopt(opened, remember = opened.root !== chosenRoot) {
+    if (store !== opened.store) store?.revoke();
+    held = await HeldWorkspace.of(opened.root);
+    store = opened.store;
+    chosenRoot = opened.root;
+    notice = opened.notice;
+    if (remember) await onWorkspaceChosen(chosenRoot);
+  }
+  const announce = () => { if (!webContents.isDestroyed()) webContents.send?.(MOVED_CHANNEL, { name: store.name, notice }); };
+  /** Carry the work on in the dedicated folder: `locked` cannot be written to, or
+   * `lost` is no longer there. */
+  async function move({ locked = '', lost = null }) {
+    try { await adopt(await moveToDedicated(chosenRoot, { ...options(false), locked, lost, held: held.files })); }
+    catch {
+      const name = folderName(chosenRoot), own = folderName(dedicated);
+      const what = lost === null ? `cannot write to “${name}” or to its own folder “${own}”` : `can no longer find “${name}”, and cannot write to its own folder “${own}”`;
+      throw new StoreError('stranded', `MechaFlow ${what}. Your changes are still open: use Download to keep a copy, then allow writing to “${own}” and reopen MechaFlow.`);
+    }
+    announce();
+  }
+  /** Make sure the work is in a folder it can be saved in: the one asked for, a copy of
+   * it in the dedicated folder, or that folder itself when the other cannot be read. */
+  async function settle() {
+    if (store) {
+      const lost = await held.lost();
+      if (lost !== null) return move({ lost });
+      const locked = await unwritableFolder(chosenRoot).catch(() => '');
+      return locked === null ? undefined : move({ locked });
+    }
+    const wanted = chosenRoot;
+    try { await adopt(await openForSaving(wanted, options(true))); }
+    catch (error) {
+      if (wanted === dedicated) throw error;
+      const opened = await openForSaving(dedicated, options(true));
+      opened.notice = `MechaFlow cannot open “${folderName(wanted)}”, so it opened your “${folderName(opened.root)}” folder instead. Changes are saved there.`;
+      await adopt(opened, false);
+    }
+  }
+  const isProject = folder => { try { projectFolder(folder); return true; } catch { return false; } };
+  /** Run a storage request for `project`. If its folder has gone, or can no longer be
+   * written to, carry on in the dedicated folder and run it there, so that nothing is
+   * lost. `remember` takes what the request did into what is held. */
+  const keeping = (project, run, { writes = true, remember = () => {}, emptying = false } = {}) => inTurn(async () => {
+    // A request the store will refuse names no folder to look for.
+    const folder = isProject(project) ? project : '';
+    // Asked first: a missing folder reads as empty, and a write would make it anew. A
+    // project being deleted has nothing to lose by having gone already.
+    const gone = await held.lost(emptying ? '' : folder);
+    if (gone !== null) await move({ lost: gone });
+    else await held.load(folder);
+    let value;
+    try { value = await run(); }
+    catch (error) {
+      const code = codeOf(error);
+      // It may have gone while the request ran.
+      const lost = await held.lost(emptying ? '' : folder);
+      if (lost !== null) await move({ lost });
+      else {
+        if (code !== 'permission' && code !== 'trash') throw error;
+        const locked = await unwritableFolder(chosenRoot).catch(() => '');
+        // A refused write is proof enough. A refused read, or the Trash, can fail for
+        // reasons of its own while everything can still be written.
+        if (locked === null && (code === 'trash' || !writes)) throw error;
+        await move({ locked: locked ?? '' });
+      }
+      value = await run();
+    }
+    remember(value);
+    return value;
+  });
+
+  let ready = Promise.resolve();
   if (chosenRoot) {
-    ready = (async () => { store = new DesktopWorkspaceStore(chosenRoot, { trashItem }); await store.initialize(); })();
+    ready = inTurn(settle);
     // Initialization is eager and prompt-free; failure is surfaced through currentProject.
     ready.catch(() => {});
-  } else ready = Promise.resolve();
+  }
   const revoke = () => { context = randomUUID(); };
   const navigating = (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) revoke(); };
   webContents.on('did-start-navigation', navigating);
@@ -75,22 +163,18 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         // resolved here, once. Links inside the workspace are still refused.
         const folder = await fs.realpath(selected.filePaths[0]);
         // Opened before anything is given up: a folder that cannot be used changes nothing.
-        const next = new DesktopWorkspaceStore(folder, { trashItem });
-        try {
-          await next.initialize();
-          await next.assertWritable();
-        } catch (error) {
+        // One that cannot be written to is copied, and the copy is what opens.
+        let opened;
+        try { opened = await openForSaving(folder, options(true)); }
+        catch (error) {
           const code = codeOf(error);
-          const why = code === 'permission' ? 'MechaFlow cannot write to it.' : messages[code] ?? messages.io;
+          const why = code === 'permission' ? `MechaFlow cannot copy it into its own folder “${folderName(dedicated)}”.` : messages[code] ?? messages.io;
           return { ok: false, code, message: `“${folderName(folder)}” was not opened. ${why}` };
         }
         check();
-        store?.revoke();
-        store = next;
-        chosenRoot = folder;
+        await inTurn(() => adopt(opened, true));
         ready = Promise.resolve();
         revoke();
-        await onWorkspaceChosen(folder);
         return { ok: true, value: true };
       }
       if (request.operation === 'currentProject') {
@@ -102,36 +186,42 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
           const reason = `The workspace folder “${name}” cannot be opened. Choose “Open workspace folder…” in the project switcher.`;
           return { ok: true, value: { available: false, reason, context: grant, name } };
         }
-        // Asked at every load: a folder can turn read-only after it was chosen. It stays
-        // open to read, and the user decides what to do.
-        const writable = await store.assertWritable().then(() => true, () => false);
+        // Asked at every load: a folder can turn read-only, or go, after it was chosen.
+        // A failure leaves what is open, and the next request says what is wrong.
+        await inTurn(settle).catch(() => {});
         check();
-        const readOnly = `MechaFlow cannot write to the workspace folder “${store.name}”, so changes may not be saved. Choose another with “Open workspace folder…” in the project switcher, or allow writing to this one and reopen the app.`;
-        return { ok: true, value: { available: true, context: grant, name: store.name, ...!writable && { readOnly } } };
+        return { ok: true, value: { available: true, context: grant, name: store.name, ...notice && { notice } } };
       }
       await ready; check();
       switch (request.operation) {
         case 'read':
           fields(request, ['operation', 'context', 'project', 'path']);
-          value = await store.read(request.project, request.path); break;
+          value = await keeping(request.project, () => store.read(request.project, request.path),
+            { writes: false, remember: bytes => { if (bytes) held.wrote(request.project, request.path, bytes); } }); break;
         case 'write':
           fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
-          await store.write(request.project, request.path, request.bytes, request.expected, check); value = null; break;
+          await keeping(request.project, () => store.write(request.project, request.path, request.bytes, request.expected, check),
+            { remember: () => held.wrote(request.project, request.path, request.bytes) }); value = null; break;
         case 'readLayout':
           fields(request, ['operation', 'context', 'project', 'path']);
-          value = await store.readLayout(request.project, request.path); break;
+          value = await keeping(request.project, () => store.readLayout(request.project, request.path),
+            { writes: false, remember: bytes => { if (bytes) held.wroteLayout(request.project, request.path, bytes); } }); break;
         case 'writeLayout':
           fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
-          await store.writeLayout(request.project, request.path, request.bytes, request.expected, check); value = null; break;
+          await keeping(request.project, () => store.writeLayout(request.project, request.path, request.bytes, request.expected, check),
+            { remember: () => held.wroteLayout(request.project, request.path, request.bytes) }); value = null; break;
         case 'removeLayout':
           fields(request, ['operation', 'context', 'project', 'path', 'expected']);
-          await store.removeLayout(request.project, request.path, request.expected, check); value = null; break;
+          await keeping(request.project, () => store.removeLayout(request.project, request.path, request.expected, check),
+            { remember: () => held.removedLayout(request.project, request.path) }); value = null; break;
         case 'moveProject':
           fields(request, ['operation', 'context', 'from', 'to']);
-          value = await store.move(request.from, request.to); break;
+          value = await keeping(request.from, () => store.move(request.from, request.to),
+            { remember: moved => { if (moved) held.moved(request.from, request.to); } }); break;
         case 'trashProject':
           fields(request, ['operation', 'context', 'project']);
-          await store.trash(request.project); value = null; break;
+          await keeping(request.project, () => store.trash(request.project),
+            { emptying: true, remember: () => held.dropped(request.project) }); value = null; break;
         case 'import':
         case 'relink': {
           fields(request, request.operation === 'relink' ? ['operation', 'context', 'sha256'] : ['operation', 'context']);
@@ -182,7 +272,7 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       check(); return { ok: true, value };
     } catch (error) {
       const code = codeOf(error);
-      return { ok: false, code, message: messages[code] ?? messages.io };
+      return { ok: false, code, message: code === 'stranded' ? error.message : messages[code] ?? messages.io };
     }
   };
   ipcMain.handle(PROJECT_CHANNEL, handler);

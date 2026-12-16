@@ -103,6 +103,8 @@
 .project-switcher .project-dialog-actions button.project-danger:hover:not([aria-disabled="true"]) { background: #a52316; }
 
 .no-project .project-switcher { margin-bottom: 16px; }
+.no-project [role="alert"] { margin-bottom: 16px; }
+.no-project [role="alert"] p { margin: 0 0 8px; }
 .no-project h2 { margin: 0 0 8px; font-size: 13px; }
 .no-project ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 

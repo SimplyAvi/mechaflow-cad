@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { constants } from 'node:fs';
 import path from 'node:path';
 import { DesktopProjectStore, StoreError } from './project-store.mjs';
 import { projectFolder } from '../src/precision/managedPathRules.mjs';
@@ -28,10 +27,6 @@ export class DesktopWorkspaceStore {
   async initialize() {
     await this.#store('', true);
     return this;
-  }
-  /** Throw when the initialized workspace can be read but not written to. */
-  async assertWritable() {
-    for (const target of [this.#root, path.join(this.#root, '.mechaflow')]) await fs.access(target, constants.W_OK);
   }
   /** The store of one project folder, or null when it does not exist and `create` is false. */
   async #store(folder, create) {

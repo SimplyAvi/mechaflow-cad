@@ -62,8 +62,10 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty, charters: {} });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // Held here so that switching projects does not bring the warning back.
-  const [warned, setWarned] = useState(false);
+  // Held here so that switching projects does not bring a dismissed notice back.
+  const [readNotice, setReadNotice] = useState('');
+  /** Set when the work moved to another folder while this page was open. */
+  const [moved, setMoved] = useState<{ name: string; notice: string } | null>(null);
   const [history, setHistory] = useState<CommandStack<Past>>(emptyStack);
   // Undo means the last thing done: projects until the user works in a document.
   const [leading, setLeading] = useState(false);
@@ -101,7 +103,11 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     return () => { live = false; };
   }, [openWorkspace]);
 
+  useEffect(() => loaded.folder?.watch?.(setMoved), [loaded.folder]);
+
   const { workspace, state } = loaded;
+  const folder = loaded.folder && moved ? { ...loaded.folder, name: moved.name } : loaded.folder;
+  const notice = moved?.notice ?? loaded.folder?.notice ?? '';
 
   /** One change at a time. Answers false when it was refused. */
   const act = async (change: (workspace: Workspace) => Promise<unknown>): Promise<boolean> => {
@@ -176,10 +182,10 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   return {
     status: loaded.status,
     state,
-    folder: loaded.folder,
-    /** Set until dismissed when the open folder cannot be written to. */
-    folderWarning: warned ? '' : loaded.folder?.readOnly ?? '',
-    dismissFolderWarning: () => setWarned(true),
+    folder,
+    /** Set until dismissed when the work is in another folder than the one asked for. */
+    folderNotice: notice === readNotice ? '' : notice,
+    dismissFolderNotice: () => setReadNotice(notice),
     /** Why there is no project storage. */
     unavailable: loaded.unavailable ?? '',
     /** Set when this page shows a folder the user just chose. */

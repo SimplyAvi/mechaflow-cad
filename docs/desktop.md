@@ -40,7 +40,7 @@ If either configured port is already in use, startup fails before orchestration 
 
 ## Workspace folder
 
-The desktop app keeps projects in a workspace folder, chosen with `Open workspace folder…` in the project switcher. `npm start` begins with `.mechaflow-project/` in the repository. See [Workspace and projects](workspace.md) for the layout and the environment variables that override it.
+The desktop app keeps projects in a workspace folder, chosen with `Open workspace folder…` in the project switcher. Until then it uses its own folder, `MechaFlow` in Documents, and `npm start` keeps opening a `.mechaflow-project/` that an earlier version left in the repository. A folder that cannot be written to is copied into the app's own folder and the work goes on there. See [Workspace and projects](workspace.md) for the layout, the rules and the environment variables that override them.
 
 ## Captain demo script
 
