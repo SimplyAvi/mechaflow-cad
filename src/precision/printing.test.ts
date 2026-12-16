@@ -180,6 +180,15 @@ describe('printability on the solid the kernel builds', () => {
 });
 
 describe('time and cost', () => {
+  it('keeps the filmed base-plate slicer figure inside the estimate', async () => {
+    // This is the 164 × 92 × 10 mm base plate used by the robot-arm walkthrough.
+    const basePlate = fdm({ ...part(rectangle(164, 92), 10), name: 'Base plate' });
+    const estimate = estimatePrint(basePlate, await solid(basePlate))!;
+
+    expect(estimate.hours[1]).toBeGreaterThanOrEqual(137 / 60);
+    expect(estimate.assumptions.join(' ')).toContain('perimeter and infill motion, travel and acceleration limits');
+  });
+
   it('gives ranges that follow the layers, the infill and the way up, with what they assume', async () => {
     const block = fdm(part(rectangle(40, 20), 10));
     const made = await solid(block);
