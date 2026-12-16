@@ -15,6 +15,7 @@ venv/
 
 # Frontend
 node_modules/
+.mechaflow-project/
 dist/
 dist-gate/
 test-results/

@@ -99,10 +99,13 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, e
     open: { label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
     save: {
       label: 'Save', shortcuts: [{ key: 's', mod: true }],
-      reason: noDocument || unready || (sketching && 'Finish or cancel the sketch before saving.') || (storage === 'unavailable' && 'Browser storage is unavailable. Use Download.'),
+      reason: noDocument || unready || (sketching && 'Finish or cancel the sketch before saving.') || (storage === 'unavailable' && `Storage is unavailable. Use ${window.mechaflowProject ? 'Export' : 'Download'}.`),
       run: () => void documents.save(),
     },
-    download: { label: 'Download', reason: noDocument || locked, run: documents.download },
+    // The desktop app writes a copy wherever the user chooses; a browser downloads it.
+    download: window.mechaflowProject
+      ? { label: 'Export…', reason: noDocument || locked, run: () => void documents.exportDevice() }
+      : { label: 'Download', reason: noDocument || locked, run: documents.download },
 
     undo: {
       label: 'Undo', shortcuts: [{ key: 'z', mod: true }],

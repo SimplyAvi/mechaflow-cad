@@ -89,6 +89,9 @@ jobs:
       - name: Run captain desktop smoke headlessly
         run: xvfb-run -a npm run captain:smoke
 
+      - name: Run Electron desktop shell smoke headlessly
+        run: xvfb-run -a npm run desktop:smoke
+
   design-acceptance:
     name: Design acceptance gate
     runs-on: ubuntu-latest

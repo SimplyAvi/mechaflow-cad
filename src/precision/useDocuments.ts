@@ -5,6 +5,7 @@ import { editDocument, parseDocument, saveDocument } from './documentFile';
 import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument, type DocumentFile } from './documents';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
+import type { DesktopProjectBridge } from './desktopProjectDirectory';
 import { prepareDocumentSave, SavedDocuments, type DocumentSaveToken, type SavedDocument } from './savedDocuments';
 
 export interface DocumentTab {
@@ -167,6 +168,24 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       } catch (cause) { setNotice(''); setError(`Could not open ${source.name}. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
+    async openDevice() {
+      const bridge: DesktopProjectBridge | undefined = window.mechaflowProject;
+      if (!bridge || !store.current) return;
+      setBusy(true);
+      try {
+        const info = await bridge.currentProject();
+        if (!info.available) throw Error(info.reason);
+        const selection = await bridge.importFromDevice(info.context);
+        if (!selection) return;
+        const file = parseDocument(new TextDecoder().decode(selection.bytes));
+        documentSolids(file.document);
+        const open = tabs.find(tab => idOf(tab) === file.document.id);
+        if (open && canonicalJson(open.file) !== canonicalJson(file)) throw Error(`A different copy of ${file.document.name} is already open. Close it first.`);
+        show(open ?? { file, saved: file, token: null, history: emptyStack() });
+        setNotice(`Opened ${selection.filename}.`);
+      } catch (cause) { setError(`Could not open the selected document. ${reason(cause)}`); }
+      finally { setBusy(false); }
+    },
     async save() {
       const tab = active, documents = store.current;
       if (!tab || !documents || saving.current) return;
@@ -199,6 +218,17 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       // Revoke after the browser has taken the URL for the download.
       setTimeout(() => URL.revokeObjectURL(link.href), 0);
       setNotice(`Downloaded ${link.download}`);
+    },
+    async exportDevice() {
+      const bridge: DesktopProjectBridge | undefined = window.mechaflowProject;
+      if (!bridge || !active) return;
+      try {
+        const file = prepareDocumentSave(active.file, active.saved);
+        const bytes = new Uint8Array(encode(file));
+        const info = await bridge.currentProject();
+        if (!info.available) throw Error(info.reason);
+        if (await bridge.exportToDevice(info.context, `${file.document.name}${nativeExtension(file.document)}`, bytes)) setNotice('Exported document copy.');
+      } catch (cause) { setError(`Could not export the document. ${reason(cause)}`); }
     },
   };
 }

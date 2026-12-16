@@ -28,7 +28,9 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Keyboard, elsewhere</dt>
       <dd>Tab moves between areas. Arrows move inside the ribbon, view bars and tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then steps back through a sketch: the unfinished shape, the tool, the selection, then an empty sketch.</dd>
       <dt>Documents</dt>
-      <dd>Saving keeps the document in this browser's private storage, which clearing site data removes. Download keeps a copy as a file. Undo history lasts until the document is closed or the page reloads.</dd>
+      <dd>{window.mechaflowProject
+        ? 'Saving keeps the document in the desktop project. Export writes a copy wherever you choose.'
+        : "Saving keeps the document in this browser's private storage, which clearing site data removes. Download keeps a copy as a file."} Undo history lasts until the document is closed or the page reloads.</dd>
       <dt>What you are seeing</dt>
       <dd>Display meshes in millimeters, not exact B-rep solids. The sample is not a solved assembly.</dd>
       <dt>Constraint solver</dt>

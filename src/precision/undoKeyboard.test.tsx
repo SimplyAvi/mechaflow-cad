@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from './PrecisionWorkspace';
+import { saveDocument } from './documentFile';
+import { newPart } from './documents';
 import type { SceneEvents } from './SceneController';
 import type { SketchPresentation } from './SketchScene';
 import { loadSketchSolver } from './sketchSolver';
@@ -175,6 +177,24 @@ describe('undo, redo and the keyboard', () => {
     expect(row(/Extrude, ?12 mm/)).toBeVisible();
     press('s', { ctrlKey: true });
     await waitFor(() => expect(status()).toHaveTextContent('Saved Part 1 · revision 3'));
+  });
+
+  it('undoes edits to a document opened from the device in the desktop app', async () => {
+    const part = saveDocument({ ...newPart('From disk') });
+    vi.stubGlobal('mechaflowProject', {
+      currentProject: async () => ({ available: true, context: 'c', name: 'Project' }),
+      importFromDevice: async () => ({ filename: 'disk.mfpart.json', bytes: new TextEncoder().encode(JSON.stringify(part)) }),
+    });
+    await workspace();
+    expect(button('Export…')).toBeVisible();
+    command('Open…');
+    fireEvent.click(screen.getByRole('button', { name: 'Open from device…' }));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('From disk'));
+    const name = screen.getByLabelText('Document name');
+    fireEvent.change(name, { target: { value: 'Renamed' } });
+    fireEvent.blur(name);
+    undo();
+    expect(screen.getByLabelText('Document name')).toHaveValue('From disk');
   });
 
   it('keeps one history per open document', async () => {
