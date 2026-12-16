@@ -5,6 +5,7 @@ import type { StandardView } from './camera';
 import type { SketchPlane, SolidPart } from './model';
 import { cockpitHref } from './route';
 import { openBrowserProject } from './browserProjectDirectory';
+import { openDesktopProject } from './desktopProjectDirectory';
 import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments } from './useDocuments';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
@@ -33,7 +34,9 @@ const unitNames: Record<AuthoringUnit, string> = { mm: 'Millimeters', cm: 'Centi
 /** The tree stays open where there is room beside the canvas. */
 const roomForTree = () => !window.matchMedia?.('(max-width: 760px)').matches;
 
-export default function PrecisionWorkspace({ openProject = openBrowserProject }: { openProject?: () => Promise<ProjectDirectory> }) {
+const defaultProject = () => window.mechaflowProject ? openDesktopProject() : openBrowserProject();
+
+export default function PrecisionWorkspace({ openProject = defaultProject }: { openProject?: () => Promise<ProjectDirectory> }) {
   const documents = useDocuments(openProject);
   const { active, storage } = documents;
   const modeling = useModeling(documents);

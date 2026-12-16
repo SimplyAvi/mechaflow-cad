@@ -104,7 +104,7 @@ export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, on
         {run('New assembly', locked, () => documents.create('assembly'))}
         {run('Open…', locked, onOpen)}
         {run('Save', noDocument || locked || (storage === 'unavailable' && 'Browser storage is unavailable. Use Download.'), () => void documents.save())}
-        {run('Download', noDocument || locked, documents.download)}
+        {run(window.mechaflowProject ? 'Export…' : 'Download', noDocument || locked, window.mechaflowProject ? documents.exportDevice : documents.download)}
       </Group>
 
       {document?.kind !== 'assembly' && <Group label="Sketch">

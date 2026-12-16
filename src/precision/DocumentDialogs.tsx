@@ -57,6 +57,7 @@ export function OpenDialog({ documents, dialog }: { documents: Documents; dialog
       }} />
     <div className="dialog-actions">
       <button type="button" className="primary" onClick={() => input.current?.click()}>Open a file…</button>
+      {window.mechaflowProject && <button type="button" onClick={() => { done(); void documents.openDevice(); }}>Open from device…</button>}
       <button type="button" onClick={() => { done(); documents.openSample(); }}>Sample assembly</button>
       <button type="button" className="dialog-cancel" onClick={done}>Cancel</button>
     </div>
