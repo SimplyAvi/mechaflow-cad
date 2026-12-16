@@ -1,4 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { editDocument } from './documentFile';
+import { massText } from './AssemblyPanels';
+import { materialOptions, partMassKg } from './massProperties';
+import type { PartDocument } from './documents';
 import type { Documents } from './useDocuments';
 import { saveState } from './useDocuments';
 
@@ -75,7 +79,27 @@ export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialo
   </dialog>;
 }
 
-/** Identity and saved state of the active document, with its one editable property. */
+function PartMaterial({ part, documents }: { part: PartDocument; documents: Documents }) {
+  const current = part.material?.materialId ?? '';
+  const known = materialOptions.some(item => item.materialId === current);
+  const mass = partMassKg(part);
+  const choose = (materialId: string) => {
+    const found = materialOptions.find(item => item.materialId === materialId);
+    documents.apply(editDocument(part, draft => { draft.material = found ? { materialId, name: found.name } : null; }), 'Set material');
+  };
+  return <div className="document-material">
+    <label>Material
+      <select name="material" value={current} disabled={documents.busy} onChange={event => choose(event.target.value)}>
+        <option value="">Not set</option>
+        {current && !known && <option value={current}>{part.material!.name} (density unknown)</option>}
+        {materialOptions.map(item => <option key={item.materialId} value={item.materialId}>{item.name}</option>)}
+      </select>
+    </label>
+    {mass !== null && <p>Mass {massText(mass)}</p>}
+  </div>;
+}
+
+/** Identity and saved state of the active document, with its editable properties. */
 export function DocumentCard({ documents }: { documents: Documents }) {
   const tab = documents.active;
   if (!tab) return null;
@@ -91,6 +115,7 @@ export function DocumentCard({ documents }: { documents: Documents }) {
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
   </section>;
 }

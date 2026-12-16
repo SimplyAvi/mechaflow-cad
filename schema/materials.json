@@ -1,0 +1,32 @@
+[
+  {
+    "materialId": "mat-aluminum-6061-t6",
+    "name": "Aluminum 6061-T6",
+    "densityKgM3": 2700.0
+  },
+  {
+    "materialId": "mat-carbon-fiber-nylon",
+    "name": "Carbon-fiber reinforced nylon",
+    "densityKgM3": 1150.0
+  },
+  {
+    "materialId": "mat-low-carbon-steel",
+    "name": "Low-carbon steel",
+    "densityKgM3": 7850.0
+  },
+  {
+    "materialId": "mat-pla-generic",
+    "name": "Generic PLA printed polymer",
+    "densityKgM3": 1240.0
+  },
+  {
+    "materialId": "mat-petg-generic",
+    "name": "Generic PETG printed polymer",
+    "densityKgM3": 1270.0
+  },
+  {
+    "materialId": "mat-fr4-generic",
+    "name": "Generic FR-4 PCB laminate",
+    "densityKgM3": 1850.0
+  }
+]

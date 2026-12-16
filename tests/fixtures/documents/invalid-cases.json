@@ -128,7 +128,26 @@
   {
     "name": "a future schema version",
     "set": {
-      "/schema_version": "3.0"
+      "/schema_version": "4.0"
+    }
+  },
+  {
+    "name": "a mate end with no frame field",
+    "set": {
+      "/document/mates/0/ends/0": {
+        "instanceId": "servo-1",
+        "portId": "output"
+      }
+    }
+  },
+  {
+    "name": "a mate frame with skewed axes",
+    "set": {
+      "/document/mates/0/ends/0/frame/xAxis": [
+        0,
+        0,
+        1
+      ]
     }
   },
   {

@@ -1,6 +1,6 @@
 import type { Journey } from '../gate/types';
 import * as shared from './shared';
-import type { JointSpec, PartSpec } from './shared';
+import type { JointSpec, LinkSpec, PartSpec } from './shared';
 
 const parts: PartSpec[] = [
   { name: 'Palm', shape: 'Base' },
@@ -11,6 +11,14 @@ const parts: PartSpec[] = [
   { name: 'Thumb distal', shape: 'Beam' },
   { name: 'Finger actuator', shape: 'Motor' },
 ];
+
+const links: LinkSpec[] = [
+  { name: 'Palm', size: [70, 60, 16] },
+  { name: 'Index proximal', size: [45, 16, 12] },
+  { name: 'Index middle', size: [30, 14, 11] },
+  { name: 'Index distal', size: [22, 12, 10] },
+];
+const chain = links.map((link) => link.name);
 
 const joints: JointSpec[] = [
   { child: 'Index proximal', parent: 'Palm', type: 'revolute' },
@@ -48,8 +56,9 @@ export const humanHand: Journey = {
     shared.workspaceDocument('hand', 'Index proximal'),
     shared.featureHistory('hand', 'Index proximal'),
     shared.sketchConstraints('hand'),
+    shared.assemblyInsert('hand', 'Hand linkage', links),
+    shared.mateMovesChain('hand', 'Hand linkage', chain, 'Index distal'),
     shared.joinParts('hand', joints),
-    shared.mateMovesChain('hand', 'Index proximal', 'Index distal'),
     shared.motionSemantics('hand', 'Palm', 'Index distal', 'Free'),
     shared.wire('hand', 'Finger actuator', 'Palm'),
     shared.nets('hand', 'Finger actuator', [/power/i, /signal|sensor/i]),

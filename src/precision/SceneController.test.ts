@@ -35,7 +35,10 @@ function workspace({ reducedMotion = false } = {}) {
   canvas.releasePointerCapture = vi.fn();
   Object.defineProperties(canvas, { clientWidth: { get: () => width }, clientHeight: { get: () => height } });
   vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height));
-  const events = { onSelect: vi.fn(), onError: vi.fn(), onViewChange: vi.fn<(orientation: ViewOrientation) => void>(), onPlanePick: vi.fn(), onSketchPoint: vi.fn() };
+  const events = { onSelect: vi.fn(), onError: vi.fn(), onViewChange: vi.fn<(orientation: ViewOrientation) => void>(), onPlanePick: vi.fn(), onSketchPoint: vi.fn(),
+    // Only the right plate hangs from a joint.
+    onDragStart: vi.fn((id: string) => id === 'right' ? { dofs: ['tz' as const], origin: [40, 0, 5] as const, axis: [1, 0, 0] as const, xAxis: [0, 1, 0] as const } : null),
+    onDrag: vi.fn(), onDragEnd: vi.fn() };
   const scene = new SceneController(canvas, events);
   scene.setParts([plate('left', -40), plate('right', 40)]);
   scene.fit();
@@ -274,5 +277,53 @@ describe('scene controller', () => {
     expect(w.events.onError).toHaveBeenCalledWith(expect.stringContaining('context was lost'));
     w.scene.dispose();
     expect(w.host.querySelector('.projected-dimensions')).toBeNull();
+  });
+
+  const pointer = (canvas: HTMLCanvasElement, type: string, at: { clientX: number; clientY: number }, init: MouseEventInit = {}) =>
+    canvas.dispatchEvent(new MouseEvent(type, { ...at, button: 0, ...init }));
+
+  it('drags a jointed solid along its joint without moving the camera or picking', () => {
+    const w = workspace();
+    const camera = () => JSON.stringify(w.scene.snapshot().camera);
+    const before = camera(), start = w.screen([40, 0, 10]), end = { clientX: start.clientX + 90, clientY: start.clientY };
+    pointer(w.canvas, 'pointerdown', start);
+    pointer(w.canvas, 'pointermove', end, { buttons: 1 });
+    expect(w.events.onDrag).toHaveBeenLastCalledWith('right', expect.objectContaining({ tz: expect.any(Number) }));
+    expect(w.events.onDrag.mock.lastCall![1].tz).toBeGreaterThan(0);
+    pointer(w.canvas, 'pointerup', end);
+    expect(w.events.onDragEnd).toHaveBeenLastCalledWith(true);
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    expect(camera()).toBe(before);
+    w.scene.dispose();
+  });
+
+  it('abandons a drag with Escape, and leaves a click or an unjointed solid alone', () => {
+    const w = workspace();
+    const start = w.screen([40, 0, 10]);
+    pointer(w.canvas, 'pointerdown', start);
+    pointer(w.canvas, 'pointermove', { clientX: start.clientX + 40, clientY: start.clientY }, { buttons: 1 });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(w.events.onDragEnd).toHaveBeenLastCalledWith(false);
+    pointer(w.canvas, 'pointerup', start);
+    w.events.onDragEnd.mockClear();
+    w.click(start);
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
+    const left = w.screen([-40, 0, 10]);
+    pointer(w.canvas, 'pointerdown', left);
+    pointer(w.canvas, 'pointermove', { clientX: left.clientX + 40, clientY: left.clientY }, { buttons: 1 });
+    pointer(w.canvas, 'pointerup', { clientX: left.clientX + 40, clientY: left.clientY });
+    expect(w.events.onDragEnd).not.toHaveBeenCalled();
+    w.scene.dispose();
+  });
+
+  it('moves solids to new poses without rebuilding them', () => {
+    const w = workspace();
+    const ids = w.scene.snapshot().parts.map(part => part.id);
+    w.scene.setPoses([{ id: 'right', position: [70, 10, 5], rotation: [0, 0, 1], separation: [0, 0, 0] }]);
+    w.flush();
+    expect(w.scene.snapshot().parts.map(part => part.id)).toEqual(ids);
+    expect(w.scene.snapshot().parts[1].position).toEqual([70, 10, 5]);
+    expect(w.scene.snapshot().parts[0].position).toEqual([-40, 0, 5]);
+    w.scene.dispose();
   });
 });

@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.7';
+export const DOCUMENT_SCHEMA_VERSION = '2.8';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -74,10 +74,12 @@ interface DocumentBase {
 export interface FaceReference { featureId: string; face: string }
 /** The edge between two faces. `index` tells apart edges the same two faces share. */
 export interface EdgeReference { faces: [FaceReference, FaceReference]; index: number }
+
+export interface Frame { originMm: Vec3; zAxis: Vec3; xAxis: Vec3 }
 /** A connection point on a part. `frame` is null while its position is not modeled. */
 export interface Port {
   id: string; name: string; kind: 'mechanical' | 'electrical';
-  frame: { originMm: Vec3; zAxis: Vec3; xAxis: Vec3 } | null;
+  frame: Frame | null;
   face: FaceReference | null;
   pins: string[]; metadata: Metadata;
 }
@@ -99,7 +101,7 @@ export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
   positionMm: Vec3; rotationRad: Vec3; grounded: boolean; metadata: Metadata;
 }
-/** A recorded joint between two instances. Nothing solves it yet. */
+/** A joint between two instances, solved by `mates.ts`. */
 export interface Mate {
   id: string; name: string;
   kind: 'fastened' | 'revolute' | 'slider' | 'cylindrical' | 'planar' | 'unspecified';
@@ -108,7 +110,8 @@ export interface Mate {
   limits: { translationMm: [number, number] | null; rotationRad: [number, number] | null } | null;
   metadata: Metadata;
 }
-export interface MateEnd { instanceId: string; portId: string | null }
+/** `frame` is in part coordinates. Null takes the port's frame, or keeps the saved placement. */
+export interface MateEnd { instanceId: string; portId: string | null; frame: Frame | null }
 /** How far a node is meant to be modeled. */
 export type Fidelity = 'placeholder' | 'approximate' | 'detailed';
 /** One entry of the system tree: a subassembly, or a part pinned in the assembly's `parts`.
