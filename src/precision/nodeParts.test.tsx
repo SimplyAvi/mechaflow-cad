@@ -18,7 +18,7 @@ import { insertComponent, updateComponent } from './useAssembly';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected() {} setJoint() {} setCenterOfMass() {} setResult() {} setPoses() {} setParts() {} setPicking() {} setView() {}
-  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setGlyphs() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
+  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setGlyphs() {} setWiring() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 
 const design = (): AssemblyDocument => {

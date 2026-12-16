@@ -7,7 +7,7 @@ The `Design acceptance gate` CI job builds the app, starts the real FastAPI back
 
 ## What a green run proves
 
-Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, being asked which kind, starting a blank design with recorded requirements, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
+Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, being asked which kind, starting a blank design with recorded requirements, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, naming connectors and nets in the 3D workspace (and, for the arm, checking the cable over joint travel and exporting it), saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
 
 The `solve-study` steps run the [part solver](part-solver.md), so the gate needs `gmsh` and `ccx` on `PATH`; CI installs them.
 
@@ -24,7 +24,7 @@ npx playwright install chromium
 npm run gate
 ```
 
-It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a little over a minute locally. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
+It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a few minutes. Each journey may run for eight seconds a step in all, and each thing a required step waits for for ten. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
 
 ## Results
 

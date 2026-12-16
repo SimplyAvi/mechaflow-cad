@@ -14,6 +14,7 @@ import { DOCUMENT_SCHEMA_VERSION } from './documents';
 const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
+  setWiring() {}
   setParts = spies.setParts;
   setPicking = spies.setPicking;
   setPoses() {}

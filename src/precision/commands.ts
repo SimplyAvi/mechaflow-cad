@@ -64,6 +64,8 @@ export interface CommandContext {
   /** Open the library to insert from it. */
   onProposeFasteners: () => void;
   onSizeFasteners: () => void;
+  onToggleWiring: () => void;
+  wiringOpen: boolean;
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
@@ -88,7 +90,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -240,6 +242,11 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     fillet: onSolid('Fillet', 'fillet', () => modeling.openFeature('fillet')),
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
+    connector: {
+      label: 'Connector', hint: 'Add an electrical connector to a face, for wiring', expanded: Boolean(modeling.connector.draft),
+      reason: needPart || locked || noScene || (!part!.body && 'Extrude a sketch first.'),
+      run: () => modeling.openConnector(),
+    },
 
     study: {
       label: 'Study', expanded: studyOpen, hint: 'Say what holds and loads a part, ready for analysis',
@@ -277,6 +284,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     openPart: {
       label: 'Open part', hint: 'Open the selected component or tree node to model it',
       reason: locked || (!onOpenPart && (openPartReason ?? 'Select a component or a part in the system tree first.')), run: () => onOpenPart?.(),
+    },
+    wiring: {
+      label: 'Wiring', shortcuts: [{ key: 'w' }], hint: 'Connect pins, route cables and list what to buy', expanded: wiringOpen,
+      reason: noDocument || (!assembling.assembly && 'Wiring belongs to assemblies.'), run: onToggleWiring,
     },
     explode: {
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
