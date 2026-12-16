@@ -206,14 +206,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     return reached ? [[entry.node.id, reached] as const] : [];
   }));
   const nodePart = treeParts.find(item => item.entry.node.id === node?.node.id)?.model ?? null;
-  const openNodePart = (model: NodeModel) => void documents.openPart(model.saved ?? model.pinned);
+  const openNodePart = (model: NodeModel) => void documents.openPart(model.pinned);
   // What to do next while nothing is placed: place what is modeled, else model something.
   const toPlace = treeParts.find(({ model }) => model.placeable && !model.instances.length);
   const toModel = treeParts.find(({ entry }) => entry.item === null) ?? treeParts[0];
 
   // The part behind what is selected, for the ribbon.
   const component = assembly?.instances.find(item => item.id === selected?.id);
-  const openable: PartDocument | undefined = nodePart ? nodePart.saved ?? nodePart.pinned
+  const openable: PartDocument | undefined = nodePart ? nodePart.pinned
     : component && resolvePart(assembly!, component.reference);
 
   // A part of a design says so, and leads back to its node.

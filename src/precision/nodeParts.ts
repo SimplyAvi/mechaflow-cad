@@ -47,7 +47,7 @@ export const nodeProgress = (model: NodeModel): 'Placed' | 'Modeled' | undefined
 
 /** Move nodes onto a version of their part, and drop the versions nothing refers to. Edits `draft`. */
 export function followPart(draft: AssemblyDocument, part: PartDocument, follows: (node: SystemNode) => boolean): void {
-  if (!draft.parts.some(item => item.versionId === part.versionId)) draft.parts.push(structuredClone(part));
+  if (!draft.parts.some(item => sameReference(referenceTo(item), referenceTo(part)))) draft.parts.push(structuredClone(part));
   for (const node of draft.nodes) if (node.part && follows(node)) node.part = referenceTo(part);
   const used = [...draft.instances.map(instance => instance.reference), ...draft.nodes.flatMap(node => node.part ?? [])];
   draft.parts = draft.parts.filter(item => item.id !== part.id || used.some(reference => sameReference(reference, referenceTo(item))));
