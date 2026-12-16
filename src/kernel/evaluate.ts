@@ -10,6 +10,7 @@ import type { EdgeReference, FaceReference, PartFeature, SketchFeature } from '.
 import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
+import { drawingGeometry, extrusionNormal } from './drawing';
 import { edgeKey, faceKey, fromFaceUV } from './references';
 import type { EvaluateOptions, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, MeshTolerance } from './types';
 
@@ -326,10 +327,18 @@ function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): 
   };
 }
 
+/** The views of the finished solid, turned to suit how it was extruded and cut. */
+function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named) {
+  const extrude = part.features.find(feature => feature.kind === 'extrude');
+  const plane = extrude ? sketchFor(part, extrude.sketchId).plane : null;
+  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' ? [feature.id] : []));
+  return drawingGeometry(kernel, solid.shape, solid.names, plane ? extrusionNormal(plane) : null, cuts);
+}
+
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
  * and the solid returned is the last good one. All shapes are freed before returning.
  * `brep` also writes that solid out, from the same build its faces are read from. */
-export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
+export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   let solid: Named | null = null;
   let failure: KernelEvaluation['failure'] = null;
   try {
@@ -344,7 +353,12 @@ export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = fals
         break;
       }
     }
-    return { solid: solid ? describe(kernel, solid, tolerance) : null, failure, ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}) };
+    return {
+      solid: solid ? describe(kernel, solid, tolerance) : null, failure,
+      ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
+      // A part that stopped part way is not the part to make, so it is not drawn.
+      ...(drawing && solid && !failure ? { drawing: drawingOf(kernel, part, solid) } : {}),
+    };
   } finally {
     kernel.releaseAll();
   }

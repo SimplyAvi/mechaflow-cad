@@ -31,9 +31,9 @@ export const cadLifecycleMappings: CadLifecycleMapping[] = [
   {
     id: 'assemblies-mates-bom-drawings',
     publicCadConcept: 'Assemblies, mates, constraints, drawings, BOM, and neutral exports',
-    mechaflowMvpRepresentation: 'Assembly nodes, parent part links, joint types, wiring routes, selected fasteners, and drawing previews keep the robot hand or arm context intact.',
+    mechaflowMvpRepresentation: 'Assembly nodes, parent part links, joint types, wiring routes, selected fasteners, and dimensioned 2D part drawings keep the robot hand or arm context intact.',
     dataPersistence: 'assemblies, nodes, transforms, wiring_routes, bom_items, part_outputs, and analysis readiness previews are included in .mfcad.json.',
-    apiAndWorkerBoundary: 'Project-file, panel-data, BOM, and report endpoints expose lifecycle handoff data. Released CAD drawings, STEP, DXF, and supplier packages require future workers.',
+    apiAndWorkerBoundary: 'Project-file, panel-data, BOM, and report endpoints expose lifecycle handoff data. Part drawings are made in the 3D workspace; released drawing control, assembly drawings, STEP, and supplier packages require future workers.',
   },
   {
     id: 'simulation-fea-setup',

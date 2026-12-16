@@ -1,0 +1,266 @@
+/* Which dimensions a drawing carries, worked out from the solid by datum rules, and what
+ * is missing or said twice once the user has changed the set. Pure.
+ *
+ * Along each axis the solid has positions: flat faces, hole and arc centers, and the
+ * corners of slanted faces. Each is dimensioned once from the datum, the lowest of them
+ * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
+ * depths, blends) are callouts. So every position is reached exactly once: a dimension
+ * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
+import { lengthFromMm } from '../lib/visualAuthoring';
+import { faceKey } from '../kernel/references';
+import type { DrawingAxis, DrawingSetup, PartFeature } from '../precision/documents';
+import type { Vec3 } from '../precision/model';
+import type { AuthoringUnit } from '../types';
+import { axisOf, type DrawingGeometry, type DrawingSurface } from './geometry';
+
+export type Axis = 0 | 1 | 2;
+export const AXES: DrawingAxis[] = ['x', 'y', 'z'];
+export type StationKind = 'datum' | 'centerline' | 'face' | 'hole center' | 'boss center' | 'arc center' | 'corner';
+/** A position along one axis that the drawing has to locate. A center also records where
+ * it is and the axis it runs along, so it is dimensioned where it shows as a circle. */
+export interface Station { key: string; axis: Axis; value: number; what: StationKind; center?: Vec3; along?: number }
+export interface LinearDimension {
+  id: string; axis: Axis; from: Station; to: Station; valueMm: number;
+  /** The figure alone, and as the sheet writes it, with any tolerance. */
+  label: string; text: string;
+  /** Added by the user rather than generated. */
+  added: boolean;
+  shown: boolean;
+}
+export type CalloutKind = 'diameter' | 'radius' | 'fillet' | 'chamfer' | 'bolt-circle';
+export interface Callout {
+  id: string; kind: CalloutKind; label: string; text: string; shown: boolean;
+  /** The centers it applies to, in part coordinates, and the circle's radius. */
+  anchors: Vec3[]; radius: number;
+  /** The axis of its circle, or -1 where it has none. */
+  axis: number;
+  /** The bolt circle's center, when the holes are placed on one. */
+  center?: Vec3;
+}
+export interface DrawingFinding { kind: 'under' | 'over' | 'note'; text: string }
+export interface DimensionPlan {
+  stations: Station[][];
+  dimensions: LinearDimension[];
+  callouts: Callout[];
+  findings: DrawingFinding[];
+}
+
+const TOLERANCE = 1e-5;
+const same = (a: number, b: number) => Math.abs(a - b) < TOLERANCE;
+const places: Record<AuthoringUnit, number> = { mm: 2, cm: 3, m: 5, in: 3 };
+export const figure = (mm: number, units: AuthoringUnit): string => String(Number(lengthFromMm(mm, units).toFixed(places[units])));
+
+const isBlend = (surface: DrawingSurface) => surface.ref.face.startsWith('blend:') || surface.ref.face.startsWith('corner');
+type Cylinder = Extract<DrawingSurface, { kind: 'cylinder' }>;
+/** One cylindrical hole, boss or arc, however many faces the kernel split it into. */
+export interface Round { key: string; featureId: string; axis: number; point: Vec3; radius: number; from: number; to: number; sweep: number; concave: boolean; mid: Vec3 }
+
+export function rounds(surfaces: DrawingSurface[]): Round[] {
+  const found: Round[] = [];
+  for (const surface of surfaces) {
+    if (surface.kind !== 'cylinder' || isBlend(surface)) continue;
+    const item: Cylinder = surface;
+    const axis = axisOf(item.axis);
+    if (axis < 0) continue;
+    const match = found.find(other => other.axis === axis && other.concave === item.concave && same(other.radius, item.radius)
+      && item.point.every((value, i) => same(value, other.point[i])) && item.from <= other.to + TOLERANCE && item.to >= other.from - TOLERANCE);
+    if (!match) {
+      found.push({ key: faceKey(item.ref), featureId: item.ref.featureId, axis, point: item.point, radius: item.radius, from: item.from, to: item.to, sweep: item.sweep, concave: item.concave, mid: item.mid });
+      continue;
+    }
+    // Faces side by side share their length; faces end to end share their angle.
+    if (same(match.from, item.from) && same(match.to, item.to)) match.sweep = Math.min(Math.PI * 2, match.sweep + item.sweep);
+    match.from = Math.min(match.from, item.from);
+    match.to = Math.max(match.to, item.to);
+    const key = faceKey(item.ref);
+    if (key < match.key) match.key = key;
+  }
+  return found;
+}
+export const isFull = (round: Round) => round.sweep > Math.PI * 1.9;
+const center = (round: Round): Vec3 => round.point.map((value, i) => i === round.axis ? round.to : value) as unknown as Vec3;
+
+/** A boss as wide as the whole part, so the part is dimensioned from its centerline. */
+function axisOfRevolution(bosses: Round[], bounds: [Vec3, Vec3]): Round | null {
+  return bosses.find(boss => [0, 1, 2].every(i => i === boss.axis
+    || (same(bounds[0][i], boss.point[i] - boss.radius) && same(bounds[1][i], boss.point[i] + boss.radius)))) ?? null;
+}
+
+/** The radius of the circle the holes are equally spaced on around the centerline, or null. */
+function boltCircle(holes: Round[], datum: Round): number | null {
+  if (holes.length < 3 || holes.some(hole => hole.axis !== datum.axis)) return null;
+  const [u, v] = [0, 1, 2].filter(i => i !== datum.axis);
+  const polar = holes.map(hole => ({ r: Math.hypot(hole.point[u] - datum.point[u], hole.point[v] - datum.point[v]), a: Math.atan2(hole.point[v] - datum.point[v], hole.point[u] - datum.point[u]) }));
+  const radius = polar[0].r;
+  if (radius < TOLERANCE || polar.some(item => !same(item.r, radius))) return null;
+  const angles = polar.map(item => item.a).sort((a, b) => a - b);
+  const step = Math.PI * 2 / holes.length;
+  return angles.every((angle, i) => Math.abs((angles[(i + 1) % angles.length] - angle + Math.PI * 4) % (Math.PI * 2) - step) < 1e-4) ? radius : null;
+}
+
+function groups<T>(items: T[], key: (item: T) => string): T[][] {
+  const map = new Map<string, T[]>();
+  for (const item of items) map.set(key(item), [...map.get(key(item)) ?? [], item]);
+  return [...map.values()];
+}
+const times = (count: number) => count > 1 ? `${count}× ` : '';
+
+export interface PlanInput {
+  geometry: DrawingGeometry;
+  features: PartFeature[];
+  units: AuthoringUnit;
+  setup: Pick<DrawingSetup, 'hidden' | 'added' | 'tolerances'>;
+}
+
+export function planDimensions({ geometry, features, units, setup }: PlanInput): DimensionPlan {
+  const { surfaces, bounds } = geometry;
+  const length = (mm: number) => figure(mm, units);
+  const findings: DrawingFinding[] = [];
+  const all = rounds(surfaces);
+  const holes = all.filter(round => round.concave && isFull(round));
+  const bosses = all.filter(round => !round.concave && isFull(round));
+  const arcs = all.filter(round => !isFull(round));
+  const spine = axisOfRevolution(bosses, bounds);
+  const callouts: Omit<Callout, 'shown' | 'label'>[] = [];
+  const onCircle = new Set<Round>();
+
+  // Holes: alike ones share a callout. A floor of the same feature makes a hole blind.
+  const floorOf = (round: Round) => surfaces.find(surface => surface.kind === 'plane' && surface.ref.featureId === round.featureId && surface.ref.face.startsWith('floor')
+    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, surface.offset * Math.sign(surface.normal[round.axis]))));
+  const floors = new Set<DrawingSurface>();
+  for (const group of groups(holes, round => {
+    const floor = floorOf(round);
+    if (floor) floors.add(floor);
+    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}`;
+  })) {
+    const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
+    const depth = floorOf(first) ? ` × ${length(first.to - first.from)} DEEP` : ' THRU';
+    const text = `${times(group.length)}Ø${length(first.radius * 2)}${depth}`;
+    const circle = spine && boltCircle(group, spine);
+    if (spine && circle) {
+      group.forEach(round => onCircle.add(round));
+      const middle = spine.point.map((value, i) => i === spine.axis ? first.to : value) as unknown as Vec3;
+      callouts.push({ id: `pcd:${first.key}`, kind: 'bolt-circle', text: `${text}, EQ SP ON Ø${length(circle * 2)}`, anchors: group.map(center), radius: first.radius, axis: first.axis, center: middle });
+    } else {
+      callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text, anchors: group.map(center), radius: first.radius, axis: first.axis });
+    }
+  }
+  for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}`)) {
+    const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
+    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text: `${times(group.length)}Ø${length(first.radius * 2)}`, anchors: group.map(center), radius: first.radius, axis: first.axis });
+  }
+  for (const group of groups(arcs, round => `${round.axis}/${round.radius.toFixed(5)}/${round.concave}`)) {
+    const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
+    callouts.push({ id: `rad:${first.key}`, kind: 'radius', text: `${times(group.length)}R${length(first.radius)}`, anchors: group.map(round => round.mid), radius: first.radius, axis: first.axis });
+  }
+  for (const feature of features) {
+    if (feature.kind !== 'fillet' && feature.kind !== 'chamfer') continue;
+    const made = surfaces.filter(surface => surface.ref.featureId === feature.id && surface.ref.face.startsWith('blend:'));
+    if (!made.length) continue;
+    const count = times(feature.edges.length);
+    const text = feature.kind === 'fillet' ? `${count}R${length(feature.radiusMm)}` : `${count}CHAMFER ${length(feature.distanceMm)} × 45°`;
+    const [first] = made;
+    // The view along the blended edge shows the blend's profile.
+    const level = first.kind === 'plane' ? [0, 1, 2].filter(i => Math.abs(first.normal[i]) < 1e-6) : [];
+    const axis = first.kind === 'cylinder' ? axisOf(first.axis) : level.length === 1 ? level[0] : -1;
+    callouts.push({ id: `blend:${feature.id}`, kind: feature.kind, text, anchors: made.map(surface => surface.mid), radius: 0, axis });
+  }
+
+  // Positions along each axis.
+  const stations = ([0, 1, 2] as Axis[]).map(axis => {
+    const found: Omit<Station, 'axis'>[] = [];
+    const add = (value: number, key: string, what: StationKind, round?: Round) => {
+      const at = found.find(item => same(item.value, value));
+      const place = round ? { center: center(round), along: round.axis } : {};
+      if (!at) { found.push({ value, key, what, ...place }); return; }
+      // A face names a position best: it survives holes being added at the same place.
+      const rank = (item: StationKind) => item === 'face' ? 0 : item === 'corner' ? 2 : 1;
+      if (rank(what) < rank(at.what) || (rank(what) === rank(at.what) && key < at.key)) Object.assign(at, { key, what });
+      // Any center at this position says where to show it.
+      if (round && at.along === undefined) Object.assign(at, place);
+    };
+    const faces: number[] = [];
+    for (const surface of surfaces) {
+      if (surface.kind !== 'plane' || isBlend(surface) || floors.has(surface) || axisOf(surface.normal) !== axis) continue;
+      const value = surface.offset * Math.sign(surface.normal[axis]);
+      faces.push(value);
+      add(value, faceKey(surface.ref), 'face');
+    }
+    for (const round of [...holes, ...bosses]) {
+      if (round.axis === axis || onCircle.has(round) || round === spine) continue;
+      add(round.point[axis], round.key, round.concave ? 'hole center' : 'boss center', round);
+    }
+    for (const round of arcs) {
+      // An arc that runs tangent into a face is placed by that face and its radius.
+      if (round.axis === axis || faces.some(value => same(Math.abs(value - round.point[axis]), round.radius))) continue;
+      add(round.point[axis], round.key, 'arc center', round);
+    }
+    for (const surface of surfaces) {
+      if (surface.kind !== 'plane' || isBlend(surface) || axisOf(surface.normal) >= 0) continue;
+      for (const vertex of surface.vertices) add(vertex[axis], `${faceKey(surface.ref)}@${length(vertex[axis] - bounds[0][axis])}`, 'corner');
+    }
+    found.sort((a, b) => a.value - b.value);
+    const datum = spine && spine.axis !== axis
+      ? { value: spine.point[axis], what: 'centerline' as const }
+      : found.length ? { value: found[0].value, what: 'datum' as const } : null;
+    if (!datum) return [];
+    return [
+      { key: 'datum', axis, value: datum.value, what: datum.what },
+      ...found.filter(item => !same(item.value, datum.value)).map(item => ({ ...item, key: `${AXES[axis]}:${item.key}`, axis })),
+    ];
+  });
+
+  const hidden = new Set(setup.hidden);
+  const linear = (from: Station, to: Station, added: boolean): LinearDimension => {
+    const id = `lin:${AXES[from.axis]}:${from.key}>${to.key}`;
+    const valueMm = Math.abs(to.value - from.value);
+    return { id, axis: from.axis, from, to, valueMm, label: length(valueMm), text: length(valueMm), added, shown: added || !hidden.has(id) };
+  };
+  const dimensions = stations.flatMap(list => list.slice(1).map(to => linear(list[0], to, false)));
+  let stale = 0;
+  for (const extra of setup.added) {
+    const list = stations[AXES.indexOf(extra.axis)];
+    const from = list.find(item => item.key === extra.start), to = list.find(item => item.key === extra.end);
+    if (from && to && from !== to) dimensions.push(linear(from, to, true));
+    else stale++;
+  }
+
+  const tolerance = new Map(setup.tolerances.map(item => [item.dimension, item.text]));
+  const toleranced = <T extends { id: string; text: string }>(item: T): T => {
+    const written = tolerance.get(item.id);
+    return written ? { ...item, text: `${item.text} ${written}` } : item;
+  };
+  const shownCallouts = callouts.map(item => toleranced({ ...item, label: item.text, shown: !hidden.has(item.id) }));
+  const linears = dimensions.map(toleranced);
+
+  // One spanning tree per axis locates everything once.
+  for (const list of stations) {
+    if (!list.length) continue;
+    const axis = list[0].axis, name = AXES[axis].toUpperCase();
+    const parent = new Map(list.map(item => [item.key, item.key]));
+    const root = (key: string): string => parent.get(key) === key ? key : root(parent.get(key)!);
+    for (const item of linears.filter(entry => entry.axis === axis && entry.shown).sort((a, b) => Number(a.added) - Number(b.added))) {
+      const a = root(item.from.key), b = root(item.to.key);
+      if (a === b) findings.push({ kind: 'over', text: `Along ${name}, ${item.text} repeats what other dimensions already give.` });
+      else parent.set(a, b);
+    }
+    for (const station of list.slice(1)) {
+      if (root(station.key) !== root('datum')) findings.push({ kind: 'under', text: `Along ${name}, the ${station.what} at ${length(station.value - list[0].value)} ${units} has no dimension.` });
+    }
+  }
+  for (const item of shownCallouts) {
+    if (!item.shown) findings.push({ kind: 'under', text: `The size ${item.text} is left off.` });
+  }
+  const unnamed = surfaces.filter(surface => !isBlend(surface)
+    && (surface.kind === 'other' || (surface.kind === 'cylinder' && axisOf(surface.axis) < 0)));
+  if (unnamed.length) findings.push({ kind: 'under', text: 'A curved surface here has no dimensioning rule. Send the model with the drawing.' });
+  if (stale) findings.push({ kind: 'note', text: `${stale === 1 ? 'A dimension you added refers' : `${stale} dimensions you added refer`} to a position the part no longer has.` });
+
+  return { stations, dimensions: linears, callouts: shownCallouts, findings };
+}
+
+/** A position as a reader names it: its distance from the datum, and what is there. */
+export const stationLabel = (plan: DimensionPlan, station: Station, units: AuthoringUnit): string => {
+  const [datum] = plan.stations[station.axis];
+  return station === datum ? `${datum.what === 'centerline' ? 'Centerline' : 'Datum'} (0)` : `${figure(Math.abs(station.value - datum.value), units)} ${units}, ${station.what}`;
+};

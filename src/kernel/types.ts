@@ -1,5 +1,6 @@
 /* What crosses the worker boundary. Plain data only: the renderer never holds a
  * kernel shape, and the kernel never sees React state. Lengths are millimetres. */
+import type { DrawingGeometry } from '../drawing/geometry';
 import type { DatumPlane, EdgeReference, FaceReference, PartDocument, PartFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 
@@ -47,6 +48,8 @@ export interface KernelEvaluation {
   failure: { featureId: string; message: string } | null;
   /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
   brep?: string;
+  /** Projected views and surfaces, only when asked for, for a 2D drawing. */
+  drawing?: DrawingGeometry;
 }
 
 /** How far a mesh's flat triangles may sit from the curved surface they stand for. */
@@ -54,6 +57,8 @@ export interface MeshTolerance { linearMm: number; angularRad: number }
 export interface EvaluateOptions {
   /** Also return the solid as BREP text. */
   brep?: boolean;
+  /** Also return its projected views and surfaces. */
+  drawing?: boolean;
   /** Mesh to these limits instead of the display's. */
   tolerance?: MeshTolerance;
 }
