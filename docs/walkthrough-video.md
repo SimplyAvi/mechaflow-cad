@@ -28,7 +28,7 @@ node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. 1-design.mp4, 2
 
 The recording is headless, 1440x900, with a drawn pointer and click rings; nothing appears on screen.
 
-Step 3 is the exception. It opens the exported 3MF in PrusaSlicer and the G-code of the recorded slice in PrusaSlicer's viewer, captures those two windows alone with `screencapture`, and closes them. It needs screen-recording permission for the terminal. Without it, skip the step: the episodes assemble without the clip.
+Step 3 is the exception. It opens the recorded slice in PrusaSlicer's G-code viewer, steps through its layers and views with key presses sent to that process alone, captures that window alone with `screencapture`, and closes it. The terminal needs screen-recording and Accessibility permission. The viewer runs on a settings folder of its own under `<out>/prusaslicer/`, so your presets and account are untouched and there is nothing to sign in to. Without the permissions, skip the step: the episodes assemble without the clip.
 
 ## Changing it
 

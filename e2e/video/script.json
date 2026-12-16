@@ -49,7 +49,7 @@
   "inserts": {
     "title": "Clips filmed outside the browser",
     "steps": [
-      { "id": "S11-insert", "title": "The file in PrusaSlicer", "narration": "Here is that same file opened in PrusaSlicer itself, and then the layers from that slice, coloured by what each line is for. No printer was chosen, so these layers are for looking at, not for printing.", "expected": "PrusaSlicer shows the part and its layers." }
+      {"id": "S11-insert", "title": "The layers in PrusaSlicer", "narration": "These are the layers from that slice, in PrusaSlicer's own viewer. The part builds up from the bed, one layer at a time. The legend gives the print time, two hours and eighteen minutes, and the filament for each kind of line. No real printer was chosen, so this is for looking, not for printing.", "expected": "PrusaSlicer's viewer shows the layers, the time and the filament."}
     ]
   }
 }
