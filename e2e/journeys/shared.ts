@@ -809,3 +809,85 @@ export const keyboardSelection = (id: string): Step => ({
     await leaveForCockpit(context);
   },
 });
+
+/** An 80 x 30 x 10 plate, then every modifier on it. Volumes are exact, so a face or edge that moved would show. */
+export const kernelFeatures = (id: string, part: string): Step => ({
+  id: `${id}.kernel-features`,
+  title: `Cut, drill, fillet and chamfer ${part}, and keep them through a reload and a depth edit`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+    const point = async (u: number, v: number) => {
+      await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
+      await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
+      await button('Add point').click();
+    };
+    const rectangle = async (corners: Array<[number, number]>) => {
+      await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
+      for (const [u, v] of corners) await point(u, v);
+      await button('Close profile').click();
+      await button('Finish sketch').click();
+    };
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const status = (text: string) => expect(page.getByRole('contentinfo')).toContainText(text);
+    const volume = async (expected: RegExp) => {
+      await tree.getByRole('button', { name: /^Extrude/ }).click();
+      await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(expected);
+    };
+
+    await button('New part').click();
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    await title.fill(`${part} plate`);
+    await title.press('Enter');
+    await button('New sketch').click();
+    await rectangle([[0, 0], [80, 0], [80, 30], [0, 30]]);
+    await button('Extrude').click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
+    await button('Create extrusion').click();
+
+    await button('Cut').click();
+    await rectangle([[10, 10], [30, 10], [30, 20], [10, 20]]);
+    await button('Create cut').click();
+    await status('Cut made');
+    await volume(/Volume\s*22,000 mm³/);
+
+    await button('Hole').click();
+    await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+    await page.getByRole('textbox', { name: /Center X/ }).fill('60');
+    await page.getByRole('textbox', { name: /Center Y/ }).fill('15');
+    await page.getByRole('textbox', { name: /Diameter/ }).fill('10');
+    await button('Create hole').click();
+    await status('Hole made');
+    await volume(/Volume\s*21,214\.6 mm³/);
+
+    await button('Fillet').click();
+    await page.getByRole('checkbox', { name: 'Top / Front, 80 mm' }).check();
+    await page.getByRole('textbox', { name: /Radius/ }).fill('3');
+    await button('Create fillet').click();
+    await status('Edges filleted');
+    await volume(/Volume\s*21,060\.1 mm³/);
+
+    await button('Chamfer').click();
+    await page.getByRole('checkbox', { name: 'Bottom / Back, 80 mm' }).check();
+    await page.getByRole('textbox', { name: /Distance/ }).fill('2');
+    await button('Create chamfer').click();
+    await status('Edges chamfered');
+    await volume(/Volume\s*20,900\.1 mm³/);
+
+    await button('Save').click();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${part} plate` })).toBeVisible();
+    await page.reload();
+    await volume(/Volume\s*20,900\.1 mm³/);
+
+    // The hole stays on the top face and both blends on their edges.
+    await button('Edit depth').click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('12');
+    await button('Apply depth').click();
+    await volume(/Volume\s*25,143 mm³/);
+    for (const name of ['Cut 1', 'Hole 1', 'Fillet 1', 'Chamfer 1']) await expect(tree).toContainText(name);
+    await expect(tree).not.toContainText('Failed');
+
+    await leaveForCockpit(context);
+  },
+});

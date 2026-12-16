@@ -1,0 +1,79 @@
+[
+  {
+    "name": "a cut to no depth",
+    "set": {
+      "/document/features/3/depthMm": 0
+    }
+  },
+  {
+    "name": "a cut of a missing sketch",
+    "set": {
+      "/document/features/3/sketchId": "gone"
+    }
+  },
+  {
+    "name": "a cut that reuses the extruded sketch",
+    "set": {
+      "/document/features/3/sketchId": "outline"
+    }
+  },
+  {
+    "name": "a hole with no diameter",
+    "set": {
+      "/document/features/4/diameterMm": 0
+    }
+  },
+  {
+    "name": "a hole on a face of a missing feature",
+    "set": {
+      "/document/features/4/face/featureId": "gone"
+    }
+  },
+  {
+    "name": "a hole on a face made by a later feature",
+    "set": {
+      "/document/features/4/face/featureId": "fillet-1"
+    }
+  },
+  {
+    "name": "a fillet with no edges",
+    "set": {
+      "/document/features/5/edges": []
+    }
+  },
+  {
+    "name": "an edge with one face",
+    "set": {
+      "/document/features/5/edges/0/faces": [
+        {
+          "featureId": "extrude",
+          "face": "end"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an edge on a face of a missing feature",
+    "set": {
+      "/document/features/5/edges/0/faces/0/featureId": "gone"
+    }
+  },
+  {
+    "name": "a negative edge index",
+    "set": {
+      "/document/features/5/edges/0/index": -1
+    }
+  },
+  {
+    "name": "a chamfer with a negative distance",
+    "set": {
+      "/document/features/6/distanceMm": -1
+    }
+  },
+  {
+    "name": "a body that names a modifier",
+    "set": {
+      "/document/body/featureId": "cut-1"
+    }
+  }
+]

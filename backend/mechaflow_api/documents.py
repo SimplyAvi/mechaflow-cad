@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.5"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4")
+DOCUMENT_SCHEMA_VERSION = "2.6"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -330,7 +330,69 @@ class ImportedPrimitiveFeature(DocumentModel):
     metadata: Metadata
 
 
-PartFeature = Annotated[SketchFeature | ExtrudeFeature | ImportedPrimitiveFeature, Field(discriminator="kind")]
+class FaceReference(DocumentModel):
+    """A face named relative to the feature that makes it."""
+
+    feature_id: Text
+    face: Text
+
+
+class EdgeReference(DocumentModel):
+    """The edge between two faces. ``index`` tells apart edges the same two faces share."""
+
+    faces: Annotated[list[FaceReference], Field(min_length=2, max_length=2)]
+    index: Annotated[int, Field(ge=0, le=1000)]
+
+
+# Features that change the extruded solid. A null depth means through all.
+
+
+class CutFeature(DocumentModel):
+    id: Text
+    kind: Literal["cut"]
+    name: Text
+    sketch_id: Text
+    depth_mm: Length | None
+    metadata: Metadata
+
+
+class HoleFeature(DocumentModel):
+    """A round hole on a flat face, centred at U, V in that face's frame."""
+
+    id: Text
+    kind: Literal["hole"]
+    name: Text
+    face: FaceReference
+    at: Vec2
+    diameter_mm: Length
+    depth_mm: Length | None
+    metadata: Metadata
+
+
+class FilletFeature(DocumentModel):
+    id: Text
+    kind: Literal["fillet"]
+    name: Text
+    edges: Annotated[list[EdgeReference], Field(min_length=1, max_length=1000)]
+    radius_mm: Length
+    metadata: Metadata
+
+
+class ChamferFeature(DocumentModel):
+    id: Text
+    kind: Literal["chamfer"]
+    name: Text
+    edges: Annotated[list[EdgeReference], Field(min_length=1, max_length=1000)]
+    distance_mm: Length
+    metadata: Metadata
+
+
+ModifierFeature = CutFeature | HoleFeature | FilletFeature | ChamferFeature
+
+
+PartFeature = Annotated[
+    SketchFeature | ExtrudeFeature | ImportedPrimitiveFeature | ModifierFeature, Field(discriminator="kind")
+]
 
 
 class Body(DocumentModel):
@@ -342,13 +404,6 @@ class Body(DocumentModel):
 
 
 # Ports, material and provenance
-
-
-class FaceReference(DocumentModel):
-    """A face named relative to the feature that makes it."""
-
-    feature_id: Text
-    face: Text
 
 
 class Frame(DocumentModel):
@@ -583,25 +638,44 @@ class PartDocument(DocumentModel):
             raise ValueError("the three default datum planes are required")
         feature_ids = _unique(self.features, "feature")
         sketches: dict[str, SketchFeature] = {}
-        solid: str | None = None
+        used_sketches: set[str] = set()
+        made: set[str] = set()  # features that make faces, in history order
+        solid: ExtrudeFeature | ImportedPrimitiveFeature | None = None
         for feature in self.features:
             if isinstance(feature, SketchFeature):
                 if feature.plane_id not in plane_ids:
                     raise ValueError("sketch has a missing datum plane")
                 sketches[feature.id] = feature
                 continue
-            if isinstance(feature, ExtrudeFeature):
+            if isinstance(feature, ExtrudeFeature | CutFeature):
                 source = sketches.get(feature.sketch_id)
                 if source is None:
-                    raise ValueError("extrusion must depend on an earlier sketch")
+                    raise ValueError("a feature must depend on an earlier sketch")
+                if feature.sketch_id in used_sketches:
+                    raise ValueError("a sketch drives one feature")
+                used_sketches.add(feature.sketch_id)
                 source.check_closed_loop()
-            if solid is not None:
-                raise ValueError("one solid-producing feature per part is supported")
-            solid = feature.id
+            if isinstance(feature, ExtrudeFeature | ImportedPrimitiveFeature):
+                if solid is not None:
+                    raise ValueError("one solid-producing feature per part is supported")
+                solid = feature
+            else:
+                if not isinstance(solid, ExtrudeFeature):
+                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion")
+                faces = (
+                    [feature.face]
+                    if isinstance(feature, HoleFeature)
+                    else [face for edge in feature.edges for face in edge.faces]
+                    if isinstance(feature, FilletFeature | ChamferFeature)
+                    else []
+                )
+                if any(face.feature_id not in made for face in faces):
+                    raise ValueError("a feature refers to a face that no earlier feature makes")
+            made.add(feature.id)
         if self.body is None:
             if solid is not None:
                 raise ValueError("solid feature is missing its body identity")
-        elif self.body.feature_id != solid:
+        elif solid is None or self.body.feature_id != solid.id:
             raise ValueError("invalid solid body or feature dependency")
         _check_proposals(self.proposals)
         for proposal in self.proposals:
@@ -786,7 +860,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.5"] = Field(alias="schema_version")
+    schema_version: Literal["2.6"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -824,13 +898,29 @@ def _upgrade_part(part: Any, version: str) -> None:
             ]
 
 
+def _rename_cap_faces(value: Any) -> None:
+    """Faces had no defined names before 2.6, and extrusion caps were written as `start-cap`
+    and `end-cap`. The geometry kernel calls them `start` and `end`."""
+
+    if isinstance(value, list):
+        for item in value:
+            _rename_cap_faces(item)
+    elif isinstance(value, dict):
+        if isinstance(value.get("featureId"), str) and value.get("face") in ("start-cap", "end-cap"):
+            value["face"] = value["face"].removesuffix("-cap")
+        for key, item in value.items():
+            if key not in ("metadata", "extensions"):
+                _rename_cap_faces(item)
+
+
 def upgrade_document(data: Any) -> Any:
     """Bring a saved document file to the current version. Other input is returned unchanged.
 
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
     2.0 have coincidence notes that constrain nothing. Versions 2.1 and 2.2 already carry
     real constraints, and lack only what is optional or new since: the design brief (2.2)
-    and proposals (2.4). Version 2.4 lacks only the optional reference links. Every change
+    and proposals (2.4). Version 2.4 lacks only the optional reference links, and 2.5 only
+    the cut, hole, fillet and chamfer feature kinds and the face names (2.6). Every change
     is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
@@ -840,7 +930,8 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
-    if not isinstance(document, dict) or version == "2.4":
+    _rename_cap_faces(document)
+    if version in ("2.4", "2.5") or not isinstance(document, dict):
         return upgraded
     if document.get("kind") == "part":
         _upgrade_part(document, version)

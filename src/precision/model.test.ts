@@ -1,6 +1,6 @@
 import { Box3, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { animationProgress, createGeometry, displayPosition, kernelCapabilities, planeFrames, volumeMm3, type SketchPlane } from './model';
+import { animationProgress, createGeometry, displayPosition, planeFrames, volumeMm3, type SketchPlane } from './model';
 import { sampleAssembly } from './sampleAssembly';
 
 describe('analytic mesh boundary', () => {
@@ -45,8 +45,6 @@ describe('analytic mesh boundary', () => {
       expect(() => volumeMm3({ kind: 'cylinder', radius: bad, length: 10 })).toThrow();
     }
     expect(parts).toEqual(before);
-    expect(kernelCapabilities.booleanCut).toBe(false);
-    expect(kernelCapabilities.brep).toBe(false);
   });
 
   it('explodes with exact endpoints and never alters the parts', () => {

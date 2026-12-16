@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -35,10 +35,19 @@ function document(value: unknown, version: unknown): unknown {
   return { mates: [], proposals: [], ...value, parts, instances: each(value.instances, instance => fill(instance, () => ({ grounded: false }))) };
 }
 
+/** Faces had no defined names before 2.6, and extrusion caps were written as `start-cap`
+ * and `end-cap`. The geometry kernel calls them `start` and `end`. */
+function capNames(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(capNames);
+  if (!isRecord(value)) return value;
+  if (typeof value.featureId === 'string' && (value.face === 'start-cap' || value.face === 'end-cap')) return { ...value, face: value.face.slice(0, -'-cap'.length) };
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'metadata' || key === 'extensions' ? item : capNames(item)]));
+}
+
 /** Bring a saved file to the current version. Anything else is returned unchanged. */
 export function upgradeDocumentFile(file: Json): Json {
   if (!EARLIER_VERSIONS.includes(file.schema_version as string)) return file;
-  // A 2.4 document lacks only the optional reference links.
-  const content = file.schema_version === '2.4' ? file.document : document(file.document, file.schema_version);
-  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: content };
+  // 2.4 lacks only the optional reference links, and 2.5 the feature kinds added since. 2.3 was never released.
+  const filled = file.schema_version === '2.4' || file.schema_version === '2.5' ? file.document : document(file.document, file.schema_version);
+  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: capNames(filled) };
 }

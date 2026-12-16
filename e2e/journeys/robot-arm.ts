@@ -63,6 +63,7 @@ export const robotArm: Journey = {
     shared.keyboardModel('arm'),
     shared.undoRedo('arm'),
     shared.keyboardSelection('arm'),
+    shared.kernelFeatures('arm', 'Elbow'),
     feature('standard-parts', 'F20', 'Insert a standard M5 screw from the parts library by default', async (context) => {
       await selectPart(context, 'Shoulder motor');
       await context.page.getByRole('button', { name: /standard parts library/i }).click();

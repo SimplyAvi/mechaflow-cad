@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.5",
+  "schema_version": "2.6",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -272,7 +272,7 @@
             },
             "face": {
               "featureId": "extrude",
-              "face": "end-cap"
+              "face": "end"
             },
             "pins": [],
             "metadata": {}

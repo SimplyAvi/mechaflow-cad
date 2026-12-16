@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.5`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.6`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -27,6 +27,8 @@ Lengths are millimetres and angles radians; `units` only chooses how they are di
 - **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`, `proposals` (below).
 
 A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one loop of edges joined by shared points or coincidence constraints, in any order, or a circle. Further circles inside that outline are holes through the solid; with no edges, the largest circle is the outline. The frontend refuses holes that leave the outline, touch it or touch each other.
+
+After the extrusion, `cut`, `hole`, `fillet` and `chamfer` features change the solid, in history order. A cut names its own sketch; `depthMm: null` means through all. A hole starts on a `FaceReference` at a point `at` on that face. Fillets and chamfers list `EdgeReference`s. References name faces and edges by the feature that made them, never by kernel order; see [geometry kernel](geometry-kernel.md).
 
 Every object rejects unknown fields. Free-form data belongs in a `metadata` or `extensions` object.
 
@@ -66,7 +68,7 @@ Proposals do not depend on how a request was captured. The recipes in `src/preci
 
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4` and `2.5` and write `2.5`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5` and `2.6` and write `2.6`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 
@@ -89,7 +91,7 @@ Nothing here is implemented yet. It records where each later step attaches.
 | Step | Attaches as |
 | --- | --- |
 | Mates and motion (F7, F16) | `Mate.kind`, `ends` (instance and optional port), `motion` (`static`, `driven`, `free`) and `limits` exist and are stored but not solved. Ground is `AssemblyInstance.grounded`. A solver reads these; solved poses keep using the instance transform. |
-| Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). The face naming scheme comes with the geometry kernel (F6). Mate-borne loads refer to mate ids. |
+| Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
 | Part tree from requirements (F15) | `brief.templateId` picks the tree and `brief.requirements` are what its nodes link to. |

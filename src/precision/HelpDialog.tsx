@@ -1,6 +1,9 @@
-import type { RefObject } from 'react';
+import { Fragment, type RefObject } from 'react';
 import type { Command, Commands } from './commands';
 import { shortcutText } from './keyboard';
+
+/** Copied from the kernel package into public/, which a test keeps in step. */
+const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt', 'Open CASCADE exception'], ['SOURCE.txt', 'Source and build steps']];
 
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
@@ -27,6 +30,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
       <dt>Constrain a sketch</dt>
       <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
+      <dt>Change a solid</dt>
+      <dd>Cut removes a sketched profile. Hole, Fillet and Chamfer work on faces and edges you click or choose from a list. Double-click a feature in the tree to edit it.</dd>
       <dt>Pointer</dt>
       <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>
@@ -38,9 +43,12 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
         ? 'Saving keeps the document in the desktop project. Export writes a copy wherever you choose.'
         : "Saving keeps the document in this browser's private storage, which clearing site data removes. Download keeps a copy as a file."} Undo history lasts until the document is closed or the page reloads.</dd>
       <dt>What you are seeing</dt>
-      <dd>Display meshes in millimeters, not exact B-rep solids. The sample is not a solved assembly.</dd>
+      <dd>Millimeter geometry. Parts with a cut, hole, fillet or chamfer are exact OpenCascade solids; other shapes are display meshes. The sample is not a solved assembly.</dd>
       <dt>Constraint solver</dt>
       <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
+      <dt>Geometry kernel</dt>
+      <dd>This app uses facilities of the Open CASCADE Technology software, LGPL 2.1 with exception, through <a href="https://github.com/andymai/occt-wasm" target="_blank" rel="noreferrer">occt-wasm</a>. {licenses.map(([file, name], i) =>
+        <Fragment key={file}>{i > 0 && ', '}<a href={`/licenses/occt-wasm/${file}`} target="_blank" rel="noreferrer">{name}</a></Fragment>)}.</dd>
     </dl>
     <h3>Shortcuts</h3>
     <label className="help-toggle">

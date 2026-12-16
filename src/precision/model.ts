@@ -1,4 +1,6 @@
-import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Path, Shape, Vector3, type BufferGeometry } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Path, Shape, Vector3 } from 'three';
+import type { KernelSolid } from '../kernel/types';
+import type { FeatureHistory } from './topologyLabels';
 import { closedProfile, type ProfileOutline } from './profile';
 
 export type SketchPlane = 'XY' | 'XZ' | 'YZ';
@@ -25,7 +27,9 @@ export type PrimitiveFeature =
   | { kind: 'cylinder'; radius: number; length: number };
 /** A disposable document-to-scene projection, never a backend-v1 primitive. */
 export type SolidFeature = PrimitiveFeature
-  | { kind: 'profile-extrusion'; plane: SketchPlane; profile: ProfileOutline; depthMm: number };
+  | { kind: 'profile-extrusion'; plane: SketchPlane; profile: ProfileOutline; depthMm: number }
+  // An exact solid rebuilt by the geometry kernel; `revision` identifies its features.
+  | { kind: 'mesh'; revision: string; solid: KernelSolid; history: FeatureHistory };
 export interface SolidPart {
   id: string;
   name: string;
@@ -36,17 +40,9 @@ export interface SolidPart {
   separation: Vec3; // presentation-only exploded displacement
   /** A preview of something proposed: drawn see-through and dashed, never picked. */
   proposed?: boolean;
+  /** Drawn see-through, while a sketch is being placed over it. */
+  ghost?: boolean;
 }
-
-/** What the display meshes can honestly claim. */
-export const kernelCapabilities = Object.freeze({
-  name: 'Analytic primitives / display meshes',
-  box: true,
-  cylinder: true,
-  booleanCut: false,
-  brep: false,
-  constraints: false,
-});
 
 export function assertPositive(...values: number[]): void {
   if (values.some(value => !Number.isFinite(value) || value <= 0 || value > 100000)) {
@@ -68,6 +64,13 @@ export function createGeometry(feature: SolidFeature): BufferGeometry {
     // One closed, capped prism. Arcs use bounded chord samples, not a box surrogate.
     return new ExtrudeGeometry(shape, { depth: feature.depthMm, steps: 1, bevelEnabled: false }).applyMatrix4(planeMatrix(feature.plane));
   }
+  if (feature.kind === 'mesh') {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(feature.solid.positions.slice(), 3));
+    geometry.setAttribute('normal', new BufferAttribute(feature.solid.normals.slice(), 3));
+    geometry.setIndex(new BufferAttribute(feature.solid.indices.slice(), 1));
+    return geometry;
+  }
   if (feature.kind !== 'cylinder') {
     assertPositive(...feature.size);
     const geometry = new BoxGeometry(...feature.size);
@@ -85,6 +88,7 @@ export function volumeMm3(feature: SolidFeature): number {
     assertPositive(feature.depthMm);
     return closedProfile(feature.profile).areaMm2 * feature.depthMm;
   }
+  if (feature.kind === 'mesh') return feature.solid.volumeMm3;
   if (feature.kind !== 'cylinder') {
     assertPositive(...feature.size);
     return feature.size[0] * feature.size[1] * feature.size[2];
@@ -97,6 +101,10 @@ export function featureSize(feature: SolidFeature): Vec3 {
   if (feature.kind === 'profile-extrusion') {
     const { bounds: [min, max] } = closedProfile(feature.profile);
     return [max[0] - min[0], max[1] - min[1], feature.depthMm];
+  }
+  if (feature.kind === 'mesh') {
+    const [min, max] = feature.solid.bounds;
+    return [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
   }
   return feature.kind !== 'cylinder' ? feature.size : [feature.radius * 2, feature.radius * 2, feature.length];
 }

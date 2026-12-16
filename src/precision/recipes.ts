@@ -150,7 +150,7 @@ function solid(prefix: string, sketch: SketchFeature, depthMm: number, color: st
     ports: ports.map(({ key, name, at, top }): Port => ({
       id: `${prefix}-${key}`, name, kind: 'mechanical',
       frame: { originMm: [at[0], at[1], top ? depthMm : 0] as Vec3, zAxis: [0, 0, 1], xAxis: [1, 0, 0] },
-      face: { featureId: extrude.id, face: top ? 'end-cap' : 'start-cap' }, pins: [], metadata: {},
+      face: { featureId: extrude.id, face: top ? 'end' : 'start' }, pins: [], metadata: {},
     })),
   };
 }
