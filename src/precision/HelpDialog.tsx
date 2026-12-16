@@ -45,7 +45,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
     </table>)}
     {singleKeys && <table>
       <caption>Standard views</caption>
-      <tbody><tr><th scope="row">Front, Back, Left, Right, Top, Bottom, Iso</th><td><kbd>1</kbd>–<kbd>7</kbd></td></tr></tbody>
+      <tbody><tr><th scope="row">Front, Back, Left, Right, Top, Bottom, Iso</th><td><kbd>1</kbd> to <kbd>7</kbd></td></tr></tbody>
     </table>}
     <form method="dialog"><button type="submit">Close</button></form>
   </dialog>;
