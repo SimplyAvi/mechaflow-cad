@@ -31,9 +31,9 @@
 .parts-find { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) 104px; gap: 6px; padding: 0 12px 6px; border-bottom: 1px solid var(--pw-line); }
 .precision-app .parts-count { grid-column: 1 / -1; color: var(--pw-muted); font-size: 11px; }
 /* A short list takes only what it needs, so the detail below gets the rest. */
-.parts-body > .parts-list { flex: 0 1 auto; min-height: 56px; max-height: 45%; overflow: auto; }
-.parts-body > .parts-list:has(~ .parts-hint) { max-height: none; }
-.parts-body > .parts-empty, .parts-body > .parts-hint { flex: none; }
+.parts-tier-body > .parts-list { flex: 0 1 auto; min-height: 56px; max-height: 45%; overflow: auto; }
+.parts-tier-body > .parts-list:has(~ .parts-hint) { max-height: none; }
+.parts-tier-body > .parts-empty, .parts-tier-body > .parts-hint { flex: none; }
 .parts-list li { display: block; padding: 5px 12px; border-bottom: 1px solid #e6ebf0; cursor: pointer; }
 .parts-list li:hover { background: #eef3f8; }
 .parts-list li[aria-selected="true"] { background: #dce8f4; box-shadow: inset 3px 0 0 var(--pw-blue); }
