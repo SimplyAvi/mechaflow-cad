@@ -45,6 +45,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gmsh calculix-ccx
 
+      - name: Diagnose reaction totals (temporary)
+        run: |
+          python - <<'PY'
+          import sys, tempfile, threading
+          from pathlib import Path
+          sys.path[:0] = ['backend', 'tests']
+          from test_part_solver import request, load
+          from mechaflow_api.part_solver import solve
+          from mechaflow_api.part_solver.models import SolveRequest
+          for threads in ('1', '2', '4'):
+              for attempt in range(3):
+                  solve._threads = lambda: threads
+                  work = Path(tempfile.mkdtemp())
+                  result = solve.solve(SolveRequest(**request([load('gravity', [0, 0, -9.80665])])), work, threading.Event(), lambda _: None)
+                  print('THREADS', threads, result.reaction_force_n, result.summary.max_displacement_mm, result.summary.max_von_mises_mpa)
+          print((work / 'study.dat').read_text())
+          print((work / 'ccx.log').read_text()[:4000])
+          PY
+
       - name: Run Python test suite
         env:
           # A missing solver fails the run instead of skipping the solver tests.
