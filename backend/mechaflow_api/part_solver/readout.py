@@ -62,22 +62,55 @@ def _to_segment(point: Point, segment: Segment) -> float:
     return math.dist(point, [start[i] + t * along[i] for i in range(3)])
 
 
-def distances(mesh: Mesh, segments: list[Segment], reach: float) -> dict[int, float]:
-    """Each node's distance to the nearest segment, as far as ``reach``."""
-    cells: dict[tuple[int, ...], list[Segment]] = defaultdict(list)
+def _cell(point: Point, size: float) -> tuple[int, ...]:
+    return tuple(int(value // size) for value in point)
+
+
+def distances(mesh: Mesh, segments: list[Segment], distance: float, margin: float) -> dict[int, float]:
+    """Each node's side of ``distance`` from the nearest segment, and its exact
+    distance where that is within ``margin`` of it. Elsewhere the number is only on
+    the right side, which keeps a large mesh from being measured node by node."""
+    groups: dict[tuple[int, ...], list[int]] = defaultdict(list)
+    size = distance / 2
+    for node, point in mesh.nodes.items():
+        groups[_cell(point, size)].append(node)
+
+    # Nodes of a group are within ``radius`` of its middle, so the segment nearest to
+    # any of them is within ``reach`` of that middle, wherever it matters.
+    radius = size * math.sqrt(3) / 2
+    reach = distance + margin + 3 * radius
+    nearby: dict[tuple[int, ...], list[Segment]] = defaultdict(list)
     for segment in segments:
-        low = [int((min(a, b) - reach) // reach) for a, b in zip(*segment)]
-        high = [int((max(a, b) + reach) // reach) for a, b in zip(*segment)]
+        low = _cell(tuple(min(a, b) - reach for a, b in zip(*segment)), reach)
+        high = _cell(tuple(max(a, b) + reach for a, b in zip(*segment)), reach)
         for x in range(low[0], high[0] + 1):
             for y in range(low[1], high[1] + 1):
                 for z in range(low[2], high[2] + 1):
-                    cells[(x, y, z)].append(segment)
+                    nearby[(x, y, z)].append(segment)
+
     found = {}
-    for node, point in mesh.nodes.items():
-        near = cells.get(tuple(int(value // reach) for value in point), ())
-        found[node] = min((_to_segment(point, segment) for segment in near), default=reach)
-        found[node] = min(found[node], reach)
+    for key, nodes in groups.items():
+        middle = tuple((index + 0.5) * size for index in key)
+        apart = [(_to_segment(middle, segment), segment) for segment in nearby.get(_cell(middle, reach), ())]
+        closest = min((value for value, _ in apart), default=math.inf)
+        if closest - radius > distance + margin:
+            found.update(dict.fromkeys(nodes, distance + margin))
+        elif closest + radius < distance - margin:
+            found.update(dict.fromkeys(nodes, 0.0))
+        else:
+            candidates = [segment for value, segment in apart if value <= closest + 2 * radius]
+            for node in nodes:
+                found[node] = min(distance + margin, min(_to_segment(mesh.nodes[node], segment) for segment in candidates))
     return found
+
+
+def _longest_half_edge(mesh: Mesh) -> float:
+    """The farthest apart two neighbouring nodes along an element edge are."""
+    return max(
+        (math.dist(mesh.nodes[element[end]], mesh.nodes[element[middle]])
+         for element in mesh.tetrahedra for first, second, middle in _EDGES for end in (first, second)),
+        default=0.0,
+    )
 
 
 @dataclass
@@ -132,9 +165,8 @@ def read(mesh: Mesh, stress: dict[int, list[float]], material: MaterialUsed, hel
     if not segments:
         return Readout(None, _figures(everywhere, material), None, frozenset())
 
-    # Past this every node is simply far: no element side is long enough to matter.
-    reach = distance + 2 * max(mesh.element_size_mm, distance)
-    apart = distances(mesh, segments, reach)
+    # Only a node this close to the read distance can end a stretch that crosses it.
+    apart = distances(mesh, segments, distance, _longest_half_edge(mesh))
     near = frozenset(node for node, value in apart.items() if value < distance)
 
     def away() -> Iterator[Sample]:

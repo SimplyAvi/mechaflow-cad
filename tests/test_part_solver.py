@@ -15,6 +15,7 @@ import shutil
 import sys
 import time
 from pathlib import Path
+from random import Random
 from threading import Event, Timer
 
 import pytest
@@ -375,11 +376,28 @@ def test_the_held_edge_is_the_rim_of_the_held_surface_and_the_distance_follows_t
     mesh = meshing.Mesh(nodes=nodes, tetrahedra=[], surfaces={1: face}, element_size_mm=4)
     segments = readout.held_edges(mesh, [face])
     assert len(segments) == 8
-    apart = readout.distances(mesh, segments, reach=10)
+    apart = readout.distances(mesh, segments, distance=2, margin=3)
     assert [apart[node] for node in (1, 5, 7, 10)] == pytest.approx([0, 0, 2, math.sqrt(5)])
-    assert readout.distances(mesh, segments, reach=1)[7] == 1
     bar = Geometry.model_validate(geometry("cantilever"))
     assert readout.read_distance(bar) == pytest.approx(1.5 * 20000 / 6400)
+
+
+def test_distances_from_held_edges_agree_with_measuring_every_node() -> None:
+    random = Random(7)
+    point = lambda: (random.uniform(0, 40), random.uniform(0, 30), random.uniform(0, 12))
+    nodes = {i: point() for i in range(2000)}
+    mesh = meshing.Mesh(nodes=nodes, tetrahedra=[], surfaces={}, element_size_mm=2)
+    # The rim of a 40 x 30 face, in short pieces, and one edge off on its own.
+    rim = [(x, 0, 0) for x in range(0, 40, 2)] + [(40, y, 0) for y in range(0, 30, 2)]
+    rim += [(x, 30, 0) for x in range(40, 0, -2)] + [(0, y, 0) for y in range(30, 0, -2)]
+    segments = [*zip(rim, rim[1:] + rim[:1]), ((20, 15, 12), (22, 15, 12))]
+    for distance, margin in ((3, 1.5), (8, 0.5), (0.7, 2)):
+        found = readout.distances(mesh, segments, distance, margin)
+        for node, at in nodes.items():
+            exact = min(readout._to_segment(at, segment) for segment in segments)
+            assert (found[node] < distance) == (exact < distance)
+            if abs(exact - distance) <= margin:
+                assert found[node] == pytest.approx(exact)
 
 
 @needs_solvers
