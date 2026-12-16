@@ -23,7 +23,7 @@ beforeEach(async () => {
   await fs.mkdir(arm);
 });
 afterEach(async () => {
-  execFileSync('chmod', ['-R', 'u+w', temporary]);
+  execFileSync('chmod', ['-R', 'u+rwX', temporary]);
   await fs.rm(temporary, { recursive: true, force: true });
 });
 
@@ -306,6 +306,117 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a fol
     expect(result.message).toContain('use Download to keep a copy');
     expect(result.message).not.toContain(temporary);
     expect(await app.read('projects/gripper', 'documents/index.json')).toBe('heads');
+  });
+});
+
+describe('a folder that disappears while the app is open', () => {
+  const saved = async (...segments) => ({
+    index: await text(...segments, '.mechaflow', 'workspace.mfworkspace.json'),
+    heads: await text(...segments, 'projects/gripper/.mechaflow/documents/index.json'),
+    part: await text(...segments, 'projects/gripper/parts/palm/part.mfpart.json'),
+  });
+  const running = async options => {
+    await workspaceIn(arm);
+    const app = launch(arm, options);
+    await app.info();
+    return app;
+  };
+
+  it.each([
+    ['moved', () => fs.rename(arm, path.join(temporary, 'elsewhere'))],
+    ['deleted', () => fs.rm(arm, { recursive: true })],
+    // As when a drive is unplugged and an empty mount point is left.
+    ['replaced by an empty folder', async () => { await fs.rm(arm, { recursive: true }); await fs.mkdir(arm); }],
+  ])('has its work carried on in the app’s own folder when it is %s', async (_how, vanish) => {
+    const app = await running();
+    await vanish();
+    expect(await app.write('projects/gripper', 'documents/index.json', 'edited', 'heads')).toMatchObject({ ok: true });
+    expect(await saved(dedicated, 'arm copy')).toEqual({ index, heads: 'edited', part: 'palm' });
+    expect(app.sent).toEqual([[MOVED_CHANNEL, { name: 'arm copy', notice: 'MechaFlow can no longer find “arm”, so your work was copied to “arm copy” inside your “MechaFlow” folder. Keep editing: changes are saved there.' }]]);
+    expect(app.remembered).toEqual([path.join(dedicated, 'arm copy')]);
+    // Nothing is put where the folder was.
+    expect(await exists(arm, '.mechaflow')).toBe(false);
+  });
+
+  it('holds what was saved since it was opened', async () => {
+    const app = await running();
+    await app.write('projects/gripper', 'documents/index.json', 'second', 'heads');
+    await app.write('projects/gripper', 'cockpit/session.json', 'design');
+    await app.writeLayout('projects/gripper', 'parts/thumb/part.mfpart.json', 'thumb');
+    await fs.rm(arm, { recursive: true });
+    expect(await app.read('projects/gripper', 'documents/index.json')).toBe('second');
+    expect(await app.read('projects/gripper', 'cockpit/session.json')).toBe('design');
+    expect(await text(dedicated, 'arm copy/projects/gripper/parts/thumb/part.mfpart.json')).toBe('thumb');
+  });
+
+  it.each([
+    ['folder', 'projects/gripper'], ['saved documents', 'projects/gripper/.mechaflow'],
+  ])('includes one project’s %s going alone, keeping what the others hold now', async (_what, gone) => {
+    const app = await running();
+    await app.write('projects/wrist', 'documents/index.json', 'wrist');
+    // Changed by another hand: the disk is newer than what was seen of it.
+    await fs.writeFile(path.join(arm, 'projects/wrist/.mechaflow/documents/index.json'), 'newer');
+    await fs.rm(path.join(arm, gone), { recursive: true });
+    expect(await app.write('projects/gripper', 'documents/index.json', 'edited', 'heads')).toMatchObject({ ok: true });
+    expect(await text(dedicated, 'arm copy/projects/gripper/.mechaflow/documents/index.json')).toBe('edited');
+    expect(await text(dedicated, 'arm copy/projects/wrist/.mechaflow/documents/index.json')).toBe('newer');
+    expect(app.sent[0][1].notice).toContain('can no longer find the project folder “gripper” in “arm”');
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
+    ['the workspace', '.'], ['a project', 'projects/gripper/.mechaflow'],
+  ])('carries on when %s can no longer even be read', async (_what, shut) => {
+    const app = await running();
+    await fs.chmod(path.join(arm, shut), 0);
+    expect(await app.write('projects/gripper', 'documents/index.json', 'edited', 'heads')).toMatchObject({ ok: true });
+    expect(await saved(dedicated, 'arm copy')).toEqual({ index, heads: 'edited', part: 'palm' });
+  });
+
+  it('does not move to delete a project that has already gone', async () => {
+    const app = await running({ trashItem: async () => {} });
+    await fs.rm(path.join(arm, 'projects/gripper'), { recursive: true });
+    expect(await app.trash('projects/gripper')).toMatchObject({ ok: true });
+    expect(app.sent).toEqual([]);
+    expect(await app.read('projects/gripper', 'documents/index.json')).toBeNull();
+    expect(app.sent).toEqual([]);
+  });
+
+  it('is noticed at the next page too, with nothing forgotten', async () => {
+    const app = await running();
+    await fs.rm(arm, { recursive: true });
+    expect(await app.info()).toMatchObject({ name: 'arm copy', notice: expect.stringContaining('can no longer find “arm”') });
+    expect(await app.read('projects/gripper', 'documents/index.json')).toBe('heads');
+  });
+
+  it('can be the app’s own folder, which is made again', async () => {
+    await workspaceIn(dedicated);
+    const app = launch(undefined);
+    await app.info();
+    await fs.rm(dedicated, { recursive: true });
+    expect(await app.write('projects/gripper', 'documents/index.json', 'edited', 'heads')).toMatchObject({ ok: true });
+    expect(await saved(dedicated, 'MechaFlow copy')).toEqual({ index, heads: 'edited', part: 'palm' });
+  });
+
+  it('does not take the name of a copy that was itself removed', async () => {
+    await workspaceIn(arm);
+    lock(arm);
+    const app = launch(arm);
+    await app.info();
+    await fs.rm(path.join(dedicated, 'arm copy'), { recursive: true });
+    expect(await app.write('projects/gripper', 'documents/index.json', 'edited', 'heads')).toMatchObject({ ok: true });
+    expect(app.sent[0][1]).toMatchObject({ name: 'arm copy 2' });
+    expect(app.sent[0][1].notice).toContain('can no longer find “arm copy”');
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('says what to do when the app’s own folder cannot take it', async () => {
+    const app = await running();
+    await fs.rm(arm, { recursive: true });
+    lock(dedicated);
+    const result = await app.write('projects/gripper', 'documents/index.json', 'edited', 'heads');
+    expect(result).toMatchObject({ ok: false, code: 'stranded' });
+    expect(result.message).toContain('can no longer find “arm”');
+    expect(result.message).toContain('use Download to keep a copy');
+    expect(result.message).not.toContain(temporary);
   });
 });
 

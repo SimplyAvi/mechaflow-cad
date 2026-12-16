@@ -3,8 +3,8 @@ import path from 'node:path';
 import { constants } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
 import { boundedBytes, MAX_BYTES, StoreError } from './project-store.mjs';
-import { folderName, isDenied, moveToDedicated, openForSaving, unwritableFolder } from './workspace-folder.mjs';
-import { assetFilename, digest } from '../src/precision/managedPathRules.mjs';
+import { folderName, HeldWorkspace, isDenied, moveToDedicated, openForSaving, unwritableFolder } from './workspace-folder.mjs';
+import { assetFilename, digest, projectFolder } from '../src/precision/managedPathRules.mjs';
 
 export const PROJECT_CHANNEL = 'mechaflow:project';
 /** Tells the page that its work moved to another folder while it was open. */
@@ -41,8 +41,9 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, ded
   /** The folder worked in, which is what an unavailable one is reported as. */
   let chosenRoot = workspaceRoot ?? dedicatedRoot;
   const dedicated = dedicatedRoot ?? chosenRoot;
-  /** Why the folder worked in is not the one asked for. */
-  let store, notice;
+  /** `held` is what was last seen of the folder's files; `notice` why it is not the
+   * folder asked for. */
+  let store, held, notice;
   const options = reuse => ({ dedicated, trashItem, reuse });
 
   /* One thing at a time, so a copy taken of the folder misses no save. */
@@ -56,49 +57,78 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, ded
    * be back next time. */
   async function adopt(opened, remember = opened.root !== chosenRoot) {
     if (store !== opened.store) store?.revoke();
+    held = await HeldWorkspace.of(opened.root);
     store = opened.store;
     chosenRoot = opened.root;
     notice = opened.notice;
     if (remember) await onWorkspaceChosen(chosenRoot);
   }
   const announce = () => { if (!webContents.isDestroyed()) webContents.send?.(MOVED_CHANNEL, { name: store.name, notice }); };
+  /** Carry the work on in the dedicated folder: `locked` cannot be written to, or
+   * `lost` is no longer there. */
+  async function move({ locked = '', lost = null }) {
+    try { await adopt(await moveToDedicated(chosenRoot, { ...options(false), locked, lost, held: held.files })); }
+    catch {
+      const name = folderName(chosenRoot), own = folderName(dedicated);
+      const what = lost === null ? `cannot write to “${name}” or to its own folder “${own}”` : `can no longer find “${name}”, and cannot write to its own folder “${own}”`;
+      throw new StoreError('stranded', `MechaFlow ${what}. Your changes are still open: use Download to keep a copy, then allow writing to “${own}” and reopen MechaFlow.`);
+    }
+    announce();
+  }
   /** Make sure the work is in a folder it can be saved in: the one asked for, a copy of
    * it in the dedicated folder, or that folder itself when the other cannot be read. */
-  async function settle(reuse) {
-    if (store && await unwritableFolder(chosenRoot).then(folder => folder === null, () => false)) return false;
+  async function settle() {
+    if (store) {
+      const lost = await held.lost();
+      if (lost !== null) return move({ lost });
+      const locked = await unwritableFolder(chosenRoot).catch(() => '');
+      return locked === null ? undefined : move({ locked });
+    }
     const wanted = chosenRoot;
-    try { await adopt(await openForSaving(wanted, options(reuse))); }
+    try { await adopt(await openForSaving(wanted, options(true))); }
     catch (error) {
       if (wanted === dedicated) throw error;
-      const opened = await openForSaving(dedicated, options(reuse));
+      const opened = await openForSaving(dedicated, options(true));
       opened.notice = `MechaFlow cannot open “${folderName(wanted)}”, so it opened your “${folderName(opened.root)}” folder instead. Changes are saved there.`;
       await adopt(opened, false);
     }
-    return chosenRoot !== wanted;
   }
-  /** Run a storage request. If it failed because the folder can no longer be written
-   * to, move to the dedicated folder and run it there, so that nothing is lost. */
-  const keeping = (run, { writes = true } = {}) => inTurn(async () => {
-    try { return await run(); }
+  const isProject = folder => { try { projectFolder(folder); return true; } catch { return false; } };
+  /** Run a storage request for `project`. If its folder has gone, or can no longer be
+   * written to, carry on in the dedicated folder and run it there, so that nothing is
+   * lost. `remember` takes what the request did into what is held. */
+  const keeping = (project, run, { writes = true, remember = () => {}, emptying = false } = {}) => inTurn(async () => {
+    // A request the store will refuse names no folder to look for.
+    const folder = isProject(project) ? project : '';
+    // Asked first: a missing folder reads as empty, and a write would make it anew. A
+    // project being deleted has nothing to lose by having gone already.
+    const gone = await held.lost(emptying ? '' : folder);
+    if (gone !== null) await move({ lost: gone });
+    else await held.load(folder);
+    let value;
+    try { value = await run(); }
     catch (error) {
       const code = codeOf(error);
-      if (code !== 'permission' && code !== 'trash') throw error;
-      const locked = await unwritableFolder(chosenRoot).catch(() => '');
-      // A refused write is proof enough. A refused read, or the Trash, can fail for
-      // reasons of its own while everything can still be written.
-      if (locked === null && (code === 'trash' || !writes)) throw error;
-      try { await adopt(await moveToDedicated(chosenRoot, { ...options(false), locked: locked ?? '' })); }
-      catch {
-        throw new StoreError('stranded', `MechaFlow cannot write to “${folderName(chosenRoot)}” or to its own folder “${folderName(dedicated)}”. Your changes are still open: use Download to keep a copy, then allow writing to “${folderName(dedicated)}” and reopen MechaFlow.`);
+      // It may have gone while the request ran.
+      const lost = await held.lost(emptying ? '' : folder);
+      if (lost !== null) await move({ lost });
+      else {
+        if (code !== 'permission' && code !== 'trash') throw error;
+        const locked = await unwritableFolder(chosenRoot).catch(() => '');
+        // A refused write is proof enough. A refused read, or the Trash, can fail for
+        // reasons of its own while everything can still be written.
+        if (locked === null && (code === 'trash' || !writes)) throw error;
+        await move({ locked: locked ?? '' });
       }
-      announce();
-      return run();
+      value = await run();
     }
+    remember(value);
+    return value;
   });
 
   let ready = Promise.resolve();
   if (chosenRoot) {
-    ready = inTurn(() => settle(true));
+    ready = inTurn(settle);
     // Initialization is eager and prompt-free; failure is surfaced through currentProject.
     ready.catch(() => {});
   }
@@ -158,7 +188,7 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, ded
         }
         // Asked at every load: a folder can turn read-only, or go, after it was chosen.
         // A failure leaves what is open, and the next request says what is wrong.
-        await inTurn(() => settle(false)).catch(() => {});
+        await inTurn(settle).catch(() => {});
         check();
         return { ok: true, value: { available: true, context: grant, name: store.name, ...notice && { notice } } };
       }
@@ -166,25 +196,32 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, ded
       switch (request.operation) {
         case 'read':
           fields(request, ['operation', 'context', 'project', 'path']);
-          value = await keeping(() => store.read(request.project, request.path), { writes: false }); break;
+          value = await keeping(request.project, () => store.read(request.project, request.path),
+            { writes: false, remember: bytes => { if (bytes) held.wrote(request.project, request.path, bytes); } }); break;
         case 'write':
           fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
-          await keeping(() => store.write(request.project, request.path, request.bytes, request.expected, check)); value = null; break;
+          await keeping(request.project, () => store.write(request.project, request.path, request.bytes, request.expected, check),
+            { remember: () => held.wrote(request.project, request.path, request.bytes) }); value = null; break;
         case 'readLayout':
           fields(request, ['operation', 'context', 'project', 'path']);
-          value = await keeping(() => store.readLayout(request.project, request.path), { writes: false }); break;
+          value = await keeping(request.project, () => store.readLayout(request.project, request.path),
+            { writes: false, remember: bytes => { if (bytes) held.wroteLayout(request.project, request.path, bytes); } }); break;
         case 'writeLayout':
           fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
-          await keeping(() => store.writeLayout(request.project, request.path, request.bytes, request.expected, check)); value = null; break;
+          await keeping(request.project, () => store.writeLayout(request.project, request.path, request.bytes, request.expected, check),
+            { remember: () => held.wroteLayout(request.project, request.path, request.bytes) }); value = null; break;
         case 'removeLayout':
           fields(request, ['operation', 'context', 'project', 'path', 'expected']);
-          await keeping(() => store.removeLayout(request.project, request.path, request.expected, check)); value = null; break;
+          await keeping(request.project, () => store.removeLayout(request.project, request.path, request.expected, check),
+            { remember: () => held.removedLayout(request.project, request.path) }); value = null; break;
         case 'moveProject':
           fields(request, ['operation', 'context', 'from', 'to']);
-          value = await keeping(() => store.move(request.from, request.to)); break;
+          value = await keeping(request.from, () => store.move(request.from, request.to),
+            { remember: moved => { if (moved) held.moved(request.from, request.to); } }); break;
         case 'trashProject':
           fields(request, ['operation', 'context', 'project']);
-          await keeping(() => store.trash(request.project)); value = null; break;
+          await keeping(request.project, () => store.trash(request.project),
+            { emptying: true, remember: () => held.dropped(request.project) }); value = null; break;
         case 'import':
         case 'relink': {
           fields(request, request.operation === 'relink' ? ['operation', 'context', 'sha256'] : ['operation', 'context']);

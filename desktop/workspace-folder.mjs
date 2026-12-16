@@ -133,12 +133,63 @@ export async function unwritableFolder(root) {
 }
 
 const readFile = file => fs.readFile(file, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
-async function fingerprint(root, files) {
+/** Which directory is at `target`, or null when none can be reached there. */
+const directoryAt = target => fs.lstat(target).then(stat => stat.isDirectory() ? `${stat.dev}:${stat.ino}` : null, () => null);
+function fingerprint(files) {
   const hash = createHash('sha256');
-  for (const file of [...files].sort()) {
-    hash.update(`${file}\0${createHash('sha256').update(await readFile(path.join(root, file))).digest('hex')}\0`);
+  for (const file of [...files.keys()].sort()) {
+    hash.update(`${file}\0${createHash('sha256').update(files.get(file)).digest('hex')}\0`);
   }
   return hash.digest('hex');
+}
+
+/** MechaFlow's files in a workspace as they were last seen, so that the work can be
+ * carried on when its folder is moved, deleted or unplugged while it is open. */
+export class HeldWorkspace {
+  /** Relative path to bytes. */
+  files = new Map();
+  #root; #id;
+  constructor(root) { this.#root = root; }
+  /** Read what the folder holds now. A file that cannot be read is left out. */
+  static async of(root) {
+    const held = new HeldWorkspace(root);
+    held.#id = await directoryAt(path.join(root, INTERNAL));
+    await held.#take(() => true);
+    return held;
+  }
+  async #take(wanted) {
+    const found = await managedContents(this.#root).catch(() => ({ files: [] }));
+    for (const file of found.files.filter(wanted)) {
+      try { this.files.set(file, await readFile(path.join(this.#root, file))); }
+      catch { /* nothing to hold */ }
+    }
+  }
+  #holds(prefix) { return [...this.files.keys()].some(file => file.startsWith(prefix)); }
+  /** Take in a project's folder that nothing is held of, such as one put back. */
+  async load(project) {
+    if (!project || this.#holds(`${project}/`) || !await directoryAt(path.join(this.#root, project))) return;
+    await this.#take(file => file.startsWith(`${project}/`));
+  }
+  /** What has gone: '' for the workspace itself, the project's folder, or null. */
+  async lost(project = '') {
+    const found = await directoryAt(path.join(this.#root, INTERNAL));
+    if (found !== this.#id) return '';
+    if (project && this.#holds(`${project}/${INTERNAL}/`) && !await directoryAt(path.join(this.#root, project, INTERNAL))) return project;
+    return null;
+  }
+  wrote(project, file, bytes) { this.files.set(join(join(project, INTERNAL), file), Buffer.from(bytes)); }
+  wroteLayout(project, file, bytes) { this.files.set(join(project, file), Buffer.from(bytes)); }
+  removedLayout(project, file) { this.files.delete(join(project, file)); }
+  moved(from, to) {
+    for (const [file, bytes] of [...this.files]) {
+      if (!file.startsWith(`${from}/`)) continue;
+      this.files.delete(file);
+      this.files.set(`${to}${file.slice(from.length)}`, bytes);
+    }
+  }
+  dropped(project) {
+    for (const file of [...this.files.keys()]) if (file.startsWith(`${project}/`)) this.files.delete(file);
+  }
 }
 /** `arm`, `arm copy` and `arm copy 2` are all copies of `arm`. */
 const copyBase = source => (path.basename(source).replace(/ copy( \d+)?$/, '') || 'workspace');
@@ -160,26 +211,36 @@ async function earlierCopy(source, dedicated, state) {
   return null;
 }
 
-/** Copy MechaFlow's part of `source` into a new folder inside `dedicated`. The copy
- * appears whole or not at all. */
-async function copyInto(dedicated, source, { folders, files }, state) {
+/** Make a new folder inside `dedicated` holding `files`, a copy of MechaFlow's part of
+ * `source`. It appears whole or not at all. */
+async function copyInto(dedicated, source, files, state) {
+  await fs.mkdir(dedicated, { recursive: true });
   const staging = await fs.mkdtemp(path.join(dedicated, '.copying-'));
   const hidden = relative => relative.split('/').includes(INTERNAL);
+  const made = new Set();
+  const folder = async relative => {
+    let each = '';
+    for (const segment of relative.split('/').filter(name => name && name !== '.')) {
+      each = join(each, segment);
+      if (made.has(each)) continue;
+      await fs.mkdir(path.join(staging, each), { mode: hidden(each) ? 0o700 : 0o755 });
+      made.add(each);
+    }
+  };
   try {
     await fs.chmod(staging, 0o755);
-    for (const folder of [...folders].sort()) {
-      if (folder) await fs.mkdir(path.join(staging, folder), { recursive: true, mode: hidden(folder) ? 0o700 : 0o755 });
+    await folder(INTERNAL);
+    for (const [file, bytes] of files) {
+      await folder(path.posix.dirname(file));
+      await fs.writeFile(path.join(staging, file), bytes, { mode: hidden(file) ? 0o600 : 0o644, flag: 'wx' });
     }
-    for (const file of files) {
-      await fs.writeFile(path.join(staging, file), await readFile(path.join(source, file)), { mode: hidden(file) ? 0o600 : 0o644, flag: 'wx' });
-    }
-    await fs.mkdir(path.join(staging, INTERNAL), { recursive: true, mode: 0o700 });
     await fs.writeFile(path.join(staging, INTERNAL, ORIGIN), JSON.stringify({ source, fingerprint: state, copiedAt: Date.now() }), { mode: 0o600 });
     const base = copyBase(source);
     for (let index = 1; ; index++) {
       const target = path.join(dedicated, index === 1 ? `${base} copy` : `${base} copy ${index}`);
-      // Renaming onto an empty folder would replace it.
-      if (await fs.lstat(target).then(() => true, error => { if (error.code !== 'ENOENT') throw error; return false; })) continue;
+      // Renaming onto an empty folder would replace it. The name of the folder that was
+      // left is not used again, even when it has gone.
+      if (target === source || await fs.lstat(target).then(() => true, error => { if (error.code !== 'ENOENT') throw error; return false; })) continue;
       await fs.rename(staging, target);
       return target;
     }
@@ -195,26 +256,45 @@ function described(root, folder) {
   return project ? `the project folder “${project}” in “${folderName(root)}”` : `“${folderName(root)}”`;
 }
 
-/** Leave `source`, where `locked` cannot be written to, for the dedicated folder: a copy
- * of its work inside it, or the folder itself when `source` holds none. `reuse` opens a
- * copy made earlier if `source` has not changed since, so that work done there is found
- * again; a page already showing `source` needs a fresh one, which matches it. */
-export async function moveToDedicated(source, { dedicated, locked = '', reuse = false, trashItem }) {
-  const contents = await managedContents(source);
-  const cannot = `MechaFlow cannot write to ${described(source, locked)}`;
+/** What MechaFlow keeps in `source`. What was last seen of it, `held`, makes up for
+ * whatever has gone (`lost`) or can no longer be read. */
+async function workOf(source, lost, held) {
+  const now = new Map();
+  // A workspace that is no longer itself has nothing of this work to read.
+  if (lost !== '') {
+    try {
+      for (const file of (await managedContents(source)).files) now.set(file, await readFile(path.join(source, file)));
+    } catch (error) {
+      if (!held || !isDenied(error)) throw error;
+      return new Map(held);
+    }
+  }
+  return lost === null ? now : new Map([...held, ...now]);
+}
+
+/** Leave `source` for the dedicated folder, because `locked` cannot be written to there
+ * or `lost` is no longer there: a copy of its work inside it, or the folder itself when
+ * there is none. `reuse` opens a copy made earlier if `source` has not changed since, so
+ * that work done there is found again; a page already showing `source` needs a fresh
+ * one, which matches it. `held` is what a `HeldWorkspace` saw of `source`. */
+export async function moveToDedicated(source, { dedicated, locked = '', lost = null, held, reuse = false, trashItem }) {
+  const files = await workOf(source, lost, held);
+  const problem = lost === null
+    ? `MechaFlow cannot write to ${described(source, locked)}`
+    : `MechaFlow can no longer find ${described(source, lost)}`;
   const home = `your “${folderName(dedicated)}” folder`;
-  if (!contents.files.length) {
+  if (!files.size) {
     if (source === dedicated) throw Object.assign(Error('The dedicated folder cannot be written to.'), { code: 'EACCES' });
     const opened = await openForSaving(dedicated, { dedicated, trashItem, reuse });
-    return { ...opened, notice: `${cannot}, so it opened your “${folderName(opened.root)}” folder instead. Changes are saved there.` };
+    return { ...opened, notice: `${problem}, so it opened your “${folderName(opened.root)}” folder instead. Changes are saved there.` };
   }
-  const state = await fingerprint(source, contents.files);
+  const state = fingerprint(files);
   const earlier = reuse ? await earlierCopy(source, dedicated, state) : null;
-  const root = earlier ?? await copyInto(dedicated, source, contents, state);
+  const root = earlier ?? await copyInto(dedicated, source, files, state);
   const store = await new DesktopWorkspaceStore(root, { trashItem }).initialize();
   const notice = earlier
-    ? `${cannot}, so it opened your copy “${folderName(root)}” inside ${home}. Changes are saved there.`
-    : `${cannot}, so your work was copied to “${folderName(root)}” inside ${home}. Keep editing: changes are saved there. The original was left as it is.`;
+    ? `${problem}, so it opened your copy “${folderName(root)}” inside ${home}. Changes are saved there.`
+    : `${problem}, so your work was copied to “${folderName(root)}” inside ${home}. Keep editing: changes are saved there.${lost === null ? ' The original was left as it is.' : ''}`;
   return { root, store, notice };
 }
 

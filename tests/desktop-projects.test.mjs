@@ -105,6 +105,21 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('saves a doc
   } finally { execFileSync('chmod', ['-R', 'u+w', root]); }
 });
 
+it.each([['the workspace folder', ''], ['the project folder', 'projects/hand']])(
+  'saves a document after %s disappears, with the earlier ones', async (_what, gone) => {
+    const dedicatedRoot = path.join(temporary, 'MechaFlow');
+    await fs.mkdir(dedicatedRoot);
+    const workspace = await Workspace.open(await openDesktopWorkspace(bridge({}, dedicatedRoot)));
+    const { id } = await workspace.create('Hand');
+    const documents = () => new SavedDocuments(workspace.project(id));
+    await documents().save(saveDocument(newPart('Palm')), null);
+
+    await fs.rm(path.join(root, gone), { recursive: true });
+    await documents().save(saveDocument(newPart('Thumb')), null);
+    expect((await documents().list()).documents.map(item => item.file.document.name).sort()).toEqual(['Palm', 'Thumb']);
+    expect(await exists(dedicatedRoot, 'workspace copy/projects/hand/.mechaflow/documents/index.json')).toBe(true);
+  });
+
 it('files the project on disk by assembly, and writes nowhere else', async () => {
   const workspace = await Workspace.open(await openDesktopWorkspace(bridge()));
   const { id } = await workspace.create('Hand');

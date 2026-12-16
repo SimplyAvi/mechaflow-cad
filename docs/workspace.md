@@ -98,8 +98,11 @@ Nothing is ever left view-only. When the chosen or remembered folder, or one pro
 | It holds no MechaFlow work | The app's own folder is opened instead. |
 | It is chosen again and has not changed since it was copied | The same copy is opened, with the work done there. If it has changed, a new copy is made: `<name> copy 2`. |
 | It cannot be read, or is not there, at launch | The app's own folder is opened. The choice is kept, so the folder is used again when it is back. |
+| It, or a project folder in it, is moved, deleted or unplugged while open | At the next read or save, the workspace is copied to `<name> copy` from what the app last saw of it, opened and remembered. |
 
 The whole workspace is copied, also when only one project folder is read-only, so that all of it stays in one place. The copy holds what MechaFlow keeps there (`.mechaflow/`, the organized folders and each project's share of them), not the user's other files. The original is not changed. If the app's folder cannot take the copy either, the save fails, the document stays open and the message says to download it.
+
+So that a folder can go without taking the work with it, the main process keeps the bytes of MechaFlow's files in the open workspace in memory. A damaged workspace index and a full disk are not covered: they fail with an error.
 
 The renderer never names a native path: it names a project by its folder inside the workspace, and the main process refuses links and anything outside (`desktop/workspace-store.mjs`, `desktop/workspace-folder.mjs`, `desktop/project-ipc.mjs`).
 
