@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { moveFocus } from '../precision/keyboard';
-import { NewProjectDialog } from './NewProjectDialog';
-import { recentProjects, type ProjectEntry } from './workspace';
+import { DeleteProjectDialog } from './DeleteProjectDialog';
+import { ProjectNameDialog } from './ProjectNameDialog';
+import { deletedProjects, recentProjects, type ProjectEntry } from './workspace';
 import type { Projects } from './useWorkspace';
 import './projects.css';
 
@@ -18,11 +19,11 @@ interface SwitcherProps {
   onExplain?: (reason: string) => void;
 }
 
-/** The active project's name, and the menu to switch, create and close projects. */
+/** The active project's name, and the menu to switch, create, rename, close and delete projects. */
 export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMount = false, onExplain }: SwitcherProps) {
   const { state, active, status, folder, busy, error, announcement } = projects;
   const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
+  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'rename' | 'delete'; project: ProjectEntry } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -65,10 +66,11 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
     onClick={() => { if (disabled) onExplain?.(disabled); else choose(run); }}>
     <span className="project-name">{label}</span>
   </button>;
-  const openOnes = state.projects.filter(project => project.open), recent = recentProjects(state);
+  const openOnes = state.projects.filter(project => project.open), recent = recentProjects(state), deleted = deletedProjects(state);
   const chooseFolder = () => {
-    void folder!.choose().then(chosen => { if (chosen) window.location.reload(); }, cause => onExplain?.(String(cause)));
+    void folder!.choose().then(chosen => { if (chosen) window.location.reload(); }, projects.report);
   };
+  const closeDialog = () => { setDialog(null); trigger.current?.focus(); };
 
   return <div className="project-switcher" ref={root}>
     <button type="button" ref={trigger} className="project-trigger" aria-haspopup="menu" aria-expanded={open}
@@ -93,10 +95,22 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
         <span className="project-group" aria-hidden="true">Recent</span>
         {recent.map(item)}
       </div>}
+      {deleted.length > 0 && <div role="group" aria-label="Recently deleted projects">
+        <span className="project-group" aria-hidden="true">Recently deleted</span>
+        {deleted.map(project => <button key={project.id} type="button" role="menuitem" tabIndex={-1}
+          onClick={() => choose(() => void projects.recover(project))}>
+          <span className="project-name">Restore {project.name}</span>
+        </button>)}
+      </div>}
       <div role="separator" />
-      {status === 'ready' && action('New project…', () => setNaming(true))}
-      {active && action(`Close ${active.name}`, () => void projects.close(active))}
+      {status === 'ready' && action('New project…', () => setDialog({ kind: 'new' }))}
       {folder && action('Open workspace folder…', chooseFolder, Boolean(unsaved?.size) && 'Save or close your unsaved documents first.')}
+      {active && <div role="group" aria-label={`Project ${active.name}`}>
+        <div role="separator" />
+        {action(`Rename ${active.name}…`, () => setDialog({ kind: 'rename', project: active }))}
+        {action(`Close ${active.name}`, () => void projects.close(active))}
+        {action(`Delete ${active.name}…`, () => setDialog({ kind: 'delete', project: active }))}
+      </div>}
       {folder && <p className="project-folder">Workspace folder: {folder.name}</p>}
     </div>}
     {status === 'ready' && error && <div className="project-error" role="alert">
@@ -104,6 +118,12 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       <button type="button" onClick={projects.dismissError}>Dismiss</button>
     </div>}
     <span className="project-announcement" role="status">{announcement?.text}</span>
-    {naming && <NewProjectDialog projects={projects} onClose={() => { setNaming(false); trigger.current?.focus(); }} />}
+    {dialog?.kind === 'new' && <ProjectNameDialog title="New project" submit="Create project" help="It starts empty, with its own documents and designs."
+      problem={projects.nameProblem} onSubmit={name => void projects.create(name)} onClose={closeDialog} />}
+    {dialog?.kind === 'rename' && <ProjectNameDialog title={`Rename ${dialog.project.name}`} submit="Rename project" initial={dialog.project.name}
+      help={dialog.project.folder ? 'Its folder is renamed to match.' : 'Its files stay where they are, in the workspace folder itself.'}
+      problem={name => projects.nameProblem(name, dialog.project.id)} onSubmit={name => void projects.rename(dialog.project, name)} onClose={closeDialog} />}
+    {dialog?.kind === 'delete' && <DeleteProjectDialog project={dialog.project} toTrash={projects.goesToTrash(dialog.project)}
+      unsaved={Boolean(unsaved?.has(dialog.project.id))} onDelete={() => void projects.remove(dialog.project)} onClose={closeDialog} />}
   </div>;
 }

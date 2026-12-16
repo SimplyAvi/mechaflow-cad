@@ -55,6 +55,68 @@ describe('desktop workspace folder', () => {
   });
 });
 
+describe('renaming and deleting on disk', () => {
+  const exists = target => fs.lstat(target).then(() => true, () => false);
+  const withArm = async options => {
+    const store = await new DesktopWorkspaceStore(root, options).initialize();
+    await store.write('projects/arm', 'documents/index.json', bytes('arm heads'), null);
+    return store;
+  };
+
+  it('renames the folder and serves the files under the new name only', async () => {
+    const store = await withArm();
+    expect(await store.move('projects/arm', 'projects/crane')).toBe(true);
+    expect(await exists(path.join(root, 'projects/arm'))).toBe(false);
+    expect(String(await store.read('projects/crane', 'documents/index.json'))).toBe('arm heads');
+    expect(await store.read('projects/arm', 'documents/index.json')).toBeNull();
+  });
+
+  it('never renames onto a folder that exists, even an empty one', async () => {
+    const store = await withArm();
+    await fs.mkdir(path.join(root, 'projects/crane'));
+    expect(await store.move('projects/arm', 'projects/crane')).toBe(false);
+    expect(String(await store.read('projects/arm', 'documents/index.json'))).toBe('arm heads');
+    expect(await fs.readdir(path.join(root, 'projects/crane'))).toEqual([]);
+  });
+
+  it.each([['', 'projects/x'], ['projects/arm', ''], ['projects/arm', 'projects/../../x'], ['projects/arm', '/tmp/x']])(
+    'refuses to move %s to %s', async (from, to) => {
+      const store = await withArm();
+      await expect(store.move(from, to)).rejects.toMatchObject({ code: 'invalid' });
+    });
+
+  it('moves nothing through a link that leads outside the workspace', async () => {
+    const outside = path.join(temporary, 'outside');
+    await fs.mkdir(outside);
+    await fs.mkdir(path.join(root, 'projects'));
+    await fs.symlink(outside, path.join(root, 'projects/linked'));
+    const trashed = [];
+    const store = await new DesktopWorkspaceStore(root, { trashItem: async target => trashed.push(target) }).initialize();
+    await expect(store.move('projects/linked', 'projects/taken')).rejects.toMatchObject({ code: 'unsafe' });
+    await expect(store.trash('projects/linked')).rejects.toMatchObject({ code: 'unsafe' });
+    expect(trashed).toEqual([]);
+  });
+
+  it('hands the whole folder to the Trash and never the workspace itself', async () => {
+    const trash = path.join(temporary, 'Trash');
+    await fs.mkdir(trash);
+    const store = await withArm({ trashItem: target => fs.rename(target, path.join(trash, path.basename(target))) });
+    await expect(store.trash('')).rejects.toMatchObject({ code: 'invalid' });
+    await store.trash('projects/arm');
+    expect(await exists(path.join(root, 'projects/arm'))).toBe(false);
+    expect(await fs.readFile(path.join(trash, 'arm/.mechaflow/documents/index.json'), 'utf8')).toBe('arm heads');
+    // Already removed by hand.
+    await expect(store.trash('projects/arm')).resolves.toBeUndefined();
+  });
+
+  it.each([['there is no Trash', undefined], ['the system refuses', async () => { throw Error(`no ${os.tmpdir()}`); }]])(
+    'keeps the folder when %s', async (_case, trashItem) => {
+      const store = await withArm({ trashItem });
+      await expect(store.trash('projects/arm')).rejects.toMatchObject({ code: 'trash', message: expect.not.stringContaining(os.tmpdir()) });
+      expect(await exists(path.join(root, 'projects/arm/.mechaflow/documents/index.json'))).toBe(true);
+    });
+});
+
 function bridge(options) {
   let handler;
   const window = new EventEmitter();
@@ -88,6 +150,36 @@ describe('desktop workspace bridge', () => {
     // Nothing read under the old folder's grant reaches the new one.
     expect(await call({ operation: 'read', context: first.context, project: '', path: 'project.mfproject.json' })).toMatchObject({ ok: false, code: 'stale' });
     expect(await call({ operation: 'read', context: second.context, project: '', path: 'project.mfproject.json' })).toEqual({ ok: true, value: null });
+  });
+
+  it('opens a folder the user reaches through a link, and remembers the real one', async () => {
+    const real = path.join(temporary, 'real');
+    await fs.mkdir(real);
+    await fs.symlink(real, path.join(temporary, 'shortcut'));
+    const chosen = [];
+    const call = bridge({
+      workspaceRoot: root, onWorkspaceChosen: folder => chosen.push(folder),
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [path.join(temporary, 'shortcut')] }) },
+    });
+    const { context } = (await call({ operation: 'currentProject' })).value;
+    expect(await call({ operation: 'chooseWorkspace', context })).toEqual({ ok: true, value: true });
+    expect(chosen).toEqual([real]);
+    expect((await call({ operation: 'currentProject' })).value).toMatchObject({ available: true, name: 'real' });
+  });
+
+  it('stays in the current folder when the chosen one cannot be used', async () => {
+    const unusable = path.join(temporary, 'unusable');
+    await fs.mkdir(unusable);
+    await fs.symlink(root, path.join(unusable, '.mechaflow'));
+    const chosen = [];
+    const call = bridge({
+      workspaceRoot: root, onWorkspaceChosen: folder => chosen.push(folder),
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [unusable] }) },
+    });
+    const { context } = (await call({ operation: 'currentProject' })).value;
+    expect(await call({ operation: 'chooseWorkspace', context })).toMatchObject({ ok: false, code: 'unsafe' });
+    expect(chosen).toEqual([]);
+    expect(await call({ operation: 'read', context, project: '', path: 'project.mfproject.json' })).toEqual({ ok: true, value: null });
   });
 
   it('lets the user choose another folder when the current one cannot be opened', async () => {

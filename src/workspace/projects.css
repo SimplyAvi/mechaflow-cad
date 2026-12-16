@@ -89,11 +89,16 @@
 .project-switcher .project-help { margin: 6px 0 0; color: var(--pj-muted); font-size: 12px; }
 .project-switcher .project-problem { margin: 6px 0 0; color: #c32a1b; }
 .app-shell .project-switcher .project-problem { color: #fca5a5; }
+.project-switcher .project-dialog p:not(.project-help, .project-problem) { margin: 0; overflow-wrap: anywhere; }
+.project-switcher .project-dialog h2 { overflow-wrap: anywhere; }
+.project-switcher .project-dialog code { background: none; color: inherit; font-size: 12px; font-weight: 600; }
 .project-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .project-switcher .project-dialog-actions button { padding: 5px 12px; border-color: var(--pj-line); }
 .project-switcher .project-dialog-actions button.project-primary { background: #263444; color: white; }
 .project-switcher .project-dialog-actions button.project-primary:hover { background: #3a4b60; }
 .app-shell .project-switcher .project-dialog-actions button.project-primary { background: #2563eb; }
+.project-switcher .project-dialog-actions button.project-danger { border-color: #c32a1b; background: #c32a1b; color: white; overflow-wrap: anywhere; }
+.project-switcher .project-dialog-actions button.project-danger:hover:not([aria-disabled="true"]) { background: #a52316; }
 
 .no-project .project-switcher { margin-bottom: 16px; }
 .no-project h2 { margin: 0 0 8px; font-size: 13px; }

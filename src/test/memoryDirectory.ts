@@ -39,9 +39,28 @@ export function memoryProject() {
     // As the real handles do: the path from this directory, or null outside it.
     resolve: async (handle: { path: string }) => handle.path === prefix.replace(/\/$/, '') ? []
       : handle.path.startsWith(prefix) ? handle.path.slice(prefix.length).split('/') : null,
+    entries: async function* () {
+      const names = new Map<string, boolean>();
+      for (const path of [...files.keys(), ...folders]) {
+        if (!path.startsWith(prefix) || path === prefix) continue;
+        const [name, ...rest] = path.slice(prefix.length).split('/');
+        names.set(name, names.get(name) || rest.length > 0);
+      }
+      for (const [name, isFolder] of names) {
+        yield [name, isFolder ? Object.assign(directory(`${prefix}${name}/`) as object, { kind: 'directory' }) : Object.assign(fileHandle(prefix + name), { kind: 'file' })];
+      }
+    },
+    removeEntry: async (name: string, options?: { recursive?: boolean }) => {
+      if (files.delete(prefix + name)) return;
+      const inside = `${prefix}${name}/`;
+      if (!exists(inside)) throw notFound();
+      if (!options?.recursive) throw new DOMException('Not empty', 'InvalidModificationError');
+      for (const path of [...files.keys()]) if (path.startsWith(inside)) files.delete(path);
+      for (const path of [...folders]) if (path.startsWith(inside)) folders.delete(path);
+    },
   });
   // jsdom has no Web Locks; tests run one writer at a time.
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: { request: async (_name: string, run: () => Promise<void>) => run() } }));
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: { request: async (_name: string, ...rest: unknown[]) => (rest.at(-1) as () => Promise<unknown>)() } }));
   const root = directory('') as FileSystemDirectoryHandle;
   return { files, root, directory: new BrowserProjectDirectory(root), workspace: browserWorkspace(root) };
 }

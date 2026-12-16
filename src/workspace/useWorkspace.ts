@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from '../precision/commandStack';
-import { migrateRecentProjects } from './cockpitSession';
+import { migrateRecentProjects, settleCockpitSaves } from './cockpitSession';
 import { openProjects, projectNameProblem, Workspace, type OpenProjects, type ProjectEntry, type WorkspaceState } from './workspace';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
-const empty: WorkspaceState = { activeProjectId: null, projects: [] };
+const empty: WorkspaceState = { activeProjectId: null, projects: [], deleted: [] };
 
 /* Opening may write (the first index, a migration), so opens in one page take turns. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -20,6 +20,8 @@ interface Loaded {
   workspace: Workspace | null;
   state: WorkspaceState;
   folder?: WorkspaceDirectory['folder'];
+  /** A deleted project's folder goes to the system Trash. */
+  trashes?: boolean;
 }
 
 /** The open workspace, its projects and the undo history of opening and closing them. */
@@ -38,13 +40,15 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     let live = true;
     void inTurn(async () => {
       let folder: WorkspaceDirectory['folder'];
+      let trashes = false;
       try {
         const directory = await openWorkspace();
         folder = directory.folder;
+        trashes = Boolean(directory.trash);
         const workspace = await Workspace.open(directory);
         try { await migrateRecentProjects(workspace); }
         catch (cause) { if (live) setError(`An earlier cockpit design could not be moved into a project and was kept. ${reason(cause)}`); }
-        if (live) setLoaded({ status: 'ready', workspace, state: workspace.state, folder });
+        if (live) setLoaded({ status: 'ready', workspace, state: workspace.state, folder, trashes });
       } catch (cause) {
         if (!live) return;
         setLoaded({ status: 'unavailable', workspace: null, state: empty, folder });
@@ -86,6 +90,15 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
       return done;
     });
   };
+  /** A change that undo does not take back; a deleted project is restored from its own list. */
+  const lasting = async (message: () => string, change: (workspace: Workspace) => Promise<unknown>) => {
+    const done = await act(change);
+    if (done) {
+      setLeading(false);
+      setAnnouncement({ text: message() });
+    }
+    return done;
+  };
   const travel = async (step: typeof undoStep<OpenProjects>, verb: string): Promise<void> => {
     const move = step(history, openProjects(state));
     if (!move || !await act(current => current.restore(move.state))) return;
@@ -103,7 +116,20 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     dismissError: () => setError(''),
     active: state.projects.find(project => project.id === state.activeProjectId) ?? null,
     directory: (id: string) => workspace!.project(id),
-    nameProblem: (name: string) => projectNameProblem(name, state),
+    nameProblem: (name: string, renaming?: string) => projectNameProblem(name, state, renaming),
+    /** Say that something outside these changes failed, where their failures are shown. */
+    report: (cause: unknown) => setError(reason(cause)),
+    /** Whether deleting this project moves a folder to the system Trash. */
+    goesToTrash: (project: ProjectEntry) => Boolean(loaded.trashes && project.folder),
+    rename: (project: ProjectEntry, name: string) => name.trim() === project.name ? Promise.resolve(true)
+      : lasting(() => `Renamed ${project.name} to ${name.trim()}.`, current => current.rename(project.id, name)),
+    remove: (project: ProjectEntry) => lasting(
+      () => loaded.trashes && project.folder ? `Deleted ${project.name}. Its folder is in the Trash.` : `Deleted ${project.name}. It is under Recently deleted.`,
+      async current => {
+        await settleCockpitSaves(project.id);
+        await current.remove(project.id);
+      }),
+    recover: (project: ProjectEntry) => lasting(() => `Restored ${project.name}.`, current => current.recover(project.id)),
     create: (name: string) => recorded(`New project ${name.trim()}`, `Created project ${name.trim()}.`, current => current.create(name)),
     close: (project: ProjectEntry) => recorded(`Close ${project.name}`, `Closed ${project.name}. It is under Recent projects.`, current => current.close(project.id)),
     async activate(id: string) {

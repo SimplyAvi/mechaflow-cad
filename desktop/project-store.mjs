@@ -51,6 +51,8 @@ export class DesktopProjectStore {
     this.#root = path.resolve(root); this.#internal = path.join(this.#root, internalName);
   }
   revoke() { this.#active = false; }
+  /** Once the writes already asked for have finished. */
+  async settled() { await this.#queue; }
   async initialize() {
     await ancestors(this.#root);
     this.#rootId = identity(await directory(this.#root));

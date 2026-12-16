@@ -16,6 +16,7 @@
     "arm.multi-project",
     "arm.parts",
     "arm.proposals",
+    "arm.rename-delete-project",
     "arm.save-reopen",
     "arm.sketch-circle",
     "arm.sketch-constraints",

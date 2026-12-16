@@ -59,6 +59,8 @@ interface Writer {
   /** The newest design not yet in the project folder. */
   queued: CockpitSnapshot | null;
   writing: boolean;
+  /** Settles when the save now running has finished. */
+  done: Promise<void>;
   onError: (message: string) => void;
 }
 /* One writer per project for the life of the page, so a save that is still running
@@ -100,6 +102,9 @@ function keepUnfinishedSaves() {
   });
 }
 
+/** Wait for a project's designs still being saved, before its folder leaves. */
+export const settleCockpitSaves = (projectId: string): Promise<void> => writers.get(projectId)?.done ?? Promise.resolve();
+
 export interface CockpitSession {
   load(): Promise<CockpitSnapshot | null>;
   save(snapshot: CockpitSnapshot): void;
@@ -107,14 +112,14 @@ export interface CockpitSession {
 
 export function cockpitSession(projectId: string, directory: ProjectDirectory, onError: (message: string) => void = () => {}): CockpitSession {
   keepUnfinishedSaves();
-  const writer = writers.get(projectId) ?? { directory, queued: null, writing: false, onError };
+  const writer = writers.get(projectId) ?? { directory, queued: null, writing: false, done: Promise.resolve(), onError };
   writer.directory = directory;
   writer.onError = onError;
   writers.set(projectId, writer);
   const save = (snapshot: CockpitSnapshot) => {
     // Detached from the caller's state before the first await.
     writer.queued = structuredClone(snapshot);
-    void flush(projectId, writer);
+    if (!writer.writing) writer.done = flush(projectId, writer);
   };
   return {
     save,
