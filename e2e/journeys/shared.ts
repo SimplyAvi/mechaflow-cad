@@ -1694,7 +1694,7 @@ export const projectCharter = (id: string, spec: CharterSpec): Step => ({
     await expect(chip).toContainText(spec.purpose);
 
     // Everything read from the sentence waits for a decision.
-    for (const name of spec.suggested) await expect(card(name).getByRole('button', { name: 'Accept' })).toBeVisible();
+    for (const name of spec.suggested) await expect(card(name).getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
     await chip.click();
     const about = page.getByRole('dialog', { name: `What is ${spec.name} for?` });
     await expect(about.getByRole('textbox', { name: 'Project purpose' })).toHaveValue(spec.purpose);
@@ -1703,13 +1703,14 @@ export const projectCharter = (id: string, spec: CharterSpec): Step => ({
 
     const [kind, requirement] = spec.suggested;
     // An accepted card folds up and moves the ones under it, so each lands before the next click.
+    // "Accept" is exact, or it would also match the "Undo accept" of a card not yet undone.
     for (const name of [kind, requirement]) {
-      await card(name).getByRole('button', { name: 'Accept' }).click();
+      await card(name).getByRole('button', { name: 'Accept', exact: true }).click();
       await expect(card(name).getByRole('button', { name: 'Undo accept' })).toBeVisible();
     }
     await undo.click();
-    await expect(card(requirement).getByRole('button', { name: 'Accept' })).toBeVisible();
-    await card(requirement).getByRole('button', { name: 'Accept' }).click();
+    await expect(card(requirement).getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
+    await card(requirement).getByRole('button', { name: 'Accept', exact: true }).click();
     await expect(card(requirement).getByRole('button', { name: 'Undo accept' })).toBeVisible();
 
     await page.reload();
