@@ -1,0 +1,375 @@
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
+import { kernelPart, type KernelSolid } from '../kernel/types';
+import { isLibraryPart } from '../library/part';
+import { editDocument } from './documentFile';
+import { identity, isStandardPart, type CadDocument, type Decision, type DecisionOption, type PartDocument } from './documents';
+import {
+  basisLabels, chosenOption, decisionsOf, inputsKey, linkable, materialChoices, methodNotes, metricText, optionMetrics, outdated,
+  processLabels, projectDocuments, recordDecision, removeDecision, sweepParameters, withParameter,
+} from './decisions';
+import { volumeMm3 } from './model';
+import { solidFeature } from './partSolid';
+import { studyFor, subjectOf } from './studies';
+import type { Documents } from './useDocuments';
+import type { Modeling } from './useModeling';
+
+/* One subject's decision records: what was considered, what was chosen and why not
+ * the rest. Every figure here is an estimate, because nothing has been solved. */
+
+type Mode = Decision['kind'];
+/** A built candidate: the part, or the part with one dimension changed. */
+interface Built { solid: KernelSolid | null; volumeMm3: number | null; failure?: string }
+interface Variant extends Built { valueMm: number }
+
+const modeLabels: Record<Mode, string> = { 'material-process': 'Compare materials', parameter: 'Sweep a dimension', other: 'Record another choice' };
+const MAX_VALUES = 8;
+
+const first = (selector: string) => (panel: HTMLElement) => panel.querySelector<HTMLElement>(selector);
+const byData = (name: string, value: string) => (panel: HTMLElement) =>
+  [...panel.querySelectorAll<HTMLElement>(`[data-${name}]`)].find(element => element.dataset[name] === value);
+
+export function DecisionPanel({ modeling, documents, instanceId, locked, onClose }: {
+  modeling: Modeling;
+  documents: Documents;
+  /** The component decided about; null for the open part, or for the design itself. */
+  instanceId: string | null;
+  /** A sketch is in progress, so the document cannot change. */
+  locked: boolean;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [editing, setEditing] = useState<Decision | null>(null);
+  const [question, setQuestion] = useState('');
+  const [considered, setConsidered] = useState<string[]>([]);
+  const [parameterKey, setParameterKey] = useState('');
+  const [values, setValues] = useState('');
+  const [variants, setVariants] = useState<{ key: string; inputs: string; list: Variant[] } | null>(null);
+  const [current, setCurrent] = useState<(Built & { inputs: string }) | null>(null);
+  const [others, setOthers] = useState<{ id: string; label: string }[]>([]);
+  const [chosenId, setChosenId] = useState('');
+  const [reason, setReason] = useState('');
+  const [rejected, setRejected] = useState<Record<string, string>>({});
+  const [requirements, setRequirements] = useState<string[]>([]);
+  const [references, setReferences] = useState<string[]>([]);
+  const [applyChoice, setApplyChoice] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState('');
+  /** What takes focus once the panel has changed under it. */
+  const focusNext = useRef<((panel: HTMLElement) => HTMLElement | null | undefined) | null>(null);
+  useEffect(() => {
+    const target = panel.current && focusNext.current?.(panel.current);
+    if (target) {
+      focusNext.current = null;
+      target.focus();
+    }
+  });
+  useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
+
+  const document = documents.active?.file.document;
+  const subject = document && subjectOf(document, instanceId);
+  // With no component chosen in an assembly, the decision is about the design itself.
+  const design = document?.kind === 'assembly' && instanceId === null;
+  const part: PartDocument | null = subject?.part ?? null;
+  const name = subject?.name ?? document?.name ?? '';
+  const inputs = document && part ? inputsKey(document, instanceId, part) : null;
+  const parameters = part && !isLibraryPart(part) ? sweepParameters(part) : [];
+  const parameter = parameters.find(item => `${item.featureId}|${item.field}` === parameterKey);
+
+  const build = async (candidate: PartDocument): Promise<Built> => {
+    if (candidate.features.some(feature => feature.kind === 'extrude')) {
+      const { solid, failure } = await modeling.evaluate(kernelPart(candidate));
+      return solid && !failure ? { solid, volumeMm3: solid.volumeMm3 } : { solid: null, volumeMm3: null, failure: failure?.message ?? 'It does not build.' };
+    }
+    const feature = solidFeature(candidate);
+    return { solid: null, volumeMm3: feature ? volumeMm3(feature) : null };
+  };
+  const buildCurrent = useEffectEvent(() => build(part!));
+  useEffect(() => {
+    if (mode !== 'material-process' || !inputs) return;
+    let live = true;
+    buildCurrent().then(
+      built => { if (live) setCurrent({ ...built, inputs }); },
+      (cause: unknown) => { if (live) setCurrent({ solid: null, volumeMm3: null, inputs, failure: cause instanceof Error ? cause.message : String(cause) }); },
+    );
+    return () => { live = false; };
+  }, [mode, inputs]);
+
+  if (!document) return null;
+  const title = `Decisions for ${name}`;
+  const records = decisionsOf(document).filter(decision => decision.instanceId === instanceId);
+  const links = linkable(projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)));
+  const requirementKey = (item: { documentId: string; requirementId: string }) => JSON.stringify([item.documentId, item.requirementId]);
+
+  const reset = () => {
+    setMode(null); setEditing(null); setQuestion(''); setConsidered([]); setParameterKey(''); setValues(''); setVariants(null);
+    setOthers([]); setChosenId(''); setReason(''); setRejected({}); setRequirements([]); setReferences([]); setApplyChoice(true); setProblem('');
+  };
+  const defaultQuestion = (next: Mode): string => next === 'material-process' ? `Which material and process for ${name}?`
+    : next === 'parameter' ? `What size for ${name}?` : '';
+
+  const start = (next: Mode) => {
+    reset();
+    setMode(next);
+    setQuestion(defaultQuestion(next));
+    if (next === 'parameter' && parameters.length) {
+      setParameterKey(`${parameters[0].featureId}|${parameters[0].field}`);
+      setValues(suggestedValues(parameters[0].valueMm));
+    }
+    if (next === 'other') setOthers([{ id: identity(), label: '' }, { id: identity(), label: '' }]);
+    focusNext.current = first('.decision-form :is(select, input, textarea)');
+  };
+
+  const revise = (decision: Decision) => {
+    reset();
+    setMode(decision.kind);
+    setEditing(decision);
+    setQuestion(decision.question);
+    setChosenId(decision.chosenId);
+    setReason(decision.reason);
+    setRejected(Object.fromEntries(decision.options.flatMap(option => option.rejectedReason ? [[option.id, option.rejectedReason]] : [])));
+    setRequirements(decision.requirements.map(requirementKey));
+    setReferences(decision.references.map(reference => reference.entryId));
+    setApplyChoice(false);
+    if (decision.kind === 'material-process') setConsidered(decision.options.map(option => option.id));
+    if (decision.kind === 'parameter') {
+      setParameterKey(`${decision.parameter!.featureId}|${decision.parameter!.field}`);
+      setValues(decision.options.map(option => option.valueMm).join(', '));
+    }
+    if (decision.kind === 'other') setOthers(decision.options.map(({ id, label }) => ({ id, label })));
+    focusNext.current = first('.decision-form :is(select, input, textarea)');
+  };
+
+  const metrics = (materialId: string | null, built: Built) =>
+    optionMetrics({ document, subject: subject!, materialId, solid: built.solid, volumeMm3: built.volumeMm3 });
+
+  const compare = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!part || !parameter) return;
+    const wanted = [...new Set(values.split(/[,;\s]+/).filter(Boolean).map(Number))];
+    if (wanted.length < 2 || wanted.length > MAX_VALUES || wanted.some(value => !Number.isFinite(value) || value <= 0 || value > 100000)) {
+      setProblem(`Enter 2 to ${MAX_VALUES} different sizes in mm, separated by commas.`);
+      return;
+    }
+    setProblem('');
+    setWorking(true);
+    try {
+      const list: Variant[] = [];
+      for (const valueMm of wanted) list.push({ valueMm, ...await build(withParameter(part, parameter.featureId, parameter.field, valueMm)) });
+      setVariants({ key: parameterKey, inputs: inputs!, list });
+      focusNext.current = first('.decision-option input[type="radio"]');
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  // A comparison made before the part or its study changed no longer describes it.
+  const compared = variants && variants.key === parameterKey && variants.inputs === inputs ? variants.list : null;
+  const built = current && current.inputs === inputs ? current : null;
+  type Draft = Omit<DecisionOption, 'rejectedReason'> & { note?: string };
+  const options: Draft[] = mode === 'material-process'
+    ? built ? materialChoices.filter(choice => considered.includes(choice.key)).map(choice => ({
+      id: choice.key, label: choice.label, material: { materialId: choice.materialId, name: choice.name }, process: choice.process, valueMm: null,
+      metrics: metrics(choice.materialId, built),
+    })) : []
+    : mode === 'parameter'
+      ? (compared ?? []).map(variant => ({
+        id: String(variant.valueMm), label: `${variant.valueMm} mm`, material: null, process: null, valueMm: variant.valueMm,
+        metrics: metrics(part!.material?.materialId ?? null, variant), note: variant.failure,
+      }))
+      : others.map((option, index) => ({ id: option.id, label: option.label.trim() || `Option ${index + 1}`, material: null, process: null, valueMm: null, metrics: [] }));
+  const chosen = options.find(option => option.id === chosenId);
+  const canApply = document.kind === 'part' && mode !== 'other';
+
+  const save = () => {
+    const fail = (message: string, find?: (panel: HTMLElement) => HTMLElement | null | undefined) => {
+      setProblem(message);
+      if (panel.current) find?.(panel.current)?.focus();
+    };
+    if (!question.trim()) return fail('Say what is being decided.', first('[name="question"]'));
+    if (options.length < 2) return fail('Consider at least two options, so there is something to choose between.');
+    if (mode === 'other' && others.some(option => !option.label.trim())) return fail('Name every option, or remove the empty ones.');
+    if (!chosen) return fail('Choose one of the options.', first('.decision-option input[type="radio"]'));
+    if (chosen.note) return fail(`${chosen.label} does not build, so it cannot be chosen. ${chosen.note}`);
+    if (!reason.trim()) return fail('Say why you chose it.', first('[name="reason"]'));
+    const unexplained = options.find(option => option.id !== chosenId && !rejected[option.id]?.trim());
+    if (unexplained) return fail(`Say why not ${unexplained.label}.`, byData('reject', unexplained.id));
+    try {
+      let next: CadDocument = document;
+      if (canApply && applyChoice && part) {
+        next = mode === 'material-process'
+          ? editDocument(part, draft => { draft.material = chosen.material; })
+          : withParameter(part, parameter!.featureId, parameter!.field, chosen.valueMm!);
+      }
+      const after = next.kind === 'part' ? next : part;
+      const id = editing?.id ?? identity();
+      next = recordDecision(next, {
+        id, kind: mode!, question: question.trim(), instanceId, subject: name,
+        parameter: mode === 'parameter' ? { featureId: parameter!.featureId, field: parameter!.field, label: parameter!.label } : null,
+        options: options.map(({ note: _note, ...option }) => ({ ...option, rejectedReason: option.id === chosenId ? null : rejected[option.id].trim() })),
+        chosenId, reason: reason.trim(),
+        requirements: links.requirements.filter(item => requirements.includes(requirementKey(item)))
+          .map(({ design: _design, ...requirement }) => requirement),
+        references: links.references.filter(reference => references.includes(reference.entryId)),
+        inputs: after ? inputsKey(next, instanceId, after) : null,
+        metadata: editing?.metadata ?? {},
+      }, new Date().toISOString());
+      documents.apply(next, editing ? 'Revise decision' : 'Record decision', editing ? 'Decision revised.' : 'Decision recorded.');
+      reset();
+      focusNext.current = byData('revise', id);
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const toggle = (list: string[], set: (next: string[]) => void, key: string, on: boolean) => set(on ? [...list, key] : list.filter(item => item !== key));
+  const methods = methodNotes(options);
+  const noEstimate = part && !studyFor(document, instanceId) && (mode === 'material-process' || mode === 'parameter');
+
+  return <section ref={panel} className="precision-queue study-panel decision-panel" aria-label={title} tabIndex={-1}>
+    <div className="queue-heading">
+      <h2>{title}</h2>
+      <button type="button" className="panel-close" aria-label="Close decisions" onClick={onClose}>×</button>
+    </div>
+    <div className="study-body">
+      {records.length ? <ul className="study-records" aria-label="Recorded decisions">{records.map(decision => {
+        const stale = outdated(document, decision, part ?? undefined);
+        return <li key={decision.id}>
+          <div className="study-record-head"><h4>{decision.question}</h4></div>
+          <p className="study-binding">Chose <strong>{chosenOption(decision).label}</strong> of {decision.options.length}</p>
+          <p className="study-reason">{decision.reason}</p>
+          {stale.map(note => <p key={note} className="decision-stale">{note}</p>)}
+          <div className="study-record-actions">
+            <button type="button" data-revise={decision.id} disabled={locked} aria-label={`Revise ${decision.question}`} onClick={() => revise(decision)}>Revise</button>
+            <button type="button" disabled={locked} aria-label={`Remove ${decision.question}`} onClick={() => {
+              documents.apply(removeDecision(document, decision.id), 'Remove decision', 'Decision removed. Undo brings it back.');
+              if (editing?.id === decision.id) reset();
+              panel.current?.focus({ preventScroll: true });
+            }}>Remove</button>
+          </div>
+        </li>;
+      })}</ul>
+        : !mode && <p className="study-empty">Nothing recorded yet. A decision keeps what you considered, what you chose and why the others lost, for the rationale report.</p>}
+
+      {!mode && <div className="decision-start">
+        {part && !isLibraryPart(part) && <>
+          <button type="button" disabled={locked} onClick={() => start('material-process')}>{modeLabels['material-process']}</button>
+          {parameters.length > 0 && <button type="button" disabled={locked} onClick={() => start('parameter')}>{modeLabels.parameter}</button>}
+        </>}
+        <button type="button" disabled={locked} onClick={() => start('other')}>{modeLabels.other}</button>
+        {part && isLibraryPart(part) && <p className="study-empty">{isStandardPart(part) ? 'Standard parts are bought as they are.' : 'A library part is used as it is.'} Record why this one was chosen.</p>}
+        {design && <p className="study-empty">About the whole design. Select a component to decide about its material or size.</p>}
+      </div>}
+
+      {mode && <div className="decision-form study-form" role="group" aria-label={editing ? 'Revise decision' : modeLabels[mode]}>
+        <h3>{editing ? 'Revise decision' : modeLabels[mode]}</h3>
+        <label>Question
+          <input name="question" value={question} onChange={event => { setQuestion(event.target.value); setProblem(''); }} />
+        </label>
+
+        {mode === 'material-process' && <fieldset className="decision-checks">
+          <legend>Options to consider</legend>
+          {materialChoices.map(choice => <label key={choice.key}>
+            <input type="checkbox" checked={considered.includes(choice.key)} onChange={event => { toggle(considered, setConsidered, choice.key, event.target.checked); setProblem(''); }} />
+            <span>{choice.name}<small>{processLabels[choice.process] ?? choice.process}</small></span>
+          </label>)}
+        </fieldset>}
+        {mode === 'material-process' && !built && <p className="study-empty" role="status">Building the solid…</p>}
+        {built?.failure && mode === 'material-process' && <p className="study-problem" role="alert">{built.failure}</p>}
+
+        {mode === 'parameter' && <form onSubmit={compare} aria-label="Values to compare">
+          <label>Dimension
+            <select value={parameterKey} onChange={event => {
+              setParameterKey(event.target.value);
+              const next = parameters.find(item => `${item.featureId}|${item.field}` === event.target.value);
+              if (next) setValues(suggestedValues(next.valueMm));
+              setProblem('');
+            }}>
+              {parameters.map(item => <option key={`${item.featureId}|${item.field}`} value={`${item.featureId}|${item.field}`}>{item.label} (now {item.valueMm} mm)</option>)}
+            </select>
+          </label>
+          <label>Sizes to compare (mm)
+            <input inputMode="decimal" value={values} onChange={event => { setValues(event.target.value); setProblem(''); }} />
+          </label>
+          <button type="submit" disabled={locked || working}>{working ? 'Comparing…' : 'Compare sizes'}</button>
+        </form>}
+
+        {noEstimate && <p className="study-empty">With a study that fixes one end and loads this part, deflection and stress of a plain block are estimated too.</p>}
+
+        {options.map((option, index) => <fieldset key={option.id} className={`decision-option${option.id === chosenId ? ' is-chosen' : ''}`}>
+          <legend>{option.label}</legend>
+          {mode === 'other' && <div className="decision-name">
+            <label>Option name
+              <input value={others[index].label} onChange={event => {
+                setOthers(others.map(item => item.id === option.id ? { ...item, label: event.target.value } : item));
+                setProblem('');
+              }} />
+            </label>
+            {others.length > 2 && <button type="button" aria-label={`Remove ${option.label}`} onClick={() => setOthers(others.filter(item => item.id !== option.id))}>Remove</button>}
+          </div>}
+          {option.metrics.length > 0 && <dl className="decision-metrics">
+            {option.metrics.map(metric => <div key={metric.key}>
+              <dt>{metric.label}</dt>
+              <dd>{metricText(metric)}{metric.value !== null && <span className={`decision-basis is-${metric.basis}`}>{basisLabels[metric.basis]}</span>}</dd>
+            </div>)}
+          </dl>}
+          {option.note && <p className="study-problem">Does not build: {option.note}</p>}
+          <label className="decision-choose">
+            <input type="radio" name="chosen" checked={option.id === chosenId} disabled={Boolean(option.note)} onChange={() => { setChosenId(option.id); setProblem(''); }} />
+            Choose this
+          </label>
+          {chosenId && option.id !== chosenId && <label>Why not {option.label}?
+            <textarea rows={2} data-reject={option.id} value={rejected[option.id] ?? ''} onChange={event => {
+              setRejected({ ...rejected, [option.id]: event.target.value });
+              setProblem('');
+            }} />
+          </label>}
+        </fieldset>)}
+        {mode === 'other' && <button type="button" onClick={() => setOthers([...others, { id: identity(), label: '' }])}>Add an option</button>}
+        {methods.length > 0 && <details className="decision-methods">
+          <summary>How these figures were worked out</summary>
+          <ul>{methods.map(method => <li key={method}>{method}</li>)}</ul>
+        </details>}
+
+        {options.length > 0 && <>
+          <label>Why this choice
+            <textarea name="reason" rows={3} value={reason} onChange={event => { setReason(event.target.value); setProblem(''); }} />
+          </label>
+          {links.requirements.length > 0 && <fieldset className="decision-checks">
+            <legend>Requirements it serves</legend>
+            {links.requirements.map(item => <label key={requirementKey(item)}>
+              <input type="checkbox" checked={requirements.includes(requirementKey(item))} onChange={event => toggle(requirements, setRequirements, requirementKey(item), event.target.checked)} />
+              <span>{item.label}: {item.value}<small>{item.design}</small></span>
+            </label>)}
+          </fieldset>}
+          {links.references.length > 0 && <fieldset className="decision-checks">
+            <legend>References it relies on</legend>
+            {links.references.map(item => <label key={item.entryId}>
+              <input type="checkbox" checked={references.includes(item.entryId)} onChange={event => toggle(references, setReferences, item.entryId, event.target.checked)} />
+              <span>{item.title}<small>{item.issuingBody}</small></span>
+            </label>)}
+          </fieldset>}
+          {canApply && <label className="decision-apply">
+            <input type="checkbox" checked={applyChoice} onChange={event => setApplyChoice(event.target.checked)} />
+            Also set it on the part
+          </label>}
+          {document.kind === 'assembly' && !design && mode !== 'other' && <p className="study-empty">Recording changes no part. Open the part to set what you chose.</p>}
+        </>}
+
+        {problem && <p className="study-problem" role="alert">{problem}</p>}
+        <div className="study-form-actions">
+          <button type="button" disabled={locked || working} onClick={save}>{editing ? 'Update decision' : 'Record decision'}</button>
+          <button type="button" onClick={() => { const id = editing?.id; reset(); focusNext.current = id ? byData('revise', id) : first('.decision-start button'); }}>Cancel</button>
+        </div>
+      </div>}
+    </div>
+  </section>;
+}
+
+/** Half again each way, rounded, around what the part has now. */
+function suggestedValues(valueMm: number): string {
+  const round = (value: number) => Number(value.toPrecision(2));
+  return [...new Set([round(valueMm * 0.75), valueMm, round(valueMm * 1.5)])].join(', ');
+}

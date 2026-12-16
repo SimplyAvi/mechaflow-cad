@@ -1765,6 +1765,72 @@ export const gripperTree = (id: string): Step => ({
   },
 });
 
+export const rationaleReport = (id: string, part: string): Step => ({
+  id: `${id}.rationale-report`,
+  title: `Record why ${part}'s material was chosen and export the design-rationale report`,
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const blank = `${part} spar`;
+    await openWorkspace(context);
+    await modelLink(context, { name: blank, size: [200, 24, 16] });
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(dialog, 'A robot arm, 5 lb payload, 0.5 m reach', 'Continue');
+    await dialog.getByRole('radio', { name: /industrial/i }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+    const rig = `${part} decision rig`;
+    await nameDocument(context, rig);
+    await documentCommand(page, 'Insert component').click();
+    const insert = page.getByRole('dialog', { name: 'Insert a component' });
+    await insert.getByRole('button', { name: new RegExp(`^${blank}\\s*Aluminum 6061-T6`) }).click();
+    await insert.getByRole('button', { name: 'Done' }).click();
+    await component(page, blank).click();
+
+    await documentCommand(page, 'Decisions').click();
+    const panel = page.getByRole('region', { name: `Decisions for ${blank}` });
+    await panel.getByRole('button', { name: 'Compare materials' }).click();
+    await panel.getByRole('checkbox', { name: /Aluminum 6061-T6\s*CNC/ }).check();
+    await panel.getByRole('checkbox', { name: /PETG.*\s*FDM/ }).check();
+    const aluminum = panel.getByRole('group', { name: /^Aluminum 6061-T6, CNC/ });
+    const petg = panel.getByRole('group', { name: /^Generic PETG.*, FDM/ });
+    // Each figure says it is an estimate: nothing has been solved.
+    await expect(aluminum).toContainText(/Mass\s*[\d.]+ g\s*Estimate/);
+    await expect(petg).toContainText(/Mass\s*[\d.]+ g\s*Estimate/);
+    await aluminum.getByRole('radio', { name: 'Choose this' }).check();
+    await panel.getByRole('textbox', { name: 'Why this choice' }).fill('Stiff enough at this reach.');
+    // A rejected option needs its reason before anything is recorded.
+    await panel.getByRole('button', { name: 'Record decision' }).click();
+    await expect(panel.getByRole('alert')).toContainText('Say why not Generic PETG');
+    await panel.getByRole('textbox', { name: /^Why not Generic PETG/ }).fill('Too flexible for the payload.');
+    await panel.getByRole('checkbox', { name: new RegExp(`^Payload: 5 lb\\s*${rig}`) }).check();
+    await panel.getByRole('button', { name: 'Record decision' }).click();
+    await expect(panel.getByRole('list', { name: 'Recorded decisions' })).toContainText('Aluminum 6061-T6, CNC machining');
+    await documentCommand(page, 'Save').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+
+    await documentCommand(page, 'Report').click();
+    const report = page.getByRole('article', { name: /design rationale/i });
+    await expect(report).toContainText(/options considered/i);
+    await expect(report).toContainText(part);
+    await expect(report).toContainText('Rejected: Too flexible for the payload.');
+    await expect(report).toContainText('No solver has run');
+    await expect(report.getByRole('table', { name: 'Requirements and what addresses them' })
+      .getByRole('row').filter({ hasText: 'Payload' }).filter({ hasText: 'Decision recorded' })).not.toHaveCount(0);
+    await expect(report.getByRole('heading', { name: 'Standards compliance matrix' })).toBeVisible();
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download Markdown' }).click();
+    const file = outputPath(`${id}-design-rationale.md`);
+    await (await download).saveAs(file);
+    expect(readFileSync(file, 'utf8')).toContain('## Standards compliance matrix');
+    await page.getByRole('button', { name: 'Close report' }).click();
+    await expect(report).toHaveCount(0);
+    await expect(documentCommand(page, 'Report')).toBeFocused();
+    await leaveWorkspace(context);
+  },
+});
+
 export const sharedLibrary = (id: string): Step => ({
   id: `${id}.shared-library`,
   title: 'Standard parts come from one library shared by all projects',

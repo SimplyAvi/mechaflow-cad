@@ -161,20 +161,40 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
     "saved_name",
     [
         f"v{version}-{kind}"
-        for version in ("29", "210", "211")
+        for version in ("29", "210", "211", "212")
         for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
     ]
-    + ["v211-studied.mfassembly.json"],
+    + ["v211-studied.mfassembly.json", "v212-studied.mfassembly.json"],
 )
 def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] in ("2.9", "2.10", "2.11")
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
-    # Before wiring, so nothing changes but the version and an assembly's two empty lists.
+    # Nothing changes but the version and, before wiring, an assembly's two empty lists.
     assert opened == load_current(saved_name)
-    if saved["schema_version"] != "2.11":
+    assert "decisions" not in opened["document"]
+    if saved["schema_version"] in ("2.9", "2.10"):
         assert "studies" not in opened["document"]
+
+
+def test_decisions_round_trip() -> None:
+    saved = load("decided.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(json.dumps(saved))) == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-decision-cases.json"), ids=lambda case: case["name"])
+def test_invalid_decisions_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("decided.mfassembly.json"), case["set"]))
+
+
+def test_a_part_decision_cannot_be_about_a_component() -> None:
+    saved = load("featured.mfpart.json")
+    saved["document"]["decisions"] = [load("decided.mfassembly.json")["document"]["decisions"][0]]
+    with pytest.raises(ValueError, match="no component"):
+        read_document(saved)
 
 
 def test_studies_round_trip_with_their_bindings_and_suggestions() -> None:

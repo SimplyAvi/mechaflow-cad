@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -86,6 +86,22 @@ function studies(items: Study[], subjects: Set<string | null>, what: string): vo
     seen.add(study.instanceId);
   }
 }
+/** A decision outlives its component, so an assembly's need not name one that still exists. */
+function decisions(items: Decision[]): void {
+  unique(items);
+  for (const decision of items) {
+    json(decision.metadata);
+    const ids = unique(decision.options);
+    if (!ids.has(decision.chosenId)) fail('The chosen option must be one of those considered.');
+    if (decision.options.some(option => (option.id === decision.chosenId) !== (option.rejectedReason === null))) {
+      fail('Every option but the chosen one needs a reason for rejecting it.');
+    }
+    if ((decision.parameter === null) === (decision.kind === 'parameter')) fail('A parameter decision, and only that, names the parameter.');
+    if (decision.options.some(option => option.metrics.some(metric => (metric.basis === 'result') !== (metric.source !== null)))) {
+      fail('A result names the run it came from and an estimate has none.');
+    }
+  }
+}
 function part(doc: PartDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
@@ -124,6 +140,8 @@ function part(doc: PartDocument): void {
   if (doc.body === null) { if (solid) fail('Solid feature is missing its body identity.'); }
   else if (doc.body.featureId !== solid?.id) fail('Invalid solid body or feature dependency.');
   studies(doc.studies ?? [], new Set([null]), 'this part');
+  decisions(doc.decisions ?? []);
+  if (doc.decisions?.some(decision => decision.instanceId !== null)) fail('A part decision has no component.');
   const targets = (doc.studies ?? []).flatMap(study => [...study.fixtures, ...study.loads]).flatMap(record => 'target' in record ? [record.target] : []);
   if (targets.some(target => target.kind === 'mate')) fail('A part study has no mates to bind to.');
   unique(doc.ports);
@@ -196,6 +214,7 @@ function assembly(doc: AssemblyDocument): void {
     placed.set(i.id, resolved);
   }
   studies(doc.studies ?? [], new Set(placed.keys()), 'a component of this assembly');
+  decisions(doc.decisions ?? []);
   unique(doc.mates);
   for (const mate of doc.mates) {
     json(mate.metadata);

@@ -1,0 +1,99 @@
+[
+  {
+    "name": "a chosen option that was not considered",
+    "set": {
+      "/document/decisions/0/chosenId": "nothing"
+    }
+  },
+  {
+    "name": "a rejected option without a reason",
+    "set": {
+      "/document/decisions/0/options/1/rejectedReason": null
+    }
+  },
+  {
+    "name": "a chosen option with a rejection reason",
+    "set": {
+      "/document/decisions/0/options/0/rejectedReason": "No."
+    }
+  },
+  {
+    "name": "a result that names no run",
+    "set": {
+      "/document/decisions/0/options/0/metrics/0/basis": "result"
+    }
+  },
+  {
+    "name": "an estimate that claims a run",
+    "set": {
+      "/document/decisions/0/options/0/metrics/0/source": "study-run-1"
+    }
+  },
+  {
+    "name": "a parameter decision without its parameter",
+    "set": {
+      "/document/decisions/1/parameter": null
+    }
+  },
+  {
+    "name": "a material decision with a parameter",
+    "set": {
+      "/document/decisions/0/parameter": {
+        "featureId": "f",
+        "field": "depthMm",
+        "label": "Depth"
+      }
+    }
+  },
+  {
+    "name": "a decision with one option",
+    "set": {
+      "/document/decisions/1/options": [
+        {
+          "id": "mat-aluminum-6061-t6|cnc_machining",
+          "label": "Aluminum 6061-T6, CNC machining",
+          "material": {
+            "materialId": "mat-aluminum-6061-t6",
+            "name": "Aluminum 6061-T6"
+          },
+          "process": "cnc_machining",
+          "valueMm": null,
+          "metrics": [
+            {
+              "key": "mass",
+              "label": "Mass",
+              "value": 54,
+              "unit": "g",
+              "basis": "estimate",
+              "method": "Modeled volume \u00d7 catalog density.",
+              "source": null
+            },
+            {
+              "key": "stress",
+              "label": "Peak stress under the study",
+              "value": 3.2,
+              "unit": "MPa",
+              "basis": "estimate",
+              "method": "Modeled volume \u00d7 catalog density.",
+              "source": null
+            }
+          ],
+          "rejectedReason": null
+        }
+      ],
+      "/document/decisions/1/chosenId": "mat-aluminum-6061-t6|cnc_machining"
+    }
+  },
+  {
+    "name": "two decisions with one identity",
+    "set": {
+      "/document/decisions/1/id": "decision-material"
+    }
+  },
+  {
+    "name": "an unknown field",
+    "set": {
+      "/document/decisions/0/verdict": "safe"
+    }
+  }
+]
