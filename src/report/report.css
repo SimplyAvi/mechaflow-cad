@@ -1,0 +1,47 @@
+/* The rationale report: a document on the workspace's canvas colour, and the same
+ * page on paper. It covers the workspace, which stays mounted beneath it. */
+.report-view { position: fixed; inset: 0; z-index: 20; overflow: auto; background: #eef1f4; color: #263444; font: 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.report-view:focus { outline: none; }
+.report-view :focus-visible { outline: 2px solid #225f9f; outline-offset: 2px; }
+.report-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #d4dce4; background: #fbfcfd; }
+.report-bar button { min-height: 34px; padding: 5px 12px; border: 1px solid #d4dce4; border-radius: 5px; background: white; color: inherit; font: inherit; cursor: pointer; }
+.report-bar button:hover:not(:disabled) { background: #e7edf3; }
+.report-bar button:disabled { cursor: progress; opacity: 0.45; }
+.report-bar .report-close { margin-left: auto; background: #263444; border-color: #263444; color: white; }
+.report-bar .report-close:hover:not(:disabled) { background: #34475c; }
+.report-loading { margin: 32px; color: #596a7c; }
+.report-page { box-sizing: border-box; max-width: 1040px; margin: 24px auto; padding: 40px 48px 48px; border: 1px solid #d4dce4; border-radius: 6px; background: white; overflow-wrap: break-word; }
+.report-page h1 { margin: 0 0 20px; font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; }
+.report-page h2 { margin: 30px 0 10px; padding-bottom: 5px; border-bottom: 2px solid #263444; font-size: 17px; }
+.report-page h3 { margin: 22px 0 6px; font-size: 14px; }
+.report-page h4 { margin: 12px 0 0; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.report-page p { margin: 6px 0; max-width: 78ch; }
+.report-page ul { margin: 6px 0; padding-left: 20px; max-width: 90ch; }
+.report-page a { color: #225f9f; }
+.report-table { max-width: 100%; margin: 8px 0 12px; overflow-x: auto; }
+.report-page table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-page caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.report-page th, .report-page td { padding: 5px 8px; border: 1px solid #d4dce4; text-align: left; vertical-align: top; }
+.report-page th { background: #f3f5f8; font-weight: 600; }
+.report-page table.is-wide { font-size: 11px; }
+
+@media (max-width: 760px) {
+  .report-page { margin: 0; padding: 20px 14px 32px; border: 0; border-radius: 0; }
+  .report-page table { min-width: 560px; }
+}
+
+@media print {
+  @page { margin: 14mm 12mm; }
+  /* Only the report goes on paper, over as many pages as it needs. */
+  html:has(.report-view), html:has(.report-view) body { background: white; min-height: 0; }
+  body:has(.report-view) .precision-app, .report-bar { display: none; }
+  .report-view { position: static; overflow: visible; background: white; color: black; }
+  .report-page { max-width: none; margin: 0; padding: 0; border: 0; }
+  .report-table { overflow: visible; }
+  .report-page table { min-width: 0; font-size: 9.5px; }
+  /* Whole words: a column is never narrower than its longest one. */
+  .report-page th, .report-page td { padding: 3px 4px; overflow-wrap: break-word; }
+  .report-page h2, .report-page h3, .report-page h4 { break-after: avoid; }
+  .report-page tr, .report-page li { break-inside: avoid; }
+  .report-page thead { display: table-header-group; }
+}

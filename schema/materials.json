@@ -4,63 +4,122 @@
     "name": "Aluminum 6061-T6",
     "densityKgM3": 2700.0,
     "elasticModulusGpa": 68.9,
+    "yieldStrengthMpa": 276.0,
+    "maxServiceTempC": 150.0,
+    "heatDeflectionTempC": null,
     "tensileStrengthMpa": 310.0,
-    "poissonRatio": 0.33
+    "poissonRatio": 0.33,
+    "processes": [
+      "cnc_machining",
+      "sheet_metal"
+    ],
+    "note": "Representative starter value. Replace with sourced material database before engineering use."
   },
   {
     "materialId": "mat-carbon-fiber-nylon",
     "name": "Carbon-fiber reinforced nylon",
     "densityKgM3": 1150.0,
     "elasticModulusGpa": 7.5,
+    "yieldStrengthMpa": 70.0,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 120.0,
     "tensileStrengthMpa": 90.0,
-    "poissonRatio": 0.35
+    "poissonRatio": 0.35,
+    "processes": [
+      "additive_fdm",
+      "additive_sls"
+    ],
+    "note": "Print orientation and moisture conditioning strongly affect strength."
   },
   {
     "materialId": "mat-low-carbon-steel",
     "name": "Low-carbon steel",
     "densityKgM3": 7850.0,
     "elasticModulusGpa": 200.0,
+    "yieldStrengthMpa": 250.0,
+    "maxServiceTempC": 250.0,
+    "heatDeflectionTempC": null,
     "tensileStrengthMpa": 250.0,
-    "poissonRatio": null
+    "poissonRatio": null,
+    "processes": [
+      "cnc_machining",
+      "sheet_metal"
+    ],
+    "note": "Adds weight but can improve stiffness and wear resistance."
   },
   {
     "materialId": "mat-pla-generic",
     "name": "Generic PLA printed polymer",
     "densityKgM3": 1240.0,
     "elasticModulusGpa": 2.0,
+    "yieldStrengthMpa": 45.0,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 55.0,
     "tensileStrengthMpa": 60.0,
-    "poissonRatio": 0.36
+    "poissonRatio": 0.36,
+    "processes": [
+      "additive_fdm"
+    ],
+    "note": "Print settings, orientation, moisture, and temperature control real properties."
   },
   {
     "materialId": "mat-petg-generic",
     "name": "Generic PETG printed polymer",
     "densityKgM3": 1270.0,
     "elasticModulusGpa": 2.1,
+    "yieldStrengthMpa": 40.0,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 70.0,
     "tensileStrengthMpa": 50.0,
-    "poissonRatio": 0.38
+    "poissonRatio": 0.38,
+    "processes": [
+      "additive_fdm"
+    ],
+    "note": "Use supplier data or coupon tests before load-bearing analysis."
   },
   {
     "materialId": "mat-sla-resin-generic",
     "name": "Generic standard SLA resin",
     "densityKgM3": 1180.0,
     "elasticModulusGpa": 2.5,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 55.0,
     "tensileStrengthMpa": 55.0,
-    "poissonRatio": 0.38
+    "poissonRatio": 0.38,
+    "processes": [
+      "additive_sla"
+    ],
+    "note": "Post-cure, age and sunlight change resin properties. Use the resin's datasheet."
   },
   {
     "materialId": "mat-pa12-sls",
     "name": "Nylon PA12 (SLS powder)",
     "densityKgM3": 1010.0,
     "elasticModulusGpa": 1.7,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 95.0,
     "tensileStrengthMpa": 48.0,
-    "poissonRatio": 0.39
+    "poissonRatio": 0.39,
+    "processes": [
+      "additive_sls"
+    ],
+    "note": "Powder refresh ratio and machine settings change properties. Use the supplier's datasheet."
   },
   {
     "materialId": "mat-fr4-generic",
     "name": "Generic FR-4 PCB laminate",
     "densityKgM3": 1850.0,
     "elasticModulusGpa": 22.0,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": 130.0,
+    "heatDeflectionTempC": null,
     "tensileStrengthMpa": null,
-    "poissonRatio": 0.13
+    "poissonRatio": 0.13,
+    "processes": [
+      "pcb_fabrication"
+    ],
+    "note": "Board stack-up and laminate vendor data are required for structural or thermal analysis."
   }
 ]

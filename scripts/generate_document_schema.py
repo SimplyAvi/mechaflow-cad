@@ -4,7 +4,7 @@
     python scripts/generate_document_schema.py
 
 Writes schema/document.schema.json (the frontend validates against it),
-schema/materials.json (the densities and stiffnesses the frontend works from) and the seed
+schema/materials.json (the material figures the frontend rolls mass up and compares from) and the seed
 project read as documents (a fixture both test suites share).
 """
 
@@ -35,9 +35,14 @@ def generated_files() -> dict[Path, str]:
             "name": material.name,
             "densityKgM3": material.properties.density_kg_m3,
             "elasticModulusGpa": material.properties.elastic_modulus_gpa,
+            "yieldStrengthMpa": material.properties.yield_strength_mpa,
+            "maxServiceTempC": material.properties.max_service_temp_c,
+            "heatDeflectionTempC": material.properties.heat_deflection_temp_c,
             "tensileStrengthMpa": material.properties.ultimate_strength_mpa
             or material.properties.yield_strength_mpa,
             "poissonRatio": material.properties.poisson_ratio,
+            "processes": [process.value for process in material.compatible_processes],
+            "note": " ".join(material.notes),
         }
         for material in DEFAULT_MATERIALS
         if material.properties.density_kg_m3

@@ -48,8 +48,8 @@ function EditForm({ item, onSubmit, onCancel }: {
   </form>;
 }
 
-function Card({ charter, item, busy, decide }: {
-  charter: Charter; item: CharterSuggestion; busy: boolean;
+function Card({ charter, item, decide }: {
+  charter: Charter; item: CharterSuggestion;
   decide: (label: string, message: string, change: (charter: Charter) => Charter) => void;
 }) {
   const id = useId();
@@ -62,7 +62,6 @@ function Card({ charter, item, busy, decide }: {
 
   /** Buttons come and go with the status, so focus stays on the card itself. */
   const run = (label: string, message: string, change: (charter: Charter) => Charter) => {
-    if (busy) return;
     setProblem('');
     decide(label, message, change);
     card.current?.focus({ preventScroll: true });
@@ -162,11 +161,10 @@ export function CharterQueue({ projects, crowded, asked, onAnswered }: {
     </h3>
     {open && <>
       <p className="charter-about">Read from the purpose of {project.name}. Nothing is used until you accept it.</p>
-      {all.length > 1 && <button type="button" className="charter-all" onClick={() => {
-        if (!projects.busy) decide(`Accept ${all.length} charter suggestions`, `Accepted ${all.length} suggestions.`, acceptAllSuggestions);
-      }}>Accept all {all.length}</button>}
+      {all.length > 1 && <button type="button" className="charter-all"
+        onClick={() => decide(`Accept ${all.length} charter suggestions`, `Accepted ${all.length} suggestions.`, acceptAllSuggestions)}>Accept all {all.length}</button>}
       <ol>
-        {charter.suggestions.map(item => <Card key={`${project.id}:${item.id}`} charter={charter} item={item} busy={projects.busy} decide={decide} />)}
+        {charter.suggestions.map(item => <Card key={`${project.id}:${item.id}`} charter={charter} item={item} decide={decide} />)}
       </ol>
     </>}
   </section>;

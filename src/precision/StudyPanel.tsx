@@ -6,8 +6,9 @@ import { densityOf, partMassKg } from './massProperties';
 import { massText } from './AssemblyPanels';
 import type { Vec3 } from './model';
 import {
-  acrossLayers, amountText, analysisRefusal, checkStudy, loadVector, mateLabel, matesOf, putFixture, putLoad, removeRecord, removeStudy,
-  STANDARD_GRAVITY, studyFor, studyMaterial, studyProvenanceLabels, subjectOf, targetKey, targetOf,
+  acrossLayers, analysisRefusal, checkStudy, directionName, directions, loadKinds, loadVector, mateLabel, matesOf,
+  putFixture, putLoad, removeRecord, removeStudy, STANDARD_GRAVITY, studyFor, studyMaterial, studyProvenanceLabels, subjectOf,
+  targetKey, targetOf, vectorSize, vectorText,
 } from './studies';
 import { PrintStrength } from './PrintStrength';
 import { printProcesses } from './printing';
@@ -19,30 +20,8 @@ import type { Modeling } from './useModeling';
 /* One part's study: what holds it, what loads it, and what is still missing. It
  * defines an analysis; it never shows a result, because nothing has been solved. */
 
-const directions: { name: string; unit: Vec3 }[] = [
-  { name: 'Down (−Z)', unit: [0, 0, -1] }, { name: 'Up (+Z)', unit: [0, 0, 1] },
-  { name: '+X', unit: [1, 0, 0] }, { name: '−X', unit: [-1, 0, 0] },
-  { name: '+Y', unit: [0, 1, 0] }, { name: '−Y', unit: [0, -1, 0] },
-];
 /** Keeps a vector that lies along no axis, such as a computed moment. */
 const AS_IS = 'As it is';
-const size = (vector: Vec3) => Math.hypot(...vector);
-const directionName = (vector: Vec3) => directions.find(({ unit }) => unit.every((value, i) => Math.abs(value - vector[i] / size(vector)) < 1e-6))?.name;
-
-const loadKinds = {
-  force: { label: 'Force', unit: 'N' },
-  moment: { label: 'Torque', unit: 'N·m' },
-  gravity: { label: 'Gravity', unit: 'm/s²' },
-} as const;
-type LoadKind = keyof typeof loadKinds;
-
-function vectorText(load: StudyLoad): string {
-  const vector = loadVector(load);
-  if (!vector) return 'Size not decided';
-  const along = size(vector) ? directionName(vector) : undefined;
-  return along ? `${amountText(size(vector))} ${loadKinds[load.kind].unit}, ${along}`
-    : `${amountText(size(vector))} ${loadKinds[load.kind].unit} (${vector.map(amountText).join(', ')})`;
-}
 
 /** The faces and mate connectors a load or fixture can be bound to. */
 function TargetSelect({ label, value, faces, mates, onChange }: {
@@ -78,7 +57,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
   const panel = useRef<HTMLElement>(null);
   const [problem, setProblem] = useState('');
   const [fixtureTarget, setFixtureTarget] = useState('');
-  const [kind, setKind] = useState<LoadKind>('force');
+  const [kind, setKind] = useState<StudyLoad['kind']>('force');
   const [loadTarget, setLoadTarget] = useState('');
   const [magnitude, setMagnitude] = useState('');
   const [direction, setDirection] = useState(directions[0].name);
@@ -160,8 +139,8 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
     setEditing(load);
     setKind(load.kind);
     setLoadTarget(target ? targetKey(target) : '');
-    setMagnitude(vector ? String(Number(size(vector).toPrecision(6))) : '');
-    setDirection(!vector || !size(vector) ? directions[0].name : directionName(vector) ?? AS_IS);
+    setMagnitude(vector ? String(Number(vectorSize(vector).toPrecision(6))) : '');
+    setDirection(!vector || !vectorSize(vector) ? directions[0].name : directionName(vector) ?? AS_IS);
     setProblem('');
   };
 
@@ -180,7 +159,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
     if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) { setProblem('Enter a size greater than zero, up to 100,000.'); return; }
     const previous = editing && loadVector(editing);
     const unit = directions.find(item => item.name === direction)?.unit
-      ?? (previous && previous.map(value => value / size(previous)) as unknown as Vec3);
+      ?? (previous && previous.map(value => value / vectorSize(previous)) as unknown as Vec3);
     if (!unit) return;
     const vector = unit.map(value => Number((value * amount).toPrecision(6)) + 0) as unknown as Vec3;
     const base = { id: editing?.id ?? crypto.randomUUID(), provenance: 'user-stated' as const, reason: 'Set by you.' };
@@ -268,7 +247,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, onReview, 
         {editing ? <p className="study-editing">Changing {editing.name}</p>
           : <label>Load type
             <select value={kind} onChange={event => {
-              const next = event.target.value as LoadKind;
+              const next = event.target.value as StudyLoad['kind'];
               setKind(next);
               setMagnitude(next === 'gravity' ? String(STANDARD_GRAVITY) : '');
               setDirection(directions[0].name);
