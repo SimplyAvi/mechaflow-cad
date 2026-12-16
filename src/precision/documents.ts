@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.14';
+export const DOCUMENT_SCHEMA_VERSION = '2.15';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -263,9 +263,12 @@ export interface ReferenceLink {
   /** Why the state holds. Empty only while the link is not checked. */
   reason: string;
 }
+/** A value an analysis rests on that the user set, in place of the built-in one. */
+export interface Assumption { id: string; label: string; value: number; unit: string | null; reason: string }
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
+  assumptions?: Assumption[];
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
   // Wiring: nets say what is connected, routes say where the wire runs.
   nets: Net[]; routes: CableRoute[];

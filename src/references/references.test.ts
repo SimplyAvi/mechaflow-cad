@@ -105,7 +105,8 @@ describe('search', () => {
   it('matches every word across summaries and tags, by prefix', () => {
     // "engine" is also a prefix of Engineering ToolBox, whose table speaks of property class.
     expect(found('engine class')).toEqual(['EX-100', 'Metric nut proof loads']);
-    expect(found('emiss')).toEqual(['EX-100']);
+    // The shipped vehicle regulations speak of emissions too.
+    expect(found('emiss').sort()).toEqual(['40 CFR Part 600', '40 CFR Part 86', 'EX-100', 'Regulation (EU) 2024/1257']);
     expect(found('bend radius')).toEqual(['manufacturer-bend-radius-required']);
     expect(found('wire-harness')).toEqual(['manufacturer-bend-radius-required']);
     expect(found('engine helicopter')).toEqual([]);

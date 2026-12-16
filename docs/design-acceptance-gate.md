@@ -1,15 +1,18 @@
 # Design acceptance gate
 
-The `Design acceptance gate` CI job builds the app, starts the real FastAPI backend, and drives two design journeys in headless Chromium:
+The `Design acceptance gate` CI job builds the app, starts the real FastAPI backend, and drives three design journeys in headless Chromium:
 
 - an industrial pick-and-place arm (`e2e/journeys/robot-arm.ts`)
 - a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
+- a car that has to reach a top speed (`e2e/journeys/vehicle.ts`)
 
 ## What a green run proves
 
 Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, being asked which kind, starting a blank design with recorded requirements, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, naming connectors and nets in the 3D workspace (and, for the arm, checking the cable over joint travel and exporting it), saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
 
 In the 3D workspace, a requirement can be cross-referenced against a reference with a reasoned compliance state that survives a reload, a sample assembly renders, can be selected and measured, and explodes, a labeled part tree is proposed from the stated design and applied only when accepted, with a fidelity target per node, a named part document can be saved and survives a reload, proposed parts and joints are reviewed and applied only when accepted, a new project requires a one-sentence purpose whose suggestions apply only when accepted and then scope the next design, a second project keeps its documents and designs apart from the first, a part can be sketched and extruded into a solid, and a sketch can be constrained from under-defined to fully defined, shows when it is over-defined, and drives the size of its solid. The same part can be modeled with the keyboard alone, edits, sketch geometry and constraints can be undone and redone, the feature tree can be walked with arrows, and faces and edges can be picked through the selection filter. An extruded solid can be cut, drilled, filleted and chamfered, keeping each feature on its face or edge through a reload and a depth edit. Saved parts can be inserted into an assembly, mated, and articulated by dragging within limits. A component can be declared anchored, driven or free, is marked so in the view, and a motion preview moves what may move and nothing anchored. A part node of an accepted tree can be opened, modeled, placed in the assembly and mated, and a robot gripper is broken down with the number of fingers asked for. A component can be given a study: proposed fixtures and loads are accepted one at a time, a load is bound to a named face, and the study reads as defined but not solved, through a reload. A part can be set to FDM printing: a thin wall is measured and reported, time and cost show as ranges with their assumptions, turning the part changes them, and its study carries strength that differs across the layers. A material choice for a component can be recorded with its estimated figures and the reason the other option was rejected, and a design-rationale report shows it with requirement coverage and a standards matrix and downloads as Markdown.
+
+For the car, the same front door asks what kind it is, proposes a part tree for that powertrain, screens top speed, acceleration and mass with their trust level, shows combustion, thermal, drivetrain dynamics and crash as unsupported with no figure, counts a placed part against the mass budget, links an EPA rule with a reasoned judgement, and carries all of it into the report.
 
 It does not prove that the model is real CAD. Cockpit parts are still box and cylinder proxies and its joint types are labels, workspace mates solve open chains without collision checks, and the analysis is screening, not FEA. The steps that would prove more are written already and marked pending.
 
@@ -39,7 +42,7 @@ Pending steps run in a throwaway copy of the session, including its browser file
 
 ## Add a step
 
-Add it to a journey file, or to `e2e/journeys/shared.ts` if both journeys need it. A step is an id, a title, and a `run` function that acts as a user and asserts on what the user can see.
+Add it to a journey file, or to `e2e/journeys/shared.ts` if more than one journey needs it. A step is an id, a title, and a `run` function that acts as a user and asserts on what the user can see.
 
 - Select by role and accessible name, never by CSS class.
 - Ids are permanent.

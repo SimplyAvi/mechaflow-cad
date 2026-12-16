@@ -45,6 +45,7 @@ import { PrintPanel } from './PrintPanel';
 import { DecisionPanel } from './DecisionPanel';
 import { projectDocuments } from './decisions';
 import { acceptedFacts, ReportView } from '../report/ReportView';
+import { AnalysisPanel } from '../analysis/AnalysisPanel';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
@@ -187,9 +188,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
-  /** Proposals, references, standard parts, a study, wiring, decisions and a print setup share the
-   * right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'print' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
+   * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'print' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -208,6 +209,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   /** The component whose decisions are shown, or null for the document itself. */
   const [deciding, setDeciding] = useState<string | null>(null);
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
+  // Analyses belong to a design, so the panel waits while a part is on screen.
+  const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
   const [reporting, setReporting] = useState(false);
   /** Where focus was, so closing the report puts it back. */
   const reportOpener = useRef<HTMLElement | null>(null);
@@ -342,8 +345,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    // A study, decisions or print setup belong to the document being left; references and parts do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'print' ? null : current);
+    // A study, decisions, analyses or print setup belong to the document being left; references and parts do not.
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'print' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -651,6 +654,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: openReport,
+    analysesOpen: analyzed !== null, onToggleAnalyses: () => {
+      setSide(analyzed ? null : 'analyses');
+      // On a small screen the two panels would cover each other.
+      if (!analyzed && !roomForTree()) setTreeOpen(false);
+    },
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleWiring: () => {
       setSide(wiringOpen ? null : 'wiring');
@@ -757,7 +765,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || printing ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || printing ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -905,6 +913,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       {printing && <PrintPanel key={printing.id} modeling={modeling} documents={documents} part={printing} locked={sketching} onClose={closePrint} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
         instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
+      {analyzed && <AnalysisPanel key={analyzed.id} documents={documents} assembly={analyzed} rebuilt={assembling.rebuilt} library={assembling.library}
+        locked={sketching} onReport={openReport} onClose={() => { setSide(null); focusViewport(); }} />}
     </main>
 
     <footer className="precision-status">

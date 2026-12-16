@@ -18,7 +18,7 @@ It holds our own short paraphrases and links to official sources. It never holds
 
 An entry's identity is its kind, issuing body, identifier and edition. A new edition is a new entry, so links stay on the edition they were checked against.
 
-The four rules in `data/standards-advisory-rules.seed.json` ship with the app as read-only `advisory-rule` entries. They are this project's heuristics, not standards. The sources of the [standard-parts library](standard-parts.md) ship as read-only `datasheet` entries.
+The four rules in `data/standards-advisory-rules.seed.json` ship with the app as read-only `advisory-rule` entries. They are this project's heuristics, not standards. The sources of the [standard-parts library](standard-parts.md) ship as read-only `datasheet` entries. `data/vehicle-references.seed.json` adds read-only pointers to vehicle emissions, fuel economy, safety, approval and road-load rules: paraphrased, linked to the official source and never a finding that one applies or is met. The [car analyses](analyses.md) cite them.
 
 ## Import
 

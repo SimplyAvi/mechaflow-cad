@@ -219,6 +219,7 @@ function assembly(doc: AssemblyDocument): void {
   }
   studies(doc.studies ?? [], new Set(placed.keys()), 'a component of this assembly');
   decisions(doc.decisions ?? []);
+  unique(doc.assumptions ?? []);
   unique(doc.mates);
   for (const mate of doc.mates) {
     json(mate.metadata);

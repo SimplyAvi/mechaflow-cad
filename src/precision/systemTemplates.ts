@@ -21,6 +21,8 @@ export interface TemplateNode {
   digit: string | null;
   /** Included only when the design has at least this many fingers, whichever they are. */
   finger: number | null;
+  /** Included only for these `brief.templateId` values, so one template covers its variants. */
+  only: string[] | null;
   children: TemplateNode[];
 }
 export interface SystemTemplate {
@@ -79,7 +81,7 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
         if (!(name in fragments)) fail(`${where} uses the unknown fragment ${name}.`);
         return nodes(fragments[name], `fragment ${name}`, [...used, name]);
       }
-      const node = record(entry, where, ['key', 'name', 'role', 'fidelity', 'requirements', 'item', 'digit', 'finger', 'children']);
+      const node = record(entry, where, ['key', 'name', 'role', 'fidelity', 'requirements', 'item', 'digit', 'finger', 'only', 'children']);
       const key = text(node.key, `${where} node key`);
       const at = `${where}/${key}`;
       // Keys become part of record identities, joined by "/".
@@ -95,8 +97,9 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
       if (digit && !digits.some(known => known.id === digit)) fail(`${at} names the unknown digit ${digit}.`);
       const finger = node.finger === undefined ? null : Number(node.finger);
       if (finger !== null && !(Number.isInteger(finger) && finger > 0)) fail(`${at}: finger is a whole number above zero.`);
+      const only = node.only === undefined ? null : list(node.only, `${at} only`).map(id => text(id, at));
       return [{
-        key, name: text(node.name, `${at} name`), role: text(node.role, `${at} role`), fidelity, requirements, item, digit, finger,
+        key, name: text(node.name, `${at} name`), role: text(node.role, `${at} role`), fidelity, requirements, item, digit, finger, only,
         children: node.children === undefined ? [] : nodes(node.children, at, used),
       }];
     });
@@ -113,7 +116,12 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
     // Names are how people tell nodes apart, so a tree may not repeat one.
     const names = (items: TemplateNode[]): string[] => items.flatMap(node => [node.name, ...names(node.children)]);
     distinct(names(tree), `${id} names`);
-    return { id, version, label: text(template.label, `${id} label`), appliesTo: list(template.appliesTo, `${id} appliesTo`).map(item => text(item, id)), nodes: tree };
+    const appliesTo = list(template.appliesTo, `${id} appliesTo`).map(item => text(item, id));
+    const stray = (items: TemplateNode[]): string | undefined => items.flatMap(node => node.only ?? []).find(item => !appliesTo.includes(item))
+      ?? items.map(node => stray(node.children)).find(Boolean);
+    const unknown = stray(tree);
+    if (unknown) fail(`${id} limits a node to ${unknown}, which it does not apply to.`);
+    return { id, version, label: text(template.label, `${id} label`), appliesTo, nodes: tree };
   });
   distinct(templates.map(template => template.id), 'templates');
   distinct(templates.flatMap(template => template.appliesTo), 'appliesTo');

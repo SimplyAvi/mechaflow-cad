@@ -47,6 +47,7 @@ export function planSystemTree(brief: DesignBrief, template: SystemTemplate, dat
   const plan = (nodes: TemplateNode[], parentPath: string | null): PlannedNode[] => nodes.flatMap(spec => {
     if (spec.digit && !digits.ids.has(spec.digit)) return [];
     if (spec.finger && spec.finger > digits.count) return [];
+    if (spec.only && !spec.only.includes(brief.templateId ?? '')) return [];
     const path = parentPath ? `${parentPath}/${spec.key}` : spec.key;
     const children = plan(spec.children, path);
     // A group whose every member was left out is left out too.

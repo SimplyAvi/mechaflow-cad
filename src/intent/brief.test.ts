@@ -24,7 +24,11 @@ describe('classifying what the user is building', () => {
     ['A three finger gripper', 'hand', 'robot'],
     ['A hand', 'hand', null],
     ['A humanoid arm with a hand', 'arm', 'human'],
-    ['A car that reaches 120 km/h', null, null],
+    ['A car that reaches 120 km/h', 'vehicle', null],
+    ['An electric car', 'vehicle', 'electric'],
+    ['A petrol hatchback', 'vehicle', 'combustion'],
+    ['A robot arm that welds car bodies', 'arm', null],
+    ['A boat that reaches 30 km/h', null, null],
     ['A hand-built chair', null, null],
     ['A table made by hand', null, null],
   ])('reads "%s"', (statement, domainId, kindId) => {

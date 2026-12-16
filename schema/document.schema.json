@@ -139,6 +139,15 @@
           "title": "Referencelinks",
           "type": "array"
         },
+        "assumptions": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/Assumption"
+          },
+          "maxItems": 100,
+          "title": "Assumptions",
+          "type": "array"
+        },
         "parts": {
           "items": {
             "$ref": "#/$defs/PartDocument"
@@ -412,6 +421,58 @@
         "changes"
       ],
       "title": "AssemblyProposal",
+      "type": "object"
+    },
+    "Assumption": {
+      "additionalProperties": false,
+      "description": "A value an analysis rests on that the user set, in place of the built-in one.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "value",
+        "unit",
+        "reason"
+      ],
+      "title": "Assumption",
       "type": "object"
     },
     "Body": {
@@ -4634,7 +4695,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.14",
+      "const": "2.15",
       "title": "Schema Version",
       "type": "string"
     },

@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.14"
+DOCUMENT_SCHEMA_VERSION = "2.15"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -540,6 +540,17 @@ class Requirement(DocumentModel):
     value: float | Text
     unit: Text | None
     provenance: Literal["user-stated", "inferred", "defaulted"]
+
+
+class Assumption(DocumentModel):
+    """A value an analysis rests on that the user set, in place of the built-in one."""
+
+    id: Text
+    label: Text
+    value: Annotated[float, Field(allow_inf_nan=False)]
+    unit: Text | None
+    # Why the user holds this value. May be left empty.
+    reason: Annotated[str, Field(max_length=4096)]
 
 
 class DesignBrief(DocumentModel):
@@ -1217,6 +1228,8 @@ class AssemblyDocument(DocumentModel):
     # Optional, like the dependencies above: only a design started from the intent entry has one.
     brief: DesignBrief = Field(default=None)
     reference_links: list[ReferenceLink] = Field(default=None, max_length=1000)
+    # Optional: only a design whose analysis inputs the user changed has any.
+    assumptions: list[Assumption] = Field(default=None, max_length=100)
     parts: list[PartDocument] = Records
     instances: list[AssemblyInstance] = Records
     mates: list[Mate] = Records
@@ -1251,6 +1264,7 @@ class AssemblyDocument(DocumentModel):
             placed[instance.id] = part
         _check_studies(self.studies or [], set(placed), "a component of this assembly")
         _unique(self.decisions or [], "decision")
+        _unique(self.assumptions or [], "assumption")
         _unique(self.mates, "mate")
         for mate in self.mates:
             if mate.ends[0].instance_id == mate.ends[1].instance_id:
@@ -1354,7 +1368,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.14"] = Field(alias="schema_version")
+    schema_version: Literal["2.15"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1426,8 +1440,9 @@ def upgrade_document(data: Any) -> Any:
     on mate ends (2.8), the stack primitive and optional instance demand (2.9), the optional
     drive on a mate (2.10), the optional per-part studies (2.11) and an assembly's nets and cable
     routes, with the optional connector type on ports (2.12) and the optional decision records
-    (2.13) and the optional print setup on a part (2.14). Every change is deterministic, so a part
-    and the copy pinned inside an assembly stay identical.
+    (2.13), the optional print setup on a part (2.14) and an assembly's optional analysis
+    assumptions (2.15). Every change is deterministic, so a part and the copy pinned inside an
+    assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
