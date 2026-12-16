@@ -38,6 +38,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>Cut removes a sketched profile. Hole, Fillet and Chamfer work on faces and edges you click or choose from a list. Double-click a feature in the tree to edit it.</dd>
       <dt>Assemble parts</dt>
       <dd>New assembly, Insert component, then Mate two points. The first component is grounded. Drag a mated part, or select the mate and use its slider or exact value. Undo takes back each step, and Delete removes the selected mate or component. Only open chains are solved, and nothing checks for collisions.</dd>
+      <dt>Motion</dt>
+      <dd>Each component is Ground (anchored), Static (held to its parent), Driven (an actuator moves it) or Free (it moves passively or floats). Set it with Motion role, or Motion on a mate. A driven mate records speed and range for sizing a motor later. Preview motion sweeps every driven and free joint and saves nothing: no forces or collisions.</dd>
       <dt>Pointer</dt>
       <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>

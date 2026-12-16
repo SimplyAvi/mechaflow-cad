@@ -222,21 +222,6 @@ export const joinParts = (id: string, joints: JointSpec[]): Step => ({
   },
 });
 
-export const motionSemantics = (id: string, anchored: string, moving: string, motion: 'Driven' | 'Free'): Step => ({
-  id: `${id}.motion-semantics`,
-  title: `Declare ${anchored} anchored and ${moving} ${motion.toLowerCase()}`,
-  pending: 'F16',
-  run: async (context) => {
-    const { page, expect } = context;
-    const role = page.getByRole('combobox', { name: /motion role/i });
-    await selectPart(context, anchored);
-    await role.selectOption({ label: 'Ground' });
-    await selectPart(context, moving);
-    await role.selectOption({ label: motion });
-    await expect(page.getByRole('img', { name: new RegExp(`${moving}.*${motion}`, 'i') })).toBeVisible();
-  },
-});
-
 export const wire = (id: string, from: string, to: string): Step => ({
   id: `${id}.wiring`,
   title: `Route a visible wire from ${from} to ${to}`,
@@ -712,7 +697,7 @@ const extrudeBlock = async ({ page }: StepContext, [length, width, depth]: LinkS
 };
 
 const component = (page: StepContext['page'], name: string) =>
-  page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*Grounded)?$`) });
+  page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*(Grounded|Static|Driven|Free)( · standard)?)?$`) });
 
 export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]): Step => ({
   id: `${id}.assembly-insert`,
@@ -815,6 +800,48 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
 
     await saveDocumentNamed(context, assembly);
     await leaveWorkspace(context);
+  },
+});
+
+export const motionSemantics = (id: string, assembly: string, anchored: string, moving: string, motion: 'Driven' | 'Free'): Step => ({
+  id: `${id}.motion-semantics`,
+  title: `Declare ${anchored} anchored and ${moving} ${motion.toLowerCase()}, see it marked, and preview only what may move`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(assembly);
+
+    const role = page.getByRole('combobox', { name: /motion role/i });
+    await component(page, anchored).click();
+    await role.selectOption({ label: 'Ground' });
+    await component(page, moving).click();
+    await role.selectOption({ label: motion });
+    await expect(page.getByRole('img', { name: `${anchored}: Ground`, exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: `${moving}: ${motion}`, exact: true })).toBeVisible();
+
+    const centerOf = async (name: string): Promise<string> => {
+      await component(page, name).click();
+      const panel = page.getByRole('region', { name: 'Selected solid' });
+      await expect(panel.getByRole('heading', { name })).toBeVisible();
+      return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
+    };
+    const anchoredAt = await centerOf(anchored);
+    const movingAt = await centerOf(moving);
+    const start = page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: 'Preview motion' });
+    const preview = page.getByRole('region', { name: 'Motion preview' });
+    await start.click();
+    // Scrub rather than wait for playback, which reduced motion does not start.
+    await preview.getByRole('slider', { name: 'Preview time' }).fill('1');
+    expect(await centerOf(moving), `${moving} moves in the preview`).not.toBe(movingAt);
+    expect(await centerOf(anchored), `${anchored} is anchored`).toBe(anchoredAt);
+    await preview.getByRole('button', { name: 'Stop preview' }).click();
+    expect(await centerOf(moving), 'the preview changes nothing').toBe(movingAt);
+
+    await saveAndReload(context);
+    await component(page, moving).click();
+    await expect(role.locator('option:checked')).toHaveText(motion);
+    await expect(page.getByRole('img', { name: `${moving}: ${motion}`, exact: true })).toBeVisible();
+    await leaveForCockpit(context);
   },
 });
 

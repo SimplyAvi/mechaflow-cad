@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.9"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8")
+DOCUMENT_SCHEMA_VERSION = "2.10"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -778,12 +778,34 @@ class MateLimits(DocumentModel):
         return self
 
 
+Speed = Annotated[float, Field(gt=0)]
+
+
+class MateDrive(DocumentModel):
+    """What a driven joint has to do, recorded for sizing a motor later. Null means not stated."""
+
+    rotation_rad_per_s: Speed | None
+    translation_mm_per_s: Speed | None
+    rotation_rad: Range | None
+    translation_mm: Range | None
+
+    @model_validator(mode="after")
+    def check_order(self) -> MateDrive:
+        if any(span is not None and span[0] > span[1] for span in (self.rotation_rad, self.translation_mm)):
+            raise ValueError("a drive range must be [minimum, maximum]")
+        return self
+
+
 class Mate(DocumentModel):
     """A joint between two instances. The workspace solves open chains of these.
 
     Its freedom is the second end's frame seen from the first: rotation about and
     translation along Z, or for ``planar`` translation in X and Y. ``translationMm``
     limits each translation and ``rotationRad`` the rotation.
+
+    ``motion`` says how that freedom is used: ``static`` holds the joint where it is,
+    ``driven`` is moved by an actuator and ``free`` moves passively. Null is not
+    declared and reads as free. A fastened mate is static whatever it says.
     """
 
     id: Text
@@ -792,7 +814,15 @@ class Mate(DocumentModel):
     ends: Annotated[list[MateEnd], Field(min_length=2, max_length=2)]
     motion: Literal["static", "driven", "free"] | None
     limits: MateLimits | None
+    # Optional, so earlier mates stay as they were.
+    drive: MateDrive = Field(default=None)
     metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_drive(self) -> Mate:
+        if self.drive is not None and self.motion != "driven":
+            raise ValueError("only a driven mate carries a drive")
+        return self
 
 
 # System tree: what a design breaks down into, independent of how it is mated
@@ -971,7 +1001,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.9"] = Field(alias="schema_version")
+    schema_version: Literal["2.10"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1040,8 +1070,9 @@ def upgrade_document(data: Any) -> Any:
     real constraints, and lack only what is optional or new since: the design brief (2.2),
     proposals (2.4), the optional reference links (2.5), the cut, hole, fillet and chamfer
     feature kinds and face names (2.6), an assembly's system tree (2.7), the connector frame
-    on mate ends (2.8) and the stack primitive and optional instance demand (2.9). Every
-    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
+    on mate ends (2.8), the stack primitive and optional instance demand (2.9) and the optional
+    drive on a mate (2.10). Every change is deterministic, so a part and the copy pinned inside
+    an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
@@ -1049,12 +1080,14 @@ def upgrade_document(data: Any) -> Any:
     version = data["schema_version"]
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
+    # 2.8 and 2.9 lack only what is optional: stacks and instance demands (2.9), mate drives (2.10).
+    if version in ("2.8", "2.9"):
+        return upgraded
     document = upgraded.get("document")
     # 2.6 and later already carry the kernel's face names.
-    if version not in ("2.6", "2.7", "2.8"):
+    if version not in ("2.6", "2.7"):
         _rename_cap_faces(document)
-    # 2.8 lacks only what 2.9 made optional.
-    if not isinstance(document, dict) or version == "2.8":
+    if not isinstance(document, dict):
         return upgraded
     kind = document.get("kind")
     # Since 2.4 nothing has been added but optional fields, feature kinds, the system tree and mate frames.

@@ -11,7 +11,7 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import type { SceneEvents } from './SceneController';
 import { SavedDocuments } from './savedDocuments';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setPoses: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setPoses: vi.fn(), setGlyphs: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setSelected = spies.setSelected;
@@ -24,6 +24,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setDimensions() {}
   setSketch() {}
   setSketchLabels() {}
+  setGlyphs = spies.setGlyphs;
   setFilter() {}
   setExploded() {}
   fit() {}
@@ -82,7 +83,7 @@ function mate() {
   fireEvent.click(screen.getByRole('button', { name: 'Create mate' }));
 }
 const linkCenter = () => {
-  fireEvent.click(tree().getByRole('button', { name: 'Link' }));
+  fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
   return within(screen.getByRole('region', { name: 'Selected solid' })).getByText('Center X, Y, Z').nextSibling!.textContent;
 };
 
@@ -98,12 +99,12 @@ describe('assembly in the workspace', () => {
     const { documents, view, mount } = await workspace();
     assemble();
     expect(tree().getByRole('button', { name: /^Base,\s*Grounded$/ })).toBeVisible();
-    expect(tree().getByRole('button', { name: 'Link' })).toBeVisible();
+    expect(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ })).toBeVisible();
     expect(summary()).toHaveTextContent('Degrees of freedom6');
     expect(summary()).toHaveTextContent('Mass108 g');
 
     mate();
-    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Revolute · 0°$/ })).toHaveAttribute('aria-current', 'true');
+    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 0°$/ })).toHaveAttribute('aria-current', 'true');
     expect(summary()).toHaveTextContent('Degrees of freedom1');
     expect(spies.setJoint).toHaveBeenLastCalledWith(expect.objectContaining({ dofs: ['rz'], origin: [50, 0, 0], axis: [0, 0, 1] }));
 
@@ -124,7 +125,7 @@ describe('assembly in the workspace', () => {
     expect(saved).toMatchObject({ revision: 1, mates: [{ kind: 'revolute', limits: { rotationRad: [-Math.PI / 2, Math.PI / 2] } }] });
     view.unmount();
     await mount();
-    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Revolute · 80°$/ })).toBeVisible();
+    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 80°$/ })).toBeVisible();
   });
 
   it('previews a drag from the viewport, keeps it on release and drops it on Escape', async () => {
@@ -132,7 +133,7 @@ describe('assembly in the workspace', () => {
     assemble();
     mate();
     const id = () => spies.setPoses.mock.lastCall![0] as { id: string; position: number[] }[];
-    fireEvent.click(tree().getByRole('button', { name: 'Link' }));
+    fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
     const linkId = spies.setSelected.mock.lastCall![0] as string, baseId = id().find(part => part.id !== linkId)!.id;
     const still: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
     expect(events().onDragStart(baseId)).toBeNull();
@@ -171,7 +172,7 @@ describe('assembly in the workspace', () => {
     expect(rotation()).toBe('55');
 
     // While a joint is held, Undo waits; the drag is then one step.
-    fireEvent.click(tree().getByRole('button', { name: 'Link' }));
+    fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
     const linkId = spies.setSelected.mock.lastCall![0] as string;
     act(() => { events().onDragStart(linkId); });
     for (const rz of [0.1, 0.2]) act(() => events().onDrag(linkId, { tx: 0, ty: 0, tz: 0, rz }));
@@ -189,7 +190,7 @@ describe('assembly in the workspace', () => {
     undo();
     expect(tree().getByText('No mates yet. Components move only when mated.')).toBeVisible();
     undo();
-    expect(tree().queryByRole('button', { name: 'Link' })).not.toBeInTheDocument();
+    expect(tree().queryByRole('button', { name: /^Link(,\s*\w+)?$/ })).not.toBeInTheDocument();
     redo();
     redo();
     expect(tree().getByRole('button', { name: /^Revolute 1/ })).toBeVisible();
@@ -203,15 +204,15 @@ describe('assembly in the workspace', () => {
     press('Delete');
     expect(tree().getByText('No mates yet. Components move only when mated.')).toBeVisible();
     press('z', { ctrlKey: true });
-    fireEvent.click(tree().getByRole('button', { name: 'Link' }));
+    fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
     command('Mate');
     expect(screen.getByRole('region', { name: 'New mate' })).toBeVisible();
     press('z', { ctrlKey: true });
     expect(screen.queryByRole('region', { name: 'New mate' })).not.toBeInTheDocument();
     press('z', { ctrlKey: true, shiftKey: true });
-    fireEvent.click(tree().getByRole('button', { name: 'Link' }));
+    fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
     press('Delete');
-    expect(tree().queryByRole('button', { name: 'Link' })).not.toBeInTheDocument();
+    expect(tree().queryByRole('button', { name: /^Link(,\s*\w+)?$/ })).not.toBeInTheDocument();
     press('z', { ctrlKey: true });
     expect(tree().getByRole('button', { name: /^Revolute 1/ })).toBeVisible();
   });
@@ -247,7 +248,7 @@ describe('assembly in the workspace', () => {
     expect(tree().getByRole('button', { name: /^Revolute 1/ })).toBeVisible();
     command('Undo');
     expect(tree().queryByRole('button', { name: /^Revolute 1/ })).not.toBeInTheDocument();
-    expect(tree().getByRole('button', { name: 'Link' })).toBeVisible();
+    expect(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ })).toBeVisible();
   });
 
   it('forgets a selected system tree node once something else is selected', async () => {
@@ -295,6 +296,95 @@ describe('assembly in the workspace', () => {
     command('Remove');
     expect(tree().queryByRole('button', { name: /^Base/ })).not.toBeInTheDocument();
     expect(tree().getByText('No mates yet. Components move only when mated.')).toBeVisible();
+  });
+
+  it('declares what is anchored and what moves, in the tree, the glyphs and the saved document', async () => {
+    const { documents, view, mount } = await workspace();
+    assemble();
+    mate();
+    const row = (name: RegExp) => tree().getByRole('button', { name });
+    const glyphs = () => (spies.setGlyphs.mock.lastCall![0] as { name: string; role: string }[]).map(({ name, role }) => `${name} ${role}`);
+    expect(glyphs()).toEqual(['Base ground', 'Link free']);
+    const labels = within(summary()).getByRole('checkbox', { name: 'Show motion labels' });
+    fireEvent.click(labels);
+    expect(glyphs()).toEqual([]);
+    fireEvent.click(labels);
+
+    fireEvent.click(row(/^Link,\s*Free$/));
+    const role = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Motion role' });
+    expect(role()).toHaveValue('free');
+    expect(role()).toHaveAccessibleDescription('Moves passively against Base at Revolute 1.');
+    choose('Motion role', 'Driven');
+    expect(row(/^Link,\s*Driven$/)).toBeVisible();
+    expect(glyphs()).toEqual(['Base ground', 'Link driven']);
+
+    fireEvent.click(row(/^Revolute 1,\s*Driven · Revolute · 0°$/));
+    expect(screen.getByRole('region', { name: 'Selected mate' })).toHaveTextContent('Base (Grounded) to Link (Driven)');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Turning speed' }), { target: { value: '90' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Angle range minimum' }), { target: { value: '-45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply drive' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Angle range needs a number for both ends, or neither.');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Angle range maximum' }), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply drive' }));
+
+    command('Save');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Active document' })).toHaveTextContent('Saved'));
+    const saved = (await documents.open())!.file.document as AssemblyDocument;
+    expect(saved.mates[0]).toMatchObject({ motion: 'driven', drive: { rotationRadPerS: Math.PI / 2, rotationRad: [-Math.PI / 4, Math.PI / 4] } });
+    view.unmount();
+    await mount();
+    expect(row(/^Link,\s*Driven$/)).toBeVisible();
+
+    // Held: the joint keeps its place, loses its freedom and cannot be dragged.
+    fireEvent.click(row(/^Revolute 1/));
+    fireEvent.click(screen.getByRole('radio', { name: 'Static' }));
+    expect(summary()).toHaveTextContent('Degrees of freedom0');
+    expect(screen.getByRole('slider', { name: 'Rotation slider' })).toBeDisabled();
+    expect(screen.queryByRole('form', { name: 'Drive' })).not.toBeInTheDocument();
+    fireEvent.click(row(/^Link,\s*Static$/));
+    expect(events().onDragStart(spies.setSelected.mock.lastCall![0] as string)).toBeNull();
+    expect(commands().getByRole('button', { name: 'Preview motion' })).toHaveAttribute('aria-disabled', 'true');
+
+    // Grounding a second component in the same chain is refused; releasing the base floats it.
+    choose('Motion role', 'Ground');
+    expect(screen.getByRole('alert')).toHaveTextContent('already held by grounded Base');
+    fireEvent.click(row(/^Base,\s*Grounded$/));
+    choose('Motion role', 'Free');
+    expect(row(/^Base,\s*Free$/)).toBeVisible();
+    expect(role()).toHaveAccessibleDescription('Nothing grounds it, so it floats and its mates move with it.');
+  });
+
+  it('previews the motion without changing the assembly, and ends on Stop, Escape or an edit', async () => {
+    // Reduced motion: the slider is the only way the preview moves, which also makes it exact.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
+    await workspace();
+    assemble();
+    mate();
+    const before = linkCenter();
+    const bar = () => screen.queryByRole('region', { name: 'Motion preview' });
+    const scrub = () => fireEvent.change(screen.getByRole('slider', { name: 'Preview time' }), { target: { value: '1' } });
+    command('Preview motion');
+    expect(within(bar()!).queryByRole('button', { name: /^(Play|Pause)$/ })).not.toBeInTheDocument();
+    expect(bar()).toHaveTextContent('nothing is saved');
+    scrub();
+    expect(linkCenter()).not.toBe(before);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }));
+    expect(bar()).not.toBeInTheDocument();
+    expect(linkCenter()).toBe(before);
+
+    command('Preview motion');
+    scrub();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(bar()).not.toBeInTheDocument();
+    // The preview never became a step: Undo takes back the mate itself.
+    command('Undo');
+    expect(tree().getByText('No mates yet. Components move only when mated.')).toBeVisible();
+    command('Redo');
+
+    command('Preview motion');
+    scrub();
+    command('Undo');
+    expect(bar()).not.toBeInTheDocument();
   });
 
   it('sets a material on a part, with no mass to claim until it has a solid', async () => {

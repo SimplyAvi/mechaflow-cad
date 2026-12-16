@@ -2,12 +2,15 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Keybo
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
-import { resolvePart, type Mate, type PartDocument } from './documents';
+import { resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { densityOf, massRollUp, partMassKg } from './massProperties';
 import {
-  anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, partOf,
+  anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
   type Axis, type Dof, type MateInput,
 } from './mates';
+import {
+  componentMotions, drivePastLimits, jointMotion, mateMotions, roleNames, roleSentence, roleStates, type MotionRole,
+} from './motion';
 import { componentBounds, type Assembling } from './useAssembly';
 import type { Documents } from './useDocuments';
 import { lengthText, type Modeling } from './useModeling';
@@ -30,7 +33,8 @@ const dofNames: Record<Dof, string> = { rz: 'Rotation', tz: 'Travel', tx: 'Slide
 
 export function jointText(mate: Mate, values: Record<Dof, number>, units: AuthoringUnit): string {
   const kind = mateKinds.find(item => item.kind === mate.kind)?.label ?? 'Not solved';
-  return [kind, ...mateDofs(mate.kind).map(dof => `${number(shown(dof, values[dof], units))}${isRotation(dof) ? '°' : ` ${units}`}`)].join(' · ');
+  const motion = jointMotion(mate);
+  return [...(motion ? [roleNames[motion]] : []), kind, ...mateDofs(mate.kind).map(dof => `${number(shown(dof, values[dof], units))}${isRotation(dof) ? '°' : ` ${units}`}`)].join(' · ');
 }
 
 /* Mate limits apply to every freedom of the same sort: travel in mm, rotation in radians. */
@@ -71,7 +75,11 @@ function Problem({ modeling }: { modeling: Modeling }) {
   return modeling.problem ? <p className="panel-problem" role="alert">{modeling.problem}</p> : null;
 }
 
-/** Choose the two connectors, the joint and its axis. */
+const motionChoices: Record<MateMotion, string> = {
+  free: 'Free: moves passively', driven: 'Driven: an actuator moves it', static: 'Static: held in place',
+};
+
+/** Choose the two connectors, the joint, its axis and how it moves. */
 export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
   const { assembling, units } = modeling;
   const assembly = assembling.assembly!;
@@ -85,6 +93,7 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
   const [kind, setKind] = useState<MateInput['kind']>('revolute');
   const [axis, setAxis] = useState<Axis>('Z');
   const [limits, setLimits] = useState(emptyLimits);
+  const [motion, setMotion] = useState<MateMotion>('free');
   const [invalid, setInvalid] = useState('');
   const refused = mateRefusal(assembly, baseId, movingId);
   const chosen = mateKinds.find(item => item.kind === kind)!;
@@ -96,7 +105,7 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
     event.preventDefault();
     try {
       setInvalid('');
-      assembling.createMate({ kind, axis, limits: readLimits(limits, chosen.dofs, units), base: { instanceId: baseId, anchorId: anchors.base }, moving: { instanceId: movingId, anchorId: anchors.moving } });
+      assembling.createMate({ kind, axis, motion: chosen.dofs.length ? motion : null, limits: readLimits(limits, chosen.dofs, units), base: { instanceId: baseId, anchorId: anchors.base }, moving: { instanceId: movingId, anchorId: anchors.moving } });
     } catch (cause) { setInvalid(cause instanceof Error ? cause.message : String(cause)); }
   };
   const side = (label: 'Base' | 'Moving', id: string, choose: (next: string) => void) => {
@@ -137,6 +146,11 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
       </label>
     </div>
     <p className="panel-note">{chosen.hint} The moving point is brought onto the base point; parts are not turned.</p>
+    {chosen.dofs.length > 0 && <label className="panel-field">Motion
+      <select value={motion} onChange={event => setMotion(event.target.value as MateMotion)}>
+        {mateMotions.map(item => <option key={item} value={item}>{motionChoices[item]}</option>)}
+      </select>
+    </label>}
     <LimitInputs dofs={chosen.dofs} units={units} value={limits} onChange={setLimits} />
     <div className="panel-actions">
       <button type="submit" className="is-primary" disabled={Boolean(refused) || unbuilt}>Create mate</button>
@@ -150,6 +164,7 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
 function DofControl({ mate, dof, value, units, assembling }: {
   mate: Mate; dof: Dof; value: number; units: AuthoringUnit; assembling: Assembling;
 }) {
+  const held = !movableDofs(mate).length;
   const range = limitsOf(mate, dof);
   const current = shown(dof, value, units);
   const reach = isRotation(dof) ? 180 : Math.max(shown(dof, 500, units), Math.abs(current));
@@ -177,10 +192,10 @@ function DofControl({ mate, dof, value, units, assembling }: {
   };
   return <div className="dof-control">
     <label>{label}
-      <input inputMode="decimal" data-app-undo={text === null ? '' : undefined} value={text ?? String(current)}
+      <input inputMode="decimal" readOnly={held} data-app-undo={text === null ? '' : undefined} value={text ?? String(current)}
         onChange={event => setText(event.target.value)} onBlur={commit} onKeyDown={keys} />
     </label>
-    <input ref={slider} type="range" data-app-undo="" aria-label={`${dofNames[dof]} slider`} aria-valuetext={`${current} ${unitOf(dof, units)}`}
+    <input ref={slider} type="range" disabled={held} data-app-undo="" aria-label={`${dofNames[dof]} slider`} aria-valuetext={`${current} ${unitOf(dof, units)}`}
       min={min} max={max} step="any" value={current}
       onChange={event => { setText(null); move(Number(event.target.value)); }}
       onKeyDown={event => {
@@ -196,12 +211,79 @@ function DofControl({ mate, dof, value, units, assembling }: {
   </div>;
 }
 
+type DriveText = { speed: string; min: string; max: string };
+const driveKeys = (dof: Dof) => isRotation(dof)
+  ? { speed: 'rotationRadPerS' as const, range: 'rotationRad' as const, name: 'Angle', speedName: 'Turning speed' }
+  : { speed: 'translationMmPerS' as const, range: 'translationMm' as const, name: 'Travel', speedName: 'Sliding speed' };
+/** One drive entry per sort of freedom: a planar mate's two slides share theirs. */
+const driveDofs = (dofs: Dof[]): Dof[] => dofs.filter((dof, i) => dofs.findIndex(other => isRotation(other) === isRotation(dof)) === i);
+
+/** What a driven joint has to do. It is recorded for choosing a motor later; none is chosen here. */
+function DriveForm({ mate, units, assembling }: { mate: Mate; units: AuthoringUnit; assembling: Assembling }) {
+  const dofs = driveDofs(mateDofs(mate.kind));
+  const [text, setText] = useState<Partial<Record<Dof, DriveText>>>(() => Object.fromEntries(dofs.map(dof => {
+    const keys = driveKeys(dof), speed = mate.drive?.[keys.speed] ?? null, range = mate.drive?.[keys.range] ?? null;
+    const read = (value: number | null) => value === null ? '' : String(shown(dof, value, units));
+    return [dof, { speed: read(speed), min: read(range?.[0] ?? null), max: read(range?.[1] ?? null) }];
+  })));
+  const [invalid, setInvalid] = useState('');
+  const apply = (event: FormEvent) => {
+    event.preventDefault();
+    const drive: MateDrive = { rotationRadPerS: null, translationMmPerS: null, rotationRad: null, translationMm: null };
+    try {
+      setInvalid('');
+      for (const dof of dofs) {
+        const { speed, min, max } = text[dof]!, keys = driveKeys(dof);
+        if (speed.trim()) {
+          const value = stored(dof, Number(speed), units);
+          if (!(value > 0) || !Number.isFinite(value)) throw Error(`${keys.speedName} must be a number above zero.`);
+          drive[keys.speed] = value;
+        }
+        if (!min.trim() && !max.trim()) continue;
+        const range = [min, max].map(value => stored(dof, value.trim() ? Number(value) : NaN, units)) as [number, number];
+        if (!range.every(Number.isFinite)) throw Error(`${keys.name} range needs a number for both ends, or neither.`);
+        if (range[0] > range[1]) throw Error(`${keys.name} range minimum must not exceed its maximum.`);
+        drive[keys.range] = range;
+      }
+      assembling.setDrive(mate.id, Object.values(drive).some(value => value !== null) ? drive : null);
+    } catch (cause) { setInvalid(cause instanceof Error ? cause.message : String(cause)); }
+  };
+  return <form className="drive-form" aria-label="Drive" onSubmit={apply}>
+    <h3>Drive</h3>
+    <p className="panel-note">What the joint has to do, for sizing a motor later. All fields are optional.</p>
+    {dofs.map(dof => {
+      const keys = driveKeys(dof), unit = unitOf(dof, units);
+      const field = (key: keyof DriveText, label: string, name: string) => <label>{label}
+        <input aria-label={name} inputMode="decimal" placeholder="not set" value={text[dof]![key]}
+          onChange={event => setText({ ...text, [dof]: { ...text[dof]!, [key]: event.target.value } })} />
+      </label>;
+      return <div key={dof}>
+        {field('speed', `${keys.speedName} (${unit}/s)`, keys.speedName)}
+        <fieldset className="limit-fields">
+          <legend>{keys.name} range ({unit})</legend>
+          {field('min', 'Minimum', `${keys.name} range minimum`)}
+          {field('max', 'Maximum', `${keys.name} range maximum`)}
+        </fieldset>
+      </div>;
+    })}
+    <div className="panel-actions"><button type="submit">Apply drive</button></div>
+    {drivePastLimits(mate) && <p className="panel-problem">The drive range reaches past the joint limits. The limits win.</p>}
+    {invalid && <p className="panel-problem" role="alert">{invalid}</p>}
+  </form>;
+}
+
 export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mate: Mate; onClose: () => void }) {
   const { assembling, units } = modeling;
   const assembly = assembling.shown!;
   const values = mateValues(assembly, mate);
   const dofs = mateDofs(mate.kind);
   const name = (id: string) => assembly.instances.find(item => item.id === id)!.name;
+  const motions = componentMotions(assembly);
+  const end = (id: string) => {
+    const role = motions.get(id)!.role;
+    return `${name(id)} (${role ? roleStates[role] : 'Not solved'})`;
+  };
+  const motion = jointMotion(mate);
   const text = () => {
     const result = emptyLimits();
     for (const { key, dof } of limitFields(dofs)) {
@@ -225,9 +307,18 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
       <h2>{mate.name}</h2>
       <button type="button" className="panel-close" aria-label="Clear selection" onClick={onClose}>×</button>
     </div>
-    <p className="panel-note">{mateKinds.find(item => item.kind === mate.kind)?.label ?? 'Not solved'} · {name(mate.ends[0].instanceId)} to {name(mate.ends[1].instanceId)}</p>
-    {!dofs.length && <p>{mate.kind === 'fastened' ? 'Fastened components move together.' : 'This connection is recorded but does not constrain motion.'}</p>}
+    <p className="panel-note">{mateKinds.find(item => item.kind === mate.kind)?.label ?? 'Not solved'} · {end(mate.ends[0].instanceId)} to {end(mate.ends[1].instanceId)}</p>
+    {!dofs.length && <p>{mate.kind === 'fastened' ? 'Static. Fastened components move together.' : 'This connection is recorded but does not constrain motion.'}</p>}
+    {dofs.length > 0 && <fieldset className="motion-choice">
+      <legend>Motion</legend>
+      {mateMotions.map(item => <label key={item}>
+        <input type="radio" name={`motion-${mate.id}`} value={item} checked={motion === item} onChange={() => assembling.setMotion(mate.id, item)} />
+        <span>{roleNames[item]}</span>
+      </label>)}
+    </fieldset>}
+    {motion === 'static' && dofs.length > 0 && <p className="panel-note">Held at this position. Choose Driven or Free to move it.</p>}
     {dofs.map(dof => <DofControl key={dof} mate={mate} dof={dof} value={values[dof]} units={units} assembling={assembling} />)}
+    {motion === 'driven' && <DriveForm key={JSON.stringify([mate.drive, units])} mate={mate} units={units} assembling={assembling} />}
     {dofs.length > 0 && <details className="mate-limits">
       <summary>Limits</summary>
       <form onSubmit={apply}>
@@ -250,6 +341,7 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
   const bounds = componentBounds(assembly, instanceId, assembling.rebuilt);
   const center = bounds.min.clone().add(bounds.max).multiplyScalar(0.5).toArray();
   const mass = partMassKg(part, assembling.rebuilt);
+  const role = componentMotions(assembly).get(instanceId)!.role;
   const saved = documents.savedDocuments.map(item => item.file.document)
     .find((item): item is PartDocument => item.kind === 'part' && item.id === part.id && item.revision > part.revision && Boolean(item.body));
   return <>
@@ -257,8 +349,14 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
       <div><dt>Mass</dt><dd title={part.material?.name}>{mass !== null ? massText(mass) : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
     </dl>
+    <label className="panel-field">Motion role
+      <select value={role ?? ''} aria-describedby="motion-role-note" onChange={event => assembling.setRole(instanceId, event.target.value as MotionRole)}>
+        {role === null && <option value="" disabled>Not solved</option>}
+        {(Object.keys(roleNames) as MotionRole[]).map(item => <option key={item} value={item}>{roleNames[item]}</option>)}
+      </select>
+    </label>
+    <p className="panel-note" id="motion-role-note">{roleSentence(assembly, instanceId)}</p>
     <div className="panel-actions">
-      <button type="button" aria-pressed={instance.grounded} onClick={() => assembling.ground(instanceId, !instance.grounded)}>Ground</button>
       <button type="button" disabled={assembly.instances.length < 2} onClick={() => assembling.startMate(instanceId)}>Mate…</button>
       <button type="button" onClick={() => assembling.remove(instanceId)}>Remove</button>
     </div>
@@ -272,7 +370,10 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
 }
 
 /** Freedom, mass and center of mass of the whole assembly, under the tree. */
-export function AssemblySummary({ assembling, units, building }: { assembling: Assembling; units: AuthoringUnit; building: boolean }) {
+export function AssemblySummary({ assembling, units, building, showMotionLabels, onShowMotionLabels }: {
+  assembling: Assembling; units: AuthoringUnit; building: boolean;
+  showMotionLabels: boolean; onShowMotionLabels: (show: boolean) => void;
+}) {
   const assembly = assembling.shown!;
   const { dof, grounded, loops } = mobility(assembly);
   const mass = massRollUp(assembly, assembling.rebuilt);
@@ -293,6 +394,10 @@ export function AssemblySummary({ assembling, units, building }: { assembling: A
     <label className="panel-check">
       <input type="checkbox" checked={assembling.showCenterOfMass} disabled={!mass.centerMm} onChange={event => assembling.setShowCenterOfMass(event.target.checked)} />
       Show center of mass
+    </label>
+    <label className="panel-check">
+      <input type="checkbox" checked={showMotionLabels} onChange={event => onShowMotionLabels(event.target.checked)} />
+      Show motion labels
     </label>
   </section>;
 }

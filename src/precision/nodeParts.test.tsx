@@ -18,7 +18,7 @@ import { insertComponent, updateComponent } from './useAssembly';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected() {} setJoint() {} setCenterOfMass() {} setPoses() {} setParts() {} setPicking() {} setView() {}
-  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
+  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setGlyphs() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 
 const design = (): AssemblyDocument => {
@@ -155,7 +155,7 @@ describe('from a breakdown to placed parts', () => {
       await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2. Not placed yet.'));
       expect(nodeRow(name)).toHaveTextContent('Modeled');
       click('Place in assembly', 'Selected node');
-      expect(tree().getByRole('button', { name: placed ? name : new RegExp(`^${name},\\s*Grounded$`) })).toBeVisible();
+      expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${placed ? 'Free' : 'Grounded'}$`) })).toBeVisible();
       expect(nodeRow(name)).toHaveTextContent('Placed');
     }
     select('Gripper body');

@@ -5,6 +5,7 @@ import { stateNames } from './SketchBrowser';
 import { SystemTreeView } from './SystemTreeView';
 import { builtTree } from './systemTree';
 import { mateValues } from './mates';
+import { componentMotions, roleStates, type ComponentMotion } from './motion';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { useRovingTree } from './useRovingTree';
 
@@ -42,6 +43,9 @@ function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed
   </div>;
 }
 
+const roleState = (role: ComponentMotion['role']) =>
+  role ? roleStates[role] : 'Not solved';
+
 /** The model tree. Its selection is the viewport's selection. */
 export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNode, progress }: {
   modeling: Modeling; loading: boolean;
@@ -64,6 +68,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
     roving.ref.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selection, roving.ref]);
 
+  const motions = assembly && componentMotions(assembly);
   const built = document?.kind === 'assembly' && document.nodes.length ? builtTree(document) : [];
 
   return <nav {...roving} className="feature-tree" aria-label="Feature tree" aria-describedby="tree-keys">
@@ -125,7 +130,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
     {assembly && (assembly.instances.length
       ? <ul>{assembly.instances.map(instance => <li key={instance.id}>
         <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)}
-          detail={[instance.grounded && 'Grounded', resolvePart(assembly, instance.reference).source.kind === 'library' && 'standard'].filter(Boolean).join(' · ') || undefined}
+          detail={[roleState(motions!.get(instance.id)!.role), resolvePart(assembly, instance.reference).source.kind === 'library' && 'standard'].filter(Boolean).join(' · ') || undefined}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })} />
       </li>)}</ul>
       : !built.length && <p className="tree-empty">No components in this assembly.</p>)}
@@ -133,7 +138,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
     {assembly && assembly.instances.length > 0 && <>
       <h2 id="mates-title" className="tree-section">Mates</h2>
       {assembly.mates.length
-        ? <ul aria-labelledby="mates-title">{assembly.mates.map(mate => <li key={mate.id}>
+        ? <ul aria-labelledby="mates-title" className="tree-mates">{assembly.mates.map(mate => <li key={mate.id}>
           <Row glyph="mate" label={mate.name} detail={jointText(mate, mateValues(assembly, mate), units)} locked={locked} selected={is('mate', mate.id)}
             onSelect={() => modeling.select({ kind: 'mate', id: mate.id })} />
         </li>)}</ul>

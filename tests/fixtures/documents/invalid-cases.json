@@ -375,5 +375,32 @@
     "set": {
       "/document/nodes/1/fidelity": "perfect"
     }
+  },
+  {
+    "name": "a drive on a mate that is not driven",
+    "set": {
+      "/document/mates/0/motion": "free"
+    }
+  },
+  {
+    "name": "a reversed drive range",
+    "set": {
+      "/document/mates/0/drive/rotationRad": [
+        1,
+        -1
+      ]
+    }
+  },
+  {
+    "name": "a drive speed of zero",
+    "set": {
+      "/document/mates/0/drive/rotationRadPerS": 0
+    }
+  },
+  {
+    "name": "an unknown motion",
+    "set": {
+      "/document/mates/0/motion": "ground"
+    }
   }
 ]

@@ -75,6 +75,7 @@ export const robotArm: Journey = {
     shared.kernelFeatures('arm', 'Elbow'),
     shared.assemblyInsert('arm', 'Arm linkage', links),
     shared.mateMovesChain('arm', 'Arm linkage', chain, 'Gripper'),
+    shared.motionSemantics('arm', 'Arm linkage', 'Base', 'Shoulder', 'Driven'),
     shared.modelTreeNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, { name: 'Base plate', size: [120, 100, 12] }),
     shared.gripperTree('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
@@ -84,7 +85,6 @@ export const robotArm: Journey = {
     shared.standardFasteners('arm'),
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
-    shared.motionSemantics('arm', 'Base', 'Shoulder', 'Driven'),
     shared.wire('arm', 'Shoulder motor', 'Controller'),
     shared.nets('arm', 'Shoulder motor', [/power/i, /signal/i]),
     feature('print-process', 'F12', 'Choose FDM 3D printing for a custom part', async (context) => {
