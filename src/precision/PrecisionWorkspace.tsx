@@ -919,7 +919,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null} progress={progress} solved={solvedParts}
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}
             onOpenNode={id => {
               const found = treeParts.find(item => item.entry.node.id === id);

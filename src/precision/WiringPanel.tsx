@@ -5,6 +5,7 @@ import type { AuthoringUnit } from '../types';
 import { resolvePart, type AssemblyDocument, type PartDocument, type RouteWaypoint, type SignalType } from './documents';
 import { billOfMaterials, bomCsv, harnessOf, netColors, wireVizYaml, colorName } from './harness';
 import { poseMatrix } from './mates';
+import { newerParts } from './nodeParts';
 import type { RunCheck } from './routing';
 import type { Documents } from './useDocuments';
 import { isLibraryPart } from '../library/part';
@@ -277,10 +278,10 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
       return false;
     }
   };
+  const updates = newerParts(assembly, documents.savedDocuments.map(item => item.file.document));
   const components = assembly.instances.map(instance => {
     const part = resolvePart(assembly, instance.reference);
-    const newer = documents.savedDocuments.map(item => item.file.document)
-      .find((item): item is PartDocument => item.kind === 'part' && item.id === part.id && item.revision > part.revision && Boolean(item.body));
+    const newer = updates.get(instance.id);
     return { instance, part, newer, ports: connectors.filter(item => item.instanceId === instance.id) };
   });
   const outdated = components.filter(item => item.newer);

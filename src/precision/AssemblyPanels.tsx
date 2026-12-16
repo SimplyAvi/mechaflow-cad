@@ -345,8 +345,7 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
   const mass = partMassKg(part, assembling.rebuilt, assembling.library);
   const role = componentMotions(assembly).get(instanceId)!.role;
   const published = itemFor(part, assembling.library)?.mass;
-  const saved = documents.savedDocuments.map(item => item.file.document)
-    .find((item): item is PartDocument => item.kind === 'part' && item.id === part.id && item.revision > part.revision && Boolean(item.body));
+  const newer = assembling.newer.get(instanceId);
   return <>
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
@@ -368,8 +367,8 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
     {!isLibraryPart(part) && <div className="panel-actions">
       <button type="button" disabled={documents.busy} onClick={() => void documents.openPart(part)}>Open part</button>
     </div>}
-    {saved && <div className="panel-actions">
-      <button type="button" onClick={() => assembling.update(instanceId, saved)}>Update to revision {saved.revision}</button>
+    {newer && <div className="panel-actions">
+      <button type="button" onClick={() => assembling.update(instanceId, newer)}>Update to revision {newer.revision}</button>
     </div>}
   </>;
 }

@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { jointText } from './AssemblyPanels';
 import { isModifier, isStandardPart, resolvePart, type AssemblyInstance } from './documents';
+import { NewerRevision } from './NewerRevision';
 import { stateNames } from './SketchBrowser';
 import { SystemTreeView } from './SystemTreeView';
-import { builtTree } from './systemTree';
+import { builtTree, type TreeEntry } from './systemTree';
+import type { NodeModel } from './nodeParts';
 import { studyFor, studyStatus, subjectOf } from './studies';
 import { mateValues } from './mates';
 import { componentMotions, roleStates, type ComponentMotion } from './motion';
@@ -26,13 +28,16 @@ interface RowProps {
   onToggle?: () => void;
   /** The component's study: its status, and the way into it. */
   study?: { status: string; onOpen: () => void };
+  /** The component's part has been saved since it was placed. */
+  newer?: { revision: number; busy: boolean; onUpdate: () => void };
   locked: boolean;
 }
 
-function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, locked }: RowProps) {
+function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, locked }: RowProps) {
+  const newerId = useId();
   return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}${failed ? ' is-failed' : ''}`}>
     <button type="button" className="tree-item" data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
-      onClick={onSelect} onDoubleClick={onOpen}>
+      aria-describedby={newer && newerId} onClick={onSelect} onDoubleClick={onOpen}>
       <span className={`tree-glyph glyph-${glyph}`} aria-hidden="true" />
       <span className="tree-label">{label}</span>
       {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
@@ -45,6 +50,12 @@ function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed
     </button>}
     {study && <button type="button" className={`tree-toggle tree-study ${studyClass(study.status)}`} disabled={locked}
       aria-label={`Study of ${label}: ${study.status}`} title={`Study of ${label}: ${study.status}`} onClick={study.onOpen}>{study.status}</button>}
+    {newer && <NewerRevision id={newerId} name={label} revision={newer.revision} disabled={locked || newer.busy}
+      onUpdate={event => {
+        // The button leaves with the mark, so focus goes back to its row first.
+        event.currentTarget.closest('.tree-row')!.querySelector<HTMLElement>('[data-tree-item]')!.focus();
+        newer.onUpdate();
+      }} />}
   </div>;
 }
 
@@ -53,12 +64,16 @@ const roleState = (role: ComponentMotion['role']) =>
 const studyClass = (status: string) => `is-${status.toLowerCase().replaceAll(' ', '-')}`;
 
 /** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNode, progress, solved }: {
+export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onOpenNode, treeParts, progress, solved }: {
   modeling: Modeling; loading: boolean;
+  /** A document is being read or written. */
+  busy: boolean;
   /** The selected system tree node of an assembly. */
   nodeId: string | null;
   onSelectNode: (id: string) => void;
   onOpenNode: (id: string) => void;
+  /** The system tree nodes that stand for a part. */
+  treeParts: { entry: TreeEntry; model: NodeModel }[];
   /** How far each node's part has come, by node id. */
   progress: ReadonlyMap<string, string>;
   /** The studied components, or null for the open part, with a current solver result. */
@@ -81,16 +96,25 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
   const built = document?.kind === 'assembly' && document.nodes.length ? builtTree(document) : [];
   const isStandard = (instance: AssemblyInstance) =>
     document?.kind === 'assembly' && isStandardPart(resolvePart(document, instance.reference));
+  const newerThan = (instanceId: string) => {
+    const part = assembling.newer.get(instanceId);
+    return part && { revision: part.revision, busy, onUpdate: () => assembling.update(instanceId, part) };
+  };
+  // A node is marked when any component standing for it is behind.
+  const outdatedNodes = new Map(treeParts.flatMap(({ entry, model }) => {
+    const behind = model.instances.find(instance => assembling.newer.has(instance.id));
+    return behind ? [[entry.node.id, newerThan(behind.id)!] as const] : [];
+  }));
   const statusOf = (instanceId: string | null) => {
     const subject = document && subjectOf(document, instanceId);
     return subject ? studyStatus(document, instanceId, modeling.facesOf(subject.part).known, solved.has(instanceId)) : 'No study';
   };
 
   return <nav {...roving} className="feature-tree" aria-label="Feature tree" aria-describedby="tree-keys">
-    <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show, Hide or the row’s study.</span>
+    <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show, Hide, the row’s study or its update.</span>
     {built.length > 0 && <>
       <h2>System tree</h2>
-      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} />
+      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} newer={outdatedNodes} />
     </>}
     {(!built.length || (document?.kind === 'assembly' && document.instances.length > 0))
       && <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>}
@@ -160,7 +184,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
 
     {assembly && (assembly.instances.length
       ? <ul>{assembly.instances.map(instance => <li key={instance.id}>
-        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)}
+        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)} newer={newerThan(instance.id)}
           detail={[roleState(motions!.get(instance.id)!.role), isStandard(instance) && 'standard'].filter(Boolean).join(' · ') || undefined}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })}
           // A standard part has nothing to analyze, so it offers no way in unless a study is left over.
