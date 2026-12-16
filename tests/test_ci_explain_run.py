@@ -152,16 +152,18 @@ def test_a_newer_push_is_not_retried():
     assert explain_run.retry_decision([verdict], attempt=1) == (False, [])
 
 
-def test_the_log_of_a_stopped_step_ends_where_it_stopped():
+def test_the_log_of_a_stopped_step_is_only_that_steps_output():
     log = "\n".join(
         [
+            "2026-01-01T10:11:28.0000000Z [stage] the step before",
+            "2026-01-01T10:11:28.0000000Z ##[group]Run pytest",
             "2026-01-01T10:14:59.0000000Z ##[error]The action 'Run tests' has timed out after 8 minutes.",
             "2026-01-01T10:15:00.0000000Z ##[group]Run actions/upload-artifact@v4",
         ]
     )
     lines = explain_run.step_log(log, explain_run.Step("Run tests", "failure", 212, "2026-01-01T10:11:28Z", "2026-01-01T10:15:00Z"))
 
-    assert len(lines) == 1
+    assert [line.split()[0] for line in lines] == ["##[group]Run", "##[error]The"]
 
 
 def test_summary_page_leads_with_each_jobs_reason():

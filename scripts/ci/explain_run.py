@@ -125,6 +125,10 @@ def step_log(log: str, step: Step) -> list[str]:
         match = LOG_LINE.match(raw)
         if match and start <= parse_time(match[1]) <= end:
             lines.append(ANSI.sub("", match[2]))
+            # The step before may have written within the first second too; this
+            # step's own output begins at its command header.
+            if parse_time(match[1]) == start and lines[-1].startswith("##[group]Run "):
+                del lines[:-1]
             if STEP_END.match(lines[-1]):
                 break
     return lines
