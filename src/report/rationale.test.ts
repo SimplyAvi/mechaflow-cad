@@ -3,7 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import decided from '../../tests/fixtures/documents/decided.mfassembly.json';
 import { openDocument } from '../precision/documentFile';
-import { newPart, type AssemblyDocument } from '../precision/documents';
+import { newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
+import { extrudeSketch } from '../precision/partAuthoring';
+import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import { createStudy, putFixture, putLoad, studyFor } from '../precision/studies';
+import { faceLabels } from '../precision/topologyLabels';
+import { kernelPart } from '../kernel/types';
+import { prepareStudy } from '../solver/spec';
+import { solverResult } from '../solver/testResult';
+import { inProcessKernel } from '../test/inProcessKernel';
 import { buildReport, toMarkdown, type Block, type Report, type ReportInput } from './rationale';
 
 const design = () => openDocument(decided).document as AssemblyDocument;
@@ -95,6 +103,59 @@ describe('rationale report', () => {
     const report = buildReport(input({ documents: [newPart('Empty')], accepted: [], purpose: '' }));
     expect(words(section(report, 'Decisions and options considered'))).toContain('No decisions have been recorded yet');
     expect(words(section(report, 'Requirement coverage'))).toContain('No requirements are recorded');
+  });
+});
+
+/** A studied 100 × 20 × 10 mm bar, with the faces the kernel gives it. */
+async function studiedBar() {
+  let part: PartDocument = newPart('Bar');
+  let draft = newDraft(newSketch(part.datumPlanes[0].id));
+  for (const uv of [[0, 0], [100, 0], [100, 20], [0, 20]] as [number, number][]) draft = addPoint(draft, uv, 'line');
+  const { sketch } = closeLoop(draft);
+  part = { ...extrudeSketch(finishSketch(part, sketch), sketch.id, 10), material: { materialId: 'mat-aluminum-6061-t6', name: 'Aluminum 6061-T6' } };
+  const { solid } = await inProcessKernel().evaluate(kernelPart(part));
+  const faces = faceLabels(solid!, part);
+  const face = (label: string) => faces.find(item => item.label === label)!.item.ref;
+  const built = { faces, known: { keys: new Set(faces.map(item => item.key)) }, solid };
+  let document = createStudy(part, null).document;
+  const { id } = studyFor(document, null)!;
+  document = putFixture(document, id, { id: 'fix', name: 'Held', target: { kind: 'face', face: face('Left face') }, provenance: 'user-stated', reason: 'Set by you.' });
+  document = putLoad(document, id, { id: 'push', name: 'Push', kind: 'force', target: { kind: 'face', face: face('Right face') }, forceN: [0, 0, -12], provenance: 'user-stated', reason: 'Set by you.' });
+  const prepared = prepareStudy(document, studyFor(document, null)!, built);
+  if (!prepared || !('spec' in prepared)) throw Error('Not solvable.');
+  return { document, studyId: id, built, fingerprint: prepared.spec.fingerprint };
+}
+
+describe('solver results in the report', () => {
+  it('reports the result of a study as it stands, labeled with its run', async () => {
+    const { document, studyId, built, fingerprint } = await studiedBar();
+    const report = buildReport(input({
+      documents: [document], facesOf: () => built,
+      solvedRun: (documentId, id) => documentId === document.id && id === studyId
+        ? { fingerprint, result: solverResult(), notes: ['The whole face is held.'] } : undefined,
+    }));
+    const studies = section(report, 'Studies');
+    expect(words(studies)).toContain('Solved: linear static analysis with CalculiX 2.21 on 2026-12-16');
+    const results = tables(studies).find(table => table.caption === 'Solver results of Bar study')!;
+    expect(results.rows.map(row => row.slice(0, 2))).toEqual([
+      ['Maximum von Mises stress', '200 MPa'], ['Maximum displacement', '1 mm'], ['Minimum safety factor', '1.38'],
+    ]);
+    expect(results.rows[0][2]).toBe('Result: CalculiX 2.21');
+    expect(results.rows[2][2]).toContain('catalog yield strength of 276 MPa (Estimate)');
+    expect(words(studies)).toContain('Some inputs are not your own figures (Push: estimated)');
+    expect(words(studies)).toContain('The whole face is held.');
+    expect(words(section(report, 'About this report'))).not.toContain('No solver has run');
+  });
+
+  it('leaves out a result made before the study changed, and says why there is none', async () => {
+    const { document, built } = await studiedBar();
+    const stale = buildReport(input({ documents: [document], facesOf: () => built, solvedRun: () => ({ fingerprint: 'before', result: solverResult(), notes: [] }) }));
+    expect(words(section(stale, 'Studies'))).toContain('changed after the last solve');
+    expect(tables(section(stale, 'Studies')).map(table => table.caption)).not.toContain('Solver results of Bar study');
+    expect(words(section(stale, 'About this report'))).toContain('No solver has run');
+
+    const none = buildReport(input({ documents: [document], facesOf: () => built }));
+    expect(words(section(none, 'Studies'))).toContain('Defined, not solved: no solver has run, so there are no results.');
   });
 });
 

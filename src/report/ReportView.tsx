@@ -64,7 +64,7 @@ export function ReportView({ input, evaluate, onClose }: {
       if (typeof result === 'string') return { faces: [], known: { problem: 'Faces cannot be read because the geometry kernel is not running.' } };
       if (!result.solid || result.failure) return { faces: [], known: { problem: `${part.name} does not rebuild, so its faces cannot be checked.` } };
       const faces = faceLabels(result.solid, part);
-      return { faces, known: { keys: new Set(faces.map(face => face.key)) } };
+      return { faces, known: { keys: new Set(faces.map(face => face.key)) }, solid: result.solid };
     },
   });
 

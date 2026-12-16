@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -17,6 +16,12 @@ from .process import SolveError, run, tail
 from .tools import solver_status
 
 CCX_TIMEOUT_S = 600
+# One thread. With several, Ubuntu's CalculiX 2.21 returns wrong displacements and
+# stresses in a few runs out of a hundred, with no error. Each of these overrides
+# the others, so all are set, over whatever the service's environment says.
+CCX_THREADS = dict.fromkeys(
+    ("OMP_NUM_THREADS", "NUMBER_OF_CPUS", "CCX_NPROC_EQUATION_SOLVER", "CCX_NPROC_RESULTS", "CCX_NPROC_STIFFNESS"), "1"
+)
 DECK_NAME = "study"
 
 
@@ -69,7 +74,7 @@ def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[
         )
         stage("solving")
         log = workdir / "ccx.log"
-        code = run([tools["CalculiX"].path, DECK_NAME], workdir, log, cancel, CCX_TIMEOUT_S, env={"OMP_NUM_THREADS": _threads()})
+        code = run([tools["CalculiX"].path, DECK_NAME], workdir, log, cancel, CCX_TIMEOUT_S, env=CCX_THREADS)
         output = tail(log)
         completed = code == 0 and "*ERROR" not in output and (workdir / f"{DECK_NAME}.frd").is_file()
         if completed or "jacobian" not in output.lower():
@@ -131,10 +136,6 @@ def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[
         solved_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         duration_s=round(time.monotonic() - started, 2),
     )
-
-
-def _threads() -> str:
-    return str(min(os.cpu_count() or 1, 4))
 
 
 def _surface(mesh: meshing.Mesh, displacement: dict[int, list[float]], vm: dict[int, float]) -> Surface:

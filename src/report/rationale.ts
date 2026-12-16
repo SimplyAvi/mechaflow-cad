@@ -1,7 +1,7 @@
 /* The design-rationale report of one project, as plain blocks of content. The screen,
  * the printed PDF and the Markdown file are all drawn from the same blocks, so they
  * cannot say different things. Nothing here is computed afresh: figures are the ones
- * each decision recorded. */
+ * each decision recorded, and the solver results made this session. */
 import { requirementText } from '../intent/brief';
 import { billOfMaterials } from '../library/bom';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
@@ -12,10 +12,13 @@ import {
   resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type PartDocument, type Provenance, type Study,
 } from '../precision/documents';
 import { faceKey } from '../kernel/references';
+import type { SolveResult } from '../solver/api';
+import { caveats, safetyText, valueText } from '../solver/field';
+import { prepareStudy } from '../solver/spec';
 import {
   checkStudy, mateLabel, studiesOf, studyProvenanceLabels, subjectOf, targetOf, vectorText, type KnownFaces,
 } from '../precision/studies';
-import type { KernelFace } from '../kernel/types';
+import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { Labelled } from '../precision/topologyLabels';
 
 export type Cell = string | { text: string; href: string };
@@ -36,10 +39,14 @@ export interface ReportInput {
   documents: CadDocument[];
   /** ISO date the report was made. */
   date: string;
-  facesOf: (part: PartDocument) => { faces: Labelled<KernelFace>[]; known: KnownFaces };
+  facesOf: (part: PartDocument) => { faces: Labelled<KernelFace>[]; known: KnownFaces; solid?: KernelSolid | null };
+  /** The solve made of a study this session, if any. It is reported only while the study still matches it. */
+  solvedRun?: (documentId: string, studyId: string) => SolvedRun | undefined;
   /** The libraries as this project sees them: its pinned versions first. */
   library?: LibraryView;
 }
+
+export interface SolvedRun { fingerprint: string; result: SolveResult; notes: string[] }
 
 const sources: Record<Provenance, string> = { 'user-stated': 'You said', inferred: 'Inferred', defaulted: 'Assumed' };
 
@@ -65,7 +72,7 @@ function withPinned(documents: CadDocument[]): CadDocument[] {
   return [...documents, ...pinned];
 }
 
-export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, library = sharedView }: ReportInput): Report {
+export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView }: ReportInput): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -87,7 +94,17 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   const serving = (documentId: string, requirementId: string) => decisions.filter(({ decision }) =>
     decision.requirements.some(item => item.documentId === documentId && item.requirementId === requirementId));
 
-  const hasResult = decisions.some(({ decision }) => decision.options.some(option => option.metrics.some(metric => metric.basis === 'result')));
+  const studied = all.flatMap(document => studiesOf(document).map(study => {
+    const subject = subjectFor(document, study.instanceId, study.name);
+    const built: ReturnType<ReportInput['facesOf']> = subject.part ? facesOf(subject.part) : { faces: [], known: { building: true } };
+    const run = solvedRun?.(document.id, study.id);
+    const prepared = run && prepareStudy(document, study, { ...built, solid: built.solid ?? null });
+    const current = prepared && 'spec' in prepared && prepared.spec.fingerprint === run.fingerprint;
+    return { subject, study, faces: built.faces, check: checkStudy(document, study, built.known), run: current ? run : null, outOfDate: Boolean(run) && !current };
+  }));
+
+  const hasResult = studied.some(item => item.run)
+    || decisions.some(({ decision }) => decision.options.some(option => option.metrics.some(metric => metric.basis === 'result')));
 
   heading(2, 'About this report');
   text(`Project: ${project}. Made on ${date}.${purpose ? ` Purpose: ${purpose}` : ''}`);
@@ -189,16 +206,16 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
 
   // Studies
   heading(2, 'Studies');
-  const studied: { subject: Subject; study: Study }[] = all.flatMap(document =>
-    studiesOf(document).map(study => ({ subject: subjectFor(document, study.instanceId, study.name), study })));
   if (!studied.length) text('No study says yet what holds or loads any part.');
-  for (const { subject, study } of studied) {
-    const { faces, known } = subject.part ? facesOf(subject.part) : { faces: [], known: { building: true } as const };
-    const check = checkStudy(subject.document, study, known);
+  for (const { subject, study, faces, check, run, outOfDate } of studied) {
     heading(3, `${study.name}: ${subject.name}`);
-    text(check.state === 'defined' ? `Material: ${subject.part?.material?.name ?? 'Not set'}. Defined, not solved: no solver has run, so there are no results.`
-      : check.state === 'checking' ? 'Its faces have not been checked.'
-        : `Unresolved: ${check.issues.join(' ')}`);
+    const material = `Material: ${subject.part?.material?.name ?? 'Not set'}.`;
+    text(run ? `${material} Solved: ${solveText(run.result)}`
+      : check.state === 'defined' ? `${material} Defined, not solved: ${outOfDate
+        ? 'the part or study changed after the last solve, so that result is left out.'
+        : 'no solver has run, so there are no results.'}`
+        : check.state === 'checking' ? 'Its faces have not been checked.'
+          : `Unresolved: ${check.issues.join(' ')}`);
     const where = (record: Study['loads'][number] | Study['fixtures'][number]) => {
       const target = targetOf(record);
       if (!target) return 'Whole part';
@@ -209,6 +226,10 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
       ...study.fixtures.map(record => ['Fixture', record.name, 'Held', where(record), studyProvenanceLabels[record.provenance], record.reason]),
       ...study.loads.map(record => ['Load', record.name, vectorText(record), where(record), studyProvenanceLabels[record.provenance], record.reason]),
     ], 'It has no fixtures or loads yet.');
+    if (run) {
+      table(`Solver results of ${study.name}`, ['Figure', 'Value', 'Label'], resultRows(run.result), 'No figures.');
+      list(caveats(run.result, run.notes));
+    }
   }
 
   // Standard parts
@@ -247,6 +268,11 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     const assumed = [...study.fixtures, ...study.loads].filter(record => record.provenance === 'defaulted' || record.provenance === 'estimated');
     if (assumed.length) open.push(`${study.name} (${subject.name}) rests on assumed or estimated values: ${assumed.map(record => record.name).join(', ')}.`);
   }
+  for (const { subject, study, run } of studied) {
+    if (run && run.result.summary.min_safety_factor !== null && run.result.summary.min_safety_factor < 1) {
+      open.push(`${study.name} (${subject.name}): the solver’s peak stress is above the material’s yield strength.`);
+    }
+  }
   for (const { ref, decision, document, instanceId, part } of decisions) {
     if (staleness(document, decision, instanceId, part).length) open.push(`${ref} ${decision.question} no longer matches its part and should be checked.`);
   }
@@ -261,6 +287,24 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     'No automated suggestions have been decided.');
 
   return { title: `Design rationale - ${project}`, blocks };
+}
+
+/** What was run, in a sentence. */
+function solveText({ analysis, solver, solver_version, mesher, mesher_version, mesh, material, solved_at }: SolveResult): string {
+  return `${analysis.toLowerCase()} analysis with ${solver} ${solver_version} on ${solved_at.slice(0, 10)}, on a ${mesh.density} ${mesher} ${mesher_version} mesh `
+    + `of ${mesh.elements.toLocaleString('en-US')} elements. Young’s modulus ${valueText(material.elastic_modulus_mpa / 1000)} GPa, Poisson ratio ${material.poisson_ratio}, `
+    + `density ${material.density_kg_m3.toLocaleString('en-US')} kg/m³ are catalog values (Estimate).`;
+}
+
+function resultRows({ solver, solver_version, summary, material }: SolveResult): Cell[][] {
+  const label = `${basisLabels.result}: ${solver} ${solver_version}`;
+  return [
+    ['Maximum von Mises stress', `${valueText(summary.max_von_mises_mpa)} MPa`, label],
+    ['Maximum displacement', `${valueText(summary.max_displacement_mm)} mm`, label],
+    summary.min_safety_factor === null || material.yield_strength_mpa === null
+      ? ['Minimum safety factor', 'None', 'The material has no yield strength.']
+      : ['Minimum safety factor', safetyText(summary.min_safety_factor), `${label}, against a catalog yield strength of ${valueText(material.yield_strength_mpa)} MPa (Estimate)`],
+  ];
 }
 
 /** A decision about a design as a whole has no part to drift from. */

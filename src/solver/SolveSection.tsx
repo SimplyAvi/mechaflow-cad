@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import type { MeshDensity, SolveLoad } from './api';
-import { fieldNames, fieldsOf, exaggeration, safetyText, valueText, type Field } from './field';
+import { caveats, exaggeration, fieldNames, fieldsOf, provenanceWords, safetyText, valueText, type Field } from './field';
 import type { Prepared } from './spec';
 import type { Solver, SolveState } from './useSolver';
 import './solver.css';
@@ -20,7 +20,6 @@ const STAGES = [
 ] as const;
 const densities: [MeshDensity, string][] = [['coarse', 'Coarse (quicker)'], ['medium', 'Medium'], ['fine', 'Fine (slower)']];
 const loadUnits: Record<SolveLoad['kind'], string> = { force: 'N', moment: 'N·m', gravity: 'm/s²' };
-const provenanceWords = { 'user-stated': 'you said', inferred: 'inferred', defaulted: 'assumed', estimated: 'estimated' };
 const INSTALL = 'pip install -e .';
 const START = 'python -m mechaflow_api';
 
@@ -72,7 +71,6 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
   const { result } = state;
   const { summary, material, mesh } = result;
   const factor = exaggeration(result);
-  const estimates = [...result.fixtures, ...result.loads].filter(record => record.provenance !== 'user-stated');
   const vector = (load: SolveLoad) => `(${load.vector.map(valueText).join(', ')}) ${loadUnits[load.kind]}`;
   return <article className={`solve-result${stale ? ' is-stale' : ''}`} aria-label={stale ? 'Out of date solver result' : 'Solver result'}>
     <div className="solve-result-head">
@@ -99,9 +97,7 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
     </fieldset>}
 
     <ul className="solve-warnings">
-      {estimates.length > 0 && <li>Some inputs are not your own figures ({estimates.map(record => `${record.name}: ${provenanceWords[record.provenance]}`).join('; ')}). The result is only as good as they are.</li>}
-      {state.notes.map(note => <li key={note}>{note}</li>)}
-      {result.warnings.map(warning => <li key={warning}>{warning}</li>)}
+      {caveats(result, state.notes).map(caveat => <li key={caveat}>{caveat}</li>)}
     </ul>
 
     <details className="solve-inputs">

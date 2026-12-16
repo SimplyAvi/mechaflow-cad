@@ -986,6 +986,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
     {reporting && <ReportView evaluate={modeling.evaluate} onClose={closeReport} input={{
+      solvedRun: (documentId, studyId) => {
+        const state = solver.states.get(solveKey(documentId, studyId));
+        return state?.phase === 'solved' ? state : undefined;
+      },
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)), date: new Date().toISOString().slice(0, 10),
     }} />}

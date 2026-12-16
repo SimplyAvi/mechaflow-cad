@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 
 from mechaflow_api.catalog import DEFAULT_MATERIALS
 from mechaflow_api.main import create_app
-from mechaflow_api.part_solver import deck, mesh as meshing, results, tools
+from mechaflow_api.part_solver import deck, mesh as meshing, results, solve as solving, tools
 from mechaflow_api.part_solver.jobs import QueueFull, SolveJobs
 from mechaflow_api.part_solver.models import SolveRequest
 from mechaflow_api.part_solver.process import Cancelled, SolveError, run
@@ -177,6 +177,23 @@ def test_bracket_held_by_its_screw_holes(tmp_path: Path) -> None:
     # Between the hand bounds of a cantilever from each hole: 80-30=50 and 80-15=65 mm arms.
     stiffness = 3 * MODULUS * (40 * 6**3 / 12)
     assert 50 * 50**3 / stiffness * 0.8 < result["summary"]["max_displacement_mm"] < 50 * 65**3 / stiffness * 1.5
+
+
+@needs_solvers
+def test_calculix_runs_on_one_thread_whatever_the_environment_says(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Several threads make some CalculiX builds return wrong stresses now and then.
+    monkeypatch.setenv("OMP_NUM_THREADS", "8")
+    monkeypatch.setenv("CCX_NPROC_RESULTS", "8")
+    given: dict[str, str] = {}
+    real = solving.run
+
+    def watched(command, workdir, log, cancel, timeout_s, env=None):
+        given.update({**os.environ, **(env or {})})
+        return real(command, workdir, log, cancel, timeout_s, env)
+
+    monkeypatch.setattr(solving, "run", watched)
+    solved(client(tmp_path), request([load("force", [0, 0, -100], FREE_END)]))
+    assert {given[name] for name in ("OMP_NUM_THREADS", "NUMBER_OF_CPUS", "CCX_NPROC_EQUATION_SOLVER", "CCX_NPROC_RESULTS", "CCX_NPROC_STIFFNESS")} == {"1"}
 
 
 @needs_solvers

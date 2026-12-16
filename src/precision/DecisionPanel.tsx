@@ -14,7 +14,8 @@ import type { Documents } from './useDocuments';
 import type { Modeling } from './useModeling';
 
 /* One subject's decision records: what was considered, what was chosen and why not
- * the rest. Every figure here is an estimate, because nothing has been solved. */
+ * the rest. Every figure here is an estimate. A solver result belongs to a part's
+ * study, and the report shows it there. */
 
 type Mode = Decision['kind'];
 /** A built candidate: the part, or the part with one dimension changed. */

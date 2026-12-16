@@ -33,6 +33,8 @@ A result can be shown as von Mises stress, displacement or safety factor, with t
 
 Changing the part, its material or the study marks the result out of date and removes its colors. Results last for the browser session; they are not saved in the document.
 
+The design-rationale report includes the results of studies solved in this session, labeled **Result** with their solver, mesh and caveats. A result whose study has changed since is left out. Decision records compare options with hand estimates only.
+
 ## What is computed
 
 | | |
@@ -45,6 +47,8 @@ Changing the part, its material or the study marks the result out of date and re
 | Gravity | Body force from the material's density. |
 | Material | The catalog values in `backend/mechaflow_api/catalog.py`, with their confidence and notes. They are representative values, not certified data. |
 | Safety factor | Yield strength over von Mises stress. A material without a yield strength gets none. |
+
+CalculiX runs on one thread. With several, Ubuntu's CalculiX 2.21 package now and then returns wrong displacements and stresses without reporting an error.
 
 A run is stopped after 180 s of meshing or 600 s of solving, and a mesh over 400,000 elements is refused. One run solves at a time, and at most four can be queued or running.
 

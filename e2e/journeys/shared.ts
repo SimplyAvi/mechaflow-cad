@@ -411,6 +411,13 @@ export const solveStudy = (id: string, part: string): Step => ({
     await expect(page.getByRole('region', { name: /^Color key/ })).toBeHidden();
     await result.getByRole('checkbox', { name: 'Color the part by result' }).check();
 
+    // The design-rationale report carries the same result, labeled with its run.
+    await documentCommand(page, 'Report').click();
+    const report = page.getByRole('article', { name: /design rationale/i });
+    await expect(report.getByRole('table', { name: /^Solver results of/ })).toContainText(/Result: CalculiX \d+\.\d+/);
+    await expect(report).not.toContainText('No solver has run');
+    await page.getByRole('button', { name: 'Close report' }).click();
+
     // A change to the study makes the result out of date; it is never shown as current.
     await study.getByRole('button', { name: 'Edit Force on Top face' }).click();
     await study.getByRole('textbox', { name: 'Size (N)' }).fill('40');

@@ -2,7 +2,7 @@
  * the words for them. Stress and displacement use a perceptually even ramp
  * (viridis); safety factor uses four labelled bands. */
 
-import type { SolveResult } from './api';
+import type { Provenance, SolveResult } from './api';
 
 export type Field = 'stress' | 'displacement' | 'safety';
 export const fieldNames: Record<Field, string> = {
@@ -57,6 +57,19 @@ export const valueText = (value: number): string => value !== 0 && Math.abs(valu
 export const safetyText = (value: number): string => value >= 100 ? 'over 100' : valueText(value);
 export const quantity = (value: number, field: Field): string =>
   field === 'safety' ? safetyText(value) : `${valueText(value)} ${fieldUnits[field]}`;
+
+export const provenanceWords: Record<Provenance, string> = { 'user-stated': 'you said', inferred: 'inferred', defaulted: 'assumed', estimated: 'estimated' };
+
+/** What has to be said beside a result's numbers, wherever they are shown. `notes`
+ * are what was idealized to make the study solvable. */
+export function caveats({ fixtures, loads, warnings }: SolveResult, notes: string[]): string[] {
+  const estimates = [...fixtures, ...loads].filter(record => record.provenance !== 'user-stated');
+  return [
+    ...estimates.length ? [`Some inputs are not your own figures (${estimates.map(record => `${record.name}: ${provenanceWords[record.provenance]}`).join('; ')}). The result is only as good as they are.`] : [],
+    ...notes,
+    ...warnings,
+  ];
+}
 
 /** How much to exaggerate movement so the deformed shape can be seen: a round number
  * that makes the largest about a twelfth of the part, and never less than true size. */
