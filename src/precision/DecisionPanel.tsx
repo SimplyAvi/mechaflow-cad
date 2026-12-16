@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { kernelPart, type KernelSolid } from '../kernel/types';
+import { BasisList } from '../fabrication/BasisList';
 import { isLibraryPart } from '../library/part';
 import { editDocument } from './documentFile';
 import { identity, isStandardPart, type CadDocument, type Decision, type DecisionOption, type PartDocument } from './documents';
@@ -17,7 +18,8 @@ import type { Modeling } from './useModeling';
  * the rest. Every figure here is an estimate. A solver result belongs to a part's
  * study, and the report shows it there. */
 
-type Mode = Decision['kind'];
+/** Fabrication decisions are made through recommendations, not this form. */
+type Mode = Exclude<Decision['kind'], 'fabrication'>;
 /** A built candidate: the part, or the part with one dimension changed. */
 interface Built { solid: KernelSolid | null; volumeMm3: number | null; failure?: string }
 interface Variant extends Built { valueMm: number }
@@ -121,7 +123,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
     focusNext.current = first('.decision-form :is(select, input, textarea)');
   };
 
-  const revise = (decision: Decision) => {
+  const revise = (decision: Decision & { kind: Mode }) => {
     reset();
     setMode(decision.kind);
     setEditing(decision);
@@ -241,9 +243,11 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
           <div className="study-record-head"><h4>{decision.question}</h4></div>
           <p className="study-binding">Chose <strong>{chosenOption(decision).label}</strong> of {decision.options.length}</p>
           <p className="study-reason">{decision.reason}</p>
+          {decision.basis && <BasisList basis={decision.basis} />}
           {stale.map(note => <p key={note} className="decision-stale">{note}</p>)}
           <div className="study-record-actions">
-            <button type="button" data-revise={decision.id} disabled={locked} aria-label={`Revise ${decision.question}`} onClick={() => revise(decision)}>Revise</button>
+            {decision.kind !== 'fabrication' && <button type="button" data-revise={decision.id} disabled={locked} aria-label={`Revise ${decision.question}`}
+              onClick={() => revise(decision as Decision & { kind: Mode })}>Revise</button>}
             <button type="button" disabled={locked} aria-label={`Remove ${decision.question}`} onClick={() => {
               documents.apply(removeDecision(document, decision.id), 'Remove decision', 'Decision removed. Undo brings it back.');
               if (editing?.id === decision.id) reset();

@@ -41,6 +41,8 @@ import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './Documen
 import { documentSolids } from './documentAdapter';
 import type { DragJoint } from './jointDrag';
 import { ProposalPanel } from './ProposalPanel';
+import { FabricationView } from '../fabrication/FabricationView';
+import { proposeFabrication } from '../fabrication/propose';
 import { StudyPanel } from './StudyPanel';
 import { studiesOf, subjectOf } from './studies';
 import type { SolverApi } from '../solver/api';
@@ -267,10 +269,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
-  /** The full-screen view over the workspace: the rationale report, or a part's drawing by its id. */
-  const [overlay, setOverlay] = useState<'report' | { drawing: string } | null>(null);
-  const drawn = overlay && overlay !== 'report' && modeling.part?.id === overlay.drawing ? modeling.part : null;
-  const covered = overlay === 'report' || drawn !== null;
+  /** The full-screen view over the workspace: the rationale report, the fabrication lookup,
+   * or a part's drawing by its id. */
+  const [overlay, setOverlay] = useState<'report' | 'fabrication' | { drawing: string } | null>(null);
+  const drawn = overlay && typeof overlay === 'object' && modeling.part?.id === overlay.drawing ? modeling.part : null;
+  const covered = overlay === 'report' || overlay === 'fabrication' || drawn !== null;
   /** Where focus was, so closing the view puts it back. */
   const overlayOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
@@ -730,15 +733,37 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setOverlay(next);
   };
   const closeOverlay = () => setOverlay(null);
+  const projectWide = () => projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document));
+  /** Put fabrication recommendations in the part's own queue, opening the part if need be. */
+  const recommendFabrication = (target: PartDocument) => {
+    const all = projectWide();
+    const latest = all.find((item): item is PartDocument => item.id === target.id && item.kind === 'part') ?? target;
+    try {
+      const { document, count, problem } = proposeFabrication(latest, all, new Date().toISOString());
+      if (problem) { documents.announce(problem); return; }
+      documents.change(latest, document, 'Recommend fabrication', count
+        ? `${count} fabrication ${count === 1 ? 'proposal' : 'proposals'} for ${latest.name}. Nothing is applied until you accept.`
+        : `Nothing new to recommend for ${latest.name}: what is decided still stands.`);
+      closeOverlay();
+      if (!count) return;
+      reviewNext.current = true;
+      setPreview(true);
+      setQueueOpen(true);
+      if (!roomForTree()) setTreeOpen(false);
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   // Focus goes back once the workspace can take it again.
   useEffect(() => {
     if (covered || !overlayOpener.current) return;
-    if (overlayOpener.current.isConnected) overlayOpener.current.focus();
+    // Unless what closed the view has already sent focus on to the review queue.
+    if (overlayOpener.current.isConnected && !window.document.activeElement?.closest('.precision-queue')) overlayOpener.current.focus();
     overlayOpener.current = null;
   }, [covered]);
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
-    decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onDrawing: () => {
+    decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onFabrication: () => openOverlay('fabrication'), onDrawing: () => {
       if (!modeling.part) return;
       // The bar over the drawing announces only what happens while it is open.
       documents.announce('');
@@ -795,7 +820,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || window.document.querySelector('dialog[open]')) return;
-    // The report and the drawing cover the workspace; their keys are their own.
+    // The report, the lookup and a drawing cover the workspace; their keys are their own.
     if (covered) {
       const typing = isTextEntry(event.target as HTMLElement);
       if (event.key === 'Escape') {
@@ -862,6 +887,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           blocked={(sketching && 'Finish or cancel the sketch before switching projects.') || (documents.busy && 'Working…') || (storage === 'opening' && 'Saved documents are still opening.')} />
         <ProjectCharter projects={projects} onReview={reviewCharter} />
       </div>
+      {/* The whole project's, not the open document's, so it sits apart from the ribbon. */}
+      <div className="header-lookup">
+        <CommandButton command={commands.fabrication} singleKeys={singleKeys} onExplain={explain} />
+      </div>
       <nav className="header-actions" aria-label="Workspace">
         <CommandButton command={commands.help} singleKeys={singleKeys} onExplain={explain} />
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
@@ -883,7 +912,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
           onReview={reviewUpdates} /> : <>
           <DocumentCard documents={documents} home={backToDesign} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
-            printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()} />
+            printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
+            onRecommend={sketching ? undefined : recommendFabrication} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
@@ -1070,13 +1100,15 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
       undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}
       onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)} />}
+    {overlay === 'fabrication' && <FabricationView documents={projectWide()} evaluate={modeling.evaluate} locked={sketching} onClose={closeOverlay}
+      onRecommend={recommendFabrication} onOpen={target => { closeOverlay(); void documents.openPart(target); }} />}
     {overlay === 'report' && <ReportView evaluate={modeling.evaluate} onClose={closeOverlay} input={{
       solvedRun: (documentId, studyId) => {
         const state = solver.states.get(solveKey(documentId, studyId));
         return state?.phase === 'solved' ? state : undefined;
       },
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
-      documents: projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)), date: new Date().toISOString().slice(0, 10),
+      documents: projectWide(), date: new Date().toISOString().slice(0, 10),
     }} />}
   </>;
 }

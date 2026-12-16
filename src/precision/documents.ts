@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.17';
+export const DOCUMENT_SCHEMA_VERSION = '2.18';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -59,6 +59,7 @@ export type StudyChange =
   | (Delta<'studyLoads', StudyLoad> & { studyId: string })
   | (Delta<'studyFixtures', StudyFixture> & { studyId: string });
 export type PartChange = Delta<'features', PartFeature> | Delta<'ports', Port> | Delta<'body', NonNullable<PartDocument['body']>>
+  | Delta<'manufacturing', ManufacturingSetup> | Delta<'fabrication', FabricationStep> | Delta<'decisions', Decision>
   | StudyChange;
 export type AssemblyChange = Delta<'parts', PartDocument> | Delta<'instances', AssemblyInstance> | Delta<'mates', Mate>
   | Delta<'nodes', SystemNode> | StudyChange;
@@ -134,9 +135,18 @@ export type ParameterField = 'depthMm' | 'diameterMm' | 'radiusMm' | 'distanceMm
 export interface DecisionRequirement { documentId: string; requirementId: string; label: string; value: string }
 export type DecisionAuthor = 'user' | 'automation';
 export interface DecisionEvent { at: string; chosen: string; reason: string; author: DecisionAuthor }
+/** What a fabrication recommendation rests on. A rule of thumb says so, and `your-choice`
+ * is the user's own pick in place of the recommended one. */
+export interface DecisionBasis {
+  kind: 'process-rule' | 'material-data' | 'standard' | 'published' | 'rule-of-thumb' | 'your-choice';
+  text: string;
+  source: LimitSource | null;
+}
+/** What fabrication decides about a part besides its material. */
+export type FabricationAspect = 'process' | StepAspect;
 /** A design choice: what was chosen, what else was considered and why not. */
 export interface Decision {
-  id: string; kind: 'material-process' | 'parameter' | 'other'; question: string;
+  id: string; kind: 'material-process' | 'parameter' | 'fabrication' | 'other'; question: string;
   /** The component decided about, in an assembly. Null for the document itself. */
   instanceId: string | null;
   /** The subject's name, so a record still reads after its component is removed. */
@@ -148,6 +158,9 @@ export interface Decision {
   author: DecisionAuthor; history: DecisionEvent[];
   /** Fingerprints the geometry and study the figures were worked out from. */
   inputs: string | null;
+  /** Only a fabrication decision has these. */
+  aspect?: FabricationAspect;
+  basis?: DecisionBasis[];
   metadata: Metadata;
 }
 /** The library holding the user's own reusable custom parts, shared by every project. */
@@ -199,6 +212,10 @@ export const isMoldSetup = (setup: ManufacturingSetup): setup is MoldSetup =>
   setup.process === 'sand-casting' || setup.process === 'injection-molding';
 export const isPrintSetup = (setup: ManufacturingSetup | undefined): setup is PrintSetup =>
   setup?.process === 'fdm' || setup?.process === 'sla' || setup?.process === 'sls';
+export type StepAspect = 'heat-treatment' | 'finish' | 'marking';
+/** One thing done to the part besides forming it, identified by which aspect it decides.
+ * The choices are named in data/fabrication.seed.json. */
+export interface FabricationStep { id: StepAspect; choice: string }
 export type ProjectionConvention = 'first-angle' | 'third-angle';
 export type SheetSize = 'A4' | 'A3';
 /** An ISO 2768-1 general tolerance class. The standard is referenced by name, not reproduced. */
@@ -230,6 +247,8 @@ export interface PartDocument extends DocumentBase {
   studies?: Study[];
   /** Absent while no process has been chosen. */
   manufacturing?: ManufacturingSetup;
+  /** Heat treatment, finish and marking, each absent until decided. */
+  fabrication?: FabricationStep[];
   decisions?: Decision[];
   /** Absent until the user changes something about the drawing. */
   drawing?: DrawingSetup;

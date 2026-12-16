@@ -11,6 +11,9 @@ import { itemFor } from '../library/view';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 import { amountText, studiesOf, subjectOf, targetOf } from './studies';
+import { segmentNames } from '../fabrication/label';
+import { choiceName } from '../fabrication/recommend';
+import { processes } from './processRules';
 import type { Vec3 } from './model';
 import { lengthText } from './useModeling';
 import type { AuthoringUnit } from '../types';
@@ -103,7 +106,20 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
       }]
       : []);
     const ports = changes.flatMap(change => change.collection === 'ports' ? [change] : []);
+    const fabrication = changes.flatMap((change): DiffLine[] => {
+      if (change.collection === 'manufacturing') {
+        const process = (change.after ?? change.before)!.process;
+        return [{ kind: verb(change.before, change.after), text: `Manufacturing process: ${processes[process].name}` }];
+      }
+      if (change.collection === 'fabrication') {
+        const step = (change.after ?? change.before)!;
+        return [{ kind: verb(change.before, change.after), text: `${segmentNames[step.id]}: ${choiceName(step.id, step.choice)}` }];
+      }
+      if (change.collection === 'decisions') return [{ kind: verb(change.before, change.after), text: 'A decision record of why' }];
+      return [];
+    });
     return [
+      ...fabrication,
       ...changes.flatMap(change => change.collection === 'studyLoads' || change.collection === 'studyFixtures' ? [describeStudyChange(document, change)] : []),
       ...lines,
       ...portLine(ports.flatMap(change => change.after && !change.before ? [change.after] : []), 'add'),

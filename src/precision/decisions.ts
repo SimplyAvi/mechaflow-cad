@@ -3,6 +3,8 @@
  * decision was recorded. Without a solver run every one of them is an estimate. */
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import materials from '../../schema/materials.json';
+import { labelValues } from '../fabrication/label';
+import { catalogProcessOf, choiceName } from '../fabrication/recommend';
 import { kernelPart, type KernelSolid } from '../kernel/types';
 import { requirementText } from '../intent/brief';
 import { editDocument } from './documentFile';
@@ -51,8 +53,13 @@ export function withParameter(part: PartDocument, featureId: string, field: Para
  * solid, and the loads and fixtures of its study. */
 export function inputsKey(document: CadDocument, instanceId: string | null, part: PartDocument): string {
   const study = studyFor(document, instanceId);
+  return fingerprint([kernelPart(part), study?.loads ?? [], study?.fixtures ?? []]);
+}
+
+/** Equal content, in any key order, gives the same short fingerprint. */
+export function fingerprint(value: unknown): string {
   let hash = 0x811c9dc5;
-  for (const char of canonicalJson([kernelPart(part), study?.loads ?? [], study?.fixtures ?? []])) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  for (const char of canonicalJson(value)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
@@ -150,7 +157,16 @@ export function outdated(document: CadDocument, decision: Decision, part: PartDo
   const chosen = chosenOption(decision);
   const notes: string[] = [];
   if (chosen.material && part.material?.materialId !== chosen.material.materialId) {
-    notes.push(`The part's material is ${part.material?.name ?? 'not set'}, not the chosen ${chosen.material.name}.`);
+    notes.push(`The part's material is ${part.material?.name ?? 'not set'}, not the ${decision.kind === 'fabrication' ? 'assumed' : 'chosen'} ${chosen.material.name}.`);
+  }
+  // A fabrication choice is one of the part's own settings, not a figure to fall out of date.
+  if (decision.aspect) {
+    const current = labelValues(part)[decision.aspect];
+    if (current !== chosen.id) notes.push(`The part now has ${current ? choiceName(decision.aspect, current) : 'nothing decided'} here, not ${chosen.label}.`);
+    else if (decision.aspect !== 'process' && chosen.process !== catalogProcessOf(labelValues(part).process)) {
+      notes.push('The part’s process has changed since this was chosen.');
+    }
+    return notes;
   }
   if (decision.parameter && chosen.valueMm !== null) {
     const current = sweepParameters(part).find(item => item.featureId === decision.parameter!.featureId && item.field === decision.parameter!.field);

@@ -23,6 +23,7 @@
 .report-page caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .report-page th, .report-page td { padding: 5px 8px; border: 1px solid #d4dce4; text-align: left; vertical-align: top; }
 .report-page th { background: #f3f5f8; font-weight: 600; }
+.report-page td.is-whole { white-space: nowrap; }
 .report-page table.is-wide { font-size: 11px; }
 
 @media (max-width: 760px) {

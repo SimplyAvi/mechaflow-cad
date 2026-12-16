@@ -8,7 +8,8 @@ import { isFull, rounds, type Callout, type DimensionPlan, type LinearDimension,
 import { axisOf, dot3, type Curve, type DrawingGeometry, type OrthoView, type Point2, type ViewBasis } from './geometry';
 import { clip, textWidth, wrap, type Anchor, type Layer, type Mark, type Sheet } from './sheet';
 
-export interface TitleBlock { name: string; material: string; process: string; revision: number; date: string }
+/** `label` is the part's process label, as decided so far. */
+export interface TitleBlock { name: string; material: string; process: string; label: string; revision: number; date: string }
 export interface LayoutInput {
   geometry: DrawingGeometry;
   plan: DimensionPlan;
@@ -24,6 +25,8 @@ export const scaleText = (scale: number): string => scale >= 1 ? `${scale}:1` : 
 
 const MARGIN = { left: 20, right: 10, top: 10, bottom: 10 };
 const TITLE = { width: 140, height: 42 };
+/** Wide enough for the longest process label. */
+export const LABEL_CELL = 58;
 const GAP = 6;
 const TEXT = 2.5;
 const ROW = 7;
@@ -395,13 +398,14 @@ function titleBlock(ink: Ink, input: LayoutInput, width: number, height: number,
   ink.box('frame', MARGIN.left, MARGIN.bottom, width - MARGIN.left - MARGIN.right, height - MARGIN.top - MARGIN.bottom);
   const x = width - MARGIN.right - TITLE.width, y = MARGIN.bottom;
   ink.box('frame', x, y, TITLE.width, TITLE.height);
-  const cell = (left: number, bottom: number, w: number, label: string, value: string, big = false) => {
-    ink.box('dimension', left, bottom, w, big ? 14 : 7);
-    ink.text([left + 1.2, bottom + (big ? 10.8 : 4.7)], label.toUpperCase(), { height: 1.4 });
-    ink.text([left + 1.2, bottom + (big ? 3 : 1.2)], clip(value, big ? 5 : TEXT, w - 2.4), { height: big ? 5 : TEXT, bold: big });
+  const cell = (left: number, bottom: number, w: number, label: string, value: string, tall = false, size = tall ? 5 : TEXT) => {
+    ink.box('dimension', left, bottom, w, tall ? 14 : 7);
+    ink.text([left + 1.2, bottom + (tall ? 10.8 : 4.7)], label.toUpperCase(), { height: 1.4 });
+    ink.text([left + 1.2, bottom + (tall ? 3 : 1.2)], clip(value, size, w - 2.4), { height: size, bold: size > TEXT });
   };
   const half = TITLE.width / 2;
-  cell(x, y + 28, TITLE.width, 'Title', title.name, true);
+  cell(x, y + 28, TITLE.width - LABEL_CELL, 'Title', title.name, true);
+  cell(x + TITLE.width - LABEL_CELL, y + 28, LABEL_CELL, 'Process label', title.label, true, TEXT);
   cell(x, y + 21, half, 'Material', title.material);
   cell(x + half, y + 21, half, 'Process', title.process);
   cell(x, y + 14, half, 'Finish', orNone(setup.finish));

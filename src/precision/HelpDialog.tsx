@@ -36,6 +36,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>Export STL or 3MF checks that the mesh is a closed solid and saves it, standing as set for printing. Where PrusaSlicer is installed beside the local service, it can open the file there, or slice it for a time and filament estimate.</dd>
       <dt>Check how a part is made</dt>
       <dd>Machining, sheet metal, casting and molding are chosen the same way. Problems lists every rule the parts on screen break, with the measured value, the limit and where the limit comes from. Printer and machine profiles, in the setup, holds built-in limits with their sources and the ones you enter yourself. A rule that cannot be checked yet says so.</dd>
+      <dt>Decide how parts are made</dt>
+      <dd>Recommend fabrication, on a part with a material, proposes its process, heat treatment, finish and marking, each with its reason and what it rests on. Fabrication lookup, in the header, lists every custom part by its process label and says what each code means. The advice is a starting point, not an analysis.</dd>
       <dt>Proposals</dt>
       <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
       <dt>Constrain a sketch</dt>

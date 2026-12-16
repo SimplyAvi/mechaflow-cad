@@ -70,6 +70,7 @@ export interface CommandContext {
   problems: number;
   onToggleProblems: () => void;
   onToggleDecisions: (instanceId: string | null) => void;
+  onFabrication: () => void;
   onReport: () => void;
   onDrawing: () => void;
   onToggleReferences: () => void;
@@ -103,7 +104,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, shopsOpen, onOpenShops, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, shopsOpen, onOpenShops, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -280,6 +281,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       label: 'Problems', expanded: problemsOpen, hint: 'Check parts against the limits of how they are made',
       reason: locked || noDocument, run: onToggleProblems,
       badge: problems ? { count: problems, label: `${problems} to check` } : undefined,
+    },
+    fabrication: {
+      label: 'Fabrication lookup', hint: 'Every custom part by its process label: what each code means and why it was chosen',
+      reason: unready, run: onFabrication,
     },
     drawing: {
       label: '2D drawing', hint: 'Dimensioned views of this part for a machinist, as PDF, DXF or SVG',

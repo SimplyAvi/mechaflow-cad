@@ -1,3 +1,4 @@
+import { NodeFabrication } from '../fabrication/NodeFabrication';
 import { partsFitting, templateItemOf } from '../library/breakdown';
 import type { AssemblyDocument, SystemNode } from './documents';
 import type { NodeModel } from './nodeParts';
@@ -70,6 +71,8 @@ export function NodeInspector({ documents, document, entry, model, assembling, o
       actions={model && <NodePart model={model} nodeId={id} standard={entry.item !== null} fits={fits} busy={documents.busy} assembling={assembling}
         onOpen={onOpenPart} onSelect={onSelectComponent} onChoose={() => onChoose(entry.node)} />}>
       {kind && !fits && <p className="system-note">The standard parts library has no {systemTemplates.standardItems[kind].toLowerCase()} yet.</p>}
+      {/* A standard part is bought, not made. */}
+      {entry.node.kind === 'part' && entry.item === null && <NodeFabrication key={id} name={name} modeled={Boolean(model?.saved ?? model?.placeable)} />}
     </SystemNodeDetail>
   </section>;
 }

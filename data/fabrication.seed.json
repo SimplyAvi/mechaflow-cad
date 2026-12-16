@@ -1,0 +1,141 @@
+{
+  "note": "The process-label codes and what the fabrication recommendations cite. A source is a published page read on the date below; it supports the sentence that cites it and nothing more. Everything a source does not state is marked as a rule of thumb where it is used. The scheme is documented in docs/fabrication.md.",
+  "retrieved": "2026-12-16",
+  "processes": {
+    "fdm": { "code": "FDM", "name": "FDM 3D printing" },
+    "sla": { "code": "SLA", "name": "SLA 3D printing" },
+    "sls": { "code": "SLS", "name": "SLS 3D printing" },
+    "cnc-milling": { "code": "CNC", "name": "CNC milling" },
+    "sheet-metal": { "code": "SHT", "name": "Sheet metal" },
+    "sand-casting": { "code": "CAST", "name": "Sand casting" },
+    "injection-molding": { "code": "MOLD", "name": "Injection molding" },
+    "pcb": { "code": "PCB", "name": "PCB fabrication" }
+  },
+  "materials": {
+    "mat-aluminum-6061-t6": "AL6061",
+    "mat-low-carbon-steel": "LCS",
+    "mat-alloy-steel-4140": "ST4140",
+    "mat-pla-generic": "PLA",
+    "mat-petg-generic": "PETG",
+    "mat-carbon-fiber-nylon": "PACF",
+    "mat-sla-resin-generic": "RESIN",
+    "mat-pa12-sls": "PA12",
+    "mat-fr4-generic": "FR4"
+  },
+  "feedstocks": {
+    "aluminum": "CASTAL",
+    "gray-iron": "GIRON",
+    "carbon-steel": "CSTEEL",
+    "brass": "BRASS",
+    "abs": "ABS",
+    "acetal": "POM",
+    "nylon": "PA",
+    "polycarbonate": "PC",
+    "polyethylene": "PE",
+    "polypropylene": "PP"
+  },
+  "steps": {
+    "heat-treatment": {
+      "name": "Heat treatment",
+      "choices": {
+        "none": { "code": "0", "name": "No heat treatment", "meaning": "Used in the condition the material is supplied or formed in." },
+        "quench-temper": { "code": "QT", "name": "Quench and temper", "meaning": "Heated, quenched in oil, then tempered, to raise strength and hardness right through." },
+        "case-harden": { "code": "CH", "name": "Case harden (carburize)", "meaning": "Carbon is added to the surface and quenched, for a hard skin over a tough core." },
+        "post-cure": { "code": "PCU", "name": "Post-cure", "meaning": "Cured further with light and heat after printing, to reach the resin's properties." },
+        "anneal": { "code": "ANN", "name": "Anneal", "meaning": "Held warm and cooled slowly to relax or recrystallize the material." }
+      }
+    },
+    "finish": {
+      "name": "Finish",
+      "choices": {
+        "as-made": { "code": "0", "name": "As made", "meaning": "Left as printed, machined, cut or molded; only deburred or cleared of supports." },
+        "anodize-2": { "code": "AN2", "name": "Anodize, Type II", "meaning": "Sulfuric acid anodizing: a corrosion-resistant oxide layer on aluminum." },
+        "anodize-3": { "code": "AN3", "name": "Hard anodize, Type III", "meaning": "A thick, hard oxide layer on aluminum for surfaces that wear." },
+        "black-oxide": { "code": "BOX", "name": "Black oxide, oiled", "meaning": "A thin black conversion coating on steel that barely changes size; oil gives its corrosion resistance." },
+        "zinc-plate": { "code": "ZN", "name": "Zinc plate", "meaning": "Electroplated zinc that protects steel from rust." },
+        "powder-coat": { "code": "PC", "name": "Powder coat", "meaning": "A baked-on paint layer. Keep it off fits and threads." },
+        "bead-blast": { "code": "BB", "name": "Media blast", "meaning": "Blasted with fine media to clear powder or sand and even out the surface." }
+      }
+    },
+    "marking": {
+      "name": "Marking",
+      "choices": {
+        "none": { "code": "0", "name": "Not marked", "meaning": "Nothing on the part; keep the label on its bag or bin." },
+        "laser": { "code": "LM", "name": "Laser mark", "meaning": "The label is marked by laser after finishing." },
+        "engrave": { "code": "EN", "name": "Mechanical engraving", "meaning": "The label is cut into the surface with a rotary engraver." },
+        "molded-in": { "code": "MI", "name": "Modeled in", "meaning": "The label is part of the printed, molded or cast shape." }
+      }
+    }
+  },
+  "sources": {
+    "catalog": { "title": "MechaFlow material catalog (starter values)", "url": null },
+    "aluminum-6061": { "title": "Wikipedia: 6061 aluminium alloy", "url": "https://en.wikipedia.org/wiki/6061_aluminium_alloy" },
+    "carburizing": { "title": "Wikipedia: Carburizing", "url": "https://en.wikipedia.org/wiki/Carburizing" },
+    "voestalpine-4140": { "title": "voestalpine: AISI 4140 datasheet", "url": "https://www.voestalpine.com/highperformancemetals/australia/app/uploads/sites/265/2024/08/Datasheet-4140-2026-v2.pdf" },
+    "formlabs-cure": { "title": "Formlabs: how to post-cure your resin 3D prints", "url": "https://formlabs.com/blog/how-to-post-cure-3d-prints/" },
+    "prusa-anneal": { "title": "Prusa Research: how to improve your 3D prints with annealing", "url": "https://blog.prusa3d.com/how-to-improve-your-3d-prints-with-annealing_31088/" },
+    "formlabs-blast": { "title": "Formlabs: guide to SLS post-processing", "url": "https://formlabs.com/blog/sls-post-processing-media-blasting/" },
+    "formlabs-fuse-design": { "title": "Formlabs: design specifications for Fuse 1 generation printers", "url": "https://formlabs.com/support/Design-specifications-for-3D-models-Fuse-1/" },
+    "protolabs-finishing": { "title": "Protolabs: sheet metal finishes and post-processing", "url": "https://www.protolabs.com/services/sheet-metal-fabrication/finishing/" },
+    "black-oxide-page": { "title": "Wikipedia: Black oxide", "url": "https://en.wikipedia.org/wiki/Black_oxide" },
+    "forging-page": { "title": "Wikipedia: Forging", "url": "https://en.wikipedia.org/wiki/Forging" },
+    "casting-page": { "title": "Wikipedia: Casting (metalworking)", "url": "https://en.wikipedia.org/wiki/Casting_(metalworking)" },
+    "epilog-anodized": { "title": "Epilog Laser: marking anodized aluminum", "url": "https://www.epiloglaser.com/how-it-works/applications/laser-marking-anodized-aluminum-with-your-epilog-laser-machine/" }
+  },
+  "byName": [
+    {
+      "match": "hub|knuckle|upright|crankshaft|pistons? and rods|connecting rod|axle shafts?|drive shaft|reduction gear|sprocket|control arm",
+      "title": "Forged, then machined",
+      "because": "a part of this kind turns or carries repeated loads, where strength matters more than shape. The seats and holes are machined after forging.",
+      "source": "forging-page",
+      "says": "Forged parts generally have a higher strength-to-weight ratio than cast or machined ones, and their grain can follow the shape of the part."
+    },
+    {
+      "match": "block|cylinder head|gearbox|differential|clutch housing|housing|manifold|intake|brake disc|wheel rim",
+      "title": "Cast, then machined",
+      "because": "a part of this kind has a complex shape that would be wasteful to cut from solid. Mating faces and bores are machined after casting.",
+      "source": "casting-page",
+      "says": "Casting is most often used for complex shapes that would be difficult or uneconomical to make by other methods."
+    },
+    {
+      "match": "body shell|panel|fuel tank|hood|fender|door skin",
+      "title": "Formed from sheet (pressed or cut and bent, not cast or machined)",
+      "because": "a part of this kind is a thin skin of one thickness.",
+      "source": null,
+      "says": "Make thin parts of one thickness from sheet."
+    },
+    {
+      "match": "link|plate|mount|flange|jaw|bracket|palm|metacarpal|proximal|middle|distal",
+      "title": "Machined or printed from stock",
+      "because": "a part of this kind is a simple shape wanted in small numbers, which needs no mold or die.",
+      "source": null,
+      "says": "For one-off parts, avoid processes that need tooling."
+    }
+  ],
+  "standards": {
+    "mil-8625": {
+      "entryId": "std-mil-a-8625",
+      "issuingBody": "US Department of Defense",
+      "identifier": "MIL-A-8625",
+      "edition": null,
+      "title": "Anodic coatings for aluminum and aluminum alloys",
+      "url": "https://anodizing.org/military-specification-mil-a-8625"
+    },
+    "mil-13924": {
+      "entryId": "std-mil-dtl-13924",
+      "issuingBody": "US Department of Defense",
+      "identifier": "MIL-DTL-13924",
+      "edition": "E",
+      "title": "Coating, oxide, black, for ferrous metals",
+      "url": "https://everyspec.com/MIL-SPECS/MIL-SPECS-MIL-DTL/MIL-DTL-13924E_55829/"
+    },
+    "astm-b633": {
+      "entryId": "std-astm-b633",
+      "issuingBody": "ASTM International",
+      "identifier": "ASTM B633",
+      "edition": "23",
+      "title": "Electrodeposited coatings of zinc on iron and steel",
+      "url": "https://store.astm.org/b0633-23.html"
+    }
+  }
+}

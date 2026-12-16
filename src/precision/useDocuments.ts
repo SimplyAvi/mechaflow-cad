@@ -164,6 +164,23 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setActiveId(current => current ?? (next[0] ? idOf(next[0]) : null));
       setNotice(message);
     },
+    /** Show a document and change it as one undoable step named `label`. One with no tab
+     * or saved copy, such as a part only a design pins, starts from `from`. */
+    change(from: CadDocument, to: CadDocument, label: string, message: string) {
+      const next = [...tabs];
+      let at = next.findIndex(tab => idOf(tab) === from.id);
+      if (at < 0) {
+        const stored = savedDocuments.find(item => item.file.document.id === from.id);
+        const file = stored ? null : saveDocument(from);
+        at = next.push(stored ? savedTab(stored) : { file: file!, saved: file, token: null, history: emptyStack() }) - 1;
+      }
+      const tab = next[at], file = fileWith(tab, to);
+      if (file !== tab.file) next[at] = { ...tab, file, history: record(tab.history, label, tab.file.document) };
+      changed();
+      setTabs(next);
+      setActiveId(from.id);
+      setNotice(message);
+    },
     undoLabel: active?.history.past.at(-1)?.label,
     redoLabel: active?.history.future.at(-1)?.label,
     undo: () => travel(undoStep, 'Undid'),

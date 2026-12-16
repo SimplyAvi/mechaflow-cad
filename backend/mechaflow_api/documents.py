@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.17"
+DOCUMENT_SCHEMA_VERSION = "2.18"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -626,6 +626,31 @@ ManufacturingSetup = Annotated[
 ]
 
 
+# Fabrication: what is done to a custom part besides forming it. The process label is worked
+# out from these, the material and the process setup, and is never stored.
+
+
+class HeatTreatmentStep(DocumentModel):
+    id: Literal["heat-treatment"]
+    choice: Literal["none", "quench-temper", "case-harden", "post-cure", "anneal"]
+
+
+class FinishStep(DocumentModel):
+    id: Literal["finish"]
+    choice: Literal["as-made", "anodize-2", "anodize-3", "black-oxide", "zinc-plate", "powder-coat", "bead-blast"]
+
+
+class MarkingStep(DocumentModel):
+    id: Literal["marking"]
+    choice: Literal["none", "laser", "engrave", "molded-in"]
+
+
+# One per aspect, identified by it, so each can be proposed and decided on its own.
+FabricationStep = Annotated[HeatTreatmentStep | FinishStep | MarkingStep, Field(discriminator="id")]
+
+FabricationAspect = Literal["process", "heat-treatment", "finish", "marking"]
+
+
 # Design brief
 
 
@@ -740,7 +765,7 @@ class Change(DocumentModel):
         before, after = self.before, self.after  # type: ignore[attr-defined]
         if before is None and after is None:
             raise ValueError("a proposed change needs a before or an after")
-        if before is not None and after is not None and before.id != after.id:
+        if before is not None and after is not None and getattr(before, "id", None) != getattr(after, "id", None):
             raise ValueError("a proposed change cannot rename a record identity")
         return self
 
@@ -874,15 +899,6 @@ class StudyFixtureChange(Change):
     after: StudyFixture | None
 
 
-PartDelta = Annotated[
-    FeatureChange | PortChange | BodyChange | StudyLoadChange | StudyFixtureChange, Field(discriminator="collection")
-]
-
-
-class PartProposal(ProposalModel):
-    changes: Annotated[list[PartDelta], Field(min_length=1, max_length=1000)]
-
-
 def _check_proposals(proposals: list[Any]) -> None:
     _unique(proposals, "proposal")
     earlier: set[str] = set()
@@ -954,9 +970,25 @@ class DecisionEvent(DocumentModel):
     author: Literal["user", "automation"]
 
 
+class DecisionBasis(DocumentModel):
+    """What a fabrication recommendation rests on. A rule of thumb says so."""
+
+    kind: Literal["process-rule", "material-data", "standard", "published", "rule-of-thumb", "your-choice"]
+    text: Text
+    source: LimitSource | None
+
+    @model_validator(mode="after")
+    def check_source(self) -> DecisionBasis:
+        if self.kind in ("standard", "published") and self.source is None:
+            raise ValueError("a standard or a published basis names its source")
+        if self.kind in ("rule-of-thumb", "your-choice") and self.source is not None:
+            raise ValueError("a rule of thumb or your own choice cites no source")
+        return self
+
+
 class Decision(DocumentModel):
     id: Text
-    kind: Literal["material-process", "parameter", "other"]
+    kind: Literal["material-process", "parameter", "fabrication", "other"]
     question: Text
     # The component decided about, in an assembly. Null for the document itself.
     instance_id: Text | None
@@ -973,6 +1005,10 @@ class Decision(DocumentModel):
     # Fingerprints the geometry and study the figures were worked out from, to tell when they
     # are out of date.
     inputs: Text | None
+    # Only a fabrication decision has these: which part of fabrication it decides, and what
+    # the choice rests on.
+    aspect: FabricationAspect = Field(default=None)
+    basis: list[DecisionBasis] = Field(default=None, min_length=1, max_length=20)
     metadata: Metadata
 
     @model_validator(mode="after")
@@ -984,7 +1020,39 @@ class Decision(DocumentModel):
             raise ValueError("every option but the chosen one needs a reason for rejecting it")
         if (self.parameter is None) == (self.kind == "parameter"):
             raise ValueError("a parameter decision, and only that, names the parameter")
+        fabrication = self.kind == "fabrication"
+        if (self.aspect is not None) != fabrication or (self.basis is not None) != fabrication:
+            raise ValueError("a fabrication decision, and only that, names its aspect and its basis")
         return self
+
+
+class ManufacturingChange(Change):
+    collection: Literal["manufacturing"]
+    before: ManufacturingSetup | None
+    after: ManufacturingSetup | None
+
+
+class FabricationChange(Change):
+    collection: Literal["fabrication"]
+    before: FabricationStep | None
+    after: FabricationStep | None
+
+
+class DecisionChange(Change):
+    collection: Literal["decisions"]
+    before: Decision | None
+    after: Decision | None
+
+
+PartDelta = Annotated[
+    FeatureChange | PortChange | BodyChange | StudyLoadChange | StudyFixtureChange
+    | ManufacturingChange | FabricationChange | DecisionChange,
+    Field(discriminator="collection"),
+]
+
+
+class PartProposal(ProposalModel):
+    changes: Annotated[list[PartDelta], Field(min_length=1, max_length=1000)]
 
 
 # Drawings
@@ -1060,6 +1128,8 @@ class PartDocument(DocumentModel):
     studies: list[Study] = Field(default=None, max_length=1000)
     # Optional in the same way: absent while no process has been chosen.
     manufacturing: ManufacturingSetup = Field(default=None)
+    # Heat treatment, finish and marking, each absent until decided.
+    fabrication: list[FabricationStep] = Field(default=None, max_length=3)
     decisions: list[Decision] = Field(default=None, max_length=1000)
     # Optional in the same way: absent until the user changes something about the drawing.
     drawing: DrawingSetup = Field(default=None)
@@ -1124,6 +1194,9 @@ class PartDocument(DocumentModel):
         if (self.drawing is not None and self.source.kind == "library"
                 and self.source.library_id != USER_LIBRARY_ID):
             raise ValueError("a standard part is not drawn for manufacture")
+        if self.fabrication and self.source.kind == "library" and self.source.library_id != USER_LIBRARY_ID:
+            raise ValueError("a standard part is bought, not made")
+        _unique(self.fabrication or [], "fabrication step")
         _unique(self.ports, "port")
         _check_studies(self.studies or [], {None}, "this part")
         _unique(self.decisions or [], "decision")
@@ -1517,7 +1590,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.17"] = Field(alias="schema_version")
+    schema_version: Literal["2.18"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1591,8 +1664,9 @@ def upgrade_document(data: Any) -> Any:
     routes, with the optional connector type on ports (2.12) and the optional decision records
     (2.13), the optional print setup on a part (2.14), an assembly's optional analysis
     assumptions (2.15) and other processes and machine profiles on a part's process setup
-    (2.16) and a part's optional drawing setup (2.17). Every change is deterministic, so a part
-    and the copy pinned inside an assembly stay identical.
+    (2.16), a part's optional drawing setup (2.17) and its optional fabrication steps, with
+    decision records and proposed changes for them (2.18). Every change is deterministic, so a
+    part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
