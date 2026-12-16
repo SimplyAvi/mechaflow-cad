@@ -256,13 +256,30 @@ const fabrication: Step = {
 const sourcing: Step = {
   id: 'car.sourcing',
   title: 'Shops that can make or supply the parts of the car are ranked',
-  pending: 'F26',
   run: async (context) => {
     const { page, expect } = context;
+    const blank = 'Hub carrier';
+    await shared.openWorkspace(context);
+    await shared.modelLink(context, { name: blank, size: [120, 80, 30] });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'CNC milling' });
+    await shared.saveDocumentNamed(context, blank);
     await startCar(context);
     await acceptTree(context);
+    await shared.documentCommand(page, 'Insert component').click();
+    const insert = page.getByRole('dialog', { name: 'Insert a component' });
+    await insert.getByRole('button', { name: new RegExp(`^${blank}\\s*Aluminum 6061-T6`) }).click();
+    await insert.getByRole('button', { name: 'Done' }).click();
+
     await shared.documentCommand(page, 'Sourcing').click();
-    await expect(page.getByRole('region', { name: /sourcing/i }).getByRole('list', { name: /shops/i })).toBeVisible();
+    const view = page.getByRole('region', { name: /sourcing/i });
+    await shared.importShops(context);
+    const ranked = view.getByRole('list', { name: /shops ranked/i }).getByRole('listitem');
+    await expect(ranked).toHaveCount(3);
+    await expect(ranked.first()).toContainText('Synthetic Mill Room');
+    await expect(ranked.first()).toContainText('Can make 1 of 1 part');
+    await expect(view).toContainText(/Not modeled yet, so no shop can be matched: .*Wheel hub/);
+    await view.getByRole('button', { name: 'Close sourcing' }).click();
+    await shared.leaveForCockpit(context);
   },
 };
 

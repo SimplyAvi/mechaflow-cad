@@ -1,5 +1,7 @@
 # Manufacturing Quote Packet Adapter
 
+The 3D workspace makes these packets now: see [sourcing](../sourcing.md#quote-packets). The notes below are the wider contract.
+
 ## Purpose
 
 Generate supplier-neutral manufacturing packets without requiring paid quote APIs. Users can send packets to shops or upload them to optional vendor portals outside the required runtime path.

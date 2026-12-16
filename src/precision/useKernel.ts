@@ -75,6 +75,8 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
     meshSolid: (part: KernelPart, tolerance: MeshTolerance): Promise<KernelEvaluation> => get().evaluate(part, { tolerance }),
     /** The solid with its projected views, built fresh for a drawing. */
     drawSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { drawing: true }),
+    /** The solid with its views and its STEP file, built fresh for a quote packet. */
+    packetSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { drawing: true, step: true }),
     /** Check a candidate before it is applied to a document. */
     async check(part: KernelPart): Promise<KernelEvaluation> {
       const evaluation = await get().evaluate(part);

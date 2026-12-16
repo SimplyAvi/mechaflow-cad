@@ -48,6 +48,8 @@ export interface KernelEvaluation {
   failure: { featureId: string; message: string } | null;
   /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
   brep?: string;
+  /** The solid as STEP, only when asked for, for a shop's quote packet. */
+  step?: string;
   /** Projected views and surfaces, only when asked for, for a 2D drawing. */
   drawing?: DrawingGeometry;
 }
@@ -59,6 +61,8 @@ export interface EvaluateOptions {
   brep?: boolean;
   /** Also return its projected views and surfaces. */
   drawing?: boolean;
+  /** Also return the solid as STEP text. */
+  step?: boolean;
   /** Mesh to these limits instead of the display's. */
   tolerance?: MeshTolerance;
 }

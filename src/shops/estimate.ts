@@ -1,7 +1,7 @@
 /* What a shop's recorded rates come to, and how old they are. Always an estimate from
  * figures the user holds, with their date: never a quote, and never zero for unknown. */
 
-import type { PartSourcing, Range, Shop, ShopMachine } from './schema';
+import type { Range, Shop, ShopMachine } from './schema';
 
 export interface Coordinate { latitudeDeg: number; longitudeDeg: number }
 const EARTH_KM = 6371.0088;
@@ -29,7 +29,8 @@ export function freshness({ asOf, validUntil }: Pick<Shop, 'asOf' | 'validUntil'
     : { state: 'current', label: `Dated ${asOf}` };
 }
 
-export interface EstimateLine { label: string; usd: Range }
+/** Delivery is kept apart because one order pays it once, however many parts it holds. */
+export interface EstimateLine { kind: 'work' | 'setup' | 'delivery'; label: string; usd: Range }
 export interface Estimate {
   lines: EstimateLine[];
   /** The sum of the lines, or null when the work itself cannot be priced. */
@@ -39,27 +40,33 @@ export interface Estimate {
   freshness: Freshness;
 }
 
+/** The calendar day where the user is, which is what a dated figure is compared with. */
+export function localDay(now = new Date()): string {
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
 const times = ([low, high]: Range, [least, most]: Range): Range => [low * least, high * most];
-const sum = (ranges: Range[]): Range => ranges.reduce<Range>(([low, high], [a, b]) => [low + a, high + b], [0, 0]);
+export const sum = (ranges: Range[]): Range => ranges.reduce<Range>(([low, high], [a, b]) => [low + a, high + b], [0, 0]);
 
 /** `hours` is machine time for one piece, or null when it is not known. */
-export function estimateShop(shop: Shop, machine: ShopMachine, requirement: Pick<PartSourcing, 'quantity'>,
+export function estimateShop(shop: Shop, machine: ShopMachine, requirement: { quantity: number },
   hours: Range | null, km: number | null, today: string): Estimate {
   const age = freshness(shop, today), none = (note: string): Estimate => ({ lines: [], totalUsd: null, notes: [note], freshness: age });
   if (age.state === 'expired') return none(`These rates expired after ${shop.validUntil}.`);
   const { rate } = machine, count: Range = [requirement.quantity, requirement.quantity];
   const lines: EstimateLine[] = [], notes: string[] = [];
   const pieces = `${requirement.quantity} ${requirement.quantity === 1 ? 'piece' : 'pieces'}`;
-  if (rate.hourUsd && hours) lines.push({ label: `Machine time, ${pieces}`, usd: times(rate.hourUsd, times(hours, count)) });
-  else if (rate.pieceUsd) lines.push({ label: `${pieces} at the price per piece`, usd: times(rate.pieceUsd, count) });
+  if (rate.hourUsd && hours) lines.push({ kind: 'work', label: `Machine time, ${pieces}`, usd: times(rate.hourUsd, times(hours, count)) });
+  else if (rate.pieceUsd) lines.push({ kind: 'work', label: `${pieces} at the price per piece`, usd: times(rate.pieceUsd, count) });
   else return none(rate.hourUsd ? 'Needs the machine time for one piece.' : 'No rate is recorded for this machine.');
-  if (rate.setupUsd) lines.push({ label: 'Setup, once', usd: rate.setupUsd });
+  if (rate.setupUsd) lines.push({ kind: 'setup', label: 'Setup, once', usd: rate.setupUsd });
   else notes.push('No setup charge is recorded.');
 
   const { flatUsd = null, perKmUsd = null } = shop.delivery ?? {};
   if (perKmUsd && km === null) notes.push('Delivery is left out: it is priced by distance, which is unknown.');
   else if (flatUsd || perKmUsd) {
     lines.push({
+      kind: 'delivery',
       label: perKmUsd ? `Delivery over ${kmText(km!)} in a straight line` : 'Delivery',
       usd: sum([flatUsd ?? [0, 0], perKmUsd ? times(perKmUsd, [km!, km!]) : [0, 0]]),
     });

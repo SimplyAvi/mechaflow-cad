@@ -6,7 +6,7 @@
 
 import { encode, MAX_FILE_BYTES, type ProjectDirectory } from '../precision/projectDirectory';
 import {
-  list, object, readLocation, readPartSourcing, readShops, type PartSourcing, type ShopDirectory, type SourcingPlan,
+  list, object, readLeadLimit, readLocation, readPartSourcing, readShops, type PartSourcing, type ShopDirectory, type SourcingPlan,
 } from './schema';
 
 export const SHOP_DIRECTORY = 'shops/directory.json';
@@ -69,7 +69,10 @@ function readParts(value: unknown): PartSourcing[] {
 }
 
 export const sourcingStore = (project: ProjectDirectory) => new JsonFile<SourcingPlan>(project, {
-  path: SOURCING_PLAN, format: PLAN_FORMAT, keys: ['parts'], empty: { parts: [] },
-  read: fields => ({ parts: readParts(fields.parts) }),
+  path: SOURCING_PLAN, format: PLAN_FORMAT, keys: ['parts', 'neededWithinDays'], empty: { parts: [] },
+  read: fields => {
+    const neededWithinDays = readLeadLimit(fields.neededWithinDays);
+    return { parts: readParts(fields.parts), ...neededWithinDays !== null && { neededWithinDays } };
+  },
   unreadable: 'This project’s sourcing choices could not be read.',
 });

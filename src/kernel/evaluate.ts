@@ -338,7 +338,7 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named) {
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
  * and the solid returned is the last good one. All shapes are freed before returning.
  * `brep` also writes that solid out, from the same build its faces are read from. */
-export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
+export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   let solid: Named | null = null;
   let failure: KernelEvaluation['failure'] = null;
   try {
@@ -356,7 +356,8 @@ export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = fals
     return {
       solid: solid ? describe(kernel, solid, tolerance) : null, failure,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
-      // A part that stopped part way is not the part to make, so it is not drawn.
+      // A part that stopped part way is not the part to make, so it is neither drawn nor sent.
+      ...(step && solid && !failure ? { step: kernel.exportStep(solid.shape) } : {}),
       ...(drawing && solid && !failure ? { drawing: drawingOf(kernel, part, solid) } : {}),
     };
   } finally {

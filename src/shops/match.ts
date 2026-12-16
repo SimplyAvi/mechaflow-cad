@@ -34,7 +34,8 @@ export interface Matches {
 export interface MatchInput {
   part: PartDocument;
   solid: CheckedSolid;
-  requirement: PartSourcing;
+  /** What is asked of this part, with the number of pieces settled. */
+  requirement: PartSourcing & { quantity: number };
   location: Coordinates | null;
   today: string;
 }
@@ -126,12 +127,17 @@ function orderReasons({ requirement, location }: MatchInput, shop: Shop, machine
   return reasons;
 }
 
+/** Making and, where stated, transit. */
+export function shopLead({ leadTimeDays, delivery }: Shop): Range | null {
+  const transit = delivery?.transitDays;
+  return leadTimeDays && [leadTimeDays[0] + (transit?.[0] ?? 0), leadTimeDays[1] + (transit?.[1] ?? 0)];
+}
+
 function fitFor(input: MatchInput, shop: Shop, own: Finding[]): ShopFit {
   const { part, solid, requirement, location, today } = input;
   const process: ProcessId = part.manufacturing!.process;
   const km = location && shop.location ? distanceKm(location, shop.location) : null;
-  const transit = shop.delivery?.transitDays;
-  const lead: Range | null = shop.leadTimeDays && [shop.leadTimeDays[0] + (transit?.[0] ?? 0), shop.leadTimeDays[1] + (transit?.[1] ?? 0)];
+  const lead = shopLead(shop);
   const base = { shopId: shop.id, shopName: shop.name, distanceKm: km, leadTimeDays: lead };
 
   const offered = shop.machines.filter(machine => machine.process === process).map((machine): ShopFit => {

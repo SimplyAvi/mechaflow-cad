@@ -2125,6 +2125,98 @@ export const fabricationLabels = (id: string, part: string): Step => ({
   },
 });
 
+/** Made-up shops: no business in the file exists. */
+const syntheticShops = 'tests/fixtures/shops/synthetic-shops.json';
+
+/** In the sourcing view, bring the made-up shops into the directory through its own dialog. */
+export const importShops = async ({ page, expect }: StepContext): Promise<void> => {
+  await page.getByRole('region', { name: 'Sourcing', exact: true }).getByRole('button', { name: 'Shop directory…' }).click();
+  const directory = page.getByRole('dialog', { name: 'Shop directory' });
+  await directory.getByLabel('Shop pack or CSV to import').setInputFiles(syntheticShops);
+  // An earlier step of this session may have brought them in already.
+  const replace = directory.getByRole('button', { name: 'Replace with the file’s' });
+  const imported = directory.getByRole('status').filter({ hasText: /from synthetic-shops\.json/ });
+  await expect(replace.or(imported)).toBeVisible();
+  if (await replace.isVisible()) await replace.click();
+  await expect(imported).toBeVisible();
+  await directory.getByRole('button', { name: 'Close shop directory' }).click();
+  await expect(directory).toHaveCount(0);
+};
+
+export const sourcing = (id: string, part: string): Step => ({
+  id: `${id}.sourcing`,
+  title: `Rank the shops that can make ${part}, apart from the standard parts to buy, and save a quote packet`,
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const name = `${part} plate`;
+    await openWorkspace(context);
+    await modelLink(context, { name, size: [90, 24, 16] });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'CNC milling' });
+    await saveDocumentNamed(context, name);
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, `${part} sourcing`);
+    await documentCommand(page, 'Insert component').click();
+    const insert = page.getByRole('dialog', { name: 'Insert a component' });
+    await insert.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
+    await insert.getByRole('button', { name: 'Done' }).click();
+    await documentCommand(page, 'Standard parts').click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(library, '608', /608ZZ/);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+    await saveDocumentNamed(context, `${part} sourcing`);
+
+    const open = documentCommand(page, 'Sourcing');
+    await open.click();
+    const view = page.getByRole('region', { name: 'Sourcing', exact: true });
+    await importShops(context);
+    const custom = view.getByRole('region', { name: /shops for custom parts/i });
+    const standard = view.getByRole('region', { name: /standard parts/i });
+    await expect(standard.getByRole('row', { name: /608ZZ/ })).toContainText('$');
+    await expect(custom).not.toContainText('608ZZ');
+
+    // Only the mill lists a milling machine; the print shops are set apart with why.
+    const shops = custom.getByRole('list', { name: `Shops for ${name}` });
+    await expect(shops.getByRole('listitem').first()).toContainText('Synthetic Mill Room');
+    await expect(shops).not.toContainText('Synthetic Print Bench');
+    await expect(custom).toContainText('2 shops cannot make it');
+    await custom.getByRole('textbox', { name: 'Hours each, from' }).fill('0.5');
+    await custom.getByRole('textbox', { name: 'Hours each, from' }).press('Enter');
+    await expect(shops.getByRole('listitem').first()).toContainText(/about \$[\d,.]+ to \$[\d,.]+/);
+    await expect(shops.getByRole('listitem').first()).toContainText('Dated 2026-06-01');
+    await shops.getByRole('button', { name: `Choose Synthetic Mill Room (test data) for ${name}` }).click();
+    await expect(shops.getByRole('button', { name: /^Chosen/ })).toHaveAttribute('aria-pressed', 'true');
+
+    const download = page.waitForEvent('download');
+    await custom.getByRole('button', { name: `Quote packet for ${name}` }).click();
+    const file = outputPath(`${id}-quote.zip`);
+    await (await download).saveAs(file);
+    const packet = readFileSync(file);
+    expect(packet.subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
+    // Stored uncompressed, so the names and the request read straight from the file.
+    for (const entry of ['README.txt', 'parts.csv', 'request.json', '-drawing.pdf', '-drawing.dxf', '.step']) expect(packet.toString('latin1')).toContain(entry);
+    expect(packet.toString('latin1')).not.toContain('Synthetic Mill Room');
+
+    // A lead time the mill cannot meet rules it out, and says so.
+    const needed = view.getByRole('textbox', { name: 'Needed within, days' });
+    await needed.fill('3');
+    await needed.press('Enter');
+    await expect(custom).toContainText('None of your shops can make 1 piece as asked.');
+    await needed.fill('');
+    await needed.press('Enter');
+    await expect(shops.getByRole('listitem').first()).toContainText('Synthetic Mill Room');
+
+    await view.getByRole('button', { name: 'Close sourcing' }).click();
+    await expect(open).toBeFocused();
+    await page.reload();
+    await open.click();
+    await expect(shops.getByRole('button', { name: /^Chosen/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(custom.getByRole('textbox', { name: 'Hours each, from' })).toHaveValue('0.5');
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await leaveWorkspace(context);
+  },
+});
+
 export const rationaleReport = (id: string, part: string): Step => ({
   id: `${id}.rationale-report`,
   title: `Record why ${part}'s material was chosen and export the design-rationale report`,

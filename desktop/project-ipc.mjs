@@ -9,7 +9,7 @@ import { assetFilename, digest } from '../src/precision/managedPathRules.mjs';
 export const PROJECT_CHANNEL = 'mechaflow:project';
 /** A copy saved outside the workspace can be a mesh or a sliced file, which run larger than a document. */
 const MAX_EXPORT_BYTES = 256 * 1024 * 1024;
-const exportKinds = { json: 'Native CAD document', stl: 'STL mesh', '3mf': '3MF model', gcode: 'G-code' };
+const exportKinds = { json: 'Native CAD document', stl: 'STL mesh', '3mf': '3MF model', gcode: 'G-code', zip: 'Quote packet' };
 const messages = {
   unavailable: 'Local library unavailable: configure a desktop workspace folder.',
   unauthorized: 'Desktop project request was not authorized.',

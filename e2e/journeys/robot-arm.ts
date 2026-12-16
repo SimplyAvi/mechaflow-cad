@@ -99,12 +99,7 @@ export const robotArm: Journey = {
     shared.solveStudy('arm', 'Shoulder'),
     shared.fabricationLabels('arm', 'Elbow'),
     shared.partDrawing('arm', 'Elbow'),
-    feature('sourcing', 'F26', 'Rank shops that can make a custom part, separate from standard parts', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /sourcing/i }).click();
-      await context.expect(context.page.getByRole('region', { name: /shops for custom parts/i })).toBeVisible();
-      await context.expect(context.page.getByRole('region', { name: /standard parts/i })).toBeVisible();
-    }),
+    shared.sourcing('arm', 'Elbow'),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',
