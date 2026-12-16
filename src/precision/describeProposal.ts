@@ -3,17 +3,23 @@
 
 import type {
   AssemblyDocument, CadDocument, DatumPlane, Mate, PartChange, PartDocument, PartFeature, Port, Proposal,
-  SketchFeature,
+  SketchFeature, StudyChange, StudyProvenance,
 } from './documents';
 import { quantities } from '../library/catalog';
 import { itemFor } from '../library/part';
 import { amount } from '../library/selection';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
+import { amountText, studiesOf, subjectOf, targetOf } from './studies';
+import type { Vec3 } from './model';
 import { lengthText } from './useModeling';
 import type { AuthoringUnit } from '../types';
 
-export interface DiffLine { kind: 'add' | 'change' | 'remove'; text: string; detail?: DiffLine[] }
+export interface DiffLine {
+  kind: 'add' | 'change' | 'remove'; text: string; detail?: DiffLine[];
+  /** Where a load or fixture came from. */
+  provenance?: StudyProvenance;
+}
 
 const verb = (before: unknown, after: unknown): DiffLine['kind'] => !before ? 'add' : !after ? 'remove' : 'change';
 
@@ -65,6 +71,26 @@ function describeMate(mate: Mate, names: Map<string, string>): string {
   return `${kind} joint “${mate.name}” between ${first} and ${second}${mate.motion ? `, ${mate.motion}` : ''}`;
 }
 
+const vectorText = (vector: Vec3, unit: string) => `${amountText(Math.hypot(...vector))} ${unit}`;
+
+/** A load or fixture in words, with the size it applies. */
+function describeStudyChange(document: CadDocument, change: StudyChange): DiffLine {
+  const record = (change.after ?? change.before)!;
+  const study = studiesOf(document).find(item => item.id === change.studyId);
+  const subject = study && subjectOf(document, study.instanceId);
+  const on = subject ? ` in the study of ${subject.name}` : '';
+  const target = targetOf(record);
+  const bound = target ? target.kind === 'mate' ? ', at a mate' : ', on a face' : ', on the whole part';
+  const size = change.collection === 'studyFixtures' || !change.after ? ''
+    : change.after.kind === 'gravity' ? `: ${vectorText(change.after.accelerationMS2, 'm/s²')}`
+      : change.after.kind === 'force' ? change.after.forceN ? `: ${vectorText(change.after.forceN, 'N')}` : ': size not decided'
+        : change.after.momentNm ? `: ${vectorText(change.after.momentNm, 'N·m')}` : ': size not decided';
+  return {
+    kind: verb(change.before, change.after), provenance: record.provenance,
+    text: `${change.collection === 'studyFixtures' ? 'Fixture' : 'Load'} “${record.name}”${size}${bound}${on}`,
+  };
+}
+
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {
   if (document.kind === 'part') {
     const changes = proposal.changes as PartChange[];
@@ -78,6 +104,7 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
       : []);
     const ports = changes.flatMap(change => change.collection === 'ports' ? [change] : []);
     return [
+      ...changes.flatMap(change => change.collection === 'studyLoads' || change.collection === 'studyFixtures' ? [describeStudyChange(document, change)] : []),
       ...lines,
       ...portLine(ports.flatMap(change => change.after && !change.before ? [change.after] : []), 'add'),
       ...portLine(ports.flatMap(change => change.before && !change.after ? [change.before] : []), 'remove'),
@@ -91,6 +118,7 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
     ...assembly.instances.map(instance => [instance.id, instance.name] as const),
   ]);
   return changes.flatMap((change): DiffLine[] => {
+    if (change.collection === 'studyLoads' || change.collection === 'studyFixtures') return [describeStudyChange(document, change)];
     const kind = verb(change.before, change.after);
     if (change.collection === 'parts') {
       const part = (change.after ?? change.before)!;

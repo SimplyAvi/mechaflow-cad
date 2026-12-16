@@ -8,7 +8,7 @@
 import { editDocument } from './documentFile';
 import {
   canonicalJson, identity, newAssembly, newPart,
-  type AssemblyChange, type AssemblyDocument, type CadDocument, type PartChange, type Proposal,
+  type AssemblyChange, type AssemblyDocument, type CadDocument, type PartChange, type Proposal, type Study,
 } from './documents';
 import { recipeById, type GivenValues, type RecipeId } from './recipes';
 
@@ -30,16 +30,24 @@ const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const CHANGED = 'The document has changed since this was proposed.';
 
 /** Replace `from` with `to`, refusing if the document no longer holds `from`. */
-function swap(document: CadDocument, collection: Change['collection'], from: unknown, to: unknown): void {
-  const target = document as unknown as Record<string, unknown>;
+function swap(document: CadDocument, change: Change, from: unknown, to: unknown): void {
+  let target = document as unknown as Record<string, unknown>;
+  let collection: string = change.collection;
+  // A study's loads and fixtures live inside it.
+  if (change.collection === 'studyLoads' || change.collection === 'studyFixtures') {
+    const study = document.studies?.find(item => item.id === change.studyId) as Study | undefined;
+    if (!study) throw Error(CHANGED);
+    target = study as unknown as Record<string, unknown>;
+    collection = change.collection === 'studyLoads' ? 'loads' : 'fixtures';
+  }
   if (collection === 'body') {
     if (!same(target.body, from)) throw Error(from ? CHANGED : 'This part already has a solid.');
     target.body = structuredClone(to);
     return;
   }
   const list = target[collection] as Item[];
-  const key = keyOf(collection, (from ?? to) as Item);
-  const index = list.findIndex(item => keyOf(collection, item) === key);
+  const key = keyOf(change.collection, (from ?? to) as Item);
+  const index = list.findIndex(item => keyOf(change.collection, item) === key);
   if (from === null) {
     // An assembly holds one copy of a part version, so one that is already there is shared.
     if (index >= 0 && collection === 'parts' && same(list[index], to)) return;
@@ -67,7 +75,7 @@ function settle(draft: CadDocument, id: string, status: Proposal['status'], dire
   if (direction !== 'none') {
     for (const change of changes) {
       const [from, to] = direction === 'apply' ? [change.before, change.after] : [change.after, change.before];
-      swap(draft, change.collection, from, to);
+      swap(draft, change, from, to);
     }
   }
   // A part is extruded from one sketch, so a proposed one cannot join one already there.

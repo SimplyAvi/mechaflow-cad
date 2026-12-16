@@ -102,8 +102,9 @@ describe('mapProjectPanelDataToReferenceDesign', () => {
     expect(finger?.visual.explodeX).toBe(32);
     expect(finger?.visual.shape).toBe('tool');
     expect(finger?.designCriteria[0]?.sourceConfidence).toMatch(/Part metadata demo estimate/i);
-    expect(finger?.analysisReadiness.state).toBe('pre_solver_ready');
-    expect(finger?.analysisReadiness.summary).toMatch(/not a real FEA result/i);
+    // Derived inputs are never reported as ready: only a study says what holds and loads a part.
+    expect(finger?.analysisReadiness.state).toBe('review_required');
+    expect(finger?.analysisReadiness.summary).toMatch(/no study binds loads and fixtures.*No FEA was run/i);
     expect(finger?.analysisReadiness.expected_result_artifacts.map((artifact) => artifact.kind))
       .toContain('mesh');
   });

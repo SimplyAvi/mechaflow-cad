@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.10"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9")
+DOCUMENT_SCHEMA_VERSION = "2.11"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -616,7 +616,120 @@ class BodyChange(Change):
     after: Body | None
 
 
-PartDelta = Annotated[FeatureChange | PortChange | BodyChange, Field(discriminator="collection")]
+# Studies: what one part is to be analyzed under. A study is a definition only.
+# Nothing in it is a result, and whether it is complete is worked out, never stored.
+
+# Where a load or fixture came from. "estimated" is computed from the modeled geometry.
+StudyProvenance = Literal["user-stated", "inferred", "defaulted", "estimated"]
+
+
+class FaceTarget(DocumentModel):
+    kind: Literal["face"]
+    face: FaceReference
+
+
+class MateTarget(DocumentModel):
+    """The connector frame this component has on one of its mates."""
+
+    kind: Literal["mate"]
+    mate_id: Text
+
+
+# A target that no longer exists is kept, so the study can say which binding broke.
+StudyTarget = Annotated[FaceTarget | MateTarget, Field(discriminator="kind")]
+
+
+class StudyRecord(DocumentModel):
+    id: Text
+    name: Text
+    provenance: StudyProvenance
+    reason: Text
+
+
+class StudyFixture(StudyRecord):
+    target: StudyTarget
+
+
+class GravityLoad(StudyRecord):
+    """Acts on the whole part through its mass, so it has no target."""
+
+    kind: Literal["gravity"]
+    acceleration_m_s2: Vec3
+
+
+class ForceLoad(StudyRecord):
+    """A total force over the target. A null value has not been decided."""
+
+    kind: Literal["force"]
+    target: StudyTarget
+    force_n: Vec3 | None
+
+
+class MomentLoad(StudyRecord):
+    """A total moment about the target. A null value has not been decided."""
+
+    kind: Literal["moment"]
+    target: StudyTarget
+    moment_nm: Vec3 | None
+
+
+StudyLoad = Annotated[GravityLoad | ForceLoad | MomentLoad, Field(discriminator="kind")]
+
+
+class Study(DocumentModel):
+    """One analysis of one part. Vectors are in the coordinates of the document that holds
+    the study: the part's own, or the assembly's at its saved pose."""
+
+    id: Text
+    name: Text
+    # The component analyzed, in an assembly. Null in a part document.
+    instance_id: Text | None
+    fixtures: list[StudyFixture] = Records
+    loads: list[StudyLoad] = Records
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_identities(self) -> Study:
+        _unique(self.fixtures, "study fixture")
+        _unique(self.loads, "study load")
+        return self
+
+
+def _targets(studies: list[Study]) -> list[FaceTarget | MateTarget]:
+    records = [record for study in studies for record in [*study.fixtures, *study.loads]]
+    return [record.target for record in records if not isinstance(record, GravityLoad)]
+
+
+def _check_studies(studies: list[Study], subjects: set[str | None], what: str) -> None:
+    """Each part or component has at most one study."""
+
+    _unique(studies, "study")
+    seen: set[str | None] = set()
+    for study in studies:
+        if study.instance_id not in subjects:
+            raise ValueError(f"a study must analyze {what}")
+        if study.instance_id in seen:
+            raise ValueError("a part has one study")
+        seen.add(study.instance_id)
+
+
+class StudyLoadChange(Change):
+    collection: Literal["studyLoads"]
+    study_id: Text
+    before: StudyLoad | None
+    after: StudyLoad | None
+
+
+class StudyFixtureChange(Change):
+    collection: Literal["studyFixtures"]
+    study_id: Text
+    before: StudyFixture | None
+    after: StudyFixture | None
+
+
+PartDelta = Annotated[
+    FeatureChange | PortChange | BodyChange | StudyLoadChange | StudyFixtureChange, Field(discriminator="collection")
+]
 
 
 class PartProposal(ProposalModel):
@@ -654,6 +767,8 @@ class PartDocument(DocumentModel):
     material: MaterialReference | None
     source: PartSource
     proposals: list[PartProposal] = Records
+    # Optional, like the dependencies above: only a studied part has one.
+    studies: list[Study] = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -710,6 +825,9 @@ class PartDocument(DocumentModel):
                 if isinstance(proposed, SketchFeature) and proposed.plane_id not in plane_ids:
                     raise ValueError("sketch has a missing datum plane")
         _unique(self.ports, "port")
+        _check_studies(self.studies or [], {None}, "this part")
+        if any(target.kind == "mate" for target in _targets(self.studies or [])):
+            raise ValueError("a part study has no mates to bind to")
         if any(port.face is not None and port.face.feature_id not in feature_ids for port in self.ports):
             raise ValueError("port face refers to a missing feature")
         return self
@@ -889,7 +1007,10 @@ class NodeChange(Change):
     after: SystemNode | None
 
 
-AssemblyDelta = Annotated[PartChange | InstanceChange | MateChange | NodeChange, Field(discriminator="collection")]
+AssemblyDelta = Annotated[
+    PartChange | InstanceChange | MateChange | NodeChange | StudyLoadChange | StudyFixtureChange,
+    Field(discriminator="collection"),
+]
 
 
 class AssemblyProposal(ProposalModel):
@@ -915,6 +1036,7 @@ class AssemblyDocument(DocumentModel):
     nodes: list[SystemNode] = Records
     relationships: list[ReferenceRelationship] = Records
     proposals: list[AssemblyProposal] = Records
+    studies: list[Study] = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -936,6 +1058,7 @@ class AssemblyDocument(DocumentModel):
             if part.body is None:
                 raise ValueError("assembly instance references an empty part")
             placed[instance.id] = part
+        _check_studies(self.studies or [], set(placed), "a component of this assembly")
         _unique(self.mates, "mate")
         for mate in self.mates:
             if mate.ends[0].instance_id == mate.ends[1].instance_id:
@@ -1001,7 +1124,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.10"] = Field(alias="schema_version")
+    schema_version: Literal["2.11"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1070,9 +1193,9 @@ def upgrade_document(data: Any) -> Any:
     real constraints, and lack only what is optional or new since: the design brief (2.2),
     proposals (2.4), the optional reference links (2.5), the cut, hole, fillet and chamfer
     feature kinds and face names (2.6), an assembly's system tree (2.7), the connector frame
-    on mate ends (2.8), the stack primitive and optional instance demand (2.9) and the optional
-    drive on a mate (2.10). Every change is deterministic, so a part and the copy pinned inside
-    an assembly stay identical.
+    on mate ends (2.8), the stack primitive and optional instance demand (2.9), the optional
+    drive on a mate (2.10) and the optional per-part studies (2.11). Every change is
+    deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
@@ -1080,8 +1203,9 @@ def upgrade_document(data: Any) -> Any:
     version = data["schema_version"]
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
-    # 2.8 and 2.9 lack only what is optional: stacks and instance demands (2.9), mate drives (2.10).
-    if version in ("2.8", "2.9"):
+    # 2.8 and later lack only what is optional: stacks and instance demands (2.9), mate drives
+    # (2.10) and studies (2.11).
+    if version in ("2.8", "2.9", "2.10"):
         return upgraded
     document = upgraded.get("document")
     # 2.6 and later already carry the kernel's face names.

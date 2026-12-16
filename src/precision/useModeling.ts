@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
-import { kernelPart, type KernelSolid } from '../kernel/types';
+import { kernelPart, type KernelFace, type KernelSolid } from '../kernel/types';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import type { AuthoringUnit } from '../types';
@@ -27,6 +27,8 @@ import { loadedSolver, loadSketchSolver, type SketchAnalysis, type SketchSolver 
 import type { SelectionFilter } from './SceneController';
 import { solidTopology } from './topology';
 import { noHighlight, type Highlight } from './TopologyScene';
+import { faceLabels, type Labelled } from './topologyLabels';
+import { createStudy, studyFor, subjectOf, type KnownFaces } from './studies';
 import { useAssembly } from './useAssembly';
 import type { Documents } from './useDocuments';
 import { partBefore, useFeatureEditor } from './useFeatureEditor';
@@ -126,6 +128,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const [preview, setPreview] = useState<Highlight>(noHighlight);
   const editor = useFeatureEditor(documents, part, units);
 
+  /** Whose study the study panel shows: a component, or the part itself (null). */
+  const [studying, setStudying] = useState<{ instanceId: string | null } | null>(null);
+
   // Selection, drafts and editors belong to one document.
   const [owner, setOwner] = useState(documentId);
   if (owner !== documentId) {
@@ -137,6 +142,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setTarget(null);
     setProblem('');
     setPreview(noHighlight);
+    setStudying(null);
   }
 
   // The sketch commands act on: the one picked, else one waiting to be used, else the first.
@@ -145,17 +151,22 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   // Parts with cuts, holes or blends are rebuilt by the geometry kernel.
   const picking = editor.draft && editor.draft.kind !== 'cut' ? editor.draft : null;
+  // A study binds to named faces, so its part is built by the kernel too.
+  const studied = studying?.instanceId;
   const jobs = useMemo(() => {
     const list: KernelJob[] = [];
-    if (part && needsKernel(part)) list.push({ id: part.id, part: kernelPart(part) });
+    const exact = (used: PartDocument, instanceId: string | null) => needsKernel(used)
+      || (extrusionOf(used) !== undefined && used.source.kind !== 'library'
+        && Boolean(document && (studyFor(document, instanceId) || studied === instanceId)));
+    if (part && exact(part, null)) list.push({ id: part.id, part: kernelPart(part) });
     if (document?.kind === 'assembly') {
       for (const instance of document.instances) {
         const used = resolvePart(document, instance.reference);
-        if (needsKernel(used) && !list.some(job => job.id === used.versionId)) list.push({ id: used.versionId, part: kernelPart(used) });
+        if (exact(used, instance.id) && !list.some(job => job.id === used.versionId)) list.push({ id: used.versionId, part: kernelPart(used) });
       }
     }
     return list;
-  }, [document, part]);
+  }, [document, part, studied]);
   const pickJob = useMemo(() => part && picking ? { id: `${part.id}:pick`, part: partBefore(part, picking.id) } : null, [part, picking?.id, picking?.kind]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
   const kernel = useKernel(pickJob ? [...jobs, pickJob] : jobs, createKernel);
 
@@ -169,7 +180,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const building = all.some(rebuild => rebuild.status === 'building');
   const kernelError = all.flatMap(rebuild => rebuild.status === 'unavailable' ? [rebuild.message] : [])[0] ?? '';
   // The first feature of the open part that no longer rebuilds.
-  const own = part && needsKernel(part) ? rebuilds[0] : null;
+  const own = part && jobs.some(job => job.id === part.id) ? rebuilds[jobs.findIndex(job => job.id === part.id)] : null;
   const failure = own?.status === 'ready' ? own.evaluation.failure : null;
 
   // Meshes are compared by identity, so the list only changes when a solid does.
@@ -181,6 +192,27 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const solid = document?.kind === 'part' && topology ? topology : exactSolids[job];
     return solid ? { solid, revision: revisionOf(solid) } : null;
   };
+  /** A part's named faces, and whether they are known yet, for binding and checking studies. */
+  const facesOf = (used: PartDocument): { faces: Labelled<KernelFace>[]; known: KnownFaces } => {
+    // An imported primitive has no named faces to lose.
+    if (!extrusionOf(used)) return { faces: [], known: { keys: new Set() } };
+    const rebuild = rebuilds[jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId))];
+    if (!rebuild || rebuild.status === 'building') return { faces: [], known: { building: true } };
+    if (rebuild.status === 'unavailable') return { faces: [], known: { problem: 'Faces cannot be read because the geometry kernel is not running.' } };
+    const { solid, failure: broken } = rebuild.evaluation;
+    const faces = solid ? faceLabels(solid, used) : [];
+    return { faces, known: solid && !broken ? { keys: new Set(faces.map(face => face.key)) } : { problem: `${used.name} does not rebuild, so its faces cannot be checked.` } };
+  };
+
+  /** Add the study of a part, or open the one it has. */
+  const newStudy = (instanceId: string | null) => attempt(() => {
+    if (!document) return;
+    const made = createStudy(document, instanceId);
+    const name = subjectOf(document, instanceId)!.name;
+    if (made.document !== document) documents.apply(made.document, 'New study', `Study of ${name} added. Say what holds it and what loads it.`);
+    setStudying({ instanceId });
+  });
+
   const assembling = useAssembly(documents, {
     attempt,
     rebuilt,
@@ -588,6 +620,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   return {
     assembling, selectedMate, highlighted,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
+    studying, setStudying, newStudy, facesOf,
     selection, selected, element, select, filter, setFilter, feature,
     editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,

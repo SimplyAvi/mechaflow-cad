@@ -4,6 +4,7 @@ import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, referenceTo, type AssemblyDocument, type DesignBrief, type PartDocument } from '../precision/documents';
 import { describeProposal } from '../precision/describeProposal';
 import { massRollUp } from '../precision/massProperties';
+import { createStudy, putLoad, studyFor } from '../precision/studies';
 import { acceptProposal, acceptProposals, addsGeometry, pendingProposals, proposeDocument, reopenProposal } from '../precision/proposals';
 import { proposeStandardParts } from './fasteners';
 import { insertItem } from './part';
@@ -30,6 +31,32 @@ const bolted = (): AssemblyDocument => {
 const payload = (value: number, unit: string): DesignBrief =>
   ({ statement: 'A bracket', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value, unit, provenance: 'user-stated' }] });
 const screwsOf = (assembly: AssemblyDocument) => assembly.instances.filter(instance => /socket head/.test(instance.name));
+
+describe('sizing beside studies', () => {
+  it('leaves studies and their pending proposals alone, and weighs and sizes the same', () => {
+    const plain = bolted();
+    const made = createStudy(plain, 'top');
+    const studied = putLoad(made.document, made.studyId, {
+      id: 'gravity', name: 'Gravity', kind: 'gravity', accelerationMS2: [0, 0, -9.80665], provenance: 'defaulted', reason: 'Standard gravity.',
+    });
+    const waiting = { ...studied, proposals: [...studied.proposals, {
+      id: 'study-load', title: 'Load: sway', rationale: ['Why.'], status: 'pending' as const, requires: [],
+      source: { recipeId: 'study-setup', recipeVersion: 1, groupId: 'g', prompt: null, parameters: [] },
+      changes: [{ collection: 'studyLoads' as const, studyId: made.studyId, before: null, after: {
+        id: 'sway', name: 'Sway', kind: 'gravity' as const, accelerationMS2: [1, 0, 0] as [number, number, number], provenance: 'estimated' as const, reason: 'Why.',
+      } }],
+    }] };
+
+    expect(massRollUp(waiting)).toEqual(massRollUp(plain));
+    const sized = proposeFastenerSizing(waiting);
+    const mine = pendingProposals(sized).filter(item => item.id !== 'study-load');
+    expect(mine.map(item => item.title)).toEqual(pendingProposals(proposeFastenerSizing(plain)).map(item => item.title));
+    const accepted = acceptProposals(sized, mine.map(item => item.id));
+    expect(studyFor(accepted, 'top')).toEqual(studyFor(studied, 'top'));
+    expect(pendingProposals(accepted).map(item => item.id)).toEqual(['study-load']);
+    expect(reopened(accepted)).toEqual(accepted);
+  });
+});
 
 describe('mass of standard parts', () => {
   it('counts each at its published mass, at the middle of its envelope', () => {

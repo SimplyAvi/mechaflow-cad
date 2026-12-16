@@ -1,0 +1,298 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { faceKey } from '../kernel/references';
+import type { KernelFace } from '../kernel/types';
+import type { CadDocument, StudyFixture, StudyLoad, StudyTarget } from './documents';
+import { densityOf, partMassKg } from './massProperties';
+import { massText } from './AssemblyPanels';
+import type { Vec3 } from './model';
+import {
+  amountText, analysisRefusal, checkStudy, loadVector, mateLabel, matesOf, putFixture, putLoad, removeRecord, removeStudy,
+  STANDARD_GRAVITY, studyFor, studyProvenanceLabels, subjectOf, targetKey, targetOf,
+} from './studies';
+import { pendingFor, proposeStudy } from './studyAutomation';
+import type { Labelled } from './topologyLabels';
+import type { Documents } from './useDocuments';
+import type { Modeling } from './useModeling';
+
+/* One part's study: what holds it, what loads it, and what is still missing. It
+ * defines an analysis; it never shows a result, because nothing has been solved. */
+
+const directions: { name: string; unit: Vec3 }[] = [
+  { name: 'Down (−Z)', unit: [0, 0, -1] }, { name: 'Up (+Z)', unit: [0, 0, 1] },
+  { name: '+X', unit: [1, 0, 0] }, { name: '−X', unit: [-1, 0, 0] },
+  { name: '+Y', unit: [0, 1, 0] }, { name: '−Y', unit: [0, -1, 0] },
+];
+/** Keeps a vector that lies along no axis, such as a computed moment. */
+const AS_IS = 'As it is';
+const size = (vector: Vec3) => Math.hypot(...vector);
+const directionName = (vector: Vec3) => directions.find(({ unit }) => unit.every((value, i) => Math.abs(value - vector[i] / size(vector)) < 1e-6))?.name;
+
+const loadKinds = {
+  force: { label: 'Force', unit: 'N' },
+  moment: { label: 'Torque', unit: 'N·m' },
+  gravity: { label: 'Gravity', unit: 'm/s²' },
+} as const;
+type LoadKind = keyof typeof loadKinds;
+
+function vectorText(load: StudyLoad): string {
+  const vector = loadVector(load);
+  if (!vector) return 'Size not decided';
+  const along = size(vector) ? directionName(vector) : undefined;
+  return along ? `${amountText(size(vector))} ${loadKinds[load.kind].unit}, ${along}`
+    : `${amountText(size(vector))} ${loadKinds[load.kind].unit} (${vector.map(amountText).join(', ')})`;
+}
+
+/** The faces and mate connectors a load or fixture can be bound to. */
+function TargetSelect({ label, value, faces, mates, onChange }: {
+  label: string; value: string; faces: Labelled<KernelFace>[]; mates: { id: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return <label>{label}
+    <select value={value} onChange={event => onChange(event.target.value)}>
+      <option value="">Choose…</option>
+      {mates.length > 0 && <optgroup label="Mate connections">
+        {mates.map(mate => <option key={mate.id} value={`mate:${mate.id}`}>{mate.label}</option>)}
+      </optgroup>}
+      {faces.length > 0 && <optgroup label="Faces">
+        {faces.map(face => <option key={face.key} value={`face:${face.key}`}>{face.label}</option>)}
+      </optgroup>}
+    </select>
+  </label>;
+}
+
+export function StudyPanel({ modeling, documents, instanceId, locked, onReview, onClose }: {
+  modeling: Modeling;
+  documents: Documents;
+  /** The component studied, or null for the open part. */
+  instanceId: string | null;
+  /** A sketch is in progress, so the document cannot change. */
+  locked: boolean;
+  /** Show the review queue. */
+  /** Open the queue at this suggestion. */
+  onReview: (proposalId: string) => void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const panel = useRef<HTMLElement>(null);
+  const [problem, setProblem] = useState('');
+  const [fixtureTarget, setFixtureTarget] = useState('');
+  const [kind, setKind] = useState<LoadKind>('force');
+  const [loadTarget, setLoadTarget] = useState('');
+  const [magnitude, setMagnitude] = useState('');
+  const [direction, setDirection] = useState(directions[0].name);
+  /** The load being changed; a new one otherwise. */
+  const [editing, setEditing] = useState<StudyLoad | null>(null);
+  /** What takes focus once the form has changed under it. */
+  const focusNext = useRef<((panel: HTMLElement) => HTMLElement | null | undefined) | null>(null);
+  useEffect(() => {
+    const find = focusNext.current;
+    focusNext.current = null;
+    if (find && panel.current) find(panel.current)?.focus();
+  });
+
+  const document = documents.active?.file.document;
+  const subject = document && subjectOf(document, instanceId);
+  if (!document || !subject) return null;
+  const title = `Study of ${subject.name}`;
+  const study = studyFor(document, instanceId);
+  const refusal = analysisRefusal(subject.part);
+
+  const heading = <div className="queue-heading">
+    <h2>{title}</h2>
+    <button type="button" className="panel-close" aria-label="Close study" onClick={onClose}>×</button>
+  </div>;
+
+  if (!study || refusal) return <section ref={panel} className="precision-queue study-panel" aria-label={title} tabIndex={-1}>
+    {heading}
+    <div className="queue-empty">
+      <p>{refusal ?? 'No study yet. A study says what holds this part and what loads it, ready for a solver. Nothing is solved here.'}</p>
+      {!refusal && <button type="button" disabled={locked} onClick={() => modeling.newStudy(instanceId)}>New study for {subject.name}</button>}
+    </div>
+  </section>;
+
+  const { faces, known } = modeling.facesOf(subject.part);
+  const mates = matesOf(document, instanceId).map(mate => ({ id: mate.id, label: mateLabel(document, instanceId, mate.id)! }));
+  const check = checkStudy(document, study, known);
+  const suggestions = pendingFor(document, study.id);
+  const massKg = partMassKg(subject.part, modeling.assembling.rebuilt);
+
+  const targetName = (target: StudyTarget) => target.kind === 'mate'
+    ? mateLabel(document, instanceId, target.mateId) ?? 'A mate that is gone'
+    : faces.find(face => face.key === faceKey(target.face))?.label ?? ('building' in known ? 'A face (still building)' : 'A face that is gone');
+  const targetFrom = (value: string): StudyTarget | null => {
+    if (value.startsWith('mate:')) return { kind: 'mate', mateId: value.slice(5) };
+    const face = faces.find(item => `face:${item.key}` === value);
+    return face ? { kind: 'face', face: face.item.ref } : null;
+  };
+  /** Mark a chosen face on the model. */
+  const show = (value: string) => {
+    if (!value.startsWith('face:')) return;
+    const solid = instanceId ?? modeling.part?.body?.id;
+    if (solid) modeling.select({ kind: 'solid', id: solid, element: value.slice(5) });
+  };
+
+  /** One undoable step; a refused one says why and changes nothing. */
+  const apply = (step: () => CadDocument, label: string, message: string): boolean => {
+    try {
+      documents.apply(step(), label, message);
+      setProblem('');
+      return true;
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+      return false;
+    }
+  };
+
+  const resetLoad = () => { setEditing(null); setKind('force'); setLoadTarget(''); setMagnitude(''); setDirection(directions[0].name); };
+  /** Leave the edit, saved or not, and return to the load that was being changed. */
+  const endEdit = () => {
+    const id = editing?.id;
+    if (id) focusNext.current = panel => [...panel.querySelectorAll<HTMLElement>('[data-edit]')].find(button => button.dataset.edit === id);
+    resetLoad();
+  };
+  const edit = (load: StudyLoad) => {
+    focusNext.current = panel => panel.querySelector<HTMLElement>('input[name="load-size"]');
+    const vector = loadVector(load), target = targetOf(load);
+    setEditing(load);
+    setKind(load.kind);
+    setLoadTarget(target ? targetKey(target) : '');
+    setMagnitude(vector ? String(Number(size(vector).toPrecision(6))) : '');
+    setDirection(!vector || !size(vector) ? directions[0].name : directionName(vector) ?? AS_IS);
+    setProblem('');
+  };
+
+  const addFixture = (event: FormEvent) => {
+    event.preventDefault();
+    const target = targetFrom(fixtureTarget);
+    if (!target) { setProblem('Choose what holds the part.'); return; }
+    if (study.fixtures.some(fixture => targetKey(fixture.target) === targetKey(target))) { setProblem('That is already a fixture.'); return; }
+    const fixture: StudyFixture = { id: crypto.randomUUID(), name: `Fixed at ${targetName(target)}`, target, provenance: 'user-stated', reason: 'Set by you.' };
+    if (apply(() => putFixture(document, study.id, fixture), 'Add fixture', 'Fixture added.')) setFixtureTarget('');
+  };
+
+  const addLoad = (event: FormEvent) => {
+    event.preventDefault();
+    const amount = magnitude.trim() ? Number(magnitude) : NaN;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) { setProblem('Enter a size greater than zero, up to 100,000.'); return; }
+    const previous = editing && loadVector(editing);
+    const unit = directions.find(item => item.name === direction)?.unit
+      ?? (previous && previous.map(value => value / size(previous)) as unknown as Vec3);
+    if (!unit) return;
+    const vector = unit.map(value => Number((value * amount).toPrecision(6)) + 0) as unknown as Vec3;
+    const base = { id: editing?.id ?? crypto.randomUUID(), provenance: 'user-stated' as const, reason: 'Set by you.' };
+    let load: StudyLoad;
+    if (kind === 'gravity') load = { ...base, kind, name: editing?.name ?? 'Gravity', accelerationMS2: vector };
+    else {
+      const target = targetFrom(loadTarget);
+      if (!target) { setProblem('Choose where the load acts.'); return; }
+      const name = editing?.name ?? `${loadKinds[kind].label} on ${targetName(target)}`;
+      load = kind === 'force' ? { ...base, kind, name, target, forceN: vector } : { ...base, kind, name, target, momentNm: vector };
+    }
+    if (apply(() => putLoad(document, study.id, load), editing ? 'Edit load' : 'Add load', editing ? 'Load updated.' : 'Load added.')) endEdit();
+  };
+
+  const remove = (record: StudyLoad | StudyFixture) => {
+    if (apply(() => removeRecord(document, study.id, record.id), `Remove ${record.name}`, `${record.name} removed.`)) {
+      if (editing?.id === record.id) resetLoad();
+      // The row and its button are gone.
+      panel.current?.focus({ preventScroll: true });
+    }
+  };
+
+  const propose = () => {
+    let first = '';
+    if (apply(() => {
+      const next = proposeStudy({ document, studyId: study.id, faces, rebuilt: modeling.assembling.rebuilt });
+      first = pendingFor(next, study.id)[0].id;
+      return next;
+    }, 'Propose loads and fixtures', 'Suggestions are waiting for your review. Nothing is in the study until you accept.')) onReview(first);
+  };
+
+  const records = (items: (StudyLoad | StudyFixture)[], empty: string) => items.length
+    ? <ul className="study-records">{items.map(record => {
+      const target = targetOf(record);
+      return <li key={record.id} className={check.broken.has(record.id) ? 'is-broken' : undefined}>
+        <div className="study-record-head">
+          <h4>{record.name}</h4>
+          <span className={`study-source is-${record.provenance}`}>{studyProvenanceLabels[record.provenance]}</span>
+        </div>
+        <p className="study-binding">{'kind' in record && <><strong>{vectorText(record)}</strong> · </>}{target ? targetName(target) : 'Whole part'}</p>
+        <p className="study-reason">{record.reason}</p>
+        <div className="study-record-actions">
+          {'kind' in record && <button type="button" data-edit={record.id} disabled={locked} aria-label={`Edit ${record.name}`} onClick={() => edit(record)}>Edit</button>}
+          <button type="button" disabled={locked} aria-label={`Remove ${record.name}`} onClick={() => remove(record)}>Remove</button>
+        </div>
+      </li>;
+    })}</ul>
+    : <p className="study-empty">{empty}</p>;
+
+  return <section ref={panel} className="precision-queue study-panel" aria-label={title} tabIndex={-1}>
+    {heading}
+    <div className="study-body">
+      <div className={`study-state is-${check.state}`} role="status">
+        {check.state === 'defined' ? <p><strong>Defined, not solved.</strong> No solver has run, so there are no results.</p>
+          : check.state === 'checking' ? <p><strong>Checking faces…</strong></p>
+            : <>
+              <p><strong>Unresolved.</strong> Still needed:</p>
+              <ul>{check.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+            </>}
+      </div>
+      <dl className="study-facts">
+        <div><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
+        <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
+      </dl>
+
+      <div className="study-suggest">
+        <button type="button" disabled={locked || 'building' in known} onClick={propose}>Propose loads and fixtures</button>
+        {suggestions.length > 0 && <p>{suggestions.length} {suggestions.length === 1 ? 'suggestion waits' : 'suggestions wait'} for review. <button type="button" onClick={() => onReview(suggestions[0].id)}>Review</button></p>}
+      </div>
+
+      <h3>Fixtures</h3>
+      {records(study.fixtures, 'Nothing holds this part yet.')}
+      <form className="study-form" onSubmit={addFixture} aria-label="Add a fixture">
+        <TargetSelect label={mates.length ? 'Fixture face or mate' : 'Fixture face'} value={fixtureTarget} faces={faces} mates={mates}
+          onChange={value => { setFixtureTarget(value); setProblem(''); show(value); }} />
+        <button type="submit" disabled={locked}>Add fixture</button>
+      </form>
+
+      <h3>Loads</h3>
+      {records(study.loads, 'Nothing loads this part yet.')}
+      <form className="study-form" onSubmit={addLoad} aria-label={editing ? `Edit ${editing.name}` : 'Add a load'}>
+        {editing ? <p className="study-editing">Changing {editing.name}</p>
+          : <label>Load type
+            <select value={kind} onChange={event => {
+              const next = event.target.value as LoadKind;
+              setKind(next);
+              setMagnitude(next === 'gravity' ? String(STANDARD_GRAVITY) : '');
+              setDirection(directions[0].name);
+              setProblem('');
+            }}>
+              {Object.entries(loadKinds).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>}
+        {kind !== 'gravity' && <TargetSelect label={mates.length ? 'Load face or mate' : 'Load face'} value={loadTarget} faces={faces} mates={mates}
+          onChange={value => { setLoadTarget(value); setProblem(''); show(value); }} />}
+        <div className="study-pair">
+          <label htmlFor={`${id}-size`}>Size ({loadKinds[kind].unit})
+            <input id={`${id}-size`} name="load-size" inputMode="decimal" value={magnitude} onChange={event => { setMagnitude(event.target.value); setProblem(''); }} />
+          </label>
+          <label>{kind === 'moment' ? 'About axis' : 'Direction'}
+            <select value={direction} onChange={event => setDirection(event.target.value)}>
+              {direction === AS_IS && <option>{AS_IS}</option>}
+              {directions.map(item => <option key={item.name}>{item.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="study-form-actions">
+          <button type="submit" disabled={locked}>{editing ? 'Update load' : 'Add load'}</button>
+          {editing && <button type="button" onClick={endEdit}>Cancel</button>}
+        </div>
+      </form>
+      {problem && <p className="study-problem" role="alert">{problem}</p>}
+
+      <button type="button" className="study-delete" disabled={locked} onClick={() => {
+        if (apply(() => removeStudy(document, study.id), 'Delete study', `Study of ${subject.name} deleted. Undo brings it back.`)) onClose();
+      }}>Delete study</button>
+    </div>
+  </section>;
+}

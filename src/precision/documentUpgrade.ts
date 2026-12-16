@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '2.10'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -47,7 +47,7 @@ function beforeProposals(value: Json, version: unknown): unknown {
 function document(value: unknown, version: unknown): unknown {
   if (!isRecord(value)) return value;
   // Since 2.4 nothing has been added but optional fields, feature kinds, the system tree and mate frames.
-  const filled = version === '2.4' || version === '2.5' || version === '2.6' || version === '2.7' ? value : beforeProposals(value, version);
+  const filled = ['2.4', '2.5', '2.6', '2.7'].includes(version as string) ? value : beforeProposals(value, version);
   if (!isRecord(filled) || filled.kind !== 'assembly') return filled;
   // The system tree arrived in 2.7. A proposed mate is compared with the applied one, so both gain the same field.
   return { ...(version === '2.7' ? {} : { nodes: [] }), ...filled, mates: each(filled.mates, mate), proposals: each(filled.proposals, proposal) };
@@ -65,10 +65,11 @@ function capNames(value: unknown): unknown {
 /** Bring a saved file to the current version. Anything else is returned unchanged. */
 export function upgradeDocumentFile(file: Json): Json {
   if (!EARLIER_VERSIONS.includes(file.schema_version as string)) return file;
-  // 2.8 and 2.9 lack only what is optional: stacks and instance demands (2.9), mate drives (2.10).
-  if (file.schema_version === '2.8' || file.schema_version === '2.9') return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION };
+  // 2.8 and later lack only what is optional: stacks and instance demands (2.9), mate drives
+  // (2.10) and studies (2.11).
+  if (['2.8', '2.9', '2.10'].includes(file.schema_version as string)) return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION };
   const content = document(file.document, file.schema_version);
-  // 2.6 and 2.7 already carry the kernel's face names. 2.3 was never released.
-  const named = file.schema_version === '2.6' || file.schema_version === '2.7';
+  // Since 2.6 faces carry the kernel's names. 2.3 was never released.
+  const named = ['2.6', '2.7'].includes(file.schema_version as string);
   return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: named ? content : capNames(content) };
 }

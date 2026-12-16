@@ -9,6 +9,7 @@ import {
 import { choicesFor } from './recipes';
 import { SIZING_RECIPE } from '../library/sizing';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
+import { studyProvenanceLabels } from './studies';
 import { SystemTreeReview } from './SystemTreeReview';
 import { CharterQueue } from './CharterQueue';
 import { pendingSuggestions } from '../workspace/charter';
@@ -25,7 +26,7 @@ function Diff({ lines, label }: { lines: DiffLine[]; label?: string }) {
     {lines.map((line, i) => <li key={i} className={`diff-${line.kind}`}>
       <span className="diff-mark" aria-hidden="true">{lineMarks[line.kind][0]}</span>
       <span className="sr-only">{lineMarks[line.kind][1]}: </span>
-      <span>{line.text}</span>
+      <span>{line.text}{line.provenance && <> <span className={`study-source is-${line.provenance}`}>{studyProvenanceLabels[line.provenance]}</span></>}</span>
       {line.detail && <Diff lines={line.detail} />}
     </li>)}
   </ul>;
@@ -118,7 +119,7 @@ function Card({ documents, document, proposal, units, locked }: {
   const stopEditing = () => { setEditing(false); setProblem(''); card.current?.focus({ preventScroll: true }); };
 
   return <li>
-    <article ref={card} className={`proposal is-${proposal.status}`} tabIndex={-1} aria-labelledby={`${id}-title`}>
+    <article ref={card} className={`proposal is-${proposal.status}`} data-proposal={proposal.id} tabIndex={-1} aria-labelledby={`${id}-title`}>
       <header>
         <h3 id={`${id}-title`}>{proposal.title}</h3>
         <span className="proposal-status">{statusNames[proposal.status]}</span>

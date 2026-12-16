@@ -4,6 +4,7 @@ import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
 import { canCloseLoop, type SketchTool } from './sketchDraft';
+import { analysisRefusal, subjectOf } from './studies';
 import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
 import type { ModifierKind } from './useFeatureEditor';
@@ -57,6 +58,7 @@ export interface CommandContext {
   /** Whether any joint of the assembly can move. */
   canMove: boolean;
   onToggleMotion: () => void;
+  studyOpen: boolean;
   onToggleReferences: () => void;
   onToggleParts: () => void;
   /** Open the library to insert from it. */
@@ -86,7 +88,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -132,6 +134,9 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     ? selection?.kind === 'sketch' ? { kind: 'sketch' as const, id: selection.id }
       : selection?.kind === 'solid' ? { kind: 'body' as const } : null
     : null;
+
+  // A study is of one part: the open one, or the selected component.
+  const studySubject = active && subjectOf(active.file.document, assembling.assembly ? component?.id ?? null : null);
 
   const view = Object.fromEntries(standardViews.map(({ view, label, key }) =>
     [`view-${view}`, { label, shortcuts: [{ key }], hint: `${label} view`, reason: noScene, run: () => onView(view) }]),
@@ -235,6 +240,12 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     fillet: onSolid('Fillet', 'fillet', () => modeling.openFeature('fillet')),
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
+
+    study: {
+      label: 'Study', expanded: studyOpen, hint: 'Say what holds and loads a part, ready for analysis',
+      reason: locked || noDocument || (!studySubject ? 'Select a component first.' : analysisRefusal(studySubject.part)),
+      run: () => modeling.newStudy(studySubject!.instanceId),
+    },
 
     insert: {
       label: 'Insert component', hint: 'Insert a standard part or a saved part',

@@ -1,0 +1,208 @@
+[
+  {
+    "name": "a study of a component that is not there",
+    "set": {
+      "/document/studies/0/instanceId": "nothing"
+    }
+  },
+  {
+    "name": "an assembly study of no component",
+    "set": {
+      "/document/studies/0/instanceId": null
+    }
+  },
+  {
+    "name": "a second study of one component",
+    "set": {
+      "/document/studies": [
+        {
+          "id": "study-link",
+          "name": "Link study",
+          "instanceId": "link-1",
+          "metadata": {},
+          "fixtures": [
+            {
+              "id": "held",
+              "name": "Held at elbow",
+              "target": {
+                "kind": "mate",
+                "mateId": "elbow"
+              },
+              "provenance": "inferred",
+              "reason": "The ground-side mate holds it."
+            }
+          ],
+          "loads": [
+            {
+              "id": "gravity",
+              "name": "Gravity",
+              "kind": "gravity",
+              "accelerationMS2": [
+                0,
+                0,
+                -9.80665
+              ],
+              "provenance": "defaulted",
+              "reason": "Standard gravity."
+            },
+            {
+              "id": "push",
+              "name": "Push on top",
+              "kind": "force",
+              "target": {
+                "kind": "face",
+                "face": {
+                  "featureId": "extrude",
+                  "face": "end"
+                }
+              },
+              "forceN": [
+                0,
+                0,
+                -12.5
+              ],
+              "provenance": "user-stated",
+              "reason": "Set by you."
+            },
+            {
+              "id": "open",
+              "name": "Payload",
+              "kind": "force",
+              "target": {
+                "kind": "face",
+                "face": {
+                  "featureId": "extrude",
+                  "face": "end"
+                }
+              },
+              "forceN": null,
+              "provenance": "user-stated",
+              "reason": "Set by you."
+            }
+          ]
+        },
+        {
+          "id": "again",
+          "name": "Link study",
+          "instanceId": "link-1",
+          "metadata": {},
+          "fixtures": [
+            {
+              "id": "held",
+              "name": "Held at elbow",
+              "target": {
+                "kind": "mate",
+                "mateId": "elbow"
+              },
+              "provenance": "inferred",
+              "reason": "The ground-side mate holds it."
+            }
+          ],
+          "loads": [
+            {
+              "id": "gravity",
+              "name": "Gravity",
+              "kind": "gravity",
+              "accelerationMS2": [
+                0,
+                0,
+                -9.80665
+              ],
+              "provenance": "defaulted",
+              "reason": "Standard gravity."
+            },
+            {
+              "id": "push",
+              "name": "Push on top",
+              "kind": "force",
+              "target": {
+                "kind": "face",
+                "face": {
+                  "featureId": "extrude",
+                  "face": "end"
+                }
+              },
+              "forceN": [
+                0,
+                0,
+                -12.5
+              ],
+              "provenance": "user-stated",
+              "reason": "Set by you."
+            },
+            {
+              "id": "open",
+              "name": "Payload",
+              "kind": "force",
+              "target": {
+                "kind": "face",
+                "face": {
+                  "featureId": "extrude",
+                  "face": "end"
+                }
+              },
+              "forceN": null,
+              "provenance": "user-stated",
+              "reason": "Set by you."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "two loads with one identity",
+    "set": {
+      "/document/studies/0/loads/1/id": "gravity"
+    }
+  },
+  {
+    "name": "a provenance outside the four",
+    "set": {
+      "/document/studies/0/loads/1/provenance": "solved"
+    }
+  },
+  {
+    "name": "a load with no reason",
+    "set": {
+      "/document/studies/0/loads/1/reason": ""
+    }
+  },
+  {
+    "name": "a force with no value field",
+    "set": {
+      "/document/studies/0/loads/1": {
+        "id": "push",
+        "name": "Push",
+        "kind": "force",
+        "target": {
+          "kind": "face",
+          "face": {
+            "featureId": "extrude",
+            "face": "end"
+          }
+        },
+        "provenance": "user-stated",
+        "reason": "x"
+      }
+    }
+  },
+  {
+    "name": "gravity bound to a face",
+    "set": {
+      "/document/studies/0/loads/0/target": {
+        "kind": "face",
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        }
+      }
+    }
+  },
+  {
+    "name": "a stored verdict",
+    "set": {
+      "/document/studies/0/status": "ready"
+    }
+  }
+]
