@@ -25,7 +25,7 @@ export const outputDirectory = resolve(process.env.VIDEO_OUT || 'video-out');
 
 interface Script { title: string; steps: { id: string; title: string; narration: string; expected: string }[] }
 
-export const script = JSON.parse(readFileSync(new URL('./script.json', import.meta.url), 'utf8')) as Record<EpisodeId, Script>;
+export const script = JSON.parse(readFileSync(new URL('./script.json', import.meta.url), 'utf8')) as Record<EpisodeId | 'inserts', Script>;
 
 /** Joins an episode's words to what is done on screen; every step needs both. */
 export const episodeSteps = (episode: EpisodeId, actions: Actions): FilmStep[] => script[episode].steps.map((words) => {

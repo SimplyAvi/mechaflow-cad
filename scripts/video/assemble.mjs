@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 const flag = process.argv.indexOf('--out');
 const out = resolve(flag > 0 ? process.argv[flag + 1] : 'video-out');
 const titles = { design: '1-design', prove: '2-prove', make: '3-make' };
+const script = JSON.parse(readFileSync(new URL('../../e2e/video/script.json', import.meta.url), 'utf8'));
 
 const ffmpeg = (args, options = {}) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { maxBuffer: 1 << 26, ...options });
 const seconds = (file) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString());
@@ -78,13 +79,13 @@ for (const [episode, name] of Object.entries(titles)) {
     const insert = join(out, 'inserts', `${step.id}.mp4`);
     if (existsSync(insert)) {
       const fitted = join(out, 'work', `${episode}-${step.id}-insert.mp4`);
-      const words = join(out, 'inserts', `${step.id}.txt`);
-      const voice = join(out, 'inserts', `${step.id}.wav`);
+      const words = script.inserts.steps.find(({ id }) => id === `${step.id}-insert`)?.narration;
+      const voice = join(out, 'narration', `${step.id}-insert.wav`);
       const length = seconds(insert).toFixed(3);
       ffmpeg(['-i', insert, ...(existsSync(voice) ? ['-i', voice] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000']),
         '-filter_complex', '[0:v]scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2:color=0x263444[v];[1:a]apad[a]',
         '-map', '[v]', '-map', '[a]', '-t', length, ...encode, fitted]);
-      add(fitted, existsSync(voice) && existsSync(words) ? { narration: readFileSync(words, 'utf8').trim() } : undefined, voice);
+      add(fitted, existsSync(voice) && words ? { narration: words } : undefined, voice);
     }
   }
 

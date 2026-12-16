@@ -126,14 +126,14 @@ export const make: Actions = {
   },
   S28: {
     actions: async ({ page }) => {
-      await documentCommand(page, 'Shops').click();
+      await documentCommand(page, 'Sourcing').click();
+      await page.getByRole('region', { name: 'Sourcing', exact: true }).getByRole('button', { name: 'Shop directory…' }).click();
       const directory = page.getByRole('dialog', { name: 'Shop directory' });
       await beat(page, 1200);
       await directory.getByLabel('Shop pack or CSV to import').setInputFiles(shops);
       await beat(page, 2000);
-      const where = directory.getByRole('textbox', { name: 'Your location' });
-      await type(where, '50.11, 8.68');
-      await where.press('Enter');
+      await type(directory.getByRole('textbox', { name: 'Your location' }), '40.015, -105.27');
+      await directory.getByRole('button', { name: 'Set', exact: true }).click();
     },
     check: async ({ page, expect }) => {
       const directory = page.getByRole('dialog', { name: 'Shop directory' });
@@ -144,6 +144,7 @@ export const make: Actions = {
   },
   S29: {
     actions: async ({ page }) => {
+      await page.getByRole('button', { name: 'Close sourcing' }).click();
       await page.getByRole('banner').getByRole('button', { name: 'Fabrication lookup' }).click();
       const lookup = page.getByRole('dialog', { name: 'Fabrication lookup' });
       await beat(page, 2000);
@@ -158,8 +159,8 @@ export const make: Actions = {
   },
   S30: {
     actions: async ({ page }) => {
-      await documentCommand(page, 'Sourcing').click();
       const view = page.getByRole('region', { name: 'Sourcing', exact: true });
+      if (!await view.isVisible()) await documentCommand(page, 'Sourcing').click();
       await beat(page, 3000);
       await scrollThrough(page, view, 700);
     },
