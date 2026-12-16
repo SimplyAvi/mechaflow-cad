@@ -1,7 +1,8 @@
 /* The bill of materials of an assembly. Standard parts are priced from the library;
  * custom parts have no price here, and the totals say how much is missing. */
-import { resolvePart, type AssemblyDocument } from '../precision/documents';
-import { isUnchosen, itemFor } from './part';
+import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
+import { isUnchosen } from './part';
+import { itemFor, sharedView, type LibraryView } from './view';
 import type { Price } from './catalog';
 import { checkSelection, verdictLabels } from './selection';
 
@@ -25,21 +26,25 @@ export interface Bom {
   unpricedQuantity: number;
 }
 
-const cents = (value: number) => Math.round(value * 100) / 100;
+/** Kept to a hundredth of a cent: a washer costs a quarter of one. */
+const money = (value: number) => Math.round(value * 1e4) / 1e4;
+const decimal = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false });
 const worst = ['over', 'incomplete', 'not-checked', 'within'] as const;
 
-export function billOfMaterials(assembly: AssemblyDocument): Bom {
+export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView): Bom {
   const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][] }>();
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
-    const item = itemFor(part);
+    const item = itemFor(part, view);
     const key = item ? `${item.itemId}@${item.version}` : part.versionId;
     const group = groups.get(key) ?? {
       line: {
         key, name: item?.name ?? part.name,
-        kind: part.source.kind === 'library' ? 'standard' as const : 'custom' as const,
+        kind: isStandardPart(part) ? 'standard' as const : 'custom' as const,
         designation: item?.designation ?? (part.source.kind !== 'library' ? 'Custom part'
-          : isUnchosen(part) ? 'No library part chosen' : `${part.source.itemId} v${part.source.version}, not in this library`),
+          : isUnchosen(part) ? 'No library part chosen'
+            : isStandardPart(part) ? `${part.source.itemId} v${part.source.version}, not in this library`
+              : `My library, version ${part.source.version}`),
         price: item?.price ?? null,
       },
       quantity: 0, verdicts: [],
@@ -51,7 +56,7 @@ export function billOfMaterials(assembly: AssemblyDocument): Bom {
   const lines = [...groups.values()]
     .map(({ line, quantity, verdicts }): BomLine => ({
       ...line, quantity,
-      totalUsd: line.price ? cents(line.price.amountUsd * quantity) : null,
+      totalUsd: line.price ? money(line.price.amountUsd * quantity) : null,
       check: verdicts.length ? verdictLabels[worst.find(verdict => verdicts.includes(verdict))!] : '',
     }))
     .sort((a, b) => Number(b.kind === 'standard') - Number(a.kind === 'standard') || a.name.localeCompare(b.name));
@@ -59,7 +64,7 @@ export function billOfMaterials(assembly: AssemblyDocument): Bom {
   return {
     lines,
     quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
-    pricedUsd: cents(lines.reduce((sum, line) => sum + (line.totalUsd ?? 0), 0)),
+    pricedUsd: money(lines.reduce((sum, line) => sum + (line.totalUsd ?? 0), 0)),
     unpricedLines: unpriced.length,
     unpricedQuantity: unpriced.reduce((sum, line) => sum + line.quantity, 0),
   };
@@ -74,7 +79,7 @@ const cell = (value: string | number): string => {
 export function bomCsv(bom: Bom): string {
   const header = ['Quantity', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check'];
   const rows = bom.lines.map(line => [
-    line.quantity, line.name, line.designation, line.kind, line.price?.amountUsd.toFixed(2) ?? '', line.totalUsd?.toFixed(2) ?? '',
+    line.quantity, line.name, line.designation, line.kind, line.price ? decimal.format(line.price.amountUsd) : '', line.totalUsd === null ? '' : decimal.format(line.totalUsd),
     line.price?.retrievedOn ?? '', line.price?.url ?? '', line.price?.note ?? '', line.check,
   ]);
   return [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';

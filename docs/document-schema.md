@@ -27,7 +27,7 @@ Lengths are millimetres and angles radians; `units` only chooses how they are di
 - **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`), `proposals` (below).
 - **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `nodes` (the system tree, below), `relationships`, `proposals` (below).
 
-A library part's solid is an imported primitive; a `stack` primitive (coaxial circle, hexagon or square sections, each optionally bored) draws screws, nuts, washers and motors. An instance may hold a `demand`: what the design asks of a library part, checked against its rating as described in [standard parts](standard-parts.md).
+A `library` source names its `libraryId` (`mechaflow-standard`, or `mechaflow-user` for your own [library](part-libraries.md)), item and version. A standard part's solid is an imported primitive; a `stack` primitive (coaxial circle, hexagon or square sections, each optionally bored) draws screws, nuts, washers and motors. An instance may hold a `demand`: what the design asks of a library part, checked against its rating as described in [standard parts](standard-parts.md).
 
 A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one loop of edges joined by shared points or coincidence constraints, in any order, or a circle. Further circles inside that outline are holes through the solid; with no edges, the largest circle is the outline. The frontend refuses holes that leave the outline, touch it or touch each other.
 
@@ -121,7 +121,7 @@ Every record has a `target` (gravity has none), a `provenance` (`user-stated`, `
 
 A study is a definition, not a result, and no verdict or result is stored. `src/precision/studies.ts` works out from the document whether it is unresolved (and what is missing) or defined. The [part solver](part-solver.md) solves a defined study, and its result lasts for the browser session. Library parts get [rated-limit checks](standard-parts.md) and no study.
 
-`src/precision/studyAutomation.ts` proposes gravity, payload, carried weight and joint moment loads, and mate and fastener-hole fixtures, one proposal each. It follows each mate's [motion](#mates): a moment is a motor reaction only at a driven joint, and a free joint passes on no moment about its axis and no force along its travel. Their values are static, at the saved pose, and labeled as estimates where computed; nothing is in a study until accepted.
+`src/precision/studyAutomation.ts` proposes gravity, payload, carried weight and joint moment loads, and mate and fastener-hole fixtures, one proposal each. Carried weight counts what the assembly's mass roll-up counts, [standard parts](standard-parts.md#mass) at their published mass included. It follows each mate's [motion](#mates): a moment is a motor reaction only at a driven joint, and a free joint passes on no moment about its axis and no force along its travel. Their values are static, at the saved pose, and labeled as estimates where computed; nothing is in a study until accepted.
 
 ## Versions and compatibility
 
@@ -150,4 +150,3 @@ It records where each later step attaches.
 | Motor sizing | A driven mate's `drive` states the speed and range to meet. No load or torque is recorded yet. |
 | Saved solver results | The [part solver](part-solver.md) keeps results in the session. Saving them needs the mesh setting and the inputs they were solved from, so a stale result can still be told apart. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
-| Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |

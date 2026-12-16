@@ -54,7 +54,9 @@ export function memoryProject() {
       if (files.delete(prefix + name)) return;
       const inside = `${prefix}${name}/`;
       if (!exists(inside)) throw notFound();
-      if (!options?.recursive) throw new DOMException('Not empty', 'InvalidModificationError');
+      const occupied = [...files.keys(), ...folders].some(path => path.startsWith(inside) && path !== inside);
+      if (!options?.recursive && occupied) throw new DOMException('Not empty', 'InvalidModificationError');
+      folders.delete(inside);
       for (const path of [...files.keys()]) if (path.startsWith(inside)) files.delete(path);
       for (const path of [...folders]) if (path.startsWith(inside)) folders.delete(path);
     },

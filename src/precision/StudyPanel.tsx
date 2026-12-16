@@ -124,7 +124,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const mates = matesOf(document, instanceId).map(mate => ({ id: mate.id, label: mateLabel(document, instanceId, mate.id)! }));
   const check = checkStudy(document, study, known);
   const suggestions = pendingFor(document, study.id);
-  const massKg = partMassKg(subject.part, modeling.assembling.rebuilt);
+  const massKg = partMassKg(subject.part, modeling.assembling.rebuilt, modeling.assembling.library);
   const key = solveKey(document.id, study.id);
   const solveState = solver.states.get(key);
   const prepared = prepareStudy(document, study, built);
@@ -225,7 +225,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const propose = () => {
     let first = '';
     if (apply(() => {
-      const next = proposeStudy({ document, studyId: study.id, faces, rebuilt: modeling.assembling.rebuilt });
+      const next = proposeStudy({ document, studyId: study.id, faces, rebuilt: modeling.assembling.rebuilt, library: modeling.assembling.library });
       first = pendingFor(next, study.id)[0].id;
       return next;
     }, 'Propose loads and fixtures', 'Suggestions are waiting for your review. Nothing is in the study until you accept.')) onReview(first);

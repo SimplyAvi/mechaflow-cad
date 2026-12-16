@@ -1,5 +1,7 @@
-// Driven by scripts/desktop-smoke.mjs against a throwaway workspace folder: the real
-// renderer, preload bridge and main-process storage, with no window shown.
+// Driven by scripts/desktop-smoke.mjs against throwaway workspace folders: the real
+// renderer, preload bridge and main-process storage, with no window shown. One run
+// exports a project bundle; a second, on an empty workspace, opens it.
+const fs = require('node:fs');
 
 /** Runs in the page. `until` polls, `press` clicks an enabled button by its name. */
 const helpers = `
@@ -56,8 +58,42 @@ const waitForSelector = (window, selector) => window.webContents.executeJavaScri
 const inPage = (window, what, body) => window.webContents.executeJavaScript(`(async () => { ${helpers} ${body} return true; })()`)
   .catch((error) => { throw new Error(`Desktop smoke did not find ${what}: ${error.message}`); });
 
+/** Save the next download to `target`, as choosing it in the save dialog would. */
+const saveDownload = (window, target) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('Desktop smoke saw no download')), 15000);
+  window.webContents.session.once('will-download', (_event, item) => {
+    item.setSavePath(target);
+    item.once('done', (_done, state) => {
+      clearTimeout(timer);
+      if (state === 'completed') resolve();
+      else reject(new Error(`Desktop smoke download was ${state}`));
+    });
+  });
+});
+
+/** Open an exported bundle on a workspace that has never seen its project. */
+async function openBundle(window, appName, bundle) {
+  const data = fs.readFileSync(bundle).toString('base64');
+  await inPage(window, 'the imported project', `
+    await current('My project');
+    const input = await until('the bundle input', () => document.querySelector('input[aria-label="Import project bundle file"]'));
+    const bytes = Uint8Array.from(atob('${data}'), (character) => character.charCodeAt(0));
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([bytes], 'smoke.mfbundle.json'));
+    input.files = chosen.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await current('Smoke renamed');
+    await expectDocuments(['Assembly 1']);
+    await press('Files', '.dock-views');
+    await until('the pinned part as up to date', () => [...document.querySelectorAll('.browser-reference')]
+      .some((row) => row.textContent.includes('M5') && row.textContent.includes('Up to date')));
+  `);
+  console.log(`${appName} opened an exported bundle in a new workspace`);
+}
+
 module.exports = async function runSmoke(window, appName) {
   await waitForSelector(window, '.precision-app [role="toolbar"]');
+  if (process.env.MECHAFLOW_SMOKE_IMPORT) return openBundle(window, appName, process.env.MECHAFLOW_SMOKE_IMPORT);
   const viewport = await window.webContents.executeJavaScript(
     "document.querySelector('.precision-error') ? 'unavailable' : 'ready'",
   );
@@ -92,6 +128,23 @@ module.exports = async function runSmoke(window, appName) {
     await expectDocuments(['Assembly 1']);
   `);
   console.log(`${appName} renamed a project and kept its documents`);
+  await inPage(window, 'a standard part in the assembly', `
+    await press('Standard parts', '.precision-ribbon');
+    fill(await until('the part search', () => document.querySelector('.parts-find input')), 'M5 × 16 socket');
+    (await until('the screw', () => document.querySelector('.parts-list [role="option"]'))).click();
+    await press('Insert', '.parts-insert');
+    await press('Save', '.precision-ribbon');
+    await saved('Assembly 1');
+  `);
+  if (process.env.MECHAFLOW_SMOKE_EXPORT) {
+    const download = saveDownload(window, process.env.MECHAFLOW_SMOKE_EXPORT);
+    await inPage(window, 'the export command', `
+      document.querySelector('.project-trigger').click();
+      await press('Export Smoke renamed bundle…', '.project-menu');
+    `);
+    await download;
+    console.log(`${appName} exported the project as a bundle`);
+  }
   // The folder remembers which project was active and what it holds.
   await new Promise((resolve) => { window.webContents.once('did-finish-load', resolve); window.webContents.reload(); });
   await waitForSelector(window, '.precision-app [role="toolbar"]');

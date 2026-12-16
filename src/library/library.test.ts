@@ -12,7 +12,8 @@ import { choosePart, partsFitting, templateItemOf, unfilledNodes } from './break
 import { itemById, items, quantities, searchItems, sourceById, sources } from './catalog';
 import { proposeStandardParts } from './fasteners';
 import { driveMates, mobility, removeInstance } from '../precision/mates';
-import { insertItem, itemFor, libraryPartDocument, setDemand, standardInstances } from './part';
+import { insertItem, libraryPartDocument, setDemand, standardInstances } from './part';
+import { itemFor } from './view';
 import { checkSelection, checkText } from './selection';
 
 const item = (id: string) => itemById(id)!;
@@ -37,7 +38,22 @@ describe('loading the library', () => {
         expect(rating.quantity in quantities && rating.basis).toBeTruthy();
       }
       if (entry.price) expect(entry.price.url.startsWith('https://') && entry.price.amountUsd > 0).toBe(true);
+      if (entry.mass) expect(entry.mass.g > 0 && entry.sourceIds.includes(entry.mass.sourceId), entry.itemId).toBe(true);
     }
+  });
+
+  it('prices a fastener per piece from its pack, and says so where there is no listing', () => {
+    expect(item('iso4762-m3x6-8.8').price).toMatchObject({ amountUsd: 0.0523, note: expect.stringContaining('Pack of 100 at $5.23.') });
+    expect(item('iso7089-m3').price).toMatchObject({ amountUsd: 0.0025, note: expect.stringContaining('Pack of 2,500 at $6.25.') });
+    // Every screw but one and every washer has a listed price. The gaps stay gaps.
+    const unpriced = items.filter(entry => (entry.category === 'screw' || entry.category === 'washer') && !entry.price);
+    expect(unpriced.map(entry => entry.itemId)).toEqual(['iso4762-m3x25-8.8']);
+  });
+
+  it('carries a published mass, and none where the source leaves the size blank', () => {
+    expect(item('iso4762-m5x16-8.8').mass).toEqual({ g: 3.45, sourceId: 'aspen-din912' });
+    expect(item('motor-nema17-17hs19-2004s1').facts).toContainEqual(['Mass', '390 g']);
+    expect(items.filter(entry => !entry.mass).map(entry => entry.itemId)).toEqual(['iso4762-m5x8-8.8', 'iso4762-m8x12-8.8']);
   });
 
   it('expands fastener families from their size tables', () => {
@@ -156,9 +172,11 @@ describe('bill of materials', () => {
     };
     const bom = billOfMaterials(assembly);
     expect(bom.lines.map(line => [line.quantity, line.kind, line.totalUsd])).toEqual([
-      [4, 'standard', 6.96], [2, 'standard', null], [1, 'standard', 9.62], [1, 'custom', null],
+      [4, 'standard', 6.96], [2, 'standard', 0.0112], [1, 'standard', 9.62], [1, 'custom', null],
     ]);
-    expect(bom).toMatchObject({ quantity: 8, pricedUsd: 16.58, unpricedLines: 2, unpricedQuantity: 3 });
+    expect(bom).toMatchObject({ quantity: 8, pricedUsd: 16.5912, unpricedLines: 1, unpricedQuantity: 1 });
+    // A washer at a fraction of a cent is priced, not rounded to nothing.
+    expect(bomCsv(bom)).toContain('ISO 7089 M5,standard,0.0056,0.0112,2026-12-16,https://www.aftfasteners.com/m5-flat-washer');
   });
 
   it('reports the worst selection check among the copies of a line', () => {

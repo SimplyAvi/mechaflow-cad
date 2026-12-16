@@ -1,15 +1,14 @@
 /* Standard-first proposals for the review queue. On an assembly: screws, washers and
  * nuts from the library for the clearance holes its custom parts have. On a part: a
  * standard size for a hole that is close to one. Nothing here is applied without
- * review, and no joint is analyzed or sized for load. */
+ * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { fromFaceUV } from '../kernel/references';
 import { editDocument } from '../precision/documentFile';
 import {
   identity, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type PartDocument, type PartFeature, type Proposal, type SketchFeature,
-} from '../precision/documents';
+  type PartDocument, type PartFeature, type Proposal, type SketchFeature, isStandardPart } from '../precision/documents';
 import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeSizes, tappingThread } from './holeSizes';
@@ -37,7 +36,7 @@ function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterM
 /** The holes that run along the extrusion: from its sketch, from cuts on the same
  * plane and from hole features on its two caps. Holes in side faces are not read. */
 export function holesOf(part: PartDocument): Hole[] {
-  if (part.source.kind === 'library') return [];
+  if (isStandardPart(part)) return [];
   const extrude = part.features.find((item): item is Extract<PartFeature, { kind: 'extrude' }> => item.kind === 'extrude');
   if (!extrude) return [];
   const sketch = (id: string) => part.features.find((item): item is SketchFeature => item.kind === 'sketch' && item.id === id)!;
@@ -227,7 +226,7 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
       tapped
         ? `It threads into the ${holeSizes[thread].tapMm} mm tapping hole behind. The tapped thread is not modeled.`
         : `The length leaves at least ${holeSizes[thread].screwMm} mm past ${tidy(Math.max(...grips))} mm of washer and parts, for a nut.`,
-      'State the load on a placed screw in Standard parts to check it.',
+      'Use Size fasteners to estimate the load on the joint, or state it on a placed screw in Standard parts.',
       ...i ? [] : skipped,
     ], [...add(placements(working, washer, washerSeats, id)), ...add(placements(working, screw, screwSeats, id))], FASTENER_RECIPE);
     if (tapped) return [screws];

@@ -83,6 +83,7 @@ export const robotArm: Journey = {
     shared.standardParts('arm'),
     shared.selectionCheck('arm'),
     shared.standardFasteners('arm'),
+    shared.jointSizing('arm'),
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
     shared.wire('arm', 'Shoulder motor', 'Controller'),
@@ -130,10 +131,6 @@ export const robotArm: Journey = {
     }),
     shared.multiProject('arm', 'Elbow'),
     shared.renameAndDeleteProject('arm'),
-    feature('shared-library', 'F29', 'Standard parts come from one library shared by all projects', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /standard parts library/i }).click();
-      await context.expect(context.page.getByRole('region', { name: /shared standard library/i })).toBeVisible();
-    }),
+    shared.sharedLibrary('arm'),
   ],
 };

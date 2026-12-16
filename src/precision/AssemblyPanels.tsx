@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Keybo
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
-import { resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partMassKg } from './massProperties';
 import {
   anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
@@ -340,14 +341,16 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
   const part = partOf(assembly, instanceId);
   const bounds = componentBounds(assembly, instanceId, assembling.rebuilt);
   const center = bounds.min.clone().add(bounds.max).multiplyScalar(0.5).toArray();
-  const mass = partMassKg(part, assembling.rebuilt);
+  const mass = partMassKg(part, assembling.rebuilt, assembling.library);
   const role = componentMotions(assembly).get(instanceId)!.role;
+  const published = itemFor(part, assembling.library)?.mass;
   const saved = documents.savedDocuments.map(item => item.file.document)
     .find((item): item is PartDocument => item.kind === 'part' && item.id === part.id && item.revision > part.revision && Boolean(item.body));
   return <>
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
-      <div><dt>Mass</dt><dd title={part.material?.name}>{mass !== null ? massText(mass) : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+      <div><dt>Mass</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
+        mass !== null ? massText(mass) : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
     </dl>
     <label className="panel-field">Motion role
       <select value={role ?? ''} aria-describedby="motion-role-note" onChange={event => assembling.setRole(instanceId, event.target.value as MotionRole)}>
@@ -376,19 +379,21 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
 }) {
   const assembly = assembling.shown!;
   const { dof, grounded, loops } = mobility(assembly);
-  const mass = massRollUp(assembly, assembling.rebuilt);
+  const mass = massRollUp(assembly, assembling.rebuilt, assembling.library);
   // A total that leaves out a part still being built would read as the answer.
   const waiting = mass.unbuilt.length ? building ? 'Building…' : 'Unknown' : null;
-  const standard = assembly.instances.filter(instance => resolvePart(assembly, instance.reference).source.kind === 'library').length;
+  const standard = assembly.instances.filter(instance => isStandardPart(resolvePart(assembly, instance.reference))).length;
+  const weighed = standard - mass.unpublished.length;
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>
       <div><dt>Degrees of freedom</dt><dd>{dof ?? 'Not solved'}</dd></div>
       <div><dt>Mass</dt><dd>{waiting ?? (mass.counted ? massText(mass.massKg) : 'Unknown')}</dd></div>
       <div><dt>Center of mass</dt><dd>{mass.centerMm ? `${mass.centerMm.map(value => coordinate(value, units)).join(', ')}\u00a0${units}` : waiting ?? 'Unknown'}</dd></div>
     </dl>
-    {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No material on'} {mass.missing.length} of {assembly.instances.length}.
-      {mass.missing.length > standard && ' Materials come from saved part documents: set one there, then insert or update the component.'}
-      {standard > 0 && ' Standard parts carry none, so their weight is not counted.'}</p>}
+    {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No mass is known for'} {mass.missing.length} of {assembly.instances.length}.
+      {mass.missing.length > mass.unpublished.length && ' Materials come from saved part documents: set one there, then insert or update the component.'}
+      {mass.unpublished.length > 0 && ` No published mass: ${[...new Set(mass.unpublished)].join(', ')}.`}</p>}
+    {weighed > 0 && <p>Standard parts count their published mass, placed at the middle of their simplified shape.</p>}
     {!grounded && <p>Nothing is grounded, so the whole assembly floats.</p>}
     {loops > 0 && <p className="is-warning">A closed loop of mates keeps its saved placement. Only open chains move.</p>}
     <label className="panel-check">

@@ -8,7 +8,7 @@ import { editDocument } from './documentFile';
 import {
   identity, resolvePart,
   type CadDocument, type Mate, type PartDocument, type Study, type StudyFixture, type StudyLoad, type StudyProvenance,
-  type StudyTarget,
+  type StudyTarget, isStandardPart
 } from './documents';
 import type { Vec3 } from './model';
 
@@ -38,7 +38,7 @@ export const studyFor = (document: CadDocument, instanceId: string | null): Stud
 
 /** Why a part gets no study, or nothing when it can have one. */
 export function analysisRefusal(part: PartDocument): string | undefined {
-  if (part.source.kind === 'library') return 'Standard parts are checked against their rated limits, not analyzed.';
+  if (isStandardPart(part)) return 'Standard parts are checked against their rated limits, not analyzed.';
   if (!part.body) return 'Model this part before defining a study.';
   return undefined;
 }
@@ -129,11 +129,14 @@ export function checkStudy(document: CadDocument, study: Study, faces: KnownFace
   const subject = subjectOf(document, study.instanceId);
   if (!subject) return { state: 'unresolved', issues: ['Its component is no longer in this assembly.'], broken };
   const refusal = analysisRefusal(subject.part);
-  if (refusal) return { state: subject.part.source.kind === 'library' ? 'not-analyzed' : 'unresolved', issues: [refusal], broken };
+  if (refusal) return { state: isStandardPart(subject.part) ? 'not-analyzed' : 'unresolved', issues: [refusal], broken };
 
   const issues: string[] = [];
   let building = false;
-  if (!subject.part.material) issues.push(`Assign a material to ${subject.name}.`);
+  // A library part is not edited here, so its material is set where it was modeled.
+  if (!subject.part.material) issues.push(subject.part.source.kind === 'library'
+    ? `${subject.name} has no material. Set it on your part, save it to your library again, then update.`
+    : `Assign a material to ${subject.name}.`);
   if ('problem' in faces) issues.push(faces.problem);
   if (!study.fixtures.length) issues.push('Add a fixture: what holds this part.');
   if (!study.loads.length) issues.push('Add a load: what pushes or pulls on it.');
@@ -170,7 +173,7 @@ export function checkStudy(document: CadDocument, study: Study, faces: KnownFace
  * solver result for this very definition is at hand. */
 export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces, solved = false): string {
   const subject = subjectOf(document, instanceId);
-  if (subject?.part.source.kind === 'library') return 'Not analyzed';
+  if (subject && isStandardPart(subject.part)) return 'Not analyzed';
   const study = studyFor(document, instanceId);
   if (!study) return 'No study';
   return { unresolved: 'Unresolved', checking: 'Checking', defined: solved ? 'Solved' : 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];

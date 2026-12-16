@@ -36,6 +36,13 @@ async function readCharters(workspace: Workspace): Promise<Charters> {
     [id, await workspace.charter(id).catch(() => undefined)] as const)));
 }
 
+/** The libraries every project shares, with the user's own as it is now. */
+async function sharedView(workspace: Workspace) {
+  const [{ UserLibrary }, { libraryView }] = await Promise.all([import('../library/userLibrary'), import('../library/view')]);
+  const { records } = await new UserLibrary(workspace.shared()).list().catch(() => ({ records: [] }));
+  return libraryView({ user: records });
+}
+
 /** What undo puts back: which projects were open, or one project's charter. */
 type Past = { kind: 'open'; state: OpenProjects } | { kind: 'charter'; projectId: string; charter: Charter | null };
 
@@ -157,6 +164,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     dismissError: () => setError(''),
     active: state.projects.find(project => project.id === state.activeProjectId) ?? null,
     directory: (id: string) => workspace!.project(id),
+    /** Where the libraries every project shares are kept. */
+    shared: () => workspace!.shared(),
     charters: loaded.charters,
     createdId: loaded.createdId,
     changeCharter,
@@ -176,6 +185,29 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         setHistory(stack => without(stack, project.id));
       }),
     recover: (project: ProjectEntry) => lasting(() => `Restored ${project.name}.`, current => current.recover(project.id)),
+    /** Hand the project to `save` as one file. Loaded only when asked for. */
+    exportBundle: (project: ProjectEntry, save: (name: string, bytes: Uint8Array) => string) => {
+      let summary = '';
+      return lasting(() => summary, async current => {
+        const [{ exportBundle }, shared] = await Promise.all([import('../library/bundle'), sharedView(current)]);
+        await settleCockpitSaves(project.id);
+        const result = await exportBundle({ projectId: project.id, name: project.name, charter: await current.charter(project.id), directory: current.project(project.id), shared });
+        const file = save(project.name, result.bytes);
+        summary = `Exported ${file}: ${result.documents} ${result.documents === 1 ? 'document' : 'documents'}, ${result.parts} library ${result.parts === 1 ? 'part' : 'parts'}.`
+          + (result.missing.length ? ` ${result.missing.length} library ${result.missing.length === 1 ? 'version has' : 'versions have'} no copy and ${result.missing.length === 1 ? 'is' : 'are'} not in it.` : '');
+      });
+    },
+    /** Make a new project from a bundle file and switch to it. */
+    importBundle: (file: File) => {
+      let summary = '';
+      return lasting(() => summary, async current => {
+        const [{ importBundle, readBundle, MAX_BUNDLE_BYTES }, shared] = await Promise.all([import('../library/bundle'), sharedView(current)]);
+        if (file.size > MAX_BUNDLE_BYTES) throw Error('This bundle is too large to open.');
+        const bundle = await readBundle(new Uint8Array(await file.arrayBuffer()));
+        const entry = await importBundle(current, bundle, shared);
+        summary = `Imported ${entry.name} from ${file.name}.`;
+      });
+    },
     create: (name: string, purpose: string, source: PurposeSource) =>
       recorded(`New project ${name.trim()}`, `Created project ${name.trim()}.`, async current => {
         const problem = purposeProblem(purpose);

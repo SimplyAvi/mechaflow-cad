@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Box3, Vector3 } from 'three';
 import { editDocument } from './documentFile';
 import { nodeInstanceId, templateItemOf } from '../library/breakdown';
+import type { LibraryView } from '../library/view';
 import { isLibraryPart } from '../library/part';
 import { insertPart, referenceTo, sameReference, type AssemblyDocument, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import type { DragJoint } from './jointDrag';
@@ -69,10 +70,12 @@ interface Host {
   selectMate: (id: string | null) => void;
   /** The kernel's solids for parts with cuts, holes or blends. */
   rebuilt: Rebuilt;
+  /** The library versions the project pins. */
+  library: LibraryView;
 }
 
 /** Commands on the active assembly, and the live preview of a joint being dragged. */
-export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt }: Host) {
+export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   // A preview belongs to the document it was made from, so an edit or Undo under it discards it.
@@ -127,6 +130,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   };
 
   return {
+    library,
     assembly,
     /** What to display: the assembly, or the drag in progress. */
     shown: preview?.next ?? posed ?? assembly,

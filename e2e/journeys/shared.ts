@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
-import { workspacePath } from '../gate/environment';
+import { cockpitPath, workspacePath } from '../gate/environment';
 import {
   addPart, canvas, labelSelectedPart, openAssembly, openAuthoringTools, openCockpit, openMode,
   openProjectBrowser, selectPart, startNewSession, type Shape,
@@ -501,6 +501,51 @@ export const standardFasteners = (id: string): Step => ({
     await screws.getByRole('button', { name: 'Accept' }).click();
     await expect(tree).toContainText('M3 plain washer');
     await expect(tree).toContainText('socket head cap screw');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const jointSizing = (id: string): Step => ({
+  id: `${id}.joint-sizing`,
+  title: 'Standard parts are weighed and priced, and a screwed joint is sized against its screws’ ratings in the review queue',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A joint with a NEMA 17 motor mount');
+    for (const title of ['Motor mount plate', 'NEMA 17 motor from the library']) await proposal(queue, title).press('Accept');
+    await queue.getByRole('article', { name: /motor screws with washers/ }).getByRole('button', { name: 'Accept' }).click();
+    for (const title of ['Output link', 'Revolute joint at the motor shaft']) await proposal(queue, title).press('Accept');
+
+    // The motor, screws and washers count at their published masses; the made plates have no material yet.
+    const summary = page.getByRole('region', { name: 'Assembly properties' });
+    await expect(summary).toContainText('Standard parts count their published mass');
+    await expect(summary).toContainText(/Mass39\d(\.\d+)? g/);
+    await expect(summary).toContainText('Totals leave out 2 of');
+
+    await page.getByRole('button', { name: 'Size fasteners' }).click();
+    const joint = queue.getByRole('article', { name: /Motor mount plate – NEMA 17.*4 × M3 within rating/ });
+    // What is still to review is in view, under the decided ones.
+    await expect(joint).toBeFocused();
+    await expect(joint.getByRole('heading', { level: 3 })).toBeInViewport();
+    await expect(queue).toContainText('Fastener sizing is a static load estimate');
+    await expect(joint).toContainText(/Carried: NEMA 17.*390 g/);
+    await expect(joint).toContainText(/Tension, each screw: .* against 2,920 N.*margin [\d,]+%/);
+    await expect(joint).toContainText(/Left out of the load, mass unknown: Output link/);
+
+    // Nothing is recorded on a screw until the proposal is accepted.
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('button', { name: 'Materials' }).click();
+    const screws = parts.getByRole('row', { name: /socket head cap screw/ });
+    await expect(screws).toContainText('Not checked');
+    await expect(screws).toContainText(/\$0\.0\d+ each/);
+    await expect(parts.getByRole('row', { name: /M3 plain washer/ })).toContainText('$0.0025 each');
+    // The queue and the parts panel share the side of the workspace.
+    await page.getByRole('button', { name: /^Proposals/ }).click();
+    await joint.getByRole('button', { name: 'Accept' }).click();
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    await expect(screws).toContainText('Within rating');
 
     await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
@@ -1674,5 +1719,45 @@ export const gripperTree = (id: string): Step => ({
     await treeNode(page, 'Gripper actuator').press('Enter');
     await expect(nodePanel(page)).toContainText('Standard part: Servo actuator');
     await leaveWorkspace(context);
+  },
+});
+
+export const sharedLibrary = (id: string): Step => ({
+  id: `${id}.shared-library`,
+  title: 'Standard parts come from one library shared by all projects',
+  run: async (context) => {
+    const { page, expect } = context;
+    await page.goto(cockpitPath);
+    await expect(canvas(page)).toBeVisible();
+    const open = async () => {
+      await page.getByRole('button', { name: /standard parts library/i }).click();
+      const library = page.getByRole('region', { name: /shared standard library/i });
+      await expect(library).toBeVisible();
+      return library;
+    };
+    const first = await open();
+    await expect(first).toContainText(/read-only/i);
+    await first.getByRole('searchbox', { name: 'Search the shared library' }).fill('M5 × 16 socket');
+    await expect(first.getByRole('list', { name: 'Standard parts' })).toContainText('M5 × 16 socket head cap screw');
+    const total = await first.getByText(/read-only copy of \d+ parts/).innerText();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // Another project draws from the same library, not a copy of its own.
+    const switcher = page.getByRole('button', { name: /^Switch project, / });
+    const before = (await switcher.getAttribute('aria-label'))!.replace('Switch project, ', '');
+    await switcher.click();
+    await page.getByRole('menuitem', { name: 'New project…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill('Library check');
+    await dialog.getByRole('textbox', { name: 'Project purpose' }).fill('A second project that uses the shared library');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('button', { name: 'Switch project, Library check' })).toBeVisible();
+    const second = await open();
+    await expect(second.getByText(/read-only copy of \d+ parts/)).toHaveText(total);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Switch project, Library check' }).click();
+    await page.getByRole('menuitem', { name: before, exact: true }).click();
+    await expect(page.getByRole('button', { name: `Switch project, ${before}` })).toBeVisible();
   },
 });

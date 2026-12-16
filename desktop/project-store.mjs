@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { projectPath, digest } from '../src/precision/managedPathRules.mjs';
+import { projectPath, digest, layoutPath } from '../src/precision/managedPathRules.mjs';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 const internalName = '.mechaflow';
@@ -21,7 +21,8 @@ function role(relative) {
   projectPath(relative);
   // One project's manifest, document heads and cockpit design, and in a workspace's
   // root the index of its projects.
-  if (['project.mfproject.json', 'workspace.mfworkspace.json', 'documents/index.json', 'cockpit/session.json'].includes(relative)) return 'mutable';
+  // The root also holds the index of the user's own library.
+  if (['project.mfproject.json', 'workspace.mfworkspace.json', 'documents/index.json', 'cockpit/session.json', 'library/index.json', 'layout/index.json'].includes(relative)) return 'mutable';
   const parts = relative.split('/');
   if (['library', 'dependencies'].includes(parts[0]) && parts.length >= 3) return 'asset';
   if (parts[0] === 'documents' && parts.length === 2 && /\.mf(part|assembly)\.json$/.test(parts[1])) return 'mutable';
@@ -148,5 +149,80 @@ export class DesktopProjectStore {
     this.#queue = operation.catch(() => {});
     return operation;
   }
-}
 
+  /* The visible folder layout, beside `.mechaflow/`. Only the files a layout can name
+   * are reachable, never through a link, and nothing the user changed is replaced
+   * unless the caller has just read it. */
+  async #layoutTarget(relative, create = false) {
+    layoutPath(relative); await this.#check();
+    const parts = relative.split('/'), name = parts.pop();
+    let parent = this.#root;
+    for (const part of parts) {
+      parent = path.join(parent, part);
+      if (create) await fs.mkdir(parent).catch(error => { if (error.code !== 'EEXIST') throw error; });
+      await directory(parent);
+    }
+    return path.join(parent, name);
+  }
+  async readLayout(relative) {
+    let handle;
+    try {
+      const target = await this.#layoutTarget(relative);
+      const stat = await fs.lstat(target);
+      if (!stat.isFile() || stat.isSymbolicLink()) refuse('unsafe', 'Layout file is not a regular file.');
+      handle = await fs.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      if ((await handle.stat()).size > MAX_BYTES) refuse('invalid', 'Layout file exceeds 10 MB.');
+      return await handle.readFile();
+    } catch (error) {
+      await this.#check();
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    } finally { await handle?.close(); }
+  }
+  async writeLayout(relative, value, previous, authorize = () => {}) {
+    layoutPath(relative);
+    const bytes = boundedBytes(value), expected = previous === null ? null : boundedBytes(previous);
+    const operation = this.#queue.then(async () => {
+      authorize(); await this.#check();
+      if (!same(expected, await this.readLayout(relative))) refuse('conflict', 'Project changed on disk. Reopen before retrying.');
+      const target = await this.#layoutTarget(relative, true);
+      const staging = path.join(this.#internal, 'staging', randomUUID());
+      let handle;
+      try {
+        handle = await fs.open(staging, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
+        await handle.writeFile(bytes); await handle.sync(); await handle.close(); handle = null;
+        await this.#check(); authorize();
+        if (expected === null) {
+          await fs.link(staging, target).catch(error => {
+            if (error.code === 'EEXIST') refuse('conflict', 'Destination was concurrently created; left untouched.');
+            throw error;
+          });
+        } else await fs.rename(staging, target);
+      } finally {
+        await handle?.close();
+        await fs.unlink(staging).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      }
+    });
+    this.#queue = operation.catch(() => {});
+    return operation;
+  }
+  /** Remove a file the app wrote, and any folder that leaves empty. */
+  async removeLayout(relative, previous, authorize = () => {}) {
+    layoutPath(relative);
+    const expected = boundedBytes(previous);
+    const operation = this.#queue.then(async () => {
+      authorize(); await this.#check();
+      if (!same(expected, await this.readLayout(relative))) refuse('conflict', 'Project changed on disk. Reopen before retrying.');
+      await fs.unlink(await this.#layoutTarget(relative));
+      const parts = relative.split('/').slice(0, -1);
+      // `rmdir` refuses a folder with anything in it, so the user's own files keep theirs.
+      while (parts.length) {
+        try { await fs.rmdir(path.join(this.#root, ...parts)); }
+        catch (error) { if (['ENOTEMPTY', 'EEXIST', 'ENOENT'].includes(error.code)) break; throw error; }
+        parts.pop();
+      }
+    });
+    this.#queue = operation.catch(() => {});
+    return operation;
+  }
+}

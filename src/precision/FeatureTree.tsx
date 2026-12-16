@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { jointText } from './AssemblyPanels';
-import { isModifier, resolvePart, type AssemblyInstance } from './documents';
+import { isModifier, isStandardPart, resolvePart, type AssemblyInstance } from './documents';
 import { stateNames } from './SketchBrowser';
 import { SystemTreeView } from './SystemTreeView';
 import { builtTree } from './systemTree';
@@ -79,7 +79,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
   const motions = assembly && componentMotions(assembly);
   const built = document?.kind === 'assembly' && document.nodes.length ? builtTree(document) : [];
   const isStandard = (instance: AssemblyInstance) =>
-    document?.kind === 'assembly' && resolvePart(document, instance.reference).source.kind === 'library';
+    document?.kind === 'assembly' && isStandardPart(resolvePart(document, instance.reference));
   const statusOf = (instanceId: string | null) => {
     const subject = document && subjectOf(document, instanceId);
     return subject ? studyStatus(document, instanceId, modeling.facesOf(subject.part).known, solved.has(instanceId)) : 'No study';

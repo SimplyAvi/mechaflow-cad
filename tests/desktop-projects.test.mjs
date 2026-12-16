@@ -6,8 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { registerProjectIPC } from '../desktop/project-ipc.mjs';
+import { insertItem } from '../src/library/part';
+import { syncProject } from '../src/library/projectFiles';
 import { saveDocument } from '../src/precision/documentFile';
-import { newPart } from '../src/precision/documents';
+import { insertPart, newAssembly, newPart } from '../src/precision/documents';
 import { SavedDocuments } from '../src/precision/savedDocuments';
 import { Workspace } from '../src/workspace/workspace';
 import { openDesktopWorkspace } from '../src/workspace/workspaceDirectory';
@@ -52,6 +54,9 @@ function bridge() {
     moveProject: (context, from, to) => invoke({ operation: 'moveProject', context, from, to }),
     trashProject: (context, project) => invoke({ operation: 'trashProject', context, project }),
     chooseWorkspace: context => invoke({ operation: 'chooseWorkspace', context }),
+    readLayout: (context, project, file) => invoke({ operation: 'readLayout', context, project, path: file }),
+    writeLayout: (context, project, file, bytes, expected) => invoke({ operation: 'writeLayout', context, project, path: file, bytes, expected }),
+    removeLayout: (context, project, file, expected) => invoke({ operation: 'removeLayout', context, project, path: file, expected }),
     importFromDevice: context => invoke({ operation: 'import', context }),
     exportToDevice: (context, filename, bytes) => invoke({ operation: 'export', context, filename, bytes }),
   };
@@ -80,3 +85,49 @@ it('renames the folder on disk, deletes to the Trash and restores once it is put
   await workspace.recover(id);
   expect(await palm()).toEqual(['Palm']);
 });
+
+it('files the project on disk by assembly, and writes nowhere else', async () => {
+  const workspace = await Workspace.open(await openDesktopWorkspace(bridge()));
+  const { id } = await workspace.create('Hand');
+  const directory = workspace.project(id);
+  const palm = insertItem(insertPart(newAssembly('Grip'), box('Palm')), 'iso4762-m5x16-8.8');
+  await new SavedDocuments(directory).save(saveDocument(palm), null);
+  await syncProject(id, directory);
+
+  const folder = path.join(root, 'projects/hand');
+  expect(await exists(folder, 'assemblies/grip/assembly.mfassembly.json')).toBe(true);
+  expect(await exists(folder, 'assemblies/grip/parts/palm/part.mfpart.json')).toBe(true);
+  expect(await exists(folder, 'library-references.json')).toBe(true);
+
+  const layout = directory.layout;
+  const bytes = new TextEncoder().encode('{}');
+  for (const file of ['../escape.json', 'project.mfproject.json', '.mechaflow/documents/index.json', 'assemblies/grip/notes.txt']) {
+    await expect(layout.write(file, bytes, null)).rejects.toThrow();
+  }
+  // A file that changed since it was read is left alone.
+  const file = 'assemblies/grip/parts/palm/part.mfpart.json';
+  const read = await layout.read(file);
+  await fs.writeFile(path.join(folder, file), 'my notes');
+  await expect(layout.write(file, bytes, read)).rejects.toThrow(/changed on disk/);
+  await expect(layout.remove(file, read)).rejects.toThrow(/changed on disk/);
+  expect(await fs.readFile(path.join(folder, file), 'utf8')).toBe('my notes');
+
+  // A link is never followed out of the project.
+  await fs.symlink(trash, path.join(folder, 'parts'));
+  await expect(layout.write('parts/palm/part.mfpart.json', bytes, null)).rejects.toThrow();
+  expect(await fs.readdir(trash)).toEqual([]);
+
+  // Removing keeps any folder that still holds the user's own file.
+  await fs.writeFile(path.join(folder, 'assemblies/grip/todo.md'), 'mine');
+  const assembly = 'assemblies/grip/assembly.mfassembly.json';
+  await layout.remove(assembly, await layout.read(assembly));
+  expect(await exists(folder, assembly)).toBe(false);
+  expect(await exists(folder, 'assemblies/grip/todo.md')).toBe(true);
+});
+
+function box(name) {
+  const part = newPart(name);
+  part.features = [{ id: `${part.id}:box`, kind: 'imported-primitive', name: 'Block', primitive: { kind: 'box', size: [20, 20, 10] }, metadata: {} }];
+  part.body = { id: `${part.id}:body`, featureId: `${part.id}:box`, color: '#8899aa' };
+  return part;
+}
