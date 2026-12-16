@@ -165,7 +165,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const id = projects.active?.id ?? '';
   const [openProject] = useState(() => {
     const directory = projects.active ? projects.directory(id) : null;
-    const unavailable = projects.error;
+    const unavailable = projects.unavailable;
     return async (): Promise<ProjectDirectory> => {
       if (!directory) throw Error(unavailable);
       return directory;
@@ -718,6 +718,15 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     if (announcement) announceArrival(announcement.text);
   }, [announcement]);
+  // A newly chosen folder is said again once its documents have opened, whose own message
+  // replaces it. In the layout phase, so it is there as soon as the page is ready.
+  const opened = storage !== 'opening';
+  const announceFolder = useEffectEvent(() => {
+    if (projects.arrival && projects.arrival === announcement) documents.announce(announcement.text);
+  });
+  useLayoutEffect(() => {
+    if (opened) announceFolder();
+  }, [opened]);
 
   const unsaved = new Set([...sessions].filter(([project, session]) => project !== id && unsavedIn(session)).map(([project]) => project));
   if (documents.tabs.some(atRisk)) unsaved.add(id);
@@ -1067,7 +1076,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       <span id="viewport-instructions">{instructions}</span>
       <span className="status-document">
         <span role="status">{documents.notice}</span>
-        <span>{storage === 'unavailable' ? 'Not saving in this browser' : active ? saveState(active) : ''}</span>
+        <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
         <span>{unitNames[units]} · Z up</span>
       </span>
     </footer>
