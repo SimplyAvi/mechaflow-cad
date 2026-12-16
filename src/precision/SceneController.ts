@@ -109,6 +109,7 @@ export class SceneController {
   private result: ResultView | null = null;
   private overlay: Overlay | null = null;
   private joint: ReturnType<typeof jointMarker> | null = null;
+  private jointSpec: DragJoint | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
   private wiring: Group | null = null;
   private connectors: Group[] = [];
@@ -289,12 +290,23 @@ export class SceneController {
       mesh.position.fromArray(displayPosition(this.parts[i], this.explosion));
       mesh.rotation.set(...this.parts[i].rotation);
     });
+    this.updateJointMarker();
     this.invalidate();
   }
 
   /** Show the axis and motion of one joint, or nothing. */
   setJoint(joint: DragJoint | null): void {
+    this.jointSpec = joint;
     this.joint = this.replaceMarker(this.joint, joint && jointMarker(joint));
+    this.updateJointMarker();
+  }
+
+  /** Keep a selected mate attached to the component it moves during presentation-only explosion. */
+  private updateJointMarker(): void {
+    if (!this.joint || !this.jointSpec) return;
+    const part = this.parts.find(item => item.id === this.jointSpec!.followPartId);
+    const progress = this.explosion;
+    this.joint.position.fromArray(this.jointSpec.origin.map((value, i) => value + (part?.separation[i] ?? 0) * progress) as unknown as Vec3);
   }
 
   setCenterOfMass(point: Vec3 | null): void {
@@ -511,6 +523,7 @@ export class SceneController {
     const tick = () => {
       this.explosion = animationProgress(from, target, performance.now() - start, this.reducedMotion.matches);
       this.meshes.forEach((mesh, i) => mesh.position.fromArray(displayPosition(this.parts[i], this.explosion)));
+      this.updateJointMarker();
       // Keep separating parts in frame, unless the user has taken over the camera.
       if (this.fitted) this.fit();
       else this.invalidate();
@@ -760,6 +773,7 @@ export class SceneController {
       sketchMode: this.sketch.mode,
       result: this.overlay && this.result ? { id: this.result.id, field: this.result.field, deform: this.result.deform } : null,
       parts: this.meshes.map(mesh => ({ id: mesh.userData.partId as string, position: mesh.position.toArray() })),
+      joint: this.joint?.position.toArray() ?? null,
     };
   }
 
