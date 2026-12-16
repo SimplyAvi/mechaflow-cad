@@ -1,7 +1,7 @@
 import { BrowserProjectDirectory } from '../precision/browserProjectDirectory';
 import { DesktopProjectDirectory, type DesktopProjectBridge } from '../precision/desktopProjectDirectory';
 import { projectFolder } from '../precision/managedPaths';
-import { PROJECT_MANIFEST, type ProjectDirectory } from '../precision/projectDirectory';
+import { PROJECT_MANIFEST, type LayoutDirectory, type ProjectDirectory } from '../precision/projectDirectory';
 
 /** A granted workspace: one directory per project. The folder '' is the workspace's
  * own root, which holds the index and any project from before there were several. */
@@ -33,6 +33,11 @@ class BrowserFolder implements ProjectDirectory {
   }
   async read(path: string) { return (await this.open(false))?.read(path) ?? null; }
   async write(path: string, bytes: Uint8Array, expected: Uint8Array | null) { await (await this.open(true))!.write(path, bytes, expected); }
+  readonly layout: LayoutDirectory = {
+    read: async path => (await this.open(false))?.layout.read(path) ?? null,
+    write: async (path, bytes, expected) => { await (await this.open(true))!.layout.write(path, bytes, expected); },
+    remove: async (path, expected) => { await (await this.open(false))?.layout.remove(path, expected); },
+  };
 }
 
 const isMissing = (error: unknown) => error instanceof DOMException && error.name === 'NotFoundError';

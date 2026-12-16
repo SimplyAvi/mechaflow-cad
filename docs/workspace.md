@@ -2,7 +2,7 @@
 
 A workspace is a set of projects. The header's project switcher creates, opens, switches, renames, closes and deletes them, in both the 3D workspace and the classic cockpit. Closing a project puts it on the recent list and deletes nothing. Undo (Ctrl/Cmd+Z) reverses a create or close until you change a document, or switch, rename or delete a project.
 
-Each project has its own documents, open tabs, undo history, [references](reference-index.md) and cockpit design. Nothing is shared between projects yet.
+Each project has its own documents, open tabs, undo history, [references](reference-index.md) and cockpit design. Projects share only the [part libraries](part-libraries.md). A project can be exported as one file and imported anywhere.
 
 ![The project switcher in the 3D workspace](screenshots/projects-switcher.png)
 
@@ -29,8 +29,11 @@ Both act on the active project.
 ```
 <workspace>/
   workspace.mfworkspace.json   which projects exist, are open, and are active
+  library/                     your own parts, shared by every project
   projects/<name>/             one folder per project
-    project.mfproject.json     project identity and charter
+    assemblies/, shared-parts/, parts/   the saved documents, organized (see part-libraries.md)
+    project.mfproject.json     project identity, charter and pinned library copies
+    dependencies/              the pinned copies themselves
     documents/index.json       one head per saved document
     versions/                  immutable document revisions
     references/                this project's imported references and attached files
@@ -39,7 +42,7 @@ Both act on the active project.
 
 The index is `{format: "mechaflow-cad.workspace", schema_version: "1.0", activeProjectId, projects, deleted}`. Each project entry holds `id` (the same as its manifest's), `name`, `folder`, `open` and `lastOpenedAt`. A `folder` is `""` (the workspace root) or `projects/<name>`; anything else is refused. A `deleted` entry also holds `deletedAt` and `trashed`; an index without the list has none. `movingTo` is present only while a rename is moving files, and the next launch uses it to find them if the rename was interrupted.
 
-In the browser the workspace is this origin's private storage (OPFS), so it is separate per origin and port. On the desktop it is a folder on disk, and the files of each location above sit inside a `.mechaflow/` directory: `<workspace>/.mechaflow/workspace.mfworkspace.json` and `<workspace>/projects/<name>/.mechaflow/...`.
+In the browser the workspace is this origin's private storage (OPFS), so it is separate per origin and port. On the desktop it is a folder on disk, and the files of each location above, except the [organized folders](part-libraries.md#project-folder), sit inside a `.mechaflow/` directory: `<workspace>/.mechaflow/workspace.mfworkspace.json` and `<workspace>/projects/<name>/.mechaflow/...`.
 
 ## Project charter
 
@@ -96,4 +99,4 @@ Only the default is created if missing. The renderer never names a native path: 
 
 Not implemented.
 
-- **Library tiers and folder layout (F29):** a project's folder is where its layout goes, and its manifest has an empty `assets` list. See the [document schema](document-schema.md#extension-points) for library references.
+- **Sourcing (F25, F26):** a project's library references are listed in [part libraries](part-libraries.md#project-folder).

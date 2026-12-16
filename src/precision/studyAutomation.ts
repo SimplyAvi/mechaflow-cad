@@ -11,8 +11,9 @@ import { editDocument } from './documentFile';
 import {
   identity,
   type AssemblyDocument, type CadDocument, type FaceReference, type PartDocument, type Proposal, type Requirement,
-  type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget,
+  type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget, isStandardPart,
 } from './documents';
+import type { LibraryView } from '../library/view';
 import { massPending, partCenter, partMassKg } from './massProperties';
 import { anchorsOf, jointFrame, mateDofs, mateTree, partOf, poseMatrix, type Joint } from './mates';
 import type { Vec3 } from './model';
@@ -35,6 +36,8 @@ export interface AutomationInput {
   faces: Labelled<KernelFace>[];
   /** Solids of the assembly's other components. */
   rebuilt: Rebuilt;
+  /** The library versions the project pins, which say what standard parts weigh. */
+  library?: LibraryView;
 }
 
 type Suggestion =
@@ -124,15 +127,15 @@ interface Outboard {
   /** Whether any of the mass is a standard part's published one. */
   published: boolean;
 }
-function weightBeyond(assembly: AssemblyDocument, members: string[], originMm: Vector3, rebuilt: Rebuilt): Outboard {
+function weightBeyond(assembly: AssemblyDocument, members: string[], originMm: Vector3, rebuilt: Rebuilt, library?: LibraryView): Outboard {
   const result: Outboard = { massKg: 0, moment: new Vector3(), missing: [], published: false };
   for (const id of members) {
     const instance = assembly.instances.find(item => item.id === id)!;
     const part = partOf(assembly, id);
     if (massPending(part, rebuilt)) throw Error(`${instance.name} is still being built. Try again in a moment.`);
-    const massKg = part.body ? partMassKg(part, rebuilt) : null;
+    const massKg = part.body ? partMassKg(part, rebuilt, library) : null;
     if (massKg === null) { result.missing.push(instance.name); continue; }
-    result.published ||= part.source.kind === 'library';
+    result.published ||= isStandardPart(part);
     const center = partCenter(part, instance, rebuilt);
     const weight = new Vector3(0, 0, -massKg * STANDARD_GRAVITY);
     result.massKg += massKg;
@@ -228,7 +231,7 @@ function fromMates(assembly: AssemblyDocument, subject: StudySubject, input: Aut
       ? [`${joint.mate.name} is free to slide, so the share of this along its travel does not pass through it.`] : [];
     const members = subtree(joints, joint.childId);
     const names = members.map(member => assembly.instances.find(item => item.id === member)!.name).join(', ');
-    const beyond = weightBeyond(assembly, members, at, input.rebuilt);
+    const beyond = weightBeyond(assembly, members, at, input.rebuilt, input.library);
     const target: StudyTarget = { kind: 'mate', mateId: joint.mate.id };
     const leftOut = beyond.missing.length ? [`${beyond.missing.join(', ')} ${beyond.missing.length === 1 ? 'has' : 'have'} no known mass, so ${beyond.missing.length === 1 ? 'its' : 'their'} weight is not included.`] : [];
     const weighed = beyond.published ? 'modeled volume and material and the published masses of standard parts' : 'modeled volume and material';

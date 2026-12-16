@@ -101,7 +101,7 @@
 .parts-bom tfoot { font-weight: 600; }
 .parts-unpriced { color: var(--pw-muted); font-size: 11px; }
 .parts-bom + .parts-hint { padding-bottom: 4px; }
-.precision-app .parts-scroll button[type="button"]:not([aria-pressed]):not(.parts-remove) { border-color: var(--pw-line); background: white; }
+.precision-app .parts-scroll button[type="button"]:not([aria-pressed], .parts-remove, .is-primary) { border-color: var(--pw-line); background: white; }
 
 @media (max-width: 1100px) {
   .precision-stage.has-parts { grid-template-columns: minmax(0, 1fr) 300px; }
@@ -121,3 +121,58 @@
 @media (prefers-reduced-motion: reduce) {
   .parts-meter span { transition: none; }
 }
+
+/* Library tiers, updates and the user's own parts. */
+.parts-tier { display: flex; flex: none; gap: 14px; margin: 0 12px; border-bottom: 1px solid var(--pw-line); }
+.precision-app .parts-tier button { min-height: 30px; padding: 2px 0; border-width: 0 0 2px; border-radius: 0; background: transparent; color: var(--pw-muted); font-size: 12px; }
+.precision-app .parts-tier button[aria-pressed="true"] { border-color: var(--pw-blue); color: var(--pw-graphite); font-weight: 600; }
+.parts-tier-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.parts-tier-body[hidden] { display: none; }
+.precision-app .parts-shared { flex: none; padding: 6px 12px 4px; color: var(--pw-muted); font-size: 11px; }
+.parts-updates { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px 8px; padding: 6px 6px 6px 10px; border: 1px solid #d9a85c; border-radius: 6px; background: #fdf4e3; font-size: 12px; }
+.precision-app .parts-updates button { flex: none; min-height: 28px; padding: 2px 8px; border-color: var(--pw-line); background: white; }
+.precision-app .parts-own li { padding: 8px 12px; border-top: 1px solid #e6ebf0; }
+.parts-own-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.precision-app .parts-own-actions button { min-height: 28px; padding: 2px 10px; border: 1px solid var(--pw-line); background: white; font-size: 12px; }
+.parts-own-actions .parts-basis { flex: 1 1 100%; }
+
+/* The dock shows one of two views of the project. */
+.dock-views { display: flex; flex: none; gap: 2px; margin: 8px 10px 4px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; }
+.precision-app .dock-views button { flex: 1; min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.project-browser-tree { flex: 1; min-height: 0; padding: 4px 8px 12px; overflow: auto; }
+.precision-app .project-browser-tree h2 { margin: 2px 4px 6px; font-size: 13px; overflow-wrap: anywhere; }
+.precision-app .project-browser-tree h3 { margin: 14px 4px 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.precision-app .project-browser-tree ul { margin: 0; padding: 0; list-style: none; }
+.precision-app .browser-tree ul { margin-left: 8px; padding-left: 6px; border-left: 1px solid var(--pw-line); }
+.browser-folder { display: block; padding: 3px 4px; color: var(--pw-muted); font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .browser-file { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 7px; width: 100%; min-height: 34px; padding: 3px 6px; text-align: left; }
+.precision-app .browser-file[aria-current="page"] { background: #dce8f4; }
+.precision-app .browser-file:focus-visible { outline-offset: -2px; }
+.browser-file.is-static { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 7px; min-height: 34px; padding: 3px 6px; }
+.browser-name { overflow-wrap: anywhere; line-height: 1.3; }
+.browser-detail { grid-column: 2; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
+.browser-detail em { display: block; color: #8a4c06; font-style: normal; }
+.precision-app .browser-reference { display: grid; gap: 1px; padding: 5px 6px; border-top: 1px solid #e6ebf0; }
+.browser-reference .browser-detail { grid-column: auto; }
+.browser-status { font-size: 11px; color: var(--pw-muted); }
+.browser-status.is-update, .browser-status.is-differs, .browser-status.is-missing, .browser-status.is-altered { color: #8a4c06; font-weight: 600; }
+.precision-app .browser-action { justify-self: start; min-height: 28px; margin-top: 3px; padding: 2px 8px; border: 1px solid var(--pw-line); background: white; font-size: 12px; }
+.precision-app .browser-updates { width: 100%; min-height: 32px; margin: 2px 0 6px; border: 1px solid #d9a85c; background: #fdf4e3; font-size: 12px; }
+.precision-app .browser-empty, .precision-app .browser-note, .precision-app .browser-problem { margin: 8px 4px; color: var(--pw-muted); font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .browser-problem { color: #8a4c06; }
+.browser-bundle { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 4px 0; padding-top: 10px; border-top: 1px solid var(--pw-line); }
+.precision-app .browser-bundle button { flex: 1 1 auto; min-height: 30px; padding: 3px 8px; border: 1px solid var(--pw-line); background: white; font-size: 12px; }
+
+/* What differs between two versions. */
+.precision-app .upgrade-dialog { width: min(560px, calc(100vw - 24px)); max-height: min(720px, calc(100dvh - 32px)); overflow: auto; }
+.precision-app .upgrade-part { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--pw-line); }
+.precision-app .upgrade-part h3 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.precision-app .upgrade-versions { color: var(--pw-muted); font-size: 12px; }
+.upgrade-diff { width: 100%; margin: 8px 0; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.upgrade-diff th, .upgrade-diff td { padding: 4px 6px; border-bottom: 1px solid var(--pw-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.upgrade-diff thead th { color: var(--pw-muted); font-size: 11px; }
+.upgrade-diff tbody th { font-weight: 600; }
+.precision-app .upgrade-effects { margin: 8px 0; padding-left: 16px; font-size: 12px; }
+.precision-app .upgrade-effects ul { padding-left: 14px; color: var(--pw-muted); }
+.precision-app .upgrade-part > button { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .upgrade-part > button:hover { background: #3a4b60; }

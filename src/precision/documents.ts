@@ -110,6 +110,11 @@ export interface Study {
   instanceId: string | null;
   fixtures: StudyFixture[]; loads: StudyLoad[]; metadata: Metadata;
 }
+/** The library holding the user's own reusable custom parts, shared by every project. */
+export const USER_LIBRARY_ID = 'mechaflow-user';
+/** Bought off the shelf: a standard library part, or one a template still wants chosen. */
+export const isStandardPart = (part: { source: PartSource }): boolean =>
+  part.source.kind === 'library' && part.source.libraryId !== USER_LIBRARY_ID;
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;

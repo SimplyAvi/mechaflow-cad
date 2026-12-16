@@ -8,34 +8,49 @@ import { getFreePorts } from './port-utils.mjs';
 const [backendPort, frontendPort] = await getFreePorts(2);
 const appName = 'MechaFlow CAD';
 // The store refuses links, and macOS's temporary folder is reached through one.
-const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'mechaflow-smoke-')));
-process.on('exit', () => rmSync(workspace, { recursive: true, force: true }));
+const temporary = (prefix) => {
+  // The store refuses links, and macOS's temporary folder is reached through one.
+  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+};
+const workspace = temporary('mechaflow-smoke-');
+const elsewhere = temporary('mechaflow-smoke-elsewhere-');
+const bundle = path.join(temporary('mechaflow-smoke-bundle-'), 'smoke.mfbundle.json');
 
-const result = spawnSync(process.execPath, ['scripts/desktop-dev.mjs'], {
-  env: {
-    ...process.env,
-    MECHAFLOW_DESKTOP_APP_NAME: appName,
-    MECHAFLOW_DESKTOP_SMOKE: '1',
-    MECHAFLOW_WORKSPACE_ROOT: workspace,
-    MECHAFLOW_API_PORT: String(backendPort),
-    MECHAFLOW_FRONTEND_PORT: String(frontendPort),
-  },
-  encoding: 'utf8',
-  timeout: 60_000,
-});
+function launch(env, expected) {
+  const result = spawnSync(process.execPath, ['scripts/desktop-dev.mjs'], {
+    env: {
+      ...process.env,
+      MECHAFLOW_DESKTOP_APP_NAME: appName,
+      MECHAFLOW_DESKTOP_SMOKE: '1',
+      MECHAFLOW_API_PORT: String(backendPort),
+      MECHAFLOW_FRONTEND_PORT: String(frontendPort),
+      ...env,
+    },
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
 
-if (result.stdout) process.stdout.write(result.stdout);
-if (result.stderr) process.stderr.write(result.stderr);
-if (result.error) throw result.error;
-if (result.signal) {
-  throw new Error(`Desktop launcher smoke failed after receiving ${result.signal}.`);
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) throw result.error;
+  if (result.signal) {
+    throw new Error(`Desktop launcher smoke failed after receiving ${result.signal}.`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`Desktop launcher smoke failed with exit code ${result.status}.`);
+  }
+
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+  for (const fragment of expected) {
+    if (!output.includes(fragment)) {
+      throw new Error(`Desktop launcher smoke did not report expected orchestration detail: ${fragment}`);
+    }
+  }
 }
-if (result.status !== 0) {
-  throw new Error(`Desktop launcher smoke failed with exit code ${result.status}.`);
-}
 
-const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
-const expected = [
+launch({ MECHAFLOW_WORKSPACE_ROOT: workspace, MECHAFLOW_SMOKE_EXPORT: bundle }, [
   `app:      ${appName}`,
   `backend:  http://127.0.0.1:${backendPort}`,
   `frontend: http://127.0.0.1:${frontendPort}`,
@@ -43,15 +58,13 @@ const expected = [
   `${appName} Electron shell loaded http://127.0.0.1:${frontendPort}`,
   `${appName} rendered the 3D workspace`,
   `${appName} renamed a project and kept its documents`,
+  `${appName} exported the project as a bundle`,
   `${appName} opened a workspace with two projects and kept them apart`,
   `${appName} rendered the classic cockpit`,
-];
-
-for (const fragment of expected) {
-  if (!output.includes(fragment)) {
-    throw new Error(`Desktop launcher smoke did not report expected orchestration detail: ${fragment}`);
-  }
-}
+]);
+launch({ MECHAFLOW_WORKSPACE_ROOT: elsewhere, MECHAFLOW_SMOKE_IMPORT: bundle }, [
+  `${appName} opened an exported bundle in a new workspace`,
+]);
 
 // What the renderer showed is what the folder holds: two projects, one document each.
 const stored = (...segments) => JSON.parse(readFileSync(path.join(workspace, ...segments), 'utf8'));
@@ -65,6 +78,15 @@ if (JSON.stringify(holds) !== JSON.stringify(wanted)) {
 
 if (existsSync(path.join(workspace, 'projects', 'smoke-second'))) {
   throw new Error('The renamed project left its old folder behind.');
+}
+
+// The visible folder is laid out by assembly, and the other workspace got the same files.
+const laidOut = 'assemblies/assembly-1/assembly.mfassembly.json';
+for (const [root, folder] of [[workspace, 'projects/smoke-renamed'], [elsewhere, 'projects/smoke-renamed']]) {
+  const file = readFileSync(path.join(root, folder, ...laidOut.split('/')), 'utf8');
+  if (!file.includes('iso4762-m5x16-8.8')) throw new Error(`${folder}/${laidOut} does not hold the inserted screw.`);
+  const references = readFileSync(path.join(root, folder, 'library-references.json'), 'utf8');
+  if (!references.includes('mechaflow-standard')) throw new Error(`${folder} does not list its library references.`);
 }
 
 console.log(`Desktop launcher smoke passed for ${appName} on backend ${backendPort} and frontend ${frontendPort}.`);
