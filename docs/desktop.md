@@ -115,6 +115,8 @@ This is intentionally the smallest reliable desktop-openable path for the MVP. I
 
 The desktop shell supports file import and export through the browser-native download and file input controls. With `npm start`, the Electron window uses the Node mock API, which supports the same MVP project file envelope for visual testing.
 
+For a repeat-run startup/close check, run `npm run desktop:reliability`. It launches ten fresh desktop smoke processes, each with a 90-second bound, reports the aggregate failure rate, and terminates a timed-out process group so a failed run cannot poison the next one. Set `MECHAFLOW_DESKTOP_RELIABILITY_RUNS` or `MECHAFLOW_DESKTOP_RELIABILITY_TIMEOUT_MS` to change the local gate size or bound.
+
 For the FastAPI backend path, start the backend and frontend as shown below. Then:
 
 1. Inspect the robot arm assembly.
@@ -171,6 +173,8 @@ npm run desktop:smoke
 ```
 
 The smoke check allocates an explicit backend/frontend port pair, launches the mock API, Vite, and Electron shell, verifies the `MechaFlow CAD` app identity appears in the launcher output, and exits through Electron smoke mode.
+
+Run the repeat-run reliability gate with `npm run desktop:reliability`.
 
 Use the normal frontend checks for the React app loaded by the desktop shell:
 

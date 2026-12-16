@@ -43,7 +43,7 @@ async function fetchJson(path, init) {
   let payload;
   try {
     payload = body ? JSON.parse(body) : null;
-  } catch (error) {
+  } catch {
     throw new Error(`${path} returned non-JSON ${response.status}: ${body.slice(0, 200)}`);
   }
   assert.ok(response.ok, `${path} returned ${response.status}: ${JSON.stringify(payload)}`);

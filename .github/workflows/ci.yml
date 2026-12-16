@@ -92,6 +92,9 @@ jobs:
       - name: Run Electron desktop shell smoke headlessly
         run: xvfb-run -a npm run desktop:smoke
 
+      - name: Run repeated Electron desktop shell smoke headlessly
+        run: xvfb-run -a npm run desktop:reliability
+
   design-acceptance:
     name: Design acceptance gate
     runs-on: ubuntu-latest

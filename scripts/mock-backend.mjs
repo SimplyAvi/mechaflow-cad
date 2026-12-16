@@ -996,7 +996,6 @@ const projectFileValidationError = (file) => {
     const electronicsComponentIds = new Set(candidate.electronics_components.map((component) => component?.id));
     const wireSegmentIds = new Set(candidate.wire_segments.map((segment) => segment?.id));
     const wiringRuleIds = new Set(candidate.wiring_rules.map((rule) => rule?.id));
-    const componentConnectorIds = new Set(candidate.electronics_components.flatMap((component) => Array.isArray(component?.connector_ids) ? component.connector_ids : []));
     const bomIds = new Set([
       ...candidate.assemblies.flatMap((assembly) => assembly.parts.map((part) => `bom-${part.id}`)),
       ...candidate.electronics_components.flatMap((component) => component.bom_item_ids ?? []),
