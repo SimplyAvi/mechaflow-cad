@@ -161,25 +161,27 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
     "saved_name",
     [
         f"v{version}-{kind}"
-        for version in ("29", "210", "211", "212", "213", "214", "215", "216")
+        for version in ("29", "210", "211", "212", "213", "214", "215", "216", "217")
         for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
     ]
-    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214", "215", "216")]
-    + [f"v{version}-decided.mfassembly.json" for version in ("213", "214", "215", "216")]
-    + ["v214-printed.mfpart.json", "v215-printed.mfpart.json", "v216-printed.mfpart.json"],
+    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214", "215", "216", "217")]
+    + [f"v{version}-decided.mfassembly.json" for version in ("213", "214", "215", "216", "217")]
+    + ["v214-printed.mfpart.json", "v215-printed.mfpart.json", "v216-printed.mfpart.json", "v217-printed.mfpart.json", "v217-drawn.mfpart.json"],
 )
 def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16")
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     # Nothing changes but the version and, before wiring, an assembly's two empty lists.
     assert opened == load_current(saved_name)
     assert "assumptions" not in opened["document"]
+    # Nothing was decided about fabrication before 2.18.
+    assert '"fabrication"' not in json.dumps(opened)
     # A part had no print setup before 2.14.
     if "printed" not in saved_name:
         assert "manufacturing" not in json.dumps(opened)
-    if saved["schema_version"] not in ("2.13", "2.14", "2.15", "2.16"):
+    if saved["schema_version"] not in ("2.13", "2.14", "2.15", "2.16", "2.17"):
         assert "decisions" not in opened["document"]
     if saved["schema_version"] in ("2.9", "2.10"):
         assert "studies" not in opened["document"]
@@ -276,6 +278,20 @@ def test_decisions_round_trip() -> None:
 def test_invalid_decisions_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("decided.mfassembly.json"), case["set"]))
+
+
+def test_fabrication_choices_their_records_and_proposals_round_trip() -> None:
+    saved = load("fabricated.mfpart.json")
+    assert saved["schema_version"] == DOCUMENT_SCHEMA_VERSION
+    opened = dump_document(read_document(saved))
+    schema_validator().validate(opened)
+    assert opened == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-fabrication-cases.json"), ids=lambda case: case["name"])
+def test_invalid_fabrication_is_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("fabricated.mfpart.json"), case["set"]))
 
 
 def test_a_part_decision_cannot_be_about_a_component() -> None:

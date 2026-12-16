@@ -69,7 +69,8 @@ function proposals(items: Proposal[]): void {
     earlier.add(proposal.id);
     for (const { before, after } of proposal.changes) {
       if (!before && !after) fail('A proposed change needs a before or an after.');
-      if (before && after && before.id !== after.id) fail('A proposed change cannot rename a record identity.');
+      // A process setup has no identity of its own.
+      if (before && after && (before as { id?: string }).id !== (after as { id?: string }).id) fail('A proposed change cannot rename a record identity.');
       json(before); json(after);
     }
   }
@@ -103,6 +104,14 @@ function decisions(items: Decision[]): void {
       fail('Every option but the chosen one needs a reason for rejecting it.');
     }
     if ((decision.parameter === null) === (decision.kind === 'parameter')) fail('A parameter decision, and only that, names the parameter.');
+    const fabrication = decision.kind === 'fabrication';
+    if ((decision.aspect !== undefined) !== fabrication || (decision.basis !== undefined) !== fabrication) {
+      fail('A fabrication decision, and only that, names its aspect and its basis.');
+    }
+    for (const basis of decision.basis ?? []) {
+      if ((basis.kind === 'standard' || basis.kind === 'published') && basis.source === null) fail('A standard or a published basis names its source.');
+      if ((basis.kind === 'rule-of-thumb' || basis.kind === 'your-choice') && basis.source !== null) fail('A rule of thumb or your own choice cites no source.');
+    }
     if (decision.options.some(option => option.metrics.some(metric => (metric.basis === 'result') !== (metric.source !== null)))) {
       fail('A result names the run it came from and an estimate has none.');
     }
@@ -163,6 +172,10 @@ function part(doc: PartDocument): void {
     if (isStandardPart(doc)) fail('A standard part is not drawn for manufacture.');
     if (new Set(doc.drawing.hidden).size !== doc.drawing.hidden.length) fail('A dimension is left off once.');
     if (new Set(doc.drawing.tolerances.map(item => item.dimension)).size !== doc.drawing.tolerances.length) fail('A dimension has one tolerance.');
+  }
+  if (doc.fabrication) {
+    if (doc.fabrication.length && isStandardPart(doc)) fail('A standard part is bought, not made.');
+    unique(doc.fabrication);
   }
   unique(doc.ports);
   for (const port of doc.ports) {

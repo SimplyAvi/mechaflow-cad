@@ -1155,9 +1155,9 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await expect(page.getByRole('button', { name: 'New part' }).first()).toBeEnabled();
-  // The header's four controls (project, purpose, help, cockpit), then the whole ribbon
-  // as one stop, walked with arrows.
-  for (let stop = 0; stop < 5; stop++) await page.keyboard.press('Tab');
+  // The header's five controls (project, purpose, fabrication lookup, help, cockpit), then
+  // the whole ribbon as one stop, walked with arrows.
+  for (let stop = 0; stop < 6; stop++) await page.keyboard.press('Tab');
   const ribbon = page.getByRole('toolbar', { name: 'CAD commands' });
   await expect(ribbon.getByRole('button', { name: 'New design…' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -2051,6 +2051,76 @@ export const partDrawing = (id: string, part: string): Step => ({
     await expect(sheet).toContainText('Clear anodize');
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+  },
+});
+
+/** Every custom part has a process label in the lookup. Recommendations are reviewed one by one,
+ * and what was accepted reads back with its reasons and sources after a reload. */
+export const fabricationLabels = (id: string, part: string): Step => ({
+  id: `${id}.fabrication-labels`,
+  title: 'Every custom part carries a process-aware fabrication label',
+  run: async (context) => {
+    const { page, expect } = context;
+    const made = `${part} bar`;
+    const lookup = page.getByRole('dialog', { name: 'Fabrication lookup' });
+    const table = lookup.getByRole('table', { name: /fabrication/i });
+    const opener = page.getByRole('banner').getByRole('button', { name: 'Fabrication lookup' });
+    const openLookup = async () => {
+      await opener.click();
+      await expect(table).toBeVisible();
+    };
+    const search = lookup.getByRole('searchbox', { name: 'Search parts or a label' });
+    await openWorkspace(context);
+    await modelLink(context, { name: made, size: [90, 24, 16] });
+    await openLookup();
+
+    // Every listed part has all five codes, X where nothing is known.
+    await expect(table.getByRole('row', { name: new RegExp(`${part}.*(FDM|CNC|CAST)-`) }).first()).toBeVisible();
+    const labels = await table.locator('tbody code').allTextContents();
+    expect(labels.length).toBeGreaterThan(1);
+    for (const label of labels) expect(label).toMatch(/^[A-Z0-9]+(-[A-Z0-9]+){4}$/);
+
+    // A typed label reads back in words, and an unaccepted part is not called decided.
+    await search.fill('CNC-AL6061-0-AN2-LM');
+    await expect(lookup.getByRole('region', { name: 'Meaning of CNC-AL6061-0-AN2-LM' })).toContainText(/Anodize, Type II.*Laser mark/s);
+    await expect(table.getByRole('row', { name: new RegExp(`^${made} CNC-AL6061-0-AN2-LM.*Suggested only`) })).toBeVisible();
+
+    await table.getByRole('button', { name: made }).click();
+    await lookup.getByRole('button', { name: 'Recommend fabrication' }).click();
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+    const accept = (title: string) => queue.getByRole('article', { name: title }).getByRole('button', { name: 'Accept', exact: true });
+    // The finish follows from the process, so it waits for it.
+    await expect(queue.getByRole('article', { name: 'Finish: Anodize, Type II' })).toContainText('Accept “Process: CNC milling” first.');
+    await expect(queue.getByRole('article', { name: 'Finish: Anodize, Type II' })).toContainText(/MIL-A-8625.*Rule of thumb/s);
+    for (const title of ['Process: CNC milling', 'No heat treatment', 'Finish: Anodize, Type II', 'Marking: Laser mark']) {
+      await accept(title).click();
+      await expect(queue.getByRole('article', { name: title })).toContainText('Accepted');
+    }
+    await saveDocumentNamed(context, made);
+    await page.reload();
+
+    await openLookup();
+    await search.fill(made);
+    await expect(table.getByRole('row', { name: new RegExp(`^${made} CNC-AL6061-0-AN2-LM.*Decided`) })).toBeVisible();
+    await table.getByRole('button', { name: made }).click();
+    await expect(lookup).toContainText('Anodizing protects the aluminum from corrosion and scratches.');
+    await expect(lookup.getByRole('link', { name: /MIL-A-8625/ })).toHaveAttribute('href', /^https:\/\//);
+    await lookup.getByRole('button', { name: 'Close lookup' }).click();
+    await expect(lookup).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // The accepted choices are decision records, and the report tells them.
+    await documentCommand(page, 'Report').click();
+    const report = page.getByRole('article', { name: /design rationale/i });
+    await expect(report.getByRole('table', { name: 'Process labels of custom parts' })
+      .getByRole('row', { name: new RegExp(`${made} CNC-AL6061-0-AN2-LM`) })).toContainText(/D\d/);
+    await expect(report).toContainText('Recommended by MechaFlow and accepted by you');
+    await page.getByRole('button', { name: 'Close report' }).click();
+
+    // A drawing of the part carries the label in its title block.
+    await documentCommand(page, '2D drawing').click();
+    await expect(page.getByRole('img', { name: `2D drawing of ${made}` })).toContainText('CNC-AL6061-0-AN2-LM');
+    await page.getByRole('button', { name: 'Close drawing' }).click();
     await leaveWorkspace(context);
   },
 });

@@ -10,6 +10,9 @@ import { billOfMaterials } from '../library/bom';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';
 import { shortName, stateLabels } from '../references/links';
+import { basisKinds } from '../fabrication/basisKinds';
+import { segmentKeys, segmentNames } from '../fabrication/label';
+import { lookupRows } from '../fabrication/lookup';
 import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
 import type { Rebuilt } from '../precision/partSolid';
 import {
@@ -31,7 +34,8 @@ export type Block =
   | { kind: 'heading'; level: 2 | 3 | 4; text: string }
   | { kind: 'paragraph'; text: string }
   | { kind: 'list'; items: Cell[] }
-  | { kind: 'table'; caption: string; head: string[]; rows: Cell[][] };
+  /** `whole` is a column whose words are codes, which must not break across lines. */
+  | { kind: 'table'; caption: string; head: string[]; rows: Cell[][]; whole?: number };
 export interface Report { title: string; blocks: Block[] }
 
 export interface ReportInput {
@@ -84,8 +88,8 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
   const list = (items: Cell[]) => { if (items.length) blocks.push({ kind: 'list', items }); };
-  const table = (caption: string, head: string[], rows: Cell[][], empty: string) => {
-    if (rows.length) blocks.push({ kind: 'table', caption, head, rows });
+  const table = (caption: string, head: string[], rows: Cell[][], empty: string, whole?: number) => {
+    if (rows.length) blocks.push({ kind: 'table', caption, head, rows, whole });
     else text(empty);
   };
 
@@ -185,7 +189,8 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     const chosen = chosenOption(decision);
     const last = decision.history[decision.history.length - 1];
     heading(3, `${ref}. ${decision.question}`);
-    text(`Subject: ${name}. Chosen: ${chosen.label}. Recorded by ${decision.author === 'user' ? 'you' : 'automation'} on ${last.at.slice(0, 10)}.`);
+    const recorded = decision.author === 'user' ? 'Recorded by you' : decision.kind === 'fabrication' ? 'Recommended by MechaFlow and accepted by you, recorded' : 'Recorded by automation';
+    text(`Subject: ${name}. Chosen: ${chosen.label}. ${recorded} on ${last.at.slice(0, 10)}.`);
     heading(4, `Options considered for ${ref}`);
     const columns = [...new Map(decision.options.flatMap(option => option.metrics).map(metric => [metric.key, metric.label])).entries()];
     blocks.push({
@@ -202,6 +207,13 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
       ]),
     });
     text(`Why: ${decision.reason}`);
+    if (decision.basis) {
+      text('Based on:');
+      list(decision.basis.map(item => {
+        const words = `${basisKinds[item.kind]}: ${item.text}`;
+        return item.source ? citation(`${words} (${item.source.title})`, item.source.url) : words;
+      }));
+    }
     const serves = decision.requirements.map(item => {
       const number = requirementRef(item.documentId, item.requirementId);
       return `Serves ${number ? `${number}, ` : ''}${item.label}: ${item.value}`;
@@ -227,6 +239,18 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   table('Rejected alternatives', ['Decision', 'Option', 'Why not'], decisions.flatMap(({ ref, decision }) => decision.options
     .filter(option => option.id !== decision.chosenId).map(option => [`${ref}. ${decision.question}`, option.label, option.rejectedReason!])),
   'Nothing has been rejected yet.');
+
+  // Fabrication
+  heading(2, 'How custom parts are made');
+  const made = lookupRows(all);
+  if (made.length) {
+    text(`A process label reads ${segmentKeys.map(key => segmentNames[key].toLowerCase()).join(' - ')}. X marks what nobody has decided; suggestions that were not accepted are left out.`);
+  }
+  table('Process labels of custom parts', ['Part', 'Label', ...segmentKeys.map(key => segmentNames[key]), 'Decision records'], made.map(row => [
+    row.part.name, row.code,
+    ...row.segments.map(segment => segment.state === 'decided' ? segment.name : 'Not decided'),
+    decisions.filter(item => item.decision.kind === 'fabrication' && item.part?.id === row.part.id).map(item => item.ref).join(', ') || 'None',
+  ]), 'There are no custom parts.', 1);
 
   // Standards compliance
   heading(2, 'Standards compliance matrix');
@@ -321,6 +345,8 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     const decided = decisions.some(item => item.decision.kind === 'material-process' && item.part?.id === document.id);
     if (!decided) open.push(`${document.name}: no material decision is recorded (${document.material?.name ?? 'no material set'}).`);
   }
+  const unlabelled = made.filter(row => row.segments.some(segment => segment.state !== 'decided'));
+  if (unlabelled.length) open.push(`How to make ${unlabelled.map(row => row.part.name).join(', ')} is not fully decided.`);
   for (const { subject, study } of studied) {
     const assumed = [...study.fixtures, ...study.loads].filter(record => record.provenance === 'defaulted' || record.provenance === 'estimated');
     if (assumed.length) open.push(`${study.name} (${subject.name}) rests on assumed or estimated values: ${assumed.map(record => record.name).join(', ')}.`);

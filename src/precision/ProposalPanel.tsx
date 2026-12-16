@@ -4,9 +4,11 @@ import type { AuthoringUnit } from '../types';
 import { describeProposal, type DiffLine } from './describeProposal';
 import type { CadDocument, Proposal, ProposalParameter } from './documents';
 import {
-  acceptProposal, addsGeometry, blockedReason, canEdit, editProposal, pendingProposals, proposalsOf, rejectProposal, reopenProposal,
+  acceptProposal, addsGeometry, blockedReason, canEdit, editProposal, parameterOptions, pendingProposals, proposalsOf, rejectProposal,
+  reopenProposal,
 } from './proposals';
-import { choicesFor } from './recipes';
+import { BasisList } from '../fabrication/BasisList';
+import { isFabrication, proposedDecision } from '../fabrication/propose';
 import { SIZING_RECIPE } from '../library/sizing';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import { studyProvenanceLabels } from './studies';
@@ -38,12 +40,16 @@ const valueText = ({ value, unit }: ProposalParameter, units: AuthoringUnit) =>
 /** Where each value came from, and why the proposal is what it is. */
 function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit }) {
   const { rationale, source } = proposal;
+  const decision = proposedDecision(proposal);
   return <>
     {rationale.length > 0 && <>
       <h4>Why</h4>
       <ul className="proposal-why">{rationale.map((line, i) => <li key={i}>{line}</li>)}</ul>
     </>}
-    {source.parameters.length > 0 && <>
+    {decision ? <>
+      <h4>Based on</h4>
+      <BasisList basis={decision.basis!} />
+    </> : source.parameters.length > 0 && <>
       <h4>Values</h4>
       <dl className="proposal-values">
         {source.parameters.map(parameter => <div key={parameter.name}>
@@ -79,9 +85,9 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
   }}>
     {proposal.source.parameters.map((parameter, i) => <label key={parameter.name}>
       {parameter.label}{parameter.unit ? ` (${units})` : ''}
-      {choicesFor(parameter.name)
+      {parameterOptions(proposal, parameter.name)
         ? <select name={parameter.name} autoFocus={i === 0} value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)}>
-          {choicesFor(parameter.name)!.map(choice => <option key={choice}>{choice}</option>)}
+          {parameterOptions(proposal, parameter.name)!.map(choice => <option key={choice}>{choice}</option>)}
         </select>
         : <input name={parameter.name} autoFocus={i === 0} inputMode="decimal" value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)} />}
     </label>)}
@@ -208,7 +214,8 @@ export function ProposalPanel({ documents, projects, charterAsked, onCharterAske
         {cards.map(proposal => <Card key={`${document!.id}:${proposal.id}`} documents={documents} document={document!}
           proposal={proposal} units={units} locked={locked} />)}
       </ol>}
-      {cards.length > 0 && <p className="queue-note">{cards.some(proposal => proposal.source.recipeId === SIZING_RECIPE)
+      {cards.some(isFabrication) && <p className="queue-note">Fabrication recommendations are advice from what the part and its design record. Check them with whoever makes the part.</p>}
+      {cards.some(proposal => !isFabrication(proposal)) && <p className="queue-note">{cards.some(proposal => proposal.source.recipeId === SIZING_RECIPE)
         ? 'Proposed sizes are starting values. Fastener sizing is a static load estimate; no other load, strength or fit has been analyzed.'
         : 'Proposed sizes are starting values. No load, strength or fit has been analyzed.'}</p>}
     </>}

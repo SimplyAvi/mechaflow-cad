@@ -85,6 +85,23 @@ DEFAULT_MATERIALS = [
         notes=["Adds weight but can improve stiffness and wear resistance."],
     ),
     Material(
+        id="mat-alloy-steel-4140",
+        name="AISI 4140 alloy steel",
+        family="steel",
+        properties=MaterialProperties(
+            density_kg_m3=7850,
+            elastic_modulus_gpa=205,
+            yield_strength_mpa=415,
+            ultimate_strength_mpa=655,
+            poisson_ratio=0.29,
+            max_service_temp_c=250,
+        ),
+        compatible_processes=[ManufacturingProcess.cnc_machining],
+        cost=MoneyRange(min=2, max=6, confidence=RecommendationConfidence.heuristic),
+        confidence=RecommendationConfidence.heuristic,
+        notes=["Annealed values. Quenched and tempered stock is much stronger: use the supplier's certificate."],
+    ),
+    Material(
         id="mat-pla-generic",
         name="Generic PLA printed polymer",
         family="polymer",

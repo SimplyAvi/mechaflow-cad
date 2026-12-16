@@ -5,12 +5,13 @@
  * Nothing here depends on how a request was captured: anything that writes
  * proposals into a document feeds the same queue. */
 
+import { editFabrication, isFabrication, proposedDecision } from '../fabrication/propose';
 import { editDocument } from './documentFile';
 import {
   canonicalJson, identity, newAssembly, newPart,
-  type AssemblyChange, type AssemblyDocument, type CadDocument, type PartChange, type Proposal, type Study,
+  type AssemblyChange, type AssemblyDocument, type CadDocument, type PartChange, type PartDocument, type Proposal, type Study,
 } from './documents';
-import { recipeById, type GivenValues, type RecipeId } from './recipes';
+import { choicesFor, recipeById, type GivenValues, type RecipeId } from './recipes';
 
 type Change = PartChange | AssemblyChange;
 type Item = { id: string; versionId?: string };
@@ -45,7 +46,16 @@ function swap(document: CadDocument, change: Change, from: unknown, to: unknown)
     target.body = structuredClone(to);
     return;
   }
-  const list = target[collection] as Item[];
+  // A part has no process until one is chosen.
+  if (collection === 'manufacturing') {
+    if (!same(target.manufacturing ?? null, from)) throw Error(CHANGED);
+    if (to === null) delete target.manufacturing;
+    else target.manufacturing = structuredClone(to);
+    return;
+  }
+  // A part that has none of these yet has no list of them.
+  const optional = collection === 'fabrication' || collection === 'decisions';
+  const list = (target[collection] ?? (optional ? (target[collection] = []) : undefined)) as Item[];
   const key = keyOf(change.collection, (from ?? to) as Item);
   const index = list.findIndex(item => keyOf(change.collection, item) === key);
   if (from === null) {
@@ -63,6 +73,7 @@ function swap(document: CadDocument, change: Change, from: unknown, to: unknown)
     if (to === null) list.splice(index, 1);
     else list[index] = structuredClone(to) as Item;
   }
+  if (optional && !list.length) delete target[collection];
 }
 
 type Direction = 'apply' | 'revert' | 'none';
@@ -180,7 +191,12 @@ export function proposeDocument(recipeId: RecipeId, prompt: string, name: string
 
 /** The values of a proposal can be changed only if its recipe is known here. */
 export const canEdit = (proposal: Proposal): boolean =>
-  proposal.status === 'pending' && proposal.source.parameters.length > 0 && Boolean(recipeById(proposal.source.recipeId));
+  proposal.status === 'pending' && proposal.source.parameters.length > 0
+  && (isFabrication(proposal) || Boolean(recipeById(proposal.source.recipeId)));
+
+/** The values a parameter can take, where it is one of a list. */
+export const parameterOptions = (proposal: Proposal, name: string): string[] | undefined =>
+  proposedDecision(proposal)?.options.map(option => option.label) ?? choicesFor(name);
 
 /** Rebuild with the user's new values. Everything still undecided or rejected from the
  * same request is rebuilt with it, so dependent values stay consistent. Accepted
@@ -188,6 +204,10 @@ export const canEdit = (proposal: Proposal): boolean =>
 export function editProposal<T extends CadDocument>(document: T, id: string, values: Record<string, number | string>): T {
   const proposal = find(document, id);
   if (!canEdit(proposal)) throw Error('That proposal cannot be edited.');
+  if (isFabrication(proposal)) {
+    const choice = values.choice;
+    return choice === undefined ? document : editFabrication(document as PartDocument, id, String(choice), new Date().toISOString()) as T;
+  }
   const recipe = recipeById(proposal.source.recipeId)!;
   const { groupId, prompt } = proposal.source;
   const group = proposalsOf(document).filter(item => item.source.groupId === groupId);

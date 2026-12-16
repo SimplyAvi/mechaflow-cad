@@ -5,6 +5,7 @@ import { processes } from '../precision/processRules';
 import { planDimensions, type DimensionPlan } from './dimensions';
 import type { DrawingGeometry } from './geometry';
 import { layoutSheet, type TitleBlock } from './layout';
+import { fabricationLabel } from '../fabrication/label';
 import { unwritable } from './pdf';
 import type { Sheet } from './sheet';
 
@@ -22,7 +23,8 @@ export const drawingOf = (part: PartDocument): DrawingSetup => part.drawing ?? d
 
 export function titleOf(part: PartDocument, date: string): TitleBlock {
   const material = part.material ? materials.find(item => item.materialId === part.material!.materialId)?.name ?? part.material.name : 'Not chosen';
-  return { name: part.name, material, process: part.manufacturing ? processes[part.manufacturing.process].name : 'Not chosen', revision: part.revision, date };
+  const process = part.manufacturing ? processes[part.manufacturing.process].name : 'Not chosen';
+  return { name: part.name, material, process, label: fabricationLabel(part).code, revision: part.revision, date };
 }
 
 export interface Drawing { plan: DimensionPlan; sheet: Sheet & { size: SheetSize } }

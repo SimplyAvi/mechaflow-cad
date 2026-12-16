@@ -1,7 +1,7 @@
 {
   "note": "Process rules and machine profiles. Every limit names the published page it was read from, on the date below. Published guidance is a starting point, not a measurement of any machine, shop or foundry. Lengths are millimetres, angles degrees from vertical for overhangs and from the pull direction for draft, shrinkage percent.",
   "retrieved": "2026-12-16",
-  "metals": ["mat-aluminum-6061-t6", "mat-low-carbon-steel"],
+  "metals": ["mat-aluminum-6061-t6", "mat-low-carbon-steel", "mat-alloy-steel-4140"],
   "sources": {
     "hubs-3dp": { "title": "Protolabs Network: key design considerations for 3D printing", "url": "https://www.hubs.com/knowledge-base/key-design-considerations-3d-printing/" },
     "hubs-fdm": { "title": "Protolabs Network: how to design parts for FDM 3D printing", "url": "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/" },
@@ -126,7 +126,7 @@
         "maxHoleDepthRatio": { "value": 4, "source": "hubs-cnc" },
         "cornerRadiusDepthRatio": { "value": 0.3333, "source": "hubs-cnc" }
       },
-      "materials": ["mat-aluminum-6061-t6", "mat-low-carbon-steel"]
+      "materials": ["mat-aluminum-6061-t6", "mat-low-carbon-steel", "mat-alloy-steel-4140"]
     },
     {
       "id": "generic-sheet",

@@ -2,7 +2,8 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { editDocument } from './documentFile';
 import { massText } from './AssemblyPanels';
 import { materialOptions, partMassKg } from './massProperties';
-import { isPrintSetup, type PartDocument, type ProcessId, isStandardPart } from './documents';
+import { isPrintSetup, isStandardPart, type PartDocument, type ProcessId } from './documents';
+import { fabricationLabel } from '../fabrication/label';
 import { printMaterialProblem, printProcesses, printsWith, setProcess } from './printing';
 import { processes, processIds } from './processRules';
 import type { Documents } from './useDocuments';
@@ -81,8 +82,9 @@ export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialo
   </dialog>;
 }
 
-function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, onPrintFile }: {
+function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
   part: PartDocument; documents: Documents; setupOpen: boolean; onProcessSetup: () => void; printOpen: boolean; onPrintFile: () => void;
+  onRecommend?: (part: PartDocument) => void;
 }) {
   const current = part.material?.materialId ?? '';
   const known = materialOptions.some(item => item.materialId === current);
@@ -119,12 +121,19 @@ function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, o
     </label>}
     {process && <button type="button" className="document-print" aria-expanded={setupOpen} onClick={onProcessSetup}>{printed ? 'Print setup and checks' : 'Process setup and checks'}</button>}
     {part.body && !isStandardPart(part) && <button type="button" className="document-print" aria-expanded={printOpen} onClick={onPrintFile}>Export STL or 3MF</button>}
+    {!isStandardPart(part) && <>
+      {(process || part.fabrication) && <p className="document-label">Label <code>{fabricationLabel(part).code}</code></p>}
+      {part.material && <button type="button" className="document-print" disabled={documents.busy || !onRecommend}
+        onClick={() => onRecommend?.(part)}>Recommend fabrication</button>}
+    </>}
   </div>;
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, setupOpen, onProcessSetup, printOpen, onPrintFile }: {
+export function DocumentCard({ documents, home, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
   documents: Documents;
+  /** Absent while a sketch is in progress. */
+  onRecommend?: (part: PartDocument) => void;
   setupOpen: boolean;
   /** Show or hide the process setup of the open part. */
   onProcessSetup: () => void;
@@ -148,7 +157,7 @@ export function DocumentCard({ documents, home, setupOpen, onProcessSetup, print
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
-    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} />}
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>

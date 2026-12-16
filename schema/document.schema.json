@@ -978,6 +978,7 @@
           "enum": [
             "material-process",
             "parameter",
+            "fabrication",
             "other"
           ],
           "title": "Kind",
@@ -1091,6 +1092,27 @@
           ],
           "title": "Inputs"
         },
+        "aspect": {
+          "default": null,
+          "enum": [
+            "process",
+            "heat-treatment",
+            "finish",
+            "marking"
+          ],
+          "title": "Aspect",
+          "type": "string"
+        },
+        "basis": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/DecisionBasis"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Basis",
+          "type": "array"
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -1115,6 +1137,85 @@
         "metadata"
       ],
       "title": "Decision",
+      "type": "object"
+    },
+    "DecisionBasis": {
+      "additionalProperties": false,
+      "description": "What a fabrication recommendation rests on. A rule of thumb says so.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "process-rule",
+            "material-data",
+            "standard",
+            "published",
+            "rule-of-thumb",
+            "your-choice"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "source"
+      ],
+      "title": "DecisionBasis",
+      "type": "object"
+    },
+    "DecisionChange": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "const": "decisions",
+          "title": "Collection",
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "collection",
+        "before",
+        "after"
+      ],
+      "title": "DecisionChange",
       "type": "object"
     },
     "DecisionEvent": {
@@ -1824,6 +1925,81 @@
       "title": "ExtrusionPrimitive",
       "type": "object"
     },
+    "FabricationChange": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "const": "fabrication",
+          "title": "Collection",
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "finish": "#/$defs/FinishStep",
+                  "heat-treatment": "#/$defs/HeatTreatmentStep",
+                  "marking": "#/$defs/MarkingStep"
+                },
+                "propertyName": "id"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/HeatTreatmentStep"
+                },
+                {
+                  "$ref": "#/$defs/FinishStep"
+                },
+                {
+                  "$ref": "#/$defs/MarkingStep"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "finish": "#/$defs/FinishStep",
+                  "heat-treatment": "#/$defs/HeatTreatmentStep",
+                  "marking": "#/$defs/MarkingStep"
+                },
+                "propertyName": "id"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/HeatTreatmentStep"
+                },
+                {
+                  "$ref": "#/$defs/FinishStep"
+                },
+                {
+                  "$ref": "#/$defs/MarkingStep"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After"
+        }
+      },
+      "required": [
+        "collection",
+        "before",
+        "after"
+      ],
+      "title": "FabricationChange",
+      "type": "object"
+    },
     "FaceReference": {
       "additionalProperties": false,
       "description": "A face named relative to the feature that makes it.",
@@ -2075,6 +2251,35 @@
       "title": "FilletFeature",
       "type": "object"
     },
+    "FinishStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "const": "finish",
+          "title": "Id",
+          "type": "string"
+        },
+        "choice": {
+          "enum": [
+            "as-made",
+            "anodize-2",
+            "anodize-3",
+            "black-oxide",
+            "zinc-plate",
+            "powder-coat",
+            "bead-blast"
+          ],
+          "title": "Choice",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "choice"
+      ],
+      "title": "FinishStep",
+      "type": "object"
+    },
     "ForceLoad": {
       "additionalProperties": false,
       "description": "A total force over the target. A null value has not been decided.",
@@ -2270,6 +2475,33 @@
         "accelerationMS2"
       ],
       "title": "GravityLoad",
+      "type": "object"
+    },
+    "HeatTreatmentStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "const": "heat-treatment",
+          "title": "Id",
+          "type": "string"
+        },
+        "choice": {
+          "enum": [
+            "none",
+            "quench-temper",
+            "case-harden",
+            "post-cure",
+            "anneal"
+          ],
+          "title": "Choice",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "choice"
+      ],
+      "title": "HeatTreatmentStep",
       "type": "object"
     },
     "HoleFeature": {
@@ -2752,6 +2984,127 @@
         "sha256"
       ],
       "title": "ManagedReference",
+      "type": "object"
+    },
+    "ManufacturingChange": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "const": "manufacturing",
+          "title": "Collection",
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "cnc-milling": "#/$defs/MachinedProcess",
+                  "fdm": "#/$defs/FdmPrint",
+                  "injection-molding": "#/$defs/MoldProcess",
+                  "sand-casting": "#/$defs/MoldProcess",
+                  "sheet-metal": "#/$defs/MachinedProcess",
+                  "sla": "#/$defs/SlaPrint",
+                  "sls": "#/$defs/SlsPrint"
+                },
+                "propertyName": "process"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/FdmPrint"
+                },
+                {
+                  "$ref": "#/$defs/SlaPrint"
+                },
+                {
+                  "$ref": "#/$defs/SlsPrint"
+                },
+                {
+                  "$ref": "#/$defs/MachinedProcess"
+                },
+                {
+                  "$ref": "#/$defs/MoldProcess"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "cnc-milling": "#/$defs/MachinedProcess",
+                  "fdm": "#/$defs/FdmPrint",
+                  "injection-molding": "#/$defs/MoldProcess",
+                  "sand-casting": "#/$defs/MoldProcess",
+                  "sheet-metal": "#/$defs/MachinedProcess",
+                  "sla": "#/$defs/SlaPrint",
+                  "sls": "#/$defs/SlsPrint"
+                },
+                "propertyName": "process"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/FdmPrint"
+                },
+                {
+                  "$ref": "#/$defs/SlaPrint"
+                },
+                {
+                  "$ref": "#/$defs/SlsPrint"
+                },
+                {
+                  "$ref": "#/$defs/MachinedProcess"
+                },
+                {
+                  "$ref": "#/$defs/MoldProcess"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After"
+        }
+      },
+      "required": [
+        "collection",
+        "before",
+        "after"
+      ],
+      "title": "ManufacturingChange",
+      "type": "object"
+    },
+    "MarkingStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "const": "marking",
+          "title": "Id",
+          "type": "string"
+        },
+        "choice": {
+          "enum": [
+            "none",
+            "laser",
+            "engrave",
+            "molded-in"
+          ],
+          "title": "Choice",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "choice"
+      ],
+      "title": "MarkingStep",
       "type": "object"
     },
     "Mate": {
@@ -3724,6 +4077,33 @@
           ],
           "title": "Manufacturing"
         },
+        "fabrication": {
+          "default": null,
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "finish": "#/$defs/FinishStep",
+                "heat-treatment": "#/$defs/HeatTreatmentStep",
+                "marking": "#/$defs/MarkingStep"
+              },
+              "propertyName": "id"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/HeatTreatmentStep"
+              },
+              {
+                "$ref": "#/$defs/FinishStep"
+              },
+              {
+                "$ref": "#/$defs/MarkingStep"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "title": "Fabrication",
+          "type": "array"
+        },
         "decisions": {
           "default": null,
           "items": {
@@ -3815,7 +4195,10 @@
             "discriminator": {
               "mapping": {
                 "body": "#/$defs/BodyChange",
+                "decisions": "#/$defs/DecisionChange",
+                "fabrication": "#/$defs/FabricationChange",
                 "features": "#/$defs/FeatureChange",
+                "manufacturing": "#/$defs/ManufacturingChange",
                 "ports": "#/$defs/PortChange",
                 "studyFixtures": "#/$defs/StudyFixtureChange",
                 "studyLoads": "#/$defs/StudyLoadChange"
@@ -3837,6 +4220,15 @@
               },
               {
                 "$ref": "#/$defs/StudyFixtureChange"
+              },
+              {
+                "$ref": "#/$defs/ManufacturingChange"
+              },
+              {
+                "$ref": "#/$defs/FabricationChange"
+              },
+              {
+                "$ref": "#/$defs/DecisionChange"
               }
             ]
           },
@@ -5259,7 +5651,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.17",
+      "const": "2.18",
       "title": "Schema Version",
       "type": "string"
     },

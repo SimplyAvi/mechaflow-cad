@@ -1,0 +1,17 @@
+[
+  { "name": "a finish that does not exist", "set": { "/document/proposals/2/changes/0/after/choice": "gold-leaf" } },
+  { "name": "a finish given as a heat treatment", "set": { "/document/fabrication/0/choice": "anodize-2" } },
+  { "name": "an aspect that is not a step", "set": { "/document/fabrication/0/id": "process" } },
+  {
+    "name": "one aspect decided twice",
+    "set": { "/document/fabrication": [{ "id": "finish", "choice": "as-made" }, { "id": "finish", "choice": "anodize-2" }] }
+  },
+  { "name": "a fabrication decision with no aspect", "set": { "/document/decisions/0/kind": "other" } },
+  { "name": "a fabrication decision with no basis", "set": { "/document/decisions/0/basis": [] } },
+  { "name": "a published basis with no source", "set": { "/document/decisions/1/basis/0/source": null } },
+  {
+    "name": "a rule of thumb that cites a source",
+    "set": { "/document/decisions/0/basis/1/source": { "title": "A page", "url": "https://example.com/page" } }
+  },
+  { "name": "a proposed step that changes aspect", "set": { "/document/proposals/2/changes/0/before": { "id": "marking", "choice": "laser" } } }
+]

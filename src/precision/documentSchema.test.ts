@@ -70,6 +70,15 @@ import v215Part from '../../tests/fixtures/documents/v215-part.mfpart.json';
 import v215Printed from '../../tests/fixtures/documents/v215-printed.mfpart.json';
 import v215StandardParts from '../../tests/fixtures/documents/v215-standard-parts.mfassembly.json';
 import v215Studied from '../../tests/fixtures/documents/v215-studied.mfassembly.json';
+import fabricated from '../../tests/fixtures/documents/fabricated.mfpart.json';
+import invalidFabricationCases from '../../tests/fixtures/documents/invalid-fabrication-cases.json';
+import v217Assembly from '../../tests/fixtures/documents/v217-assembly.mfassembly.json';
+import v217Decided from '../../tests/fixtures/documents/v217-decided.mfassembly.json';
+import v217Part from '../../tests/fixtures/documents/v217-part.mfpart.json';
+import v217Printed from '../../tests/fixtures/documents/v217-printed.mfpart.json';
+import v217StandardParts from '../../tests/fixtures/documents/v217-standard-parts.mfassembly.json';
+import v217Studied from '../../tests/fixtures/documents/v217-studied.mfassembly.json';
+import v217Drawn from '../../tests/fixtures/documents/v217-drawn.mfpart.json';
 import v214Decided from '../../tests/fixtures/documents/v214-decided.mfassembly.json';
 import v214Printed from '../../tests/fixtures/documents/v214-printed.mfpart.json';
 import printed from '../../tests/fixtures/documents/printed.mfpart.json';
@@ -228,6 +237,10 @@ describe('earlier saved documents', () => {
     ['2.16 part', v216Part, featured], ['2.16 assembly', v216Assembly, full],
     ['2.16 assembly of library parts', v216StandardParts, standardParts], ['2.16 studied assembly', v216Studied, studied],
     ['2.16 decided assembly', v216Decided, decided], ['2.16 printed part', v216Printed, printed],
+    ['2.17 part', v217Part, featured], ['2.17 assembly', v217Assembly, full],
+    ['2.17 assembly of library parts', v217StandardParts, standardParts], ['2.17 studied assembly', v217Studied, studied],
+    ['2.17 decided assembly', v217Decided, decided], ['2.17 printed part', v217Printed, printed],
+    ['2.17 drawn part', v217Drawn, drawn],
   ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
@@ -264,6 +277,15 @@ describe('earlier saved documents', () => {
 
   it.each(invalidDecisionCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(decided, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('reads fabrication choices, their records and their proposals unchanged', () => {
+    expect(fabricated.schema_version).toBe(DOCUMENT_SCHEMA_VERSION);
+    expect(openDocument(fabricated)).toEqual(fabricated);
+  });
+
+  it.each(invalidFabricationCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(fabricated, set as Record<string, unknown>))).toThrow();
   });
 
   it('rejects a part decision about a component', () => {

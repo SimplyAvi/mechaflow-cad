@@ -48,6 +48,21 @@
     "note": "Adds weight but can improve stiffness and wear resistance."
   },
   {
+    "materialId": "mat-alloy-steel-4140",
+    "name": "AISI 4140 alloy steel",
+    "densityKgM3": 7850.0,
+    "elasticModulusGpa": 205.0,
+    "yieldStrengthMpa": 415.0,
+    "maxServiceTempC": 250.0,
+    "heatDeflectionTempC": null,
+    "tensileStrengthMpa": 655.0,
+    "poissonRatio": 0.29,
+    "processes": [
+      "cnc_machining"
+    ],
+    "note": "Annealed values. Quenched and tempered stock is much stronger: use the supplier's certificate."
+  },
+  {
     "materialId": "mat-pla-generic",
     "name": "Generic PLA printed polymer",
     "densityKgM3": 1240.0,

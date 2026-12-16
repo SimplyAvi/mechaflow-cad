@@ -54,7 +54,7 @@
 .precision-app h1 { font-size: 15px; line-height: 1.3; letter-spacing: -0.3px; white-space: nowrap; }
 .precision-app h1 span { margin-left: 6px; font-weight: 400; color: var(--pw-muted); letter-spacing: 0; }
 .preview-badge { padding: 1px 7px; border: 1px solid var(--pw-line); border-radius: 999px; color: var(--pw-muted); font-size: 11px; }
-.header-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.header-actions, .header-lookup { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .header-project { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
 .header-project .project-switcher { flex: none; max-width: 100%; }
 @media (max-width: 480px) {
@@ -62,7 +62,10 @@
   /* The switcher stays beside the mark; the purpose wraps below the whole row. */
   .header-project { display: contents; }
   .precision-header .project-switcher { margin-right: auto; }
-  .precision-header .project-charter { order: 1; }
+  /* Half a row as its basis keeps it off the first one. */
+  .precision-header .project-charter { order: 1; flex: 1 1 50%; min-width: 0; }
+  /* Shares the purpose's row, so the header does not grow a third one. */
+  .precision-header .header-lookup { order: 2; }
 }
 /* On a narrow screen the project's name matters more than the product's; the mark stays. */
 @media (max-width: 760px) {
@@ -90,7 +93,7 @@
 .command:has(:focus-visible) .command-tip { display: block; animation: none; }
 /* From the upper row, drop below the lower one so it covers no other command. */
 .ribbon-commands .command:nth-child(odd) .command-tip { top: calc(200% + 7px); }
-.ribbon-group:last-child .command-tip, .header-actions .command-tip { left: auto; right: 0; }
+.ribbon-group:last-child .command-tip, :is(.header-actions, .header-lookup) .command-tip { left: auto; right: 0; }
 .view-bar .command-tip { top: auto; bottom: calc(100% + 8px); }
 
 .document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
@@ -850,3 +853,6 @@
   .precision-app button { transition: none; }
   .precision-empty, .precision-error, .task-panel, .precision-notice, .proposal, .study-records li, .decision-panel fieldset.decision-option { animation: none; }
 }
+
+/* A part's process label, and the way to fabrication recommendations. */
+.document-material .document-label code { color: var(--pw-graphite); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }

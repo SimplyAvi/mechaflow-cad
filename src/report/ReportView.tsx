@@ -110,7 +110,7 @@ export function ReportView({ input, evaluate, onClose }: {
             <table className={block.head.length > 6 ? 'is-wide' : undefined}>
               <caption>{block.caption}</caption>
               <thead><tr>{block.head.map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-              <tbody>{block.rows.map((cells, i) => <tr key={i}>{cells.map((value, j) => <td key={j}>{cell(value)}</td>)}</tr>)}</tbody>
+              <tbody>{block.rows.map((cells, i) => <tr key={i}>{cells.map((value, j) => <td key={j} className={j === block.whole ? 'is-whole' : undefined}>{cell(value)}</td>)}</tr>)}</tbody>
             </table>
           </div>;
         })}

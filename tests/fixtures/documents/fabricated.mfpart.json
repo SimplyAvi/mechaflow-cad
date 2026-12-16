@@ -1,0 +1,977 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.18",
+  "document": {
+    "kind": "part",
+    "id": "plate",
+    "definitionId": "plate-def",
+    "revision": 1,
+    "versionId": "plate-v1",
+    "name": "Featured plate",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "plate-XY",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "plate-XZ",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "plate-YZ",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "outline",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "plate-XY",
+        "points": [
+          {
+            "id": "outline-p0",
+            "uv": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "outline-p1",
+            "uv": [
+              80,
+              0
+            ]
+          },
+          {
+            "id": "outline-p2",
+            "uv": [
+              80,
+              30
+            ]
+          },
+          {
+            "id": "outline-p3",
+            "uv": [
+              0,
+              30
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "outline-e0",
+            "kind": "line",
+            "start": "outline-p0",
+            "end": "outline-p1"
+          },
+          {
+            "id": "outline-e1",
+            "kind": "line",
+            "start": "outline-p1",
+            "end": "outline-p2"
+          },
+          {
+            "id": "outline-e2",
+            "kind": "line",
+            "start": "outline-p2",
+            "end": "outline-p3"
+          },
+          {
+            "id": "outline-e3",
+            "kind": "line",
+            "start": "outline-p3",
+            "end": "outline-p0"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "outline",
+        "depthMm": 10,
+        "metadata": {}
+      },
+      {
+        "id": "window",
+        "kind": "sketch",
+        "name": "Sketch 2",
+        "planeId": "plate-XY",
+        "points": [
+          {
+            "id": "window-p0",
+            "uv": [
+              10,
+              10
+            ]
+          },
+          {
+            "id": "window-p1",
+            "uv": [
+              30,
+              10
+            ]
+          },
+          {
+            "id": "window-p2",
+            "uv": [
+              30,
+              20
+            ]
+          },
+          {
+            "id": "window-p3",
+            "uv": [
+              10,
+              20
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "window-e0",
+            "kind": "line",
+            "start": "window-p0",
+            "end": "window-p1"
+          },
+          {
+            "id": "window-e1",
+            "kind": "line",
+            "start": "window-p1",
+            "end": "window-p2"
+          },
+          {
+            "id": "window-e2",
+            "kind": "line",
+            "start": "window-p2",
+            "end": "window-p3"
+          },
+          {
+            "id": "window-e3",
+            "kind": "line",
+            "start": "window-p3",
+            "end": "window-p0"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "cut-1",
+        "kind": "cut",
+        "name": "Cut 1",
+        "sketchId": "window",
+        "depthMm": null,
+        "metadata": {}
+      },
+      {
+        "id": "hole-1",
+        "kind": "hole",
+        "name": "Hole 1",
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "at": [
+          60,
+          15
+        ],
+        "diameterMm": 8,
+        "depthMm": 6,
+        "metadata": {}
+      },
+      {
+        "id": "fillet-1",
+        "kind": "fillet",
+        "name": "Fillet 1",
+        "edges": [
+          {
+            "faces": [
+              {
+                "featureId": "extrude",
+                "face": "end"
+              },
+              {
+                "featureId": "extrude",
+                "face": "side:outline-e0"
+              }
+            ],
+            "index": 0
+          }
+        ],
+        "radiusMm": 2,
+        "metadata": {}
+      },
+      {
+        "id": "chamfer-1",
+        "kind": "chamfer",
+        "name": "Chamfer 1",
+        "edges": [
+          {
+            "faces": [
+              {
+                "featureId": "extrude",
+                "face": "side:outline-e2"
+              },
+              {
+                "featureId": "extrude",
+                "face": "start"
+              }
+            ],
+            "index": 0
+          }
+        ],
+        "distanceMm": 1,
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "plate-body",
+      "featureId": "extrude",
+      "color": "#356caa"
+    },
+    "ports": [],
+    "material": {
+      "materialId": "mat-aluminum-6061-t6",
+      "name": "Aluminum 6061-T6"
+    },
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": [
+      {
+        "id": "fabrication-request-process",
+        "title": "Process: CNC milling",
+        "status": "accepted",
+        "source": {
+          "recipeId": "fabrication",
+          "recipeVersion": 1,
+          "groupId": "fabrication-request",
+          "prompt": null,
+          "parameters": [
+            {
+              "name": "choice",
+              "label": "Process",
+              "value": "CNC milling",
+              "unit": null,
+              "basis": "defaulted"
+            }
+          ]
+        },
+        "rationale": [
+          "Aluminum 6061-T6 is machined from stock, which holds close fits with no tooling."
+        ],
+        "requires": [],
+        "changes": [
+          {
+            "collection": "manufacturing",
+            "before": null,
+            "after": {
+              "process": "cnc-milling",
+              "buildDirection": [
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          {
+            "collection": "decisions",
+            "before": null,
+            "after": {
+              "id": "fabrication-process",
+              "kind": "fabrication",
+              "aspect": "process",
+              "question": "How should Featured plate be formed?",
+              "instanceId": null,
+              "subject": "Featured plate",
+              "parameter": null,
+              "options": [
+                {
+                  "id": "cnc-milling",
+                  "label": "CNC milling",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": null
+                },
+                {
+                  "id": "sheet-metal",
+                  "label": "Sheet metal",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "sheet_metal",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "It is not a flat part of one sheet thickness."
+                },
+                {
+                  "id": "sand-casting",
+                  "label": "Sand casting",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "sand-casting",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Needs a mold or pattern, which small quantities do not pay back."
+                }
+              ],
+              "chosenId": "cnc-milling",
+              "reason": "Aluminum 6061-T6 is machined from stock, which holds close fits with no tooling.",
+              "requirements": [],
+              "references": [],
+              "inputs": "592cc6f2",
+              "basis": [
+                {
+                  "kind": "material-data",
+                  "text": "The material catalog lists CNC milling and Sheet metal for Aluminum 6061-T6.",
+                  "source": null
+                },
+                {
+                  "kind": "rule-of-thumb",
+                  "text": "Machine one-off metal parts.",
+                  "source": null
+                }
+              ],
+              "author": "automation",
+              "history": [
+                {
+                  "at": "2026-12-16T10:00:00.000Z",
+                  "chosen": "CNC milling",
+                  "reason": "Aluminum 6061-T6 is machined from stock, which holds close fits with no tooling.",
+                  "author": "automation"
+                }
+              ],
+              "metadata": {
+                "recommended": "cnc-milling",
+                "facts": {
+                  "turning": false,
+                  "sliding": false,
+                  "loaded": false,
+                  "outdoor": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "fabrication-request-heat-treatment",
+        "title": "No heat treatment",
+        "status": "accepted",
+        "source": {
+          "recipeId": "fabrication",
+          "recipeVersion": 1,
+          "groupId": "fabrication-request",
+          "prompt": null,
+          "parameters": [
+            {
+              "name": "choice",
+              "label": "Heat treatment",
+              "value": "No heat treatment",
+              "unit": null,
+              "basis": "defaulted"
+            }
+          ]
+        },
+        "rationale": [
+          "6061-T6 is bought already solution heat treated and aged, so nothing more is done to it."
+        ],
+        "requires": [
+          "fabrication-request-process"
+        ],
+        "changes": [
+          {
+            "collection": "fabrication",
+            "before": null,
+            "after": {
+              "id": "heat-treatment",
+              "choice": "none"
+            }
+          },
+          {
+            "collection": "decisions",
+            "before": null,
+            "after": {
+              "id": "fabrication-heat-treatment",
+              "kind": "fabrication",
+              "aspect": "heat-treatment",
+              "question": "Should Featured plate be heat treated?",
+              "instanceId": null,
+              "subject": "Featured plate",
+              "parameter": null,
+              "options": [
+                {
+                  "id": "none",
+                  "label": "No heat treatment",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": null
+                },
+                {
+                  "id": "quench-temper",
+                  "label": "Quench and temper",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Aluminum is not hardened by the quench and temper cycle used for steel, and reheating would undo the T6 temper."
+                },
+                {
+                  "id": "anneal",
+                  "label": "Anneal",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "It would soften the part and lose the T6 strength."
+                }
+              ],
+              "chosenId": "none",
+              "reason": "6061-T6 is bought already solution heat treated and aged, so nothing more is done to it.",
+              "requirements": [],
+              "references": [],
+              "inputs": "961e0482",
+              "basis": [
+                {
+                  "kind": "published",
+                  "text": "The T6 temper of 6061 is treated to give its maximum precipitation hardening.",
+                  "source": {
+                    "title": "Wikipedia: 6061 aluminium alloy",
+                    "url": "https://en.wikipedia.org/wiki/6061_aluminium_alloy"
+                  }
+                },
+                {
+                  "kind": "material-data",
+                  "text": "The part’s material is the T6 temper.",
+                  "source": null
+                }
+              ],
+              "author": "automation",
+              "history": [
+                {
+                  "at": "2026-12-16T10:00:00.000Z",
+                  "chosen": "No heat treatment",
+                  "reason": "6061-T6 is bought already solution heat treated and aged, so nothing more is done to it.",
+                  "author": "automation"
+                }
+              ],
+              "metadata": {
+                "recommended": "none",
+                "facts": {
+                  "turning": false,
+                  "sliding": false,
+                  "loaded": false,
+                  "outdoor": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "fabrication-request-finish",
+        "title": "Finish: Anodize, Type II",
+        "status": "pending",
+        "source": {
+          "recipeId": "fabrication",
+          "recipeVersion": 1,
+          "groupId": "fabrication-request",
+          "prompt": null,
+          "parameters": [
+            {
+              "name": "choice",
+              "label": "Finish",
+              "value": "Anodize, Type II",
+              "unit": null,
+              "basis": "defaulted"
+            }
+          ]
+        },
+        "rationale": [
+          "Anodizing protects the aluminum from corrosion and scratches."
+        ],
+        "requires": [
+          "fabrication-request-process"
+        ],
+        "changes": [
+          {
+            "collection": "fabrication",
+            "before": null,
+            "after": {
+              "id": "finish",
+              "choice": "anodize-2"
+            }
+          },
+          {
+            "collection": "decisions",
+            "before": null,
+            "after": {
+              "id": "fabrication-finish",
+              "kind": "fabrication",
+              "aspect": "finish",
+              "question": "What finish should Featured plate get?",
+              "instanceId": null,
+              "subject": "Featured plate",
+              "parameter": null,
+              "options": [
+                {
+                  "id": "anodize-2",
+                  "label": "Anodize, Type II",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": null
+                },
+                {
+                  "id": "anodize-3",
+                  "label": "Hard anodize, Type III",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Costs more and changes size more, and nothing recorded says its surfaces wear."
+                },
+                {
+                  "id": "as-made",
+                  "label": "As made",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Bare aluminum scratches and dulls."
+                },
+                {
+                  "id": "powder-coat",
+                  "label": "Powder coat",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Builds up thickly on fits and threads."
+                }
+              ],
+              "chosenId": "anodize-2",
+              "reason": "Anodizing protects the aluminum from corrosion and scratches.",
+              "requirements": [],
+              "references": [
+                {
+                  "entryId": "std-mil-a-8625",
+                  "issuingBody": "US Department of Defense",
+                  "identifier": "MIL-A-8625",
+                  "edition": null,
+                  "title": "Anodic coatings for aluminum and aluminum alloys",
+                  "url": "https://anodizing.org/military-specification-mil-a-8625",
+                  "kind": "standard"
+                }
+              ],
+              "inputs": "51148e8e",
+              "basis": [
+                {
+                  "kind": "standard",
+                  "text": "MIL-A-8625: Type II is sulfuric acid anodizing of aluminum.",
+                  "source": {
+                    "title": "MIL-A-8625: Anodic coatings for aluminum and aluminum alloys",
+                    "url": "https://anodizing.org/military-specification-mil-a-8625"
+                  }
+                },
+                {
+                  "kind": "rule-of-thumb",
+                  "text": "Type II anodize is the usual finish for machined aluminum.",
+                  "source": null
+                }
+              ],
+              "author": "automation",
+              "history": [
+                {
+                  "at": "2026-12-16T10:00:00.000Z",
+                  "chosen": "Anodize, Type II",
+                  "reason": "Anodizing protects the aluminum from corrosion and scratches.",
+                  "author": "automation"
+                }
+              ],
+              "metadata": {
+                "recommended": "anodize-2",
+                "facts": {
+                  "turning": false,
+                  "sliding": false,
+                  "loaded": false,
+                  "outdoor": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "fabrication-request-marking",
+        "title": "Marking: Laser mark",
+        "status": "rejected",
+        "source": {
+          "recipeId": "fabrication",
+          "recipeVersion": 1,
+          "groupId": "fabrication-request",
+          "prompt": null,
+          "parameters": [
+            {
+              "name": "choice",
+              "label": "Marking",
+              "value": "Laser mark",
+              "unit": null,
+              "basis": "defaulted"
+            }
+          ]
+        },
+        "rationale": [
+          "A laser mark after finishing changes no dimension."
+        ],
+        "requires": [
+          "fabrication-request-process"
+        ],
+        "changes": [
+          {
+            "collection": "fabrication",
+            "before": null,
+            "after": {
+              "id": "marking",
+              "choice": "laser"
+            }
+          },
+          {
+            "collection": "decisions",
+            "before": null,
+            "after": {
+              "id": "fabrication-marking",
+              "kind": "fabrication",
+              "aspect": "marking",
+              "question": "How should Featured plate be marked?",
+              "instanceId": null,
+              "subject": "Featured plate",
+              "parameter": null,
+              "options": [
+                {
+                  "id": "laser",
+                  "label": "Laser mark",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": null
+                },
+                {
+                  "id": "engrave",
+                  "label": "Mechanical engraving",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Cuts through the finish and can raise a burr."
+                },
+                {
+                  "id": "molded-in",
+                  "label": "Modeled in",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Milled text adds machining time."
+                },
+                {
+                  "id": "none",
+                  "label": "Not marked",
+                  "material": {
+                    "materialId": "mat-aluminum-6061-t6",
+                    "name": "Aluminum 6061-T6"
+                  },
+                  "process": "cnc_machining",
+                  "valueMm": null,
+                  "metrics": [],
+                  "rejectedReason": "Nothing on the part would tell Featured plate from another version of it."
+                }
+              ],
+              "chosenId": "laser",
+              "reason": "A laser mark after finishing changes no dimension.",
+              "requirements": [],
+              "references": [],
+              "inputs": "14672f8f",
+              "basis": [
+                {
+                  "kind": "published",
+                  "text": "A laser bleaches anodized aluminum to a contrasting mark without harming the protective layer.",
+                  "source": {
+                    "title": "Epilog Laser: marking anodized aluminum",
+                    "url": "https://www.epiloglaser.com/how-it-works/applications/laser-marking-anodized-aluminum-with-your-epilog-laser-machine/"
+                  }
+                },
+                {
+                  "kind": "rule-of-thumb",
+                  "text": "Mark after finishing, on a face that stays visible once assembled.",
+                  "source": null
+                }
+              ],
+              "author": "automation",
+              "history": [
+                {
+                  "at": "2026-12-16T10:00:00.000Z",
+                  "chosen": "Laser mark",
+                  "reason": "A laser mark after finishing changes no dimension.",
+                  "author": "automation"
+                }
+              ],
+              "metadata": {
+                "recommended": "laser",
+                "facts": {
+                  "turning": false,
+                  "sliding": false,
+                  "loaded": false,
+                  "outdoor": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "manufacturing": {
+      "process": "cnc-milling",
+      "buildDirection": [
+        0,
+        0,
+        1
+      ]
+    },
+    "decisions": [
+      {
+        "id": "fabrication-process",
+        "kind": "fabrication",
+        "aspect": "process",
+        "question": "How should Featured plate be formed?",
+        "instanceId": null,
+        "subject": "Featured plate",
+        "parameter": null,
+        "options": [
+          {
+            "id": "cnc-milling",
+            "label": "CNC milling",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "cnc_machining",
+            "valueMm": null,
+            "metrics": [],
+            "rejectedReason": null
+          },
+          {
+            "id": "sheet-metal",
+            "label": "Sheet metal",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "sheet_metal",
+            "valueMm": null,
+            "metrics": [],
+            "rejectedReason": "It is not a flat part of one sheet thickness."
+          },
+          {
+            "id": "sand-casting",
+            "label": "Sand casting",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "sand-casting",
+            "valueMm": null,
+            "metrics": [],
+            "rejectedReason": "Needs a mold or pattern, which small quantities do not pay back."
+          }
+        ],
+        "chosenId": "cnc-milling",
+        "reason": "Aluminum 6061-T6 is machined from stock, which holds close fits with no tooling.",
+        "requirements": [],
+        "references": [],
+        "inputs": "592cc6f2",
+        "basis": [
+          {
+            "kind": "material-data",
+            "text": "The material catalog lists CNC milling and Sheet metal for Aluminum 6061-T6.",
+            "source": null
+          },
+          {
+            "kind": "rule-of-thumb",
+            "text": "Machine one-off metal parts.",
+            "source": null
+          }
+        ],
+        "author": "automation",
+        "history": [
+          {
+            "at": "2026-12-16T10:00:00.000Z",
+            "chosen": "CNC milling",
+            "reason": "Aluminum 6061-T6 is machined from stock, which holds close fits with no tooling.",
+            "author": "automation"
+          }
+        ],
+        "metadata": {
+          "recommended": "cnc-milling",
+          "facts": {
+            "turning": false,
+            "sliding": false,
+            "loaded": false,
+            "outdoor": false
+          }
+        }
+      },
+      {
+        "id": "fabrication-heat-treatment",
+        "kind": "fabrication",
+        "aspect": "heat-treatment",
+        "question": "Should Featured plate be heat treated?",
+        "instanceId": null,
+        "subject": "Featured plate",
+        "parameter": null,
+        "options": [
+          {
+            "id": "none",
+            "label": "No heat treatment",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "cnc_machining",
+            "valueMm": null,
+            "metrics": [],
+            "rejectedReason": null
+          },
+          {
+            "id": "quench-temper",
+            "label": "Quench and temper",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "cnc_machining",
+            "valueMm": null,
+            "metrics": [],
+            "rejectedReason": "Aluminum is not hardened by the quench and temper cycle used for steel, and reheating would undo the T6 temper."
+          },
+          {
+            "id": "anneal",
+            "label": "Anneal",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "cnc_machining",
+            "valueMm": null,
+            "metrics": [],
+            "rejectedReason": "It would soften the part and lose the T6 strength."
+          }
+        ],
+        "chosenId": "none",
+        "reason": "6061-T6 is bought already solution heat treated and aged, so nothing more is done to it.",
+        "requirements": [],
+        "references": [],
+        "inputs": "961e0482",
+        "basis": [
+          {
+            "kind": "published",
+            "text": "The T6 temper of 6061 is treated to give its maximum precipitation hardening.",
+            "source": {
+              "title": "Wikipedia: 6061 aluminium alloy",
+              "url": "https://en.wikipedia.org/wiki/6061_aluminium_alloy"
+            }
+          },
+          {
+            "kind": "material-data",
+            "text": "The part’s material is the T6 temper.",
+            "source": null
+          }
+        ],
+        "author": "automation",
+        "history": [
+          {
+            "at": "2026-12-16T10:00:00.000Z",
+            "chosen": "No heat treatment",
+            "reason": "6061-T6 is bought already solution heat treated and aged, so nothing more is done to it.",
+            "author": "automation"
+          }
+        ],
+        "metadata": {
+          "recommended": "none",
+          "facts": {
+            "turning": false,
+            "sliding": false,
+            "loaded": false,
+            "outdoor": false
+          }
+        }
+      }
+    ],
+    "fabrication": [
+      {
+        "id": "heat-treatment",
+        "choice": "none"
+      }
+    ]
+  },
+  "metadata": {},
+  "extensions": {}
+}

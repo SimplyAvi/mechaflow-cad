@@ -14,6 +14,8 @@ Choose one option, say why, and say why not each of the others. A decision links
 
 Revising keeps the earlier choices in the record's history. A record whose part, material or study has changed since is marked, not silently updated. The record format is in the [document schema](document-schema.md#decisions).
 
+A [fabrication choice](fabrication.md) you accept is recorded the same way, with what it rests on in place of figures. It cannot be revised in this form: ask for recommendations again, or edit the proposal before accepting it.
+
 ## What the figures are
 
 No solver exists yet, so every computed figure is labeled **Estimate**. The schema only accepts **Result** for a figure that names the solver run it came from.
@@ -22,7 +24,7 @@ Mass is the modeled volume times catalog density. Deflection, stress and margin 
 
 ## The report
 
-**Report** on the ribbon builds one report for the active project: requirement coverage, the [screening checks and unsupported analyses](analyses.md) of a car design with their trust levels and assumptions, each decision with its options, rejected alternatives, a standards-compliance matrix, studies, standard parts with their selection checks, open items and reviewed automation proposals.
+**Report** on the ribbon builds one report for the active project: requirement coverage, the [screening checks and unsupported analyses](analyses.md) of a car design with their trust levels and assumptions, each decision with its options, rejected alternatives, the [process label](fabrication.md) of every custom part, a standards-compliance matrix, studies, standard parts with their selection checks, open items and reviewed automation proposals.
 
 - **Download Markdown** saves it as a `.md` file.
 - **Print or save as PDF** uses the browser's print dialog.

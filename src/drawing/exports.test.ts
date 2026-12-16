@@ -2,12 +2,14 @@
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import drawnFile from '../../tests/fixtures/documents/drawn.mfpart.json';
+import { encodeLabel, segmentKeys, stepChoices, type LabelValues } from '../fabrication/label';
+import data from '../../data/fabrication.seed.json';
 import type { DrawingSetup, PartDocument } from '../precision/documents';
 import { elbow, extruded, flange, geometryOf } from '../test/drawingParts';
 import { drawingOf, makeDrawing } from './drawing';
 import { toDxf } from './dxf';
 import type { DrawingGeometry, Point2 } from './geometry';
-import { hatchLines, sheetSizes } from './layout';
+import { hatchLines, LABEL_CELL, sheetSizes } from './layout';
 import { toPdf } from './pdf';
 import { clip, textWidth, wrap, type Mark, type Sheet } from './sheet';
 import { toSvg } from './svg';
@@ -36,6 +38,24 @@ describe('the sheet', () => {
     const words = texts(draw(link.part, link.geometry).sheet).map(mark => mark.text);
     expect(words).toEqual(expect.arrayContaining(['Elbow link', 'Aluminum 6061-T6', 'CNC milling', 'ISO 2768-m', '2026-01-02', '2× Ø10 THRU', 'Ø12 × 8 DEEP', 'SECTION A-A', '120', '16']));
     expect(words).toContain('Remove burrs and break sharp edges.');
+  });
+
+  it('carries the process label as decided so far, and has room for the longest one', () => {
+    const words = (part: PartDocument) => texts(draw(part, link.geometry).sheet).map(mark => mark.text);
+    expect(words(link.part)).toEqual(expect.arrayContaining(['PROCESS LABEL', 'CNC-AL6061-X-X-X']));
+    const finished: PartDocument = { ...link.part, fabrication: [{ id: 'finish', choice: 'anodize-2' }] };
+    expect(words(finished)).toContain('CNC-AL6061-X-AN2-X');
+
+    const widest = (ids: string[], key: (typeof segmentKeys)[number]) =>
+      ids.reduce((best, id) => textWidth(encodeLabel({ [key]: id } as LabelValues), 2.5) > textWidth(encodeLabel({ [key]: best } as LabelValues), 2.5) ? id : best);
+    const longest = encodeLabel({
+      process: widest(Object.keys(data.processes), 'process'),
+      material: widest([...Object.keys(data.materials), ...Object.keys(data.feedstocks)], 'material'),
+      'heat-treatment': widest(Object.keys(stepChoices('heat-treatment')), 'heat-treatment'),
+      finish: widest(Object.keys(stepChoices('finish')), 'finish'),
+      marking: widest(Object.keys(stepChoices('marking')), 'marking'),
+    });
+    expect(clip(longest, 2.5, LABEL_CELL - 2.4)).toBe(longest);
   });
 
   it('keeps everything on the paper, in either projection', () => {

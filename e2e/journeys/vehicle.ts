@@ -240,14 +240,16 @@ const solverResult: Step = {
 const fabrication: Step = {
   id: 'car.fabrication',
   title: 'A way to make a car part is recommended with its reason and source',
-  pending: 'F23',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
     const tree = await acceptTree(context);
     await tree.getByRole('treeitem', { name: 'Wheel hub', exact: true }).press('Enter');
     await page.getByRole('region', { name: 'Selected node' }).getByRole('button', { name: /recommend fabrication/i }).click();
-    await expect(page.getByRole('article', { name: /forg|machin|cast/i }).first()).toContainText(/because|source/i);
+    const advice = page.getByRole('article', { name: /forg|machin|cast/i }).first();
+    await expect(advice).toContainText(/because/i);
+    await expect(advice.getByRole('link', { name: /Forging/ })).toHaveAttribute('href', /^https:\/\//);
+    await expect(advice).toContainText('Rule of thumb');
   },
 };
 

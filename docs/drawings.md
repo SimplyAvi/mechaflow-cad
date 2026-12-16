@@ -8,7 +8,7 @@ It needs a part with an exact solid: one that has been extruded. Standard parts 
 
 - **Views.** The front view looks along most of the holes and bosses, else along the extrusion, else across the thinnest side. A view from above goes with it, and a side view only when something is dimensioned there. First angle is the default; third angle moves the views and changes the projection symbol.
 - **Section A-A.** One cutting plane through as many hole axes as it can reach, or through the middle of a pocket. A part with nothing inside has no section.
-- **Title block.** Part name, material, process, finish, heat treatment, general tolerance class, surface texture, scale (an ISO 5455 step), units, sheet, revision and date. Figures are in the document's display units.
+- **Title block.** Part name, [process label](fabrication.md#the-label) (`X` marks what nobody has decided), material, process, finish, heat treatment, general tolerance class, surface texture, scale (an ISO 5455 step), units, sheet, revision and date. Figures are in the document's display units.
 - **Sheet.** A4 landscape, or A3 where A4 would have to shrink the part and A3 shows it larger.
 
 ## How it is dimensioned
