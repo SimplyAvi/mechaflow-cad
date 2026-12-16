@@ -1,5 +1,6 @@
-/* Geometry questions asked of a solid's triangle mesh before it is printed: does it fit,
- * where does it hang over nothing, and how thin does it get. Lengths are millimetres.
+/* Geometry questions asked of a solid's triangle mesh before it is made: does it fit, where
+ * does it hang over nothing, how thin and how thick does it get, do its side walls have draft,
+ * and are its inside corners sharp. Lengths are millimetres and angles degrees.
  * The answers are as fine as the mesh and its sampling, not exact B-rep measurements. */
 
 import { Box3, Ray, Triangle, Vector3 } from 'three';
@@ -82,6 +83,8 @@ export interface Overhangs {
   triangles: number[];
   /** The space straight below them down to the bed. */
   columnMm3: number;
+  /** The furthest any surface not resting on the bed leans from vertical toward facing down. */
+  steepestDeg: number;
 }
 
 /** Surfaces facing down more steeply than the process holds without support. `maxFromVerticalDeg`
@@ -92,11 +95,13 @@ export function overhangs(mesh: Mesh, up: Vec3, maxFromVerticalDeg: number): Ove
   for (const point of corners(faces)) bed = Math.min(bed, point.dot(axis));
   // A surface leaning exactly the limit still prints.
   const limit = -(Math.sin(maxFromVerticalDeg * Math.PI / 180) + 1e-4);
-  const result: Overhangs = { areaMm2: 0, triangles: [], columnMm3: 0 };
+  const result: Overhangs = { areaMm2: 0, triangles: [], columnMm3: 0, steepestDeg: 0 };
   const middle = new Vector3();
   for (const { index, triangle, normal, area } of faces) {
     const facing = normal.dot(axis);
-    if (facing >= limit || [triangle.a, triangle.b, triangle.c].every(point => point.dot(axis) - bed < 0.05)) continue;
+    if ([triangle.a, triangle.b, triangle.c].every(point => point.dot(axis) - bed < 0.05)) continue;
+    result.steepestDeg = Math.max(result.steepestDeg, Math.asin(Math.min(1, -facing)) * 180 / Math.PI);
+    if (facing >= limit) continue;
     result.areaMm2 += area;
     result.triangles.push(index);
     result.columnMm3 += area * -facing * (triangle.getMidpoint(middle).dot(axis) - bed);
@@ -134,6 +139,22 @@ function firstHit(node: Branch, ray: Ray, from: Face, best: { distance: number; 
     if (!ray.intersectTriangle(a, b, c, false, point)) continue;
     const distance = point.distanceTo(ray.origin);
     if (distance < best.distance) Object.assign(best, { distance, face });
+  }
+}
+
+/** The point of the surface closest to another point. */
+function nearest(node: Branch, point: Vector3, best: { distance: number; at: Vector3 }, scratch: Vector3): void {
+  if (node.box.distanceToPoint(point) >= best.distance) return;
+  if (node.children) {
+    for (const child of node.children) nearest(child, point, best, scratch);
+    return;
+  }
+  for (const { triangle } of node.faces!) {
+    const distance = triangle.closestPointToPoint(point, scratch).distanceTo(point);
+    if (distance < best.distance) {
+      best.distance = distance;
+      best.at.copy(scratch);
+    }
   }
 }
 
@@ -188,4 +209,121 @@ export function thinnestWall(mesh: Mesh): ThinSpot | null {
     if (!thinnest || thicknessMm < thinnest.thicknessMm) thinnest = { thicknessMm, triangle: face.index };
   }
   return thinnest;
+}
+
+export interface ThickSpot { thicknessMm: number; triangle: number }
+
+/** The diameter of the largest ball that fits inside, touching the surface: where a casting
+ * or molding is heaviest, and cools last. */
+export function thickestSection(mesh: Mesh): ThickSpot | null {
+  const faces = facesOf(mesh);
+  if (!faces.length) return null;
+  const size = new Box3().setFromPoints(corners(faces)).getSize(new Vector3());
+  let spacing = Math.max(0.3, size.length() / 100);
+  let samples = samplePoints(faces, spacing);
+  while (!samples && spacing < 1e5) samples = samplePoints(faces, spacing *= 1.5);
+  const surface = [...corners(faces), ...(samples ?? []).map(sample => sample.at)];
+  const tried = samples ?? [], step = Math.max(1, Math.ceil(tried.length / 1500));
+  const tree = branch(faces), centre = new Vector3(), scratch = new Vector3();
+  let best: ThickSpot | null = null;
+  for (let i = 0; i < tried.length; i += step) {
+    const { at, face } = tried[i];
+    const { x: nx, y: ny, z: nz } = face.normal;
+    // The largest ball inside that touches here: shrunk by every other point of the surface.
+    let radius = Infinity;
+    for (const point of surface) {
+      const dx = point.x - at.x, dy = point.y - at.y, dz = point.z - at.z;
+      const inward = -(dx * nx + dy * ny + dz * nz);
+      if (inward <= 1e-6) continue;
+      radius = Math.min(radius, (dx * dx + dy * dy + dz * dz) / (2 * inward));
+      if (best && 2 * radius <= best.thicknessMm) break;
+    }
+    // The points are spaced apart, so the ball may still cross the surface between them.
+    // Shrink it onto the nearest surface until it sits inside.
+    for (let pass = 0; pass < 16 && Number.isFinite(radius) && !(best && 2 * radius <= best.thicknessMm); pass++) {
+      const near = { distance: Infinity, at: new Vector3() };
+      nearest(tree, centre.copy(at).addScaledVector(face.normal, -radius), near, scratch);
+      if (near.distance >= radius - 1e-4) break;
+      const from = near.at.sub(at), inward = -from.dot(face.normal);
+      if (inward <= 1e-6) break;
+      radius = Math.min(radius, from.lengthSq() / (2 * inward));
+    }
+    if (Number.isFinite(radius) && (!best || 2 * radius > best.thicknessMm)) best = { thicknessMm: 2 * radius, triangle: face.index };
+  }
+  return best;
+}
+
+export interface Draft {
+  /** The least draft of any face, or null for a mesh with none to measure. */
+  minDeg: number | null;
+  /** Triangles of the faces under the limit. */
+  triangles: number[];
+  /** How many faces that is. */
+  faces: number;
+}
+
+/** How far each face tilts away from the direction the mold pulls. A face that reaches the
+ * limit anywhere passes, so a round one crossed by the parting line is not reported. */
+export function draft(mesh: Mesh, pull: Vec3, limitDeg: number, ranges: { triangleStart: number; triangleCount: number }[]): Draft {
+  const axis = new Vector3(...pull).normalize();
+  const groups = new Map<number, { deg: number; triangles: number[] }>();
+  for (const { index, normal } of facesOf(mesh)) {
+    const found = ranges.findIndex(range => index >= range.triangleStart && index < range.triangleStart + range.triangleCount);
+    // Without named faces each triangle stands for itself.
+    const key = found >= 0 ? found : -1 - index;
+    const group = groups.get(key) ?? { deg: 0, triangles: [] };
+    group.deg = Math.max(group.deg, Math.asin(Math.min(1, Math.abs(normal.dot(axis)))) * 180 / Math.PI);
+    group.triangles.push(index);
+    groups.set(key, group);
+  }
+  const result: Draft = { minDeg: null, triangles: [], faces: 0 };
+  for (const group of groups.values()) {
+    result.minDeg = Math.min(result.minDeg ?? 90, group.deg);
+    if (group.deg >= limitDeg - 0.01) continue;
+    result.triangles.push(...group.triangles);
+    result.faces++;
+  }
+  return result;
+}
+
+export interface SharpCorner {
+  /** How far the corner runs along the tool direction. */
+  depthMm: number;
+  triangles: number[];
+}
+
+/** Inside corners running along the tool direction with no radius: a round cutter cannot
+ * reach into them. A radius shows as many small turns, a sharp corner as one large one. */
+export function sharpInsideCorners(mesh: Mesh, toward: Vec3): SharpCorner[] {
+  const axis = new Vector3(...toward).normalize();
+  const key = (point: Vector3) => `${Math.round(point.x * 1e3)},${Math.round(point.y * 1e3)},${Math.round(point.z * 1e3)}`;
+  const edges = new Map<string, { ends: [Vector3, Vector3]; sides: { face: Face; across: Vector3 }[] }>();
+  for (const face of facesOf(mesh)) {
+    const points = [face.triangle.a, face.triangle.b, face.triangle.c];
+    points.forEach((from, i) => {
+      const to = points[(i + 1) % 3];
+      const along = to.clone().sub(from);
+      if (Math.abs(along.normalize().dot(axis)) < 0.999) return;
+      const id = [key(from), key(to)].sort().join('|');
+      const edge = edges.get(id) ?? { ends: [from, to], sides: [] };
+      edge.sides.push({ face, across: points[(i + 2) % 3] });
+      edges.set(id, edge);
+    });
+  }
+  // Pieces of one corner lie on one line along the axis.
+  const corners = new Map<string, { low: number; high: number; triangles: number[] }>();
+  for (const { ends: [from, to], sides } of edges.values()) {
+    if (sides.length !== 2) continue;
+    const [first, second] = sides;
+    const turn = first.face.normal.dot(second.face.normal);
+    // Concave: the other face rises in front of this one.
+    if (turn > Math.cos(30 * Math.PI / 180) || second.across.clone().sub(from).dot(first.face.normal) <= 1e-6) continue;
+    const line = key(from.clone().projectOnPlane(axis));
+    const corner = corners.get(line) ?? { low: Infinity, high: -Infinity, triangles: [] };
+    corner.low = Math.min(corner.low, from.dot(axis), to.dot(axis));
+    corner.high = Math.max(corner.high, from.dot(axis), to.dot(axis));
+    corner.triangles.push(first.face.index, second.face.index);
+    corners.set(line, corner);
+  }
+  return [...corners.values()].map(corner => ({ depthMm: corner.high - corner.low, triangles: corner.triangles }));
 }

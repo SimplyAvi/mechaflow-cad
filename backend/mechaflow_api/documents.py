@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.15"
+DOCUMENT_SCHEMA_VERSION = "2.16"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -501,32 +501,129 @@ class ManagedReference(DocumentModel):
 LayerHeight = Annotated[float, Field(gt=0, le=1)]
 
 
-class PrintModel(DocumentModel):
-    # The part's own direction that points up, away from the print bed.
-    build_direction: Vec3
-    layer_height_mm: LayerHeight
+ProcessId = Literal["fdm", "sla", "sls", "cnc-milling", "sheet-metal", "sand-casting", "injection-molding"]
+
+
+class LimitSource(DocumentModel):
+    """The published page a limit was read from."""
+
+    title: Text
+    url: Annotated[str, Field(max_length=2048, pattern=r"^https?://\S+$")]
+
+
+class Limit(DocumentModel):
+    # Null means the user entered the value.
+    source: LimitSource | None
+    note: Text = Field(default=None)
+
+
+Positive = Annotated[float, Field(gt=0, le=_MAX_LENGTH_MM)]
+
+
+class NumberLimit(Limit):
+    value: Positive
+
+
+class RangeLimit(Limit):
+    value: Annotated[list[Positive], Field(min_length=2, max_length=2)]
 
     @model_validator(mode="after")
-    def check_direction(self) -> PrintModel:
+    def check_order(self) -> RangeLimit:
+        if self.value[0] > self.value[1]:
+            raise ValueError("a range runs from its lowest value to its highest")
+        return self
+
+
+class BoxLimit(Limit):
+    value: Size3
+
+
+class OverhangLimit(Limit):
+    # Degrees from vertical. Null means the process needs no support.
+    value: Annotated[float, Field(ge=0, le=90)] | None
+
+
+class MachineLimits(DocumentModel):
+    """What one machine or shop can make. A limit it does not state is not checked."""
+
+    build_volume_mm: BoxLimit = Field(default=None)
+    nozzle_mm: NumberLimit = Field(default=None)
+    xy_resolution_mm: NumberLimit = Field(default=None)
+    layer_height_mm: RangeLimit = Field(default=None)
+    min_wall_mm: NumberLimit = Field(default=None)
+    max_overhang_deg: OverhangLimit = Field(default=None)
+    min_hole_mm: NumberLimit = Field(default=None)
+    min_wall_metal_mm: NumberLimit = Field(default=None)
+    min_wall_plastic_mm: NumberLimit = Field(default=None)
+    max_hole_depth_ratio: NumberLimit = Field(default=None)
+    corner_radius_depth_ratio: NumberLimit = Field(default=None)
+    thickness_mm: RangeLimit = Field(default=None)
+    min_hole_thickness_ratio: NumberLimit = Field(default=None)
+    min_flange_thickness_ratio: NumberLimit = Field(default=None)
+    bend_radius_mm: NumberLimit = Field(default=None)
+
+
+class MachineProfile(DocumentModel):
+    id: Text
+    name: Text
+    process: Literal["fdm", "sla", "sls", "cnc-milling", "sheet-metal"]
+    limits: MachineLimits
+    materials: Annotated[list[Text], Field(max_length=100)]
+
+
+class ProcessModel(DocumentModel):
+    # The part's own direction the process works along: up from the print bed, toward the
+    # cutting tool, out of the sheet, or the way the mold pulls.
+    build_direction: Vec3
+
+    @model_validator(mode="after")
+    def check_direction(self) -> ProcessModel:
         if abs(math.hypot(*self.build_direction) - 1) > 1e-6:
             raise ValueError("a build direction is a unit vector")
         return self
 
 
-class FdmPrint(PrintModel):
+class MachineProcess(ProcessModel):
+    # A copy of the profile chosen, so the part is checked against the same limits everywhere.
+    # Absent means the process's own generic profile.
+    machine: MachineProfile = Field(default=None)
+
+    @model_validator(mode="after")
+    def check_machine(self) -> MachineProcess:
+        if self.machine is not None and self.machine.process != self.process:
+            raise ValueError("the machine profile is for another process")
+        return self
+
+
+class FdmPrint(MachineProcess):
     process: Literal["fdm"]
+    layer_height_mm: LayerHeight
     infill_percent: Annotated[float, Field(ge=0, le=100)]
 
 
-class SlaPrint(PrintModel):
+class SlaPrint(MachineProcess):
     process: Literal["sla"]
+    layer_height_mm: LayerHeight
 
 
-class SlsPrint(PrintModel):
+class SlsPrint(MachineProcess):
     process: Literal["sls"]
+    layer_height_mm: LayerHeight
 
 
-PrintSetup = Annotated[FdmPrint | SlaPrint | SlsPrint, Field(discriminator="process")]
+class MachinedProcess(MachineProcess):
+    process: Literal["cnc-milling", "sheet-metal"]
+
+
+class MoldProcess(ProcessModel):
+    process: Literal["sand-casting", "injection-molding"]
+    # The metal or plastic poured or injected, by its id in the process rule table.
+    feedstock: Text
+
+
+ManufacturingSetup = Annotated[
+    FdmPrint | SlaPrint | SlsPrint | MachinedProcess | MoldProcess, Field(discriminator="process")
+]
 
 
 # Design brief
@@ -915,7 +1012,7 @@ class PartDocument(DocumentModel):
     # Optional, like the dependencies above: only a studied part has one.
     studies: list[Study] = Field(default=None, max_length=1000)
     # Optional in the same way: absent while no process has been chosen.
-    manufacturing: PrintSetup = Field(default=None)
+    manufacturing: ManufacturingSetup = Field(default=None)
     decisions: list[Decision] = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
@@ -974,7 +1071,7 @@ class PartDocument(DocumentModel):
                     raise ValueError("sketch has a missing datum plane")
         if (self.manufacturing is not None and self.source.kind == "library"
                 and self.source.library_id != USER_LIBRARY_ID):
-            raise ValueError("a standard part is bought, not printed")
+            raise ValueError("a standard part is bought, not made")
         _unique(self.ports, "port")
         _check_studies(self.studies or [], {None}, "this part")
         _unique(self.decisions or [], "decision")
@@ -1368,7 +1465,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.15"] = Field(alias="schema_version")
+    schema_version: Literal["2.16"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1440,9 +1537,10 @@ def upgrade_document(data: Any) -> Any:
     on mate ends (2.8), the stack primitive and optional instance demand (2.9), the optional
     drive on a mate (2.10), the optional per-part studies (2.11) and an assembly's nets and cable
     routes, with the optional connector type on ports (2.12) and the optional decision records
-    (2.13), the optional print setup on a part (2.14) and an assembly's optional analysis
-    assumptions (2.15). Every change is deterministic, so a part and the copy pinned inside an
-    assembly stay identical.
+    (2.13), the optional print setup on a part (2.14), an assembly's optional analysis
+    assumptions (2.15) and other processes and machine profiles on a part's process setup
+    (2.16). Every change is deterministic, so a part and the copy pinned inside an assembly
+    stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

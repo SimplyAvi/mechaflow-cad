@@ -63,5 +63,138 @@
         "version": "1"
       }
     }
+  },
+  {
+    "name": "a machine for another process",
+    "set": {
+      "/document/manufacturing/machine": {
+        "id": "m",
+        "name": "M",
+        "process": "sla",
+        "materials": [],
+        "limits": {}
+      }
+    }
+  },
+  {
+    "name": "a limit with no statement of where it is from",
+    "set": {
+      "/document/manufacturing/machine": {
+        "id": "m",
+        "name": "M",
+        "process": "fdm",
+        "materials": [],
+        "limits": {
+          "minWallMm": {
+            "value": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "a source that is not a web address",
+    "set": {
+      "/document/manufacturing/machine": {
+        "id": "m",
+        "name": "M",
+        "process": "fdm",
+        "materials": [],
+        "limits": {
+          "minWallMm": {
+            "value": 1,
+            "source": {
+              "title": "x",
+              "url": "file:///etc/hosts"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "a range that runs backwards",
+    "set": {
+      "/document/manufacturing/machine": {
+        "id": "m",
+        "name": "M",
+        "process": "fdm",
+        "materials": [],
+        "limits": {
+          "layerHeightMm": {
+            "value": [
+              0.3,
+              0.1
+            ],
+            "source": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "an overhang past flat",
+    "set": {
+      "/document/manufacturing/machine": {
+        "id": "m",
+        "name": "M",
+        "process": "fdm",
+        "materials": [],
+        "limits": {
+          "maxOverhangDeg": {
+            "value": 120,
+            "source": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "a mold process with no feedstock",
+    "set": {
+      "/document/manufacturing": {
+        "process": "sand-casting",
+        "buildDirection": [
+          0,
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "name": "a machine profile on a mold process",
+    "set": {
+      "/document/manufacturing": {
+        "process": "sand-casting",
+        "buildDirection": [
+          0,
+          0,
+          1
+        ],
+        "feedstock": "aluminum",
+        "machine": {
+          "id": "m",
+          "name": "M",
+          "process": "fdm",
+          "materials": [],
+          "limits": {}
+        }
+      }
+    }
+  },
+  {
+    "name": "a layer height on a machined part",
+    "set": {
+      "/document/manufacturing": {
+        "process": "cnc-milling",
+        "buildDirection": [
+          0,
+          0,
+          1
+        ],
+        "layerHeightMm": 0.2
+      }
+    }
   }
 ]

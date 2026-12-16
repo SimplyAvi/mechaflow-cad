@@ -49,7 +49,11 @@ import { probeChannel, ResultLegend } from '../solver/ResultLegend';
 import type { ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, useSolver } from '../solver/useSolver';
-import { PrintPanel } from './PrintPanel';
+import { ProblemsPanel, type CheckedPart } from './ProblemsPanel';
+import { ProcessPanel } from './ProcessPanel';
+import { ProfilesDialog } from './ProfilesDialog';
+import { useChecks, warningCount } from './useChecks';
+import { useMachineProfiles } from './useMachineProfiles';
 import { DecisionPanel } from './DecisionPanel';
 import { projectDocuments } from './decisions';
 import { acceptedFacts, ReportView } from '../report/ReportView';
@@ -72,7 +76,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import { resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
+import { isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
 import { portFrame } from './portFrames';
 import { checkHarness, filletPath, routeLines } from './routing';
@@ -200,7 +204,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const suggested = pendingSuggestions(charter).length;
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'print' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'problems' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -390,8 +394,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    // A study, decisions, analyses or print setup belong to the document being left; references and parts do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'print' ? null : current);
+    // A study, decisions, analyses or process setup belong to the document being left; references, parts and problems do not.
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -669,8 +673,23 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setExploded(!exploded);
   };
   // Only while the open part still has a process; clearing it or undoing it closes the panel.
-  const printing = side === 'print' && part?.manufacturing ? part : undefined;
-  const closePrint = () => { setSide(null); focusViewport(); };
+  const setupPart = side === 'process' && part?.manufacturing ? part : undefined;
+  const closeSetup = () => { setSide(null); focusViewport(); };
+  const openSetup = () => { setSide('process'); if (!roomForTree()) setTreeOpen(false); };
+
+  // The parts of your own on screen, once each, for the Problems panel and its count.
+  const shownAssembly = assembling.assembly;
+  const onScreen: CheckedPart[] = part ? [{ part, instanceId: null }] : (shownAssembly?.instances ?? []).flatMap(instance => {
+    const used = resolvePart(shownAssembly!, instance.reference);
+    return isStandardPart(used) ? [] : [{ part: used, instanceId: instance.id }];
+  });
+  const distinct = onScreen.filter((item, index) => onScreen.findIndex(other => other.part.versionId === item.part.versionId) === index);
+  const checkable = distinct.filter(item => item.part.manufacturing);
+  const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt);
+  const problemsOpen = side === 'problems' && activeDocument !== undefined;
+  const machineProfiles = useMachineProfiles(sharedDirectory);
+  /** The profile the editor opens on, while it is open. */
+  const [editingProfile, setEditingProfile] = useState<string | null>(null);
   const showView = (next: StandardView) => scene.current?.setView(next);
   const emptyPart = part && !part.features.length && !sketching;
   // A part with a solid and nothing on screen would look like a failure.
@@ -706,6 +725,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: openReport,
+    problemsOpen, problems: warningCount(processChecks), onToggleProblems: () => {
+      setSide(problemsOpen ? null : 'problems');
+      if (!roomForTree()) setTreeOpen(false);
+    },
     analysesOpen: analyzed !== null, onToggleAnalyses: () => {
       setSide(analyzed ? null : 'analyses');
       // On a small screen the two panels would cover each other.
@@ -817,7 +840,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || printing ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || problemsOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -827,11 +850,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
           onReview={reviewUpdates} /> : <>
-          <DocumentCard documents={documents} home={backToDesign} printOpen={Boolean(printing)} onPrintSetup={() => {
-            if (printing) { closePrint(); return; }
-            setSide('print');
-            if (!roomForTree()) setTreeOpen(false);
-          }} />
+          <DocumentCard documents={documents} home={backToDesign} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
@@ -965,7 +984,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
         solver={solver} display={displayOf} onDisplay={setDisplay}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
-      {printing && <PrintPanel key={printing.id} modeling={modeling} documents={documents} part={printing} locked={sketching} onClose={closePrint} />}
+      {setupPart && <ProcessPanel key={setupPart.id} modeling={modeling} documents={documents} part={setupPart} profiles={machineProfiles} locked={sketching}
+        onEditProfiles={() => setEditingProfile(setupPart.manufacturing && 'machine' in setupPart.manufacturing ? setupPart.manufacturing.machine?.id ?? '' : '')}
+        onClose={closeSetup} />}
+      {problemsOpen && <ProblemsPanel parts={checkable} unchosen={distinct.filter(item => !item.part.manufacturing && item.part.body).length}
+        assembly={activeDocument.kind === 'assembly'} checks={processChecks}
+        onShow={(subject, element) => modeling.select({ kind: 'solid', id: subject.instanceId ?? subject.part.body!.id, element })}
+        onOpen={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
+        onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
         instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
       {analyzed && <AnalysisPanel key={analyzed.id} documents={documents} assembly={analyzed} rebuilt={assembling.rebuilt} library={assembling.library}
@@ -1002,6 +1028,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <InsertDialog documents={documents} assembling={assembling} dialog={insertDialog} onStandard={() => openParts('library')} />
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
+    {editingProfile !== null && <ProfilesDialog initialId={editingProfile} profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
     {reporting && <ReportView evaluate={modeling.evaluate} onClose={closeReport} input={{

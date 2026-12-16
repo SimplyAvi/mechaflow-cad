@@ -11,7 +11,7 @@ import {
   targetKey, targetOf, vectorSize, vectorText,
 } from './studies';
 import { PrintStrength } from './PrintStrength';
-import { printProcesses } from './printing';
+import { processes } from './processRules';
 import { pendingFor, proposeStudy } from './studyAutomation';
 import type { Labelled } from './topologyLabels';
 import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
@@ -251,7 +251,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
       <dl className="study-facts">
         <div><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
         <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
-        {process && <div><dt>Process</dt><dd>{printProcesses[process].shortName}</dd></div>}
+        {process && <div><dt>Process</dt><dd>{processes[process].shortName}</dd></div>}
       </dl>
       {printed && <><h3>Printed material</h3><PrintStrength material={printed} /></>}
 

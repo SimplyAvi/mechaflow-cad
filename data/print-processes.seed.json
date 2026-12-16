@@ -1,15 +1,11 @@
 {
-  "note": "Generic starting assumptions for small FDM, SLA and SLS printers. They are not measurements of any machine, material or service. Every range is [low, high].",
+  "note": "Generic assumptions behind the time and cost estimates and directional strength of small FDM, SLA and SLS printers. They are not measurements of any machine, material or service. Every range is [low, high]. What a printer can make is in process-rules.seed.json.",
   "processes": {
     "fdm": {
       "name": "FDM 3D printing",
       "shortName": "FDM",
-      "machine": "a generic desktop filament printer",
-      "buildVolumeMm": [220, 220, 250],
       "layerHeightsMm": [0.12, 0.16, 0.2, 0.28],
       "defaultLayerHeightMm": 0.2,
-      "minWallMm": 0.8,
-      "maxOverhangDeg": 45,
       "shellMm": 1.2,
       "defaultInfillPercent": 20,
       "supportDensity": 0.15,
@@ -26,12 +22,8 @@
     "sla": {
       "name": "SLA 3D printing",
       "shortName": "SLA",
-      "machine": "a generic desktop resin printer",
-      "buildVolumeMm": [145, 145, 175],
       "layerHeightsMm": [0.025, 0.05, 0.1],
       "defaultLayerHeightMm": 0.05,
-      "minWallMm": 0.6,
-      "maxOverhangDeg": 60,
       "supportDensity": 0.1,
       "secondsPerLayer": [4, 12],
       "setupMinutes": [10, 30],
@@ -43,12 +35,8 @@
     "sls": {
       "name": "SLS 3D printing",
       "shortName": "SLS",
-      "machine": "a generic small powder-bed printer",
-      "buildVolumeMm": [165, 165, 300],
-      "layerHeightsMm": [0.1, 0.12, 0.15],
+      "layerHeightsMm": [0.1, 0.11, 0.12, 0.15],
       "defaultLayerHeightMm": 0.1,
-      "minWallMm": 0.8,
-      "maxOverhangDeg": null,
       "powderPerPartVolume": [1.2, 2],
       "secondsPerLayer": [10, 30],
       "setupMinutes": [60, 150],

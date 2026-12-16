@@ -2,8 +2,9 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { editDocument } from './documentFile';
 import { massText } from './AssemblyPanels';
 import { materialOptions, partMassKg } from './massProperties';
-import type { PartDocument, PrintProcess } from './documents';
-import { printMaterialProblem, printProcesses, printProcessIds, printsWith, setPrintProcess } from './printing';
+import { isPrintSetup, type PartDocument, type ProcessId } from './documents';
+import { printMaterialProblem, printProcesses, printsWith, setProcess } from './printing';
+import { processes, processIds } from './processRules';
 import type { Documents } from './useDocuments';
 import { saveState } from './useDocuments';
 
@@ -80,8 +81,8 @@ export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialo
   </dialog>;
 }
 
-function PartMaterial({ part, documents, printOpen, onPrintSetup }: {
-  part: PartDocument; documents: Documents; printOpen: boolean; onPrintSetup: () => void;
+function PartMaterial({ part, documents, setupOpen, onProcessSetup }: {
+  part: PartDocument; documents: Documents; setupOpen: boolean; onProcessSetup: () => void;
 }) {
   const current = part.material?.materialId ?? '';
   const known = materialOptions.some(item => item.materialId === current);
@@ -91,6 +92,7 @@ function PartMaterial({ part, documents, printOpen, onPrintSetup }: {
     documents.apply(editDocument(part, draft => { draft.material = found ? { materialId, name: found.name } : null; }), 'Set material');
   };
   const process = part.manufacturing?.process;
+  const printed = isPrintSetup(part.manufacturing) ? part.manufacturing.process : null;
   const unprintable = printMaterialProblem(part);
   const options = (items: typeof materialOptions) => items.map(item => <option key={item.materialId} value={item.materialId}>{item.name}</option>);
   return <div className="document-material">
@@ -98,9 +100,9 @@ function PartMaterial({ part, documents, printOpen, onPrintSetup }: {
       <select name="material" value={current} disabled={documents.busy} onChange={event => choose(event.target.value)}>
         <option value="">Not set</option>
         {current && !known && <option value={current}>{part.material!.name} (density unknown)</option>}
-        {process ? <>
-          <optgroup label={`Prints with ${printProcesses[process].shortName}`}>{options(materialOptions.filter(item => printsWith(item.materialId, process)))}</optgroup>
-          <optgroup label="Other materials">{options(materialOptions.filter(item => !printsWith(item.materialId, process)))}</optgroup>
+        {printed ? <>
+          <optgroup label={`Prints with ${printProcesses[printed].shortName}`}>{options(materialOptions.filter(item => printsWith(item.materialId, printed)))}</optgroup>
+          <optgroup label="Other materials">{options(materialOptions.filter(item => !printsWith(item.materialId, printed)))}</optgroup>
         </> : options(materialOptions)}
       </select>
     </label>
@@ -108,23 +110,23 @@ function PartMaterial({ part, documents, printOpen, onPrintSetup }: {
     {unprintable && <p className="document-material-problem" role="alert">{unprintable}</p>}
     {part.source.kind === 'custom' && <label>Manufacturing process
       <select name="process" value={process ?? ''} disabled={documents.busy} onChange={event => {
-        const next = (event.target.value || null) as PrintProcess | null;
-        documents.apply(setPrintProcess(part, next), 'Set manufacturing process');
+        const next = (event.target.value || null) as ProcessId | null;
+        documents.apply(setProcess(part, next), 'Set manufacturing process');
       }}>
         <option value="">Not decided</option>
-        {printProcessIds.map(id => <option key={id} value={id}>{printProcesses[id].name}</option>)}
+        {processIds.map(id => <option key={id} value={id}>{processes[id].name}</option>)}
       </select>
     </label>}
-    {process && <button type="button" className="document-print" aria-expanded={printOpen} onClick={onPrintSetup}>Print setup and checks</button>}
+    {process && <button type="button" className="document-print" aria-expanded={setupOpen} onClick={onProcessSetup}>{printed ? 'Print setup and checks' : 'Process setup and checks'}</button>}
   </div>;
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, printOpen, onPrintSetup }: {
+export function DocumentCard({ documents, home, setupOpen, onProcessSetup }: {
   documents: Documents;
-  printOpen: boolean;
-  /** Show or hide the 3D print setup of the open part. */
-  onPrintSetup: () => void;
+  setupOpen: boolean;
+  /** Show or hide the process setup of the open part. */
+  onProcessSetup: () => void;
   /** The design whose tree holds the active part. */
   home?: { design: string; onBack: () => void };
 }) {
@@ -142,7 +144,7 @@ export function DocumentCard({ documents, home, printOpen, onPrintSetup }: {
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
-    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} printOpen={printOpen} onPrintSetup={onPrintSetup} />}
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} setupOpen={setupOpen} onProcessSetup={onProcessSetup} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>

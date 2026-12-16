@@ -26,6 +26,7 @@
     "arm.node-placed",
     "arm.parts",
     "arm.print-process",
+    "arm.process-limits",
     "arm.project-charter",
     "arm.proposals",
     "arm.rationale-report",

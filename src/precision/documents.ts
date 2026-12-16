@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.15';
+export const DOCUMENT_SCHEMA_VERSION = '2.16';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -156,10 +156,49 @@ export const USER_LIBRARY_ID = 'mechaflow-user';
 export const isStandardPart = (part: { source: PartSource }): boolean =>
   part.source.kind === 'library' && part.source.libraryId !== USER_LIBRARY_ID;
 export type PrintProcess = 'fdm' | 'sla' | 'sls';
-/** How a custom part is to be 3D printed. `buildDirection` is the part's own direction
- * that points up, away from the bed. Findings and estimates are computed, never stored. */
-export type PrintSetup = { buildDirection: Vec3; layerHeightMm: number }
+export type MachinedProcess = 'cnc-milling' | 'sheet-metal';
+export type MoldProcess = 'sand-casting' | 'injection-molding';
+export type ProcessId = PrintProcess | MachinedProcess | MoldProcess;
+/** The processes a machine or shop profile can be for. */
+export type ProfileProcess = PrintProcess | MachinedProcess;
+/** The published page a limit was read from. */
+export interface LimitSource { title: string; url: string }
+/** One thing a machine or process cannot go beyond. A null source was entered by the user. */
+export interface Limit<T> { value: T; source: LimitSource | null; note?: string }
+/** What one machine or shop can make. A limit it does not state is not checked.
+ * Lengths are millimetres. A null overhang needs no support. */
+export interface MachineLimits {
+  buildVolumeMm?: Limit<Vec3>;
+  nozzleMm?: Limit<number>;
+  xyResolutionMm?: Limit<number>;
+  layerHeightMm?: Limit<[number, number]>;
+  minWallMm?: Limit<number>;
+  maxOverhangDeg?: Limit<number | null>;
+  minHoleMm?: Limit<number>;
+  minWallMetalMm?: Limit<number>;
+  minWallPlasticMm?: Limit<number>;
+  maxHoleDepthRatio?: Limit<number>;
+  cornerRadiusDepthRatio?: Limit<number>;
+  thicknessMm?: Limit<[number, number]>;
+  minHoleThicknessRatio?: Limit<number>;
+  minFlangeThicknessRatio?: Limit<number>;
+  bendRadiusMm?: Limit<number>;
+}
+export interface MachineProfile { id: string; name: string; process: ProfileProcess; limits: MachineLimits; materials: string[] }
+/** `buildDirection` is the part's own direction the process works along: up from the print
+ * bed, toward the cutting tool, out of the sheet, or the way the mold pulls. `machine` is a
+ * copy of the profile chosen; without one the process's generic profile applies. */
+type MachineSetup = { buildDirection: Vec3; machine?: MachineProfile };
+/** How a custom part is to be 3D printed. Findings and estimates are computed, never stored. */
+export type PrintSetup = MachineSetup & { layerHeightMm: number }
   & ({ process: 'fdm'; infillPercent: number } | { process: 'sla' } | { process: 'sls' });
+export type MoldSetup = { process: MoldProcess; buildDirection: Vec3; feedstock: string };
+/** How a custom part is to be made. */
+export type ManufacturingSetup = PrintSetup | (MachineSetup & { process: MachinedProcess }) | MoldSetup;
+export const isMoldSetup = (setup: ManufacturingSetup): setup is MoldSetup =>
+  setup.process === 'sand-casting' || setup.process === 'injection-molding';
+export const isPrintSetup = (setup: ManufacturingSetup | undefined): setup is PrintSetup =>
+  setup?.process === 'fdm' || setup?.process === 'sla' || setup?.process === 'sls';
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
@@ -167,7 +206,7 @@ export interface PartDocument extends DocumentBase {
   proposals: Proposal<PartChange>[];
   studies?: Study[];
   /** Absent while no process has been chosen. */
-  manufacturing?: PrintSetup;
+  manufacturing?: ManufacturingSetup;
   decisions?: Decision[];
 }
 export interface PartReference {

@@ -63,6 +63,10 @@ export interface CommandContext {
   decisionsOpen: boolean;
   analysesOpen: boolean;
   onToggleAnalyses: () => void;
+  problemsOpen: boolean;
+  /** Process rules broken by the parts on screen. */
+  problems: number;
+  onToggleProblems: () => void;
   onToggleDecisions: (instanceId: string | null) => void;
   onReport: () => void;
   onToggleReferences: () => void;
@@ -96,7 +100,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, onReport, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -268,6 +272,11 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       label: 'Analyses', expanded: analysesOpen, hint: 'Screen the targets of a car design, and see what is not analyzed',
       reason: locked || noDocument || analysisProblem(assembling.assembly ?? null),
       run: onToggleAnalyses,
+    },
+    problems: {
+      label: 'Problems', expanded: problemsOpen, hint: 'Check parts against the limits of how they are made',
+      reason: locked || noDocument, run: onToggleProblems,
+      badge: problems ? { count: problems, label: `${problems} to check` } : undefined,
     },
     report: {
       label: 'Report', hint: 'Design rationale: the choices of this project and why, as Markdown or PDF',

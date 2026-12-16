@@ -536,6 +536,47 @@
 .print-strength thead th { color: var(--pw-muted); font-size: 11px; }
 .precision-app .study-delete { margin-top: 18px; padding: 3px 0; color: var(--pw-muted); text-decoration: underline; }
 
+/* Process setup, rule findings and the Problems panel. */
+.print-state.is-info { border-color: var(--pw-blue); color: #174f8a; }
+.print-state.is-not-checked { border-style: dotted; border-color: var(--pw-amber); color: #8a4c06; }
+.precision-app .finding-facts { margin: 5px 0 0; padding-top: 4px; border-top: 1px solid var(--pw-line); font-size: 11px; font-variant-numeric: tabular-nums; }
+.finding-facts div { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; padding: 1px 0; }
+.finding-facts dt { color: var(--pw-muted); }
+.precision-app .finding-facts dd { margin: 0; overflow-wrap: anywhere; }
+.precision-app .process-panel .profiles-open { flex: none; min-height: 24px; margin-top: 4px; padding: 0 8px; font-size: 11px; }
+.precision-app .study-problem button { display: block; min-height: 28px; margin-top: 4px; padding: 0 8px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
+.problems-part + .problems-part { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--pw-line); }
+.problems-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.problems-head > div { min-width: 0; }
+.precision-app .problems-head h3 { margin: 0; color: var(--pw-graphite); font-size: 13px; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.precision-app .problems-head p { margin: 1px 0 0; color: var(--pw-muted); font-size: 11px; }
+.precision-app .problems-head button { flex: none; min-height: 28px; padding: 0 10px; border-color: var(--pw-line); background: white; }
+.problems-passed { margin-top: 6px; }
+.problems-passed summary { padding: 3px 0; color: var(--pw-muted); cursor: pointer; }
+.problems-passed > ul { margin-top: 4px; }
+
+/* The profile editor. */
+.precision-dialog.profiles-dialog { width: min(620px, calc(100vw - 32px)); font-size: 13px; }
+.profiles-dialog label { display: block; color: var(--pw-muted); }
+.precision-app .profiles-dialog select, .precision-app .profiles-dialog input:not([type="checkbox"]) { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 32px; margin-top: 2px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; }
+.precision-app .profiles-dialog input:disabled { opacity: 0.45; }
+.profiles-new { display: flex; align-items: flex-end; gap: 8px; margin: 8px 0 12px; }
+.profiles-new label { flex: 1; }
+.precision-app .profiles-new button { min-height: 32px; border-color: var(--pw-line); background: white; }
+.profiles-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.profiles-table th, .profiles-table td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--pw-line); text-align: left; vertical-align: top; font-weight: 400; }
+.profiles-table thead th { color: var(--pw-muted); font-size: 11px; }
+.profiles-table tbody th { width: 30%; color: var(--pw-muted); }
+.profiles-table td:nth-child(2) { width: 24%; font-variant-numeric: tabular-nums; }
+.profiles-note { display: block; color: var(--pw-muted); font-size: 11px; }
+.precision-app .profiles-dialog p.profiles-note { margin: 3px 0 0; }
+.profiles-form fieldset { min-width: 0; margin: 10px 0 0; padding: 0; border: 0; }
+.profiles-form legend { padding: 0; }
+.profiles-form legend span { color: var(--pw-muted); font-size: 11px; }
+.profiles-values { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.profiles-dialog label.profiles-check { display: flex; align-items: center; gap: 7px; min-height: 26px; color: var(--pw-graphite); }
+.profiles-check input { margin: 0; accent-color: var(--pw-blue); }
+
 /* Decision records share the study panel's frame and fields. */
 .precision-app .decision-panel .queue-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .decision-start { display: grid; gap: 6px; margin-top: 12px; }

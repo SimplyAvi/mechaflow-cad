@@ -544,6 +544,46 @@
       "title": "BodyChange",
       "type": "object"
     },
+    "BoxLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Note",
+          "type": "string"
+        },
+        "value": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "value"
+      ],
+      "title": "BoxLimit",
+      "type": "object"
+    },
     "BoxPrimitive": {
       "additionalProperties": false,
       "properties": {
@@ -1680,16 +1720,20 @@
           "title": "Builddirection",
           "type": "array"
         },
-        "layerHeightMm": {
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "title": "Layerheightmm",
-          "type": "number"
+        "machine": {
+          "$ref": "#/$defs/MachineProfile",
+          "default": null
         },
         "process": {
           "const": "fdm",
           "title": "Process",
           "type": "string"
+        },
+        "layerHeightMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Layerheightmm",
+          "type": "number"
         },
         "infillPercent": {
           "maximum": 100,
@@ -1700,8 +1744,8 @@
       },
       "required": [
         "buildDirection",
-        "layerHeightMm",
         "process",
+        "layerHeightMm",
         "infillPercent"
       ],
       "title": "FdmPrint",
@@ -2340,6 +2384,186 @@
       "title": "LibrarySource",
       "type": "object"
     },
+    "LimitSource": {
+      "additionalProperties": false,
+      "description": "The published page a limit was read from.",
+      "properties": {
+        "title": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 2048,
+          "pattern": "^https?://\\S+$",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "url"
+      ],
+      "title": "LimitSource",
+      "type": "object"
+    },
+    "MachineLimits": {
+      "additionalProperties": false,
+      "description": "What one machine or shop can make. A limit it does not state is not checked.",
+      "properties": {
+        "buildVolumeMm": {
+          "$ref": "#/$defs/BoxLimit",
+          "default": null
+        },
+        "nozzleMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "xyResolutionMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "layerHeightMm": {
+          "$ref": "#/$defs/RangeLimit",
+          "default": null
+        },
+        "minWallMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "maxOverhangDeg": {
+          "$ref": "#/$defs/OverhangLimit",
+          "default": null
+        },
+        "minHoleMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "minWallMetalMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "minWallPlasticMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "maxHoleDepthRatio": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "cornerRadiusDepthRatio": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "thicknessMm": {
+          "$ref": "#/$defs/RangeLimit",
+          "default": null
+        },
+        "minHoleThicknessRatio": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "minFlangeThicknessRatio": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        },
+        "bendRadiusMm": {
+          "$ref": "#/$defs/NumberLimit",
+          "default": null
+        }
+      },
+      "title": "MachineLimits",
+      "type": "object"
+    },
+    "MachineProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "process": {
+          "enum": [
+            "fdm",
+            "sla",
+            "sls",
+            "cnc-milling",
+            "sheet-metal"
+          ],
+          "title": "Process",
+          "type": "string"
+        },
+        "limits": {
+          "$ref": "#/$defs/MachineLimits"
+        },
+        "materials": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Materials",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "process",
+        "limits",
+        "materials"
+      ],
+      "title": "MachineProfile",
+      "type": "object"
+    },
+    "MachinedProcess": {
+      "additionalProperties": false,
+      "properties": {
+        "buildDirection": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Builddirection",
+          "type": "array"
+        },
+        "machine": {
+          "$ref": "#/$defs/MachineProfile",
+          "default": null
+        },
+        "process": {
+          "enum": [
+            "cnc-milling",
+            "sheet-metal"
+          ],
+          "title": "Process",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buildDirection",
+        "process"
+      ],
+      "title": "MachinedProcess",
+      "type": "object"
+    },
     "ManagedReference": {
       "additionalProperties": false,
       "properties": {
@@ -2697,6 +2921,44 @@
       "title": "MaterialReference",
       "type": "object"
     },
+    "MoldProcess": {
+      "additionalProperties": false,
+      "properties": {
+        "buildDirection": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Builddirection",
+          "type": "array"
+        },
+        "process": {
+          "enum": [
+            "sand-casting",
+            "injection-molding"
+          ],
+          "title": "Process",
+          "type": "string"
+        },
+        "feedstock": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Feedstock",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buildDirection",
+        "process",
+        "feedstock"
+      ],
+      "title": "MoldProcess",
+      "type": "object"
+    },
     "MomentLoad": {
       "additionalProperties": false,
       "description": "A total moment about the target. A null value has not been decided.",
@@ -2961,6 +3223,83 @@
       "title": "NodeOrigin",
       "type": "object"
     },
+    "NumberLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Note",
+          "type": "string"
+        },
+        "value": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "source",
+        "value"
+      ],
+      "title": "NumberLimit",
+      "type": "object"
+    },
+    "OverhangLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Note",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 90,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "source",
+        "value"
+      ],
+      "title": "OverhangLimit",
+      "type": "object"
+    },
     "PartChange": {
       "additionalProperties": false,
       "properties": {
@@ -3193,7 +3532,11 @@
           "default": null,
           "discriminator": {
             "mapping": {
+              "cnc-milling": "#/$defs/MachinedProcess",
               "fdm": "#/$defs/FdmPrint",
+              "injection-molding": "#/$defs/MoldProcess",
+              "sand-casting": "#/$defs/MoldProcess",
+              "sheet-metal": "#/$defs/MachinedProcess",
               "sla": "#/$defs/SlaPrint",
               "sls": "#/$defs/SlsPrint"
             },
@@ -3208,6 +3551,12 @@
             },
             {
               "$ref": "#/$defs/SlsPrint"
+            },
+            {
+              "$ref": "#/$defs/MachinedProcess"
+            },
+            {
+              "$ref": "#/$defs/MoldProcess"
             }
           ],
           "title": "Manufacturing"
@@ -3651,6 +4000,46 @@
         "parameters"
       ],
       "title": "ProposalSource",
+      "type": "object"
+    },
+    "RangeLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Note",
+          "type": "string"
+        },
+        "value": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "value"
+      ],
+      "title": "RangeLimit",
       "type": "object"
     },
     "ReferenceLink": {
@@ -4171,22 +4560,26 @@
           "title": "Builddirection",
           "type": "array"
         },
-        "layerHeightMm": {
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "title": "Layerheightmm",
-          "type": "number"
+        "machine": {
+          "$ref": "#/$defs/MachineProfile",
+          "default": null
         },
         "process": {
           "const": "sla",
           "title": "Process",
           "type": "string"
+        },
+        "layerHeightMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Layerheightmm",
+          "type": "number"
         }
       },
       "required": [
         "buildDirection",
-        "layerHeightMm",
-        "process"
+        "process",
+        "layerHeightMm"
       ],
       "title": "SlaPrint",
       "type": "object"
@@ -4205,22 +4598,26 @@
           "title": "Builddirection",
           "type": "array"
         },
-        "layerHeightMm": {
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "title": "Layerheightmm",
-          "type": "number"
+        "machine": {
+          "$ref": "#/$defs/MachineProfile",
+          "default": null
         },
         "process": {
           "const": "sls",
           "title": "Process",
           "type": "string"
+        },
+        "layerHeightMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Layerheightmm",
+          "type": "number"
         }
       },
       "required": [
         "buildDirection",
-        "layerHeightMm",
-        "process"
+        "process",
+        "layerHeightMm"
       ],
       "title": "SlsPrint",
       "type": "object"
@@ -4695,7 +5092,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.15",
+      "const": "2.16",
       "title": "Schema Version",
       "type": "string"
     },

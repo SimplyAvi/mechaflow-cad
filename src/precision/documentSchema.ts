@@ -25,7 +25,7 @@ const describe = (error: ErrorObject): string => {
   return `Invalid document: ${path} ${error.message}${extra ? ` '${extra}'` : ''}.`;
 };
 
-export function assertShape(definition: 'DocumentFile' | 'PartDocument' | 'AssemblyDocument', value: unknown): void {
+export function assertShape(definition: 'DocumentFile' | 'PartDocument' | 'AssemblyDocument' | 'MachineProfile', value: unknown): void {
   const validate = ajv.getSchema(definition === 'DocumentFile' ? 'document' : `document#/$defs/${definition}`) as ValidateFunction;
   if (!validate(value)) throw Error(describe(validate.errors![0]));
 }

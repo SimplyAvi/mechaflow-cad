@@ -31,7 +31,9 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Model a part</dt>
       <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
       <dt>3D print a part</dt>
-      <dd>On a part, choose a Manufacturing process, then Print setup and checks: which way up, whether it fits, thin walls and overhangs, and time and cost as ranges with what they assume. An estimate is not a quote, and a clean check does not promise a good print.</dd>
+      <dd>On a part, choose a Manufacturing process, then Print setup and checks: the printer, which way up, whether it fits, thin walls and overhangs, and time and cost as ranges with what they assume. An estimate is not a quote, and a clean check does not promise a good print.</dd>
+      <dt>Check how a part is made</dt>
+      <dd>Machining, sheet metal, casting and molding are chosen the same way. Problems lists every rule the parts on screen break, with the measured value, the limit and where the limit comes from. Printer and machine profiles, in the setup, holds built-in limits with their sources and the ones you enter yourself. A rule that cannot be checked yet says so.</dd>
       <dt>Proposals</dt>
       <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
       <dt>Constrain a sketch</dt>
