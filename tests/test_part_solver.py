@@ -320,7 +320,75 @@ def test_the_bracket_reports_a_safety_factor_near_its_net_section(tmp_path: Path
     assert reported == pytest.approx([by_hand] * 3, rel=HAND_TOLERANCE)
     assert max(reported) / min(reported) < 1.06
     assert coarse["convergence"]["converged"] and fine["convergence"]["converged"]
+    # Two screw holes are one support, and the load is well away from it.
+    assert medium["summary"]["held_face"]["possibly_optimistic"] is False
+    assert 40 < medium["summary"]["held_face"]["load_arm_mm"] < 65
     assert fine["summary"]["held_edge"]["min_safety_factor"] < 0.6 * fine["summary"]["min_safety_factor"]
+
+
+# How much more the held face may carry than is read
+
+
+@needs_solvers
+def test_a_long_upright_bar_is_not_marked_as_optimistic(tmp_path: Path) -> None:
+    summary = solved(client(tmp_path), request([load("force", [0, 0, -50], FREE_END)], **printed([1, 0, 0])))["summary"]
+    face, distance = summary["held_face"], summary["read_distance_mm"]
+    # An end force on a bar: the moment has fallen by the read distance over the length.
+    assert face["share"] == pytest.approx(distance / LENGTH, rel=1e-3)
+    assert face["load_arm_mm"] == pytest.approx(LENGTH, rel=1e-3)
+    assert face["possibly_optimistic"] is False and face["share"] < face["warn_above"]
+
+
+@needs_solvers
+def test_a_short_thick_block_is_marked_as_possibly_optimistic(tmp_path: Path) -> None:
+    result = solved(client(tmp_path), request([load("force", [0, 0, -500], FREE_END)], "short-block"))
+    summary, face = result["summary"], result["summary"]["held_face"]
+    # 30 mm from the held end to the load, read 0.75 × 2 × 12000 / 3200 mm out.
+    assert summary["read_distance_mm"] == pytest.approx(5.625)
+    assert face["possibly_optimistic"] is True
+    assert face["share"] == pytest.approx(5.625 / 30, rel=1e-3)
+    assert face["load_arm_mm"] == pytest.approx(30, rel=1e-3)
+    # The estimate is said beside the figures and changes none of them.
+    assert summary["min_safety_factor"] == result["convergence"]["levels"][-1]["min_safety_factor"]
+
+
+@needs_solvers
+@pytest.mark.parametrize(
+    "loads, share_of_distance",
+    [
+        # Self-weight: the moment falls with the square of what is left, so twice as fast.
+        ([load("gravity", [0, 0, -9.80665])], 2 / LENGTH),
+        # A pull along the bar and a couple at its end bend it the same all the way.
+        ([load("force", [1000, 0, 0], FREE_END)], 0),
+        ([load("moment", [0, 5, 0], FREE_END)], 0),
+    ],
+    ids=["self-weight", "pull", "couple"],
+)
+def test_the_estimate_follows_how_the_moment_changes_toward_the_support(tmp_path: Path, loads, share_of_distance) -> None:
+    summary = solved(client(tmp_path), request(loads))["summary"]
+    assert summary["held_face"]["share"] == pytest.approx(share_of_distance * summary["read_distance_mm"], rel=1e-3, abs=1e-9)
+    assert summary["held_face"]["possibly_optimistic"] is False
+
+
+@needs_solvers
+def test_a_load_beside_the_held_face_is_marked_without_a_figure(tmp_path: Path) -> None:
+    # A side of the block held, and a force along the face next to it: the arm is about the read distance.
+    result = solved(client(tmp_path), request([load("force", [500, 0, 0], "extrude/start")], "short-block", ("extrude/end",)))
+    face, distance = result["summary"]["held_face"], result["summary"]["read_distance_mm"]
+    assert face["load_arm_mm"] == pytest.approx(20, rel=1e-3)
+    assert face["possibly_optimistic"] is True and face["share"] == pytest.approx(distance / 20, rel=1e-3)
+    close = solved(client(tmp_path), request([load("force", [500, 0, 0], "extrude/start")], "holed-bracket", ("extrude/end",)))
+    face = close["summary"]["held_face"]
+    assert face["possibly_optimistic"] is True and face["share"] is None
+    assert face["load_arm_mm"] < 2 * close["summary"]["read_distance_mm"]
+
+
+@needs_solvers
+def test_two_held_ends_are_not_estimated(tmp_path: Path) -> None:
+    result = solved(client(tmp_path), request([load("force", [0, 0, -500], "extrude/end")], held=(ROOT_END, FREE_END)))
+    face = result["summary"]["held_face"]
+    assert face["possibly_optimistic"] is None and face["share"] is None
+    assert "different sides" in face["note"]
 
 
 @needs_solvers

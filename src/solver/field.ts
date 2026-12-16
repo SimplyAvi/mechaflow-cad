@@ -85,6 +85,24 @@ export function heldEdgeText({ summary }: SolveResult): string | null {
     + (edge.min_safety_factor === null ? '' : `, safety factor ${safetyText(edge.min_safety_factor)}`);
 }
 
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** What to say where the figures may be optimistic at the held face, or why that was not estimated. */
+export function heldFaceText({ summary }: SolveResult): { optimistic: boolean; text: string } | null {
+  const face = summary.held_face;
+  if (!face || face.possibly_optimistic === false) return null;
+  if (face.possibly_optimistic === null) {
+    return { optimistic: false, text: `How much more the held face carries than is read was not estimated. ${face.note}` };
+  }
+  const distance = valueText(summary.read_distance_mm!);
+  const arm = valueText(face.load_arm_mm!);
+  const size = face.share === null
+    ? `The load acts only about ${arm} mm from the held face and the stress is read ${distance} mm from it, so how much more the face carries cannot be estimated: it may be far more than shown.`
+    : `The stress is read ${distance} mm from the held face and the load acts about ${arm} mm from it, so the bending moment at the face is about ${percent(face.share / (1 - face.share))} higher than where it is read. `
+      + `Expect about that much more stress at the face${summary.min_safety_factor === null ? '' : `, so a safety factor about ${percent(face.share)} lower`}.`;
+  return { optimistic: true, text: `${size} This is estimated from the loads by statics, not solved, and the figures are unchanged. Check the bolt, clamp or glued joint at the held face.` };
+}
+
 /** Whether the figure has settled between meshes, in a few words. */
 export function convergenceText({ convergence }: SolveResult): string {
   if (convergence.converged === null) return 'Mesh convergence not checked';

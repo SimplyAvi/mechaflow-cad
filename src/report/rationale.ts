@@ -18,7 +18,7 @@ import {
 import { faceKey } from '../kernel/references';
 import type { SolveResult } from '../solver/api';
 import { directionText } from '../precision/printing';
-import { caveats, convergenceText, heldEdgeText, safetyText, valueText } from '../solver/field';
+import { caveats, convergenceText, heldEdgeText, heldFaceText, safetyText, valueText } from '../solver/field';
 import { prepareStudy } from '../solver/spec';
 import {
   checkStudy, mateLabel, studiesOf, studyProvenanceLabels, subjectOf, targetOf, vectorText, type KnownFaces,
@@ -331,6 +331,9 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
         ? `${study.name} (${subject.name}): the solver’s stress is above the assumed strength of the printed material.`
         : `${study.name} (${subject.name}): the solver’s stress is above the material’s yield strength.`);
     }
+    if (run?.result.summary.held_face?.possibly_optimistic) {
+      open.push(`${study.name} (${subject.name}): the solver’s figures may be optimistic at the held face; check the bolt, clamp or glued joint there.`);
+    }
     if (run && run.result.convergence.converged === false) {
       open.push(`${study.name} (${subject.name}): the solver’s figures have not settled between meshes and should not be relied on.`);
     }
@@ -365,6 +368,7 @@ function resultRows(result: SolveResult): Cell[][] {
   const { solver, solver_version, summary, material } = result;
   const label = `${basisLabels.result}: ${solver} ${solver_version}`;
   const edge = heldEdgeText(result);
+  const face = heldFaceText(result);
   const where = summary.read_distance_mm === null ? '' : `, read ${valueText(summary.read_distance_mm)} mm or more from held edges`;
   const { levels, note } = result.convergence;
   const bySafety = summary.min_safety_factor !== null;
@@ -379,6 +383,7 @@ function resultRows(result: SolveResult): Cell[][] {
         ? `assumed strengths of ${valueText(material.layers.in_layer_strength_mpa!)} MPa within a layer and ${valueText(material.layers.across_strength_mpa!)} MPa across layers; the lowest is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}`
         : `a catalog yield strength of ${valueText(material.yield_strength_mpa!)} MPa`} (Estimate)${where}`],
     ...edge ? [['Singularity at held edges', edge, `${label}. Rises as the mesh is refined; not a design figure.`]] : [],
+    ...face ? [['Held face', face.optimistic ? 'Possibly optimistic' : 'Not estimated', face.text]] : [],
     ['Mesh convergence', convergenceText(result), compared],
   ];
 }

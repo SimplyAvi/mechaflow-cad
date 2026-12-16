@@ -47,6 +47,18 @@ export interface HeldEdge {
   safety_across_layers: boolean;
 }
 /** The same study solved on one mesh. */
+/** How much the figures, read away from held edges, may understate what the held
+ * face carries. Worked out by statics from the loads, not by CalculiX. */
+export interface SupportEstimate {
+  warn_above: number;
+  /** Null where it could not be estimated, and `note` says why. */
+  possibly_optimistic: boolean | null;
+  /** How much less the bending moment is one read distance out. Null where the load acts too near for a figure. */
+  share: number | null;
+  /** Null where the moment does not climb toward the held faces. */
+  load_arm_mm: number | null;
+  note: string | null;
+}
 export interface MeshLevel {
   element_size_mm: number;
   elements: number;
@@ -108,6 +120,7 @@ export interface SolveResult {
     min_safety_factor_at: Vector | null;
     read_distance_mm: number | null;
     held_edge: HeldEdge | null;
+    held_face: SupportEstimate | null;
   };
   convergence: Convergence;
   applied_force_n: Vector;

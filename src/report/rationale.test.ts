@@ -157,6 +157,17 @@ describe('solver results in the report', () => {
     expect(words(section(report, 'Open items and assumptions'))).toContain('have not settled between meshes');
   });
 
+  it('marks a result that may be optimistic at the held face, in the figures and the open items', async () => {
+    const { document, built, fingerprint } = await studiedBar();
+    const result = solverResult();
+    result.summary.held_face = { warn_above: 0.1, possibly_optimistic: true, share: 0.1875, load_arm_mm: 30, note: null };
+    const report = buildReport(input({ documents: [document], facesOf: () => built, solvedRun: () => ({ fingerprint, result, notes: [] }) }));
+    const results = tables(section(report, 'Studies')).find(table => table.caption === 'Solver results of Bar study')!;
+    expect(results.rows).toContainEqual(['Held face', 'Possibly optimistic', expect.stringContaining('a safety factor about 19% lower. This is estimated from the loads by statics')]);
+    expect(results.rows[2][1]).toBe('1.38');
+    expect(words(section(report, 'Open items and assumptions'))).toContain('may be optimistic at the held face; check the bolt, clamp or glued joint there');
+  });
+
   it('says which way a printed part was built and what its safety factor rests on', async () => {
     const { document, built, fingerprint } = await studiedBar();
     const report = buildReport(input({ documents: [document], facesOf: () => built, solvedRun: () => ({ fingerprint, result: printedResult(), notes: [] }) }));

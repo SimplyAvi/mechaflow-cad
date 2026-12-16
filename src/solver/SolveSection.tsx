@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import type { MeshDensity, SolveLoad, SolveResult } from './api';
 import { directionText } from '../precision/printing';
-import { caveats, convergenceText, exaggeration, fieldNames, fieldsOf, heldEdgeText, provenanceWords, readWhere, safetyBasis, safetyText, valueText, type Field } from './field';
+import { caveats, convergenceText, exaggeration, fieldNames, fieldsOf, heldEdgeText, heldFaceText, provenanceWords, readWhere, safetyBasis, safetyText, valueText, type Field } from './field';
 import type { Prepared } from './spec';
 import type { Solver, SolveState } from './useSolver';
 import './solver.css';
@@ -98,6 +98,7 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
   const basis = safetyBasis(result);
   const where = readWhere(result);
   const edge = heldEdgeText(result);
+  const face = heldFaceText(result);
   const mpa = (value: number | null) => value === null ? 'Not recorded' : `${valueText(value)} MPa`;
   const factor = exaggeration(result);
   const vector = (load: SolveLoad) => `(${load.vector.map(valueText).join(', ')}) ${loadUnits[load.kind]}`;
@@ -111,7 +112,12 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
       <div><dt>Max displacement</dt><dd>{valueText(summary.max_displacement_mm)} mm</dd></div>
       <div><dt>Min safety factor</dt><dd>{summary.min_safety_factor === null ? 'No strength recorded' : safetyText(summary.min_safety_factor)}</dd></div>
     </dl>
+    {face?.optimistic && <div className="solve-optimistic">
+      <p><span aria-hidden="true">!</span><strong>Possibly optimistic at the held face</strong></p>
+      <p>{face.text}</p>
+    </div>}
     {where && <p className="solve-note">{where}</p>}
+    {face && !face.optimistic && <p className="solve-note">{face.text}</p>}
     {basis && <p className="solve-note">{basis}</p>}
     {edge && <div className="solve-singular">
       <p><strong>Singularity at held edges:</strong> {edge}</p>
