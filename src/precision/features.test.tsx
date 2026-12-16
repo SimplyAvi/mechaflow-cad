@@ -16,6 +16,10 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setParts = spies.setParts;
   setPicking = spies.setPicking;
+  setPoses() {}
+  setJoint() {}
+  setCenterOfMass() {}
+  reveal() {}
   setView() {}
   setSelected() {}
   setDimensions() {}

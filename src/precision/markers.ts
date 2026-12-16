@@ -1,0 +1,63 @@
+import { CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three';
+import type { DragJoint } from './jointDrag';
+import type { Vec3 } from './model';
+
+/* Unit-sized overlays drawn over the solids; the scene scales them to a constant size on
+ * screen. Each stroke is a dark tube inside a white one, so it reads on any part color. */
+
+const STROKE = 0.045;
+const HALO = 0.11;
+type Shape = (thickness: number) => BufferGeometry;
+
+const rod = (from: Vector3, to: Vector3): Shape => thickness => {
+  const along = to.clone().sub(from), length = along.length();
+  return new CylinderGeometry(thickness, thickness, length, 8)
+    .applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along.normalize()))
+    .translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+};
+/** A ring of the given radius, facing `normal`. */
+const ring = (radius: number, normal = new Vector3(0, 0, 1)): Shape => thickness =>
+  new TorusGeometry(radius, thickness, 8, 48).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), normal));
+const dot = (at: Vector3, radius: number): Shape => thickness => new SphereGeometry(radius + thickness, 16, 12).translate(at.x, at.y, at.z);
+
+function draw(shapes: Shape[], color: string): Group {
+  const group = new Group();
+  for (const [thickness, paint, order] of [[HALO, '#ffffff', 10], [STROKE, color, 11]] as const) {
+    for (const shape of shapes) {
+      const mesh = new Mesh(shape(thickness), new MeshBasicMaterial({ color: paint, depthTest: false, depthWrite: false, transparent: true }));
+      mesh.renderOrder = order;
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
+/** The mate axis, with a ring where the joint turns and arrow heads where it slides. */
+export function jointMarker({ dofs, origin, axis, xAxis }: DragJoint): Group {
+  const z = new Vector3(...axis).normalize(), x = new Vector3(...xAxis).normalize(), y = new Vector3().crossVectors(z, x);
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const shapes = [rod(v(0, 0, -1.6), v(0, 0, 1.6)), dot(v(0, 0, 0), 0.1)];
+  if (dofs.includes('rz')) shapes.push(ring(1));
+  if (dofs.includes('tz')) for (const end of [-1.6, 1.6]) {
+    const back = end - Math.sign(end) * 0.45;
+    for (const [a, b] of [[0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]]) shapes.push(rod(v(0, 0, end), v(a, b, back)));
+  }
+  if (dofs.includes('tx')) for (const [from, to] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) {
+    shapes.push(rod(v(from[0], from[1], 0), v(to[0], to[1], 0)));
+  }
+  // A fastened joint has no motion to show: a cross marks where it is.
+  if (!dofs.length) shapes.push(rod(v(-0.7, 0, 0), v(0.7, 0, 0)), rod(v(0, -0.7, 0), v(0, 0.7, 0)));
+  const group = draw(shapes, '#1b2634');
+  group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+  group.position.set(...origin);
+  return group;
+}
+
+export function centerOfMassMarker(at: Vec3): Group {
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const group = draw([
+    dot(v(0, 0, 0), 0.3), rod(v(-1.3, 0, 0), v(1.3, 0, 0)), rod(v(0, -1.3, 0), v(0, 1.3, 0)), rod(v(0, 0, -1.3), v(0, 0, 1.3)),
+  ], '#1b2634');
+  group.position.set(...at);
+  return group;
+}

@@ -349,12 +349,16 @@ const motorJoint: Recipe = {
       },
       {
         id: jointId, title: 'Revolute joint at the motor shaft', status: 'pending', requires: [mountId, linkId], source: source([]),
-        rationale: ['The link turns about the motor shaft. The joint is recorded; motion is not solved yet.'],
+        rationale: ['The link turns about the motor shaft.'],
         changes: [{
           collection: 'mates', before: null,
           after: {
             id: jointId, name: 'Motor joint', kind: 'revolute',
-            ends: [{ instanceId: `${mountId}-instance`, portId: `${mountId}-shaft` }, { instanceId: `${linkId}-instance`, portId: `${linkId}-pivot` }],
+            // Both connectors are at the shaft face; the link rides the gap above it.
+            ends: [
+              { instanceId: `${mountId}-instance`, portId: `${mountId}-shaft`, frame: { originMm: [0, 0, mountThickness], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
+              { instanceId: `${linkId}-instance`, portId: `${linkId}-pivot`, frame: { originMm: [0, 0, -LINK_GAP_MM], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
+            ],
             motion: 'driven', limits: null, metadata: {},
           },
         }],

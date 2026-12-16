@@ -1,0 +1,356 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.0",
+  "document": {
+    "kind": "assembly",
+    "id": "joint",
+    "revision": 1,
+    "versionId": "joint-v1",
+    "name": "Elbow joint",
+    "units": "mm",
+    "metadata": {},
+    "parts": [
+      {
+        "kind": "part",
+        "id": "link",
+        "definitionId": "link-def",
+        "revision": 1,
+        "versionId": "link-v1",
+        "name": "Link",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "link-XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "link-XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "link-YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "sketch",
+            "kind": "sketch",
+            "name": "Sketch",
+            "planeId": "link-XY",
+            "points": [
+              {
+                "id": "a",
+                "uv": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "b",
+                "uv": [
+                  40,
+                  0
+                ]
+              },
+              {
+                "id": "c",
+                "uv": [
+                  40,
+                  20
+                ]
+              },
+              {
+                "id": "d",
+                "uv": [
+                  0,
+                  20
+                ]
+              },
+              {
+                "id": "o",
+                "uv": [
+                  40,
+                  10
+                ]
+              }
+            ],
+            "entities": [
+              {
+                "id": "ab",
+                "kind": "line",
+                "start": "a",
+                "end": "b"
+              },
+              {
+                "id": "bc",
+                "kind": "arc",
+                "start": "b",
+                "end": "c",
+                "center": "o",
+                "clockwise": false
+              },
+              {
+                "id": "cd",
+                "kind": "line",
+                "start": "c",
+                "end": "d"
+              },
+              {
+                "id": "da",
+                "kind": "line",
+                "start": "d",
+                "end": "a"
+              }
+            ],
+            "dimensions": [
+              {
+                "id": "width",
+                "kind": "distance",
+                "start": "a",
+                "end": "b",
+                "valueMm": 40
+              }
+            ],
+            "constraints": [
+              {
+                "id": "joined",
+                "kind": "coincident",
+                "pointId": "a"
+              }
+            ],
+            "metadata": {}
+          },
+          {
+            "id": "extrude",
+            "kind": "extrude",
+            "name": "Extrude",
+            "sketchId": "sketch",
+            "depthMm": 6,
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "body",
+          "featureId": "extrude",
+          "color": "#356caa"
+        },
+        "ports": [
+          {
+            "id": "pivot",
+            "name": "Pivot bore",
+            "kind": "mechanical",
+            "frame": {
+              "originMm": [
+                40,
+                10,
+                6
+              ],
+              "zAxis": [
+                0,
+                0,
+                1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "face": {
+              "featureId": "extrude",
+              "face": "end-cap"
+            },
+            "pins": [],
+            "metadata": {}
+          }
+        ],
+        "material": {
+          "materialId": "mat-aluminum-6061-t6",
+          "name": "Aluminum 6061-T6"
+        },
+        "source": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "part",
+        "id": "servo",
+        "definitionId": "servo-def",
+        "revision": 1,
+        "versionId": "servo-v1",
+        "name": "Servo",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "servo-XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "servo-XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "servo-YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "block",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                40,
+                20,
+                36
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "body",
+          "featureId": "block",
+          "color": "#111111"
+        },
+        "ports": [
+          {
+            "id": "output",
+            "name": "Output shaft",
+            "kind": "mechanical",
+            "frame": null,
+            "face": null,
+            "pins": [],
+            "metadata": {}
+          },
+          {
+            "id": "lead",
+            "name": "Servo lead",
+            "kind": "electrical",
+            "frame": null,
+            "face": null,
+            "pins": [
+              "5V",
+              "GND",
+              "SIG"
+            ],
+            "metadata": {}
+          }
+        ],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "standard-servos",
+          "itemId": "micro-9g",
+          "version": "1"
+        }
+      }
+    ],
+    "instances": [
+      {
+        "id": "servo-1",
+        "name": "Servo",
+        "reference": {
+          "documentId": "servo",
+          "definitionId": "servo-def",
+          "revision": 1,
+          "versionId": "servo-v1"
+        },
+        "positionMm": [
+          0,
+          0,
+          18
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": true,
+        "metadata": {}
+      },
+      {
+        "id": "link-1",
+        "name": "Link",
+        "reference": {
+          "documentId": "link",
+          "definitionId": "link-def",
+          "revision": 1,
+          "versionId": "link-v1"
+        },
+        "positionMm": [
+          20,
+          0,
+          36
+        ],
+        "rotationRad": [
+          0,
+          0,
+          1.5707963267948966
+        ],
+        "grounded": false,
+        "metadata": {}
+      }
+    ],
+    "mates": [
+      {
+        "id": "elbow",
+        "name": "Elbow",
+        "kind": "revolute",
+        "ends": [
+          {
+            "instanceId": "servo-1",
+            "portId": "output"
+          },
+          {
+            "instanceId": "link-1",
+            "portId": "pivot"
+          }
+        ],
+        "motion": "driven",
+        "limits": {
+          "translationMm": null,
+          "rotationRad": [
+            -1.5,
+            1.5
+          ]
+        },
+        "metadata": {}
+      }
+    ],
+    "relationships": [
+      {
+        "id": "pair",
+        "kind": "reference",
+        "instanceIds": [
+          "servo-1",
+          "link-1"
+        ],
+        "metadata": {}
+      }
+    ]
+  },
+  "metadata": {},
+  "extensions": {}
+}

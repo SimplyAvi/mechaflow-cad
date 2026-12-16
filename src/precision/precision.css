@@ -134,6 +134,34 @@
 .tree-row.is-failed .tree-detail { color: #8a4c06; font-weight: 600; }
 .tree-row.is-failed .tree-glyph { border-color: var(--pw-amber); }
 .precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
+.precision-app .feature-tree h2.tree-section { margin-top: 14px; }
+.glyph-mate { border-radius: 50%; border-color: var(--pw-amber); }
+.tree-row:has(.glyph-mate) .tree-label { flex: none; }
+
+.assembly-summary { flex: none; max-height: 45%; overflow: auto; padding: 8px 12px 10px; border-top: 1px solid var(--pw-line); font-size: 12px; }
+.assembly-summary dl div { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.assembly-summary dt { color: var(--pw-muted); white-space: nowrap; }
+.assembly-summary dd { margin: 0; text-align: right; }
+.precision-app .assembly-summary p { margin-top: 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .assembly-summary p.is-warning { color: #8a4c06; }
+.assembly-summary .panel-check { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--pw-muted); }
+.document-material { margin: 4px 0; color: var(--pw-muted); font-size: 11px; }
+.document-material p { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.precision-app .document-material select { display: block; width: 100%; margin-top: 2px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); font-size: 12px; }
+
+.task-panel.is-tall { max-height: calc(100% - 24px); }
+.mate-side { display: flex; gap: 6px; margin-top: 8px; }
+.mate-side label { flex: 1; min-width: 0; }
+.precision-app .task-panel select { display: block; width: 100%; margin-top: 2px; border-color: #b9c5d2; background: white; color: var(--pw-graphite); }
+.limit-fields { display: flex; gap: 6px; min-width: 0; margin: 8px 0 0; padding: 0; border: 0; }
+.limit-fields legend { padding: 0; color: var(--pw-muted); font-size: 12px; }
+.limit-fields label { flex: 1; min-width: 0; }
+.dof-control { margin-top: 8px; }
+.task-panel .dof-control input[type="range"] { display: block; width: 100%; min-height: 28px; margin: 4px 0 0; padding: 0; border: 0; background: transparent; accent-color: var(--pw-blue); }
+.precision-app .task-panel .dof-range { margin-top: 0; color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mate-limits { margin-top: 8px; }
+.mate-limits summary { min-height: 28px; cursor: pointer; line-height: 28px; }
+
 .precision-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .precision-app .precision-canvas:focus-visible { outline-offset: -3px; }
 
@@ -199,6 +227,8 @@
 /* Once the questions are open they are the only thing to answer. */
 .is-front-door:has(.intent-questions) :is(.empty-or, .empty-actions) { display: none; }
 .precision-dock .intent-requirements { flex: 0 1 auto; min-height: 72px; max-height: 55%; overflow: auto; padding: 10px 12px; border-bottom: 1px solid var(--pw-line); }
+/* With components to work on, the tree gets the room and the requirements scroll. */
+.precision-dock:has(.assembly-summary) .intent-requirements { max-height: 32%; }
 
 .task-panel { right: 12px; bottom: 12px; width: 280px; max-height: calc(100% - 148px); box-sizing: border-box; overflow: auto; padding: 10px 12px 12px; border-top: 3px solid var(--pw-blue); }
 .task-panel.is-selection { border-top-color: var(--pw-amber); }
@@ -283,6 +313,7 @@
 .saved-list li + li { border-top: 1px solid var(--pw-line); }
 .precision-app .saved-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; border: 0; border-radius: 0; text-align: left; }
 .precision-app .saved-list button:focus-visible { outline-offset: -2px; }
+.precision-app .precision-dialog [role="status"] { margin-top: 10px; }
 .saved-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-meta { flex: none; color: var(--pw-muted); font-size: 11px; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -483,7 +514,10 @@
   .view-bar { left: 8px; right: 8px; bottom: 8px; max-width: none; justify-content: center; }
   .selection-filter { top: 8px; left: 8px; }
   .bar-caption { display: none; }
-  .task-panel { left: 8px; right: 8px; bottom: 56px; width: auto; max-height: calc(60% - 56px); }
+  /* Above the tree, which floats over the canvas here. */
+  .task-panel, .task-panel.is-tall { z-index: 5; left: 8px; right: 8px; bottom: 56px; width: auto; max-height: calc(60% - 56px); }
+  /* The queue gives way while a panel is open, so the panel fits and the model it acts on stays in sight. */
+  .precision-stage.has-queue:has(.task-panel) { grid-template-rows: minmax(0, 75%) minmax(0, 25%); }
   .precision-notice { top: 8px; }
   .precision-status #viewport-instructions { display: none; }
   .edge-list { max-height: 104px; }

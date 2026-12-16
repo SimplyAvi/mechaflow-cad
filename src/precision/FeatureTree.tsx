@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
+import { jointText } from './AssemblyPanels';
 import { isModifier } from './documents';
 import { stateNames } from './SketchBrowser';
 import { SystemTreeView } from './SystemTreeView';
 import { builtTree } from './systemTree';
+import { mateValues } from './mates';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { useRovingTree } from './useRovingTree';
 
@@ -47,11 +49,12 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
   nodeId: string | null;
   onSelectNode: (id: string) => void;
 }) {
-  const { document, part, units, extrusion, visibility, selection, failure, sketching: locked } = modeling;
+  const { document, part, units, extrusion, visibility, selection, failure, sketching: locked, assembling } = modeling;
+  const assembly = assembling.shown;
   const failedAt = failure ? part?.features.findIndex(item => item.id === failure.featureId) ?? -1 : -1;
   // A new selection takes the tab stop with it.
   const roving = useRovingTree<HTMLElement>(JSON.stringify(selection && [selection.kind, selection.id]));
-  const is = (kind: 'solid' | 'sketch' | 'plane' | 'feature', id: string) => selection?.kind === kind && selection.id === id;
+  const is = (kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate', id: string) => selection?.kind === kind && selection.id === id;
 
   // A pick in the viewport may select a row that is scrolled out of sight.
   useEffect(() => {
@@ -116,20 +119,21 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
     {part && !part.features.length && <p className="tree-empty">{part.proposals.some(item => item.status === 'pending')
       ? 'No features yet. Accept a proposal or start with a sketch.' : 'No features yet. Start with a sketch.'}</p>}
 
-    {document?.kind === 'assembly' && (document.instances.length
-      ? <ul>{document.instances.map(instance => <li key={instance.id}>
-        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)}
+    {assembly && (assembly.instances.length
+      ? <ul>{assembly.instances.map(instance => <li key={instance.id}>
+        <Row glyph="solid" label={instance.name} detail={instance.grounded ? 'Grounded' : undefined} locked={locked} selected={is('solid', instance.id)}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })} />
       </li>)}</ul>
       : !built.length && <p className="tree-empty">No components in this assembly.</p>)}
 
-    {document?.kind === 'assembly' && document.mates.length > 0 && <>
-      <h2 id="joints-title">Joints</h2>
-      <ul aria-labelledby="joints-title">{document.mates.map(mate => <li key={mate.id} className="tree-row tree-joint">
-        <span className="tree-glyph glyph-joint" aria-hidden="true" />
-        <span className="tree-label">{mate.name}</span>
-        <span className="sr-only">, </span><span className="tree-detail">{mate.kind}, not solved</span>
-      </li>)}</ul>
+    {assembly && assembly.instances.length > 0 && <>
+      <h2 id="mates-title" className="tree-section">Mates</h2>
+      {assembly.mates.length
+        ? <ul aria-labelledby="mates-title">{assembly.mates.map(mate => <li key={mate.id}>
+          <Row glyph="mate" label={mate.name} detail={jointText(mate, mateValues(assembly, mate), units)} locked={locked} selected={is('mate', mate.id)}
+            onSelect={() => modeling.select({ kind: 'mate', id: mate.id })} />
+        </li>)}</ul>
+        : <p className="tree-empty">No mates yet. Components move only when mated.</p>}
     </>}
   </nav>;
 }

@@ -1452,7 +1452,7 @@
     },
     "Mate": {
       "additionalProperties": false,
-      "description": "A recorded joint between two instances. Nothing solves it yet.",
+      "description": "A joint between two instances. The workspace solves open chains of these.\n\nIts freedom is the second end's frame seen from the first: rotation about and\ntranslation along Z, or for ``planar`` translation in X and Y. ``translationMm``\nlimits each translation and ``rotationRad`` the rotation.",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -1572,6 +1572,7 @@
     },
     "MateEnd": {
       "additionalProperties": false,
+      "description": "One side of a mate: a connector on an instance.\n\n``frame`` is in the instance's part coordinates. When it is null the named port's\nframe applies, and with neither the mate keeps the placement it was saved with.",
       "properties": {
         "instanceId": {
           "maxLength": 4096,
@@ -1593,11 +1594,22 @@
             }
           ],
           "title": "Portid"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Frame"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "instanceId",
-        "portId"
+        "portId",
+        "frame"
       ],
       "title": "MateEnd",
       "type": "object"
@@ -2950,7 +2962,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.7",
+      "const": "2.8",
       "title": "Schema Version",
       "type": "string"
     },
