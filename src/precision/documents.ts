@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.1';
+export const DOCUMENT_SCHEMA_VERSION = '2.2';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -75,7 +75,20 @@ export interface Mate {
   metadata: Metadata;
 }
 export interface MateEnd { instanceId: string; portId: string | null }
+/** Where a requirement's value came from. */
+export type Provenance = 'user-stated' | 'inferred' | 'defaulted';
+export interface Requirement {
+  id: string; label: string; value: number | string; unit: string | null; provenance: Provenance;
+}
+/** What the user said they are building, and the requirements recorded from it. */
+export interface DesignBrief {
+  statement: string;
+  /** The domain template that asked the questions. Null when none applies. */
+  templateId: string | null;
+  requirements: Requirement[];
+}
 export interface AssemblyDocument extends DocumentBase {
+  brief?: DesignBrief;
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
   // Informational relationship records, never a claim of solved assembly constraints.
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];

@@ -1,6 +1,8 @@
 {
   "required": [
     "arm.analysis",
+    "arm.asks-kind",
+    "arm.blank-project",
     "arm.dimension",
     "arm.feature-history",
     "arm.intent",
@@ -16,8 +18,11 @@
     "arm.undo-redo",
     "arm.wiring",
     "arm.workspace-document",
+    "arm.workspace-intent",
     "arm.workspace-solids",
     "hand.analysis",
+    "hand.asks-kind",
+    "hand.blank-project",
     "hand.dimension",
     "hand.feature-history",
     "hand.intent",
@@ -28,7 +33,8 @@
     "hand.sketch-constraints",
     "hand.solids-render",
     "hand.wiring",
-    "hand.workspace-document"
+    "hand.workspace-document",
+    "hand.workspace-intent"
   ],
   "retired": {}
 }

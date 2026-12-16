@@ -14,7 +14,9 @@ import math
 import re
 from typing import Any
 
-from .documents import DOCUMENT_FORMAT, DOCUMENT_SCHEMA_VERSION, DocumentFile
+from pydantic import ValidationError
+
+from .documents import DOCUMENT_FORMAT, DOCUMENT_SCHEMA_VERSION, DesignBrief, DocumentFile
 from .models import Assembly, Part, Project
 
 _DEFAULT_COLOR = "#356caa"
@@ -184,11 +186,28 @@ def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, di
     return document
 
 
+def _design_brief(project: Project) -> dict[str, Any] | None:
+    """The brief a cockpit project records. A malformed one stays in the project only."""
+
+    brief = project.metadata.get("design_brief")
+    try:
+        DesignBrief.model_validate(brief)
+    except ValidationError:
+        return None
+    return brief
+
+
 def documents_from_project(project: Project) -> list[DocumentFile]:
     """One document per part, then one per assembly."""
 
     parts = {part.id: _part_document(project, part) for assembly in project.assemblies for part in assembly.parts}
     assemblies = [_assembly_document(project, assembly, parts) for assembly in project.assemblies]
+    # The brief describes the whole design, so it goes on the first assembly.
+    brief = _design_brief(project)
+    if brief and assemblies:
+        assemblies[0]["brief"] = brief
+        del assemblies[0]["versionId"]
+        assemblies[0]["versionId"] = _version(assemblies[0])
     return [
         DocumentFile.model_validate(
             {

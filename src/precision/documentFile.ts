@@ -91,6 +91,7 @@ function part(doc: PartDocument): void {
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
+  unique(doc.brief?.requirements ?? []);
   const versions = new Set<string>(), definitions = new Map<string, string>();
   for (const p of doc.parts) {
     part(p);

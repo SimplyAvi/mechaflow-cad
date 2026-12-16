@@ -14,12 +14,16 @@ import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
 import { assertShape } from './documentSchema';
-import { insertPart, newAssembly, newPart, type DocumentFile } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, insertPart, newAssembly, newPart, type DocumentFile } from './documents';
 import { encode, PROJECT_MANIFEST, sha256 } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { extrudeSketch, setPartVisibility } from './partAuthoring';
+
+/** The 2.1 fixtures differ from the current version only in that number. */
+const current = <T extends object>(fixture: T) => ({ ...fixture, schema_version: DOCUMENT_SCHEMA_VERSION });
+const currentPart = current(v21Part), currentAssembly = current(v21Assembly);
 
 const patched = (source: unknown, changes: Record<string, unknown>) => {
   const result = structuredClone(source) as Record<string, never>;
@@ -44,12 +48,12 @@ describe('documents shared with the backend', () => {
     const assembly = insertPart(newAssembly(), part);
     for (const document of [newPart(), newAssembly(), part, assembly, sampleAssemblyDocument()]) {
       const file = saveDocument(document);
-      expect(file.schema_version).toBe('2.1');
+      expect(file.schema_version).toBe('2.2');
       expect(() => assertShape('DocumentFile', JSON.parse(JSON.stringify(file)))).not.toThrow();
     }
   });
 
-  it.each([['full', full], ['part', v21Part], ['assembly', v21Assembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -74,8 +78,9 @@ describe('documents shared with the backend', () => {
 
 describe('earlier saved documents', () => {
   it.each([
-    ['1.0 part', v1Part, v21Part], ['1.0 assembly', v1Assembly, v21Assembly],
-    ['2.0 part', v2Part, v21Part], ['2.0 assembly', v2Assembly, v21Assembly],
+    ['1.0 part', v1Part, currentPart], ['1.0 assembly', v1Assembly, currentAssembly],
+    ['2.0 part', v2Part, currentPart], ['2.0 assembly', v2Assembly, currentAssembly],
+    ['2.1 part', v21Part, currentPart], ['2.1 assembly', v21Assembly, currentAssembly],
   ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
@@ -99,14 +104,14 @@ describe('earlier saved documents', () => {
     const documents = new SavedDocuments(directory);
 
     const opened = (await documents.open())!;
-    expect(opened.file).toEqual(v21Part);
+    expect(opened.file).toEqual(currentPart);
     const resaved = await documents.save(opened.file, opened.token, opened.file);
     expect(resaved.token.sha256).toBe(hash);
     expect(files.get(path)).toEqual(bytes);
 
     const renamed: DocumentFile = saveDocument({ ...opened.file.document, name: 'Renamed' }, opened.file);
     const saved = await documents.save(renamed, resaved.token, resaved.file);
-    expect(saved.file).toMatchObject({ schema_version: '2.1', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
+    expect(saved.file).toMatchObject({ schema_version: '2.2', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
     expect(files.get(path)).toEqual(bytes);
     expect((await documents.open())!.file).toEqual(saved.file);
   });

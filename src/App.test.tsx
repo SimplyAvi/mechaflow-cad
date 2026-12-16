@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -24,14 +24,14 @@ describe('MechaFlow input-first cockpit', () => {
     expect(screen.getByRole('button', { name: /Create or open/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add a sketch block/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Extrude and dimension/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Describe what you want to design/i)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'What are you building?' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Active task/i)).toHaveTextContent('50 lb payload, 8 s cycle, 0.65 m reach');
     expect(screen.queryByText(/Analysis job queue/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/BOM and cost/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/MVP coverage guide/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByText(/Start or open/i));
-    expect(screen.getByRole('button', { name: /New from prompt/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New design/i })).toBeInTheDocument();
     expect(screen.getByText(/Open local project/i)).toBeInTheDocument();
     expect(screen.getByText(/Ready examples/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Project and example browser/i)).toHaveTextContent(/Model tree/i);
@@ -84,31 +84,40 @@ describe('MechaFlow input-first cockpit', () => {
     expect(screen.getByLabelText(/Visible wire routes/i)).toHaveTextContent(/Wrist motor layout proxy/i);
   });
 
-  it('captures typed design intent into structured chips and starts a prompt concept honestly', async () => {
+  it('asks which kind, then starts a blank design with the requirements recorded', async () => {
     vi.stubEnv('VITE_API_BASE_URL', '');
     const user = userEvent.setup();
 
     render(<App />);
 
-    const input = await screen.findByPlaceholderText(/Describe what you want to design/i);
-    // One paste, not 130 keystrokes: each would re-render the whole cockpit and time out on CI.
+    const input = await screen.findByRole('textbox', { name: 'What are you building?' });
+    // One paste, not 100 keystrokes: each would re-render the whole cockpit and time out on CI.
     await user.click(input);
-    await user.paste('Design a compact gripper for 12 kg payload, 0.4 m reach, 5 s cycle, aluminum body, avoid cloud compute, keep wiring serviceable.');
-
-    const chips = screen.getByLabelText(/Extracted design intent chips/i);
-    expect(chips).toHaveTextContent(/Payload 26.5 lb/i);
-    expect(chips).toHaveTextContent(/Reach 0.4 m/i);
-    expect(chips).toHaveTextContent(/Cycle 5 s/i);
-    expect(chips).toHaveTextContent(/Material aluminum/i);
-    expect(chips).toHaveTextContent(/Constraint noted/i);
-    expect(chips).toHaveTextContent(/Restriction noted/i);
-
+    await user.paste('A robot arm with a 12 kg payload and 0.4 m reach');
     await user.click(screen.getByRole('button', { name: /^Start design$/i }));
 
-    expect(await screen.findByText(/Started a concept workspace from your prompt/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/New mechanism concept from prompt/i).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText(/Active task/i)).toHaveTextContent('26.5 lb payload, 5 s cycle, 0.4 m reach');
-    expect(screen.getByText(/not generated parametric CAD or photo reconstruction/i)).toBeInTheDocument();
+    const kinds = screen.getByRole('group', { name: 'What kind of arm?' });
+    for (const kind of within(kinds).getAllByRole('radio')) expect(kind).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create blank design' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose what kind of arm first.');
+    await user.click(within(kinds).getByRole('radio', { name: 'Industrial pick-and-place' }));
+    await user.click(screen.getByRole('button', { name: 'Create blank design' }));
+
+    expect(screen.getByLabelText(/Active task/i)).toHaveTextContent('12 kg payload, 0.4 m reach, 5 s cycle (assumed)');
+    const requirements = screen.getByRole('region', { name: 'Requirements' });
+    const row = (name: string) => within(requirements).getByText(name).closest('li');
+    expect(row('Kind')).toHaveTextContent(/You said.*Industrial pick-and-place/);
+    expect(row('Payload')).toHaveTextContent(/You said.*12 kg/);
+    expect(row('Cycle time')).toHaveTextContent(/Assumed.*5 s/);
+    expect(screen.queryByRole('button', { name: /Select .* geometry/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Selected part label')).not.toBeInTheDocument();
+
+    // The blank design takes parts, and a typed target becomes the user's requirement.
+    await user.click(screen.getByText(/^CAD tools$/));
+    await user.click(screen.getByRole('button', { name: 'Base shape' }));
+    expect(screen.getAllByRole('button', { name: /Select .* geometry/ })).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText('Payload target in pounds'), { target: { value: '30' } });
+    expect(row('Payload')).toHaveTextContent(/You said.*30 lb/);
   });
 
   it('adds reference image metadata and falls back cleanly when speech is unavailable', async () => {
@@ -142,7 +151,7 @@ describe('MechaFlow input-first cockpit', () => {
     await user.click(within(gantryCard as HTMLElement).getByRole('button', { name: /Load/i }));
 
     expect((await screen.findAllByText(/Compact gantry proxy assembly/i)).length).toBeGreaterThan(0);
-    expect(screen.getByPlaceholderText(/Describe what you want to design/i)).toHaveValue('Design a compact pick-and-place gantry for 8 lb payload, 0.45 m travel, 3 s cycle, aluminum frame, local-only analysis.');
+    expect(screen.getByRole('textbox', { name: 'What are you building?' })).toHaveValue('Design a compact pick-and-place gantry for 8 lb payload, 0.45 m travel, 3 s cycle, aluminum frame, local-only analysis.');
     expect(screen.getByLabelText(/Active task/i)).toHaveTextContent('8 lb payload, 3 s cycle, 0.45 m reach');
     expect(screen.getByText(/repository-local and does not import external CAD assets/i)).toBeInTheDocument();
   });
@@ -160,7 +169,7 @@ describe('MechaFlow input-first cockpit', () => {
 
     await user.click(screen.getByRole('button', { name: /Recent project/i }));
     expect(await screen.findByText(/Reopened Compact pick-and-place gantry concept from local recent-project history/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Describe what you want to design/i)).toHaveValue(
+    expect(screen.getByRole('textbox', { name: 'What are you building?' })).toHaveValue(
       'Design a compact pick-and-place gantry for 8 lb payload, 0.45 m travel, 3 s cycle, aluminum frame, local-only analysis.',
     );
 

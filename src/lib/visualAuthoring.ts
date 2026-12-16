@@ -1,3 +1,4 @@
+import { briefFrom, withStated } from '../intent/brief';
 import type {
   AnalysisReadinessPreview,
   AuthoringUnit,
@@ -305,6 +306,16 @@ export const updateProjectTargets = (
   if (updates.reachMm != null) {
     const visual = visualMetadata(next);
     visual.reach_mm = updates.reachMm;
+  }
+  // A number typed here is the user's own, so the recorded requirement follows it.
+  let brief = briefFrom(next.metadata?.design_brief);
+  if (brief) {
+    if (updates.payloadLb != null && updates.payloadLb > 0) brief = withStated(brief, 'payload', updates.payloadLb, 'lb');
+    if (updates.reachMm != null && updates.reachMm > 0) {
+      const unit = next.units ?? 'mm';
+      brief = withStated(brief, 'reach', Number(lengthFromMm(updates.reachMm, unit).toFixed(3)), unit);
+    }
+    next.metadata = { ...next.metadata, design_brief: brief };
   }
   next.updated_at = new Date().toISOString();
   return next;
@@ -848,47 +859,4 @@ export const createWireRoute = (
     : part);
   next.updated_at = new Date().toISOString();
   return { project: next, routeId };
-};
-
-export const applyIntentToProjectGeometry = (
-  project: BackendProject,
-  intentText: string,
-  reachMeters: number | null,
-  units: AuthoringUnit,
-): BackendProject => {
-  let next = updateProjectUnits(project, units);
-  const visual = visualMetadata(next);
-  if (reachMeters != null && Number.isFinite(reachMeters) && reachMeters > 0) {
-    const reachMm = reachMeters * 1000;
-    visual.reach_mm = reachMm;
-    const upperLength = Math.max(120, Math.round(reachMm * 0.44));
-    const forearmLength = Math.max(100, Math.round(reachMm * 0.36));
-    next = updatePartGeometry(next, 'part-upper-arm-link', {
-      dimensions: { lengthMm: upperLength },
-      position: { x: 150 + upperLength / 2, y: 0, z: 118 },
-    });
-    next = updatePartGeometry(next, 'part-forearm-link', {
-      dimensions: { lengthMm: forearmLength },
-      position: { x: 300 + upperLength + forearmLength / 2, y: 0, z: 122 },
-    });
-  }
-  const lowerIntent = intentText.toLowerCase();
-  if (lowerIntent.includes('motor') || lowerIntent.includes('actuator')) {
-    const activeAssembly = next.assemblies[0];
-    const parent = findPart(next, 'part-shoulder-yoke')?.id ?? activeAssembly?.parts[0]?.id ?? null;
-    if (activeAssembly && !flattenParts(next).some((part) => part.name === 'Intent motor block')) {
-      const created = createPrimitivePart(next, activeAssembly.id, 'motor_block', parent);
-      next = setPartInProject(created.project, created.partId, (part) => ({ ...part, name: 'Intent motor block' }));
-    }
-  }
-  next.metadata = {
-    ...(next.metadata ?? {}),
-    visual_authoring: {
-      ...(isRecord(next.metadata?.visual_authoring) ? next.metadata.visual_authoring : {}),
-      last_design_intent: intentText,
-      units,
-    },
-  };
-  next.updated_at = new Date().toISOString();
-  return next;
 };

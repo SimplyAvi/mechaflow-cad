@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { workspaceHref } from './precision/route';
 import {
   applyMaterialSubstitution,
@@ -12,12 +12,14 @@ import {
   type MaterialSubstitutionResult,
 } from './lib/api';
 import type { AdvisoryReport, Assembly, LocalSolverReadinessSummary, MaterialOption, Part, ReferenceDesign, UsdRange } from './types';
-import { readyExamples, buildReadyExampleDesign, isolateOfflineDesign, type ReadyExampleId } from './data/readyExamples';
-import { mockReferenceDesign } from './data/mockDesign';
-import { extractDesignIntentChips, taskFromDesignIntent, type DesignIntentChip } from './lib/designIntent';
+import { readyExamples, buildReadyExampleDesign, type ReadyExampleId } from './data/readyExamples';
+import { IntentFrontDoor } from './intent/IntentFrontDoor';
+import { RequirementList } from './intent/RequirementList';
+import { briefFrom, findRequirement, provenanceLabels, requirementText } from './intent/brief';
+import type { DesignBrief } from './precision/documents';
+import { blankDesignFromBrief } from './lib/blankProject';
 import { VisualCadWorkspace } from './VisualCadWorkspace';
 import {
-  applyIntentToProjectGeometry,
   buildLocalProjectFile,
   connectPartToParent,
   createAssemblyWithBase,
@@ -314,6 +316,18 @@ const makeReferenceImageRecords = (files: File[], source: ReferenceImageSource):
     source,
   }));
 
+/** A design with a brief lists what it records, and says which values it assumed. */
+const summarizeBrief = (brief: DesignBrief): string => ['payload', 'reach', 'cycle-time', 'digits', 'grip-force']
+  .map((id) => {
+    const requirement = findRequirement(brief, id as Parameters<typeof findRequirement>[1]);
+    if (!requirement) return null;
+    const noun = { payload: 'payload', reach: 'reach', 'cycle-time': 'cycle', digits: 'fingers', 'grip-force': 'grip force' }[id];
+    const assumed = requirement.provenance === 'defaulted' ? ` (${provenanceLabels.defaulted.toLowerCase()})` : '';
+    return `${requirementText(requirement)} ${noun}${assumed}`;
+  })
+  .filter(Boolean)
+  .join(', ') || 'No target values recorded yet';
+
 const summarizeTask = (design: ReferenceDesign): string => [
   design.task.targetPayloadLb == null ? 'payload unknown' : `${design.task.targetPayloadLb} lb payload`,
   design.task.cycleTimeSeconds == null ? 'cycle unknown' : `${design.task.cycleTimeSeconds} s cycle`,
@@ -342,17 +356,6 @@ const reviewWarningsForPart = (part: Part, selectedOption?: MaterialOption): str
     ...(selectedOption?.warnings ?? []),
   ].filter((item): item is string => typeof item === 'string' && item.trim() !== '');
   return [...new Set(warnings)].slice(0, 6);
-};
-
-const chipCopy = (chip: DesignIntentChip): string => `${chip.label}: ${chip.detail}`;
-
-const inferUnitsFromIntent = (intent: string, fallback: AuthoringUnit): AuthoringUnit => {
-  const lower = intent.toLowerCase();
-  if (/\b(in|inch|inches)\b/.test(lower)) return 'in';
-  if (/\bcm|centimeter|centimeters\b/.test(lower)) return 'cm';
-  if (/\b(mm|millimeter|millimeters)\b/.test(lower)) return 'mm';
-  if (/\b(m|meter|meters)\b/.test(lower)) return 'm';
-  return fallback;
 };
 
 function App() {
@@ -389,12 +392,13 @@ function App() {
   const [canvasToolsOpen, setCanvasToolsOpen] = useState(false);
   const [contextDrawerOpen, setContextDrawerOpen] = useState(false);
   const [intentText, setIntentText] = useState('');
-  const [intentMessage, setIntentMessage] = useState<string | null>('Robot arm demo is loaded. Describe a new mechanism or add a reference image to start faster.');
+  const [intentMessage, setIntentMessage] = useState<string | null>('Robot arm demo is loaded. Say what you are building to start a blank design.');
   const [referenceImages, setReferenceImages] = useState<ReferenceImageRecord[]>([]);
   const [imageDropActive, setImageDropActive] = useState(false);
   const [speechState, setSpeechState] = useState<SpeechState>('idle');
   const [dimensionDrafts, setDimensionDrafts] = useState<Record<string, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<string, string>>({});
+  const intentDock = useRef<HTMLElement>(null);
   const projectLoadVersion = useRef(0);
   const importRequestVersion = useRef(0);
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -418,6 +422,9 @@ function App() {
     setDownstreamPanelsReviewed({ bom: false, manufacturing: false, wiring: false });
     setDemoStepReviews(new Set());
     setExportedEvidence(null);
+    // Part ids repeat between designs, so half-typed values must not follow them over.
+    setDimensionDrafts({});
+    setLabelDrafts({});
     setDesign(loadedDesign);
     setSelectedAssemblyId(loadedDesign.assembly.id);
     setSelectedPartId(loadedDesign.assembly.parts[0]?.id ?? '');
@@ -496,8 +503,6 @@ function App() {
   );
 
   const selectedOption = materialOptions.find((option) => option.id === selectedOptionId) ?? materialOptions[0];
-
-  const intentChips = useMemo(() => extractDesignIntentChips(intentText), [intentText]);
 
   const selectPart = (partId: string) => {
     setSelectedPartId(partId);
@@ -594,6 +599,10 @@ function App() {
 
   const createAssemblyFromPalette = () => {
     if (!design) return;
+    if (activeAssembly && activeAssembly.parts.length === 0) {
+      createPartFromPalette('base_plate');
+      return;
+    }
     const created = createAssemblyWithBase(design.backendProject);
     commitAuthoredProject(created.project, {
       selectedAssemblyId: created.assemblyId,
@@ -647,67 +656,20 @@ function App() {
     markDownstreamPanelReviewed('wiring');
   };
 
-  const createProjectFromIntent = (event?: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    const trimmedIntent = intentText.trim();
-    if (!trimmedIntent) {
-      setIntentMessage('Type a design intent first, for example payload, reach, cycle time, material, and restrictions.');
-      return;
-    }
-    if (!design) return;
-    const conceptDesign = JSON.parse(JSON.stringify(mockReferenceDesign)) as ReferenceDesign;
-    const conceptTask = taskFromDesignIntent(conceptDesign.task, trimmedIntent);
-    const localBackend = { ...conceptDesign.backend };
-    delete localBackend.apiBaseUrl;
-    const intentUnits = inferUnitsFromIntent(trimmedIntent, conceptDesign.units);
-    const isolatedDesign: ReferenceDesign = isolateOfflineDesign({
-      ...conceptDesign,
-      id: 'local-design-intent-concept',
-      name: 'New mechanism concept from prompt',
-      sourceUrl: null,
-      license: 'Local concept seed, no external CAD asset',
-      formats: ['Prompt intent', 'Reference images metadata', 'Proxy 3D viewport'],
-      task: conceptTask,
-      backendProject: {
-        ...conceptDesign.backendProject,
-        id: 'local-design-intent-concept',
-        name: 'New mechanism concept from prompt',
-        reference_design_id: null,
-        active_task: {
-          ...(conceptDesign.backendProject.active_task ?? {
-            id: 'task-local-design-intent',
-            kind: 'lift_payload',
-            description: conceptTask.label,
-            validation_method: 'heuristic',
-            assumptions: [],
-          }),
-          description: conceptTask.label,
-          target_value: conceptTask.targetPayloadLb,
-          unit: conceptTask.targetPayloadLb == null ? null : 'lb',
-        },
-        units: intentUnits,
-        analysis_jobs: [],
-        reports: [],
-      },
-      units: intentUnits,
-      analysisJobs: [],
-      reports: [],
-      wiringReview: null,
-      backend: {
-        ...localBackend,
-        projectId: 'local-design-intent-concept',
-        source: 'bundled-mock',
-        endpoint: 'local visual prompt concept persisted through browser project file export',
-        advisoryNotice: 'This project was started from typed design intent. The viewport is an interactive concept proxy until real CAD generation, reconstruction, and FEA workers are connected.',
-      },
-    }, 'local-design-intent-concept');
-    const promptedProject = applyIntentToProjectGeometry(isolatedDesign.backendProject, trimmedIntent, conceptTask.reachMeters, intentUnits);
-    const nextDesign = remapDesignFromProject(isolatedDesign, promptedProject);
+  const createProjectFromBrief = (brief: DesignBrief) => {
+    const nextDesign = blankDesignFromBrief(brief);
     applyLoadedDesign(nextDesign);
-    rememberRecentProject(nextDesign, trimmedIntent, referenceImages);
+    setIntentText(brief.statement);
+    rememberRecentProject(nextDesign, brief.statement, referenceImages);
     setWorkspaceMode('design');
-    setSubstitutionPreview(null);
-    setIntentMessage('Started a concept workspace from your prompt. Units and reach prefilled visible geometry on the XYZ grid; this is not generated parametric CAD or photo reconstruction.');
+    setCanvasToolsOpen(true);
+    setAuthoringMessage('Blank design: add the first part from CAD tools.');
+    setIntentMessage(`Started ${nextDesign.name} with no parts and its requirements recorded. Add the first part from CAD tools.`);
+  };
+
+  const focusIntent = () => {
+    intentDock.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    intentDock.current?.querySelector<HTMLInputElement>('input[name="design-intent"]')?.focus({ preventScroll: true });
   };
 
   const loadReadyExample = async (exampleId: ReadyExampleId) => {
@@ -789,7 +751,7 @@ function App() {
         const transcript = event.results[0]?.[0]?.transcript?.trim();
         if (transcript) {
           setIntentText((current) => `${current} ${transcript}`.trim());
-          setIntentMessage('Voice intent captured by the browser. Review the extracted chips before starting.');
+          setIntentMessage('Voice intent captured by the browser. Check the sentence, then start the design.');
         }
       };
       recognition.onerror = () => {
@@ -1024,7 +986,8 @@ function App() {
     return <main className="loading-shell">Loading MechaFlow cockpit...</main>;
   }
 
-  if (!activeAssembly || !selectedPart) {
+  // An empty assembly is a blank design. A project with no assembly has nowhere to add one.
+  if (!activeAssembly || design.backendProject.assemblies.length === 0) {
     return (
       <main className="loading-shell">
         <section className="empty-state panel" aria-live="polite">
@@ -1039,7 +1002,8 @@ function App() {
     );
   }
 
-  const activeRating = selectedOption
+  const brief = briefFrom(design.backendProject.metadata?.design_brief);
+  const activeRating = !selectedPart ? null : selectedOption
     ? {
         payloadLb: selectedOption.payloadLb,
         safetyFactor: selectedOption.safetyFactor,
@@ -1075,7 +1039,9 @@ function App() {
       id: 'select-part',
       label: 'Select and inspect parts',
       status: demoStepReviews.has('select-part') ? 'complete' : 'available',
-      summary: `${activeAssembly.parts.length} selectable mechanical and electrical parts are available in ${activeAssembly.name}.`,
+      summary: activeAssembly.parts.length
+        ? `${activeAssembly.parts.length} selectable mechanical and electrical parts are available in ${activeAssembly.name}.`
+        : `${activeAssembly.name} has no parts yet.`,
       anchor: '#assembly-viewer',
       actionLabel: 'Open viewer',
       canMarkReviewed: true,
@@ -1087,8 +1053,8 @@ function App() {
         ? 'complete'
         : materialOptions.length > 0 ? 'available' : 'review',
       summary: materialOptions.length > 0
-        ? `${materialOptions.length} compatible, review-required material or process options are available for ${selectedPart.name}.`
-        : `${selectedPart.name} has no compatible substitution option in the seed data.`,
+        ? `${materialOptions.length} compatible, review-required material or process options are available for ${selectedPart?.name}.`
+        : `${selectedPart?.name ?? 'A blank design'} has no compatible substitution option in the seed data.`,
       anchor: '#part-inspector',
       actionLabel: 'Open material controls',
       canMarkReviewed: materialOptions.length > 0,
@@ -1230,7 +1196,7 @@ function App() {
         <div className="task-card cockpit-task-card" aria-label="Active task">
           <span>Active task</span>
           <strong>{design.task.label}</strong>
-          <small>{summarizeTask(design)}</small>
+          <small>{brief ? summarizeBrief(brief) : summarizeTask(design)}</small>
           <small>Data source: {design.backend.source.replaceAll('-', ' ')} via {design.backend.endpoint}</small>
         </div>
       </header>
@@ -1251,9 +1217,9 @@ function App() {
           <h2>Start small</h2>
           <p className="sidebar-copy">Create from a prompt, open a saved .mfcad file, or load a local seed, then keep authoring directly on the canvas.</p>
           <div className="quick-start-stack">
-            <button className="primary-start" onClick={() => createProjectFromIntent()} type="button">
-              <span>New from prompt</span>
-              <small>Parses units and reach, then pre-fills editable visual geometry.</small>
+            <button className="primary-start" onClick={focusIntent} type="button">
+              <span>New design</span>
+              <small>Say what you are building, answer a few questions, start blank.</small>
             </button>
             <label className={`open-project-button ${projectFilePending ? 'disabled' : ''}`}>
               <span>Open local project</span>
@@ -1304,7 +1270,7 @@ function App() {
                 onSelect={selectAssembly}
               />
             ) : null}
-            <PartTree parts={activeAssembly.parts} selectedPartId={selectedPart.id} onSelect={selectPart} />
+            <PartTree parts={activeAssembly.parts} selectedPartId={selectedPart?.id ?? ''} onSelect={selectPart} />
           </details>
             </div>
           </details>
@@ -1313,7 +1279,7 @@ function App() {
         <section className="canvas-column" aria-label="3D workspace and command line">
           <PrimaryFlowStrip
             activeAssemblyName={activeAssembly.name}
-            activePartName={selectedPart.name}
+            activePartName={selectedPart?.name ?? 'none yet'}
             onAddGeometry={() => {
               createPartFromPalette('beam');
               setCanvasToolsOpen(true);
@@ -1396,11 +1362,11 @@ function App() {
               onCreateAssembly={createAssemblyFromPalette}
               onOpenChange={setCanvasToolsOpen}
               open={canvasToolsOpen}
-              selectedPartName={selectedPart.name}
+              selectedPartName={selectedPart?.name ?? null}
             />
             <VisualCadWorkspace
               explodePercent={explodePercent}
-              onNudgeSelected={(delta) => updateSelectedPartGeometry({
+              onNudgeSelected={(delta) => selectedPart && updateSelectedPartGeometry({
                 position: {
                   x: selectedPart.authoring.positionMm.x + delta.x,
                   y: selectedPart.authoring.positionMm.y + delta.y,
@@ -1415,17 +1381,17 @@ function App() {
                 setViewPan({ x: nextView.panX, y: nextView.panY });
               }}
               parts={activeAssembly.parts}
-              selectedPartId={selectedPart.id}
+              selectedPartId={selectedPart?.id ?? ''}
               units={design.units}
               view={{ yawDeg: rotationDeg, pitchDeg: orbitPitchDeg, zoom: viewZoom, panX: viewPan.x, panY: viewPan.y }}
               wiringRoutes={visibleDesign.wiringRoutes}
             />
-            <SelectedPartCanvasCard
+            {selectedPart && <SelectedPartCanvasCard
               activeTask={design.task}
               part={selectedPart}
               selectedOption={selectedOption}
               units={design.units}
-            />
+            />}
             <div className="viewer-footer">
               <span>
                 Visual model: {activeAssembly.parts.length} primitives, {visibleDesign.wiringRoutes.length} harness route{visibleDesign.wiringRoutes.length === 1 ? '' : 's'}, units {design.units}.
@@ -1435,18 +1401,9 @@ function App() {
             {authoringMessage ? <p className="authoring-message" aria-live="polite">{authoringMessage}</p> : null}
           </section>
 
-          <section className="command-dock panel" aria-label="Design intent command line">
-            <form className="command-form" onSubmit={createProjectFromIntent}>
-              <label htmlFor="design-intent-input">Describe what you want to design</label>
-              <div className="command-row">
-                <input
-                  id="design-intent-input"
-                  name="design-intent"
-                  onChange={(event) => setIntentText(event.target.value)}
-                  placeholder="Describe what you want to design..."
-                  type="text"
-                  value={intentText}
-                />
+          <section ref={intentDock} className="command-dock panel" aria-label="Design intent command line">
+            <IntentFrontDoor
+              accessory={(
                 <button
                   aria-pressed={speechState === 'listening'}
                   className="voice-button"
@@ -1455,28 +1412,13 @@ function App() {
                 >
                   {speechState === 'listening' ? 'Listening' : 'Speak'}
                 </button>
-                <button className="submit-command" type="submit">Start design</button>
-              </div>
-            </form>
-            {intentChips.length > 0 ? (
-              <div className="intent-chip-list" aria-label="Extracted design intent chips">
-                {intentChips.map((chip) => (
-                  <span className={`intent-chip kind-${chip.kind}`} key={chip.id} title={chipCopy(chip)}>{chip.label}</span>
-                ))}
-              </div>
-            ) : (
-              <div className="intent-chip-list examples" aria-label="Prompt examples">
-                {['50 lb payload', '0.65 m reach', '8 s cycle', 'aluminum frame', 'avoid cloud compute', 'serviceable wiring'].map((example) => (
-                  <button
-                    key={example}
-                    onClick={() => setIntentText((current) => `${current} ${example}`.trim())}
-                    type="button"
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>
-            )}
+              )}
+              onCreate={createProjectFromBrief}
+              onStatementChange={setIntentText}
+              statement={intentText}
+              submitLabel="Start design"
+            />
+            {brief ? <RequirementList brief={brief} /> : null}
             <section
               className={`reference-dropzone ${imageDropActive ? 'active' : ''}`}
               onDragEnter={(event) => {
@@ -1543,7 +1485,7 @@ function App() {
                     <span>visible wiring routes</span>
                   </div>
                   <div>
-                    <strong>{formatLength(selectedPart.authoring.dimensionsMm.lengthMm ?? 0, design.units)}</strong>
+                    <strong>{selectedPart ? formatLength(selectedPart.authoring.dimensionsMm.lengthMm ?? 0, design.units) : '-'}</strong>
                     <span>selected length</span>
                   </div>
                 </div>
@@ -1570,7 +1512,7 @@ function App() {
                       aria-label="Reach target in selected units"
                       min="0"
                       onChange={(event) => commitAuthoredProject(updateProjectTargets(design.backendProject, { reachMm: lengthToMm(Number(event.target.value), design.units) }), {
-                        selectedPartId: selectedPart.id,
+                        selectedPartId: selectedPart?.id,
                         message: `Reach target set to ${event.target.value} ${design.units}.`,
                       })}
                       step="0.01"
@@ -1584,7 +1526,7 @@ function App() {
                       aria-label="Payload target in pounds"
                       min="0"
                       onChange={(event) => commitAuthoredProject(updateProjectTargets(design.backendProject, { payloadLb: Number(event.target.value) }), {
-                        selectedPartId: selectedPart.id,
+                        selectedPartId: selectedPart?.id,
                         message: `Payload target set to ${event.target.value} lb.`,
                       })}
                       step="1"
@@ -1628,6 +1570,7 @@ function App() {
                 </div>
               </section>
 
+              {selectedPart ? (<>
               <section className="panel authoring-panel part-inspector" id="selected-geometry-editor" aria-label="Selected geometry inspector">
                 <div className="section-heading-row">
                   <div>
@@ -1792,6 +1735,7 @@ function App() {
                 </ul>
                 <p className="microcopy">Wiring routes are intentionally visible in the canvas and portable project JSON. Bend radius, service loops, current, EMI, and collision checks are marked review-required.</p>
               </section>
+              </>) : null}
               </div>
             </details>
           ) : (
@@ -1801,7 +1745,10 @@ function App() {
                 <h2>{activeMode.summary}</h2>
                 <p>Advanced MVP features stay grouped by mode so the opening cockpit remains calm and 3D-first.</p>
               </div>
-              {workspaceMode === 'analysis' ? (
+              {!selectedPart && (workspaceMode === 'analysis' || workspaceMode === 'manufacturing') ? (
+                <p className="panel">Add a part first. There is nothing to {workspaceMode === 'analysis' ? 'analyze' : 'manufacture'} in a blank design.</p>
+              ) : null}
+              {workspaceMode === 'analysis' && selectedPart ? (
                 <AnalysisPanel
                   design={design}
                   onRunPreSolver={runSelectedPartPreSolver}
@@ -1812,7 +1759,7 @@ function App() {
                   solverReadiness={solverReadiness}
                 />
               ) : null}
-              {workspaceMode === 'manufacturing' ? (
+              {workspaceMode === 'manufacturing' && selectedPart ? (
                 <>
                   <BomPanel design={visibleDesign} onInteract={() => markDownstreamPanelReviewed('bom')} previewActive={Boolean(substitutionPreview)} total={visibleBomTotal} />
                   <ManufacturingPanel design={visibleDesign} onInteract={() => markDownstreamPanelReviewed('manufacturing')} previewActive={Boolean(substitutionPreview)} selectedPartId={selectedPart.id} />
@@ -1839,6 +1786,7 @@ function App() {
         </section>
 
         <aside className="panel inspector-panel context-sidebar" id="part-inspector" aria-label="Selected-part properties and context tools">
+          {selectedPart && activeRating ? (
           <details
             className="progressive-drawer selected-object-drawer"
             onToggle={(event) => setContextDrawerOpen(event.currentTarget.open)}
@@ -1911,6 +1859,7 @@ function App() {
           </details>
             </div>
           </details>
+          ) : <p className="sidebar-copy">No part selected. Add a part to see its material, strength, and readiness notes.</p>}
         </aside>
       </section>
     </main>
@@ -1982,7 +1931,8 @@ function CanvasToolPalette({
   onCreateAssembly: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  selectedPartName: string;
+  /** Null in a blank design, where there is nothing to edit yet. */
+  selectedPartName: string | null;
 }) {
   const jumpTo = (selector: string) => {
     onOpenChange(true);
@@ -2018,13 +1968,17 @@ function CanvasToolPalette({
           </button>
         ))}
         <button onClick={onCreateAssembly} type="button">New assembly</button>
-        <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Label {selectedPartName}</button>
-        <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Dimensions</button>
-        <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Move/nudge</button>
-        <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Rotate</button>
+        {selectedPartName == null ? null : (<>
+          <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Label {selectedPartName}</button>
+          <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Dimensions</button>
+          <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Move/nudge</button>
+          <button onClick={() => jumpTo('#selected-geometry-editor')} type="button">Rotate</button>
+        </>)}
         <button onClick={() => jumpTo('#units-targets-editor')} type="button">Units</button>
-        <button onClick={() => jumpTo('#assembly-authoring-editor')} type="button">Joint link</button>
-        <button onClick={() => jumpTo('#assembly-authoring-editor')} type="button">Wire route</button>
+        {selectedPartName == null ? null : (<>
+          <button onClick={() => jumpTo('#assembly-authoring-editor')} type="button">Joint link</button>
+          <button onClick={() => jumpTo('#assembly-authoring-editor')} type="button">Wire route</button>
+        </>)}
       </div>
     </details>
   );

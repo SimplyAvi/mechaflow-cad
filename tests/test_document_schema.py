@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
 from mechaflow_api.catalog import DEFAULT_ASSEMBLY
-from mechaflow_api.documents import document_json_schema, dump_document, read_document
+from mechaflow_api.documents import DOCUMENT_SCHEMA_VERSION, document_json_schema, dump_document, read_document
 from mechaflow_api.main import create_app
 from mechaflow_api.models import Project
 from mechaflow_api.project_documents import documents_from_project
@@ -30,6 +30,12 @@ from generate_document_schema import generated_files  # noqa: E402
 
 def load(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def load_current(name: str) -> Any:
+    """A fixture at the current version, from which the 2.1 fixtures differ only in that number."""
+
+    return {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
 def patched(document: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -59,22 +65,36 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
 
 @pytest.mark.parametrize("name", ["full.mfassembly.json", "v21-part.mfpart.json", "v21-assembly.mfassembly.json"])
 def test_current_documents_round_trip_unchanged(name: str) -> None:
-    saved = load(name)
+    saved = load(name) if name.startswith("full") else load_current(name)
     schema_validator().validate(saved)
     assert dump_document(read_document(json.dumps(saved))) == saved
 
 
-@pytest.mark.parametrize("version", ["v1", "v2"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v21"])
 @pytest.mark.parametrize("kind", ["part.mfpart.json", "assembly.mfassembly.json"])
 def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: str, version: str) -> None:
     saved = load(f"{version}-{kind}")
     untouched = copy.deepcopy(saved)
     upgraded = dump_document(read_document(saved))
     assert saved == untouched
-    assert upgraded == load(f"v21-{kind}")
-    assert upgraded["schema_version"] == "2.1"
+    assert upgraded == load_current(f"v21-{kind}")
+    assert upgraded["schema_version"] == "2.2"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
+
+
+def test_a_project_design_brief_reaches_its_first_assembly() -> None:
+    brief = load("full.mfassembly.json")["document"]["brief"]
+    project = build_sample_project()
+    plain = documents_from_project(project)
+    project.metadata["design_brief"] = brief
+    files = documents_from_project(project)
+    assembly = next(file.document for file in files if file.document.kind == "assembly")
+    assert dump_document(next(file for file in files if file.document is assembly))["document"]["brief"] == brief
+    assert assembly.version_id != next(f.document for f in plain if f.document.kind == "assembly").version_id
+
+    project.metadata["design_brief"] = {"statement": ""}
+    assert documents_from_project(project) == plain, "a malformed brief is left in the project"
 
 
 @pytest.mark.parametrize("case", load("invalid-cases.json"), ids=lambda case: case["name"])

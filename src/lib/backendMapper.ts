@@ -1,3 +1,4 @@
+import { briefFrom, cycleSeconds } from '../intent/brief';
 import type {
   AdvisoryReport,
   AnalysisJob,
@@ -1134,7 +1135,8 @@ export function mapProjectPanelDataToReferenceDesign(
     task: {
       label: task.description,
       targetPayloadLb: taskPayload,
-      cycleTimeSeconds: taskValue(panelData.task_requirements, 'cycle_time', 's'),
+      // A project only carries one active task, so the other targets come from its brief.
+      cycleTimeSeconds: taskValue(panelData.task_requirements, 'cycle_time', 's') ?? cycleSeconds(briefFrom(project.metadata?.design_brief)),
       reachMeters: taskValue(panelData.task_requirements, 'reach', 'm') ?? visualReachMeters(project),
       serviceGoal: 'Preserve serviceability and wiring clearance while editing parts.',
       safetyFactorMin: task.safety_factor_min ?? undefined,

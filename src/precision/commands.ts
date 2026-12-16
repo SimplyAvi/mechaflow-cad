@@ -46,6 +46,7 @@ export interface CommandContext {
   treeOpen: boolean;
   exploded: boolean;
   onOpen: () => void;
+  onNewDesign: () => void;
   onHelp: () => void;
   onToggleTree: () => void;
   onToggleExploded: () => void;
@@ -55,7 +56,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onHelp, onToggleTree, onToggleExploded, onFit, onView }: CommandContext) {
+export function workspaceCommands({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, extrusion, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
@@ -94,6 +95,7 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, e
   ) as Record<`view-${StandardView}`, Command>;
 
   return {
+    newDesign: { label: 'New design…', reason: locked, run: onNewDesign },
     newPart: { label: 'New part', reason: locked, run: () => documents.create('part') },
     newAssembly: { label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
     open: { label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },

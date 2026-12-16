@@ -41,8 +41,8 @@ If either configured port is already in use, startup fails before orchestration 
 Use this path for a fresh captain test with no paid services and no privileged solver install:
 
 1. Run `npm ci`, then `npm start` from the repo root.
-2. In the `MechaFlow CAD` window, confirm the 3D workspace opens, then choose `Classic cockpit` for the rest of this script. Confirm its opening state is visual-authoring first: the XYZ grid canvas, unit selector, primitive palette, part inspector, visible wiring controls, one `Describe what you want to design...` command line, compact left project browser, and right context inspector are visible before any advanced panel.
-3. Type a design intent with payload, dimensions, timing, units, material, and restrictions, then confirm extracted chips appear. Click `Start design` and verify the app pre-fills editable visual geometry while labeling the result as a local prompt concept, not generated parametric CAD.
+2. In the `MechaFlow CAD` window, confirm the 3D workspace opens, then choose `Classic cockpit` for the rest of this script. Confirm its opening state is visual-authoring first: the XYZ grid canvas, unit selector, primitive palette, part inspector, visible wiring controls, one `What are you building?` entry, compact left project browser, and right context inspector are visible before any advanced panel.
+3. Type what you are building with a payload and reach, click `Start design`, choose the kind, and click `Create blank design`. Confirm the project has no parts and the requirement list marks each value as yours, inferred, or assumed.
 4. Add one or more reference photos or images by upload or drag/drop. Confirm the UI stores local reference metadata only and does not claim photo-to-CAD reconstruction.
 5. Use the left browser to open an existing `.mfcad.json` project through the offline client path, local desktop mock, or backend, reopen the recent project, or load a repository-local ready example. Ready examples are MIT local seeds and do not import external CAD assets.
 6. In Design mode, collapse or explode the robot arm, orbit with yaw and pitch, shift-drag to pan, zoom, then select a concrete arm part directly in the canvas or from the model tree. The canvas, model tree, and selected-part detail card under the canvas should agree on the same actual part. The card should show name, purpose, primitive or role, material, process, dimensions, weight or review-required mass, cost or review-required cost, stress or capability state, source confidence, criteria thresholds, material rationale, and review-required warnings without relying on the far-right inspector alone.
@@ -70,7 +70,7 @@ The desktop demo centers on a robot arm visual MVP with a wrist gripper. The leg
 
 1. Choose `Classic cockpit` and land on a calm visual CAD cockpit with compact sidebars, an XYZ grid canvas, a mode rail, a primitive palette, and a prominent command line rather than a long startup checklist.
 2. Choose millimeters, centimeters, meters, or inches and confirm dimension labels update while the project remains exportable.
-3. Type design intent, see payload, reach, cycle, material, constraint, or restriction chips, and start a prompt concept without any false generated-CAD claim.
+3. Start a blank design from `What are you building?` without any false generated-CAD claim.
 4. Add reference images and confirm they are labeled as reference intake only.
 5. Toggle the assembly between collapsed and exploded states, or scrub the explode slider from 0 to 100 percent.
 6. Orbit the assembly with yaw buttons, the yaw slider, and the pitch slider. Shift-drag to pan and use wheel or the zoom slider to zoom.
