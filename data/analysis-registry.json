@@ -1,0 +1,33 @@
+{
+  "domains": [
+    {
+      "id": "vehicle",
+      "label": "Car",
+      "appliesTo": ["car-combustion", "car-electric"],
+      "assumptions": [
+        {"id": "curb-mass", "label": "Mass estimate", "units": ["kg", "lb"], "min": 1, "max": 100000, "value": null, "why": "What the finished car is expected to weigh, occupants not included. Left blank, the mass budget is used."},
+        {"id": "drag-coefficient", "label": "Drag coefficient (Cd)", "units": [], "min": 0.05, "max": 1.5, "value": {"car-combustion": 0.3, "car-electric": 0.28}, "why": "Typical of a modern sedan or hatchback. It depends on a body shape that is not analyzed."},
+        {"id": "frontal-area", "label": "Frontal area", "units": ["m²"], "min": 0.2, "max": 12, "value": 2.2, "why": "Typical of a mid-size car seen head on."},
+        {"id": "rolling-resistance", "label": "Rolling resistance coefficient", "units": [], "min": 0.001, "max": 0.1, "value": 0.011, "why": "Typical passenger-car tires on smooth asphalt."},
+        {"id": "driveline-efficiency", "label": "Driveline efficiency", "units": [], "min": 0.3, "max": 1, "value": {"car-combustion": 0.85, "car-electric": 0.9}, "why": "Share of the engine or motor power that reaches the road."},
+        {"id": "tire-grip", "label": "Tire grip coefficient", "units": [], "min": 0.1, "max": 2, "value": 0.9, "why": "Peak grip of road tires on dry asphalt."},
+        {"id": "driven-weight-share", "label": "Weight on the driven wheels", "units": [], "min": 0.1, "max": 1, "value": 0.55, "why": "Share of the car's weight on the wheels that drive it. 1 for all-wheel drive."},
+        {"id": "air-density", "label": "Air density", "units": ["kg/m³"], "min": 0.5, "max": 1.5, "value": 1.225, "why": "Standard air at sea level and 15 °C."}
+      ],
+      "analyses": [
+        {"id": "top-speed", "label": "Top speed", "trust": "screening", "check": "top-speed", "requirements": ["top-speed", "power"], "references": ["SAE J2263"], "nodes": ["body/shell", "wheels/tire", "drivetrain/gearbox", "drivetrain/reducer", "engine", "motor"]},
+        {"id": "acceleration", "label": "Acceleration", "trust": "screening", "check": "acceleration", "requirements": ["acceleration", "power"], "nodes": ["wheels/tire", "drivetrain", "drivetrain/gearbox", "drivetrain/reducer", "engine", "motor"]},
+        {"id": "mass-budget", "label": "Mass budget", "trust": "screening", "check": "mass-budget", "requirements": ["mass-budget"], "nodes": ["body", "body/chassis", "body/shell", "engine/block", "motor/battery"]},
+        {"id": "part-stress", "label": "Part stress and deflection", "trust": "screening", "where": "Only a plain rectangular block held at one end is estimated, from that part's Decisions. No solver runs on the car's parts.", "nodes": ["body/chassis", "wheels/hub", "drivetrain/axle-shafts"]},
+        {"id": "combustion", "label": "Combustion", "trust": "unsupported", "only": ["car-combustion"], "why": "Nothing here models what happens in the cylinders. The power above is a number you give, not one predicted from the engine's parts.", "nodes": ["engine", "engine/head", "engine/pistons", "engine/valvetrain", "engine/intake"]},
+        {"id": "emissions", "label": "Emissions and fuel economy", "trust": "unsupported", "only": ["car-combustion"], "why": "These are measured on a certified test cycle with a real engine and vehicle.", "references": ["40 CFR Part 86", "40 CFR Part 600", "Regulation (EU) 2024/1257"], "nodes": ["engine", "engine/exhaust", "engine/fuel-tank"]},
+        {"id": "energy-range", "label": "Energy use and range", "trust": "unsupported", "only": ["car-electric"], "why": "No drive-cycle, battery or regeneration model is wired in.", "references": ["40 CFR Part 600"], "nodes": ["motor", "motor/battery"]},
+        {"id": "thermal", "label": "Thermal and cooling", "trust": "unsupported", "why": "No heat generation or heat flow is computed, so no part is known to stay within its temperature limit.", "nodes": ["engine/block", "engine/cooling", "motor/battery", "motor/inverter", "motor/stator", "motor/cooling", "wheels/brake-disc"]},
+        {"id": "drivetrain-dynamics", "label": "Drivetrain dynamics", "trust": "unsupported", "why": "Gear ratios, shift points, shaft twist, vibration and gear tooth loads are not modeled.", "nodes": ["drivetrain", "drivetrain/clutch", "drivetrain/gearbox", "drivetrain/reducer", "drivetrain/propshaft", "drivetrain/differential", "drivetrain/axle-shafts", "engine/crankshaft", "motor/rotor"]},
+        {"id": "crash", "label": "Crash safety", "trust": "unsupported", "why": "No impact simulation is wired in. Crash protection is shown by physical test.", "references": ["49 CFR Part 571", "Regulation (EU) 2018/858"], "nodes": ["body", "body/chassis", "body/shell"]},
+        {"id": "airflow", "label": "Airflow (CFD)", "trust": "unsupported", "why": "No flow solver runs, so the drag coefficient and frontal area stay assumptions.", "nodes": ["body/shell"]},
+        {"id": "handling", "label": "Handling, ride and braking", "trust": "unsupported", "why": "No tire, suspension or braking model is wired in.", "references": ["49 CFR Part 571"], "nodes": ["wheels/tire", "wheels/brake-disc", "wheels/brake-caliper", "body/front-suspension", "body/rear-suspension", "body/steering"]}
+      ]
+    }
+  ]
+}

@@ -65,6 +65,8 @@ The result says which of the two decides it. On a held face only the stress the 
 
 Infill is not modeled: the part is solved solid and the result says so. Layer height has no effect.
 
+![Safety factor on a bar printed standing on end, limited across its layers](screenshots/part-solver-printed.png)
+
 ## Limits
 
 - One part at a time. No assemblies, contact, dynamics, buckling, thermal or nonlinear analysis. Yielding is not modeled: above yield the real part deforms more than shown.

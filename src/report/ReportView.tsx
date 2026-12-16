@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/types';
-import type { CadDocument, PartDocument } from '../precision/documents';
+import { resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
+import { registryFor } from '../analysis/registry';
+import { needsKernel } from '../precision/partSolid';
 import { studiesOf, subjectOf } from '../precision/studies';
 import { faceLabels } from '../precision/topologyLabels';
 import { kernelKey } from '../precision/useKernel';
@@ -27,15 +29,21 @@ function studiedParts(documents: CadDocument[]): PartDocument[] {
 
 const cell = (value: Cell) => typeof value === 'string' ? value : <a href={value.href} target="_blank" rel="noreferrer">{value.text}</a>;
 
+/** Placed parts of an analyzed design whose volume only the kernel knows. */
+function weighedParts(documents: CadDocument[]): PartDocument[] {
+  return documents.flatMap(document => document.kind === 'assembly' && registryFor(document.brief?.templateId)
+    ? document.instances.map(instance => resolvePart(document, instance.reference)).filter(needsKernel) : []);
+}
+
 export function ReportView({ input, evaluate, onClose }: {
-  input: Omit<ReportInput, 'facesOf'>;
+  input: Omit<ReportInput, 'facesOf' | 'rebuilt'>;
   evaluate: (part: KernelPart) => Promise<KernelEvaluation>;
   onClose: () => void;
 }) {
   const view = useRef<HTMLDivElement>(null);
   const [built, setBuilt] = useState<ReadonlyMap<string, KernelEvaluation | string> | null>(null);
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
-  const parts = studiedParts(input.documents);
+  const parts = [...studiedParts(input.documents), ...weighedParts(input.documents)];
   const wanted = JSON.stringify(parts.map(part => kernelKey(kernelPart(part))));
   useEffect(() => {
     let live = true;
@@ -57,6 +65,10 @@ export function ReportView({ input, evaluate, onClose }: {
 
   const report = built && buildReport({
     ...input,
+    rebuilt: part => {
+      const revision = kernelKey(kernelPart(part)), result = built.get(revision);
+      return result && typeof result !== 'string' && result.solid && !result.failure ? { solid: result.solid, revision } : null;
+    },
     facesOf: part => {
       const result = built.get(kernelKey(kernelPart(part)));
       // A part that was not extruded has no named faces to lose.

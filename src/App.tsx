@@ -16,6 +16,7 @@ import { readyExamples, buildReadyExampleDesign, type ReadyExampleId } from './d
 import { IntentFrontDoor } from './intent/IntentFrontDoor';
 import { RequirementList } from './intent/RequirementList';
 import { briefFrom, findRequirement, provenanceLabels, requirementText } from './intent/brief';
+import { fields, type FieldId } from './intent/templates';
 import type { DesignBrief } from './precision/documents';
 import { blankDesignFromBrief } from './lib/blankProject';
 import { VisualCadWorkspace } from './VisualCadWorkspace';
@@ -238,13 +239,12 @@ const makeReferenceImageRecords = (files: File[], source: ReferenceImageSource):
   }));
 
 /** A design with a brief lists what it records, and says which values it assumed. */
-const summarizeBrief = (brief: DesignBrief): string => ['payload', 'reach', 'cycle-time', 'digits', 'grip-force']
+const summarizeBrief = (brief: DesignBrief): string => (Object.keys(fields) as FieldId[])
   .map((id) => {
-    const requirement = findRequirement(brief, id as Parameters<typeof findRequirement>[1]);
+    const requirement = findRequirement(brief, id);
     if (!requirement) return null;
-    const noun = { payload: 'payload', reach: 'reach', 'cycle-time': 'cycle', digits: 'fingers', 'grip-force': 'grip force' }[id];
     const assumed = requirement.provenance === 'defaulted' ? ` (${provenanceLabels.defaulted.toLowerCase()})` : '';
-    return `${requirementText(requirement)} ${noun}${assumed}`;
+    return `${[requirementText(requirement), fields[id].noun].filter(Boolean).join(' ')}${assumed}`;
   })
   .filter(Boolean)
   .join(', ') || 'No target values recorded yet';

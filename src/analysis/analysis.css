@@ -1,0 +1,46 @@
+/* The Analyses panel, on the right edge like a study. A trust chip is read before any
+ * figure: dashed amber is screening, solid blue a solver, grey nothing computed. */
+.precision-app .analysis-panel h4 { margin: 0; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.analysis-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.trust-chip { flex: none; padding: 0 7px; border: 1px solid var(--pw-line, #d4dce4); border-radius: 999px; background: #eef1f4; color: #596a7c; font-size: 10px; font-weight: 500; line-height: 16px; white-space: nowrap; }
+.trust-chip.is-screening { border-style: dashed; border-color: #a65d09; background: transparent; color: #8a4c06; }
+.trust-chip.is-solver { border-color: #225f9f; background: transparent; color: #174f8a; }
+.precision-app .analysis-cards, .precision-app .analysis-inputs, .precision-app .analysis-unsupported, .precision-app .analysis-sources { margin: 0; padding: 0; list-style: none; }
+.precision-app .analysis-cards > li + li { margin-top: 8px; }
+.analysis-card, .analysis-row { padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }
+.analysis-card.is-short { border-color: #d9a25c; box-shadow: inset 3px 0 0 var(--pw-amber); }
+.analysis-card.is-within { box-shadow: inset 3px 0 0 var(--pw-blue); }
+.precision-app .analysis-result { margin-top: 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.precision-app .analysis-verdict { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.analysis-verdict span { color: var(--pw-muted); font-variant-numeric: tabular-nums; }
+.is-short .analysis-verdict strong { color: #8a4c06; }
+.is-within .analysis-verdict strong { color: #174f8a; }
+.precision-app .analysis-fact { margin-top: 4px; }
+.analysis-card details { margin-top: 4px; color: var(--pw-muted); font-size: 11px; }
+.analysis-card summary { min-height: 24px; line-height: 24px; cursor: pointer; }
+.precision-app .analysis-card details p { margin: 0; }
+.analysis-sources { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 11px; }
+.analysis-sources a { display: inline-block; min-height: 24px; line-height: 24px; }
+.analysis-row { margin-top: 8px; }
+.precision-app .analysis-row p { margin-top: 4px; color: var(--pw-muted); }
+.precision-app .analysis-unsupported .analysis-row { margin-top: 0; }
+.analysis-unsupported > li + li { margin-top: 6px !important; }
+.analysis-inputs > li + li { margin-top: 10px; }
+.analysis-inputs label { display: block; }
+.analysis-value { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.precision-app .analysis-value input, .precision-app .analysis-own input { box-sizing: border-box; min-width: 0; min-height: 32px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+.analysis-value input { width: 100%; flex: 1; font-variant-numeric: tabular-nums; }
+.precision-app .analysis-value input[aria-invalid="true"] { border-color: var(--pw-over); }
+.precision-app .analysis-value select { flex: none; min-height: 32px; border-color: #b9c5d2; background: white; }
+.analysis-unit { flex: none; color: var(--pw-muted); }
+.precision-app .analysis-note { margin-top: 2px; color: var(--pw-muted); font-size: 11px; }
+.analysis-from { display: inline-block; margin-right: 2px; padding: 0 6px; border: 1px solid var(--pw-line); border-radius: 999px; color: var(--pw-graphite); line-height: 16px; }
+.analysis-from.is-assumed { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
+.analysis-own { display: flex; gap: 6px; margin-top: 4px; }
+.analysis-own input { flex: 1; }
+.precision-app .analysis-own button { flex: none; min-height: 32px; border-color: var(--pw-line); background: white; }
+.precision-app .analysis-problem { margin-top: 4px; color: var(--pw-over); font-size: 12px; }
+
+/* Where a part node says which analyses bear on it. */
+.system-analyses ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.system-analyses li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; padding: 3px 0; }

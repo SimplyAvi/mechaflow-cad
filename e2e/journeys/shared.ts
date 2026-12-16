@@ -21,12 +21,12 @@ export interface JointSpec {
 /** A requirement the app must record: its label, value and where it says the value came from. */
 export type Recorded = [label: string, value: string, source: 'You said' | 'Inferred' | 'Assumed'];
 
-const stateSentence = async (scope: Locator, sentence: string, submit: string): Promise<void> => {
+export const stateSentence = async (scope: Locator, sentence: string, submit: string): Promise<void> => {
   await scope.getByRole('textbox', { name: 'What are you building?' }).fill(sentence);
   await scope.getByRole('button', { name: submit, exact: true }).click();
 };
 
-const expectRecorded = async ({ page, expect }: StepContext, recorded: Recorded[]): Promise<void> => {
+export const expectRecorded = async ({ page, expect }: StepContext, recorded: Recorded[]): Promise<void> => {
   const list = page.getByRole('region', { name: 'Requirements' });
   for (const [label, value, source] of recorded) {
     const row = list.getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
@@ -457,7 +457,7 @@ export const analyzePart = (id: string, part: string): Step => ({
   },
 });
 
-const openWorkspace = async ({ page, expect }: StepContext): Promise<void> => {
+export const openWorkspace = async ({ page, expect }: StepContext): Promise<void> => {
   await page.goto(workspacePath);
   await expect(page.getByRole('main', { name: /3D workspace|Document modeling workspace/i })).toBeVisible();
 };
@@ -749,7 +749,7 @@ const proposal = (queue: Locator, title: string) => {
   return { card, press: (name: string) => card.getByRole('button', { name, exact: true }).click() };
 };
 
-const saveAndReload = async ({ page, expect }: StepContext): Promise<void> => {
+export const saveAndReload = async ({ page, expect }: StepContext): Promise<void> => {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   await page.reload();
@@ -835,15 +835,15 @@ export interface LinkSpec {
   size: [number, number, number];
 }
 
-const documentCommand = (page: StepContext['page'], name: string) =>
+export const documentCommand = (page: StepContext['page'], name: string) =>
   page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name, exact: true });
 
-const saveDocumentNamed = async ({ page, expect }: StepContext, name: string): Promise<void> => {
+export const saveDocumentNamed = async ({ page, expect }: StepContext, name: string): Promise<void> => {
   await documentCommand(page, 'Save').click();
   await expect(page.getByRole('status').filter({ hasText: `Saved ${name}` })).toBeVisible();
 };
 
-const nameDocument = async ({ page }: StepContext, name: string): Promise<void> => {
+export const nameDocument = async ({ page }: StepContext, name: string): Promise<void> => {
   const title = page.getByRole('textbox', { name: 'Document name' });
   await title.fill(name);
   await title.press('Enter');
@@ -854,7 +854,7 @@ const leaveWorkspace = async (context: StepContext): Promise<void> => {
   await openCockpit(context);
 };
 
-const modelLink = async (context: StepContext, { name, size: [length, width, depth] }: LinkSpec): Promise<void> => {
+export const modelLink = async (context: StepContext, { name, size: [length, width, depth] }: LinkSpec): Promise<void> => {
   const { page } = context;
   await documentCommand(page, 'New part').click();
   await nameDocument(context, name);
@@ -1088,7 +1088,7 @@ const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') =
   };
 };
 
-const leaveForCockpit = async (context: StepContext) => {
+export const leaveForCockpit = async (context: StepContext) => {
   await context.page.getByRole('link', { name: 'Classic cockpit' }).click();
   await openCockpit(context);
 };
@@ -1644,8 +1644,11 @@ export const projectCharter = (id: string, spec: CharterSpec): Step => ({
     await about.getByRole('button', { name: 'Cancel' }).click();
 
     const [kind, requirement] = spec.suggested;
-    for (const name of [kind, requirement]) await card(name).getByRole('button', { name: 'Accept' }).click();
-    await expect(card(requirement).getByRole('button', { name: 'Undo accept' })).toBeVisible();
+    // An accepted card folds up and moves the ones under it, so each lands before the next click.
+    for (const name of [kind, requirement]) {
+      await card(name).getByRole('button', { name: 'Accept' }).click();
+      await expect(card(name).getByRole('button', { name: 'Undo accept' })).toBeVisible();
+    }
     await undo.click();
     await expect(card(requirement).getByRole('button', { name: 'Accept' })).toBeVisible();
     await card(requirement).getByRole('button', { name: 'Accept' }).click();

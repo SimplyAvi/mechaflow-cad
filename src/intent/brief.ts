@@ -12,12 +12,20 @@ export interface Reading {
   values: Partial<Record<FieldId, ReadValue>>;
 }
 
-const number = String.raw`(\d+(?:\.\d+)?)`;
+// Thousands separators are part of the number: "1,400 kg" is not 400 kg.
+const number = String.raw`(?<![\d,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+const toNumber = (text: string): number => Number(text.replaceAll(',', ''));
 const lengthUnits = 'mm|cm|millimet(?:er|re)s?|centimet(?:er|re)s?|meters?|metres?|m|inch(?:es)?|in|feet|ft';
 const massUnits = 'kg|kilograms?|lbs?|pounds?';
 
+const speedUnits = 'km/h|kmh|kph|mph';
+
 const canonicalUnit = (unit: string): string => {
   const lower = unit.toLowerCase();
+  if (/^(km\/h|kmh|kph)$/.test(lower)) return 'km/h';
+  if (lower === 'mph') return 'mph';
+  if (/^kw|^kilowatt/.test(lower)) return 'kW';
+  if (/^(b?hp|horsepower)$/.test(lower)) return 'hp';
   if (/^(kg|kilo)/.test(lower)) return 'kg';
   if (/^(lb|pound)/.test(lower)) return 'lb';
   if (/^(mm|milli)/.test(lower)) return 'mm';
@@ -34,7 +42,7 @@ function near(text: string, words: string, units: string): ReadValue | undefined
   const quantity = String.raw`${number}[ -]?(${units})\b`;
   const match = new RegExp(String.raw`\b(?:${words})\b[^\d.,;\n]{0,18}${quantity}`, 'i').exec(text)
     ?? new RegExp(String.raw`${quantity}[^\d.,;\n]{0,18}\b(?:${words})\b`, 'i').exec(text);
-  return match ? { value: Number(match[1]), unit: canonicalUnit(match[2]), provenance: 'user-stated' } : undefined;
+  return match ? { value: toNumber(match[1]), unit: canonicalUnit(match[2]), provenance: 'user-stated' } : undefined;
 }
 
 const numberWords = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -54,15 +62,48 @@ function readDigits(text: string): ReadValue | undefined {
   return { value: named.size + (thumb ? 1 : 0), unit: null, provenance: 'inferred' };
 }
 
-function readValues(text: string): Reading['values'] {
+/* "0-100 km/h in 8 s", "0 to 60 in 6 seconds", "accelerates to 100 km/h in 9 s".
+ * A bare 100 after zero is km/h and a bare 60 is mph, as people write them. */
+const accelerationText = new RegExp(String.raw`(?:\b0\s*(?:-|–|to)\s*|\baccelerat\w*[^\d.,;\n]{0,18}\bto\s+)(100(?!\d)\s*(?:km/h|kmh|kph)?|60(?!\d)\s*(?:mph)?)`
+  + String.raw`(?!\s*(?:km/h|kmh|kph|mph))[^\d.;\n]{0,24}?${number}\s*(?:s|secs?|seconds?)\b`, 'i');
+
+function readAcceleration(text: string): ReadValue | undefined {
+  const match = accelerationText.exec(text);
+  if (!match) return undefined;
+  const speed = match[1].startsWith('60') ? 's to 60 mph' : 's to 100 km/h';
+  return { value: toNumber(match[2]), unit: speed, provenance: 'user-stated' };
+}
+
+function readTopSpeed(text: string): ReadValue | undefined {
+  // A speed in "0-100 km/h in 8 s" is where the timing ends, not how fast the car goes.
+  const rest = text.replace(accelerationText, ' ');
+  const named = near(rest, 'top speed|max(?:imum)? speed|reach(?:es|ing)?|goes|hits?|do(?:es)?', speedUnits);
+  if (named) return named;
+  const speeds = [...rest.matchAll(new RegExp(String.raw`${number}[ -]?(${speedUnits})(?![\w/])`, 'gi'))];
+  // One lone speed in a sentence about a car is its target; two would be a guess.
+  return speeds.length === 1 ? { value: toNumber(speeds[0][1]), unit: canonicalUnit(speeds[0][2]), provenance: 'inferred' } : undefined;
+}
+
+function readPower(text: string): ReadValue | undefined {
+  const match = new RegExp(String.raw`${number}[ -]?(kw|kilowatts?|b?hp|horsepower)\b`, 'i').exec(text);
+  return match ? { value: toNumber(match[1]), unit: canonicalUnit(match[2]), provenance: 'user-stated' } : undefined;
+}
+
+function readValues(text: string, reads: DomainSpec['reads'] | undefined): Reading['values'] {
   const found: Reading['values'] = {
     payload: near(text, 'payload|lift(?:s|ing)?|carry(?:ing)?|carries|hold(?:s|ing)?|pick(?:s|ing)?(?: up)?', massUnits),
     reach: near(text, 'reach(?:es|ing)?|span|travel|workspace', lengthUnits),
     'cycle-time': near(text, 'cycle|move|stroke|pick|place|within', 's|secs?|seconds?'),
     digits: readDigits(text),
     'grip-force': near(text, 'grip(?:s|ping)?|force|squeeze|pinch', 'n|newtons?'),
+    'top-speed': readTopSpeed(text),
+    acceleration: readAcceleration(text),
+    'mass-budget': near(text, 'mass budget|mass|weigh(?:s|ing)?|weight|curb|kerb', massUnits),
+    power: readPower(text),
   };
-  return Object.fromEntries(Object.entries(found).filter(([, value]) => value && value.value > 0));
+  // A design of no known sort keeps every number it was told.
+  const belongs = (field: string) => !reads || [undefined, reads].includes(fields[field as FieldId].only);
+  return Object.fromEntries(Object.entries(found).filter(([field, value]) => value && value.value > 0 && belongs(field)));
 }
 
 export const findDomain = (id: string | null): DomainSpec | undefined => domains.find(domain => domain.id === id);
@@ -75,9 +116,11 @@ export function kindFrom(statement: string, domain: DomainSpec | undefined): str
   return matches.length === 1 ? matches[0].id : null;
 }
 
-export function readStatement(statement: string): Reading {
+/** `asDomain` is the sort of design the user chose, where the words point elsewhere or nowhere. */
+export function readStatement(statement: string, asDomain?: string | null): Reading {
   const domain = domains.find(candidate => candidate.cues.test(statement));
-  return { domainId: domain?.id ?? null, kindId: kindFrom(statement, domain), values: readValues(statement) };
+  const reads = asDomain === undefined ? domain?.reads : findDomain(asDomain)?.reads;
+  return { domainId: domain?.id ?? null, kindId: kindFrom(statement, domain), values: readValues(statement, reads) };
 }
 
 export interface Choice { id: string | null; chosen: boolean }
@@ -100,7 +143,7 @@ export const kindFor = (statement: string, domainId: string | null, defaults: In
 /** The statement's reading with the project's values behind it. A project value is
  * used for its own kind of design, or where the chosen kind asks for that field. */
 export function scopedReading(statement: string, domainId: string | null, kindId: string | null, defaults: IntentDefaults): Reading {
-  const reading = readStatement(statement);
+  const reading = readStatement(statement, domainId);
   const asks = findKind(findDomain(domainId), kindId)?.assumes ?? {};
   const given = Object.entries(defaults.fields).filter(([field]) => domainId === defaults.domainId || field in asks);
   return { ...reading, values: { ...Object.fromEntries(given), ...reading.values } };
