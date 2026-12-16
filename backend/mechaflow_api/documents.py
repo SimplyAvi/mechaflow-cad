@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.18"
+DOCUMENT_SCHEMA_VERSION = "2.19"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -859,6 +859,9 @@ class Study(DocumentModel):
     fixtures: list[StudyFixture] = Records
     loads: list[StudyLoad] = Records
     metadata: Metadata
+    # A successful solver result retained with the study. The frontend owns its
+    # detailed result shape; this envelope stays open for solver additions.
+    solved_result: Metadata | None = None
 
     @model_validator(mode="after")
     def check_identities(self) -> Study:
@@ -1590,7 +1593,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.18"] = Field(alias="schema_version")
+    schema_version: Literal["2.19"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1705,14 +1708,15 @@ def upgrade_document(data: Any) -> Any:
             document.setdefault("nodes", [])
         document.setdefault("nets", [])
         document.setdefault("routes", [])
-        for mate in document.get("mates") or []:
-            _upgrade_mate(mate)
-        # A proposed mate is compared with the applied one, so both gain the same field.
-        for proposal in document.get("proposals") or []:
-            for change in (proposal.get("changes") or []) if isinstance(proposal, dict) else []:
-                if isinstance(change, dict) and change.get("collection") == "mates":
-                    _upgrade_mate(change.get("before"))
-                    _upgrade_mate(change.get("after"))
+        if before("2.8"):
+            for mate in document.get("mates") or []:
+                _upgrade_mate(mate)
+            # A proposed mate is compared with the applied one, so both gain the same field.
+            for proposal in document.get("proposals") or []:
+                for change in (proposal.get("changes") or []) if isinstance(proposal, dict) else []:
+                    if isinstance(change, dict) and change.get("collection") == "mates":
+                        _upgrade_mate(change.get("before"))
+                        _upgrade_mate(change.get("after"))
     return upgraded
 
 

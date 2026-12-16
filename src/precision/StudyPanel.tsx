@@ -18,6 +18,9 @@ import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, type Solver } from '../solver/useSolver';
 import type { MeshDensity } from '../solver/api';
+import { kernelPart } from '../kernel/types';
+import { kernelKey } from './useKernel';
+import { editDocument } from './documentFile';
 import type { Documents } from './useDocuments';
 import type { Modeling } from './useModeling';
 
@@ -82,9 +85,22 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
 
   const document = documents.active?.file.document;
   const subject = document && subjectOf(document, instanceId);
+  const study = document ? studyFor(document, instanceId) : undefined;
+  const solveId = document && study ? solveKey(document.id, study.id) : null;
+  const liveSolveState = solveId ? solver.states.get(solveId) : undefined;
+  useEffect(() => {
+    if (!document || !subject || !study || liveSolveState?.phase !== 'solved' || study.solvedResult?.fingerprint === liveSolveState.fingerprint) return;
+    const solved = liveSolveState;
+    documents.apply(editDocument(document, draft => {
+      const saved = draft.studies?.find(item => item.id === study.id);
+      if (saved) saved.solvedResult = {
+        fingerprint: solved.fingerprint, documentRevision: document.revision,
+        geometryRevision: kernelKey(kernelPart(subject.part)), result: solved.result, notes: solved.notes,
+      };
+    }), 'Save solver result', 'Solver result saved with the study.');
+  }, [document, documents, liveSolveState, study, subject]);
   if (!document || !subject) return null;
   const title = `Study of ${subject.name}`;
-  const study = studyFor(document, instanceId);
   const refusal = analysisRefusal(subject.part);
 
   const heading = <div className="queue-heading">
@@ -108,8 +124,12 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const massKg = partMassKg(subject.part, modeling.assembling.rebuilt, modeling.assembling.library);
   const printed = studyMaterial(document, instanceId);
   const process = subject.part.manufacturing?.process;
-  const key = solveKey(document.id, study.id);
-  const solveState = solver.states.get(key);
+  const key = solveId!;
+  const persistedSolveState = study.solvedResult && {
+    phase: 'solved' as const, fingerprint: study.solvedResult.fingerprint,
+    result: study.solvedResult.result, notes: study.solvedResult.notes,
+  };
+  const solveState = liveSolveState ?? persistedSolveState;
   const prepared = prepareStudy(document, study, built);
   const fingerprint = prepared && 'spec' in prepared ? prepared.spec.fingerprint : null;
   const startSolve = () => {

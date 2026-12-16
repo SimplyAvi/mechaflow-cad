@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.18`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.19`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -192,4 +192,6 @@ It records where each later step attaches.
 | Step | Attaches as |
 | --- | --- |
 | Motor sizing | A driven mate's `drive` states the speed and range to meet. No load or torque is recorded yet. |
-| Saved solver results | The [part solver](part-solver.md) keeps results in the session. Saving them needs the mesh setting and the inputs they were solved from, so a stale result can still be told apart. |
+| Saved solver results | A study's optional `solvedResult` keeps the solver result, notes, fingerprint, document revision and geometry revision it was solved against. A result whose fingerprint no longer matches is reported as out of date. |
+
+Version `2.19` adds this optional study result. Older files remain valid and load without a result.
