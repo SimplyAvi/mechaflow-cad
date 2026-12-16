@@ -29,7 +29,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
     </dl>
     <h3>Shortcuts</h3>
     <label className="help-toggle">
-      <input type="checkbox" checked={singleKeys} onChange={event => onSingleKeys(event.target.checked)} />
+      <input name="single-key-shortcuts" type="checkbox" checked={singleKeys} onChange={event => onSingleKeys(event.target.checked)} />
       Single-key shortcuts
     </label>
     <p className="help-note">Turn these off if speech input or a screen reader sends stray letters. {shortcutText({ key: 'z', mod: true })} style shortcuts stay on.</p>

@@ -24,7 +24,7 @@ function LengthForm({ label, submit, initialMm, units, onSubmit }: {
   };
   return <form className="length-form" onSubmit={send}>
     <label>{label} ({units})
-      <input autoFocus inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} />
+      <input name="length" autoFocus inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} />
     </label>
     <button type="submit" className="is-primary">{submit}</button>
   </form>;
@@ -96,12 +96,12 @@ function SketchPanel({ modeling, onClose, onDone }: { modeling: Modeling; onClos
       {!session!.plane ? <p>Click a plane in the viewport, or use a button above.</p> : <>
         <p className="panel-progress" role="status">{progress}</p>
         <form className="point-form" onSubmit={add}>
-          <label>U ({units})<input aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
-          <label>V ({units})<input aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
+          <label>U ({units})<input name="point-u" aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
+          <label>V ({units})<input name="point-v" aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
           <button type="submit" disabled={closed}>Add point</button>
         </form>
         {tool === 'arc' && <label className="panel-check">
-          <input type="checkbox" checked={clockwise} onChange={event => modeling.setClockwise(event.target.checked)} />Clockwise arc
+          <input name="clockwise" type="checkbox" checked={clockwise} onChange={event => modeling.setClockwise(event.target.checked)} />Clockwise arc
         </label>}
         <p className="panel-note">
           {tool === 'arc' ? 'Semicircle: the next point is the other end of its diameter. ' : ''}

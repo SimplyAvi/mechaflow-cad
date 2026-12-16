@@ -127,7 +127,9 @@
 .view-cube polygon { fill: var(--pw-surface); stroke: #8796a6; stroke-width: 0.04; stroke-linejoin: round; }
 .view-cube [data-view]:hover polygon { fill: #dce8f4; }
 .view-cube text { fill: var(--pw-graphite); stroke: none; font-size: 0.42px; text-anchor: middle; dominant-baseline: central; }
-.view-axis { pointer-events: none; }
+.view-axis, .view-cube-label { pointer-events: none; }
+/* A halo in the face color breaks any axis line passing behind the name. */
+.view-cube .view-cube-label { paint-order: stroke; stroke: var(--pw-surface); stroke-width: 0.16; stroke-linejoin: round; }
 .view-axis line { stroke-width: 0.08; }
 .view-axis text { font-weight: 700; }
 .view-cube .view-axis-x line { stroke: #b3403a; } .view-cube .view-axis-x text { fill: #b3403a; }
