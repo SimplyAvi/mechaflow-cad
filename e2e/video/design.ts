@@ -125,6 +125,8 @@ export const design: Actions = {
       await rest(page);
       await beat(page, 1500);
       await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+      // The ribbon changes under the pointer and would otherwise open a tooltip there.
+      await rest(page);
       await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
     },
   },
