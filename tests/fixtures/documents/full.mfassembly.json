@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -119,13 +119,76 @@
                 "start": "a",
                 "end": "b",
                 "valueMm": 40
+              },
+              {
+                "id": "end-round",
+                "kind": "diameter",
+                "entityId": "bc",
+                "valueMm": 20
               }
             ],
             "constraints": [
               {
-                "id": "joined",
+                "id": "anchored",
                 "kind": "coincident",
-                "pointId": "a"
+                "refs": [
+                  "a",
+                  "origin"
+                ]
+              },
+              {
+                "id": "level",
+                "kind": "horizontal",
+                "refs": [
+                  "ab"
+                ]
+              },
+              {
+                "id": "level-ends",
+                "kind": "horizontal",
+                "refs": [
+                  "d",
+                  "c"
+                ]
+              },
+              {
+                "id": "upright",
+                "kind": "vertical",
+                "refs": [
+                  "da"
+                ]
+              },
+              {
+                "id": "same-way",
+                "kind": "parallel",
+                "refs": [
+                  "ab",
+                  "cd"
+                ]
+              },
+              {
+                "id": "square",
+                "kind": "perpendicular",
+                "refs": [
+                  "ab",
+                  "da"
+                ]
+              },
+              {
+                "id": "matched",
+                "kind": "equal",
+                "refs": [
+                  "ab",
+                  "cd"
+                ]
+              },
+              {
+                "id": "smooth",
+                "kind": "tangent",
+                "refs": [
+                  "ab",
+                  "bc"
+                ]
               }
             ],
             "metadata": {}
@@ -214,6 +277,92 @@
           }
         ],
         "features": [
+          {
+            "id": "horn-sketch",
+            "kind": "sketch",
+            "name": "Horn layout",
+            "planeId": "servo-XY",
+            "points": [
+              {
+                "id": "hub",
+                "uv": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "arm",
+                "uv": [
+                  12,
+                  0
+                ]
+              },
+              {
+                "id": "up",
+                "uv": [
+                  0,
+                  12
+                ]
+              }
+            ],
+            "entities": [
+              {
+                "id": "bore",
+                "kind": "circle",
+                "center": "hub",
+                "radius": 3
+              },
+              {
+                "id": "reach",
+                "kind": "line",
+                "start": "hub",
+                "end": "arm"
+              },
+              {
+                "id": "rise",
+                "kind": "line",
+                "start": "hub",
+                "end": "up"
+              }
+            ],
+            "dimensions": [
+              {
+                "id": "bore-size",
+                "kind": "diameter",
+                "entityId": "bore",
+                "valueMm": 6
+              },
+              {
+                "id": "swing",
+                "kind": "angle",
+                "a": "reach",
+                "b": "rise",
+                "flipA": false,
+                "flipB": false,
+                "sign": 1,
+                "valueDeg": 90
+              }
+            ],
+            "constraints": [
+              {
+                "id": "centred",
+                "kind": "coincident",
+                "refs": [
+                  "hub",
+                  "origin"
+                ]
+              },
+              {
+                "id": "same-reach",
+                "kind": "equal",
+                "refs": [
+                  "reach",
+                  "rise"
+                ]
+              }
+            ],
+            "metadata": {}
+          },
           {
             "id": "block",
             "kind": "imported-primitive",

@@ -1,6 +1,72 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "AngleDimension": {
+      "additionalProperties": false,
+      "description": "From line ``a`` to line ``b``, each read start to end unless flipped. ``sign`` is the turn direction.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "angle",
+          "title": "Kind",
+          "type": "string"
+        },
+        "a": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "A",
+          "type": "string"
+        },
+        "b": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "B",
+          "type": "string"
+        },
+        "flipA": {
+          "title": "Flipa",
+          "type": "boolean"
+        },
+        "flipB": {
+          "title": "Flipb",
+          "type": "boolean"
+        },
+        "sign": {
+          "enum": [
+            1,
+            -1
+          ],
+          "title": "Sign",
+          "type": "integer"
+        },
+        "valueDeg": {
+          "exclusiveMaximum": 180,
+          "exclusiveMinimum": 0,
+          "title": "Valuedeg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "a",
+        "b",
+        "flipA",
+        "flipB",
+        "sign",
+        "valueDeg"
+      ],
+      "title": "AngleDimension",
+      "type": "object"
+    },
     "AssemblyDocument": {
       "additionalProperties": false,
       "properties": {
@@ -310,6 +376,90 @@
         "plane"
       ],
       "title": "DatumPlane",
+      "type": "object"
+    },
+    "DiameterDimension": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "diameter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "entityId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Entityid",
+          "type": "string"
+        },
+        "valueMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Valuemm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "entityId",
+        "valueMm"
+      ],
+      "title": "DiameterDimension",
+      "type": "object"
+    },
+    "DistanceDimension": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "distance",
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "End",
+          "type": "string"
+        },
+        "valueMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Valuemm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "start",
+        "end",
+        "valueMm"
+      ],
+      "title": "DistanceDimension",
       "type": "object"
     },
     "ExtrudeFeature": {
@@ -1173,7 +1323,7 @@
       "title": "SketchArc",
       "type": "object"
     },
-    "SketchConstraint": {
+    "SketchCircle": {
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -1184,70 +1334,76 @@
           "type": "string"
         },
         "kind": {
-          "const": "coincident",
+          "const": "circle",
           "title": "Kind",
           "type": "string"
         },
-        "pointId": {
+        "center": {
           "maxLength": 4096,
           "minLength": 1,
           "pattern": "\\S",
-          "title": "Pointid",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "kind",
-        "pointId"
-      ],
-      "title": "SketchConstraint",
-      "type": "object"
-    },
-    "SketchDimension": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Id",
+          "title": "Center",
           "type": "string"
         },
-        "kind": {
-          "const": "distance",
-          "title": "Kind",
-          "type": "string"
-        },
-        "start": {
-          "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Start",
-          "type": "string"
-        },
-        "end": {
-          "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "End",
-          "type": "string"
-        },
-        "valueMm": {
+        "radius": {
           "exclusiveMinimum": 0,
           "maximum": 100000,
-          "title": "Valuemm",
+          "title": "Radius",
           "type": "number"
         }
       },
       "required": [
         "id",
         "kind",
-        "start",
-        "end",
-        "valueMm"
+        "center",
+        "radius"
       ],
-      "title": "SketchDimension",
+      "title": "SketchCircle",
+      "type": "object"
+    },
+    "SketchConstraint": {
+      "additionalProperties": false,
+      "description": "A geometric relation between points and entities, in the order the kind reads them.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "coincident",
+            "horizontal",
+            "vertical",
+            "parallel",
+            "perpendicular",
+            "equal",
+            "tangent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "refs"
+      ],
+      "title": "SketchConstraint",
       "type": "object"
     },
     "SketchFeature": {
@@ -1292,6 +1448,7 @@
             "discriminator": {
               "mapping": {
                 "arc": "#/$defs/SketchArc",
+                "circle": "#/$defs/SketchCircle",
                 "line": "#/$defs/SketchLine"
               },
               "propertyName": "kind"
@@ -1302,6 +1459,9 @@
               },
               {
                 "$ref": "#/$defs/SketchArc"
+              },
+              {
+                "$ref": "#/$defs/SketchCircle"
               }
             ]
           },
@@ -1311,7 +1471,25 @@
         },
         "dimensions": {
           "items": {
-            "$ref": "#/$defs/SketchDimension"
+            "discriminator": {
+              "mapping": {
+                "angle": "#/$defs/AngleDimension",
+                "diameter": "#/$defs/DiameterDimension",
+                "distance": "#/$defs/DistanceDimension"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DistanceDimension"
+              },
+              {
+                "$ref": "#/$defs/DiameterDimension"
+              },
+              {
+                "$ref": "#/$defs/AngleDimension"
+              }
+            ]
           },
           "maxItems": 1000,
           "title": "Dimensions",
@@ -1423,7 +1601,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.0",
+      "const": "2.1",
       "title": "Schema Version",
       "type": "string"
     },

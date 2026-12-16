@@ -6,6 +6,8 @@ import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
+import v21Assembly from '../../tests/fixtures/documents/v21-assembly.mfassembly.json';
+import v21Part from '../../tests/fixtures/documents/v21-part.mfpart.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -16,7 +18,7 @@ import { insertPart, newAssembly, newPart, type DocumentFile } from './documents
 import { encode, PROJECT_MANIFEST, sha256 } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
-import { addPoint, closeLoop, finishSketch, newSketch } from './sketchDraft';
+import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { extrudeSketch, setPartVisibility } from './partAuthoring';
 
 const patched = (source: unknown, changes: Record<string, unknown>) => {
@@ -33,20 +35,21 @@ const patched = (source: unknown, changes: Record<string, unknown>) => {
 describe('documents shared with the backend', () => {
   it('writes documents that satisfy the generated schema', () => {
     let part = newPart();
-    let sketch = newSketch(part.datumPlanes[0].id);
-    for (const uv of [[0, 0], [40, 0], [40, 20]] as [number, number][]) sketch = addPoint(sketch, uv, 'line');
-    part = finishSketch(part, closeLoop(sketch));
+    let draft = newDraft(newSketch(part.datumPlanes[0].id));
+    for (const uv of [[0, 0], [40, 0], [40, 20]] as [number, number][]) draft = addPoint(draft, uv, 'line');
+    const { sketch } = closeLoop(draft);
+    part = finishSketch(part, sketch);
     part = extrudeSketch(part, sketch.id, 8);
     part = setPartVisibility(part, { kind: 'planes' }, true);
     const assembly = insertPart(newAssembly(), part);
     for (const document of [newPart(), newAssembly(), part, assembly, sampleAssemblyDocument()]) {
       const file = saveDocument(document);
-      expect(file.schema_version).toBe('2.0');
+      expect(file.schema_version).toBe('2.1');
       expect(() => assertShape('DocumentFile', JSON.parse(JSON.stringify(file)))).not.toThrow();
     }
   });
 
-  it.each([['full', full], ['part', v2Part], ['assembly', v2Assembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['part', v21Part], ['assembly', v21Assembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -69,8 +72,11 @@ describe('documents shared with the backend', () => {
   });
 });
 
-describe('version 1 saved documents', () => {
-  it.each([['part', v1Part, v2Part], ['assembly', v1Assembly, v2Assembly]])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
+describe('earlier saved documents', () => {
+  it.each([
+    ['1.0 part', v1Part, v21Part], ['1.0 assembly', v1Assembly, v21Assembly],
+    ['2.0 part', v2Part, v21Part], ['2.0 assembly', v2Assembly, v21Assembly],
+  ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
     expect(file).toEqual(expected);
@@ -83,7 +89,7 @@ describe('version 1 saved documents', () => {
     expect(() => openDocument(patched(v1Assembly, { '/document/parts': [] }))).toThrow('Missing part reference');
   });
 
-  it('reopens version 1 browser storage, keeps its bytes until a change, then saves version 2', async () => {
+  it('reopens version 1 browser storage, keeps its bytes until a change, then saves the current version', async () => {
     const { files, directory } = memoryProject();
     const bytes = encode(v1Part), hash = await sha256(bytes), id = v1Part.document.id;
     const path = `versions/${await sha256(new TextEncoder().encode(id))}/${hash}.mfpart.json`;
@@ -93,14 +99,14 @@ describe('version 1 saved documents', () => {
     const documents = new SavedDocuments(directory);
 
     const opened = (await documents.open())!;
-    expect(opened.file).toEqual(v2Part);
+    expect(opened.file).toEqual(v21Part);
     const resaved = await documents.save(opened.file, opened.token, opened.file);
     expect(resaved.token.sha256).toBe(hash);
     expect(files.get(path)).toEqual(bytes);
 
     const renamed: DocumentFile = saveDocument({ ...opened.file.document, name: 'Renamed' }, opened.file);
     const saved = await documents.save(renamed, resaved.token, resaved.file);
-    expect(saved.file).toMatchObject({ schema_version: '2.0', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
+    expect(saved.file).toMatchObject({ schema_version: '2.1', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
     expect(files.get(path)).toEqual(bytes);
     expect((await documents.open())!.file).toEqual(saved.file);
   });

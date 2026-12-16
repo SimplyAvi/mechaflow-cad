@@ -10,7 +10,7 @@ import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
   fail: false, events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) {
@@ -23,6 +23,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected = spies.setSelected;
   setDimensions = spies.setDimensions;
   setSketch = spies.setSketch;
+  setSketchLabels = spies.setSketchLabels;
   setExploded = spies.setExploded;
   dispose = spies.dispose;
 } }));
@@ -67,7 +68,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
   it('starts with no document and honest, disabled tools', async () => {
     await project().mount();
     expect(screen.getByRole('heading', { name: 'No document open' })).toBeVisible();
-    for (const name of ['Save', 'Download', 'Fit', 'New sketch', 'Edit sketch', 'Extrude', 'Cut', 'Rectangle']) unavailable(name);
+    for (const name of ['Save', 'Download', 'Fit', 'New sketch', 'Edit sketch', 'Extrude', 'Cut']) unavailable(name);
     expect(tree().getByText('Open or create a document to see its tree.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Classic cockpit' })).toHaveAttribute('href', '/?workspace=cockpit');
   });

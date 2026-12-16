@@ -19,11 +19,16 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     build: {
       rolldownOptions: {
+        // The sketch solver imports node:module only when it finds itself running under Node.
+        onLog(level, log, handler) {
+          if (!(log.message.includes('node:module') && log.message.includes('planegcs'))) handler(level, log);
+        },
         output: {
           // The 3D workspace is the only importer of Three.js; keep its core in a
           // separate, cacheable chunk under the default size advisory.
           codeSplitting: { groups: [
             { name: 'three-core', test: /node_modules[\\/]three[\\/]build[\\/]three\.core/ },
+            { name: 'three-renderer', test: /node_modules[\\/]three[\\/](build[\\/]three\.module|examples[\\/]jsm)/ },
             // Validates documents against schema/document.schema.json; split out for the same reason.
             { name: 'schema-validator', test: /node_modules[\\/](ajv|fast-deep-equal|fast-uri|json-schema-traverse)[\\/]/ },
           ] },

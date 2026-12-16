@@ -1,19 +1,32 @@
 export type UV = readonly [number, number];
 
-/** One closed loop of lines and arcs over shared point identities, in millimeters.
- * The renderer needs only this much of a sketch: no constraints, dimensions or document.
+/** One closed loop of lines and arcs over shared point identities, or one circle,
+ * in millimeters. The renderer needs only this much of a sketch.
  */
 export interface ProfileOutline {
   points: { id: string; uv: [number, number] }[];
   entities: (
     | { id: string; kind: 'line'; start: string; end: string }
     | { id: string; kind: 'arc'; start: string; end: string; center: string; clockwise: boolean }
+    | { id: string; kind: 'circle'; center: string; radius: number }
   )[];
 }
 export const PROFILE_CHORD_TOLERANCE_MM = 0.002;
 const cross = (a: UV, b: UV): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: UV, b: UV): UV => [a[0] - b[0], a[1] - b[1]];
 const distance = (a: UV, b: UV): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+function circleProfile(c: UV, radius: number): { points: UV[]; areaMm2: number; bounds: [UV, UV] } {
+  if (!Number.isFinite(radius) || radius < 0.01) throw Error('Degenerate circle: the radius must be at least 0.01 mm.');
+  const step = 2 * Math.acos(Math.max(-1, 1 - PROFILE_CHORD_TOLERANCE_MM / radius));
+  const count = Math.max(32, Math.ceil(2 * Math.PI / Math.min(Math.PI / 16, step)));
+  if (count > 4096) throw Error('Profile exceeds the bounded tessellation limit.');
+  const points = Array.from({ length: count }, (_, i): UV => {
+    const angle = 2 * Math.PI * i / count;
+    return [c[0] + radius * Math.cos(angle), c[1] + radius * Math.sin(angle)];
+  });
+  return { points, areaMm2: Math.PI * radius * radius, bounds: [[c[0] - radius, c[1] - radius], [c[0] + radius, c[1] + radius]] };
+}
 
 /** Ordered single-loop profile. Circular arcs remain exact canonical entities.
  * Samples are disposable; intersections closer than tessellation tolerance are unsupported.
@@ -26,7 +39,10 @@ export function closedProfile(sketch: ProfileOutline): { points: UV[]; areaMm2: 
     if (!p || p.some(v => !Number.isFinite(v))) throw Error('Missing or invalid profile point.');
     return p;
   };
-  const entities = sketch.entities;
+  const [only] = sketch.entities;
+  if (only?.kind === 'circle' && sketch.entities.length === 1) return circleProfile(point(only.center), only.radius);
+  const entities = sketch.entities.flatMap(e => e.kind === 'circle' ? [] : [e]);
+  if (entities.length !== sketch.entities.length) throw Error('A circle is a profile on its own. Delete it or the other edges.');
   if (entities.length < 2 || entities.some((e, i) => e.end !== entities[(i + 1) % entities.length].start)) throw Error('Open profile: use shared endpoint identities to close the ordered loop.');
   if (new Set(entities.map(e => e.start)).size !== entities.length) throw Error('Profile revisits an endpoint.');
   const samples: UV[] = [], owners: number[] = [], extrema: UV[] = [];

@@ -21,7 +21,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.0"
+DOCUMENT_SCHEMA_VERSION = "2.1"
+_READABLE_VERSIONS = ("1.0", "2.0")
+# The sketch plane's origin: a fixed point every sketch has and none stores.
+_ORIGIN = "origin"
+# How far a stored dimension may sit from the geometry: the sketch solver's own precision.
+_SOLVED_MM = 1e-6
+_SOLVED_DEG = 1e-4
 _MAX_LENGTH_MM = 100000
 _MAX_METADATA_DEPTH = 40
 
@@ -83,10 +89,17 @@ class SketchArc(DocumentModel):
     clockwise: bool
 
 
-SketchEntity = Annotated[SketchLine | SketchArc, Field(discriminator="kind")]
+class SketchCircle(DocumentModel):
+    id: Text
+    kind: Literal["circle"]
+    center: Text
+    radius: Length
 
 
-class SketchDimension(DocumentModel):
+SketchEntity = Annotated[SketchLine | SketchArc | SketchCircle, Field(discriminator="kind")]
+
+
+class DistanceDimension(DocumentModel):
     id: Text
     kind: Literal["distance"]
     start: Text
@@ -94,10 +107,35 @@ class SketchDimension(DocumentModel):
     value_mm: Length
 
 
-class SketchConstraint(DocumentModel):
+class DiameterDimension(DocumentModel):
     id: Text
-    kind: Literal["coincident"]
-    point_id: Text
+    kind: Literal["diameter"]
+    entity_id: Text
+    value_mm: Length
+
+
+class AngleDimension(DocumentModel):
+    """From line ``a`` to line ``b``, each read start to end unless flipped. ``sign`` is the turn direction."""
+
+    id: Text
+    kind: Literal["angle"]
+    a: Text
+    b: Text
+    flip_a: bool
+    flip_b: bool
+    sign: Literal[1, -1]
+    value_deg: Annotated[float, Field(gt=0, lt=180)]
+
+
+SketchDimension = Annotated[DistanceDimension | DiameterDimension | AngleDimension, Field(discriminator="kind")]
+
+
+class SketchConstraint(DocumentModel):
+    """A geometric relation between points and entities, in the order the kind reads them."""
+
+    id: Text
+    kind: Literal["coincident", "horizontal", "vertical", "parallel", "perpendicular", "equal", "tangent"]
+    refs: Annotated[list[Text], Field(min_length=1, max_length=2)]
 
 
 class SketchFeature(DocumentModel):
@@ -114,43 +152,142 @@ class SketchFeature(DocumentModel):
     @model_validator(mode="after")
     def check_topology(self) -> SketchFeature:
         ids = _unique(self.points, "sketch point")
-        _unique(self.entities, "sketch entity")
-        _unique(self.dimensions, "sketch dimension")
-        _unique(self.constraints, "sketch constraint")
+        entity_ids = _unique(self.entities, "sketch entity")
+        if _ORIGIN in ids | entity_ids or ids & entity_ids:
+            raise ValueError("sketch identities must be distinct")
+        if _unique(self.dimensions, "sketch dimension") & _unique(self.constraints, "sketch constraint"):
+            raise ValueError("sketch identities must be distinct")
         for entity in self.entities:
+            if isinstance(entity, SketchCircle):
+                if entity.center not in ids:
+                    raise ValueError("invalid circle")
+                continue
             if entity.start not in ids or entity.end not in ids or entity.start == entity.end:
                 raise ValueError("invalid sketch endpoint topology")
             if isinstance(entity, SketchArc) and entity.center not in ids:
                 raise ValueError("invalid circular arc")
-        points = {point.id: point.uv for point in self.points}
         for dimension in self.dimensions:
-            if dimension.start not in ids or dimension.end not in ids:
-                raise ValueError("unsupported or dangling sketch dimension")
-            measured = math.dist(points[dimension.start], points[dimension.end])
-            if abs(measured - dimension.value_mm) > 1e-8 * max(1.0, dimension.value_mm):
-                raise ValueError("dimension disagrees with canonical sketch points")
-        if any(constraint.point_id not in ids for constraint in self.constraints):
-            raise ValueError("unsupported sketch constraint")
+            self._check_dimension(dimension)
+        for constraint in self.constraints:
+            if not self._accepts(constraint.kind, constraint.refs):
+                raise ValueError("unsupported or dangling sketch constraint")
         return self
 
-    def check_closed_loop(self) -> None:
-        """An extrusion needs one ordered loop over shared point identities."""
+    def _coordinates(self) -> dict[str, list[float]]:
+        return {_ORIGIN: [0.0, 0.0]} | {point.id: point.uv for point in self.points}
 
-        points = {point.id: point.uv for point in self.points}
-        entities = self.entities
-        if len(entities) < 2 or any(
-            entity.end != entities[(index + 1) % len(entities)].start for index, entity in enumerate(entities)
-        ):
-            raise ValueError("open profile: use shared endpoint identities to close the ordered loop")
-        if len({entity.start for entity in entities}) != len(entities):
+    def _kind_of(self, ref: str) -> str | None:
+        if ref == _ORIGIN or any(point.id == ref for point in self.points):
+            return "point"
+        return next((entity.kind for entity in self.entities if entity.id == ref), None)
+
+    def _radius(self, entity: SketchArc | SketchCircle) -> float:
+        if isinstance(entity, SketchCircle):
+            return entity.radius
+        points = self._coordinates()
+        return math.dist(points[entity.start], points[entity.center])
+
+    def _check_dimension(self, dimension: SketchDimension) -> None:
+        """A dimension names what exists and agrees with the geometry it drives."""
+
+        points = self._coordinates()
+        entities = {entity.id: entity for entity in self.entities}
+        dangling = ValueError("unsupported or dangling sketch dimension")
+        if isinstance(dimension, DistanceDimension):
+            if dimension.start not in points or dimension.end not in points or dimension.start == dimension.end:
+                raise dangling
+            measured, wanted = math.dist(points[dimension.start], points[dimension.end]), dimension.value_mm
+            allowed = _SOLVED_MM * max(1.0, wanted)
+        elif isinstance(dimension, DiameterDimension):
+            entity = entities.get(dimension.entity_id)
+            if not isinstance(entity, SketchArc | SketchCircle):
+                raise dangling
+            measured, wanted = 2 * self._radius(entity), dimension.value_mm
+            allowed = _SOLVED_MM * max(1.0, wanted)
+        else:
+            first, second = entities.get(dimension.a), entities.get(dimension.b)
+            if not isinstance(first, SketchLine) or not isinstance(second, SketchLine) or dimension.a == dimension.b:
+                raise dangling
+            ax, ay = (end - start for start, end in zip(points[first.start], points[first.end], strict=True))
+            bx, by = (end - start for start, end in zip(points[second.start], points[second.end], strict=True))
+            flip = 1 if dimension.flip_a == dimension.flip_b else -1
+            measured = math.degrees(math.atan2(flip * (ax * by - ay * bx), flip * (ax * bx + ay * by)))
+            wanted, allowed = dimension.sign * dimension.value_deg, _SOLVED_DEG
+        if abs(measured - wanted) > allowed:
+            raise ValueError("dimension disagrees with canonical sketch points")
+
+    def _accepts(self, constraint: str, refs: list[str]) -> bool:
+        kinds = [self._kind_of(ref) for ref in refs]
+        if None in kinds or len(set(refs)) != len(refs):
+            return False
+        if constraint in ("horizontal", "vertical"):
+            return kinds == ["line"] or kinds == ["point", "point"]
+        if len(refs) != 2:
+            return False
+        a, b = kinds
+        round_kinds = ("arc", "circle")
+        if constraint == "coincident":
+            if a != "point":
+                return False
+            if b == "point":
+                return True
+            curve = next(entity for entity in self.entities if entity.id == refs[1])
+            return isinstance(curve, SketchCircle) or refs[0] not in (curve.start, curve.end)
+        if constraint in ("parallel", "perpendicular"):
+            return a == b == "line"
+        if constraint == "equal":
+            return a == b == "line" or (a in round_kinds and b in round_kinds)
+        return b in round_kinds and (a == "line" or a in round_kinds)
+
+    def check_closed_loop(self) -> None:
+        """An extrusion needs one circle, or one loop of edges joined end to end.
+
+        Edges join by sharing a point or through coincidence constraints, in any order
+        and direction. Mirrors ``profileOf`` in ``src/precision/sketchGeometry.ts``.
+        """
+
+        if any(isinstance(entity, SketchCircle) for entity in self.entities):
+            if len(self.entities) > 1:
+                raise ValueError("a circle is a closed loop on its own")
+            if self.entities[0].radius < 0.01:
+                raise ValueError("degenerate profile edge")
+            return
+        points = self._coordinates()
+        parent: dict[str, str] = {}
+
+        def join(point: str) -> str:
+            while point in parent:
+                point = parent[point]
+            return point
+
+        for constraint in self.constraints:
+            if constraint.kind != "coincident" or any(self._kind_of(ref) != "point" for ref in constraint.refs):
+                continue
+            first, second = (join(ref) for ref in constraint.refs)
+            if first != second:
+                parent[second] = first
+        rest = [(join(entity.start), join(entity.end), entity) for entity in self.entities]
+        if len(rest) < 2:
+            raise ValueError("open profile: join the edges into one closed loop")
+        ordered = [rest.pop(0)]
+        while rest:
+            tail = ordered[-1][1]
+            index = next((i for i, edge in enumerate(rest) if tail in edge[:2]), None)
+            if index is None:
+                raise ValueError("open profile: join the edges into one closed loop")
+            start, end, entity = rest.pop(index)
+            ordered.append((start, end, entity) if start == tail else (end, start, entity))
+        if ordered[-1][1] != ordered[0][0]:
+            raise ValueError("open profile: join the edges into one closed loop")
+        if len({start for start, _, _ in ordered}) != len(ordered):
             raise ValueError("profile revisits an endpoint")
-        for entity in entities:
-            if math.dist(points[entity.start], points[entity.end]) < 0.01:
+        for start, end, entity in ordered:
+            if math.dist(points[start], points[end]) < 0.01:
                 raise ValueError("degenerate profile edge")
             if isinstance(entity, SketchArc):
-                radius = math.dist(points[entity.start], points[entity.center])
-                other = math.dist(points[entity.end], points[entity.center])
-                if radius < 0.01 or abs(radius - other) > 1e-8 * max(1.0, radius):
+                radius = math.dist(points[start], points[entity.center])
+                other = math.dist(points[end], points[entity.center])
+                if radius < 0.01 or abs(radius - other) >= _SOLVED_MM:
                     raise ValueError("arc endpoints must have the same nonzero radius")
 
 
@@ -461,7 +598,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.0"] = Field(alias="schema_version")
+    schema_version: Literal["2.1"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -476,36 +613,53 @@ class DocumentFile(DocumentModel):
 # Compatibility reader
 
 
-def _upgrade_part(part: Any) -> None:
-    if isinstance(part, dict):
+def _upgrade_part(part: Any, version: str) -> None:
+    if not isinstance(part, dict):
+        return
+    if version == "1.0":
         part.setdefault("ports", [])
         part.setdefault("material", None)
         part.setdefault("source", {"kind": "custom"})
+    features = part.get("features")
+    for feature in features if isinstance(features, list) else []:
+        if not isinstance(feature, dict) or feature.get("kind") != "sketch":
+            continue
+        constraints = feature.get("constraints")
+        if isinstance(constraints, list):
+            # Before 2.1 a constraint only noted a shared endpoint; the shared identity already says so.
+            feature["constraints"] = [
+                item for item in constraints
+                if not (isinstance(item, dict) and item.get("kind") == "coincident" and "pointId" in item)
+            ]
 
 
 def upgrade_document(data: Any) -> Any:
     """Bring a saved document file to the current version. Other input is returned unchanged.
 
-    Version 1.0 has no ports, material, source, mates or grounded flag. Defaults are
-    deterministic, so a part and the copy pinned inside an assembly stay identical.
+    Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
+    2.0 have coincidence notes that constrain nothing. Both changes are deterministic, so
+    a part and the copy pinned inside an assembly stay identical.
     """
 
-    if not isinstance(data, dict) or data.get("schema_version") != "1.0":
+    if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
         return data
+    version = data["schema_version"]
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
     if not isinstance(document, dict):
         return upgraded
     if document.get("kind") == "part":
-        _upgrade_part(document)
+        _upgrade_part(document, version)
     elif document.get("kind") == "assembly":
-        document.setdefault("mates", [])
+        if version == "1.0":
+            document.setdefault("mates", [])
         for part in document.get("parts") or []:
-            _upgrade_part(part)
-        for instance in document.get("instances") or []:
-            if isinstance(instance, dict):
-                instance.setdefault("grounded", False)
+            _upgrade_part(part, version)
+        if version == "1.0":
+            for instance in document.get("instances") or []:
+                if isinstance(instance, dict):
+                    instance.setdefault("grounded", False)
     return upgraded
 
 

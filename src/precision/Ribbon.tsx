@@ -1,5 +1,8 @@
-import { useId, type ReactNode } from 'react';
+import { Fragment, useId, type ReactNode } from 'react';
 import { moveFocus } from './keyboard';
+import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
+import { canCloseLoop, type SketchTool } from './sketchDraft';
+import type { ConstraintKind } from './documents';
 import type { AuthoringUnit } from '../types';
 import type { Documents } from './useDocuments';
 import type { Modeling } from './useModeling';
@@ -33,6 +36,10 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   </div>;
 }
 
+const constraintLabels: Record<ConstraintKind, string> = {
+  coincident: 'Coincident', horizontal: 'Horizontal', vertical: 'Vertical', parallel: 'Parallel',
+  perpendicular: 'Perpendicular', equal: 'Equal', tangent: 'Tangent',
+};
 const unitNames: Record<AuthoringUnit, string> = { mm: 'Millimeters', cm: 'Centimeters', m: 'Meters', in: 'Inches' };
 
 export interface RibbonProps {
@@ -50,7 +57,7 @@ export interface RibbonProps {
 
 export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onToggleTree, onToggleExploded, onFit }: RibbonProps) {
   const { active, storage, busy } = documents;
-  const { document, part, sketch, extrusion, session, sketching, draft, tool, panel } = modeling;
+  const { document, part, sketch, extrusion, session, sketching, tool, panel } = modeling;
   const explain = documents.announce;
   const run = (label: ReactNode, reason: string | false | undefined, onRun?: () => void, extra?: Partial<CommandProps>) =>
     <Command reason={reason} onRun={onRun} onExplain={explain} {...extra}>{label}</Command>;
@@ -61,52 +68,64 @@ export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, on
   const noScene = sceneError && 'The 3D view is unavailable.';
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
   const drawing = session?.draft ?? null;
-  const notDrawing = !drawing && 'Pick a datum plane first.';
-  const noEdges = notDrawing || (!draft!.entities.length && 'Add an edge first.');
+  const notSelected = !drawing && 'Pick a datum plane first.';
+  const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
+    : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
+  const toolButton = (label: string, name: SketchTool) =>
+    run(label, notSelected, () => modeling.chooseTool(name), { pressed: Boolean(drawing) && tool === name });
 
   return <div className="precision-ribbon" role="toolbar" aria-label="CAD commands" onKeyDown={event => moveFocus(event, 'horizontal', 'button')}>
-    <Group label="Document">
-      {run('New part', locked, () => documents.create('part'))}
-      {run('New assembly', locked, () => documents.create('assembly'))}
-      {run('Open…', locked, onOpen)}
-      {run('Save', noDocument || locked || (storage === 'unavailable' && 'Browser storage is unavailable. Use Download.'), () => void documents.save())}
-      {run('Download', noDocument || locked, documents.download)}
-    </Group>
-
-    {document?.kind !== 'assembly' && <Group label="Sketch">
-      {sketching ? <>
-        {run('Polyline', notDrawing, () => modeling.setTool('line'), { pressed: Boolean(drawing) && tool === 'line' })}
-        {run('Arc 180°', notDrawing, () => modeling.setTool('arc'), { pressed: Boolean(drawing) && tool === 'arc' })}
-      </> : <>
-        {run('New sketch', needPart || unready || noScene || (part!.features.length > 0 && 'A part holds one sketch and one extrusion. Use Edit sketch.'), modeling.startSketch, { primary: part?.features.length === 0 })}
-        {run('Edit sketch', needPart || unready || noScene || (!sketch && 'This part has no sketch yet.'), modeling.editSketch)}
-      </>}
-      {run('Rectangle', 'Rectangle is not implemented yet. Draw it with Polyline.')}
-      {run('Circle', 'Circle is not implemented yet. Two 180° arcs make one.')}
-      {run('Trim', 'Trim is not implemented.')}
-      {run('Constraints', 'There is no constraint solver yet. Edges share endpoints; nothing else is held.')}
-      {sketching && <>
-        {run('Undo point', notDrawing || (!draft!.points.length && 'No point to remove.'), modeling.undo)}
-        {run('Close profile', noEdges, modeling.closeProfile)}
-        {run('Finish sketch', noEdges, modeling.finish, { primary: true })}
+    {sketching ? <>
+      <Group label="Draw">
+        {toolButton('Select', 'select')}
+        {toolButton('Line', 'line')}
+        {toolButton('Rectangle', 'rectangle')}
+        {toolButton('Circle', 'circle')}
+        {toolButton('Arc', 'arc')}
+      </Group>
+      <Group label="Constrain">
+        {constraintKinds.map(kind => <Fragment key={kind}>
+          {run(constraintLabels[kind], notSelected || solverDown || modeling.constraintReason(kind), () => modeling.constrain(kind))}
+        </Fragment>)}
+        {run('Dimension', notSelected || solverDown || (!modeling.canDimension && DIMENSION_NEEDS), () => modeling.openDimension(), { expanded: panel === 'dimension' })}
+      </Group>
+      <Group label="Edit">
+        {run('Undo', !session!.history.length && 'Nothing to undo.', modeling.undo)}
+        {run('Delete', !modeling.picked.length && 'Select geometry to delete.', modeling.deletePicked)}
+      </Group>
+      <Group label="Sketch">
+        {run('Close profile', notSelected || (!canCloseLoop(session!.draft!) && 'Draw an open run of edges first.'), modeling.closeProfile)}
+        {run('Finish sketch', notSelected || (!session!.draft!.sketch.entities.length && 'Add an edge first.'), modeling.finish, { primary: true })}
         {run('Cancel', false, modeling.cancel)}
-      </>}
-    </Group>}
+      </Group>
+    </> : <>
+      <Group label="Document">
+        {run('New part', locked, () => documents.create('part'))}
+        {run('New assembly', locked, () => documents.create('assembly'))}
+        {run('Open…', locked, onOpen)}
+        {run('Save', noDocument || locked || (storage === 'unavailable' && 'Browser storage is unavailable. Use Download.'), () => void documents.save())}
+        {run('Download', noDocument || locked, documents.download)}
+      </Group>
 
-    {document?.kind !== 'assembly' && <Group label="Features">
-      {run('Extrude', needPart || locked || (!sketch && 'Finish a closed sketch first.') || (part!.body !== null && 'This part already has a solid. Use Edit depth.'), () => modeling.openPanel('depth'), { primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion })}
-      {run('Edit depth', needPart || locked || (!extrusion && 'Extrude a sketch first.'), () => modeling.openPanel('depth'), { expanded: panel === 'depth' && Boolean(extrusion) })}
-      {run('Dimension', needPart || unready || (!(draft ?? sketch)?.entities.length && 'Draw a closed profile first.'), () => modeling.openPanel('dimension'), { expanded: panel === 'dimension' })}
-      {run('Cut', 'Boolean cut is not implemented.')}
-      {run('Datum plane', 'Only the three default datum planes are available.')}
-    </Group>}
+      {document?.kind !== 'assembly' && <Group label="Sketch">
+        {run('New sketch', needPart || unready || noScene || (part!.features.length > 0 && 'A part holds one sketch and one extrusion. Use Edit sketch.'), modeling.startSketch, { primary: part?.features.length === 0 })}
+        {run('Edit sketch', needPart || unready || noScene || (!sketch && 'This part has no sketch yet.'), () => modeling.editSketch())}
+      </Group>}
 
-    {document?.kind === 'assembly' && <Group label="Assembly">
-      {run('Insert component', 'Inserting parts is not in this workspace yet.')}
-      {run('Open part', 'Opening a part from its assembly is not in this workspace yet.')}
-      {run('Explode', sceneError ? noScene : modeling.solids.length < 2 && 'Exploding needs at least two components.', onToggleExploded, { pressed: exploded })}
-      {run('Edit in context', 'Editing a part inside its assembly is not implemented.')}
-    </Group>}
+      {document?.kind !== 'assembly' && <Group label="Features">
+        {run('Extrude', needPart || locked || (!sketch && 'Finish a closed sketch first.') || (part!.body !== null && 'This part already has a solid. Use Edit depth.'), () => modeling.openPanel('depth'), { primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion })}
+        {run('Edit depth', needPart || locked || (!extrusion && 'Extrude a sketch first.'), () => modeling.openPanel('depth'), { expanded: panel === 'depth' && Boolean(extrusion) })}
+        {run('Cut', 'Boolean cut is not implemented.')}
+        {run('Datum plane', 'Only the three default datum planes are available.')}
+      </Group>}
+
+      {document?.kind === 'assembly' && <Group label="Assembly">
+        {run('Insert component', 'Inserting parts is not in this workspace yet.')}
+        {run('Open part', 'Opening a part from its assembly is not in this workspace yet.')}
+        {run('Explode', sceneError ? noScene : modeling.solids.length < 2 && 'Exploding needs at least two components.', onToggleExploded, { pressed: exploded })}
+        {run('Edit in context', 'Editing a part inside its assembly is not implemented.')}
+      </Group>}
+    </>}
 
     <Group label="View">
       {run('Tree', false, onToggleTree, { expanded: treeOpen })}

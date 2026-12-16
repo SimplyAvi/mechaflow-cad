@@ -8,6 +8,8 @@
     "arm.keep-modeling",
     "arm.parts",
     "arm.save-reopen",
+    "arm.sketch-circle",
+    "arm.sketch-constraints",
     "arm.solids-render",
     "arm.wiring",
     "arm.workspace-document",
@@ -20,6 +22,7 @@
     "hand.keep-modeling",
     "hand.parts",
     "hand.save-reopen",
+    "hand.sketch-constraints",
     "hand.solids-render",
     "hand.wiring",
     "hand.workspace-document"

@@ -8,6 +8,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
+import { LabelLayer } from './LabelLayer';
+import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
 
 /** Camera basis in world space, for orientation indicators. */
@@ -19,7 +21,8 @@ export interface ViewOrientation {
 
 export interface SceneEvents {
   onPlanePick?: (plane: SketchPlane) => void;
-  onSketchPoint?: (uv: [number, number]) => void;
+  onSketchPoint?: (uv: [number, number], tolerance: number) => void;
+  onLabel?: (id: string) => void;
   onSelect: (id: string | null) => void;
   onError: (message: string) => void;
   onViewChange: (orientation: ViewOrientation) => void;
@@ -39,6 +42,7 @@ export class SceneController {
   private dimensions: ProjectedDimensions;
   private dimensionContent: DimensionContent | null = null;
   private sketch: SketchScene;
+  private labels: LabelLayer;
   private resizeObserver: ResizeObserver;
   private frame = 0;
   private explosionFrame = 0;
@@ -92,16 +96,18 @@ export class SceneController {
     this.floor.add(shadow, grid);
     this.sketch = new SketchScene({
       onPlane: plane => this.events.onPlanePick?.(plane),
-      onPoint: uv => this.events.onSketchPoint?.(uv),
+      onPoint: (uv, tolerance) => this.events.onSketchPoint?.(uv, tolerance),
     });
     this.scene.add(this.floor, this.solids, this.sketch.group);
 
     canvas.addEventListener('pointerdown', this.pointerDown);
     canvas.addEventListener('pointerup', this.pointerUp);
     canvas.addEventListener('pointercancel', this.pointerCancel);
+    canvas.addEventListener('pointermove', this.pointerMove);
     canvas.addEventListener('keydown', this.keyDown);
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
+    this.labels = new LabelLayer(canvas, id => this.events.onLabel?.(id));
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -147,6 +153,7 @@ export class SceneController {
     const owner = this.dimensionContent?.anchor ? null : this.meshes.find(mesh => mesh.userData.partId === this.selected) ?? null;
     this.dimensions.update(owner, this.meshes, this.camera, this.width, this.height);
     this.renderer.render(this.scene, this.camera);
+    this.labels.update(this.camera, this.width, this.height);
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
   }
@@ -203,7 +210,13 @@ export class SceneController {
 
   setSketch(presentation: SketchPresentation): void {
     this.sketch.show(presentation);
+    this.sketch.hover(null);
     this.canvas.style.cursor = presentation.mode === 'view' ? '' : 'crosshair';
+    this.invalidate();
+  }
+
+  setSketchLabels(labels: SketchLabel[]): void {
+    this.labels.set(labels);
     this.invalidate();
   }
 
@@ -249,15 +262,26 @@ export class SceneController {
 
   private pointerCancel = () => { this.pointerStart = null; };
 
+  private rayAt(event: PointerEvent): { ray: Raycaster; rect: DOMRect } {
+    const rect = this.canvas.getBoundingClientRect();
+    const ray = new Raycaster();
+    this.camera.updateMatrixWorld(true);
+    ray.setFromCamera(new Vector2((event.clientX - rect.x) / rect.width * 2 - 1, -(event.clientY - rect.y) / rect.height * 2 + 1), this.camera);
+    return { ray, rect };
+  }
+
+  private pointerMove = (event: PointerEvent) => {
+    if (this.sketch.mode !== 'draw' || event.buttons) return;
+    this.sketch.hover(this.rayAt(event).ray);
+    this.invalidate();
+  };
+
   private pointerUp = (event: PointerEvent) => {
     const start = this.pointerStart;
     this.pointerStart = null;
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
-    const rect = this.canvas.getBoundingClientRect();
-    const ray = new Raycaster();
-    this.camera.updateMatrixWorld(true);
-    ray.setFromCamera(new Vector2((event.clientX - rect.x) / rect.width * 2 - 1, -(event.clientY - rect.y) / rect.height * 2 + 1), this.camera);
+    const { ray, rect } = this.rayAt(event);
     if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height)) return;
     this.solids.updateMatrixWorld(true);
     const hit = ray.intersectObjects(this.meshes, false)[0];
@@ -312,10 +336,12 @@ export class SceneController {
     cancelAnimationFrame(this.explosionFrame);
     this.resizeObserver.disconnect();
     this.dimensions.dispose();
+    this.labels.dispose();
     this.controls.dispose();
     this.canvas.removeEventListener('pointerdown', this.pointerDown);
     this.canvas.removeEventListener('pointerup', this.pointerUp);
     this.canvas.removeEventListener('pointercancel', this.pointerCancel);
+    this.canvas.removeEventListener('pointermove', this.pointerMove);
     this.canvas.removeEventListener('keydown', this.keyDown);
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     this.clearSolids();

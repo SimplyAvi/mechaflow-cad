@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { moveFocus } from './keyboard';
+import { stateNames } from './SketchBrowser';
 import { lengthText, type Modeling } from './useModeling';
 
 interface RowProps {
@@ -60,7 +61,7 @@ export function FeatureTree({ modeling }: { modeling: Modeling }) {
         </li>)}</ul>
       </li>
       {sketch && <li>
-        <Row glyph="sketch" label={sketch.name} detail={`${sketch.entities.length} edges`} locked={locked} selected={is('sketch', sketch.id)}
+        <Row glyph="sketch" label={sketch.name} detail={modeling.analysis ? stateNames[modeling.analysis.state] : undefined} locked={locked} selected={is('sketch', sketch.id)}
           onSelect={() => modeling.select({ kind: 'sketch', id: sketch.id })} onOpen={modeling.editSketch}
           visible={visibility!.sketch(sketch.id)} subject="sketch"
           onToggle={() => modeling.setVisible({ kind: 'sketch', id: sketch.id }, !visibility!.sketch(sketch.id))} />

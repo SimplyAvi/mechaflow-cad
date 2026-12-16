@@ -44,6 +44,8 @@ export const robotArm: Journey = {
     shared.workspaceSolids('arm'),
     shared.workspaceDocument('arm', 'Elbow'),
     shared.featureHistory('arm', 'Elbow'),
+    shared.sketchConstraints('arm'),
+    shared.sketchCircle('arm'),
     feature('standard-parts', 'F20', 'Insert a standard M5 screw from the parts library by default', async (context) => {
       await selectPart(context, 'Shoulder motor');
       await context.page.getByRole('button', { name: /standard parts library/i }).click();
