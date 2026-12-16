@@ -4,6 +4,7 @@ import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelSolid } from '../kernel/types';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
+import { placesOn, useConnectorEditor } from './useConnectorEditor';
 import type { AuthoringUnit } from '../types';
 import { documentSolids, needsKernel } from './documentAdapter';
 import { sharedView, type LibraryView } from '../library/view';
@@ -38,7 +39,7 @@ import { useKernel, type KernelJob } from './useKernel';
 export const sketchPlanes: SketchPlane[] = ['XY', 'XZ', 'YZ'];
 
 /** `element` narrows a selected solid to one of its faces or edges. */
-export type Selection = { kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate'; id: string; element?: string } | null;
+export type Selection = { kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate' | 'port'; id: string; element?: string } | null;
 /** One undoable moment of a sketch. The tool travels with it, because the clicks of
  * an unfinished shape only mean something to the tool that took them. */
 interface SketchState { draft: Draft; tool: SketchTool }
@@ -128,6 +129,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // The edge or face under the pointer or focus in a list, marked on the model.
   const [preview, setPreview] = useState<Highlight>(noHighlight);
   const editor = useFeatureEditor(documents, part, units);
+  const connector = useConnectorEditor(documents, part, units);
 
   /** Whose study the study panel shows: a component, or the part itself (null). */
   const [studying, setStudying] = useState<{ instanceId: string | null } | null>(null);
@@ -143,6 +145,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setTarget(null);
     setProblem('');
     setPreview(noHighlight);
+    connector.close();
     setStudying(null);
   }
 
@@ -168,7 +171,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     return list;
   }, [document, part, studied]);
-  const pickJob = useMemo(() => part && picking ? { id: `${part.id}:pick`, part: partBefore(part, picking.id) } : null, [part, picking?.id, picking?.kind]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
+  // A connector sits on a face of the finished solid; an imported solid has no exact faces.
+  const placing = connector.draft !== null && Boolean(extrusion);
+  const pickJob = useMemo(() => part && (picking || placing) ? { id: `${part.id}:pick`, part: picking ? partBefore(part, picking.id) : kernelPart(part) } : null, [part, picking?.id, picking?.kind, placing]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
   const kernel = useKernel(pickJob ? [...jobs, pickJob] : jobs, createKernel);
 
   const rebuilds = jobs.map(job => kernel.rebuild(job));
@@ -227,11 +232,11 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (!displayed) return [];
     // While a profile is drawn the solid would cover it: hide it, or ghost it to place a cut.
     if (sketching && !editingCutSketch) return [];
-    if (displayed.kind === 'part' && !editor.draft && !sketching && !partVisibility(displayed).body) return [];
+    if (displayed.kind === 'part' && !editor.draft && !connector.draft && !sketching && !partVisibility(displayed).body) return [];
     const shown = documentSolids(displayed, rebuilt);
     return sketching ? shown.map(item => ({ ...item, ghost: true })) : shown;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exactKey stands for the kernel's solids.
-  }, [displayed, sketching, editingCutSketch, exactKey, editor.draft === null]);
+  }, [displayed, sketching, editingCutSketch, exactKey, editor.draft === null, connector.draft === null]);
 
   const selected = selection?.kind === 'solid' ? solids.find(solid => solid.id === selection.id) : undefined;
   const element = useMemo(() => {
@@ -243,6 +248,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return edge && { key: edge.key, type: 'edge' as const, label: edge.label, value: edge.lengthMm };
   }, [selected, selection]);
   const feature = selection?.kind === 'feature' ? part?.features.find(item => item.id === selection.id) : undefined;
+
+  /** Where the open connector panel can put it. */
+  const places = useMemo(() => connector.draft && part ? placesOn(part, topology) : [], [connector.draft === null, part, topology]); // eslint-disable-line react-hooks/exhaustive-deps -- typing changes no face.
 
   /** Faces and edges marked on the model for the open panel. */
   const highlight = useMemo((): Highlight => {
@@ -258,8 +266,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       };
     }
     if (draft?.kind === 'fillet' || draft?.kind === 'chamfer') return { faces: [], edges: [...draft.edges.map(edgeKey), ...preview.edges] };
+    const chosen = connector.draft && places.find(place => place.key === connector.draft!.place);
+    if (chosen?.ref) {
+      const at = [connector.draft!.u, connector.draft!.v].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units));
+      return { faces: [chosen.key], edges: [], circle: at.every(Number.isFinite) ? { center: fromFaceUV(at as [number, number], chosen.normal, chosen.center), normal: chosen.normal, radius: 2.5 } : undefined };
+    }
     return noHighlight;
-  }, [editor.draft, preview, topology, units]);
+  }, [editor.draft, connector.draft, places, preview, topology, units]);
   const draft = session?.draft ?? null;
   const unsavedDrawing = Boolean(draft && (draft.sketch.points.length || draft.pending.length));
   const shownSketch = session ? draft?.sketch : sketch;
@@ -284,6 +297,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (next?.id !== selection?.id) {
       setPanel(null);
       editor.close();
+      connector.close();
     }
     setProblem('');
   };
@@ -298,6 +312,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const openPanel = (next: FeaturePanel) => {
     setPanel(next);
     editor.close();
+    connector.close();
     if (next !== 'dimension') setTarget(null);
     setProblem('');
   };
@@ -308,7 +323,18 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setProblem('');
     setPreview(noHighlight);
     if (!featureId) setSelection(null);
+    connector.close();
     editor.open(kind, featureId);
+    kernel.retry();
+  };
+
+  /** Open the connector panel, for a new connector or an existing one. */
+  const openConnector = (portId?: string) => {
+    setPanel(null);
+    setProblem('');
+    editor.close();
+    setSelection(portId ? { kind: 'port', id: portId } : null);
+    connector.open(portId);
     kernel.retry();
   };
 
@@ -358,6 +384,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   const startSketch = () => {
     editor.close();
+    connector.close();
     setPreviewPlane(null);
     setSelection(null);
     resetSketching();
@@ -371,6 +398,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (!part || !sketch) return;
     const solved = solver?.analyze(sketch).sketch ?? sketch;
     editor.close();
+    connector.close();
     setSelection({ kind: 'sketch', id: sketch.id });
     resetSketching();
     setTool('select');
@@ -506,6 +534,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       // An open editor would still show the value from before.
       setPanel(null);
       closeFeature();
+      connector.close();
       assembling.cancelMate();
       setProblem('');
     }
@@ -609,9 +638,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** The size shown on the selected solid. */
   const dimension = useMemo((): DimensionContent | null => {
     // A face or edge is measured in the selection panel, not by the body's callout.
-    if (editor.draft || presentation.mode !== 'view' || !selected || element || labels.length) return null;
+    if (editor.draft || connector.draft || presentation.mode !== 'view' || !selected || element || labels.length) return null;
     return { owner: selected.id, text: sizeText(selected, units), onActivate: extrusion ? () => openPanel('depth') : undefined };
-  }, [presentation, selected, element, units, extrusion, labels, editor.draft]); // eslint-disable-line react-hooks/exhaustive-deps -- openPanel only sets state.
+  }, [presentation, selected, element, units, extrusion, labels, editor.draft, connector.draft]); // eslint-disable-line react-hooks/exhaustive-deps -- openPanel only sets state.
 
   const selectedMate = selection?.kind === 'mate' ? assembling.shown?.mates.find(mate => mate.id === selection.id) : undefined;
   /** The solid drawn as selected: for a mate, the component it moves. */
@@ -627,6 +656,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     evaluate: kernel.check,
     selection, selected, element, select, filter, setFilter, feature,
     editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
+    connector, openConnector, places,
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,
     session, sketching, draft, tool, chooseTool,
     picked, toggle, constrain, target, openDimension, applyDimension,

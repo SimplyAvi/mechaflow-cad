@@ -5,6 +5,10 @@ import { journeys } from './journeys';
 
 let stopBackend: (() => Promise<void>) | undefined;
 
+/** A journey grows with every step that gets built, so its time limit does too. What a step
+ * waits for still has its own, much shorter, limit. */
+const STEP_BUDGET_MS = 8_000;
+
 // Playwright requires an object pattern here even when no fixture is used.
 // eslint-disable-next-line no-empty-pattern
 test.beforeEach(async ({}, testInfo) => {
@@ -16,12 +20,9 @@ test.afterEach(async () => {
   stopBackend = undefined;
 });
 
-// A journey is many features in one session and grows with each of them. Every step
-// has its own timeout for a hang; this one only bounds the whole run on a slow runner.
-test.describe.configure({ timeout: 8 * 60_000 });
-
 for (const journey of journeys) {
   test(journey.title, async ({ browser, context, page }, testInfo) => {
+    test.setTimeout(journey.steps.length * STEP_BUDGET_MS);
     await runJourney(journey, { browser, context, page, testInfo });
   });
 }

@@ -33,11 +33,12 @@ def load(name: str) -> Any:
 
 
 def load_current(name: str) -> Any:
-    """A fixture at the current version: that number and, on an assembly, the empty system tree."""
+    """A fixture at the current version: that number and, on an assembly, the empty records added since."""
 
     saved = {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
     if saved["document"]["kind"] == "assembly":
-        saved["document"].setdefault("nodes", [])
+        for added in ("nodes", "nets", "routes"):
+            saved["document"].setdefault(added, [])
     return saved
 
 
@@ -52,16 +53,6 @@ def unframed(value: Any) -> Any:
     if "instanceId" in result and "portId" in result:
         result["frame"] = None
     return result
-
-
-def undriven(value: Any) -> Any:
-    """The same data as it was before mates could carry a drive."""
-
-    if isinstance(value, list):
-        return [undriven(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    return {key: undriven(item) for key, item in value.items() if key != "drive"}
 
 
 def renamed_caps(value: Any) -> Any:
@@ -129,7 +120,7 @@ def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) 
     for record in [document, *document.get("parts", [])]:
         record["proposals"] = []
     if document["kind"] == "assembly":
-        document["nodes"] = []
+        document.update(nodes=[], nets=[], routes=[])
     assert dump_document(read_document(saved)) == expected
 
 
@@ -151,8 +142,8 @@ def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: st
 def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.7"
-    current = load(current_name)
-    assert dump_document(read_document(saved)) == (unframed(undriven(current)) if "assembly" in saved_name else current)
+    expected = unframed(load_current(saved_name)) if "assembly" in saved_name else load(current_name)
+    assert dump_document(read_document(saved)) == expected
 
 
 @pytest.mark.parametrize(
@@ -162,49 +153,29 @@ def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: st
 def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.8"
-    assert dump_document(read_document(saved)) == undriven(load(current_name))
+    expected = load_current(saved_name) if "assembly" in saved_name else load(current_name)
+    assert dump_document(read_document(saved)) == expected
 
 
 @pytest.mark.parametrize(
-    ("saved_name", "current_name"),
+    "saved_name",
     [
-        ("v29-assembly.mfassembly.json", "full.mfassembly.json"),
-        ("v29-standard-parts.mfassembly.json", "standard-parts.mfassembly.json"),
-        ("v29-part.mfpart.json", "featured.mfpart.json"),
-    ],
+        f"v{version}-{kind}"
+        for version in ("29", "210", "211", "212")
+        for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
+    ]
+    + ["v211-studied.mfassembly.json", "v212-studied.mfassembly.json"],
 )
-def test_a_2_9_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] == "2.9"
-    assert dump_document(read_document(saved)) == undriven(load(current_name))
-
-
-@pytest.mark.parametrize(
-    ("saved_name", "current_name"),
-    [("v210-part.mfpart.json", "featured.mfpart.json"), ("v210-assembly.mfassembly.json", "full.mfassembly.json")],
-)
-def test_a_2_10_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
-    saved = load(saved_name)
-    assert saved["schema_version"] == "2.10"
-    upgraded = dump_document(read_document(saved))
-    assert upgraded == load(current_name)
-    assert "studies" not in upgraded["document"]
-
-
-@pytest.mark.parametrize(
-    ("saved_name", "current_name"),
-    [
-        ("v211-part.mfpart.json", "featured.mfpart.json"),
-        ("v211-assembly.mfassembly.json", "full.mfassembly.json"),
-        ("v211-studied.mfassembly.json", "studied.mfassembly.json"),
-    ],
-)
-def test_a_2_11_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
-    saved = load(saved_name)
-    assert saved["schema_version"] == "2.11"
-    upgraded = dump_document(read_document(saved))
-    assert upgraded == load(current_name)
-    assert "decisions" not in upgraded["document"]
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12")
+    opened = dump_document(read_document(saved))
+    schema_validator().validate(opened)
+    # Nothing changes but the version and, before wiring, an assembly's two empty lists.
+    assert opened == load_current(saved_name)
+    assert "decisions" not in opened["document"]
+    if saved["schema_version"] in ("2.9", "2.10"):
+        assert "studies" not in opened["document"]
 
 
 def test_decisions_round_trip() -> None:

@@ -36,7 +36,7 @@ A published standard part version never changes, price and mass included, so a n
 
 ### Updating
 
-**Review** lists each newer version with what differs (name, size, facts, ratings, price, or features, ports, material), and what updating does to each assembly: the copies replaced, the selection checks re-run against the new ratings, and any mate that loses its port. **Update** repoints every assembly that uses the old version and keeps positions, mates and stated demands. The result is unsaved, and Undo takes it back.
+**Review** lists each newer version with what differs (name, size, facts, ratings, price, or features, ports, material), and what updating does to each assembly: the copies replaced, the selection checks re-run against the new ratings, any mate that loses its port, and any wired pin the new version lacks, which is disconnected. **Update** repoints every assembly that uses the old version and keeps positions, mates and stated demands. The result is unsaved, and Undo takes it back.
 
 ## Project folder
 

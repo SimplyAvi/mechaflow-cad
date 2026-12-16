@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.12",
+  "schema_version": "2.13",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -276,6 +276,15 @@
             },
             "pins": [],
             "metadata": {}
+          },
+          {
+            "id": "tap",
+            "name": "Sensor tap",
+            "kind": "electrical",
+            "frame": {"originMm": [20, 10, 6], "zAxis": [0, 0, 1], "xAxis": [1, 0, 0]},
+            "face": {"featureId": "extrude", "face": "end"},
+            "pins": ["SIG", "GND"],
+            "metadata": {}
           }
         ],
         "material": {
@@ -496,6 +505,7 @@
             "id": "lead",
             "name": "Servo lead",
             "kind": "electrical",
+            "connector": "Dupont 2.54 mm, 3-pin",
             "frame": null,
             "face": null,
             "pins": [
@@ -588,6 +598,29 @@
           ]
         },
         "drive": {"rotationRadPerS": 1.5, "translationMmPerS": null, "rotationRad": [-1, 1], "translationMm": null},
+        "metadata": {}
+      }
+    ],
+    "nets": [
+      {
+        "id": "net-sig",
+        "name": "SIG",
+        "signal": "signal",
+        "gaugeAwg": 24,
+        "pins": [
+          {"instanceId": "servo-1", "portId": "lead", "pin": "SIG"},
+          {"instanceId": "link-1", "portId": "tap", "pin": "SIG"}
+        ],
+        "metadata": {}
+      }
+    ],
+    "routes": [
+      {
+        "id": "run-servo-tap",
+        "ends": [{"instanceId": "servo-1", "portId": "lead"}, {"instanceId": "link-1", "portId": "tap"}],
+        "via": [{"instanceId": "servo-1", "atMm": [20, 0, 30]}],
+        "lengthMm": 180,
+        "minBendRadiusMm": null,
         "metadata": {}
       }
     ],

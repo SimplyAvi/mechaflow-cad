@@ -21,8 +21,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.12"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11")
+DOCUMENT_SCHEMA_VERSION = "2.13"
+# Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -454,6 +455,8 @@ class Port(DocumentModel):
     frame: Frame | None
     face: FaceReference | None
     pins: list[Text] = Records
+    # The connector fitted here, for the harness bill of materials, such as "JST XH 3-pin".
+    connector: Text = Field(default=None)
     metadata: Metadata
 
 
@@ -1112,6 +1115,51 @@ AssemblyDelta = Annotated[
 ]
 
 
+# Wiring: nets say what is connected, cable routes say where the wire runs
+
+
+class PortEnd(DocumentModel):
+    """An electrical port on one instance."""
+
+    instance_id: Text
+    port_id: Text
+
+
+class NetPin(PortEnd):
+    pin: Text
+
+
+class Net(DocumentModel):
+    """Pins that are electrically one. With more than two, each is wired from the first."""
+
+    id: Text
+    name: Text
+    signal: Literal["power", "ground", "signal", "data"]
+    gauge_awg: Annotated[int, Field(ge=0, le=40)]
+    pins: Annotated[list[NetPin], Field(min_length=2, max_length=1000)]
+    metadata: Metadata
+
+
+class RouteWaypoint(DocumentModel):
+    """A point the wire passes, in one instance's part coordinates, so it moves with it."""
+
+    instance_id: Text
+    at_mm: Vec3
+
+
+class CableRoute(DocumentModel):
+    """What the user decided about the wires between two connectors. A null field is automatic."""
+
+    id: Text
+    ends: Annotated[list[PortEnd], Field(min_length=2, max_length=2)]
+    via: Annotated[list[RouteWaypoint], Field(max_length=100)] | None
+    # The length every wire of the run is cut to.
+    length_mm: Length | None
+    # From the cable's datasheet. Null uses an estimate from the wire gauges.
+    min_bend_radius_mm: Length | None
+    metadata: Metadata
+
+
 class AssemblyProposal(ProposalModel):
     changes: Annotated[list[AssemblyDelta], Field(min_length=1, max_length=1000)]
 
@@ -1131,6 +1179,8 @@ class AssemblyDocument(DocumentModel):
     parts: list[PartDocument] = Records
     instances: list[AssemblyInstance] = Records
     mates: list[Mate] = Records
+    nets: list[Net] = Records
+    routes: list[CableRoute] = Records
     # Parents come before their children, so the tree cannot loop.
     nodes: list[SystemNode] = Records
     relationships: list[ReferenceRelationship] = Records
@@ -1170,6 +1220,7 @@ class AssemblyDocument(DocumentModel):
                     raise ValueError("mate refers to a missing instance")
                 if end.port_id is not None and all(port.id != end.port_id for port in part.ports):
                     raise ValueError("mate refers to a missing port")
+        self._check_wiring(placed)
         self._check_nodes(versions)
         _check_proposals(self.proposals)
         _unique(self.relationships, "relationship")
@@ -1183,6 +1234,43 @@ class AssemblyDocument(DocumentModel):
         if any(set(item.instance_ids) - instance_ids for item in self.relationships):
             raise ValueError("unsupported or dangling assembly relationship")
         return self
+
+    def _check_wiring(self, placed: dict[str, PartDocument]) -> None:
+        def electrical_port(end: PortEnd, what: str) -> Port:
+            part = placed.get(end.instance_id)
+            if part is None:
+                raise ValueError(f"{what} refers to a missing instance")
+            port = next((item for item in part.ports if item.id == end.port_id), None)
+            if port is None or port.kind != "electrical":
+                raise ValueError(f"{what} needs an electrical port on the instance")
+            return port
+
+        _unique(self.nets, "net")
+        wired: set[tuple[str, str, str]] = set()
+        for net in self.nets:
+            connectors: set[tuple[str, str]] = set()
+            for end in net.pins:
+                if end.pin not in electrical_port(end, "net").pins:
+                    raise ValueError("net refers to a missing pin")
+                if (end.instance_id, end.port_id, end.pin) in wired:
+                    raise ValueError("a pin belongs to one net")
+                if (end.instance_id, end.port_id) in connectors:
+                    raise ValueError("a net takes one pin from each connector")
+                wired.add((end.instance_id, end.port_id, end.pin))
+                connectors.add((end.instance_id, end.port_id))
+        _unique(self.routes, "cable route")
+        runs: set[frozenset[tuple[str, str]]] = set()
+        for route in self.routes:
+            for end in route.ends:
+                electrical_port(end, "cable route")
+            ends = frozenset((end.instance_id, end.port_id) for end in route.ends)
+            if len(ends) != 2:
+                raise ValueError("a cable route joins two different connectors")
+            if ends in runs:
+                raise ValueError("two cable routes join the same connectors")
+            runs.add(ends)
+            if any(point.instance_id not in placed for point in route.via or []):
+                raise ValueError("cable route passes a missing instance")
 
     def _check_nodes(self, versions: dict[tuple[str, str], PartDocument]) -> None:
         _unique(self.nodes, "system node")
@@ -1225,7 +1313,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.12"] = Field(alias="schema_version")
+    schema_version: Literal["2.13"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1295,29 +1383,30 @@ def upgrade_document(data: Any) -> Any:
     proposals (2.4), the optional reference links (2.5), the cut, hole, fillet and chamfer
     feature kinds and face names (2.6), an assembly's system tree (2.7), the connector frame
     on mate ends (2.8), the stack primitive and optional instance demand (2.9), the optional
-    drive on a mate (2.10), the optional per-part studies (2.11) and the optional decision
-    records (2.12). Every change is
-    deterministic, so a part and the copy pinned inside an assembly stay identical.
+    drive on a mate (2.10), the optional per-part studies (2.11) and an assembly's nets and cable
+    routes, with the optional connector type on ports (2.12) and the optional decision records
+    (2.13). Every change is deterministic, so a part and the copy pinned inside an assembly stay
+    identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
         return data
     version = data["schema_version"]
+
+    def before(added: str) -> bool:
+        return _READABLE_VERSIONS.index(version) < _READABLE_VERSIONS.index(added)
+
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
-    # 2.8 and later lack only what is optional: stacks and instance demands (2.9), mate drives
-    # (2.10), studies (2.11) and decisions (2.12).
-    if version in ("2.8", "2.9", "2.10", "2.11"):
-        return upgraded
     document = upgraded.get("document")
-    # 2.6 and later already carry the kernel's face names.
-    if version not in ("2.6", "2.7"):
+    # The kernel's face names arrived in 2.6.
+    if before("2.6"):
         _rename_cap_faces(document)
     if not isinstance(document, dict):
         return upgraded
     kind = document.get("kind")
-    # Since 2.4 nothing has been added but optional fields, feature kinds, the system tree and mate frames.
-    if version not in ("2.4", "2.5", "2.6", "2.7"):
+    # Since 2.4 nothing has been added but optional fields, feature kinds and new assembly records.
+    if before("2.4"):
         if kind == "part":
             _upgrade_part(document, version)
         elif kind == "assembly":
@@ -1331,9 +1420,11 @@ def upgrade_document(data: Any) -> Any:
                     if isinstance(instance, dict):
                         instance.setdefault("grounded", False)
     if kind == "assembly":
-        # The system tree arrived in 2.7.
-        if version != "2.7":
+        # The system tree arrived in 2.7, wiring in 2.12.
+        if before("2.7"):
             document.setdefault("nodes", [])
+        document.setdefault("nets", [])
+        document.setdefault("routes", [])
         for mate in document.get("mates") or []:
             _upgrade_mate(mate)
         # A proposed mate is compared with the applied one, so both gain the same field.

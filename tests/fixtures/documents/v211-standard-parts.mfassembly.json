@@ -1,0 +1,216 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.11",
+  "document": {
+    "kind": "assembly",
+    "id": "standard-parts",
+    "revision": 1,
+    "versionId": "standard-parts-v1",
+    "name": "Standard parts",
+    "units": "mm",
+    "metadata": {},
+    "parts": [
+      {
+        "kind": "part",
+        "id": "mechaflow-standard:iso4762-m5x16-8.8@1:part",
+        "definitionId": "mechaflow-standard:iso4762-m5x16-8.8",
+        "revision": 1,
+        "versionId": "mechaflow-standard:iso4762-m5x16-8.8@1:version",
+        "name": "M5 × 16 socket head cap screw, class 8.8",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "mechaflow-standard:iso4762-m5x16-8.8@1:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "mechaflow-standard:iso4762-m5x16-8.8@1:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "mechaflow-standard:iso4762-m5x16-8.8@1:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "mechaflow-standard:iso4762-m5x16-8.8@1:envelope",
+            "kind": "imported-primitive",
+            "name": "Library envelope",
+            "primitive": {
+              "kind": "stack",
+              "baseMm": -16,
+              "sections": [
+                {
+                  "shape": "circle",
+                  "sizeMm": 5,
+                  "boreMm": null,
+                  "lengthMm": 16
+                },
+                {
+                  "shape": "circle",
+                  "sizeMm": 8.5,
+                  "boreMm": null,
+                  "lengthMm": 5
+                }
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "mechaflow-standard:iso4762-m5x16-8.8@1:body",
+          "featureId": "mechaflow-standard:iso4762-m5x16-8.8@1:envelope",
+          "color": "#9aa7b5"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "mechaflow-standard",
+          "itemId": "iso4762-m5x16-8.8",
+          "version": "1"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:part",
+        "definitionId": "mechaflow-standard:motor-nema17-17hs19-2004s1",
+        "revision": 1,
+        "versionId": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:version",
+        "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:envelope",
+            "kind": "imported-primitive",
+            "name": "Library envelope",
+            "primitive": {
+              "kind": "stack",
+              "baseMm": -48,
+              "sections": [
+                {
+                  "shape": "square",
+                  "sizeMm": 42.3,
+                  "boreMm": null,
+                  "lengthMm": 48
+                },
+                {
+                  "shape": "circle",
+                  "sizeMm": 5,
+                  "boreMm": null,
+                  "lengthMm": 24
+                }
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:body",
+          "featureId": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:envelope",
+          "color": "#465365"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "mechaflow-standard",
+          "itemId": "motor-nema17-17hs19-2004s1",
+          "version": "1"
+        },
+        "proposals": []
+      }
+    ],
+    "instances": [
+      {
+        "id": "screw-1",
+        "name": "M5 × 16 socket head cap screw, class 8.8",
+        "reference": {
+          "documentId": "mechaflow-standard:iso4762-m5x16-8.8@1:part",
+          "definitionId": "mechaflow-standard:iso4762-m5x16-8.8",
+          "revision": 1,
+          "versionId": "mechaflow-standard:iso4762-m5x16-8.8@1:version"
+        },
+        "positionMm": [
+          0,
+          0,
+          16
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {},
+        "demand": {
+          "axialN": 1200,
+          "shearN": 300,
+          "safetyFactor": 1.5
+        }
+      },
+      {
+        "id": "motor-1",
+        "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)",
+        "reference": {
+          "documentId": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:part",
+          "definitionId": "mechaflow-standard:motor-nema17-17hs19-2004s1",
+          "revision": 1,
+          "versionId": "mechaflow-standard:motor-nema17-17hs19-2004s1@1:version"
+        },
+        "positionMm": [
+          61.5,
+          0,
+          48
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      }
+    ],
+    "mates": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}
