@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { orientationsFor } from '../print/orientation';
 import { OrientationList } from '../print/OrientationList';
-import { canonicalJson, isMoldSetup, isPrintSetup, isStandardPart, type ManufacturingSetup, type PartDocument } from './documents';
+import { PrinterSize, type SizeContext } from '../print/PrinterSize';
+import { editDocument } from './documentFile';
+import { canonicalJson, isMoldSetup, isPrintSetup, isStandardPart, type MachineProfile, type ManufacturingSetup, type PartDocument, type PrintSetup } from './documents';
 import { FindingList } from './FindingList';
 import type { Finding } from './findings';
 import type { Vec3 } from './model';
@@ -29,14 +31,18 @@ const wording: Record<Family, { title: string; direction: string; along: string;
 };
 export const setupTitle = (part: PartDocument): string => `${wording[familyOf(part.manufacturing!)].title} of ${part.name}`;
 
-export function ProcessPanel({ modeling, documents, part, profiles, locked, onEditProfiles, onPrintFile, onClose }: {
+export function ProcessPanel({ modeling, documents, part, profiles, locked, context, onEditProfiles, onAddPrinter, onSourcing, onPrintFile, onClose }: {
   modeling: Modeling;
   documents: Documents;
   part: PartDocument;
   profiles: MachineProfiles;
   /** A sketch is in progress, so the document cannot change. */
   locked: boolean;
+  /** What the printer size section reads beyond the part. */
+  context: SizeContext;
   onEditProfiles: () => void;
+  onAddPrinter: () => void;
+  onSourcing: () => void;
   onPrintFile: () => void;
   onClose: () => void;
 }) {
@@ -48,8 +54,11 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
 
   const { faces, known } = modeling.facesOf(part);
   const broken = 'problem' in known ? known.problem : '';
-  const checked = useChecks([part], modeling.assembling.rebuilt).get(part.versionId)!;
-  const estimate = checked.state === 'checked' && isPrintSetup(setup) ? estimatePrint(part, checked.solid) : null;
+  const checked = useChecks([part], modeling.assembling.rebuilt, profiles.own).get(part.versionId)!;
+  /** The part as checked, on the printer picked from the user's own where none is chosen. */
+  const printed = checked.state === 'checked' ? checked.part : part;
+  const size = checked.state === 'checked' ? checked.size : null;
+  const estimate = checked.state === 'checked' && isPrintSetup(setup) ? estimatePrint(printed, checked.solid) : null;
   const material = printMaterial(part);
 
   const apply = (next: PartDocument, label: string) => {
@@ -73,9 +82,9 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
   // Comparing ways casts over the whole mesh, so only when the solid or the setup changes.
   const solid = checked.state === 'checked' ? checked.solid : null;
   const compared = useMemo(
-    () => solid ? orientationsFor(part, solid, ways.map(item => ({ name: item.name, unit: item.unit }))) : [],
+    () => solid ? orientationsFor(printed, solid, ways.map(item => ({ name: item.name, unit: item.unit }))) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ways follow from the solid.
-    [solid, part.versionId, faces.length],
+    [solid, part.versionId, faces.length, size],
   );
 
   const show = (finding: Finding) => {
@@ -88,13 +97,21 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
     const generic = defaultProfile(setup.process), chosen = setup.machine;
     const offered = profiles.all.filter(item => item.process === setup.process && item.id !== generic.id);
     const current = chosen && offered.find(item => item.id === chosen.id);
-    const listed = !chosen || current;
+    const mine = offered.filter(item => profiles.own.some(own => own.id === item.id));
+    const picking = family === 'print' && !chosen && size?.source === 'yours';
+    // With printers of your own picked automatically, the generic one can still be asked for.
+    const generics = family === 'print' && mine.length > 0;
+    const listed = !chosen || current || (generics && chosen.id === generic.id);
+    const option = (item: MachineProfile) => <option key={item.id} value={item.id}>{item.name}</option>;
     machines = <label>{family === 'print' ? 'Printer' : 'Machine or shop'}
       <select name="machine-profile" value={chosen?.id ?? ''} disabled={locked}
-        onChange={event => apply(setMachine(part, offered.find(item => item.id === event.target.value) ?? null), 'Set machine profile')}>
-        <option value="">{generic.name}</option>
-        {!listed && <option value={chosen.id}>{chosen.name} (kept in this part)</option>}
-        {offered.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        onChange={event => apply(setMachine(part, event.target.value === generic.id ? generic : offered.find(item => item.id === event.target.value) ?? null), 'Set machine profile')}>
+        <option value="">{picking ? `Best of yours: ${size.printer.name}` : mine.length && family === 'print' ? 'Best of yours' : generic.name}</option>
+        {!listed && <option value={chosen!.id}>{chosen!.name} (kept in this part)</option>}
+        {mine.length > 0 ? <>
+          <optgroup label="Yours">{mine.map(option)}</optgroup>
+          <optgroup label="Built in">{generics && option(generic)}{offered.filter(item => !mine.includes(item)).map(option)}</optgroup>
+        </> : offered.map(option)}
       </select>
     </label>;
     if (current && canonicalJson(current) !== canonicalJson(chosen)) {
@@ -133,8 +150,8 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
           <label>Layer height
             <select name="layer-height" value={setup.layerHeightMm} disabled={locked}
               onChange={event => change({ ...setup, layerHeightMm: Number(event.target.value) }, 'Set layer height')}>
-              {!layerChoices(setup).includes(setup.layerHeightMm) && <option value={setup.layerHeightMm}>{setup.layerHeightMm} mm</option>}
-              {layerChoices(setup).map(value => <option key={value} value={value}>{value} mm</option>)}
+              {!layerChoices(printed.manufacturing as PrintSetup).includes(setup.layerHeightMm) && <option value={setup.layerHeightMm}>{setup.layerHeightMm} mm</option>}
+              {layerChoices(printed.manufacturing as PrintSetup).map(value => <option key={value} value={value}>{value} mm</option>)}
             </select>
           </label>
           {setup.process === 'fdm' && <label>Infill
@@ -149,6 +166,14 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
       {stale}
       {problem && <p className="study-problem" role="alert">{problem}</p>}
 
+      {checked.state === 'checked' && size && isPrintSetup(setup) && <PrinterSize part={part} size={size} mesh={checked.solid.mesh}
+        buildDirection={setup.buildDirection} process={setup.process} context={context} locked={locked} printersStatus={profiles.status}
+        onAddPrinter={onAddPrinter} onSourcing={onSourcing}
+        onOnePiece={onePiece => apply(editDocument(part, draft => {
+          if (onePiece) draft.onePiece = onePiece;
+          else delete draft.onePiece;
+        }), onePiece ? 'Require one piece' : 'Allow pieces')} />}
+
       <h3>{family === 'print' ? 'Printability' : 'Manufacturability'}</h3>
       {checked.state === 'building' ? <p className="study-empty" role="status">{broken || 'Checking the solid…'}</p>
         : checked.state === 'problem' ? <p className="study-empty">{checked.problem}</p>
@@ -161,7 +186,7 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
       {isPrintSetup(setup) && <>
         {compared.length > 0 && <>
           <h3>Which way up</h3>
-          <OrientationList options={compared} needsSupport={machineFor(setup).limits.maxOverhangDeg?.value !== null} locked={locked}
+          <OrientationList options={compared} needsSupport={machineFor(printed.manufacturing as PrintSetup).limits.maxOverhangDeg?.value !== null} locked={locked}
             onUse={buildDirection => change({ ...setup, buildDirection }, 'Turn print')} />
         </>}
         {!isStandardPart(part) && <div className="print-actions">
@@ -169,7 +194,7 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
         </div>}
         {checked.state === 'checked' && <section aria-label="Print estimate">
           <h3>Estimate, not a quote</h3>
-          {!estimate ? <p className="study-empty">No estimate: it does not fit the printer this way up.</p> : <>
+          {!estimate ? <p className="study-empty">No estimate: it does not fit {size?.printer.name ?? 'the printer'} this way up.</p> : <>
             <dl className="study-facts print-ranges">
               <div><dt>Print time</dt><dd>{hoursText(estimate.hours[0])} to {hoursText(estimate.hours[1])}</dd></div>
               <div><dt>Material and machine</dt><dd>{estimate.usd ? `${usdText(estimate.usd[0])} to ${usdText(estimate.usd[1])}` : 'Unknown'}</dd></div>

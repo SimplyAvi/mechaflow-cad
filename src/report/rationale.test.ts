@@ -6,6 +6,7 @@ import { openDocument } from '../precision/documentFile';
 import { newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
 import { extrudeSketch } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import { setProcess } from '../precision/printing';
 import { createStudy, putFixture, putLoad, studyFor } from '../precision/studies';
 import { faceLabels } from '../precision/topologyLabels';
 import { kernelPart } from '../kernel/types';
@@ -225,5 +226,25 @@ describe('Markdown', () => {
     const markdown = toMarkdown(report);
     for (const block of report.blocks) if (block.kind === 'heading') expect(markdown).toContain(`${'#'.repeat(block.level)} ${block.text.split('?')[0].replace(/[_*[\]<>|]/g, '\\$&')}`);
     expect(markdown).toContain('Options considered for D1');
+  });
+
+  it('says which printed parts fit the user’s printers, by how much one does not, and what can be done', async () => {
+    let part: PartDocument = { ...newPart(), name: 'Panel' };
+    let draft = newDraft(newSketch(part.datumPlanes[0].id));
+    for (const uv of [[0, 0], [609.6, 0], [609.6, 609.6], [0, 609.6]] as [number, number][]) draft = addPoint(draft, uv, 'line');
+    const { sketch } = closeLoop(draft);
+    part = extrudeSketch(finishSketch(part, sketch), sketch.id, 6);
+    part = { ...setProcess(part, 'fdm'), onePiece: { reason: 'It must stay flat' } };
+    const exact = await inProcessKernel().evaluate(kernelPart(part));
+    const report = buildReport(input({
+      documents: [part], rebuilt: () => ({ solid: exact.solid!, revision: 'r' }),
+      printers: [{ id: 'tiny', name: 'Two inch printer', process: 'fdm', materials: [], limits: { buildVolumeMm: { value: [50.8, 50.8, 50.8], source: null } } }],
+      shops: [],
+    }));
+    const size = section(report, 'Printer size');
+    expect(tables(size)[0].rows[0]).toEqual(['Panel', '610 × 610 × 6 mm', 'Two inch printer, 50.8 × 50.8 × 50.8 mm', 'Does not fit',
+      'X is 610 mm, 559 mm over the 50.8 mm available; Y is 610 mm, 559 mm over the 50.8 mm available']);
+    expect(words(size)).toContain('Splitting is not suitable. You require it to be made in one piece: It must stay flat.');
+    expect(words(section(report, 'Open items and assumptions'))).toContain('Panel does not fit Two inch printer');
   });
 });

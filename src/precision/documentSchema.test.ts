@@ -330,4 +330,12 @@ describe('earlier saved documents', () => {
     expect(files.get(path)).toEqual(bytes);
     expect((await documents.open())!.file).toEqual(saved.file);
   });
+
+  it('keeps a one-piece requirement, opens a 2.19 document without one, and refuses it on an unknown field', () => {
+    const file = saveDocument({ ...newPart(), onePiece: { reason: 'Must stay rigid' } });
+    expect(openDocument(JSON.parse(JSON.stringify(file))).document).toMatchObject({ onePiece: { reason: 'Must stay rigid' } });
+    const before = { ...saveDocument(newPart()), schema_version: '2.19' };
+    expect(openDocument(before).document).not.toHaveProperty('onePiece');
+    expect(() => openDocument(patched(file, { '/document/onePiece': { why: 'x' } }))).toThrow();
+  });
 });

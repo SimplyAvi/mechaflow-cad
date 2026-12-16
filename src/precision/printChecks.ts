@@ -44,6 +44,8 @@ export interface BuildFit {
   /** Width and depth on the bed and height above it: as modeled if that fits, else turned to fit best. */
   sizeMm: Vec3;
   fits: boolean;
+  /** How far it is turned on the bed, about `up`, from as modeled. */
+  turnedDeg: number;
   /** The part's directions that run along the bed's X and Y, and up: a right-handed frame. */
   axes: [Vec3, Vec3, Vec3];
 }
@@ -79,7 +81,7 @@ export function buildFit(mesh: Mesh, up: Vec3, volumeMm: Vec3): BuildFit {
   const cos = Math.cos(best.angle), sin = Math.sin(best.angle);
   const alongX = u.clone().multiplyScalar(cos).addScaledVector(v, sin), alongY = v.clone().multiplyScalar(cos).addScaledVector(u, -sin);
   return {
-    sizeMm: [best.width, best.depth, height], fits: best.across <= 1 + 1e-6 && height <= tall + 1e-6,
+    sizeMm: [best.width, best.depth, height], fits: best.across <= 1 + 1e-6 && height <= tall + 1e-6, turnedDeg: best.angle * 180 / Math.PI,
     axes: [alongX.toArray(), alongY.toArray(), axis.toArray()],
   };
 }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/types';
-import { resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
+import { isPrintSetup, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
+import type { ProjectDirectory } from '../precision/projectDirectory';
+import { useShops } from '../shops/useShops';
 import { registryFor } from '../analysis/registry';
 import { needsKernel } from '../precision/partSolid';
 import { studiesOf, subjectOf } from '../precision/studies';
@@ -29,21 +31,29 @@ function studiedParts(documents: CadDocument[]): PartDocument[] {
 
 const cell = (value: Cell) => typeof value === 'string' ? value : <a href={value.href} target="_blank" rel="noreferrer">{value.text}</a>;
 
+/** Parts set up for printing, whose size only their solid tells. */
+function printedParts(documents: CadDocument[]): PartDocument[] {
+  return documents.flatMap(document => document.kind === 'part' ? [document] : document.parts)
+    .filter(part => isPrintSetup(part.manufacturing) && part.features.some(feature => feature.kind === 'extrude'));
+}
+
 /** Placed parts of an analyzed design whose volume only the kernel knows. */
 function weighedParts(documents: CadDocument[]): PartDocument[] {
   return documents.flatMap(document => document.kind === 'assembly' && registryFor(document.brief?.templateId)
     ? document.instances.map(instance => resolvePart(document, instance.reference)).filter(needsKernel) : []);
 }
 
-export function ReportView({ input, evaluate, onClose }: {
-  input: Omit<ReportInput, 'facesOf' | 'rebuilt'>;
+export function ReportView({ input, shared, evaluate, onClose }: {
+  input: Omit<ReportInput, 'facesOf' | 'rebuilt' | 'shops'>;
+  /** Where the workspace keeps its shop directory. */
+  shared: (() => ProjectDirectory) | null;
   evaluate: (part: KernelPart) => Promise<KernelEvaluation>;
   onClose: () => void;
 }) {
   const view = useRef<HTMLDivElement>(null);
   const [built, setBuilt] = useState<ReadonlyMap<string, KernelEvaluation | string> | null>(null);
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
-  const parts = [...studiedParts(input.documents), ...weighedParts(input.documents)];
+  const parts = [...studiedParts(input.documents), ...weighedParts(input.documents), ...printedParts(input.documents)];
   const wanted = JSON.stringify(parts.map(part => kernelKey(kernelPart(part))));
   useEffect(() => {
     let live = true;
@@ -63,8 +73,10 @@ export function ReportView({ input, evaluate, onClose }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the features of the studied parts.
   }, [wanted]);
 
-  const report = built && buildReport({
+  const shops = useShops(shared);
+  const report = !built || shops.status === 'loading' ? null : buildReport({
     ...input,
+    shops: shops.status === 'ready' ? shops.shops : null,
     rebuilt: part => {
       const revision = kernelKey(kernelPart(part)), result = built.get(revision);
       return result && typeof result !== 'string' && result.solid && !result.failure ? { solid: result.solid, revision } : null;

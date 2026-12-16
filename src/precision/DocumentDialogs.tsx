@@ -8,6 +8,7 @@ import { printMaterialProblem, printProcesses, printsWith, setProcess } from './
 import { processes, processIds } from './processRules';
 import type { Documents } from './useDocuments';
 import { saveState } from './useDocuments';
+import { statusText, type PartSize } from '../print/printerFit';
 
 const kindName = { part: 'Part', assembly: 'Assembly' } as const;
 
@@ -82,8 +83,8 @@ export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialo
   </dialog>;
 }
 
-function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
-  part: PartDocument; documents: Documents; setupOpen: boolean; onProcessSetup: () => void; printOpen: boolean; onPrintFile: () => void;
+function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
+  part: PartDocument; documents: Documents; size?: PartSize | null; setupOpen: boolean; onProcessSetup: () => void; printOpen: boolean; onPrintFile: () => void;
   onRecommend?: (part: PartDocument) => void;
 }) {
   const current = part.material?.materialId ?? '';
@@ -119,6 +120,9 @@ function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, o
         {processIds.map(id => <option key={id} value={id}>{processes[id].name}</option>)}
       </select>
     </label>}
+    {printed && size?.check && <p className={`document-size is-${size.check.status}`}>
+      Printer size: {statusText(size.check).toLowerCase()}{size.source === 'generic' && !size.printers.length ? '. Checked against a generic printer; add yours in print setup.' : ` on ${size.printer.name}`}
+    </p>}
     {process && <button type="button" className="document-print" aria-expanded={setupOpen} onClick={onProcessSetup}>{printed ? 'Print setup and checks' : 'Process setup and checks'}</button>}
     {part.body && !isStandardPart(part) && <button type="button" className="document-print" aria-expanded={printOpen} onClick={onPrintFile}>Export STL or 3MF</button>}
     {!isStandardPart(part) && <>
@@ -130,7 +134,9 @@ function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, o
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
+export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend }: {
+  /** How the open printed part sits on the printers, once checked. */
+  size?: PartSize | null;
   documents: Documents;
   /** Absent while a sketch is in progress. */
   onRecommend?: (part: PartDocument) => void;
@@ -157,7 +163,7 @@ export function DocumentCard({ documents, home, setupOpen, onProcessSetup, print
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
-    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} />}
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} size={size} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>
