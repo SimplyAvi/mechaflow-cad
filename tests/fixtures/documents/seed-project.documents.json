@@ -1,13 +1,13 @@
 [
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.2",
+    "schema_version": "2.4",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-finger-link",
       "definitionId": "project-open-gripper-demo/part-finger-link#definition",
       "revision": 1,
-      "versionId": "ffddc5ebb2efee81f1723e566102ef4a43992e1124ce64a5d8781f88c4df4861",
+      "versionId": "0ae8bcbe024b58b5baa03cbb608457858a6542ec0463573c5ffd05960a35e4c9",
       "name": "Finger link",
       "units": "mm",
       "metadata": {
@@ -174,20 +174,21 @@
       },
       "source": {
         "kind": "custom"
-      }
+      },
+      "proposals": []
     },
     "metadata": {},
     "extensions": {}
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.2",
+    "schema_version": "2.4",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-palm-plate",
       "definitionId": "project-open-gripper-demo/part-palm-plate#definition",
       "revision": 1,
-      "versionId": "d887d896c83341d41d787c5bd8b50bfdcbd61db120e5fdc086e7634fd9da53ec",
+      "versionId": "08400eda7e1d70bf889cc7a8aca7db7a98b350abd6e27f0b162c0b4dba8019db",
       "name": "Palm plate",
       "units": "mm",
       "metadata": {
@@ -342,20 +343,21 @@
       },
       "source": {
         "kind": "custom"
-      }
+      },
+      "proposals": []
     },
     "metadata": {},
     "extensions": {}
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.2",
+    "schema_version": "2.4",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-actuator-bracket",
       "definitionId": "project-open-gripper-demo/part-actuator-bracket#definition",
       "revision": 1,
-      "versionId": "1ec819dd1942feb442b61186e3a45cc5cc32c30a874ba2f8c13a138a4df9d6a4",
+      "versionId": "e6006f5948089c4bd611276769b02a2abf67527ef12f06989a2c592d07d65c38",
       "name": "Actuator bracket",
       "units": "mm",
       "metadata": {
@@ -462,20 +464,21 @@
       },
       "source": {
         "kind": "custom"
-      }
+      },
+      "proposals": []
     },
     "metadata": {},
     "extensions": {}
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.2",
+    "schema_version": "2.4",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-controller-pcb",
       "definitionId": "project-open-gripper-demo/part-controller-pcb#definition",
       "revision": 1,
-      "versionId": "d618eb3046fc60f96ff7ca65a01dd2ebbef83a4c3fa710c59a3e6da007a522ef",
+      "versionId": "edcb9868ee21c08daa46415cacc431ff5a03fb3bc6aba1e14d0b873314b1dbcd",
       "name": "Controller PCB placeholder",
       "units": "mm",
       "metadata": {
@@ -661,19 +664,20 @@
       },
       "source": {
         "kind": "custom"
-      }
+      },
+      "proposals": []
     },
     "metadata": {},
     "extensions": {}
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.2",
+    "schema_version": "2.4",
     "document": {
       "kind": "assembly",
       "id": "project-open-gripper-demo/asm-open-gripper-demo",
       "revision": 1,
-      "versionId": "c82638e479ea8e8504eba60809633b8d2435c1d52e561cb24943259555c8ade8",
+      "versionId": "48b0a7d179c16cc0b8a9240088f1aff859079f7ee1f9df7585dbe3e60b7f15c6",
       "name": "Open gripper demo assembly",
       "units": "mm",
       "metadata": {
@@ -943,7 +947,7 @@
           "id": "project-open-gripper-demo/part-finger-link",
           "definitionId": "project-open-gripper-demo/part-finger-link#definition",
           "revision": 1,
-          "versionId": "ffddc5ebb2efee81f1723e566102ef4a43992e1124ce64a5d8781f88c4df4861",
+          "versionId": "0ae8bcbe024b58b5baa03cbb608457858a6542ec0463573c5ffd05960a35e4c9",
           "name": "Finger link",
           "units": "mm",
           "metadata": {
@@ -1110,14 +1114,15 @@
           },
           "source": {
             "kind": "custom"
-          }
+          },
+          "proposals": []
         },
         {
           "kind": "part",
           "id": "project-open-gripper-demo/part-palm-plate",
           "definitionId": "project-open-gripper-demo/part-palm-plate#definition",
           "revision": 1,
-          "versionId": "d887d896c83341d41d787c5bd8b50bfdcbd61db120e5fdc086e7634fd9da53ec",
+          "versionId": "08400eda7e1d70bf889cc7a8aca7db7a98b350abd6e27f0b162c0b4dba8019db",
           "name": "Palm plate",
           "units": "mm",
           "metadata": {
@@ -1272,14 +1277,15 @@
           },
           "source": {
             "kind": "custom"
-          }
+          },
+          "proposals": []
         },
         {
           "kind": "part",
           "id": "project-open-gripper-demo/part-actuator-bracket",
           "definitionId": "project-open-gripper-demo/part-actuator-bracket#definition",
           "revision": 1,
-          "versionId": "1ec819dd1942feb442b61186e3a45cc5cc32c30a874ba2f8c13a138a4df9d6a4",
+          "versionId": "e6006f5948089c4bd611276769b02a2abf67527ef12f06989a2c592d07d65c38",
           "name": "Actuator bracket",
           "units": "mm",
           "metadata": {
@@ -1386,14 +1392,15 @@
           },
           "source": {
             "kind": "custom"
-          }
+          },
+          "proposals": []
         },
         {
           "kind": "part",
           "id": "project-open-gripper-demo/part-controller-pcb",
           "definitionId": "project-open-gripper-demo/part-controller-pcb#definition",
           "revision": 1,
-          "versionId": "d618eb3046fc60f96ff7ca65a01dd2ebbef83a4c3fa710c59a3e6da007a522ef",
+          "versionId": "edcb9868ee21c08daa46415cacc431ff5a03fb3bc6aba1e14d0b873314b1dbcd",
           "name": "Controller PCB placeholder",
           "units": "mm",
           "metadata": {
@@ -1579,7 +1586,8 @@
           },
           "source": {
             "kind": "custom"
-          }
+          },
+          "proposals": []
         }
       ],
       "instances": [
@@ -1590,7 +1598,7 @@
             "documentId": "project-open-gripper-demo/part-finger-link",
             "definitionId": "project-open-gripper-demo/part-finger-link#definition",
             "revision": 1,
-            "versionId": "ffddc5ebb2efee81f1723e566102ef4a43992e1124ce64a5d8781f88c4df4861"
+            "versionId": "0ae8bcbe024b58b5baa03cbb608457858a6542ec0463573c5ffd05960a35e4c9"
           },
           "positionMm": [
             0.0,
@@ -1612,7 +1620,7 @@
             "documentId": "project-open-gripper-demo/part-palm-plate",
             "definitionId": "project-open-gripper-demo/part-palm-plate#definition",
             "revision": 1,
-            "versionId": "d887d896c83341d41d787c5bd8b50bfdcbd61db120e5fdc086e7634fd9da53ec"
+            "versionId": "08400eda7e1d70bf889cc7a8aca7db7a98b350abd6e27f0b162c0b4dba8019db"
           },
           "positionMm": [
             0.0,
@@ -1634,7 +1642,7 @@
             "documentId": "project-open-gripper-demo/part-actuator-bracket",
             "definitionId": "project-open-gripper-demo/part-actuator-bracket#definition",
             "revision": 1,
-            "versionId": "1ec819dd1942feb442b61186e3a45cc5cc32c30a874ba2f8c13a138a4df9d6a4"
+            "versionId": "e6006f5948089c4bd611276769b02a2abf67527ef12f06989a2c592d07d65c38"
           },
           "positionMm": [
             0.0,
@@ -1656,7 +1664,7 @@
             "documentId": "project-open-gripper-demo/part-controller-pcb",
             "definitionId": "project-open-gripper-demo/part-controller-pcb#definition",
             "revision": 1,
-            "versionId": "d618eb3046fc60f96ff7ca65a01dd2ebbef83a4c3fa710c59a3e6da007a522ef"
+            "versionId": "edcb9868ee21c08daa46415cacc431ff5a03fb3bc6aba1e14d0b873314b1dbcd"
           },
           "positionMm": [
             0.0,
@@ -1673,19 +1681,20 @@
         }
       ],
       "mates": [],
-      "relationships": []
+      "relationships": [],
+      "proposals": []
     },
     "metadata": {},
     "extensions": {}
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.2",
+    "schema_version": "2.4",
     "document": {
       "kind": "assembly",
       "id": "project-open-gripper-demo/asm-finger",
       "revision": 1,
-      "versionId": "90ca92454de399bb73cf432ac1332b3917a8f4af90992d80ccb2a5c62fef623a",
+      "versionId": "0f425573fb529280f8602fdff71bfb8eadd68955068aac38d2e698b789152ea8",
       "name": "Finger subassembly",
       "units": "mm",
       "metadata": {
@@ -1726,7 +1735,8 @@
       "parts": [],
       "instances": [],
       "mates": [],
-      "relationships": []
+      "relationships": [],
+      "proposals": []
     },
     "metadata": {},
     "extensions": {}

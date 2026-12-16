@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.2';
+export const DOCUMENT_SCHEMA_VERSION = '2.4';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -34,6 +34,27 @@ export interface SketchFeature {
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata };
+/** One input of a recipe, and where its value came from. Lengths are millimetres. */
+export interface ProposalParameter {
+  name: string; label: string; value: number | string; unit: 'mm' | null;
+  basis: 'stated' | 'defaulted' | 'edited';
+}
+/** What produced a proposal. Proposals sharing `groupId` came from one request. */
+export interface ProposalSource {
+  recipeId: string; recipeVersion: number; groupId: string; prompt: string | null; parameters: ProposalParameter[];
+}
+/** One record added (no `before`), removed (no `after`) or replaced. */
+export type Delta<C extends string, T> = { collection: C; before: T | null; after: T | null };
+export type PartChange = Delta<'features', PartFeature> | Delta<'ports', Port> | Delta<'body', NonNullable<PartDocument['body']>>;
+export type AssemblyChange = Delta<'parts', PartDocument> | Delta<'instances', AssemblyInstance> | Delta<'mates', Mate>;
+/** An automated change waiting for the user's decision. It changes nothing until accepted. */
+export interface Proposal<C = PartChange | AssemblyChange> {
+  id: string; title: string; status: 'pending' | 'accepted' | 'rejected';
+  source: ProposalSource; rationale: string[];
+  /** Earlier proposals that must be accepted first. */
+  requires: string[];
+  changes: C[];
+}
 interface DocumentBase {
   id: string; name: string; revision: number; versionId: string;
   units: AuthoringUnit; metadata: Metadata;
@@ -55,6 +76,7 @@ export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
   ports: Port[]; material: MaterialReference | null; source: PartSource;
+  proposals: Proposal<PartChange>[];
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;
@@ -92,6 +114,7 @@ export interface AssemblyDocument extends DocumentBase {
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
   // Informational relationship records, never a claim of solved assembly constraints.
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];
+  proposals: Proposal<AssemblyChange>[];
 }
 export type CadDocument = PartDocument | AssemblyDocument;
 export interface DocumentFile {
@@ -102,10 +125,10 @@ export const nativeExtension = (document: CadDocument): string => document.kind 
 export const identity = (): string => crypto.randomUUID();
 export function newPart(name = 'Untitled part'): PartDocument {
   return { kind: 'part', id: identity(), definitionId: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, origin: [0, 0, 0],
-    datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null, ports: [], material: null, source: { kind: 'custom' } };
+    datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null, ports: [], material: null, source: { kind: 'custom' }, proposals: [] };
 }
 export function newAssembly(name = 'Untitled assembly'): AssemblyDocument {
-  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], relationships: [] };
+  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], relationships: [], proposals: [] };
 }
 export function referenceTo(part: PartDocument): PartReference {
   return { documentId: part.id, definitionId: part.definitionId, revision: part.revision, versionId: part.versionId };

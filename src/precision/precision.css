@@ -94,6 +94,8 @@
 
 .precision-stage { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .precision-stage.has-dock { grid-template-columns: 248px minmax(0, 1fr); }
+.precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 320px; }
+.precision-stage.has-dock.has-queue { grid-template-columns: 248px minmax(0, 1fr) 320px; }
 .precision-viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .precision-dock { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--pw-line); background: var(--pw-surface); }
 
@@ -273,10 +275,93 @@
 .precision-app .dialog-actions button.primary:hover { background: #3a4b60; }
 .dialog-actions .dialog-cancel { margin-left: auto; }
 
+/* Asking for proposals, on the empty canvas and in a dialog. */
+.propose-form { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.precision-dialog .propose-form { margin-top: 14px; }
+.propose-form > label { font-weight: 600; }
+.propose-form input[type="text"] { box-sizing: border-box; width: 100%; min-height: 36px; padding: 5px 10px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; }
+.propose-form fieldset { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 4px 0; padding: 0; border: 0; }
+.propose-form legend { margin-bottom: 4px; padding: 0; color: var(--pw-muted); font-size: 12px; }
+.recipe-choice { display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border: 1px solid var(--pw-line); border-radius: 6px; cursor: pointer; }
+.recipe-choice:has(input:checked) { border-color: var(--pw-blue); background: #eaf2fc; }
+.recipe-choice input { margin: 3px 0 0; accent-color: var(--pw-blue); }
+.recipe-name, .recipe-summary { display: block; }
+.recipe-summary { color: var(--pw-muted); font-size: 12px; }
+.precision-app .propose-problem { margin: 0; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
+.precision-app .propose-form button.is-primary { align-self: flex-start; min-width: 108px; background: var(--pw-graphite); color: white; }
+.precision-app .propose-form button.is-primary:hover { background: #3a4b60; }
+.ribbon-badge { display: inline-block; box-sizing: border-box; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--pw-blue); color: white; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* The review queue: a column beside the canvas, so it never covers the model. */
+.precision-queue { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; border-left: 1px solid var(--pw-line); background: var(--pw-surface); }
+.queue-heading { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 12px; border-bottom: 1px solid var(--pw-line); background: var(--pw-surface); }
+.precision-app .queue-heading h2 { font-size: 14px; }
+.queue-heading span { color: var(--pw-muted); font-size: 12px; }
+.precision-app .queue-heading .panel-close { min-width: 32px; min-height: 28px; margin-left: auto; padding: 0; font-size: 20px; }
+.queue-preview { display: flex; flex: none; align-items: center; gap: 7px; min-height: 30px; padding: 2px 12px; cursor: pointer; }
+.queue-preview input { margin: 0; accent-color: var(--pw-blue); }
+.precision-queue ol { margin: 0; padding: 4px 8px; list-style: none; }
+.precision-queue ol > li + li { margin-top: 8px; }
+.queue-empty { padding: 4px 12px; color: var(--pw-muted); }
+.precision-app .queue-empty button { margin-top: 10px; border-color: var(--pw-line); color: var(--pw-graphite); }
+.precision-app .queue-note { padding: 4px 12px 14px; color: var(--pw-muted); font-size: 11px; }
+.proposal { padding: 10px 10px 10px 12px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; animation: pw-appear 140ms ease-out; }
+/* A dashed edge while undecided, as proposed geometry is dashed in the view. */
+.proposal.is-pending { border-style: dashed; border-color: #6c9bd0; }
+.proposal.is-accepted { box-shadow: inset 3px 0 0 #2c7a4b; }
+.proposal.is-rejected h3 { color: var(--pw-muted); text-decoration: line-through; }
+.proposal header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.precision-app .proposal h3 { min-width: 0; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.proposal-status { flex: none; padding: 0 7px; border-radius: 999px; background: #e8eef5; color: var(--pw-muted); font-size: 11px; line-height: 18px; }
+.is-pending .proposal-status { background: #e3eefb; color: #174f8a; }
+.is-accepted .proposal-status { background: #e2f1e8; color: #1f5c38; }
+.precision-app .proposal h4 { margin: 10px 0 3px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.proposal summary { margin-top: 4px; color: var(--pw-muted); font-size: 12px; cursor: pointer; }
+.proposal-diff, .proposal-why { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.proposal-diff li { position: relative; padding-left: 16px; overflow-wrap: anywhere; }
+.proposal-diff li + li { margin-top: 3px; }
+.proposal-diff .proposal-diff { margin-top: 3px; color: var(--pw-muted); }
+.diff-mark { position: absolute; left: 1px; font-weight: 700; }
+.diff-add > .diff-mark { color: #2c7a4b; }
+.diff-change > .diff-mark { color: var(--pw-amber); }
+.diff-remove > .diff-mark { color: var(--pw-over); }
+.proposal-why { margin-top: 0; }
+.proposal-why li + li { margin-top: 4px; }
+.precision-app .proposal-values { font-size: 12px; font-variant-numeric: tabular-nums; }
+.proposal-values div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.proposal-values dt { color: var(--pw-muted); }
+.proposal-values dd { flex: none; margin: 0; text-align: right; white-space: nowrap; }
+.basis { display: inline-block; box-sizing: border-box; min-width: 58px; margin-left: 8px; padding: 0 5px; border: 1px solid var(--pw-line); border-radius: 4px; color: var(--pw-muted); font-size: 10px; text-align: center; }
+.basis-stated, .basis-edited { border-color: #6c9bd0; color: #174f8a; }
+.precision-app .proposal-request { margin-top: 8px; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
+.proposal-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.precision-app .proposal-actions button { flex: 1; min-height: 32px; border-color: var(--pw-line); }
+.precision-app .proposal-actions button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .proposal-actions button.is-primary:hover:not(:disabled) { background: #3a4b60; }
+.precision-app .proposal-blocked { margin-top: 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .proposal-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
+.proposal-edit label { display: block; margin-top: 8px; color: var(--pw-muted); font-size: 12px; }
+.proposal-edit input, .precision-app .proposal-edit select { box-sizing: border-box; display: block; width: 100%; min-height: 32px; margin-top: 2px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+
+.proposed-legend { position: absolute; top: 12px; left: 12px; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 150px); padding: 3px 10px; border: 1px solid var(--pw-line); border-radius: 999px; background: var(--pw-surface); font-size: 12px; pointer-events: none; }
+.precision-app p.proposed-legend { margin: 0; }
+/* Below the selection filter, which appears once something is built. */
+.selection-filter ~ .proposed-legend { top: 54px; }
+.proposed-legend span { width: 14px; height: 9px; flex: none; border: 1.5px dashed #1459a6; background: #4f9be84d; }
+
+.tree-joint { min-height: 30px; gap: 8px; padding: 3px 6px 3px 8px; }
+.glyph-joint { border-radius: 50%; }
+.precision-app .feature-tree ul + h2 { margin-top: 14px; }
+
 .precision-app .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @keyframes pw-appear { from { opacity: 0; } }
 @keyframes pw-tip { from { visibility: hidden; } }
+
+@media (max-width: 1100px) {
+  .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 280px; }
+  .precision-stage.has-dock.has-queue { grid-template-columns: 208px minmax(0, 1fr) 280px; }
+}
 
 @media (max-width: 760px) {
   .precision-header { padding: 6px 10px; }
@@ -292,7 +377,12 @@
   .ribbon-group { flex: none; padding: 0 6px; }
   .ribbon-commands { grid-template-rows: 32px; }
   .command-tip { display: none !important; }
-  .precision-stage.has-dock { grid-template-columns: minmax(0, 1fr); }
+  .precision-stage.has-dock, .precision-stage.has-queue, .precision-stage.has-dock.has-queue { grid-template-columns: minmax(0, 1fr); }
+  /* On a small screen the queue sits under the view, so the proposed model stays in sight. */
+  .precision-stage.has-queue { grid-template-rows: minmax(0, 45%) minmax(0, 55%); }
+  .precision-queue { border-top: 1px solid var(--pw-line); border-left: 0; }
+  .proposed-legend { top: 8px; left: 8px; }
+  .selection-filter ~ .proposed-legend { top: 52px; }
   .precision-dock { position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; width: min(248px, 82%); box-shadow: 4px 0 16px #2634441f; }
   .document-tabs { padding-inline: 6px; }
   .view-cube { width: 84px; height: 84px; top: 8px; right: 8px; }
@@ -306,5 +396,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .precision-app button { transition: none; }
-  .precision-empty, .precision-error, .task-panel, .precision-notice { animation: none; }
+  .precision-empty, .precision-error, .task-panel, .precision-notice, .proposal { animation: none; }
 }

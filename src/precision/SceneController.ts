@@ -1,6 +1,6 @@
 import {
   AmbientLight, Box3, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
-  GridHelper, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  GridHelper, Group, HemisphereLight, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
@@ -27,6 +27,10 @@ export interface ViewOrientation {
   up: Vec3;
   forward: Vec3;
 }
+
+/** Blueprint blue, apart from the amber that means selected. */
+const PROPOSED_FILL = '#4f9be8';
+const PROPOSED_EDGE = '#1459a6';
 
 export interface SceneEvents {
   onPlanePick?: (plane: SketchPlane) => void;
@@ -190,13 +194,22 @@ export class SceneController {
     this.clearSolids();
     this.parts = parts;
     for (const part of parts) {
-      const mesh = new Mesh(createGeometry(part.feature), new MeshStandardMaterial({ color: part.color, roughness: 0.43, metalness: 0.24 }));
+      // A proposed solid is see-through with dashed edges, so it never reads as built.
+      const ghost = part.proposed === true;
+      const mesh = new Mesh(createGeometry(part.feature), new MeshStandardMaterial({
+        color: ghost ? PROPOSED_FILL : part.color, roughness: 0.43, metalness: 0.24,
+        transparent: ghost, opacity: ghost ? 0.3 : 1, depthWrite: !ghost,
+      }));
       mesh.userData.partId = part.id;
       mesh.position.fromArray(part.position);
       mesh.rotation.set(...part.rotation);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry, 30), new LineBasicMaterial({ color: '#455465', transparent: true, opacity: 0.35 })));
+      mesh.castShadow = !ghost;
+      mesh.receiveShadow = !ghost;
+      const edges = new LineSegments(new EdgesGeometry(mesh.geometry, 30), ghost
+        ? new LineDashedMaterial({ color: PROPOSED_EDGE, dashSize: 2.5, gapSize: 1.5 })
+        : new LineBasicMaterial({ color: '#455465', transparent: true, opacity: 0.35 }));
+      if (ghost) edges.computeLineDistances();
+      mesh.add(edges);
       this.meshes.push(mesh);
       this.solids.add(mesh);
     }
@@ -212,10 +225,12 @@ export class SceneController {
     this.selectedElement = element;
     this.clearHighlight();
     for (const mesh of this.meshes) {
+      const part = this.parts.find(item => item.id === mesh.userData.partId)!;
+      if (part.proposed) continue;
       // A selected face or edge is marked on its own; the solid keeps its color.
-      const selected = mesh.userData.partId === id && !element;
+      const selected = part.id === id && !element;
       // Recolor rather than tint: a glow over a blue solid reads as muddy, not selected.
-      (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : this.parts.find(part => part.id === mesh.userData.partId)!.color);
+      (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : part.color);
       const edgeMaterial = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
       edgeMaterial.color.set(selected ? '#7a4305' : '#455465');
       edgeMaterial.opacity = selected ? 1 : 0.35;
@@ -353,7 +368,7 @@ export class SceneController {
       this.pickEdge(event.clientX - rect.x, event.clientY - rect.y, ray);
       return;
     }
-    const hit = ray.intersectObjects(this.meshes, false)[0];
+    const hit = ray.intersectObjects(this.pickable(), false)[0];
     if (!hit) { this.events.onSelect(null); return; }
     const mesh = hit.object as Mesh, id = mesh.userData.partId as string;
     if (this.filter === 'body') { this.events.onSelect(id); return; }
@@ -368,7 +383,7 @@ export class SceneController {
       return new Vector2((p.x + 1) * this.width / 2, (1 - p.y) * this.height / 2);
     };
     const pointer = new Vector2(x, y), found: { id: string; element: string; distance: number; at: Vector3 }[] = [];
-    for (const mesh of this.meshes) {
+    for (const mesh of this.pickable()) {
       for (const edge of solidTopology(this.featureOf(mesh)).edges) {
         const world = edge.points.map(point => mesh.localToWorld(new Vector3(...point)));
         for (let i = 1; i < world.length; i++) {
@@ -385,16 +400,22 @@ export class SceneController {
       const p = candidate.at.clone().project(this.camera);
       ray.setFromCamera(new Vector2(p.x, p.y), this.camera);
       const depth = ray.ray.direction.dot(candidate.at.clone().sub(ray.ray.origin));
-      return !ray.intersectObjects(this.meshes, false).some(other => other.distance < depth - 0.1);
+      return !ray.intersectObjects(this.pickable(), false).some(other => other.distance < depth - 0.1);
     });
     if (hit) this.events.onSelect(hit.id, hit.element);
     else this.events.onSelect(null);
   }
 
+  /** Built solids. A proposed one is not part of the model, so nothing about it can be selected. */
+  private pickable(): Mesh[] {
+    return this.meshes.filter((_, index) => !this.parts[index].proposed);
+  }
+
   /** Everything the current filter can select, in a stable order. */
   private selectable(): { id: string; element?: string }[] {
-    if (this.filter === 'body') return this.parts.map(part => ({ id: part.id }));
-    return this.parts.flatMap(part => {
+    const built = this.parts.filter(part => !part.proposed);
+    if (this.filter === 'body') return built.map(part => ({ id: part.id }));
+    return built.flatMap(part => {
       const topology = solidTopology(part.feature);
       return (this.filter === 'face' ? topology.faces : topology.edges).map(item => ({ id: part.id, element: item.key }));
     });
@@ -405,7 +426,7 @@ export class SceneController {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'f') { event.preventDefault(); this.fit(); }
     // While sketching, solids are not selectable. Escape belongs to the workspace.
-    if ((event.key === '[' || event.key === ']') && this.sketch.mode === 'view' && this.parts.length) {
+    if ((event.key === '[' || event.key === ']') && this.sketch.mode === 'view' && this.pickable().length) {
       event.preventDefault();
       const step = event.key === ']' ? 1 : -1, items = this.selectable();
       const current = items.findIndex(item => item.id === this.selected && item.element === this.selectedElement);

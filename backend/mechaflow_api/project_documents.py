@@ -101,6 +101,7 @@ def _part_document(project: Project, part: Part) -> dict[str, Any]:
         "ports": _connector_ports(project, part.id),
         "material": None,
         "source": {"kind": "custom"},
+        "proposals": [],
     }
     if part.material_id and part.material_id.strip():
         name = materials.get(part.material_id, "").strip() or part.material_id
@@ -181,6 +182,7 @@ def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, di
         "instances": instances,
         "mates": mates,
         "relationships": [],
+        "proposals": [],
     }
     document["versionId"] = _version(document)
     return document

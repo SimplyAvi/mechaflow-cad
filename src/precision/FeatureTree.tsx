@@ -77,7 +77,8 @@ export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading
       </li>)}
     </ul>}
 
-    {part && !part.features.length && <p className="tree-empty">No features yet. Start with a sketch.</p>}
+    {part && !part.features.length && <p className="tree-empty">{part.proposals.some(item => item.status === 'pending')
+      ? 'No features yet. Accept a proposal or start with a sketch.' : 'No features yet. Start with a sketch.'}</p>}
 
     {document?.kind === 'assembly' && (document.instances.length
       ? <ul>{document.instances.map(instance => <li key={instance.id}>
@@ -85,5 +86,14 @@ export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })} />
       </li>)}</ul>
       : <p className="tree-empty">No components in this assembly.</p>)}
+
+    {document?.kind === 'assembly' && document.mates.length > 0 && <>
+      <h2 id="joints-title">Joints</h2>
+      <ul aria-labelledby="joints-title">{document.mates.map(mate => <li key={mate.id} className="tree-row tree-joint">
+        <span className="tree-glyph glyph-joint" aria-hidden="true" />
+        <span className="tree-label">{mate.name}</span>
+        <span className="sr-only">, </span><span className="tree-detail">{mate.kind}, not solved</span>
+      </li>)}</ul>
+    </>}
   </nav>;
 }

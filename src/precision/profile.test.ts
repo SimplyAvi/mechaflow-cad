@@ -101,3 +101,49 @@ describe('closed profile extrusion', () => {
     for (const depth of [0, -1, NaN, Infinity, 100001]) expect(() => createGeometry(extrusion(dProfile(), depth))).toThrow();
   });
 });
+
+describe('circles inside an outline cut holes', () => {
+  const holed = (holes: [number, number, number][], profile = dProfile()): ProfileOutline => ({
+    points: [...profile.points, ...holes.map(([u, v], i) => ({ id: `h${i}`, uv: [u, v] as [number, number] }))],
+    entities: [...profile.entities, ...holes.map(([, , radius], i) => ({ id: `hole${i}`, kind: 'circle' as const, center: `h${i}`, radius }))],
+  });
+  const ring = (holes: [number, number, number][]) => holed(holes, { points: [{ id: 'o', uv: [0, 0] }], entities: [{ id: 'rim', kind: 'circle', center: 'o', radius: 10 }] });
+
+  it.each(['XY', 'XZ', 'YZ'] as const)('extrudes a watertight solid with holes on %s', plane => {
+    const feature = extrusion(holed([[6, 0, 2], [22, 3, 3]]), 4, plane), geometry = createGeometry(feature);
+    const measured = meshMeasure(geometry);
+    for (const edge of measured.edges.values()) expect(edge).toEqual({ count: 2, balance: 0 });
+    expect(measured.euler).toBe(-2); // A body with two through holes.
+    const volume = (400 + Math.PI * 50 - Math.PI * (4 + 9)) * 4;
+    expect(volumeMm3(feature)).toBeCloseTo(volume, 9);
+    expect(Math.abs(measured.signedVolume - volume)).toBeLessThan(0.5);
+    expect(featureSize(feature)).toEqual([30, 20, 4]);
+    geometry.dispose();
+  });
+
+  it('can be seen through, and treats the largest lone circle as the outline', () => {
+    const outline = ring([[0, 0, 4]]);
+    expect(closedProfile(outline).areaMm2).toBeCloseTo(Math.PI * (100 - 16), 9);
+    // Entity order does not decide which circle is the outline.
+    expect(closedProfile({ ...outline, entities: [...outline.entities].reverse() }).areaMm2).toBeCloseTo(Math.PI * 84, 9);
+    const geometry = createGeometry(extrusion(outline, 5)), mesh = new Mesh(geometry);
+    mesh.updateMatrixWorld(true);
+    const hit = (x: number) => new Raycaster(new Vector3(x, 0, 30), new Vector3(0, 0, -1)).intersectObject(mesh, false);
+    expect(hit(0)).toHaveLength(0);
+    expect(hit(7).length).toBeGreaterThan(0);
+    geometry.dispose();
+  });
+
+  it.each<[string, ProfileOutline]>([
+    ['outside the outline', holed([[60, 0, 2]])],
+    ['across the edge', holed([[0, 0, 2]])],
+    ['touching the edge', holed([[5, 0, 5]])],
+    ['around the outline', holed([[10, 0, 100]])],
+    ['overlapping each other', holed([[8, 0, 3], [12, 0, 3]])],
+    ['nested', holed([[10, 0, 5], [10, 0, 2]])],
+    ['two separate circles', ring([[30, 0, 2]])],
+    ['a circle crossing the rim', ring([[9, 0, 3]])],
+  ])('rejects holes %s', (_, profile) => {
+    expect(() => closedProfile(profile)).toThrow('Keep every hole inside the outline');
+  });
+});

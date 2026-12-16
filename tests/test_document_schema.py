@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
 from mechaflow_api.catalog import DEFAULT_ASSEMBLY
-from mechaflow_api.documents import DOCUMENT_SCHEMA_VERSION, document_json_schema, dump_document, read_document
+from mechaflow_api.documents import document_json_schema, dump_document, read_document
 from mechaflow_api.main import create_app
 from mechaflow_api.models import Project
 from mechaflow_api.project_documents import documents_from_project
@@ -30,12 +30,6 @@ from generate_document_schema import generated_files  # noqa: E402
 
 def load(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-
-
-def load_current(name: str) -> Any:
-    """A fixture at the current version, from which the 2.1 fixtures differ only in that number."""
-
-    return {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
 def patched(document: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -63,9 +57,9 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
     Draft202012Validator.check_schema(document_json_schema())
 
 
-@pytest.mark.parametrize("name", ["full.mfassembly.json", "v21-part.mfpart.json", "v21-assembly.mfassembly.json"])
+@pytest.mark.parametrize("name", ["full.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"])
 def test_current_documents_round_trip_unchanged(name: str) -> None:
-    saved = load(name) if name.startswith("full") else load_current(name)
+    saved = load(name)
     schema_validator().validate(saved)
     assert dump_document(read_document(json.dumps(saved))) == saved
 
@@ -77,10 +71,21 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
     untouched = copy.deepcopy(saved)
     upgraded = dump_document(read_document(saved))
     assert saved == untouched
-    assert upgraded == load_current(f"v21-{kind}")
-    assert upgraded["schema_version"] == "2.2"
+    assert upgraded == load(f"v24-{kind}")
+    assert upgraded["schema_version"] == "2.4"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
+
+
+@pytest.mark.parametrize("name", ["v21-part.mfpart.json", "v22-assembly.mfassembly.json"])
+def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) -> None:
+    saved = {**load(name), "schema_version": "2.2"}
+    expected = copy.deepcopy(saved)
+    expected["schema_version"] = "2.4"
+    document = expected["document"]
+    for record in [document, *document.get("parts", [])]:
+        record["proposals"] = []
+    assert dump_document(read_document(saved)) == expected
 
 
 def test_a_project_design_brief_reaches_its_first_assembly() -> None:
@@ -204,9 +209,9 @@ def test_schemas_endpoint_publishes_the_document_models() -> None:
 
 
 def sketch_part(entities: list[dict[str, Any]], points: dict[str, list[float]], constraints: list[dict[str, Any]]) -> dict[str, Any]:
-    """The version 2.1 part fixture with its sketch replaced, still extruded."""
+    """The current part fixture with its sketch replaced, still extruded."""
 
-    saved = load("v21-part.mfpart.json")
+    saved = load("v24-part.mfpart.json")
     sketch = saved["document"]["features"][0]
     sketch["points"] = [{"id": key, "uv": uv} for key, uv in points.items()]
     sketch["entities"] = entities
@@ -226,5 +231,11 @@ def test_an_extruded_sketch_may_be_a_circle_or_edges_joined_by_coincidence() -> 
     read_document(sketch_part(edges, points, joined))
     with pytest.raises(ValueError, match="open profile"):
         read_document(sketch_part(edges, points, []))
-    with pytest.raises(ValueError, match="closed loop on its own"):
-        read_document(sketch_part([*edges, {"id": "o", "kind": "circle", "center": "a", "radius": 5}], points, joined))
+    # Circles inside the loop are holes. Where they sit is profile geometry, checked by the frontend.
+    hole = {"id": "o", "kind": "circle", "center": "h", "radius": 2}
+    read_document(sketch_part([*edges, hole], {**points, "h": [10, 8]}, joined))
+    read_document(sketch_part([{**hole, "center": "a"}, {**hole, "id": "i", "radius": 1, "center": "a"}], points, []))
+    with pytest.raises(ValueError, match="open profile"):
+        read_document(sketch_part([*edges, hole], {**points, "h": [10, 8]}, []))
+    with pytest.raises(ValueError, match="degenerate"):
+        read_document(sketch_part([*edges, {**hole, "radius": 0.001}], {**points, "h": [10, 8]}, joined))

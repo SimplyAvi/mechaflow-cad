@@ -73,6 +73,30 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('never picks or steps onto a proposed solid, which is not part of the model yet', () => {
+    const w = workspace();
+    w.scene.setParts([plate('left', -40), { ...plate('right', 40), proposed: true }]);
+    w.scene.fit();
+    w.flush();
+    w.click(w.screen([40, 0, 10]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+    for (const key of [']', ']', '[']) {
+      w.press(key);
+      expect(w.events.onSelect).toHaveBeenLastCalledWith('left');
+      w.scene.setSelected('left');
+    }
+    // Nor its faces or edges, by pointer or by stepping.
+    for (const filter of ['face', 'edge'] as const) {
+      w.scene.setFilter(filter);
+      w.click(w.screen([40, 0, 10]));
+      expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+      w.scene.setSelected(null);
+      w.press('[');
+      expect(w.events.onSelect.mock.lastCall![0]).toBe('left');
+    }
+    w.scene.dispose();
+  });
+
   it('steps through solids from either end and clears with Escape', () => {
     const w = workspace();
     w.press(']');

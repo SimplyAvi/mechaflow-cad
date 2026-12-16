@@ -42,6 +42,7 @@ export const humanHand: Journey = {
     shared.solidsRender('hand', parts),
     shared.editDimension('hand', 'Index proximal', 0.045),
     shared.workspaceIntent('hand', sentence, anatomical, recorded),
+    shared.proposedPlate('hand'),
     shared.workspaceDocument('hand', 'Index proximal'),
     shared.featureHistory('hand', 'Index proximal'),
     shared.sketchConstraints('hand'),
