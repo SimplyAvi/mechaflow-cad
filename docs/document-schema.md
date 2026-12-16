@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.19`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.20`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -24,7 +24,7 @@ Both sides check types, ranges, unknown fields, identities and references. Only 
 Lengths are millimetres and angles radians; `units` only chooses how they are displayed.
 
 - **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
-- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`), `proposals` (below), optional `studies` and `decisions` (below), once a process is chosen, `manufacturing` ([process setup](#process-setup)), once decided, `fabrication` ([fabrication steps](#fabrication-steps)) and, once the user changes something about it, [`drawing`](#drawing-setup).
+- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`), `proposals` (below), optional `studies` and `decisions` (below), once a process is chosen, `manufacturing` ([process setup](#process-setup)), once decided, `fabrication` ([fabrication steps](#fabrication-steps)) once the user changes something about it, [`drawing`](#drawing-setup) and, when the user requires it, `onePiece` with a `reason` that may be empty: the part is not to be split to fit a machine ([printer size](process-rules.md#printer-size)). A standard part has none.
 - **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `nodes` (the system tree, below), `nets` and `routes` (wiring, below), optional [`assumptions`](#analysis-assumptions), `relationships`, `proposals` (below), optional `studies` and `decisions` (below).
 
 A `library` source names its `libraryId` (`mechaflow-standard`, or `mechaflow-user` for your own [library](part-libraries.md)), item and version. A standard part's solid is an imported primitive; a `stack` primitive (coaxial circle, hexagon or square sections, each optionally bored) draws screws, nuts, washers and motors. An instance may hold a `demand`: what the design asks of a library part, checked against its rating as described in [standard parts](standard-parts.md).

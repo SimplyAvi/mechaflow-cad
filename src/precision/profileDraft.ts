@@ -11,32 +11,52 @@ export interface ProfileDraft {
   /** The overhang limit says no support is needed at all. */
   noSupport: boolean;
   materials: string[];
+  /** What sizes of the whole machine (boxes) are typed in. Stored in millimetres either way. */
+  boxUnit: BoxUnit;
 }
+export type BoxUnit = 'mm' | 'in';
+const MM_PER: Record<BoxUnit, number> = { mm: 1, in: 25.4 };
+const inUnit = (mm: number, unit: BoxUnit) => String(Number((mm / MM_PER[unit]).toFixed(4)));
+/** Closer than this and a converted figure is the one that was stored. */
+const SAME_MM = 0.002;
 
 const counts: Record<LimitKind, number> = { number: 1, overhang: 1, range: 2, box: 3 };
 const stored = (profile: MachineProfile, key: keyof MachineLimits) => profile.limits[key] as Limit<number | number[] | null> | undefined;
 
-export function draftOf(profile: MachineProfile): ProfileDraft {
+export function draftOf(profile: MachineProfile, boxUnit: BoxUnit = 'mm'): ProfileDraft {
   return {
+    boxUnit,
     name: profile.name,
     materials: [...profile.materials],
     noSupport: profile.limits.maxOverhangDeg?.value === null,
     limits: Object.fromEntries(limitFields[profile.process].map(field => {
       const value = stored(profile, field.key)?.value;
       const values = value === undefined || value === null ? [] : [value].flat();
-      return [field.key, Array.from({ length: counts[field.kind] }, (_, i) => values[i] === undefined ? '' : String(values[i]))];
+      return [field.key, Array.from({ length: counts[field.kind] }, (_, i) =>
+        values[i] === undefined ? '' : field.kind === 'box' ? inUnit(values[i], boxUnit) : String(values[i]))];
     })),
   };
+}
+
+/** The same draft with its box sizes written in another unit. What is not a number stays. */
+export function inBoxUnit(profile: MachineProfile, draft: ProfileDraft, boxUnit: BoxUnit): ProfileDraft {
+  const limits = { ...draft.limits };
+  for (const field of limitFields[profile.process]) {
+    if (field.kind !== 'box') continue;
+    limits[field.key] = limits[field.key]!.map(text => Number.isFinite(Number(text)) && text.trim() ? inUnit(Number(text) * MM_PER[draft.boxUnit], boxUnit) : text);
+  }
+  return { ...draft, boxUnit, limits };
 }
 
 /** The limit one field states, nothing if it is left empty, or what is wrong with it. */
 export function limitFrom(profile: MachineProfile, draft: ProfileDraft, field: LimitField): Limit<unknown> | string | undefined {
   const texts = draft.limits[field.key]!.map(text => text.trim());
+  const scale = field.kind === 'box' ? MM_PER[draft.boxUnit] : 1;
   let value: number | number[] | null;
   if (field.kind === 'overhang' && draft.noSupport) value = null;
   else if (texts.every(text => !text)) return undefined;
   else {
-    const numbers = texts.map(text => text ? Number(text) : NaN);
+    const numbers = texts.map(text => text ? Number((Number(text) * scale).toFixed(4)) : NaN);
     const angle = field.kind === 'overhang';
     if (numbers.some(number => !(angle ? number >= 0 && number <= 90 : number > 0 && number <= 100_000))) {
       return angle ? `${field.label} is an angle from 0 to 90.`
@@ -46,7 +66,10 @@ export function limitFrom(profile: MachineProfile, draft: ProfileDraft, field: L
     value = numbers.length === 1 ? numbers[0] : numbers;
   }
   const before = stored(profile, field.key);
-  return before && JSON.stringify(before.value) === JSON.stringify(value) ? before : { value, source: null };
+  const same = field.kind === 'box' && Array.isArray(before?.value) && Array.isArray(value)
+    ? value.every((side, i) => Math.abs(side - (before!.value as number[])[i]) < SAME_MM)
+    : JSON.stringify(before?.value) === JSON.stringify(value);
+  return before && same ? before : { value, source: null };
 }
 
 /** The profile the draft describes, or what is wrong with it. */

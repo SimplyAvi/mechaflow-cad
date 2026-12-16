@@ -14,7 +14,7 @@ import { findingsFor, roundHoles, solidToCheck, type CheckedSolid, type Finding 
 import { MACHINE_PROFILES, MachineProfileStore } from './machineProfiles';
 import { draft, sharpInsideCorners, thickestSection, type Mesh } from './printChecks';
 import { layerChoices, setMachine, setProcess, setSetup } from './printing';
-import { draftOf, profileFrom } from './profileDraft';
+import { draftOf, inBoxUnit, profileFrom } from './profileDraft';
 import {
   builtInProfiles, defaultProfile, isMoldProcess, limitFields, limitText, machineFor, moldRules, processIds,
 } from './processRules';
@@ -247,6 +247,17 @@ describe('the profile editor’s values', () => {
     expect(changed.limits.minWallMm).toEqual({ value: 1.2, source: null });
     expect(changed.limits.buildVolumeMm).toEqual(generic.limits.buildVolumeMm);
     expect(changed.limits).not.toHaveProperty('nozzleMm');
+  });
+
+  it('takes a build volume in inches, stores millimetres, and keeps a source through a change of unit', () => {
+    const typed = draftOf(generic);
+    typed.limits.buildVolumeMm = ['2', '2', '2'];
+    const tiny = profileFrom(generic, { ...typed, boxUnit: 'in' }) as MachineProfile;
+    expect(tiny.limits.buildVolumeMm).toEqual({ value: [50.8, 50.8, 50.8], source: null });
+    expect(inBoxUnit(generic, { ...typed, boxUnit: 'in' }, 'mm').limits.buildVolumeMm).toEqual(['50.8', '50.8', '50.8']);
+    // Shown in inches and saved untouched, a published figure is still the published one.
+    const converted = inBoxUnit(generic, draftOf(generic), 'in');
+    expect((profileFrom(generic, converted) as MachineProfile).limits.buildVolumeMm).toEqual(generic.limits.buildVolumeMm);
   });
 
   it('says what is wrong with a value', () => {

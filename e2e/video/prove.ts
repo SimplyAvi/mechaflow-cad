@@ -85,6 +85,8 @@ export const prove: Actions = {
     },
     check: async ({ page, expect }) => {
       const print = page.getByRole('region', { name: '3D print of Base plate' });
+      // No printer of the user's own is filmed, so the size is read against the generic one, and says so.
+      await expect(print.getByRole('region', { name: 'Printer size' })).toContainText(/Fits.*assumed common size/s);
       await expect(print.getByRole('list', { name: 'Printability checks' }).getByRole('listitem').first()).toBeVisible();
       await expect(print.getByRole('region', { name: 'Print estimate' })).toContainText('Estimate, not a quote');
       await page.getByRole('button', { name: /^Problems/ }).click();

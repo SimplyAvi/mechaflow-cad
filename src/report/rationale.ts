@@ -16,8 +16,13 @@ import { lookupRows } from '../fabrication/lookup';
 import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
 import type { Rebuilt } from '../precision/partSolid';
 import {
-  resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type PartDocument, type Provenance, type Study,
+  isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
+  type Provenance, type Study,
 } from '../precision/documents';
+import { solidToCheck } from '../precision/findings';
+import { onePieceNeed, shopsThatTake, sizeOptions } from '../print/oversize';
+import { boxText, excessText, isPrinter, partSize, statusText } from '../print/printerFit';
+import type { Shop } from '../shops/schema';
 import { faceKey } from '../kernel/references';
 import type { SolveResult } from '../solver/api';
 import { directionText } from '../precision/printing';
@@ -55,6 +60,10 @@ export interface ReportInput {
   library?: LibraryView;
   /** The kernel's rebuild of a part, for weighing parts with cuts and blends. */
   rebuilt?: Rebuilt;
+  /** The user's own machine profiles: the printers parts are checked against. */
+  printers?: MachineProfile[];
+  /** The shop directory, once read, for who else could make a part too large to print. */
+  shops?: Shop[] | null;
 }
 
 export interface SolvedRun { fingerprint: string; result: SolveResult; notes: string[] }
@@ -83,7 +92,7 @@ function withPinned(documents: CadDocument[]): CadDocument[] {
   return [...documents, ...pinned];
 }
 
-export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt }: ReportInput): Report {
+export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null }: ReportInput): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -252,6 +261,44 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     decisions.filter(item => item.decision.kind === 'fabrication' && item.part?.id === row.part.id).map(item => item.ref).join(', ') || 'None',
   ]), 'There are no custom parts.', 1);
 
+  // Printer size
+  const tooLarge: string[] = [];
+  const toSize = all.filter((document): document is PartDocument => document.kind === 'part' && Boolean(document.body)
+    && document.source.kind === 'custom' && isPrintSetup(document.manufacturing));
+  if (toSize.length) {
+    heading(2, 'Printer size');
+    const mine = printers.filter(isPrinter);
+    text(mine.length
+      ? `Printers you have: ${mine.map(item => `${item.name} (${item.limits.buildVolumeMm ? boxText(item.limits.buildVolumeMm.value) : 'build volume not stated'})`).join('; ')}. A part with no printer chosen is checked against the one of its process that takes it best.`
+      : 'You have not recorded a printer of your own, so each part is checked against the printer in its setup, or an assumed common size.');
+    const oversize: { part: PartDocument; options: ReturnType<typeof sizeOptions> }[] = [];
+    const rows = toSize.map((part): Cell[] => {
+      const solid = solidToCheck(part, rebuilt ?? (() => null));
+      const size = 'mesh' in solid ? partSize(part, solid.mesh, mine) : null;
+      const check = size?.check;
+      if (!('mesh' in solid) || !size || !check) return [part.name, 'Unknown', 'None', 'Not checked: its solid or a build volume is not available.', ''];
+      const setup = part.manufacturing as PrintSetup;
+      if (check.status === 'no') {
+        const need = onePieceNeed(part, all, used => { const built = facesOf(used); return { ...built, solid: built.solid ?? null }; },
+          (documentId, study) => solvedRun?.(documentId, study.id));
+        const options = sizeOptions({
+          check, need, printers: size.printers.filter(item => item.check && item.check.status !== 'no' && item.printer.id !== size.printer.id).map(item => item.printer),
+          shops: shops ? { total: shops.length, fitting: shopsThatTake(shops, solid.mesh, setup.buildDirection) } : null,
+        });
+        oversize.push({ part, options });
+        tooLarge.push(`${part.name} does not fit ${size.printer.name}: ${check.excess.map(excessText).join('; ')}.`);
+      }
+      const result = `${statusText(check)}${check.status === 'rotated' ? `: ${check.how}` : ''}`;
+      return [part.name, boxText(check.sizeMm), `${size.printer.name}, ${boxText(check.volumeMm)}`, result, check.excess.map(excessText).join('; ') || 'Nothing'];
+    });
+    table('Printed parts against printer size', ['Part', 'Size', 'Checked against', 'Result', 'Exceeds'], rows, 'No part is set up to be printed.', 0);
+    list(toSize.filter(part => part.onePiece).map(part => `${part.name} must be made in one piece${part.onePiece!.reason ? `: ${part.onePiece!.reason}` : '.'}`));
+    for (const { part, options } of oversize) {
+      heading(3, `What can be done about ${part.name}`);
+      list(options.map(option => `${option.title}. ${option.detail}`));
+    }
+  }
+
   // Standards compliance
   heading(2, 'Standards compliance matrix');
   text('Each state is the author’s own judgement with its reason. MechaFlow does not verify compliance with any standard.');
@@ -326,7 +373,7 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
 
   // Open items
   heading(2, 'Open items and assumptions');
-  const open: string[] = [];
+  const open: string[] = [...tooLarge];
   for (const { design, requirement, ref } of requirements) {
     if (requirement.provenance === 'defaulted') open.push(`${ref} ${requirement.label} of ${design.name} is assumed (${requirementText(requirement)}), not stated.`);
   }

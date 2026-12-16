@@ -3,7 +3,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/types';
-import type { CadDocument, PartDocument } from '../precision/documents';
+import type { CadDocument, MachineProfile, PartDocument } from '../precision/documents';
 import { kernelKey } from '../precision/useKernel';
 import { useChecks, type PartCheck } from '../precision/useChecks';
 import { BasisList } from './BasisList';
@@ -103,11 +103,13 @@ function Detail({ row, check, locked, onRecommend, onOpen }: {
   </div>;
 }
 
-export function FabricationView({ documents, evaluate, locked, onRecommend, onOpen, onClose }: {
+export function FabricationView({ documents, evaluate, locked, printers, onRecommend, onOpen, onClose }: {
   documents: CadDocument[];
   evaluate: (part: KernelPart) => Promise<KernelEvaluation>;
   /** A sketch is in progress, so no document can change. */
   locked: boolean;
+  /** The user's own profiles, which a print with no printer chosen is checked against. */
+  printers?: MachineProfile[];
   onRecommend: (part: PartDocument) => void;
   onOpen: (part: PartDocument) => void;
   onClose: () => void;
@@ -125,7 +127,7 @@ export function FabricationView({ documents, evaluate, locked, onRecommend, onOp
   const shown = rows.filter(row => matches(row, { query, process, status }));
   const checked = rows.filter(row => row.part.manufacturing).map(row => row.part);
   const { rebuilt, failed } = useRebuilt(checked, evaluate);
-  const checks = useChecks(checked, rebuilt);
+  const checks = useChecks(checked, rebuilt, printers);
   const meaning = readLabel(query);
 
   return <div ref={view} className="fabrication-view" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}

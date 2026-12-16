@@ -3774,6 +3774,22 @@
       "title": "NumberLimit",
       "type": "object"
     },
+    "OnePiece": {
+      "additionalProperties": false,
+      "description": "The user requires the part to be made in one piece, whatever it is made on.",
+      "properties": {
+        "reason": {
+          "maxLength": 500,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "title": "OnePiece",
+      "type": "object"
+    },
     "OverhangLimit": {
       "additionalProperties": false,
       "properties": {
@@ -4115,6 +4131,10 @@
         },
         "drawing": {
           "$ref": "#/$defs/DrawingSetup",
+          "default": null
+        },
+        "onePiece": {
+          "$ref": "#/$defs/OnePiece",
           "default": null
         }
       },
@@ -5664,7 +5684,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.19",
+      "const": "2.20",
       "title": "Schema Version",
       "type": "string"
     },
