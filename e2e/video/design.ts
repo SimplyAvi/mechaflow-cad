@@ -1,7 +1,7 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
 import { documentCommand, expectRecorded, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
-import { beat, rest, scrollThrough, type, type Actions } from './film';
+import { beat, rest, said, scrollThrough, type, type Actions } from './film';
 
 const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 3D printed, 1 kg payload, 0.5 m reach, budget 300 euros';
 const sentence = 'An industrial pick-and-place arm with a two-finger gripper, 1 kg payload, 0.5 m reach';
@@ -41,10 +41,10 @@ export const design: Actions = {
       const charter = page.getByRole('region', { name: 'Project charter' });
       if (!await charter.isVisible()) await documentCommand(page, 'Proposals').click();
       await beat(page, 1500);
-      await scrollThrough(page, charter, 1400);
+      await scrollThrough(page, charter, 1400, 380);
       const all = charter.getByRole('button', { name: /^Accept all \d+$/ });
       await all.scrollIntoViewIfNeeded();
-      await beat(page);
+      await said(page, 0.75);
       await all.click();
     },
     check: async ({ page, expect }) => {
@@ -59,7 +59,7 @@ export const design: Actions = {
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await beat(page, 1500);
       await page.getByRole('radio', { name: /industrial/i }).check();
-      await beat(page, 2000);
+      await said(page, 0.95);
       await page.getByRole('button', { name: 'Create blank design' }).click();
     },
     check: async (context) => {
@@ -71,9 +71,10 @@ export const design: Actions = {
     actions: async ({ page }) => {
       const proposed = page.getByRole('region', { name: /proposed (part|system) tree/i });
       await beat(page, 1500);
-      await scrollThrough(page, proposed, 900);
+      await scrollThrough(page, proposed, 900, 700);
       const all = proposed.getByRole('button', { name: /^Accept all \d+$/ });
       await all.scrollIntoViewIfNeeded();
+      await said(page, 0.85);
       await all.click();
       await beat(page);
       await documentCommand(page, 'Save').click();

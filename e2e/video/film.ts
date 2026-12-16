@@ -67,6 +67,18 @@ export const scrollThrough = async (page: Page, over: Locator, distance: number,
 /** How long a step's result stays on screen, however long the work to get there took. */
 const resultOnScreen = 2500;
 
+/** The line being spoken: when it started and how long it lasts. */
+let line = { started: 0, seconds: 0 };
+
+/**
+ * Waits until this much of the step's narration has been spoken, so that what is being
+ * described is still on screen, and a click lands near the words that announce it.
+ */
+export const said = async (page: Page, fraction: number): Promise<void> => {
+  const wait = line.started + line.seconds * fraction * 1000 - Date.now();
+  if (recording && wait > 0) await page.waitForTimeout(wait);
+};
+
 const narrationSeconds = (id: string): number => {
   const file = join(outputDirectory, 'narration', `${id}.wav`);
   if (!existsSync(file)) throw new Error(`No narration for ${id}. Run scripts/video/narrate.py first.`);
@@ -100,8 +112,8 @@ export async function runEpisode(episode: EpisodeId, steps: FilmStep[], context:
   mkdirSync(join(outputDirectory, 'timeline'), { recursive: true });
   for (const step of steps) {
     await test.step(`${step.id}: ${step.title}`, async () => {
-      const hold = recording ? narrationSeconds(step.id) + 0.8 : 0;
       const started = Date.now();
+      line = { started, seconds: recording ? narrationSeconds(step.id) : 0 };
       try {
         await step.actions(context);
         await step.check(context);
@@ -113,7 +125,7 @@ export async function runEpisode(episode: EpisodeId, steps: FilmStep[], context:
         throw error;
       }
       // As long as the narration, and long enough afterwards to see what happened.
-      if (recording) await context.page.waitForTimeout(Math.max(resultOnScreen, hold * 1000 - (Date.now() - started)));
+      if (recording) await context.page.waitForTimeout(Math.max(resultOnScreen, (line.seconds + 0.8) * 1000 - (Date.now() - started)));
       timeline.steps.push({ id: step.id, title: step.title, narration: step.narration, start: (started - syncedAt) / 1000, end: (Date.now() - syncedAt) / 1000 });
       writeFileSync(timelineFile, `${JSON.stringify(timeline, null, 2)}\n`);
       console.log(`${step.id} ${step.title}: ok in ${((Date.now() - started) / 1000).toFixed(1)} s`);

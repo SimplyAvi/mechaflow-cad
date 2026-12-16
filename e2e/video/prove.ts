@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
 import { component, documentCommand, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { assembly } from './design';
-import { beat, outputDirectory, rest, scrollThrough, type, type Actions } from './film';
+import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
 
 /** Accepts every suggestion waiting in the queue, top one first. */
@@ -264,7 +264,7 @@ export const prove: Actions = {
       const parts = page.getByRole('complementary', { name: 'Standard parts' });
       await type(parts.getByRole('searchbox', { name: 'Search parts' }), 'NEMA 17');
       await parts.getByRole('option', { name: /NEMA 17/ }).first().click();
-      await beat(page, 2500);
+      await said(page, 0.85);
       await parts.getByRole('button', { name: 'Use this part' }).click();
     },
     check: async (context) => {

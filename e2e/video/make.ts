@@ -116,7 +116,7 @@ export const make: Actions = {
       await documentCommand(page, 'Report').click();
       const report = page.getByRole('article', { name: /design rationale/i });
       await beat(page, 2500);
-      await scrollThrough(page, report, 3600);
+      await scrollThrough(page, report, 3600, 360);
     },
     check: async ({ page, expect }) => {
       const report = page.getByRole('article', { name: /design rationale/i });
