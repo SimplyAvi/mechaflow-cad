@@ -254,18 +254,30 @@ describe('several projects in the 3D workspace', () => {
 });
 
 describe('the desktop workspace folder', () => {
-  beforeEach(() => { window.sessionStorage.clear(); });
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
 
   const folder = (choose: () => Promise<boolean>) => ({ name: 'arm', choose });
 
   it('puts focus on the switcher and says which folder was opened, once', async () => {
+    // A saved document, whose reopening has a message of its own.
+    const { memory, view } = await workspace();
+    command('New part');
+    command('Save');
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Part 1'));
+    view.unmount();
+
     window.sessionStorage.setItem(FOLDER_ARRIVAL, '1');
-    const memory = memoryProject();
     const openWorkspace = async () => ({ ...memory.workspace, folder: folder(async () => false) });
     render(<PrecisionWorkspace openWorkspace={openWorkspace} />);
     await current('My project');
     expect(trigger()).toHaveFocus();
-    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Opened workspace folder arm.'));
+    expect(tabNames()).toEqual(['Part 1']);
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Opened workspace folder arm.');
     expect(window.sessionStorage.getItem(FOLDER_ARRIVAL)).toBeNull();
   });
 

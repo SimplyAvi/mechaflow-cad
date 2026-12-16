@@ -37,8 +37,8 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
     || (status === 'unavailable' && !folder && 'Projects need storage, which is unavailable.');
 
   useEffect(() => {
-    if (focusOnMount || projects.arrived) trigger.current?.focus();
-  }, [focusOnMount, projects.arrived]);
+    if (focusOnMount || projects.arrival) trigger.current?.focus();
+  }, [focusOnMount, projects.arrival]);
 
   useEffect(() => {
     if (!open) return;

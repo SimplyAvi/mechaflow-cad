@@ -715,11 +715,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // What happened to the projects is said on the page that follows it.
   const { announcement } = projects;
   const announceArrival = useEffectEvent((text: string) => documents.announce(text));
-  // Said after the documents have opened, whose own message would replace it.
-  const opening = storage === 'opening';
   useEffect(() => {
-    if (announcement && !opening) announceArrival(announcement.text);
-  }, [announcement, opening]);
+    if (announcement) announceArrival(announcement.text);
+  }, [announcement]);
+  // A newly chosen folder is said again once its documents have opened, whose own message
+  // replaces it. In the layout phase, so it is there as soon as the page is ready.
+  const opened = storage !== 'opening';
+  const announceFolder = useEffectEvent(() => {
+    if (projects.arrival && projects.arrival === announcement) documents.announce(announcement.text);
+  });
+  useLayoutEffect(() => {
+    if (opened) announceFolder();
+  }, [opened]);
 
   const unsaved = new Set([...sessions].filter(([project, session]) => project !== id && unsavedIn(session)).map(([project]) => project));
   if (documents.tabs.some(atRisk)) unsaved.add(id);

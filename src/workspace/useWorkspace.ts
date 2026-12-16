@@ -25,7 +25,8 @@ interface Loaded {
   state: WorkspaceState;
   charters: Charters;
   unavailable?: string;
-  arrived?: boolean;
+  /** The announcement of a folder the user just chose, which this page shows. */
+  arrival?: { text: string };
   /** The project this page created last, so its suggestions can be shown once. */
   createdId?: string;
   folder?: WorkspaceDirectory['folder'];
@@ -85,9 +86,10 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         catch (cause) { if (live) setError(`An earlier cockpit design could not be moved into a project and was kept. ${reason(cause)}`); }
         const charters = await readCharters(workspace);
         if (!live) return;
-        setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes, arrived });
+        const arrival = arrived && folder ? { text: `Opened workspace folder ${folder.name}.` } : undefined;
+        setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes, arrival });
         sessionStorage.removeItem(FOLDER_ARRIVAL);
-        if (arrived && folder) setAnnouncement({ text: `Opened workspace folder ${folder.name}.` });
+        if (arrival) setAnnouncement(arrival);
       } catch (cause) {
         if (!live) return;
         sessionStorage.removeItem(FOLDER_ARRIVAL);
@@ -175,8 +177,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     folder: loaded.folder,
     /** Why there is no project storage. */
     unavailable: loaded.unavailable ?? '',
-    /** This page shows a folder the user just chose. */
-    arrived: Boolean(loaded.arrived),
+    /** Set when this page shows a folder the user just chose. */
+    arrival: loaded.arrival,
     /** Let the user pick another workspace folder, and show it. */
     chooseFolder: () => {
       setError('');
