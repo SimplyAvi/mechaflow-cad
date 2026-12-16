@@ -8,6 +8,7 @@ import { canCloseLoop, SKETCH_SNAP_TEXT, type Draft, type SketchTool } from './s
 import { elementNames, isProfileClosed } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
 import { lengthText, sketchPlanes, type Modeling } from './useModeling';
+import { FeatureDraftPanel, FeatureSummary } from './FeaturePanel';
 
 /* The panel over the bottom-right of the viewport: whatever the current step needs. */
 
@@ -15,7 +16,8 @@ const format = (value: number) => new Intl.NumberFormat('en-US', { maximumSignif
 const volume = (valueMm3: number, units: AuthoringUnit) => format(valueMm3 * lengthFromMm(1, units) ** 3);
 const sizeNames = (part: SolidPart) => part.feature.kind === 'extrusion' || part.feature.kind === 'profile-extrusion'
   ? ['Size U', 'Size V', 'Depth']
-  : ['Local X', 'Local Y', 'Local Z'];
+  : part.feature.kind === 'mesh' ? ['Size X', 'Size Y', 'Size Z']
+    : ['Local X', 'Local Y', 'Local Z'];
 
 /** One length, entered in display units and handed on in millimeters; or an angle in degrees. */
 function LengthForm({ label, submit, initial, units, onSubmit }: {
@@ -160,14 +162,17 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
 }
 
 export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
-  const { sketching, panel, selected, element, units, part, sketch, selection, select } = modeling;
+  const { sketching, panel, selected, element, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
   if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
+  if (editor.draft) return <FeatureDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.closeFeature(); onDone(); }} />;
 
   if (panel === 'depth') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
     <DepthEditor modeling={modeling} onClose={close} />
     <Problem modeling={modeling} />
   </section>;
+
+  if (feature && feature.kind !== 'sketch') return <FeatureSummary modeling={modeling} onDone={onDone} />;
 
   if (selected && element) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label={`Selected ${element.type}`}>
     <div className="panel-heading">
@@ -194,16 +199,26 @@ export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: ()
     <Problem modeling={modeling} />
   </section>;
 
-  // The next step, when a finished sketch has not been turned into a solid.
-  if (part && sketch && !part.body && selection?.kind !== 'plane') return <section className="task-panel" data-workspace-overlay="true" aria-label="Next step">
+  // The next step, when a finished sketch has not been used yet.
+  if (part && openSketch && selection?.kind !== 'plane') return <section className="task-panel" data-workspace-overlay="true" aria-label="Next step">
     <div className="panel-heading"><h2>Sketch ready</h2></div>
-    {modeling.analysis && <Definition analysis={modeling.analysis} />}
-    <p>Extrude the closed profile to make a solid.</p>
+    {modeling.analysis && sketch?.id === openSketch.id && <Definition analysis={modeling.analysis} />}
+    <p>{part.body ? 'Cut the closed profile out of the solid.' : 'Extrude the closed profile to make a solid.'}</p>
     <div className="panel-actions">
+      {part.body && <button type="button" onClick={() => { modeling.discardSketch(); onDone(); }}>Discard sketch</button>}
       <button type="button" onClick={() => modeling.editSketch()}>Edit sketch</button>
-      <button type="button" className="is-primary" onClick={() => modeling.openPanel('depth')}>Extrude…</button>
+      <button type="button" className="is-primary" onClick={() => part.body ? modeling.openFeature('cut') : modeling.openPanel('depth')}>{part.body ? 'Cut…' : 'Extrude…'}</button>
     </div>
     <Problem modeling={modeling} />
+  </section>;
+
+  const failed = failure && part?.features.find(item => item.id === failure.featureId);
+  if (failed) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Rebuild problem">
+    <div className="panel-heading"><h2>{failed.name} did not rebuild</h2></div>
+    <p role="alert">{failure.message}</p>
+    <div className="panel-actions">
+      <button type="button" className="is-primary" onClick={() => select({ kind: 'feature', id: failed.id })}>Show {failed.name}</button>
+    </div>
   </section>;
 
   return null;

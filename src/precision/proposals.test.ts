@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { documentSolids } from './documentAdapter';
-import { openDocument, saveDocument } from './documentFile';
+import { editDocument, openDocument, saveDocument } from './documentFile';
 import type { AssemblyDocument, CadDocument, PartDocument, SketchFeature } from './documents';
 import { createGeometry, featureSize, volumeMm3 } from './model';
 import { extrudeSketch, setExtrusionDepth } from './partAuthoring';
@@ -188,6 +188,22 @@ describe('the review queue', () => {
     expect(() => acceptProposal(document, ids(document)[0])).toThrow('already has a sketch');
     const solid = extrudeSketch(document, draft.sketch.id, 4);
     expect(() => acceptProposal(solid, ids(document)[0])).toThrow('already has a solid');
+  });
+
+  it('still takes a proposal that adds no sketch after a cut has added one', () => {
+    let document = plate();
+    document = acceptProposal(document, ids(document)[0]);
+    let draft = newDraft(newSketch(document.datumPlanes[0].id));
+    for (const uv of [[20, 20], [30, 30]] as [number, number][]) draft = addPoint(draft, uv, 'rectangle');
+    document = finishSketch(document, draft.sketch);
+    const port = { ...document.ports[0], id: 'extra-port', name: 'Extra' };
+    document = editDocument(document, next => {
+      next.proposals = [...next.proposals, {
+        id: 'extra', title: 'Extra port', status: 'pending', requires: [], rationale: [],
+        source: proposalsOf(next)[0].source, changes: [{ collection: 'ports', before: null, after: port }],
+      }];
+    });
+    expect(acceptProposal(document, 'extra').ports.map(item => item.name)).toContain('Extra');
   });
 
   it('rebuilds a proposal with edited values and marks them', () => {

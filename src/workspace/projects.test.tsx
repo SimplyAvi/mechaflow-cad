@@ -11,6 +11,7 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setSketch() {}
   setFilter() {}
   setSketchLabels() {}
+  setPicking() {}
   setExploded() {}
   fit() {}
   dispose() {}

@@ -1,5 +1,5 @@
 import type { AssemblyDocument, CadDocument, DocumentFile, PartDocument, Proposal, SketchFeature } from './documents';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, resolvePart } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -81,18 +81,28 @@ function part(doc: PartDocument): void {
   const planeIds = unique(doc.datumPlanes);
   if (new Set(doc.datumPlanes.map(p => p.plane)).size !== 3) fail('The three default datum planes are required.');
   const featureIds = unique(doc.features);
-  const priorSketches = new Map<string, SketchFeature>();
-  let solid: string | null = null;
+  const priorSketches = new Map<string, SketchFeature>(), usedSketches = new Set<string>();
+  const made = new Set<string>(); // features that make faces, in history order
+  let solid: PartDocument['features'][number] | null = null;
   for (const f of doc.features) {
     json(f.metadata);
     if (f.kind === 'sketch') { sketch(f, planeIds); priorSketches.set(f.id, f); continue; }
-    if (f.kind === 'extrude') {
+    if (f.kind === 'extrude' || f.kind === 'cut') {
       const source = priorSketches.get(f.sketchId);
-      if (!source) fail('Extrusion must depend on an earlier sketch.');
+      if (!source) fail('A feature must depend on an earlier sketch.');
+      if (usedSketches.has(f.sketchId)) fail('A sketch drives one feature.');
+      usedSketches.add(f.sketchId);
       closedProfile(profileOf(source!));
     }
-    if (solid) fail('One solid-producing feature per part is supported, not implicit Boolean unions.');
-    solid = f.id;
+    if (isModifier(f)) {
+      if (solid?.kind !== 'extrude') fail('Cut, hole, fillet and chamfer need an earlier extrusion.');
+      const faces = f.kind === 'hole' ? [f.face] : f.kind === 'cut' ? [] : f.edges.flatMap(edge => edge.faces);
+      if (faces.some(face => !made.has(face.featureId))) fail('A feature refers to a face that no earlier feature makes.');
+    } else {
+      if (solid) fail('One solid-producing feature per part is supported, not implicit Boolean unions.');
+      solid = f;
+    }
+    made.add(f.id);
   }
   proposals(doc.proposals);
   for (const change of doc.proposals.flatMap(item => item.changes)) {
@@ -100,7 +110,7 @@ function part(doc: PartDocument): void {
     if (change.collection === 'ports' && change.after) frameAxes(change.after);
   }
   if (doc.body === null) { if (solid) fail('Solid feature is missing its body identity.'); }
-  else if (doc.body.featureId !== solid) fail('Invalid solid body or feature dependency.');
+  else if (doc.body.featureId !== solid?.id) fail('Invalid solid body or feature dependency.');
   unique(doc.ports);
   for (const port of doc.ports) {
     json(port.metadata); frameAxes(port);

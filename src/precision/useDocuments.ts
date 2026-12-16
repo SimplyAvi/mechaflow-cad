@@ -62,6 +62,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const active = tabs.find(tab => idOf(tab) === activeId);
+  const unsavedWork = tabs.some(atRisk);
 
   const show = useCallback((tab: DocumentTab) => {
     setTabs(current => current.some(other => idOf(other) === idOf(tab)) ? current : [...current, tab]);
@@ -99,6 +100,14 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     // Until storage has been read there may still be a document to reopen.
     if (storage !== 'opening' || restored) keep({ tabs, activeId });
   }, [tabs, activeId, storage, restored]);
+
+  // In step with the screen: the warning is armed exactly while it says there is unsaved work.
+  useLayoutEffect(() => {
+    if (!unsavedWork) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedWork]);
 
   const nextName = (label: string) => {
     const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);

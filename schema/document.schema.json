@@ -449,6 +449,60 @@
       "title": "BoxPrimitive",
       "type": "object"
     },
+    "ChamferFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "chamfer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/EdgeReference"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Edges",
+          "type": "array"
+        },
+        "distanceMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Distancemm",
+          "type": "number"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "edges",
+        "distanceMm",
+        "metadata"
+      ],
+      "title": "ChamferFeature",
+      "type": "object"
+    },
     "CitedReference": {
       "additionalProperties": false,
       "description": "What a link points at, copied from the index entry.\n\nThe copy keeps a design readable where the index lacks the entry, and pins the edition.",
@@ -545,6 +599,65 @@
         "kind"
       ],
       "title": "CustomSource",
+      "type": "object"
+    },
+    "CutFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "cut",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "sketchId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Sketchid",
+          "type": "string"
+        },
+        "depthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depthmm"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "sketchId",
+        "depthMm",
+        "metadata"
+      ],
+      "title": "CutFeature",
       "type": "object"
     },
     "CylinderPrimitive": {
@@ -737,6 +850,33 @@
       "title": "DistanceDimension",
       "type": "object"
     },
+    "EdgeReference": {
+      "additionalProperties": false,
+      "description": "The edge between two faces. ``index`` tells apart edges the same two faces share.",
+      "properties": {
+        "faces": {
+          "items": {
+            "$ref": "#/$defs/FaceReference"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Faces",
+          "type": "array"
+        },
+        "index": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "faces",
+        "index"
+      ],
+      "title": "EdgeReference",
+      "type": "object"
+    },
     "ExtrudeFeature": {
       "additionalProperties": false,
       "properties": {
@@ -865,7 +1005,11 @@
             {
               "discriminator": {
                 "mapping": {
+                  "chamfer": "#/$defs/ChamferFeature",
+                  "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
+                  "fillet": "#/$defs/FilletFeature",
+                  "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                   "sketch": "#/$defs/SketchFeature"
                 },
@@ -880,6 +1024,18 @@
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
+                },
+                {
+                  "$ref": "#/$defs/CutFeature"
+                },
+                {
+                  "$ref": "#/$defs/HoleFeature"
+                },
+                {
+                  "$ref": "#/$defs/FilletFeature"
+                },
+                {
+                  "$ref": "#/$defs/ChamferFeature"
                 }
               ]
             },
@@ -894,7 +1050,11 @@
             {
               "discriminator": {
                 "mapping": {
+                  "chamfer": "#/$defs/ChamferFeature",
+                  "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
+                  "fillet": "#/$defs/FilletFeature",
+                  "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                   "sketch": "#/$defs/SketchFeature"
                 },
@@ -909,6 +1069,18 @@
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
+                },
+                {
+                  "$ref": "#/$defs/CutFeature"
+                },
+                {
+                  "$ref": "#/$defs/HoleFeature"
+                },
+                {
+                  "$ref": "#/$defs/FilletFeature"
+                },
+                {
+                  "$ref": "#/$defs/ChamferFeature"
                 }
               ]
             },
@@ -925,6 +1097,60 @@
         "after"
       ],
       "title": "FeatureChange",
+      "type": "object"
+    },
+    "FilletFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fillet",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/EdgeReference"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Edges",
+          "type": "array"
+        },
+        "radiusMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Radiusmm",
+          "type": "number"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "edges",
+        "radiusMm",
+        "metadata"
+      ],
+      "title": "FilletFeature",
       "type": "object"
     },
     "Frame": {
@@ -970,6 +1196,81 @@
         "xAxis"
       ],
       "title": "Frame",
+      "type": "object"
+    },
+    "HoleFeature": {
+      "additionalProperties": false,
+      "description": "A round hole on a flat face, centred at U, V in that face's frame.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "hole",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "at": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "At",
+          "type": "array"
+        },
+        "diameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "depthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depthmm"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "at",
+        "diameterMm",
+        "depthMm",
+        "metadata"
+      ],
+      "title": "HoleFeature",
       "type": "object"
     },
     "ImportedPrimitiveFeature": {
@@ -1483,7 +1784,11 @@
           "items": {
             "discriminator": {
               "mapping": {
+                "chamfer": "#/$defs/ChamferFeature",
+                "cut": "#/$defs/CutFeature",
                 "extrude": "#/$defs/ExtrudeFeature",
+                "fillet": "#/$defs/FilletFeature",
+                "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                 "sketch": "#/$defs/SketchFeature"
               },
@@ -1498,6 +1803,18 @@
               },
               {
                 "$ref": "#/$defs/ImportedPrimitiveFeature"
+              },
+              {
+                "$ref": "#/$defs/CutFeature"
+              },
+              {
+                "$ref": "#/$defs/HoleFeature"
+              },
+              {
+                "$ref": "#/$defs/FilletFeature"
+              },
+              {
+                "$ref": "#/$defs/ChamferFeature"
               }
             ]
           },
@@ -2433,7 +2750,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.5",
+      "const": "2.6",
       "title": "Schema Version",
       "type": "string"
     },

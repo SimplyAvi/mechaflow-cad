@@ -1,10 +1,11 @@
 import type { StandardView } from './camera';
-import type { ConstraintKind } from './documents';
+import { isModifier, type ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
 import { canCloseLoop, type SketchTool } from './sketchDraft';
 import type { Documents } from './useDocuments';
+import type { ModifierKind } from './useFeatureEditor';
 import type { Modeling } from './useModeling';
 import type { Projects } from '../workspace/useWorkspace';
 
@@ -72,7 +73,7 @@ const unavailable = (label: string, reason: string): Command => ({ label, reason
 
 export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
-  const { part, sketch, extrusion, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
+  const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
   const unready = storage === 'opening' || busy || projects.busy ? 'Working…' : false;
   const locked = unready || (sketching && 'Finish or cancel the sketch first.');
@@ -82,6 +83,11 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
   const undo = !sketching && projects.undoLabel ? { label: projects.undoLabel, run: () => void projects.undo() } : { label: modeling.undoLabel, run: modeling.undo };
   const redo = !sketching && projects.redoLabel ? { label: projects.redoLabel, run: () => void projects.redo() } : { label: modeling.redoLabel, run: modeling.redo };
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
+  /** Cut, hole, fillet and chamfer change an extruded solid. */
+  const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
+  const editing = modeling.editor.draft?.kind;
+  const modifier = feature && isModifier(feature) ? feature : null;
+  const onSolid = (label: string, kind: ModifierKind, run: () => void): Command => ({ label, expanded: editing === kind, reason: needSolid, run });
   const drawing = session?.draft ?? null;
   const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a datum plane first.';
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
@@ -98,7 +104,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
   const selectFilter = (next: SelectionFilter, label: string, key: string): Command => ({
     label, pressed: filter === next, shortcuts: [{ key, shift: true }],
     hint: `Select ${label.toLowerCase()}`,
-    reason: sketching && 'Finish or cancel the sketch first.',
+    reason: (sketching && 'Finish or cancel the sketch first.') || (editing && editing !== 'cut' && 'Close the feature panel first.'),
     run: () => modeling.setFilter(next),
   });
   // What the show/hide hotkey acts on: the selected sketch or solid of a part.
@@ -147,8 +153,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
 
     newSketch: {
       // While a proposal waits, deciding it is the next step rather than drawing.
-      label: 'New sketch', shortcuts: [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
-      reason: needPart || unready || noScene || (part!.features.length > 0 && 'A part holds one sketch and one extrusion. Use Edit sketch.'),
+      // S draws the first sketch; after that it edits, so a second sketch for a cut takes no hotkey.
+      label: 'New sketch', shortcuts: part?.features.length ? [] : [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
+      reason: needPart || unready || noScene
+        || (openSketch ? `Use ${openSketch.name} first: ${part!.body ? 'Cut' : 'Extrude'} it, or edit it.` : part!.body !== null && !extrusion && 'Imported solids cannot be sketched on yet.'),
       run: modeling.startSketch,
     },
     editSketch: {
@@ -168,9 +176,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       run: () => modeling.openDimension(),
     },
     delete: {
-      label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }], hint: 'Delete the selected geometry',
-      reason: !sketching ? 'Only sketch geometry can be deleted. Undo takes back a step.' : !modeling.picked.length && 'Select geometry to delete.',
-      run: modeling.deletePicked,
+      label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }], hint: 'Delete the selected geometry or feature',
+      reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
+        : !modifier && 'Only sketch geometry, cuts, holes and blends can be deleted. Undo takes back a step.',
+      run: () => { if (sketching) modeling.deletePicked(); else if (modifier) modeling.removeFeature(modifier.id); },
     },
     closeProfile: {
       label: 'Close profile', shortcuts: [{ key: 'c', shift: true }],
@@ -182,7 +191,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
 
     extrude: {
       label: 'Extrude', shortcuts: [{ key: 'e' }], primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
-      reason: needPart || locked || (!sketch && 'Finish a closed sketch first.') || (part!.body !== null && 'This part already has a solid. Use Edit depth.'),
+      reason: needPart || locked || (part!.body !== null && 'This part already has a solid. Use Edit depth.') || (!sketch && 'Finish a closed sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
     editDepth: {
@@ -190,7 +199,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       reason: needPart || locked || (!extrusion && 'Extrude a sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
-    cut: unavailable('Cut', 'Boolean cut is not implemented.'),
+    cut: onSolid('Cut', 'cut', modeling.startCut),
+    hole: onSolid('Hole', 'hole', () => modeling.openFeature('hole')),
+    fillet: onSolid('Fillet', 'fillet', () => modeling.openFeature('fillet')),
+    chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
 
     insert: unavailable('Insert component', 'Inserting parts is not in this workspace yet.'),

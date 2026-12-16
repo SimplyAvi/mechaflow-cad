@@ -8,7 +8,9 @@ import { SceneController, type ViewOrientation } from './SceneController';
 import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
 import type { StandardView } from './camera';
-import type { SketchPlane, SolidPart } from './model';
+import type { SketchPlane, SolidPart, Vec3 } from './model';
+import type { FaceReference } from './documents';
+import { faceKey } from '../kernel/references';
 import { cockpitHref } from './route';
 import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments, type DocumentSession } from './useDocuments';
@@ -31,6 +33,7 @@ import { workspaceCommands, type Command } from './commands';
 import { SelectionFilterBar, ViewBar } from './ViewportBars';
 import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
+import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
 import type { DesignBrief } from './documents';
@@ -49,14 +52,21 @@ const roomForTree = () => !window.matchMedia?.('(max-width: 760px)').matches;
 
 const unsavedIn = (session: DocumentSession) => session.tabs.some(atRisk);
 
+interface WorkspaceProps {
+  openWorkspace?: () => Promise<WorkspaceDirectory>;
+  /** How to start the geometry kernel; by default in its own worker. */
+  createKernel?: () => GeometryKernel;
+}
+
 /** The workspace: which project is on screen, and what the others are holding. */
-export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace }: { openWorkspace?: () => Promise<WorkspaceDirectory> }) {
+export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace, createKernel }: WorkspaceProps) {
   const projects = useWorkspace(openWorkspace);
   // Unsaved tabs and undo history stay with their project while another is shown.
   const [sessions] = useState(() => new Map<string, DocumentSession>());
   const [shown, setShown] = useState<string | null>(null);
   const { status, active } = projects;
 
+  // The page on screen warns for itself; this also covers the projects that are not on it.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if ([...sessions.values()].some(unsavedIn)) event.preventDefault(); };
     window.addEventListener('beforeunload', warn);
@@ -70,10 +80,11 @@ export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspac
     <section role="status"><p>Opening saved documents…</p></section>
   </main>;
   if (status === 'ready' && !active) return <NoProject projects={projects} />;
-  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} />;
+  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} createKernel={createKernel} />;
 }
 
 interface ProjectWorkspaceProps {
+  createKernel?: () => GeometryKernel;
   projects: Projects;
   sessions: Map<string, DocumentSession>;
   /** This replaced another project's page, so focus returns to the switcher. */
@@ -81,7 +92,7 @@ interface ProjectWorkspaceProps {
 }
 
 /** Everything that belongs to one project. Remounted for each, so nothing carries over. */
-function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProps) {
+function ProjectWorkspace({ projects, sessions, switched, createKernel }: ProjectWorkspaceProps) {
   const id = projects.active?.id ?? '';
   const [openProject] = useState(() => {
     const directory = projects.active ? projects.directory(id) : null;
@@ -98,8 +109,10 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
   });
   const references = useReferences(openProject);
   const { active, storage } = documents;
-  const modeling = useModeling(documents);
-  const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension } = modeling;
+  const modeling = useModeling(documents, createKernel);
+  const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError } = modeling;
+  const picking = modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
+    ? modeling.editor.draft.kind === 'hole' ? 'face' : 'edge' : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -142,13 +155,14 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
   const shown = proposed.length ? [...solids, ...proposed] : solids;
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only.
-  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ ...part, name: '' })) });
+  // A kernel solid is told apart by its revision, not by its megabytes of mesh.
+  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ ...part, name: '' })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
   const sketchKey = JSON.stringify(presentation);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
   const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.plane,
-    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), Boolean(modeling.sketch) && !part?.body]);
+    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), shown.length > 0, Boolean(modeling.sketch) && !part?.body]);
   const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
@@ -163,6 +177,13 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
   const onSketchPoint = useEffectEvent(modeling.click);
   const onLabel = useEffectEvent(modeling.openDimension);
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
+  const onPickEdge = useEffectEvent(modeling.editor.toggleEdge);
+  const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
+    const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
+    if (face) modeling.editor.chooseFace(face, point);
+  });
+  const showSolids = useEffectEvent(() => scene.current?.setParts(shown));
+  const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
   // A ref callback, so the scene exists before the effects below and leaves with its canvas.
   const attachScene = useCallback((node: HTMLCanvasElement) => {
@@ -172,6 +193,7 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
         onSelect: (id, element) => onPick(id, element), onError: setError, onViewChange: setOrientation,
         onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
         onLabel: id => onLabel(id),
+        onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -184,10 +206,14 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
   }, []);
 
   useEffect(() => {
-    const { parts: next } = JSON.parse(solidKey) as { parts: SolidPart[] };
-    scene.current?.setParts(next);
+    showSolids();
     setExploded(false);
   }, [solidKey]);
+
+  const highlightKey = JSON.stringify(highlight);
+  useEffect(() => {
+    showPicking();
+  }, [picking, highlightKey, solidKey]);
 
   useEffect(() => {
     scene.current?.setSketch(JSON.parse(sketchKey) as SketchPresentation);
@@ -316,7 +342,8 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
 
   /** Escape backs out one thing at a time, and never throws away drawn geometry. */
   const escape = () => {
-    if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
+    if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
+    else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
     else if (sketching) modeling.escape();
     else if (modeling.selection) modeling.select(null);
   };
@@ -361,7 +388,8 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
-        : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
+        : picking === 'face' ? 'Click a flat face to place the hole · Drag to orbit'
+          : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit' : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
@@ -445,6 +473,16 @@ function ProjectWorkspace({ projects, sessions, switched }: ProjectWorkspaceProp
         {activeDocument?.kind === 'assembly' && !activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This assembly is empty</h2>
           <p>It can be named and saved. Inserting parts is not in this workspace yet.</p>
+        </section>}
+        {building && !kernelError && !error && !modeling.editor.draft && <p className="precision-building" data-workspace-overlay="true" role="status">
+          Building the solid…
+        </p>}
+        {kernelError && !error && !modeling.editor.draft && <section className="precision-empty" data-workspace-overlay="true" role="alert">
+          <h2>This solid cannot be built</h2>
+          <p>The geometry kernel is not running, so cuts, holes and fillets cannot be shown. The document is unchanged. {kernelError}</p>
+          <div className="empty-actions">
+            <button type="button" onClick={modeling.retryKernel}>Retry</button>
+          </div>
         </section>}
         {documents.error && <div className="precision-notice" data-workspace-overlay="true" role="alert">
           <p>{documents.error}</p>

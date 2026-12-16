@@ -55,16 +55,17 @@ function decide<T extends CadDocument>(document: T, id: string, status: Proposal
   return editDocument(document, draft => {
     const proposal = find(draft, id);
     const changes: Change[] = direction === 'revert' ? [...proposal.changes].reverse() : proposal.changes;
+    const hadSketch = draft.kind === 'part' && draft.features.some(feature => feature.kind === 'sketch');
     if (direction !== 'none') {
       for (const change of changes) {
         const [from, to] = direction === 'apply' ? [change.before, change.after] : [change.after, change.before];
         swap(draft, change.collection, from, to);
       }
     }
-    // The workspace edits one sketch per part, so a second one could never be reached.
-    if (direction === 'apply' && draft.kind === 'part' && draft.features.filter(feature => feature.kind === 'sketch').length > 1) {
-      throw Error('This part already has a sketch.');
-    }
+    // A part is extruded from one sketch, so a proposed one cannot join one already there.
+    // Cuts add further sketches, which other proposals leave alone.
+    const addsSketch = changes.some(change => change.collection === 'features' && !change.before && change.after?.kind === 'sketch');
+    if (direction === 'apply' && hadSketch && addsSketch) throw Error('This part already has a sketch.');
     proposal.status = status;
   });
 }

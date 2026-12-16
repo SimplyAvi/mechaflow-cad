@@ -5,21 +5,33 @@ import {
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { KernelSolid } from '../kernel/types';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
+import type { EdgeReference, FaceReference } from './documents';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { LabelLayer } from './LabelLayer';
 import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
 import { solidTopology } from './topology';
+import { TopologyScene, type Highlight } from './TopologyScene';
 
 /** What a click or a bracket key selects. */
 export type SelectionFilter = 'body' | 'face' | 'edge';
 const EDGE_PICK_PIXELS = 8;
 const HIGHLIGHT = '#e09a2b';
+
+/** The kernel's edge polylines as separate segments. */
+function edgeLines(solid: KernelSolid): BufferGeometry {
+  const segments: number[] = [];
+  for (const { points } of solid.edges) {
+    for (let i = 3; i < points.length; i += 3) segments.push(...points.subarray(i - 3, i + 3));
+  }
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(segments, 3));
+}
 
 /** Camera basis in world space, for orientation indicators. */
 export interface ViewOrientation {
@@ -36,6 +48,8 @@ export interface SceneEvents {
   onPlanePick?: (plane: SketchPlane) => void;
   onSketchPoint?: (uv: [number, number], tolerance: number) => void;
   onLabel?: (id: string) => void;
+  onPickFace?: (face: FaceReference, point: Vec3) => void;
+  onPickEdge?: (edge: EdgeReference) => void;
   /** `element` names a face or edge of the solid when the filter asks for one. */
   onSelect: (id: string | null, element?: string) => void;
   onError: (message: string) => void;
@@ -65,6 +79,8 @@ export class SceneController {
   private selectedElement: string | undefined;
   private filter: SelectionFilter = 'body';
   private highlight: Mesh | Line2 | null = null;
+  private topology = new TopologyScene();
+  private picking: 'face' | 'edge' | null = null;
   private pointerStart: { x: number; y: number } | null = null;
   private width = 1;
   private height = 1;
@@ -115,7 +131,7 @@ export class SceneController {
       onPlane: plane => this.events.onPlanePick?.(plane),
       onPoint: (uv, tolerance) => this.events.onSketchPoint?.(uv, tolerance),
     });
-    this.scene.add(this.floor, this.solids, this.sketch.group);
+    this.scene.add(this.floor, this.solids, this.sketch.group, this.topology.group);
 
     canvas.addEventListener('pointerdown', this.pointerDown);
     canvas.addEventListener('pointerup', this.pointerUp);
@@ -147,6 +163,7 @@ export class SceneController {
     this.width = width;
     this.height = height;
     this.renderer.setSize(width, height, false);
+    this.topology.setResolution(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     if (aspectChanged && this.fitted) this.fit();
     else resizeCamera(this.camera, width / height);
@@ -195,24 +212,37 @@ export class SceneController {
     this.parts = parts;
     for (const part of parts) {
       // A proposed solid is see-through with dashed edges, so it never reads as built.
-      const ghost = part.proposed === true;
+      const proposed = part.proposed === true;
       const mesh = new Mesh(createGeometry(part.feature), new MeshStandardMaterial({
-        color: ghost ? PROPOSED_FILL : part.color, roughness: 0.43, metalness: 0.24,
-        transparent: ghost, opacity: ghost ? 0.3 : 1, depthWrite: !ghost,
+        color: proposed ? PROPOSED_FILL : part.color, roughness: 0.43, metalness: 0.24,
+        transparent: proposed, opacity: proposed ? 0.3 : 1, depthWrite: !proposed,
       }));
       mesh.userData.partId = part.id;
       mesh.position.fromArray(part.position);
       mesh.rotation.set(...part.rotation);
-      mesh.castShadow = !ghost;
-      mesh.receiveShadow = !ghost;
-      const edges = new LineSegments(new EdgesGeometry(mesh.geometry, 30), ghost
+      if (part.ghost) Object.assign(mesh.material, { transparent: true, opacity: 0.22, depthWrite: false });
+      mesh.castShadow = !proposed && !part.ghost;
+      mesh.receiveShadow = !proposed && !part.ghost;
+      // A kernel solid knows its real edges; a display mesh has to guess them from creases.
+      const outline = part.feature.kind === 'mesh' ? edgeLines(part.feature.solid) : new EdgesGeometry(mesh.geometry, 30);
+      const edges = new LineSegments(outline, proposed
         ? new LineDashedMaterial({ color: PROPOSED_EDGE, dashSize: 2.5, gapSize: 1.5 })
         : new LineBasicMaterial({ color: '#455465', transparent: true, opacity: 0.35 }));
-      if (ghost) edges.computeLineDistances();
+      if (proposed) edges.computeLineDistances();
       mesh.add(edges);
       this.meshes.push(mesh);
       this.solids.add(mesh);
     }
+    this.setSelected(this.selected);
+  }
+
+  /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones. */
+  setPicking(picking: 'face' | 'edge' | null, highlight: Highlight): void {
+    this.picking = picking;
+    const built = this.parts.filter(item => !item.proposed);
+    const part = built.length === 1 && built[0].feature.kind === 'mesh' ? built[0] : null;
+    this.topology.show(part?.feature.kind === 'mesh' ? part.feature.solid : null, highlight);
+    this.topology.setResolution(this.width, this.height);
     this.setSelected(this.selected);
   }
 
@@ -228,13 +258,14 @@ export class SceneController {
       const part = this.parts.find(item => item.id === mesh.userData.partId)!;
       if (part.proposed) continue;
       // A selected face or edge is marked on its own; the solid keeps its color.
-      const selected = part.id === id && !element;
+      // While faces or edges are being chosen for a feature, only those are marked.
+      const selected = !this.picking && part.id === id && !element;
       // Recolor rather than tint: a glow over a blue solid reads as muddy, not selected.
       (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : part.color);
       const edgeMaterial = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
       edgeMaterial.color.set(selected ? '#7a4305' : '#455465');
       edgeMaterial.opacity = selected ? 1 : 0.35;
-      if (element && mesh.userData.partId === id) this.showElement(mesh, element);
+      if (!this.picking && element && mesh.userData.partId === id) this.showElement(mesh, element);
     }
     this.invalidate();
   }
@@ -261,7 +292,7 @@ export class SceneController {
         const [a, b, c] = corners.map((corner, j) => corner.fromBufferAttribute(position, i + j));
         const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
         const centre = a.clone().add(b).add(c).divideScalar(3);
-        if (topology.faceAt(centre.toArray(), normal.toArray()) === element) kept.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+        if (topology.faceAt(centre.toArray(), normal.toArray(), i / 3) === element) kept.push(...a.toArray(), ...b.toArray(), ...c.toArray());
       }
       if (source !== mesh.geometry) source.dispose();
       const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(kept, 3));
@@ -364,6 +395,13 @@ export class SceneController {
     const { ray, rect } = this.rayAt(event);
     if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height)) return;
     this.solids.updateMatrixWorld(true);
+    if (this.picking) {
+      const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height;
+      const pick = this.topology.pick(ray, this.pickable()[0] ?? null, this.picking, millimetresPerPixel);
+      if (pick?.kind === 'face') this.events.onPickFace?.(pick.face, pick.point);
+      if (pick?.kind === 'edge') this.events.onPickEdge?.(pick.edge);
+      return;
+    }
     if (this.filter === 'edge') {
       this.pickEdge(event.clientX - rect.x, event.clientY - rect.y, ray);
       return;
@@ -373,7 +411,7 @@ export class SceneController {
     const mesh = hit.object as Mesh, id = mesh.userData.partId as string;
     if (this.filter === 'body') { this.events.onSelect(id); return; }
     const local = mesh.worldToLocal(hit.point.clone());
-    this.events.onSelect(id, solidTopology(this.featureOf(mesh)).faceAt(local.toArray(), hit.face!.normal.toArray()));
+    this.events.onSelect(id, solidTopology(this.featureOf(mesh)).faceAt(local.toArray(), hit.face!.normal.toArray(), hit.faceIndex!));
   };
 
   /** The visible edge closest to the pointer, measured on screen. */
@@ -426,7 +464,7 @@ export class SceneController {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'f') { event.preventDefault(); this.fit(); }
     // While sketching, solids are not selectable. Escape belongs to the workspace.
-    if ((event.key === '[' || event.key === ']') && this.sketch.mode === 'view' && this.pickable().length) {
+    if ((event.key === '[' || event.key === ']') && this.sketch.mode === 'view' && !this.picking && this.pickable().length) {
       event.preventDefault();
       const step = event.key === ']' ? 1 : -1, items = this.selectable();
       const current = items.findIndex(item => item.id === this.selected && item.element === this.selectedElement);
@@ -480,6 +518,7 @@ export class SceneController {
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     this.clearSolids();
     this.sketch.clear();
+    this.topology.clear();
     this.scene.traverse(object => {
       if (object instanceof Mesh || object instanceof LineSegments) {
         object.geometry.dispose();

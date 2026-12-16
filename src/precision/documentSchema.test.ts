@@ -2,6 +2,8 @@
  * tests/test_document_schema.py, so both sides are held to the same files. */
 import { describe, expect, it } from 'vitest';
 import invalidCases from '../../tests/fixtures/documents/invalid-cases.json';
+import featured from '../../tests/fixtures/documents/featured.mfpart.json';
+import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
@@ -11,6 +13,9 @@ import v21Part from '../../tests/fixtures/documents/v21-part.mfpart.json';
 import v22Assembly from '../../tests/fixtures/documents/v22-assembly.mfassembly.json';
 import v24Assembly from '../../tests/fixtures/documents/v24-assembly.mfassembly.json';
 import v24Part from '../../tests/fixtures/documents/v24-part.mfpart.json';
+import v25Assembly from '../../tests/fixtures/documents/v25-assembly.mfassembly.json';
+import v25Part from '../../tests/fixtures/documents/v25-part.mfpart.json';
+import v22Part from '../../tests/fixtures/documents/v22-part.mfpart.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -24,7 +29,7 @@ import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { extrudeSketch, setPartVisibility } from './partAuthoring';
 
-/** The 2.4 fixtures differ from the current version only in that number. */
+/** A fixture at the current version, from which the 2.4 fixtures differ only in that number. */
 const current = <T extends object>(fixture: T) => ({ ...fixture, schema_version: DOCUMENT_SCHEMA_VERSION });
 const currentPart = current(v24Part), currentAssembly = current(v24Assembly);
 
@@ -51,12 +56,12 @@ describe('documents shared with the backend', () => {
     const assembly = insertPart(newAssembly(), part);
     for (const document of [newPart(), newAssembly(), part, assembly, sampleAssemblyDocument()]) {
       const file = saveDocument(document);
-      expect(file.schema_version).toBe('2.5');
+      expect(file.schema_version).toBe(DOCUMENT_SCHEMA_VERSION);
       expect(() => assertShape('DocumentFile', JSON.parse(JSON.stringify(file)))).not.toThrow();
     }
   });
 
-  it.each([['full', full], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -66,6 +71,10 @@ describe('documents shared with the backend', () => {
     const [servo, link] = documentSolids(openDocument(full).document);
     expect(servo.position).toEqual([0, 0, 18]);
     expect(link.feature).toMatchObject({ kind: 'profile-extrusion', depthMm: 6 });
+  });
+
+  it.each(invalidFeatureCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(featured, set as Record<string, unknown>))).toThrow();
   });
 
   it.each(invalidCases)('rejects $name', ({ set }) => {
@@ -84,8 +93,9 @@ describe('earlier saved documents', () => {
     ['1.0 part', v1Part, currentPart], ['1.0 assembly', v1Assembly, currentAssembly],
     ['2.0 part', v2Part, currentPart], ['2.0 assembly', v2Assembly, currentAssembly],
     ['2.1 part', v21Part, currentPart], ['2.1 assembly', v21Assembly, currentAssembly],
-    ['2.2 part', { ...v21Part, schema_version: '2.2' }, currentPart],
+    ['2.2 part', v22Part, currentPart],
     ['2.4 part', v24Part, currentPart], ['2.4 assembly', v24Assembly, currentAssembly],
+    ['2.5 part', v25Part, currentPart], ['2.5 assembly with reference links', v25Assembly, full],
   ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
@@ -102,8 +112,11 @@ describe('earlier saved documents', () => {
   it('opens a 2.2 assembly saved before proposals, keeping its requirements', () => {
     const file = openDocument(v22Assembly);
     const saved = structuredClone(v22Assembly.document);
-    expect(file.schema_version).toBe('2.5');
-    expect(file.document).toEqual({ ...saved, proposals: [], parts: saved.parts.map(part => ({ ...part, proposals: [] })) });
+    expect(file.schema_version).toBe(DOCUMENT_SCHEMA_VERSION);
+    // Its ports' cap faces take the kernel's names; nothing else changes.
+    expect(JSON.stringify(saved)).toContain('"end-cap"');
+    const renamed = JSON.parse(JSON.stringify(saved).replace(/"(start|end)-cap"/g, '"$1"')) as typeof saved;
+    expect(file.document).toEqual({ ...renamed, proposals: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) });
     expect(file.document.kind === 'assembly' && file.document.brief).toEqual(v22Assembly.document.brief);
   });
 
@@ -124,7 +137,7 @@ describe('earlier saved documents', () => {
 
     const renamed: DocumentFile = saveDocument({ ...opened.file.document, name: 'Renamed' }, opened.file);
     const saved = await documents.save(renamed, resaved.token, resaved.file);
-    expect(saved.file).toMatchObject({ schema_version: '2.5', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
+    expect(saved.file).toMatchObject({ schema_version: DOCUMENT_SCHEMA_VERSION, document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
     expect(files.get(path)).toEqual(bytes);
     expect((await documents.open())!.file).toEqual(saved.file);
   });
