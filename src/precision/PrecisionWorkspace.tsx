@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
+import { linksFor } from '../references/links';
+import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
+import { useReferences } from '../references/useReferences';
 import { SceneController, type ViewOrientation } from './SceneController';
 import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
@@ -46,6 +49,7 @@ const defaultProject = () => window.mechaflowProject ? openDesktopProject() : op
 
 export default function PrecisionWorkspace({ openProject = defaultProject }: { openProject?: () => Promise<ProjectDirectory> }) {
   const documents = useDocuments(openProject);
+  const references = useReferences(openProject);
   const { active, storage } = documents;
   const modeling = useModeling(documents);
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension } = modeling;
@@ -60,12 +64,19 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const scene = useRef<SceneController | null>(null);
   const help = useRef<HTMLDialogElement>(null);
   const [treeOpen, setTreeOpen] = useState(roomForTree);
+  const [referencesView, setReferencesView] = useState<ReferencesView>(indexView);
+  /** Where focus was, so closing the references panel puts it back. */
+  const referencesOpener = useRef<HTMLElement | null>(null);
   const [exploded, setExploded] = useState(false);
   const [error, setError] = useState('');
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
   const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
   const focused = useRef<Element | null>(null);
-  const [queueOpen, setQueueOpen] = useState(false);
+  /** Proposals and references share the right edge, so one shows at a time. */
+  const [side, setSide] = useState<'proposals' | 'references' | null>(null);
+  const queueOpen = side === 'proposals';
+  const referencesOpen = side === 'references';
+  const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
   const proposeDialog = useRef<HTMLDialogElement>(null);
   const [proposing, setProposing] = useState(false);
@@ -186,6 +197,23 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   };
   const frontDoor = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue" />;
 
+  const openReferences = (view: ReferencesView) => {
+    if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
+    setReferencesView(view);
+    setSide('references');
+    // On a small screen the two panels would cover each other.
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeReferences = () => {
+    // Focus moves back only if it would vanish with the panel, not from the canvas or ribbon.
+    const inside = window.document.activeElement?.closest('.references-panel');
+    setSide(null);
+    if (!inside) return;
+    const opener = referencesOpener.current;
+    if (opener?.isConnected) opener.focus();
+    else focusViewport();
+  };
+  const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   // Mounted only while open, like the design dialog, so it starts empty and focused.
   useEffect(() => {
     if (proposing) proposeDialog.current?.showModal();
@@ -214,11 +242,12 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const allHidden = part?.body && !sketching && !solids.length && !presentation.sketches.length && !presentation.planes.length;
 
   const commands = workspaceCommands({
-    documents, modeling, sceneError: error !== '', treeOpen, exploded,
+    documents, modeling, sceneError: error !== '', treeOpen, referencesOpen, exploded,
+    onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
-    onPropose: () => setProposing(true), onToggleProposals: () => setQueueOpen(open => !open), proposalsOpen: queueOpen, waiting,
+    onPropose: () => setProposing(true), onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
   const bar = { commands, singleKeys, onExplain: explain };
@@ -293,11 +322,15 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} />
-          {activeDocument?.kind === 'assembly' && activeDocument.brief && <RequirementList brief={activeDocument.brief} />}
+          {design?.brief && <RequirementList brief={design.brief} references={{
+            links: requirementId => linksFor(design, requirementId),
+            onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
+            onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
+          }} />}
           <FeatureTree modeling={modeling} loading={storage === 'opening'} />
         </>}
       </aside>}
@@ -370,6 +403,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
         </section>}
         <ViewBar {...bar} />
       </div>
+      <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
+        onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       {queueOpen && <ProposalPanel documents={documents} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}

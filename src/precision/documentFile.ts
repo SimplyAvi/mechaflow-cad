@@ -110,7 +110,16 @@ function part(doc: PartDocument): void {
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
-  unique(doc.brief?.requirements ?? []);
+  const requirementIds = unique(doc.brief?.requirements ?? []);
+  unique(doc.referenceLinks ?? []);
+  const cited = new Set<string>();
+  for (const link of doc.referenceLinks ?? []) {
+    if (!requirementIds.has(link.requirementId)) fail('Reference link names a missing requirement.');
+    const key = JSON.stringify([link.requirementId, link.reference.entryId]);
+    if (cited.has(key)) fail('A requirement is linked to the same reference twice.');
+    cited.add(key);
+    if (link.state !== 'not-checked' && !link.reason.trim()) fail('A recorded compliance state needs a reason.');
+  }
   const versions = new Set<string>(), definitions = new Map<string, string>();
   for (const p of doc.parts) {
     part(p);

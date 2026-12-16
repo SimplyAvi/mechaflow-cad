@@ -73,10 +73,10 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
     {proposal.source.parameters.map((parameter, i) => <label key={parameter.name}>
       {parameter.label}{parameter.unit ? ` (${units})` : ''}
       {choicesFor(parameter.name)
-        ? <select autoFocus={i === 0} value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)}>
+        ? <select name={parameter.name} autoFocus={i === 0} value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)}>
           {choicesFor(parameter.name)!.map(choice => <option key={choice}>{choice}</option>)}
         </select>
-        : <input autoFocus={i === 0} inputMode="decimal" value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)} />}
+        : <input name={parameter.name} autoFocus={i === 0} inputMode="decimal" value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)} />}
     </label>)}
     <div className="proposal-actions">
       <button type="submit" className="is-primary">Update proposal</button>
@@ -174,7 +174,7 @@ export function ProposalPanel({ documents, units, locked, preview, onPreview, on
       <button type="button" className="panel-close" aria-label="Close proposals" onClick={onClose}>×</button>
     </div>
     {viewable && <label className="queue-preview">
-      <input type="checkbox" checked={preview} disabled={locked} onChange={event => onPreview(event.target.checked)} />
+      <input name="show-proposed" type="checkbox" checked={preview} disabled={locked} onChange={event => onPreview(event.target.checked)} />
       Show proposed geometry
     </label>}
     {!proposals.length ? <div className="queue-empty">

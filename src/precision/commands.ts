@@ -46,7 +46,9 @@ export interface CommandContext {
   /** The scene could not start, so nothing that needs the canvas can run. */
   sceneError: boolean;
   treeOpen: boolean;
+  referencesOpen: boolean;
   exploded: boolean;
+  onToggleReferences: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
   onHelp: () => void;
@@ -65,7 +67,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, extrusion, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
@@ -195,6 +197,10 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, e
     editInContext: unavailable('Edit in context', 'Editing a part inside its assembly is not implemented.'),
 
     tree: { label: 'Tree', shortcuts: [{ key: 't' }], hint: 'Show or hide the model tree', expanded: treeOpen, run: onToggleTree },
+    references: {
+      label: 'References', shortcuts: [{ key: 'i' }], hint: 'Cross-reference requirements against standards and datasheets',
+      expanded: referencesOpen, run: onToggleReferences,
+    },
     fit: {
       label: 'Fit', shortcuts: [{ key: 'f' }], hint: 'Fit everything in view',
       reason: noScene || (!hasContent && 'Nothing to fit yet.'),

@@ -217,6 +217,43 @@
     }
   },
   {
+    "name": "a reference link to a missing requirement",
+    "set": {
+      "/document/referenceLinks/0/requirementId": "gone"
+    }
+  },
+  {
+    "name": "a compliance state without a reason",
+    "set": {
+      "/document/referenceLinks/0/reason": "  "
+    }
+  },
+  {
+    "name": "an unknown compliance state",
+    "set": {
+      "/document/referenceLinks/0/state": "probably"
+    }
+  },
+  {
+    "name": "a reference link that is not a web address",
+    "set": {
+      "/document/referenceLinks/0/reference/url": "javascript:alert(1)"
+    }
+  },
+  {
+    "name": "the same reference linked twice to one requirement",
+    "set": {
+      "/document/referenceLinks/1/requirementId": "payload",
+      "/document/referenceLinks/1/reference/entryId": "regulation|example agency|ex-100|2024"
+    }
+  },
+  {
+    "name": "a duplicate reference link identity",
+    "set": {
+      "/document/referenceLinks/1/id": "link-payload"
+      }
+    },
+    {
     "name": "a proposal that requires a later proposal",
     "set": {
       "/document/proposals/0/requires": [

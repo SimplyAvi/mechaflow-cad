@@ -6,7 +6,7 @@ const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
   { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
   { title: 'Features', ids: ['extrude', 'editDepth'] },
-  { title: 'View and selection', ids: ['fit', 'tree', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
+  { title: 'View and selection', ids: ['fit', 'tree', 'references', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
 export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
@@ -19,6 +19,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
     <dl>
       <dt>Start a design</dt>
       <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
+      <dt>Cross-reference requirements</dt>
+      <dd>References searches the standards, regulations, datasheets and library parts you import, plus the built-in advisory rules. Link one to a requirement, record whether it is met and why. The judgement is yours; nothing here certifies compliance.</dd>
       <dt>Model a part</dt>
       <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
       <dt>Proposals</dt>

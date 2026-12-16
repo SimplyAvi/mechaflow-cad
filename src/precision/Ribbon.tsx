@@ -40,7 +40,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
     </>}
 
     {group('View', <>
-      {buttons('tree', 'fit')}
+      {buttons('tree', 'references', 'fit')}
       <select name="display-units" aria-label="Display units" value={modeling.units} disabled={!document || sketching}
         onChange={event => modeling.setUnits(event.target.value as AuthoringUnit)}>
         {Object.entries(unitNames).map(([unit, name]) => <option key={unit} value={unit}>{name}</option>)}

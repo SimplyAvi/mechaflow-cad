@@ -28,7 +28,7 @@ export function ProposeForm({ onPropose }: { onPropose: (recipe: RecipeId, reque
 
   return <form className="propose-form" onSubmit={submit} aria-label="Propose from a description">
     <label htmlFor={`${id}-request`}>Describe a part or joint</label>
-    <input id={`${id}-request`} type="text" value={request} maxLength={500} autoComplete="off"
+    <input id={`${id}-request`} name="propose-request" type="text" value={request} maxLength={500} autoComplete="off"
       placeholder="Mounting plate 80 x 60 mm with M4 holes"
       aria-describedby={problem ? `${id}-problem` : undefined}
       onChange={event => { setRequest(event.target.value); setProblem(''); }} />

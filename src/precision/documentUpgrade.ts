@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -38,5 +38,7 @@ function document(value: unknown, version: unknown): unknown {
 /** Bring a saved file to the current version. Anything else is returned unchanged. */
 export function upgradeDocumentFile(file: Json): Json {
   if (!EARLIER_VERSIONS.includes(file.schema_version as string)) return file;
-  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: document(file.document, file.schema_version) };
+  // A 2.4 document lacks only the optional reference links.
+  const content = file.schema_version === '2.4' ? file.document : document(file.document, file.schema_version);
+  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: content };
 }

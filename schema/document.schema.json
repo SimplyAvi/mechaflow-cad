@@ -130,6 +130,15 @@
           "$ref": "#/$defs/DesignBrief",
           "default": null
         },
+        "referenceLinks": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/ReferenceLink"
+          },
+          "maxItems": 1000,
+          "title": "Referencelinks",
+          "type": "array"
+        },
         "parts": {
           "items": {
             "$ref": "#/$defs/PartDocument"
@@ -438,6 +447,89 @@
         "size"
       ],
       "title": "BoxPrimitive",
+      "type": "object"
+    },
+    "CitedReference": {
+      "additionalProperties": false,
+      "description": "What a link points at, copied from the index entry.\n\nThe copy keeps a design readable where the index lacks the entry, and pins the edition.",
+      "properties": {
+        "entryId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Entryid",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "standard",
+            "regulation",
+            "datasheet",
+            "library-part",
+            "advisory-rule"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "issuingBody": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Issuingbody",
+          "type": "string"
+        },
+        "identifier": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Identifier",
+          "type": "string"
+        },
+        "edition": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edition"
+        },
+        "title": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "pattern": "^https?://[^\\s]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "entryId",
+        "kind",
+        "issuingBody",
+        "identifier",
+        "edition",
+        "title",
+        "url"
+      ],
+      "title": "CitedReference",
       "type": "object"
     },
     "CustomSource": {
@@ -1857,6 +1949,53 @@
       "title": "ProposalSource",
       "type": "object"
     },
+    "ReferenceLink": {
+      "additionalProperties": false,
+      "description": "One requirement cross-referenced against one reference, with the recorded judgement.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "requirementId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Requirementid",
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/CitedReference"
+        },
+        "state": {
+          "enum": [
+            "not-checked",
+            "meets",
+            "does-not-meet",
+            "not-applicable"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "requirementId",
+        "reference",
+        "state",
+        "reason"
+      ],
+      "title": "ReferenceLink",
+      "type": "object"
+    },
     "ReferenceRelationship": {
       "additionalProperties": false,
       "properties": {
@@ -2294,7 +2433,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.4",
+      "const": "2.5",
       "title": "Schema Version",
       "type": "string"
     },

@@ -96,7 +96,7 @@
 .intent-requirement-label { color: var(--intent-muted); font-size: 11px; }
 .intent-requirement-value { grid-column: 1 / -1; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* The words carry the meaning; the border style only helps scanning. */
-.intent-source { padding: 0 6px; border: 1px solid var(--intent-accent); border-radius: 999px; font-size: 10px; white-space: nowrap; }
+.intent-source { justify-self: end; padding: 0 6px; border: 1px solid var(--intent-accent); border-radius: 999px; font-size: 10px; white-space: nowrap; }
 .intent-source.is-inferred { border-style: dashed; }
 .intent-source.is-defaulted { border-style: dotted; border-color: var(--intent-muted); color: var(--intent-muted); }
 

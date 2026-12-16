@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.4"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2")
+DOCUMENT_SCHEMA_VERSION = "2.5"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -436,6 +436,42 @@ class DesignBrief(DocumentModel):
         return self
 
 
+# Reference links
+
+
+class CitedReference(DocumentModel):
+    """What a link points at, copied from the index entry.
+
+    The copy keeps a design readable where the index lacks the entry, and pins the edition.
+    """
+
+    entry_id: Text
+    kind: Literal["standard", "regulation", "datasheet", "library-part", "advisory-rule"]
+    issuing_body: Text
+    identifier: Text
+    edition: Text | None
+    title: Text
+    # Rendered as a link, so only web addresses are accepted.
+    url: Annotated[str, Field(max_length=2048, pattern=r"^https?://[^\s]+$")] | None
+
+
+class ReferenceLink(DocumentModel):
+    """One requirement cross-referenced against one reference, with the recorded judgement."""
+
+    id: Text
+    requirement_id: Text
+    reference: CitedReference
+    state: Literal["not-checked", "meets", "does-not-meet", "not-applicable"]
+    # Why the state holds. Empty only while the link is not checked.
+    reason: Annotated[str, Field(max_length=4096)]
+
+    @model_validator(mode="after")
+    def check_reason(self) -> ReferenceLink:
+        if self.state != "not-checked" and not self.reason.strip():
+            raise ValueError("a recorded compliance state needs a reason")
+        return self
+
+
 # Proposals: automated changes waiting for the user's decision
 
 
@@ -673,6 +709,7 @@ class AssemblyDocument(DocumentModel):
     managed_dependencies: list[ManagedReference] = Field(default=None, max_length=1000)
     # Optional, like the dependencies above: only a design started from the intent entry has one.
     brief: DesignBrief = Field(default=None)
+    reference_links: list[ReferenceLink] = Field(default=None, max_length=1000)
     parts: list[PartDocument] = Records
     instances: list[AssemblyInstance] = Records
     mates: list[Mate] = Records
@@ -711,6 +748,13 @@ class AssemblyDocument(DocumentModel):
                     raise ValueError("mate refers to a missing port")
         _check_proposals(self.proposals)
         _unique(self.relationships, "relationship")
+        links = self.reference_links or []
+        _unique(links, "reference link")
+        requirement_ids = {item.id for item in self.brief.requirements} if self.brief else set()
+        if any(link.requirement_id not in requirement_ids for link in links):
+            raise ValueError("reference link names a missing requirement")
+        if len({(link.requirement_id, link.reference.entry_id) for link in links}) != len(links):
+            raise ValueError("a requirement is linked to the same reference twice")
         if any(set(item.instance_ids) - instance_ids for item in self.relationships):
             raise ValueError("unsupported or dangling assembly relationship")
         return self
@@ -742,7 +786,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.4"] = Field(alias="schema_version")
+    schema_version: Literal["2.5"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -786,8 +830,8 @@ def upgrade_document(data: Any) -> Any:
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
     2.0 have coincidence notes that constrain nothing. Versions 2.1 and 2.2 already carry
     real constraints, and lack only what is optional or new since: the design brief (2.2)
-    and proposals (2.4). Every change is deterministic, so a part and the copy pinned
-    inside an assembly stay identical.
+    and proposals (2.4). Version 2.4 lacks only the optional reference links. Every change
+    is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
@@ -796,7 +840,7 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
-    if not isinstance(document, dict):
+    if not isinstance(document, dict) or version == "2.4":
         return upgraded
     if document.get("kind") == "part":
         _upgrade_part(document, version)

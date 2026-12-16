@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.4",
+  "schema_version": "2.5",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -18,6 +18,38 @@
         {"id": "reach", "label": "Reach", "value": 0.8, "unit": "m", "provenance": "defaulted"}
       ]
     },
+    "referenceLinks": [
+      {
+        "id": "link-payload",
+        "requirementId": "payload",
+        "reference": {
+          "entryId": "regulation|example agency|ex-100|2024",
+          "kind": "regulation",
+          "issuingBody": "Example Agency",
+          "identifier": "EX-100",
+          "edition": "2024",
+          "title": "Example lifting rule",
+          "url": "https://example.org/ex-100"
+        },
+        "state": "does-not-meet",
+        "reason": "The servo is rated below the payload."
+      },
+      {
+        "id": "link-reach",
+        "requirementId": "reach",
+        "reference": {
+          "entryId": "advisory-rule|mechaflow cad project|advisory-safety-factor-prompt|",
+          "kind": "advisory-rule",
+          "issuingBody": "MechaFlow CAD project",
+          "identifier": "advisory-safety-factor-prompt",
+          "edition": null,
+          "title": "Prompt for an explicit safety factor target",
+          "url": null
+        },
+        "state": "not-checked",
+        "reason": ""
+      }
+    ],
     "parts": [
       {
         "kind": "part",
