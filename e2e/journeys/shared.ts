@@ -107,6 +107,41 @@ export const workspaceIntent = (id: string, sentence: string, kind: RegExp, reco
   },
 });
 
+export const crossReference = (id: string, sentence: string, kind: RegExp, requirement: string): Step => ({
+  id: `${id}.cross-reference`,
+  title: `Cross-reference the ${requirement.toLowerCase()} requirement and record a reasoned judgement that survives a reload`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(dialog, sentence, 'Continue');
+    await dialog.getByRole('radio', { name: kind }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+
+    const requirements = page.getByRole('region', { name: 'Requirements' });
+    await requirements.getByRole('button', { name: `Link a reference to ${requirement}` }).click();
+    const panel = page.getByRole('complementary', { name: 'References' });
+    await panel.getByRole('searchbox', { name: 'Search references' }).fill('safety factor');
+    const rule = 'Prompt for an explicit safety factor target';
+    await panel.getByRole('button', { name: `Link ${rule}` }).click();
+    await panel.getByRole('combobox', { name: `Compliance with ${rule}` }).selectOption('does-not-meet');
+    await panel.getByRole('textbox', { name: `Reason for ${rule}` }).fill('No safety factor target is set yet.');
+    await panel.getByRole('button', { name: 'Record' }).click();
+    const recorded = requirements.getByRole('button', { name: `${rule}: Does not meet` });
+    await expect(recorded).toBeVisible();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+    await page.reload();
+    await recorded.click();
+    await expect(panel.getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue('No safety factor target is set yet.');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const decompose = (id: string, labels: string[]): Step => ({
   id: `${id}.decomposes`,
   title: 'The app proposes a labeled part tree to accept',

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
+import { linksFor } from '../references/links';
+import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
+import { useReferences } from '../references/useReferences';
 import { SceneController, type ViewOrientation } from './SceneController';
 import ViewCube from './ViewCube';
 import type { StandardView } from './camera';
@@ -41,6 +44,7 @@ const defaultProject = () => window.mechaflowProject ? openDesktopProject() : op
 
 export default function PrecisionWorkspace({ openProject = defaultProject }: { openProject?: () => Promise<ProjectDirectory> }) {
   const documents = useDocuments(openProject);
+  const references = useReferences(openProject);
   const { active, storage } = documents;
   const modeling = useModeling(documents);
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension } = modeling;
@@ -55,6 +59,10 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const scene = useRef<SceneController | null>(null);
   const help = useRef<HTMLDialogElement>(null);
   const [treeOpen, setTreeOpen] = useState(roomForTree);
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  const [referencesView, setReferencesView] = useState<ReferencesView>(indexView);
+  /** Where focus was, so closing the references panel puts it back. */
+  const referencesOpener = useRef<HTMLElement | null>(null);
   const [exploded, setExploded] = useState(false);
   const [error, setError] = useState('');
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
@@ -181,6 +189,21 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   };
   const frontDoor = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue" />;
 
+  const openReferences = (view: ReferencesView) => {
+    if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
+    setReferencesView(view);
+    setReferencesOpen(true);
+    // On a small screen the two panels would cover each other.
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeReferences = () => {
+    setReferencesOpen(false);
+    const opener = referencesOpener.current;
+    if (opener?.isConnected) opener.focus();
+    else focusViewport();
+  };
+  const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
+
   const toggleExploded = () => {
     scene.current?.setExploded(!exploded);
     setExploded(!exploded);
@@ -209,15 +232,20 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
 
     <Ribbon documents={documents} modeling={modeling} sceneError={error !== ''} treeOpen={treeOpen} exploded={exploded}
       onOpen={() => openDialog.current?.showModal()} onNewDesign={() => setDesigning(true)} onToggleTree={() => setTreeOpen(open => !open)}
+      referencesOpen={referencesOpen} onToggleReferences={() => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' })}
       onToggleExploded={toggleExploded} onFit={() => scene.current?.fit()} />
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} />
-          {activeDocument?.kind === 'assembly' && activeDocument.brief && <RequirementList brief={activeDocument.brief} />}
+          {design?.brief && <RequirementList brief={design.brief} references={{
+            links: requirementId => linksFor(design, requirementId),
+            onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
+            onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
+          }} />}
           <FeatureTree modeling={modeling} />
         </>}
       </aside>}
@@ -276,6 +304,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
           <button type="button" onClick={() => window.location.reload()}>Reload</button>
         </section>}
       </div>
+      <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
+        onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
     </main>
 
     <footer className="precision-status">
@@ -303,6 +333,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
       <dl>
         <dt>Start a design</dt>
         <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
+        <dt>Cross-reference requirements</dt>
+        <dd>References searches standards, regulations, datasheets and library parts you import, plus the built-in advisory rules. Link one to a requirement, record whether it is met and why. The judgement is yours; nothing here certifies compliance.</dd>
         <dt>Model a part</dt>
         <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
         <dt>Constrain a sketch</dt>

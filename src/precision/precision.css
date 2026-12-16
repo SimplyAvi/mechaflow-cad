@@ -65,7 +65,7 @@
 .precision-app .ribbon-commands button { width: 100%; min-height: 30px; padding: 3px 7px; text-align: left; white-space: nowrap; }
 .precision-app .ribbon-commands button.is-primary { background: var(--pw-graphite); color: white; }
 .precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
-.precision-app .ribbon-commands select { border-color: var(--pw-line); background: white; }
+.precision-app .ribbon-commands select { min-height: 30px; padding: 3px 7px; border-color: var(--pw-line); background: white; }
 .command { position: relative; display: flex; }
 /* The reason a command is unavailable, shown where the user is looking. */
 .command-reason { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 12px; white-space: normal; pointer-events: none; }

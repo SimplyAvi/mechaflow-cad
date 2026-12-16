@@ -33,7 +33,7 @@ def load(name: str) -> Any:
 
 
 def load_current(name: str) -> Any:
-    """A fixture at the current version, from which the 2.1 fixtures differ only in that number."""
+    """A fixture at the current version, from which the 2.1 and 2.2 fixtures differ only in that number."""
 
     return {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
 
@@ -63,22 +63,23 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
     Draft202012Validator.check_schema(document_json_schema())
 
 
-@pytest.mark.parametrize("name", ["full.mfassembly.json", "v21-part.mfpart.json", "v21-assembly.mfassembly.json"])
+@pytest.mark.parametrize("name", ["full.mfassembly.json", "v21-part.mfpart.json", "v21-assembly.mfassembly.json", "v22-assembly.mfassembly.json"])
 def test_current_documents_round_trip_unchanged(name: str) -> None:
     saved = load(name) if name.startswith("full") else load_current(name)
     schema_validator().validate(saved)
     assert dump_document(read_document(json.dumps(saved))) == saved
 
 
-@pytest.mark.parametrize("version", ["v1", "v2", "v21"])
+@pytest.mark.parametrize("version", ["v1", "v2", "v21", "v22"])
 @pytest.mark.parametrize("kind", ["part.mfpart.json", "assembly.mfassembly.json"])
 def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: str, version: str) -> None:
     saved = load(f"{version}-{kind}")
     untouched = copy.deepcopy(saved)
     upgraded = dump_document(read_document(saved))
     assert saved == untouched
-    assert upgraded == load_current(f"v21-{kind}")
-    assert upgraded["schema_version"] == "2.2"
+    # A 2.2 assembly carries its brief; the older ones predate it.
+    assert upgraded == load_current(f"v22-{kind}" if version == "v22" else f"v21-{kind}")
+    assert upgraded["schema_version"] == "2.3"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
 

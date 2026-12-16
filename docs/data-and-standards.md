@@ -62,6 +62,10 @@ Examples:
 - Manufacturing process limits.
 - Maintenance access requirements.
 
+## Reference index
+
+The workspace keeps these sources as searchable entries that a design links to its requirements. It holds paraphrases, links and the user's own local copies, never protected text. See [the reference index](reference-index.md).
+
 ## Seed data files
 
 Initial machine-readable seed data lives in `data/*.seed.json` and is validated by `python3 scripts/validate_catalog.py`. These files are advisory starter data for backend and frontend workers, not certified engineering references. `data/backend-frontend-handoff.seed.json` maps these IDs into backend project panel and frontend cockpit concepts so other workers can mirror the catalog without copying upstream assets.

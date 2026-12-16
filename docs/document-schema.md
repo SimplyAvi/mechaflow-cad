@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.2`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.3`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -42,9 +42,17 @@ A design started from "What are you building?" records `brief` on its assembly: 
 
 Templates are data in `src/intent/templates.ts`. A cockpit project keeps the same object in `metadata.design_brief`.
 
+## Reference links
+
+An assembly may hold `referenceLinks`, each cross-referencing one requirement of its `brief` against one entry of the [reference index](reference-index.md):
+
+- `requirementId` names a requirement; a requirement links to the same entry at most once.
+- `reference` is a copy of the entry's citation (`entryId`, `kind`, `issuingBody`, `identifier`, `edition`, `title`, `url`). A design opened where the index lacks the entry still says what it was checked against, and which edition. Summaries and attached files stay in the index.
+- `state` is `not-checked`, `meets`, `does-not-meet` or `not-applicable`. Every state but `not-checked` needs a `reason`.
+
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1` and `2.2` and write `2.2`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`, so a `2.1` file only changes its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2` and `2.3` and write `2.3`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief` and `2.3` the optional `referenceLinks`, so a `2.1` or `2.2` file only changes its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 

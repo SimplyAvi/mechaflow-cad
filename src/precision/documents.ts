@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.2';
+export const DOCUMENT_SCHEMA_VERSION = '2.3';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -87,8 +87,24 @@ export interface DesignBrief {
   templateId: string | null;
   requirements: Requirement[];
 }
+export type ReferenceKind = 'standard' | 'regulation' | 'datasheet' | 'library-part' | 'advisory-rule';
+export type ComplianceState = 'not-checked' | 'meets' | 'does-not-meet' | 'not-applicable';
+/** What a link points at, copied from the index entry so the design stays readable
+ * on a computer whose index does not have it, and stays pinned to that edition. */
+export interface CitedReference {
+  entryId: string; kind: ReferenceKind; issuingBody: string; identifier: string;
+  edition: string | null; title: string; url: string | null;
+}
+/** One requirement cross-referenced against one reference, with the recorded judgement. */
+export interface ReferenceLink {
+  id: string; requirementId: string; reference: CitedReference;
+  state: ComplianceState;
+  /** Why the state holds. Empty only while the link is not checked. */
+  reason: string;
+}
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
+  referenceLinks?: ReferenceLink[];
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
   // Informational relationship records, never a claim of solved assembly constraints.
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];

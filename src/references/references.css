@@ -1,0 +1,94 @@
+/* Uses the workspace tokens; everything stays inside .precision-app. */
+.precision-stage.has-references { grid-template-columns: minmax(0, 1fr) 328px; }
+.precision-stage.has-dock.has-references { grid-template-columns: 248px minmax(0, 1fr) 328px; }
+
+.references-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--pw-line); background: var(--pw-surface); }
+.references-panel[hidden] { display: none; }
+.references-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 2px 12px; }
+.precision-app .references-header h2 { font-size: 14px; }
+.precision-app .references-close { min-width: 32px; min-height: 32px; padding: 0; font-size: 20px; }
+.references-views { display: flex; gap: 2px; margin: 0 12px 8px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; }
+.precision-app .references-views button { flex: 1; min-height: 28px; padding: 2px 8px; font-size: 12px; }
+
+.references-find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 0 12px 10px; border-bottom: 1px solid var(--pw-line); }
+.precision-app .references-panel :is(input[type="search"], textarea, select) { box-sizing: border-box; min-height: 34px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; }
+.precision-app .references-panel input[type="search"] { min-width: 0; padding: 4px 8px; }
+.precision-app .references-panel select { padding: 4px 6px; }
+.precision-app .references-panel textarea { display: block; width: 100%; margin-top: 2px; padding: 6px 8px; resize: vertical; }
+.precision-app .references-panel textarea[aria-invalid="true"] { border-color: var(--pw-amber); }
+.references-target { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: var(--pw-muted); font-size: 12px; white-space: nowrap; }
+.references-target select { flex: 1; min-width: 0; }
+
+.references-scroll { flex: 1; min-height: 0; overflow: auto; }
+.references-footer { padding: 8px 12px 10px; border-top: 1px solid var(--pw-line); }
+.precision-app .references-footer > button { width: 100%; border-color: var(--pw-line); background: white; }
+.references-footer summary { margin-top: 6px; width: max-content; color: var(--pw-muted); font-size: 11px; cursor: pointer; }
+.precision-app .references-footer p { margin-top: 4px; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
+
+.precision-app .references-hint { grid-column: 1 / -1; color: var(--pw-muted); font-size: 12px; }
+.precision-app .references-scroll > .references-hint { padding: 10px 12px 0; }
+.precision-app .references-notice { padding: 0 12px 8px; color: var(--pw-muted); font-size: 12px; }
+.references-notice:empty { display: none; }
+.precision-app .references-error { margin: 0 12px 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .reference-card .references-error { margin: 6px 0 0; }
+.references-empty { padding: 20px 16px; color: var(--pw-muted); }
+.precision-app .references-empty button { margin-top: 10px; border-color: var(--pw-line); background: white; }
+
+.precision-app .references-panel ul { margin: 0; padding: 0; list-style: none; }
+.reference-list > li { border-bottom: 1px solid var(--pw-line); }
+.reference-list > li.is-expanded { background: white; }
+.reference-row { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
+.precision-app .reference-toggle { flex: 1; min-width: 0; padding: 7px 6px 7px 12px; border-radius: 0; text-align: left; }
+.precision-app .references-panel .reference-toggle:focus-visible { outline-offset: -2px; }
+.reference-title, .reference-toggle .reference-meta { display: block; overflow-wrap: anywhere; }
+.precision-app .reference-title { font-weight: 600; line-height: 1.35; }
+.precision-app .reference-meta { color: var(--pw-muted); font-size: 11px; font-weight: 400; overflow-wrap: anywhere; }
+.precision-app .reference-link { flex: none; min-height: 30px; padding: 3px 10px; border-color: var(--pw-line); background: white; }
+.reference-linked { flex: none; padding: 0 8px; color: var(--pw-muted); font-size: 11px; }
+.reference-detail { display: grid; gap: 8px; justify-items: start; padding: 2px 12px 12px; font-size: 12px; overflow-wrap: anywhere; }
+.reference-detail dl { width: 100%; }
+.reference-detail dl div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+.reference-detail dt { color: var(--pw-muted); }
+.reference-detail dd { margin: 0; }
+.precision-app .reference-detail .reference-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.reference-tags li { padding: 1px 7px; border: 1px solid var(--pw-line); border-radius: 999px; color: var(--pw-muted); font-size: 11px; }
+.reference-file { width: 100%; padding-top: 8px; border-top: 1px solid var(--pw-line); }
+.reference-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.precision-app .reference-actions button { min-height: 30px; padding: 3px 10px; border-color: var(--pw-line); }
+.precision-app .reference-actions button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .reference-actions button.is-primary:hover:not(:disabled) { background: #3a4b60; }
+
+.precision-app .reference-group h3 { margin: 0; padding: 10px 12px 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.reference-group h3 span { margin-left: 6px; color: var(--pw-graphite); letter-spacing: 0; text-transform: none; }
+.reference-card { display: grid; gap: 3px; justify-items: start; margin: 0 8px 8px !important; padding: 8px 10px 10px !important; border: 1px solid var(--pw-line); border-radius: 7px; background: white; font-size: 12px; }
+.reference-card form { display: grid; gap: 6px; width: 100%; margin-top: 4px; }
+.reference-card form label { color: var(--pw-muted); font-size: 11px; }
+.reference-card form label select { display: block; width: 100%; margin-top: 2px; }
+.reference-card .reference-actions { margin-top: 0; }
+.reference-open li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px 3px 12px; }
+.precision-app .reference-open button { min-height: 28px; padding: 2px 10px; border-color: var(--pw-line); background: white; }
+
+/* Each state has its own shape as well as color, and always its name beside it. */
+.precision-app .reference-state { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-weight: 600; }
+.reference-mark { flex: none; box-sizing: border-box; width: 9px; height: 9px; border: 2px solid var(--pw-muted); border-radius: 50%; }
+.is-meets .reference-mark { border-color: #2f6f3e; background: #2f6f3e; }
+.is-does-not-meet .reference-mark { border-color: var(--pw-over); background: var(--pw-over); border-radius: 0; }
+.is-not-applicable .reference-mark { height: 3px; border: 0; border-radius: 1px; background: var(--pw-muted); }
+
+/* The links under each requirement in the model dock. */
+/* A requirement with a value and an add button shares that row, so the list stays short. */
+.precision-app .intent-requirements li .intent-requirement-value:has(+ .requirement-reference-add) { grid-column: 1; align-self: center; }
+.precision-app .requirement-reference-add { grid-column: 2; justify-self: end; min-height: 26px; padding: 1px 6px; color: var(--pw-blue); font-size: 11px; }
+.precision-app .requirement-references { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.precision-app .requirement-reference { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 1px 7px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.requirement-reference > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Below this width the panel lies over the canvas instead of squeezing it. */
+@media (max-width: 1100px) {
+  .precision-stage.has-references { grid-template-columns: minmax(0, 1fr); }
+  .precision-stage.has-dock.has-references { grid-template-columns: 248px minmax(0, 1fr); }
+  .references-panel { position: absolute; z-index: 7; top: 0; right: 0; bottom: 0; width: min(328px, 100%); box-shadow: -4px 0 16px #2634441f; }
+}
+@media (max-width: 760px) {
+  .precision-stage.has-dock.has-references { grid-template-columns: minmax(0, 1fr); }
+}

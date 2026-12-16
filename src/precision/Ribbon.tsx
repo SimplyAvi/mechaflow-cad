@@ -49,6 +49,8 @@ export interface RibbonProps {
   sceneError: boolean;
   treeOpen: boolean;
   exploded: boolean;
+  referencesOpen: boolean;
+  onToggleReferences: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
   onToggleTree: () => void;
@@ -56,7 +58,7 @@ export interface RibbonProps {
   onFit: () => void;
 }
 
-export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onNewDesign, onToggleTree, onToggleExploded, onFit }: RibbonProps) {
+export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, referencesOpen, onToggleReferences, onOpen, onNewDesign, onToggleTree, onToggleExploded, onFit }: RibbonProps) {
   const { active, storage, busy } = documents;
   const { document, part, sketch, extrusion, session, sketching, tool, panel } = modeling;
   const explain = documents.announce;
@@ -131,6 +133,7 @@ export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, on
 
     <Group label="View">
       {run('Tree', false, onToggleTree, { expanded: treeOpen })}
+      {run('References', false, onToggleReferences, { expanded: referencesOpen })}
       {run('Fit', noScene || (!modeling.solids.length && !modeling.presentation.sketches.length && !modeling.presentation.planes.length && 'Nothing to fit yet.'), onFit)}
       <select aria-label="Display units" value={modeling.units} disabled={!document || sketching}
         onChange={event => modeling.setUnits(event.target.value as AuthoringUnit)}>

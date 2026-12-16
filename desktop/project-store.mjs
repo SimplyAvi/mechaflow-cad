@@ -24,6 +24,9 @@ function role(relative) {
   if (['library', 'dependencies'].includes(parts[0]) && parts.length >= 3) return 'asset';
   if (parts[0] === 'documents' && parts.length === 2 && /\.mf(part|assembly)\.json$/.test(parts[1])) return 'mutable';
   if (parts[0] === 'versions' && parts.length === 3 && /\.mf(part|assembly)\.json$/.test(parts[2])) return 'immutable';
+  if (relative === 'references/index.json') return 'mutable';
+  // Files the user attached to a reference, addressed by content like other assets.
+  if (parts[0] === 'references' && parts[1] === 'files' && parts.length === 4) return 'asset';
   refuse('invalid', 'Path is not an allowed managed document role.');
 }
 async function directory(target) {
@@ -107,10 +110,11 @@ export class DesktopProjectStore {
     const kind = role(relative), bytes = boundedBytes(value), expected = previous === null ? null : boundedBytes(previous);
     if (kind !== 'mutable' && expected !== null) refuse('immutable', 'Managed objects and revisions are immutable.');
     if (kind === 'asset') {
-      const parts = relative.split('/');
-      if (parts.length !== 3) refuse('invalid', 'New objects require a content-addressed path.');
-      digest(parts[1]);
-      if (hash(bytes) !== parts[1]) refuse('tampered', 'Object bytes disagree with their content address.');
+      // <root>/<sha256>/<filename>, where the root is library, dependencies or references/files.
+      const parts = relative.split('/'), address = parts.at(-2);
+      if (parts.length !== (parts[0] === 'references' ? 4 : 3)) refuse('invalid', 'New objects require a content-addressed path.');
+      digest(address);
+      if (hash(bytes) !== address) refuse('tampered', 'Object bytes disagree with their content address.');
     }
     const operation = this.#queue.then(async () => {
       authorize(); await this.#check();

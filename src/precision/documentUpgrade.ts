@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -19,8 +19,8 @@ function feature(value: unknown): unknown {
 }
 
 function part(value: unknown, version: unknown): unknown {
-  // Version 2.1 only lacks the optional design brief, so its parts are already current.
-  if (version === '2.1') return value;
+  // Versions from 2.1 only lack optional assembly fields, so their parts are already current.
+  if (version !== '1.0' && version !== '2.0') return value;
   const filled = version === '1.0' ? fill(value, () => ({ ports: [], material: null, source: { kind: 'custom' } })) : value;
   return isRecord(filled) && Array.isArray(filled.features) ? { ...filled, features: filled.features.map(feature) } : filled;
 }

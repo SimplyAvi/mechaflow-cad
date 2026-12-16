@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import { partFromPrimitive } from './documentAdapter';
 import { saveDocument } from './documentFile';
+import { newAssembly } from './documents';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { sampleAssembly } from './sampleAssembly';
 import { SavedDocuments } from './savedDocuments';
@@ -275,5 +276,80 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     await project().mount();
     act(() => events().onError('The graphics context was lost. Reload to restore the 3D view.'));
     expect(screen.getByRole('alert')).toHaveTextContent('context was lost');
+  });
+
+  const startArm = async () => {
+    const brief = { statement: 'A robot arm', templateId: 'arm-industrial', requirements: [{ id: 'payload', label: 'Payload', value: 5, unit: 'lb', provenance: 'user-stated' as const }] };
+    const memory = project();
+    await memory.documents.save(saveDocument({ ...newAssembly('Arm'), brief }), null);
+    return { ...memory, view: await memory.mount() };
+  };
+  const panel = () => within(screen.getByRole('complementary', { name: 'References' }));
+  const requirements = () => within(screen.getByRole('region', { name: 'Requirements' }));
+  const rule = 'Prompt for an explicit safety factor target';
+
+  it('cross-references a requirement, records a reasoned judgement and keeps it across a reload', async () => {
+    const { view, mount } = await startArm();
+    fireEvent.click(requirements().getByRole('button', { name: 'Link a reference to Payload' }));
+    expect(panel().getByRole('searchbox', { name: 'Search references' })).toHaveFocus();
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search references' }), { target: { value: 'safety factor' } });
+    fireEvent.click(panel().getByRole('button', { name: `Link ${rule}` }));
+
+    const state = panel().getByRole('combobox', { name: `Compliance with ${rule}` });
+    expect(state).toHaveFocus();
+    expect(state).toHaveValue('not-checked');
+    expect(panel().getByRole('button', { name: 'Record' })).toBeDisabled();
+    fireEvent.change(state, { target: { value: 'does-not-meet' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Record' }));
+    expect(panel().getByRole('alert')).toHaveTextContent('Say why');
+    fireEvent.change(panel().getByRole('textbox', { name: `Reason for ${rule}` }), { target: { value: 'No safety factor is set.' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Record' }));
+    expect(requirements().getByRole('button', { name: `${rule}: Does not meet` })).toBeVisible();
+    expect(card()).toHaveTextContent('Unsaved changes');
+
+    ribbon('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    view.unmount();
+    await mount();
+    fireEvent.click(requirements().getByRole('button', { name: `${rule}: Does not meet` }));
+    expect(panel().getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue('No safety factor is set.');
+
+    // Unlinking discards the recorded reason, so it asks twice.
+    click('Unlink');
+    click('Confirm unlink');
+    expect(requirements().queryByRole('button', { name: `${rule}: Does not meet` })).not.toBeInTheDocument();
+  });
+
+  it('closes the references panel with Escape and returns focus to where it was opened', async () => {
+    await startArm();
+    const opener = screen.getByRole('button', { name: 'References' });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(opener).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(panel().getByRole('searchbox', { name: 'Search references' }), { key: 'Escape' });
+    expect(screen.queryByRole('complementary', { name: 'References' })).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it('imports a file, attaches a copy, and says why nothing came in from a bad one', async () => {
+    const { files } = await startArm();
+    click('References');
+    const choose = (content: string) => {
+      const file = new File([content], 'refs.csv', { type: 'text/csv' });
+      file.text = async () => content;
+      fireEvent.change(panel().getByLabelText('Reference file'), { target: { files: [file] } });
+    };
+    await waitFor(() => expect(panel().getByRole('button', { name: 'Import JSON or CSV…' })).toBeEnabled());
+    choose('kind,issuing_body,identifier,title,summary\ndatasheet,A,M-7,Gear motor,\n');
+    expect(await panel().findByRole('alert')).toHaveTextContent('Nothing was imported. Row 2: summary is missing.');
+    choose('kind,issuing_body,identifier,title,summary\ndatasheet,A,M-7,Gear motor,Torque curves.\n');
+    await waitFor(() => expect(panel().getByRole('button', { name: 'Link Gear motor' })).toBeVisible());
+
+    fireEvent.click(panel().getByRole('button', { name: /^Gear motor/ }));
+    const copy = new File(['pdf'], 'motor.pdf');
+    copy.arrayBuffer = async () => new TextEncoder().encode('pdf').buffer;
+    fireEvent.change(panel().getByLabelText('File for M-7'), { target: { files: [copy] } });
+    await waitFor(() => expect(panel().getByRole('button', { name: 'Download copy' })).toBeVisible());
+    expect([...files.keys()].some(path => path.startsWith('references/files/') && path.endsWith('/motor.pdf'))).toBe(true);
   });
 });
