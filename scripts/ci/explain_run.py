@@ -276,7 +276,7 @@ def plain_text(verdicts: list[Verdict]) -> str:
         out.append(f"\n=== {verdict.job}: {verdict.headline}")
         if verdict.passed:
             continue
-        out.extend(f"  {line}" for line in verdict.detail)
+        out.extend(f"  {line.removeprefix('`').removesuffix('`')}" for line in verdict.detail)
         out.append("  Steps:")
         out.extend(f"    {duration(s.seconds):>7}  {s.conclusion:<10} {s.name}" for s in verdict.steps)
         if verdict.log_tail:

@@ -52,7 +52,7 @@ download() {
   sudo timeout "$update_seconds" apt-get update || echo 'apt-get update did not finish; trying the lists already on the runner.'
   if [ -n "$browser" ]; then add_playwright_packages || return 1; browser=''; fi
   [ "${#packages[@]}" -gt 0 ] || return 0
-  echo "[stage] apt: downloading ${#packages[@]} packages (limit ${download_seconds}s)"
+  echo "[stage] apt: downloading whatever ${#packages[@]} requested packages still need (limit ${download_seconds}s)"
   sudo timeout "$download_seconds" apt-get install -y --no-install-recommends --download-only "${packages[@]}"
 }
 
