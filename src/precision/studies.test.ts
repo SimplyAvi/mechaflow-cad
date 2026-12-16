@@ -19,6 +19,7 @@ import { insertItem } from '../library/part';
 import { faceKey } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { inProcessKernel } from '../test/inProcessKernel';
+import { solverResult } from '../solver/testResult';
 
 const aluminum = { materialId: 'mat-aluminum-6061-t6', name: 'Aluminum 6061-T6' };
 
@@ -61,6 +62,28 @@ describe('creating a study', () => {
     expect(createStudy(made.document, null)).toEqual(made);
     expect(part.studies).toBeUndefined();
     expect(openDocument(JSON.parse(JSON.stringify(saveDocument(made.document)))).document).toEqual(made.document);
+  });
+
+  it('keeps a solved result through save and reopen', () => {
+    const made = createStudy(block('Bracket'), null);
+    const study = studyFor(made.document, null)!;
+    const result = solverResult();
+    const saved = { ...made.document, studies: [{ ...study, solvedResult: {
+      fingerprint: 'solved-against', documentRevision: made.document.revision,
+      geometryRevision: 'geometry-1', result, notes: ['The whole face is held.'],
+    } }] };
+    const reopened = openDocument(JSON.parse(JSON.stringify(saveDocument(saved)))).document as PartDocument;
+    expect(reopened.studies?.[0].solvedResult).toMatchObject({
+      fingerprint: 'solved-against', documentRevision: 1, geometryRevision: 'geometry-1',
+      result: { kind: 'solver_result', summary: result.summary }, notes: ['The whole face is held.'],
+    });
+  });
+
+  it('opens a 2.18 study file without inventing a result', () => {
+    const file = JSON.parse(JSON.stringify(saveDocument(createStudy(block('Bracket'), null).document)));
+    file.schema_version = '2.18';
+    const reopened = openDocument(file).document as PartDocument;
+    expect(reopened.studies?.[0].solvedResult).toBeUndefined();
   });
 
   it('studies a component of an assembly, and drops the study with the component', () => {

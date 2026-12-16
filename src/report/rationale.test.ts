@@ -149,6 +149,20 @@ describe('solver results in the report', () => {
     expect(words(section(report, 'About this report'))).not.toContain('No solver has run');
   });
 
+  it('reports a result retained in the reopened study', async () => {
+    const { document, studyId, built, fingerprint } = await studiedBar();
+    const result = solverResult();
+    const reopened = { ...document, studies: document.studies!.map(study => study.id === studyId ? {
+      ...study, solvedResult: { fingerprint, documentRevision: document.revision, geometryRevision: 'geometry-1', result, notes: [],
+      },
+    } : study) };
+    const report = buildReport(input({ documents: [reopened], facesOf: () => built,
+      solvedRun: (documentId, id) => documentId === reopened.id && id === studyId ? reopened.studies![0].solvedResult : undefined,
+    }));
+    expect(words(section(report, 'Studies'))).toContain('Solved: linear static analysis with CalculiX 2.21');
+    expect(words(section(report, 'Studies'))).toContain('Maximum von Mises stress');
+  });
+
   it('lists a result whose mesh has not settled among the open items', async () => {
     const { document, built, fingerprint } = await studiedBar();
     const result = solverResult();

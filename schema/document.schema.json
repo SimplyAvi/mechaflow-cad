@@ -5332,6 +5332,19 @@
           "additionalProperties": true,
           "title": "Metadata",
           "type": "object"
+        },
+        "solvedResult": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solvedresult"
         }
       },
       "required": [
@@ -5651,7 +5664,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.18",
+      "const": "2.19",
       "title": "Schema Version",
       "type": "string"
     },

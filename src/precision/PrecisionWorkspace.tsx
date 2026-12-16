@@ -1104,7 +1104,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     {overlay === 'report' && <ReportView evaluate={modeling.evaluate} onClose={closeOverlay} input={{
       solvedRun: (documentId, studyId) => {
         const state = solver.states.get(solveKey(documentId, studyId));
-        return state?.phase === 'solved' ? state : undefined;
+        if (state?.phase === 'solved') return state;
+        const document = projectWide().find(item => item.id === documentId);
+        const saved = document && studiesOf(document).find(study => study.id === studyId)?.solvedResult;
+        return saved;
       },
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectWide(), date: new Date().toISOString().slice(0, 10),

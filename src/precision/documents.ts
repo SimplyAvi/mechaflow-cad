@@ -1,11 +1,12 @@
 import type { AuthoringUnit } from '../types';
+import type { SolveResult } from '../solver/api';
 import type { ManagedReference } from './managedPaths';
 import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.18';
+export const DOCUMENT_SCHEMA_VERSION = '2.19';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -113,6 +114,11 @@ export interface Study {
   /** The component analyzed, in an assembly. Null in a part document. */
   instanceId: string | null;
   fixtures: StudyFixture[]; loads: StudyLoad[]; metadata: Metadata;
+  /** The latest solver result, retained with the study so reports survive reopening. */
+  solvedResult?: {
+    fingerprint: string; documentRevision: number; geometryRevision: string;
+    result: SolveResult; notes: string[];
+  };
 }
 /** Only a solver run makes a `result`; everything else, catalog values included, is an `estimate`. */
 export type MetricBasis = 'result' | 'estimate';
