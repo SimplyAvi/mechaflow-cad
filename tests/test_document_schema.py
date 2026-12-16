@@ -54,6 +54,16 @@ def unframed(value: Any) -> Any:
     return result
 
 
+def undriven(value: Any) -> Any:
+    """The same data as it was before mates could carry a drive."""
+
+    if isinstance(value, list):
+        return [undriven(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {key: undriven(item) for key, item in value.items() if key != "drive"}
+
+
 def renamed_caps(value: Any) -> Any:
     return json.loads(json.dumps(value).replace('"start-cap"', '"start"').replace('"end-cap"', '"end"'))
 
@@ -142,7 +152,7 @@ def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: st
     saved = load(saved_name)
     assert saved["schema_version"] == "2.7"
     current = load(current_name)
-    assert dump_document(read_document(saved)) == (unframed(current) if "assembly" in saved_name else current)
+    assert dump_document(read_document(saved)) == (unframed(undriven(current)) if "assembly" in saved_name else current)
 
 
 @pytest.mark.parametrize(
@@ -152,7 +162,20 @@ def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: st
 def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.8"
-    assert dump_document(read_document(saved)) == load(current_name)
+    assert dump_document(read_document(saved)) == undriven(load(current_name))
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [
+        ("v29-assembly.mfassembly.json", "full.mfassembly.json"),
+        ("v29-standard-parts.mfassembly.json", "standard-parts.mfassembly.json"),
+    ],
+)
+def test_a_2_9_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.9"
+    assert dump_document(read_document(saved)) == undriven(load(current_name))
 
 
 @pytest.mark.parametrize(

@@ -27,6 +27,8 @@ import v27Assembly from '../../tests/fixtures/documents/v27-assembly.mfassembly.
 import v28Assembly from '../../tests/fixtures/documents/v28-assembly.mfassembly.json';
 import v28Part from '../../tests/fixtures/documents/v28-part.mfpart.json';
 import standardParts from '../../tests/fixtures/documents/standard-parts.mfassembly.json';
+import v29Assembly from '../../tests/fixtures/documents/v29-assembly.mfassembly.json';
+import v29StandardParts from '../../tests/fixtures/documents/v29-standard-parts.mfassembly.json';
 import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
 import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -49,6 +51,9 @@ const currentAssembly = current({ ...v24Assembly, document: { ...v24Assembly.doc
 /** The same file with its mate ends as they were before they had connector frames. */
 const unframed = <T,>(file: T): T => JSON.parse(JSON.stringify(file, (_, value: unknown) =>
   value && typeof value === 'object' && 'instanceId' in value && 'portId' in value ? { ...value, frame: null } : value)) as T;
+
+/** The same file as it was before mates could carry a drive. */
+const undriven = <T,>(file: T): T => JSON.parse(JSON.stringify(file, (key, value: unknown) => key === 'drive' ? undefined : value)) as T;
 
 const patched = (source: unknown, changes: Record<string, unknown>) => {
   const result = structuredClone(source) as Record<string, never>;
@@ -156,7 +161,7 @@ describe('earlier saved documents', () => {
     expect(openDocument(v26Part)).toEqual(featured);
   });
 
-  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(full)], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, full]])('opens a saved %s from an earlier release', (name, saved, expected) => {
+  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(undriven(full))], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, undriven(full)], ['2.9 assembly', v29Assembly, undriven(full)], ['2.9 standard-parts assembly', v29StandardParts, standardParts]])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
   });

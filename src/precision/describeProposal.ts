@@ -60,7 +60,7 @@ function describeMate(mate: Mate, names: Map<string, string>): string {
   if (mate.kind === 'fastened') return `Fasten “${second}” to “${first}”`;
   if (mate.kind === 'unspecified') return `Joint “${mate.name}” between ${first} and ${second}, which constrains no motion`;
   const kind = mate.kind[0].toUpperCase() + mate.kind.slice(1);
-  return `${kind} joint “${mate.name}” between ${first} and ${second}`;
+  return `${kind} joint “${mate.name}” between ${first} and ${second}${mate.motion ? `, ${mate.motion}` : ''}`;
 }
 
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {

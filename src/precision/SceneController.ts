@@ -14,6 +14,7 @@ import type { EdgeReference, FaceReference } from './documents';
 import { jointDrag, type DragJoint, type Point } from './jointDrag';
 import { centerOfMassMarker, jointMarker } from './markers';
 import type { JointValues } from './mates';
+import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { LabelLayer } from './LabelLayer';
@@ -80,6 +81,7 @@ export class SceneController {
   private dimensionContent: DimensionContent | null = null;
   private sketch: SketchScene;
   private labels: LabelLayer;
+  private glyphs: MotionGlyphLayer;
   private resizeObserver: ResizeObserver;
   private frame = 0;
   private explosionFrame = 0;
@@ -155,6 +157,7 @@ export class SceneController {
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
     this.labels = new LabelLayer(canvas, id => this.events.onLabel?.(id));
+    this.glyphs = new MotionGlyphLayer(canvas);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -207,10 +210,20 @@ export class SceneController {
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
+    this.glyphs.update(this.centerOnScreen);
     this.reportGrabPoint();
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
   }
+
+  /** The middle of a solid as seen, where its motion chip sits. */
+  private centerOnScreen = (id: string): Point | null => {
+    const mesh = this.meshes.find(item => item.userData.partId === id);
+    if (!mesh) return null;
+    mesh.geometry.computeBoundingBox();
+    const at = mesh.geometry.boundingBox!.getCenter(new Vector3()).applyMatrix4(mesh.matrixWorld).project(this.camera);
+    return { x: (at.x + 1) * this.width / 2, y: (1 - at.y) * this.height / 2 };
+  };
 
   /** Where the selected solid can be picked up, in canvas pixels, for tests to drive. */
   private reportGrabPoint(): void {
@@ -402,6 +415,12 @@ export class SceneController {
     // The pointer only draws when something is being placed.
     const placing = presentation.mode === 'pick-plane' || Boolean(presentation.pending);
     this.canvas.style.cursor = placing ? 'crosshair' : '';
+    this.invalidate();
+  }
+
+  /** The motion role chip on each component, or none. */
+  setGlyphs(glyphs: MotionGlyph[]): void {
+    this.glyphs.set(glyphs);
     this.invalidate();
   }
 
@@ -682,6 +701,7 @@ export class SceneController {
     this.resizeObserver.disconnect();
     this.dimensions.dispose();
     this.labels.dispose();
+    this.glyphs.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.canvas.removeEventListener('pointerdown', this.grab, true);

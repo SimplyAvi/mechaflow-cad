@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box3, Vector3 } from 'three';
 import { editDocument } from './documentFile';
-import { insertPart, referenceTo, sameReference, type AssemblyDocument, type Mate, type PartDocument } from './documents';
+import { insertPart, referenceTo, sameReference, type AssemblyDocument, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import type { DragJoint } from './jointDrag';
 import {
-  addMate, driveMates, drivenJoint, jointFrame, mateDofs, mateTree, mateValues, movedValues, partOf, poseMatrix,
+  addMate, driveMates, drivenJoint, jointFrame, mateTree, mateValues, movableDofs, movedValues, partOf, poseMatrix,
   removeInstance, removeMate, setGrounded, setMateLimits, type Joint, type JointValues, type MateInput,
 } from './mates';
+import {
+  previewAssembly, previewDuration, previewSlowed, roleNames, setMateDrive, setMateMotion, setMotionRole, type MotionRole,
+} from './motion';
 import type { Vec3 } from './model';
 import { baseFeature, solidExtent, solidFeature, type Rebuilt } from './partSolid';
 import type { Documents } from './useDocuments';
@@ -66,6 +69,23 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const preview = pending && pending.base === assembly ? pending : null;
   const [mating, setMating] = useState<{ movingId?: string } | null>(null);
   const [showCenterOfMass, setShowCenterOfMass] = useState(false);
+  // The kinematic preview only poses what is on screen. Any change to the assembly ends it.
+  const [run, setRun] = useState<{ base: AssemblyDocument; seconds: number; playing: boolean } | null>(null);
+  if (run && run.base !== assembly) setRun(null);
+  const running = run && run.base === assembly ? run : null;
+  const posed = useMemo(() => running && previewAssembly(running.base, running.seconds), [running]);
+  const playing = running?.playing ?? false;
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now(), frame = requestAnimationFrame(function tick(now) {
+      const passed = Math.max(0, now - last) / 1000;
+      last = now;
+      setRun(current => current && { ...current, seconds: current.seconds + passed });
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+  const stopMotion = () => setRun(null);
   const [owner, setOwner] = useState(document?.id);
   if (owner !== document?.id) {
     setOwner(document?.id);
@@ -80,6 +100,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const mateName = (mateId: string) => assembly!.mates.find(mate => mate.id === mateId)!.name;
   /** Show a joint moving without recording a step until it is committed. */
   const show = (mateId: string, values: Partial<JointValues>) => {
+    stopMotion();
     if (assembly) setPending({ base: assembly, next: driveMates(assembly, { [mateId]: values }), label: `Move ${mateName(mateId)}` });
   };
   /** Record the joint shown by `show` as one step. */
@@ -91,17 +112,32 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const jointOf = (instanceId: string): { joint: Joint; drag: DragJoint } | null => {
     if (!assembly) return null;
     const joint = drivenJoint(assembly, instanceId);
-    return joint && { joint, drag: { dofs: mateDofs(joint.mate.kind), ...jointFrame(assembly, joint) } };
+    return joint && { joint, drag: { dofs: movableDofs(joint.mate), ...jointFrame(assembly, joint) } };
   };
 
   return {
     assembly,
     /** What to display: the assembly, or the drag in progress. */
-    shown: preview?.next ?? assembly,
+    shown: preview?.next ?? posed ?? assembly,
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
     mating, showCenterOfMass, setShowCenterOfMass, rebuilt,
-    startMate(movingId?: string) { setMating({ movingId }); },
+    startMate(movingId?: string) { stopMotion(); setMating({ movingId }); },
+
+    /** The kinematic preview in progress, or null. */
+    motion: running && {
+      seconds: running.seconds, playing: running.playing,
+      duration: previewDuration(running.base), slowed: previewSlowed(running.base),
+    },
+    startMotion(autoplay: boolean) {
+      if (!assembly) return;
+      setMating(null);
+      setPending(null);
+      setRun({ base: assembly, seconds: 0, playing: autoplay });
+    },
+    playMotion(on: boolean) { setRun(current => current && { ...current, playing: on }); },
+    seekMotion(seconds: number) { setRun(current => current && { ...current, seconds, playing: false }); },
+    stopMotion,
     cancelMate() { setMating(null); },
 
     insert(part: PartDocument) {
@@ -111,6 +147,16 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         documents.apply(next.assembly, `Insert ${part.name}`, `Inserted ${part.name}${assembly.instances.length ? '' : ' and grounded it'}.`);
         selectSolid(next.instanceId);
       });
+    },
+    setRole(instanceId: string, role: MotionRole) {
+      const name = assembly!.instances.find(item => item.id === instanceId)!.name;
+      edit(`Set ${name} to ${roleNames[role]}`, current => setMotionRole(current, instanceId, role), `${name} is ${role === 'ground' ? 'grounded' : role}.`);
+    },
+    setMotion(mateId: string, motion: MateMotion) {
+      edit(`Set ${mateName(mateId)} to ${roleNames[motion]}`, current => setMateMotion(current, mateId, motion), `${mateName(mateId)} is ${motion}.`);
+    },
+    setDrive(mateId: string, drive: MateDrive | null) {
+      edit(`Edit drive`, current => setMateDrive(current, mateId, drive), 'Drive updated.');
     },
     createMate(input: MateInput) {
       attempt(() => {
@@ -140,7 +186,11 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     },
     update(instanceId: string, part: PartDocument) { edit('Update component', current => updateComponent(current, instanceId, part), `Updated to revision ${part.revision}.`); },
 
-    dragStart: (instanceId: string): DragJoint | null => jointOf(instanceId)?.drag ?? null,
+    dragStart(instanceId: string): DragJoint | null {
+      const drag = jointOf(instanceId)?.drag ?? null;
+      if (drag) stopMotion();
+      return drag;
+    },
     drag(instanceId: string, moved: JointValues) {
       const found = jointOf(instanceId);
       if (!assembly || !found) return;
@@ -154,12 +204,12 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     },
     /** The joint to draw for a selected mate, or for the one a selected component would drag. */
     marker(selection: { kind: string; id: string } | null): DragJoint | null {
-      const current = preview?.next ?? assembly;
+      const current = preview?.next ?? posed ?? assembly;
       if (!current || !selection) return null;
       const { joints } = mateTree(current);
       const joint = selection.kind === 'mate' ? joints.find(item => item.mate.id === selection.id)
         : selection.kind === 'solid' ? drivenJoint(current, selection.id) : null;
-      return joint ? { dofs: mateDofs(joint.mate.kind), ...jointFrame(current, joint) } : null;
+      return joint ? { dofs: movableDofs(joint.mate), ...jointFrame(current, joint) } : null;
     },
   };
 }

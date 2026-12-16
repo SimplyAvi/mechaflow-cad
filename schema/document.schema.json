@@ -1519,7 +1519,7 @@
     },
     "Mate": {
       "additionalProperties": false,
-      "description": "A joint between two instances. The workspace solves open chains of these.\n\nIts freedom is the second end's frame seen from the first: rotation about and\ntranslation along Z, or for ``planar`` translation in X and Y. ``translationMm``\nlimits each translation and ``rotationRad`` the rotation.",
+      "description": "A joint between two instances. The workspace solves open chains of these.\n\nIts freedom is the second end's frame seen from the first: rotation about and\ntranslation along Z, or for ``planar`` translation in X and Y. ``translationMm``\nlimits each translation and ``rotationRad`` the rotation.\n\n``motion`` says how that freedom is used: ``static`` holds the joint where it is,\n``driven`` is moved by an actuator and ``free`` moves passively. Null is not\ndeclared and reads as free. A fastened mate is static whatever it says.",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -1582,6 +1582,10 @@
             }
           ]
         },
+        "drive": {
+          "$ref": "#/$defs/MateDrive",
+          "default": null
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -1635,6 +1639,76 @@
         "after"
       ],
       "title": "MateChange",
+      "type": "object"
+    },
+    "MateDrive": {
+      "additionalProperties": false,
+      "description": "What a driven joint has to do, recorded for sizing a motor later. Null means not stated.",
+      "properties": {
+        "rotationRadPerS": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rotationradpers"
+        },
+        "translationMmPerS": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Translationmmpers"
+        },
+        "rotationRad": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rotationrad"
+        },
+        "translationMm": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Translationmm"
+        }
+      },
+      "required": [
+        "rotationRadPerS",
+        "translationMmPerS",
+        "rotationRad",
+        "translationMm"
+      ],
+      "title": "MateDrive",
       "type": "object"
     },
     "MateEnd": {
@@ -3110,7 +3184,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.9",
+      "const": "2.10",
       "title": "Schema Version",
       "type": "string"
     },

@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.9';
+export const DOCUMENT_SCHEMA_VERSION = '2.10';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -108,13 +108,23 @@ export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
   positionMm: Vec3; rotationRad: Vec3; grounded: boolean; demand?: InstanceDemand; metadata: Metadata;
 }
+/** `static` holds a joint where it is, `driven` is moved by an actuator, `free` moves passively. */
+export type MateMotion = 'static' | 'driven' | 'free';
+/** What a driven joint has to do, recorded for sizing a motor later. Null means not stated. */
+export interface MateDrive {
+  rotationRadPerS: number | null; translationMmPerS: number | null;
+  rotationRad: [number, number] | null; translationMm: [number, number] | null;
+}
 /** A joint between two instances, solved by `mates.ts`. */
 export interface Mate {
   id: string; name: string;
   kind: 'fastened' | 'revolute' | 'slider' | 'cylindrical' | 'planar' | 'unspecified';
   ends: [MateEnd, MateEnd];
-  motion: 'static' | 'driven' | 'free' | null;
+  /** How the joint's freedom is used. Null is not declared and reads as free. */
+  motion: MateMotion | null;
   limits: { translationMm: [number, number] | null; rotationRad: [number, number] | null } | null;
+  /** Only a driven mate carries one. */
+  drive?: MateDrive;
   metadata: Metadata;
 }
 /** `frame` is in part coordinates. Null takes the port's frame, or keeps the saved placement. */

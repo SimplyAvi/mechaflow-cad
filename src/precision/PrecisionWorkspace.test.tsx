@@ -11,7 +11,7 @@ import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
   fail: false, events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setGlyphs: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) {
@@ -27,6 +27,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketch = spies.setSketch;
   setFilter() {}
   setSketchLabels = spies.setSketchLabels;
+  setGlyphs = spies.setGlyphs;
   setPicking = spies.setPicking;
   setExploded = spies.setExploded;
   setPoses = spies.setPoses;
@@ -171,14 +172,14 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     const { unmount } = await project().mount();
     click('Sample assembly');
     expect(screen.getByLabelText('3D viewport')).toHaveFocus();
-    fireEvent.click(tree().getByRole('button', { name: 'Base plate' }));
+    fireEvent.click(tree().getByRole('button', { name: /^Base plate,\s*Free$/ }));
     expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base', undefined);
     expect(spies.setDimensions).toHaveBeenLastCalledWith({ owner: 'slide-base', text: '164 × 92 × 10 mm', onActivate: undefined });
     // A pick in the viewport moves the tree's selection, and the other way round.
     act(() => events().onSelect('carriage'));
-    expect(tree().getByRole('button', { name: 'Sliding carriage' })).toHaveAttribute('aria-current', 'true');
-    expect(tree().getByRole('button', { name: 'Base plate' })).not.toHaveAttribute('aria-current');
-    fireEvent.click(tree().getByRole('button', { name: 'Base plate' }));
+    expect(tree().getByRole('button', { name: /^Sliding carriage,\s*Free$/ })).toHaveAttribute('aria-current', 'true');
+    expect(tree().getByRole('button', { name: /^Base plate,\s*Free$/ })).not.toHaveAttribute('aria-current');
+    fireEvent.click(tree().getByRole('button', { name: /^Base plate,\s*Free$/ }));
     const panel = screen.getByRole('region', { name: 'Selected solid' });
     expect(panel).toHaveTextContent('Local X164 mm');
     expect(panel).toHaveTextContent('150,880 mm³');
@@ -508,9 +509,9 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       press('NEMA 17 motor from the library', 'Accept');
       press('4 × M3 × 10 motor screws with washers', 'Accept');
       const mates = within(screen.getByRole('list', { name: 'Mates' }));
-      expect(mates.getByText('Revolute · 0°')).toBeInTheDocument();
+      expect(mates.getByText('Driven · Revolute · 0°')).toBeInTheDocument();
       // The motor and its screws are fastened to the mount, so the joint is the one freedom left.
-      expect(mates.getAllByText('Fastened')).toHaveLength(9);
+      expect(mates.getAllByText('Static · Fastened')).toHaveLength(9);
       expect(screen.getByRole('region', { name: 'Assembly properties' })).toHaveTextContent('Degrees of freedom1');
       expect(entry(mount).getByRole('button', { name: 'Undo accept' })).toHaveAccessibleDescription(`Undo “${link}” first.`);
       click('Save');
