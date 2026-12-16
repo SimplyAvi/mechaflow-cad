@@ -159,6 +159,10 @@ function assembly(doc: AssemblyDocument): void {
     for (const range of [mate.limits?.translationMm, mate.limits?.rotationRad]) {
       if (range && range[0] > range[1]) fail('Mate limits must be [minimum, maximum].');
     }
+    if (mate.drive && mate.motion !== 'driven') fail('Only a driven mate carries a drive.');
+    for (const range of [mate.drive?.translationMm, mate.drive?.rotationRad]) {
+      if (range && range[0] > range[1]) fail('A drive range must be [minimum, maximum].');
+    }
   }
   unique(doc.nodes);
   const subassemblies = new Set<string>();

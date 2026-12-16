@@ -13,6 +13,9 @@ import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
 import { AssemblySummary, InsertDialog } from './AssemblyPanels';
 import { massRollUp } from './massProperties';
+import { componentMotions, movingJoints } from './motion';
+import type { MotionGlyph } from './MotionGlyphLayer';
+import { MotionPreviewBar } from './MotionPreviewBar';
 import type { StandardView } from './camera';
 import type { SketchPlane, SolidPart, Vec3 } from './model';
 import type { FaceReference } from './documents';
@@ -47,7 +50,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import type { DesignBrief, SystemNode } from './documents';
+import type { AssemblyDocument, DesignBrief, SystemNode } from './documents';
 import './precision.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
@@ -60,6 +63,17 @@ const storedSingleKeys = () => {
 };
 /** The tree stays open where there is room beside the canvas. */
 const roomForTree = () => !window.matchMedia?.('(max-width: 760px)').matches;
+const prefersReducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+/** A chip for every component whose motion role is known. */
+function glyphsOf(assembly: AssemblyDocument | undefined): MotionGlyph[] {
+  if (!assembly) return [];
+  const motions = componentMotions(assembly);
+  return assembly.instances.flatMap(({ id, name }) => {
+    const { role } = motions.get(id)!;
+    return role ? [{ id, name, role }] : [];
+  });
+}
 
 const unsavedIn = (session: DocumentSession) => session.tabs.some(atRisk);
 
@@ -143,6 +157,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const [error, setError] = useState('');
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
   const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
+  const [showGlyphs, setShowGlyphs] = useState(true);
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
@@ -182,6 +197,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
   const jointKey = JSON.stringify(assembling.marker(modeling.selection));
   const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt).centerMm : null);
+  const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
@@ -278,6 +294,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   }, [centerKey]);
 
   useEffect(() => {
+    scene.current?.setGlyphs(JSON.parse(glyphKey) as MotionGlyph[]);
+  }, [glyphKey]);
+
+  useEffect(() => {
     scene.current?.setSketch(JSON.parse(sketchKey) as SketchPresentation);
   }, [sketchKey]);
 
@@ -314,6 +334,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   }, [highlighted, modeling.element, dimension, solidKey, poseKey]);
 
   const focusViewport = () => canvas.current?.focus({ preventScroll: true });
+  const stopMotion = () => { assembling.stopMotion(); focusViewport(); };
+  const toggleMotion = () => {
+    if (assembling.motion) { stopMotion(); return; }
+    // An exploded view puts the parts off their joints.
+    scene.current?.setExploded(false);
+    setExploded(false);
+    assembling.startMotion(!prefersReducedMotion());
+  };
   // A control that removes or disables itself would drop focus on the page.
   useLayoutEffect(() => {
     const last = focused.current;
@@ -436,6 +464,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   };
 
   const toggleExploded = () => {
+    assembling.stopMotion();
     scene.current?.setExploded(!exploded);
     setExploded(!exploded);
   };
@@ -462,6 +491,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     onInsert: () => insertDialog.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
+    canMove: Boolean(assembling.assembly && movingJoints(assembling.assembly).length), onToggleMotion: toggleMotion,
     onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
@@ -474,7 +504,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   /** Escape backs out one thing at a time, and never throws away drawn geometry. */
   const escape = () => {
-    if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
+    if (assembling.motion) stopMotion();
+    else if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
     else if (assembling.mating) { assembling.cancelMate(); focusViewport(); }
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
     else if (sketching) modeling.escape();
@@ -559,7 +590,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
           }} />}
           <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }} />
-          {assembling.shown && assembling.shown.instances.length > 0 && <AssemblySummary assembling={assembling} units={units} building={building} />}
+          {assembling.shown && assembling.shown.instances.length > 0 && <AssemblySummary assembling={assembling} units={units} building={building}
+            showMotionLabels={showGlyphs} onShowMotionLabels={setShowGlyphs} />}
         </>}
       </aside>}
       <div className="precision-viewport">
@@ -646,6 +678,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         {proposed.length > 0 && !error && <p className="proposed-legend" data-workspace-overlay="true">
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
+        {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
         {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} />}
         {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node} onChoose={chooseFor}
           onClose={() => { setNodeId(null); focusViewport(); }} />}
