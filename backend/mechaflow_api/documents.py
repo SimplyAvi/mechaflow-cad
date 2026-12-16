@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.4"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2")
+DOCUMENT_SCHEMA_VERSION = "2.5"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -240,17 +240,19 @@ class SketchFeature(DocumentModel):
         return b in round_kinds and (a == "line" or a in round_kinds)
 
     def check_closed_loop(self) -> None:
-        """An extrusion needs one circle, or one loop of edges joined end to end.
+        """An extrusion needs one outer loop, which circles inside it may cut holes through.
 
-        Edges join by sharing a point or through coincidence constraints, in any order
-        and direction. Mirrors ``profileOf`` in ``src/precision/sketchGeometry.ts``.
+        The outer loop is the edges joined end to end, or the largest circle when there
+        are only circles. Edges join by sharing a point or through coincidence
+        constraints, in any order and direction. Mirrors ``profileOf`` in
+        ``src/precision/sketchGeometry.ts``, which also checks that holes sit inside.
         """
 
-        if any(isinstance(entity, SketchCircle) for entity in self.entities):
-            if len(self.entities) > 1:
-                raise ValueError("a circle is a closed loop on its own")
-            if self.entities[0].radius < 0.01:
-                raise ValueError("degenerate profile edge")
+        circles = [entity for entity in self.entities if isinstance(entity, SketchCircle)]
+        if any(circle.radius < 0.01 for circle in circles):
+            raise ValueError("degenerate profile edge")
+        edges = [entity for entity in self.entities if not isinstance(entity, SketchCircle)]
+        if circles and not edges:
             return
         points = self._coordinates()
         parent: dict[str, str] = {}
@@ -266,7 +268,7 @@ class SketchFeature(DocumentModel):
             first, second = (join(ref) for ref in constraint.refs)
             if first != second:
                 parent[second] = first
-        rest = [(join(entity.start), join(entity.end), entity) for entity in self.entities]
+        rest = [(join(entity.start), join(entity.end), entity) for entity in edges]
         if len(rest) < 2:
             raise ValueError("open profile: join the edges into one closed loop")
         ordered = [rest.pop(0)]
@@ -470,6 +472,85 @@ class ReferenceLink(DocumentModel):
         return self
 
 
+# Proposals: automated changes waiting for the user's decision
+
+
+class ProposalParameter(DocumentModel):
+    """One input of the recipe, and where its value came from."""
+
+    name: Text
+    label: Text
+    value: float | Text
+    unit: Literal["mm"] | None
+    basis: Literal["stated", "defaulted", "edited"]
+
+
+class ProposalSource(DocumentModel):
+    """What produced a proposal. Proposals sharing ``group_id`` came from one request."""
+
+    recipe_id: Text
+    recipe_version: Revision
+    group_id: Text
+    prompt: Text | None
+    parameters: list[ProposalParameter] = Records
+
+
+class ProposalModel(DocumentModel):
+    id: Text
+    title: Text
+    status: Literal["pending", "accepted", "rejected"]
+    source: ProposalSource
+    rationale: list[Text] = Records
+    requires: list[Text] = Records
+
+
+class Change(DocumentModel):
+    """One record added (no ``before``), removed (no ``after``) or replaced."""
+
+    @model_validator(mode="after")
+    def check_sides(self) -> Change:
+        before, after = self.before, self.after  # type: ignore[attr-defined]
+        if before is None and after is None:
+            raise ValueError("a proposed change needs a before or an after")
+        if before is not None and after is not None and before.id != after.id:
+            raise ValueError("a proposed change cannot rename a record identity")
+        return self
+
+
+class FeatureChange(Change):
+    collection: Literal["features"]
+    before: PartFeature | None
+    after: PartFeature | None
+
+
+class PortChange(Change):
+    collection: Literal["ports"]
+    before: Port | None
+    after: Port | None
+
+
+class BodyChange(Change):
+    collection: Literal["body"]
+    before: Body | None
+    after: Body | None
+
+
+PartDelta = Annotated[FeatureChange | PortChange | BodyChange, Field(discriminator="collection")]
+
+
+class PartProposal(ProposalModel):
+    changes: Annotated[list[PartDelta], Field(min_length=1, max_length=1000)]
+
+
+def _check_proposals(proposals: list[Any]) -> None:
+    _unique(proposals, "proposal")
+    earlier: set[str] = set()
+    for proposal in proposals:
+        if set(proposal.requires) - earlier:
+            raise ValueError("a proposal may only require an earlier proposal")
+        earlier.add(proposal.id)
+
+
 # Parts and assemblies
 
 
@@ -491,6 +572,7 @@ class PartDocument(DocumentModel):
     ports: list[Port] = Records
     material: MaterialReference | None
     source: PartSource
+    proposals: list[PartProposal] = Records
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -521,6 +603,12 @@ class PartDocument(DocumentModel):
                 raise ValueError("solid feature is missing its body identity")
         elif self.body.feature_id != solid:
             raise ValueError("invalid solid body or feature dependency")
+        _check_proposals(self.proposals)
+        for proposal in self.proposals:
+            for change in proposal.changes:
+                proposed = change.after if isinstance(change, FeatureChange) else None
+                if isinstance(proposed, SketchFeature) and proposed.plane_id not in plane_ids:
+                    raise ValueError("sketch has a missing datum plane")
         _unique(self.ports, "port")
         if any(port.face is not None and port.face.feature_id not in feature_ids for port in self.ports):
             raise ValueError("port face refers to a missing feature")
@@ -585,6 +673,31 @@ class ReferenceRelationship(DocumentModel):
     metadata: Metadata
 
 
+class PartChange(Change):
+    collection: Literal["parts"]
+    before: PartDocument | None
+    after: PartDocument | None
+
+
+class InstanceChange(Change):
+    collection: Literal["instances"]
+    before: AssemblyInstance | None
+    after: AssemblyInstance | None
+
+
+class MateChange(Change):
+    collection: Literal["mates"]
+    before: Mate | None
+    after: Mate | None
+
+
+AssemblyDelta = Annotated[PartChange | InstanceChange | MateChange, Field(discriminator="collection")]
+
+
+class AssemblyProposal(ProposalModel):
+    changes: Annotated[list[AssemblyDelta], Field(min_length=1, max_length=1000)]
+
+
 class AssemblyDocument(DocumentModel):
     kind: Literal["assembly"]
     id: Text
@@ -601,6 +714,7 @@ class AssemblyDocument(DocumentModel):
     instances: list[AssemblyInstance] = Records
     mates: list[Mate] = Records
     relationships: list[ReferenceRelationship] = Records
+    proposals: list[AssemblyProposal] = Records
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -632,6 +746,7 @@ class AssemblyDocument(DocumentModel):
                     raise ValueError("mate refers to a missing instance")
                 if end.port_id is not None and all(port.id != end.port_id for port in part.ports):
                     raise ValueError("mate refers to a missing port")
+        _check_proposals(self.proposals)
         _unique(self.relationships, "relationship")
         links = self.reference_links or []
         _unique(links, "reference link")
@@ -671,7 +786,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.4"] = Field(alias="schema_version")
+    schema_version: Literal["2.5"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -687,12 +802,15 @@ class DocumentFile(DocumentModel):
 
 
 def _upgrade_part(part: Any, version: str) -> None:
-    if not isinstance(part, dict) or version not in ("1.0", "2.0"):
+    if not isinstance(part, dict):
         return
+    part.setdefault("proposals", [])
     if version == "1.0":
         part.setdefault("ports", [])
         part.setdefault("material", None)
         part.setdefault("source", {"kind": "custom"})
+    if version not in ("1.0", "2.0"):
+        return
     features = part.get("features")
     for feature in features if isinstance(features, list) else []:
         if not isinstance(feature, dict) or feature.get("kind") != "sketch":
@@ -710,10 +828,10 @@ def upgrade_document(data: Any) -> Any:
     """Bring a saved document file to the current version. Other input is returned unchanged.
 
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
-    2.0 have coincidence notes that constrain nothing. Both changes are deterministic, so
-    a part and the copy pinned inside an assembly stay identical.
-    Versions 2.1 and 2.2 only lack optional assembly fields (the design brief and the
-    reference links), so nothing is added to them.
+    2.0 have coincidence notes that constrain nothing. Versions 2.1 and 2.2 already carry
+    real constraints, and lack only what is optional or new since: the design brief (2.2)
+    and proposals (2.4). Version 2.4 lacks only the optional reference links. Every change
+    is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
@@ -722,11 +840,12 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
-    if not isinstance(document, dict):
+    if not isinstance(document, dict) or version == "2.4":
         return upgraded
     if document.get("kind") == "part":
         _upgrade_part(document, version)
     elif document.get("kind") == "assembly":
+        document.setdefault("proposals", [])
         if version == "1.0":
             document.setdefault("mates", [])
         for part in document.get("parts") or []:

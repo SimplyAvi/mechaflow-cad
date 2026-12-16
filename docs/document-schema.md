@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.4`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.5`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -23,10 +23,10 @@ Both sides check types, ranges, unknown fields, identities and references. Only 
 Lengths are millimetres and angles radians; `units` only chooses how they are displayed.
 
 - **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
-- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`).
-- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`.
+- **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`), `proposals` (below).
+- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`, `proposals` (below).
 
-A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one circle, or one loop of edges joined by shared points or coincidence constraints, in any order.
+A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one loop of edges joined by shared points or coincidence constraints, in any order, or a circle. Further circles inside that outline are holes through the solid; with no edges, the largest circle is the outline. The frontend refuses holes that leave the outline, touch it or touch each other.
 
 Every object rejects unknown fields. Free-form data belongs in a `metadata` or `extensions` object.
 
@@ -50,9 +50,23 @@ An assembly may hold `referenceLinks`, each cross-referencing one requirement of
 - `reference` is a copy of the entry's citation (`entryId`, `kind`, `issuingBody`, `identifier`, `edition`, `title`, `url`). A design opened where the index lacks the entry still says what it was checked against, and which edition. Summaries and attached files stay in the index.
 - `state` is `not-checked`, `meets`, `does-not-meet` or `not-applicable`. Every state but `not-checked` needs a `reason`.
 
+## Proposals
+
+An automated change is never written straight into a document. It is added to the document's `proposals`, and takes effect only when the user accepts it. A proposal has:
+
+- `id`, `title` and `status` (`pending`, `accepted`, `rejected`)
+- `source`: what produced it. `recipeId`, `recipeVersion`, a `groupId` shared by the proposals of one request, the `prompt` (or null), and `parameters`, each with a `basis` of `stated`, `defaulted` or `edited`
+- `rationale`: why, in sentences
+- `requires`: ids of earlier proposals that must be accepted first
+- `changes`: the diff. Each names a `collection` and holds the whole record `before` and `after`; no `before` adds it, no `after` removes it. A part proposes `features`, `ports` and `body`; an assembly proposes `parts`, `instances` and `mates`
+
+Accepting applies the changes if the document still matches every `before`. Undoing an accepted proposal restores them if it still matches every `after`. Both are decisions recorded in the document, so they survive a reload.
+
+Proposals do not depend on how a request was captured. The recipes in `src/precision/recipes.ts` turn a sentence into proposals today, and anything else that can build these records can feed the same queue. `src/precision/proposals.ts` holds the queue rules.
+
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1`, `2.2` and `2.4` and write `2.4`; `2.3` is held for assembly mates. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief` and `2.4` the optional `referenceLinks`, so a `2.1` or `2.2` file only changes its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4` and `2.5` and write `2.5`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 

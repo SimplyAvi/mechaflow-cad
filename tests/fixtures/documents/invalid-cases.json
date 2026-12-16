@@ -251,6 +251,74 @@
     "name": "a duplicate reference link identity",
     "set": {
       "/document/referenceLinks/1/id": "link-payload"
+      }
+    },
+    {
+    "name": "a proposal that requires a later proposal",
+    "set": {
+      "/document/proposals/0/requires": [
+        "propose-second-link"
+      ]
+    }
+  },
+  {
+    "name": "two proposals with one identity",
+    "set": {
+      "/document/proposals/1/id": "propose-elbow",
+      "/document/proposals/1/requires": []
+    }
+  },
+  {
+    "name": "an unknown proposal status",
+    "set": {
+      "/document/proposals/0/status": "applied"
+    }
+  },
+  {
+    "name": "a proposed change with neither before nor after",
+    "set": {
+      "/document/proposals/0/changes/0/after": null
+    }
+  },
+  {
+    "name": "a proposed change that renames a record",
+    "set": {
+      "/document/proposals/0/changes/0/before": {
+        "id": "other",
+        "name": "Elbow",
+        "kind": "revolute",
+        "ends": [
+          {
+            "instanceId": "servo-1",
+            "portId": "output"
+          },
+          {
+            "instanceId": "link-1",
+            "portId": "pivot"
+          }
+        ],
+        "motion": "driven",
+        "limits": {
+          "translationMm": null,
+          "rotationRad": [
+            -1.5,
+            1.5
+          ]
+        },
+        "metadata": {}
+      }
+    }
+  },
+  {
+    "name": "a part change proposed on an assembly",
+    "set": {
+      "/document/proposals/0/changes/0/collection": "features"
+    }
+  },
+  {
+    "name": "a proposed sketch on a missing plane",
+    "set": {
+      "/document/parts/0/proposals/0/changes/0/after/planeId": "gone"
     }
   }
 ]

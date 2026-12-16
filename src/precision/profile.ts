@@ -1,7 +1,8 @@
 export type UV = readonly [number, number];
 
-/** One closed loop of lines and arcs over shared point identities, or one circle,
- * in millimeters. The renderer needs only this much of a sketch.
+/** One closed outline (a loop of lines and arcs over shared point identities, or
+ * a circle) and any circles inside it, which are holes. In millimeters; the
+ * renderer needs only this much of a sketch.
  */
 export interface ProfileOutline {
   points: { id: string; uv: [number, number] }[];
@@ -16,7 +17,18 @@ const cross = (a: UV, b: UV): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: UV, b: UV): UV => [a[0] - b[0], a[1] - b[1]];
 const distance = (a: UV, b: UV): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-function circleProfile(c: UV, radius: number): { points: UV[]; areaMm2: number; bounds: [UV, UV] } {
+export interface ClosedProfile {
+  /** Samples of the outline, and of each hole through it. */
+  points: UV[]; holes: UV[][];
+  /** Area of the outline less its holes. */
+  areaMm2: number;
+  bounds: [UV, UV];
+}
+
+type Outline = Omit<ClosedProfile, 'holes'>;
+interface Circle { center: UV; radius: number }
+
+function circleProfile(c: UV, radius: number): Outline {
   if (!Number.isFinite(radius) || radius < 0.01) throw Error('Degenerate circle: the radius must be at least 0.01 mm.');
   const step = 2 * Math.acos(Math.max(-1, 1 - PROFILE_CHORD_TOLERANCE_MM / radius));
   const count = Math.max(32, Math.ceil(2 * Math.PI / Math.min(Math.PI / 16, step)));
@@ -28,21 +40,60 @@ function circleProfile(c: UV, radius: number): { points: UV[]; areaMm2: number; 
   return { points, areaMm2: Math.PI * radius * radius, bounds: [[c[0] - radius, c[1] - radius], [c[0] + radius, c[1] + radius]] };
 }
 
-/** Ordered single-loop profile. Circular arcs remain exact canonical entities.
+const pointDistance = (p: UV, u: UV, v: UV): number => {
+  const delta = subtract(v, u), relative = subtract(p, u);
+  const t = Math.max(0, Math.min(1, (relative[0] * delta[0] + relative[1] * delta[1]) / (delta[0] ** 2 + delta[1] ** 2)));
+  return distance(p, [u[0] + delta[0] * t, u[1] + delta[1] * t]);
+};
+
+const CLEARANCE_MM = PROFILE_CHORD_TOLERANCE_MM * 2;
+const HOLE_PROBLEM = 'Circles inside the outline cut holes. Keep every hole inside the outline and clear of the other holes.';
+
+/** Whether the whole circle sits inside the sampled outline, clear of its edge. */
+function inside({ center, radius }: Circle, outline: UV[]): boolean {
+  let within = false;
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i], b = outline[(i + 1) % outline.length];
+    if (pointDistance(center, a, b) <= radius + CLEARANCE_MM) return false;
+    if ((a[1] > center[1]) !== (b[1] > center[1]) && center[0] < a[0] + (center[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) within = !within;
+  }
+  return within;
+}
+
+/** Ordered outline with its holes. Circular arcs remain exact canonical entities.
  * Samples are disposable; intersections closer than tessellation tolerance are unsupported.
- * No holes, splines, solver or Boolean interpretation is performed.
+ * Only circles make holes; no splines, solver or Boolean interpretation is performed.
  */
-export function closedProfile(sketch: ProfileOutline): { points: UV[]; areaMm2: number; bounds: [UV, UV] } {
+export function closedProfile(sketch: ProfileOutline): ClosedProfile {
   const lookup = new Map(sketch.points.map(p => [p.id, p.uv]));
   const point = (id: string): UV => {
     const p = lookup.get(id);
     if (!p || p.some(v => !Number.isFinite(v))) throw Error('Missing or invalid profile point.');
     return p;
   };
-  const [only] = sketch.entities;
-  if (only?.kind === 'circle' && sketch.entities.length === 1) return circleProfile(point(only.center), only.radius);
+  const circles: Circle[] = sketch.entities.flatMap(e => e.kind === 'circle' ? [{ center: point(e.center), radius: e.radius }] : []);
+  if (circles.some(circle => !Number.isFinite(circle.radius) || circle.radius < 0.01)) throw Error('Degenerate circle: the radius must be at least 0.01 mm.');
   const entities = sketch.entities.flatMap(e => e.kind === 'circle' ? [] : [e]);
-  if (entities.length !== sketch.entities.length) throw Error('A circle is a profile on its own. Delete it or the other edges.');
+  // Without edges the largest circle is the outline and the rest are its holes.
+  const rim = entities.length ? undefined : circles.reduce<Circle | undefined>((best, next) => !best || next.radius > best.radius ? next : best, undefined);
+  const holes = circles.filter(circle => circle !== rim);
+  const outline = rim ? circleProfile(rim.center, rim.radius) : edgeProfile(entities, point);
+  const contained = holes.every(hole => rim
+    ? distance(hole.center, rim.center) + hole.radius < rim.radius - CLEARANCE_MM
+    : inside(hole, outline.points));
+  if (!contained || holes.some((a, i) => holes.slice(i + 1).some(b => distance(a.center, b.center) <= a.radius + b.radius + CLEARANCE_MM))) throw Error(HOLE_PROBLEM);
+  return {
+    points: outline.points,
+    holes: holes.map(hole => circleProfile(hole.center, hole.radius).points),
+    areaMm2: outline.areaMm2 - holes.reduce((sum, hole) => sum + Math.PI * hole.radius ** 2, 0),
+    bounds: outline.bounds,
+  };
+}
+
+type Edge = Exclude<ProfileOutline['entities'][number], { kind: 'circle' }>;
+
+/** One ordered loop of lines and arcs. */
+function edgeProfile(entities: Edge[], point: (id: string) => UV): Outline {
   if (entities.length < 2 || entities.some((e, i) => e.end !== entities[(i + 1) % entities.length].start)) throw Error('Open profile: use shared endpoint identities to close the ordered loop.');
   if (new Set(entities.map(e => e.start)).size !== entities.length) throw Error('Profile revisits an endpoint.');
   const samples: UV[] = [], owners: number[] = [], extrema: UV[] = [];
@@ -84,11 +135,6 @@ export function closedProfile(sketch: ProfileOutline): { points: UV[]; areaMm2: 
     const c1 = cross(ab, subtract(c, a)), c2 = cross(ab, subtract(d, a));
     const c3 = cross(cd, subtract(a, c)), c4 = cross(cd, subtract(b, c));
     if (c1 * c2 < 0 && c3 * c4 < 0) throw Error('Self-crossing profile is unsupported.');
-    const pointDistance = (p: UV, u: UV, v: UV): number => {
-      const delta = subtract(v, u), relative = subtract(p, u);
-      const t = Math.max(0, Math.min(1, (relative[0] * delta[0] + relative[1] * delta[1]) / (delta[0] ** 2 + delta[1] ** 2)));
-      return distance(p, [u[0] + delta[0] * t, u[1] + delta[1] * t]);
-    };
     const tolerance = owners[i] === owners[j] ? 1e-9 : PROFILE_CHORD_TOLERANCE_MM * 2;
     if (Math.min(pointDistance(a, c, d), pointDistance(b, c, d), pointDistance(c, a, b), pointDistance(d, a, b)) <= tolerance) throw Error('Self-contact or profile clearance below tessellation tolerance is unsupported.');
   }

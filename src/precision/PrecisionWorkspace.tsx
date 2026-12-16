@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
 import { linksFor } from '../references/links';
@@ -15,6 +15,11 @@ import { openDesktopProject } from './desktopProjectDirectory';
 import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments } from './useDocuments';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
+import { documentSolids } from './documentAdapter';
+import { ProposalPanel } from './ProposalPanel';
+import { ProposeForm } from './ProposeForm';
+import { pendingProposals, previewDocument } from './proposals';
+import type { RecipeId } from './recipes';
 import { FeatureTree } from './FeatureTree';
 import { SketchBrowser } from './SketchBrowser';
 import { HelpDialog } from './HelpDialog';
@@ -59,7 +64,6 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const scene = useRef<SceneController | null>(null);
   const help = useRef<HTMLDialogElement>(null);
   const [treeOpen, setTreeOpen] = useState(roomForTree);
-  const [referencesOpen, setReferencesOpen] = useState(false);
   const [referencesView, setReferencesView] = useState<ReferencesView>(indexView);
   /** Where focus was, so closing the references panel puts it back. */
   const referencesOpener = useRef<HTMLElement | null>(null);
@@ -68,20 +72,44 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
   const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
   const focused = useRef<Element | null>(null);
+  /** Proposals and references share the right edge, so one shows at a time. */
+  const [side, setSide] = useState<'proposals' | 'references' | null>(null);
+  const queueOpen = side === 'proposals';
+  const referencesOpen = side === 'references';
+  const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
+  const [preview, setPreview] = useState(true);
+  const proposeDialog = useRef<HTMLDialogElement>(null);
+  const [proposing, setProposing] = useState(false);
+  /** Set when a request was just made, so focus moves on to reviewing it. */
+  const reviewNext = useRef(false);
+  const waiting = activeDocument ? pendingProposals(activeDocument).length : 0;
+
+  // What the undecided proposals would add, drawn beside what is built.
+  const previewing = queueOpen && preview && !sketching && waiting > 0;
+  const proposed = useMemo((): SolidPart[] => {
+    if (!previewing || !activeDocument) return [];
+    const built = new Set(documentSolids(activeDocument).map(solid => solid.id));
+    return documentSolids(previewDocument(activeDocument)).filter(solid => !built.has(solid.id))
+      .map(solid => ({ ...solid, proposed: true }));
+  }, [previewing, activeDocument]);
+  const shown = proposed.length ? [...solids, ...proposed] : solids;
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only.
-  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: solids.map(part => ({ ...part, name: '' })) });
+  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ ...part, name: '' })) });
   const sketchKey = JSON.stringify(presentation);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
-  const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.plane, part ? Boolean(part.body) : solids.length > 0, Boolean(modeling.sketch)]);
+  // Accepting what is already previewed changes none of these, so the view stays put.
+  const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.plane,
+    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), Boolean(modeling.sketch) && !part?.body]);
   const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
-  const hasContent = solids.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   const [shownDocument, setShownDocument] = useState(activeDocument?.id);
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
+    setQueueOpen(waiting > 0);
   }
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
@@ -172,20 +200,37 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const openReferences = (view: ReferencesView) => {
     if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
     setReferencesView(view);
-    setReferencesOpen(true);
+    setSide('references');
     // On a small screen the two panels would cover each other.
     if (!roomForTree()) setTreeOpen(false);
   };
   const closeReferences = () => {
     // Focus moves back only if it would vanish with the panel, not from the canvas or ribbon.
     const inside = window.document.activeElement?.closest('.references-panel');
-    setReferencesOpen(false);
+    setSide(null);
     if (!inside) return;
     const opener = referencesOpener.current;
     if (opener?.isConnected) opener.focus();
     else focusViewport();
   };
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
+  // Mounted only while open, like the design dialog, so it starts empty and focused.
+  useEffect(() => {
+    if (proposing) proposeDialog.current?.showModal();
+  }, [proposing]);
+
+  const propose = (recipe: RecipeId, request: string) => {
+    documents.propose(recipe, request);
+    proposeDialog.current?.close();
+    reviewNext.current = true;
+    setPreview(true);
+    setQueueOpen(true);
+  };
+  useEffect(() => {
+    if (!reviewNext.current) return;
+    reviewNext.current = false;
+    window.document.querySelector<HTMLElement>('.precision-queue .proposal')?.focus({ preventScroll: true });
+  });
 
   const toggleExploded = () => {
     scene.current?.setExploded(!exploded);
@@ -201,7 +246,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
-    onFit: () => scene.current?.fit(), onView: showView,
+    onFit: () => scene.current?.fit(), onView: showView, hasContent,
+    onPropose: () => setProposing(true), onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
   const bar = { commands, singleKeys, onExplain: explain };
@@ -252,7 +298,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     return () => window.removeEventListener('keydown', listen);
   }, []);
 
-  const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[modeling.filter];
+  // The filter outlives a document, but its bar is hidden until there is something to pick.
+  const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[solids.length ? modeling.filter : 'body'];
   const instructions = error ? '3D view unavailable'
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
@@ -275,7 +322,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} />
@@ -311,9 +358,10 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
             <button type="button" onClick={() => documents.create('part')}>New part</button>
             <button type="button" onClick={() => documents.create('assembly')}>New assembly</button>
             <button type="button" onClick={() => { documents.openSample(); focusViewport(); }}>Sample assembly</button>
+            <button type="button" onClick={() => setProposing(true)}>Propose…</button>
           </div>
         </section>}
-        {emptyPart && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {emptyPart && !proposed.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This part has no solid yet</h2>
           <p>Pick a datum plane, draw a closed profile, then extrude it.</p>
           <div className="empty-actions">
@@ -327,14 +375,15 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && activeDocument.brief && !solids.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">Blank design</h2>
           <p>Its requirements are recorded. Parts are modeled as their own documents; inserting them here is not in this workspace yet.</p>
           <div className="empty-actions">
             <button type="button" onClick={() => documents.create('part')}>New part</button>
+            <button type="button" onClick={() => setProposing(true)}>Propose…</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !activeDocument.brief && !solids.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This assembly is empty</h2>
           <p>It can be named and saved. Inserting parts is not in this workspace yet.</p>
         </section>}
@@ -342,6 +391,9 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
           <p>{documents.error}</p>
           <button type="button" onClick={documents.dismissError}>Dismiss</button>
         </div>}
+        {proposed.length > 0 && !error && <p className="proposed-legend" data-workspace-overlay="true">
+          <span aria-hidden="true" /> Dashed blue is proposed, not built
+        </p>}
         {!error && <TaskPanel modeling={modeling} onDone={focusViewport} />}
         {error && <section className="precision-error" role="alert">
           <h2>3D view unavailable</h2>
@@ -353,6 +405,9 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
+      {queueOpen && <ProposalPanel documents={documents} units={units} locked={sketching} preview={preview} onPreview={setPreview}
+        onPropose={() => setProposing(true)}
+        onClose={() => { setQueueOpen(false); focusViewport(); }} />}
     </main>
 
     <footer className="precision-status">
@@ -371,6 +426,14 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
       {designing && frontDoor}
       <div className="dialog-actions">
         <button type="button" className="dialog-cancel" onClick={() => designDialog.current?.close()}>Cancel</button>
+      </div>
+    </dialog>
+    <dialog ref={proposeDialog} className="precision-dialog" aria-labelledby="propose-title" onClose={() => setProposing(false)}>
+      <h2 id="propose-title">Propose a part or joint</h2>
+      <p>This starts a new document. You review every change before it is applied.</p>
+      {proposing && <ProposeForm onPropose={propose} />}
+      <div className="dialog-actions">
+        <button type="button" className="dialog-cancel" onClick={() => proposeDialog.current?.close()}>Cancel</button>
       </div>
     </dialog>
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />

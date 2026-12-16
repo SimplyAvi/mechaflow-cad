@@ -51,16 +51,15 @@ export function joinedPoints(sketch: SketchFeature): (id: string) => string {
   return find;
 }
 
-/** The edge or edges of the sketch ordered into the one outline a solid is built from.
- * Throws when the sketch is not exactly one closed loop or one circle. */
+/** The sketch as the one outline a solid is built from, edges in order and then
+ * the circles that cut holes in it. Throws when the edges are not one loop. */
 export function profileOf(sketch: SketchFeature): ProfileOutline {
   const join = joinedPoints(sketch);
   const points = sketch.points.map(point => ({ id: point.id, uv: [...pointUv(sketch, point.id)] as [number, number] }));
-  if (sketch.entities.some(entity => entity.kind === 'circle')) {
-    if (sketch.entities.length > 1) throw Error('A part sketch needs exactly one closed loop. A circle is a loop on its own.');
-    return { points, entities: structuredClone(sketch.entities) };
-  }
-  const rest = sketch.entities.map(entity => {
+  const circles = sketch.entities.filter(entity => entity.kind === 'circle');
+  const edges = sketch.entities.filter(entity => entity.kind !== 'circle');
+  if (!edges.length) return { points, entities: structuredClone(circles) };
+  const rest = edges.map(entity => {
     const edge = structuredClone(entity) as Exclude<SketchEntity, { kind: 'circle' }>;
     edge.start = join(edge.start);
     edge.end = join(edge.end);
@@ -88,15 +87,14 @@ export function profileOf(sketch: SketchFeature): ProfileOutline {
     const actual = Math.hypot(end[0] - center[0], end[1] - center[1]);
     if (actual > 0 && Math.abs(actual - radius) < 1e-6) end.splice(0, 2, center[0] + (end[0] - center[0]) * radius / actual, center[1] + (end[1] - center[1]) * radius / actual);
   }
-  return { points, entities: ordered };
+  return { points, entities: [...ordered, ...structuredClone(circles)] };
 }
 
 export const isProfileClosed = (sketch: SketchFeature): boolean => {
   if (!sketch.entities.length) return false;
   try {
-    const { entities } = profileOf(sketch);
-    const [first] = entities, last = entities.at(-1)!;
-    return first.kind === 'circle' || (entities.length > 1 && last.kind !== 'circle' && last.end === first.start);
+    const edges = profileOf(sketch).entities.filter(entity => entity.kind !== 'circle');
+    return !edges.length || (edges.length > 1 && edges.at(-1)!.end === edges[0].start);
   } catch {
     return false;
   }

@@ -197,7 +197,8 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     const pick = (content: string, name: string) => fireEvent.change(screen.getByLabelText('Document file'), { target: { files: [new File([content], name)] } });
     pick(JSON.stringify(saveDocument(part)), 'base.mfpart.json');
     await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Base plate'));
-    expect(lastParts()).toHaveLength(1);
+    // Reading the file is asynchronous, so the renderer is handed the solid in an effect after the DOM shows it.
+    await waitFor(() => expect(lastParts()).toHaveLength(1));
     fireEvent.click(tree().getByRole('button', { name: /Imported primitive/ }));
     expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('6.45669 in');
     expect(card()).toHaveTextContent('Not saved yet');
@@ -371,6 +372,19 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     expect(panel().getByRole('button', { name: 'This design' })).toHaveFocus();
   });
 
+  it('shows references or proposals on the right, one at a time', async () => {
+    await startArm();
+    const proposals = () => screen.getByRole('button', { name: /^Proposals/ });
+    const open = () => screen.queryAllByRole('complementary', { name: /^(References|Proposals)$/ }).map(item => item.getAttribute('aria-label'));
+    click('References');
+    expect(open()).toEqual(['References']);
+    fireEvent.click(proposals());
+    expect(open()).toEqual(['Proposals']);
+    click('References');
+    expect(open()).toEqual(['References']);
+    expect(proposals()).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('imports a file, attaches a copy, and says why nothing came in from a bad one', async () => {
     const { files } = await startArm();
     click('References');
@@ -391,5 +405,130 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     fireEvent.change(panel().getByLabelText('File for M-7'), { target: { files: [copy] } });
     await waitFor(() => expect(panel().getByRole('button', { name: 'Download copy' })).toBeVisible());
     expect([...files.keys()].some(path => path.startsWith('references/files/') && path.endsWith('/motor.pdf'))).toBe(true);
+  });
+
+  describe('proposals', () => {
+    const queue = () => within(screen.getByRole('complementary', { name: 'Proposals' }));
+    const entry = (title: string) => within(queue().getByRole('article', { name: title }));
+    const press = (title: string, name: string) => fireEvent.click(entry(title).getByRole('button', { name }));
+    const waiting = () => screen.getByRole('button', { name: /^Proposals/ });
+    /** What the renderer was last given: each solid as built or only proposed. */
+    const solids = () => lastParts().map((part: { proposed?: boolean }) => part.proposed ? 'proposed' : 'built');
+    const request = (sentence: string, recipe?: string) => {
+      fireEvent.click(within(screen.getByRole('group', { name: 'Automate' })).getByRole('button', { name: 'Propose…' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Propose a part or joint' }));
+      fireEvent.change(dialog.getByRole('textbox', { name: 'Describe a part or joint' }), { target: { value: sentence } });
+      if (recipe) fireEvent.click(dialog.getByRole('radio', { name: recipe }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Propose' }));
+    };
+
+    it('starts a blank part with a proposal, applies it only on accept, and undoes it', async () => {
+      await project().mount();
+      request('mounting plate 80 x 60 mm with M4 holes, 5 mm thick');
+      expect(screen.getByLabelText('Document name')).toHaveValue('Mounting plate 1');
+      expect(screen.queryByRole('dialog', { name: 'Propose a part or joint' })).not.toBeInTheDocument();
+      const title = 'Mounting plate with M4 holes';
+      expect(queue().getByRole('article', { name: title })).toHaveFocus();
+      expect(waiting()).toHaveAccessibleName('Proposals, 1 to review');
+      expect(entry(title).getByRole('list', { name: 'Changes' })).toHaveTextContent('80 × 60 mm, holes 4 × Ø4.5 mm');
+      expect(queue().getByText(/No load, strength or fit has been analyzed/)).toBeVisible();
+      // Drawn as proposed, but not in the document.
+      expect(solids()).toEqual(['proposed']);
+      expect(tree().getByText('No features yet. Accept a proposal or start with a sketch.')).toBeVisible();
+      unavailable('Extrude');
+
+      press(title, 'Accept');
+      expect(solids()).toEqual(['built']);
+      expect(tree().getByRole('button', { name: /Plate outline/ })).toBeVisible();
+      expect(waiting()).toHaveAccessibleName('Proposals');
+
+      press(title, 'Undo accept');
+      expect(solids()).toEqual(['proposed']);
+      expect(tree().queryByRole('button', { name: /Plate outline/ })).not.toBeInTheDocument();
+      expect(queue().getByRole('article', { name: title })).toHaveFocus();
+
+      // Each decision is also one step for Undo and Redo, like any other edit.
+      press(title, 'Accept');
+      fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+      expect(solids()).toEqual(['proposed']);
+      expect(entry(title).getByText('To review')).toBeVisible();
+      fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
+      expect(solids()).toEqual(['built']);
+      expect(screen.getByText(`Redid Accept ${title}.`)).toBeInTheDocument();
+      press(title, 'Undo accept');
+
+      // The pick hint follows the filter only while something built can be picked.
+      press(title, 'Accept');
+      click('Faces');
+      expect(screen.getByText(/Click a face to select/)).toBeVisible();
+      press(title, 'Undo accept');
+      expect(screen.getByText(/Click a solid to select/)).toBeVisible();
+
+      press(title, 'Reject');
+      expect(solids()).toEqual([]);
+      expect(entry(title).getByText('Rejected')).toBeVisible();
+      // Nothing is left to wait for, so modeling by hand is the next step again.
+      expect(screen.getByRole('heading', { name: 'This part has no solid yet' })).toBeVisible();
+    });
+
+    it('edits a proposal before accepting it, and explains a value it cannot build', async () => {
+      await project().mount();
+      request('mounting plate with M4 holes');
+      const title = 'Mounting plate with M4 holes';
+      press(title, 'Edit');
+      const width = entry(title).getByRole('textbox', { name: 'Width (mm)' });
+      fireEvent.change(width, { target: { value: '10' } });
+      press(title, 'Update proposal');
+      expect(entry(title).getByRole('alert')).toHaveTextContent(/hole/i);
+      fireEvent.change(width, { target: { value: '120' } });
+      press(title, 'Update proposal');
+      expect(entry(title).getByRole('list', { name: 'Changes' })).toHaveTextContent('120 × 60 mm');
+      expect(entry(title).getByText('You set')).toBeVisible();
+      expect(tree().queryByRole('button', { name: /Plate outline/ })).not.toBeInTheDocument();
+    });
+
+    it('holds a dependent proposal until what it needs is accepted, and keeps decisions across a reload', async () => {
+      const store = project(), view = await store.mount();
+      request('a joint with a NEMA 17 motor mount');
+      const mount = 'Motor mount plate', link = 'Output link', joint = 'Revolute joint at the motor shaft';
+      const accept = entry(link).getByRole('button', { name: 'Accept' });
+      expect(accept).toHaveAttribute('aria-disabled', 'true');
+      expect(accept).toHaveAccessibleDescription(`Accept “${mount}” first.`);
+      fireEvent.click(accept);
+      expect(entry(link).getByText('To review')).toBeVisible();
+
+      press(mount, 'Accept');
+      press(link, 'Accept');
+      press(joint, 'Accept');
+      expect(within(screen.getByRole('list', { name: 'Joints' })).getByRole('listitem')).toHaveTextContent('revolute, not solved');
+      expect(entry(mount).getByRole('button', { name: 'Undo accept' })).toHaveAccessibleDescription(`Undo “${link}” first.`);
+      click('Save');
+      await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+      view.unmount();
+      await store.mount();
+      // Nothing waits, so the queue stays closed until asked for.
+      expect(screen.queryByRole('complementary', { name: 'Proposals' })).not.toBeInTheDocument();
+      fireEvent.click(waiting());
+      press(joint, 'Undo accept');
+      expect(screen.queryByRole('list', { name: 'Joints' })).not.toBeInTheDocument();
+    });
+
+    it('hides proposed geometry on request and closes the queue without deciding anything', async () => {
+      await project().mount();
+      request('something flat', 'Mounting plate');
+      fireEvent.click(queue().getByRole('checkbox', { name: 'Show proposed geometry' }));
+      expect(solids()).toEqual([]);
+      click('Close proposals');
+      expect(waiting()).toHaveAttribute('aria-expanded', 'false');
+      expect(waiting()).toHaveAccessibleName('Proposals, 1 to review');
+    });
+
+    it('says why a request cannot be proposed and creates nothing', async () => {
+      await project().mount();
+      request('a wing for a drone');
+      const dialog = within(screen.getByRole('dialog', { name: 'Propose a part or joint' }));
+      expect(dialog.getByRole('alert')).toBeVisible();
+      expect(screen.queryByLabelText('Document name')).not.toBeInTheDocument();
+    });
   });
 });

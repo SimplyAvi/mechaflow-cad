@@ -43,6 +43,7 @@ export const humanHand: Journey = {
     shared.editDimension('hand', 'Index proximal', 0.045),
     shared.workspaceIntent('hand', sentence, anatomical, recorded),
     shared.crossReference('hand', sentence, anatomical, 'Fingers'),
+    shared.proposedPlate('hand'),
     shared.workspaceDocument('hand', 'Index proximal'),
     shared.featureHistory('hand', 'Index proximal'),
     shared.sketchConstraints('hand'),

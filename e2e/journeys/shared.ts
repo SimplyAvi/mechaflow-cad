@@ -415,6 +415,104 @@ export const workspaceDocument = (id: string, name: string): Step => ({
   },
 });
 
+/** Ask the workspace for proposals. The request starts its own blank document. */
+const propose = async (context: StepContext, request: string): Promise<Locator> => {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  await page.getByRole('button', { name: 'Propose…' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Propose a part or joint' });
+  await dialog.getByRole('textbox', { name: 'Describe a part or joint' }).fill(request);
+  await dialog.getByRole('button', { name: 'Propose', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  return page.getByRole('complementary', { name: 'Proposals' });
+};
+
+/** One proposal in the queue, and the decision on it. */
+const proposal = (queue: Locator, title: string) => {
+  const card = queue.getByRole('article', { name: title });
+  return { card, press: (name: string) => card.getByRole('button', { name, exact: true }).click() };
+};
+
+const saveAndReload = async ({ page, expect }: StepContext): Promise<void> => {
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await page.reload();
+};
+
+export const proposedJoint = (id: string): Step => ({
+  id: `${id}.proposals`,
+  title: 'A joint with a motor mount is proposed, reviewed, and applied only when accepted',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A joint with a NEMA 17 motor mount');
+    const mount = proposal(queue, 'Motor mount plate');
+    const link = proposal(queue, 'Output link');
+    const joint = proposal(queue, 'Revolute joint at the motor shaft');
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+
+    // Proposed with its diff, reason and inputs, and nothing applied.
+    await expect(mount.card.getByRole('list', { name: 'Changes' })).toContainText('Mount outline');
+    await expect(mount.card).toContainText('NEMA 17');
+    await expect(mount.card).toContainText('You said');
+    await expect(queue).toContainText('No load, strength or fit has been analyzed');
+    await expect(tree).toContainText('No components in this assembly');
+
+    // What a rejected proposal would have added cannot be built on.
+    await link.press('Reject');
+    await expect(joint.card.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-disabled', 'true');
+    await link.press('Undo reject');
+
+    for (const item of [mount, link, joint]) await item.press('Accept');
+    const joints = page.getByRole('list', { name: 'Joints' });
+    await expect(joints).toContainText('Motor joint');
+    await tree.getByRole('button', { name: 'Motor mount plate' }).click();
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*12,5\d\d mm³/);
+    await joint.press('Undo accept');
+    await expect(joints).toHaveCount(0);
+
+    // The queue and its decisions are part of the document.
+    await saveAndReload(context);
+    await expect(joint.card).toContainText('To review');
+    await expect(mount.card).toContainText('Accepted');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+export const proposedPlate = (id: string): Step => ({
+  id: `${id}.proposals`,
+  title: 'A mounting plate with standard holes can be edited, accepted and undone',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A mounting plate 40 x 30 mm with M3 holes, 3 mm thick');
+    const plate = proposal(queue, 'Mounting plate with M3 holes');
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    await expect(plate.card).toContainText('holes 4 × Ø3.4 mm');
+
+    await plate.press('Edit');
+    await plate.card.getByRole('textbox', { name: 'Thickness (mm)' }).fill('4');
+    await plate.press('Update proposal');
+    await expect(plate.card).toContainText('You set');
+    await expect(tree).toContainText('No features yet');
+
+    await plate.press('Accept');
+    await tree.getByRole('button', { name: /^Extrude/ }).click();
+    // (40 × 30 − 4 holes of 3.4 mm) × 4 mm: the holes are real geometry.
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*4,65\d(\.\d+)? mm³/);
+    // The decision is an ordinary step: the workspace Undo and Redo take it back and forth.
+    const commands = page.getByRole('toolbar', { name: 'CAD commands' });
+    await commands.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(tree).toContainText('No features yet');
+    await commands.getByRole('button', { name: 'Redo', exact: true }).click();
+    await plate.press('Undo accept');
+    await expect(tree).toContainText('No features yet');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const featureHistory = (id: string, part: string): Step => ({
   id: `${id}.feature-history`,
   title: `Model ${part} as a sketch and extrude in the new workspace`,

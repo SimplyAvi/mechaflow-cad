@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.2",
+  "schema_version": "2.4",
   "document": {
     "kind": "part",
     "id": "7cbb9f84-e11d-46e2-942e-1041573b8900",
@@ -124,7 +124,8 @@
     "material": null,
     "source": {
       "kind": "custom"
-    }
+    },
+    "proposals": []
   },
   "metadata": {},
   "extensions": {}

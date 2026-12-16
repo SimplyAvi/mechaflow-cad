@@ -9,7 +9,8 @@ import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
 import v21Assembly from '../../tests/fixtures/documents/v21-assembly.mfassembly.json';
 import v21Part from '../../tests/fixtures/documents/v21-part.mfpart.json';
 import v22Assembly from '../../tests/fixtures/documents/v22-assembly.mfassembly.json';
-import v22Part from '../../tests/fixtures/documents/v22-part.mfpart.json';
+import v24Assembly from '../../tests/fixtures/documents/v24-assembly.mfassembly.json';
+import v24Part from '../../tests/fixtures/documents/v24-part.mfpart.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
@@ -23,9 +24,9 @@ import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { extrudeSketch, setPartVisibility } from './partAuthoring';
 
-/** The 2.1 and 2.2 fixtures differ from the current version only in that number. */
+/** The 2.4 fixtures differ from the current version only in that number. */
 const current = <T extends object>(fixture: T) => ({ ...fixture, schema_version: DOCUMENT_SCHEMA_VERSION });
-const currentPart = current(v21Part), currentAssembly = current(v21Assembly), currentBriefed = current(v22Assembly);
+const currentPart = current(v24Part), currentAssembly = current(v24Assembly);
 
 const patched = (source: unknown, changes: Record<string, unknown>) => {
   const result = structuredClone(source) as Record<string, never>;
@@ -50,12 +51,12 @@ describe('documents shared with the backend', () => {
     const assembly = insertPart(newAssembly(), part);
     for (const document of [newPart(), newAssembly(), part, assembly, sampleAssemblyDocument()]) {
       const file = saveDocument(document);
-      expect(file.schema_version).toBe('2.4');
+      expect(file.schema_version).toBe('2.5');
       expect(() => assertShape('DocumentFile', JSON.parse(JSON.stringify(file)))).not.toThrow();
     }
   });
 
-  it.each([['full', full], ['part', currentPart], ['assembly', currentAssembly], ['2.2 assembly', currentBriefed]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -83,7 +84,8 @@ describe('earlier saved documents', () => {
     ['1.0 part', v1Part, currentPart], ['1.0 assembly', v1Assembly, currentAssembly],
     ['2.0 part', v2Part, currentPart], ['2.0 assembly', v2Assembly, currentAssembly],
     ['2.1 part', v21Part, currentPart], ['2.1 assembly', v21Assembly, currentAssembly],
-    ['2.2 part', v22Part, currentPart], ['2.2 assembly', v22Assembly, currentBriefed],
+    ['2.2 part', { ...v21Part, schema_version: '2.2' }, currentPart],
+    ['2.4 part', v24Part, currentPart], ['2.4 assembly', v24Assembly, currentAssembly],
   ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
@@ -95,6 +97,14 @@ describe('earlier saved documents', () => {
   it('refuses a version 1 file that breaks a rule, as before', () => {
     expect(() => openDocument(patched(v1Part, { '/document/body/featureId': 'gone' }))).toThrow('dependency');
     expect(() => openDocument(patched(v1Assembly, { '/document/parts': [] }))).toThrow('Missing part reference');
+  });
+
+  it('opens a 2.2 assembly saved before proposals, keeping its requirements', () => {
+    const file = openDocument(v22Assembly);
+    const saved = structuredClone(v22Assembly.document);
+    expect(file.schema_version).toBe('2.5');
+    expect(file.document).toEqual({ ...saved, proposals: [], parts: saved.parts.map(part => ({ ...part, proposals: [] })) });
+    expect(file.document.kind === 'assembly' && file.document.brief).toEqual(v22Assembly.document.brief);
   });
 
   it('reopens version 1 browser storage, keeps its bytes until a change, then saves the current version', async () => {
@@ -114,7 +124,7 @@ describe('earlier saved documents', () => {
 
     const renamed: DocumentFile = saveDocument({ ...opened.file.document, name: 'Renamed' }, opened.file);
     const saved = await documents.save(renamed, resaved.token, resaved.file);
-    expect(saved.file).toMatchObject({ schema_version: '2.4', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
+    expect(saved.file).toMatchObject({ schema_version: '2.5', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
     expect(files.get(path)).toEqual(bytes);
     expect((await documents.open())!.file).toEqual(saved.file);
   });

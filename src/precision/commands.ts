@@ -21,6 +21,8 @@ export interface Command {
   pressed?: boolean;
   expanded?: boolean;
   primary?: boolean;
+  /** A count of things waiting, shown beside the label. */
+  badge?: { count: number; label: string };
 }
 
 export const constraintLabels: Record<ConstraintKind, string> = {
@@ -54,11 +56,18 @@ export interface CommandContext {
   onToggleExploded: () => void;
   onFit: () => void;
   onView: (view: StandardView) => void;
+  /** Whether the view holds anything, proposed geometry included. */
+  hasContent: boolean;
+  onPropose: () => void;
+  onToggleProposals: () => void;
+  proposalsOpen: boolean;
+  /** Proposals still to review in the active document. */
+  waiting: number;
 }
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView }: CommandContext) {
+export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, extrusion, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
@@ -124,8 +133,15 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, r
       run: modeling.redo,
     },
 
+    propose: { label: 'Propose…', reason: locked, run: onPropose },
+    proposals: {
+      label: 'Proposals', expanded: proposalsOpen, run: onToggleProposals,
+      badge: waiting ? { count: waiting, label: `${waiting} to review` } : undefined,
+    },
+
     newSketch: {
-      label: 'New sketch', shortcuts: [{ key: 's' }], primary: part?.features.length === 0,
+      // While a proposal waits, deciding it is the next step rather than drawing.
+      label: 'New sketch', shortcuts: [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
       reason: needPart || unready || noScene || (part!.features.length > 0 && 'A part holds one sketch and one extrusion. Use Edit sketch.'),
       run: modeling.startSketch,
     },
@@ -187,7 +203,7 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, r
     },
     fit: {
       label: 'Fit', shortcuts: [{ key: 'f' }], hint: 'Fit everything in view',
-      reason: noScene || (!modeling.solids.length && !modeling.presentation.sketches.length && !modeling.presentation.planes.length && 'Nothing to fit yet.'),
+      reason: noScene || (!hasContent && 'Nothing to fit yet.'),
       run: onFit,
     },
     visibility: {

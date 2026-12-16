@@ -7,6 +7,8 @@ import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument,
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
+import { proposalsOf, proposeDocument } from './proposals';
+import { recipeById, type RecipeId } from './recipes';
 import { prepareDocumentSave, SavedDocuments, type DocumentSaveToken, type SavedDocument } from './savedDocuments';
 
 export interface DocumentTab {
@@ -134,6 +136,15 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       start(saveDocument({ ...newAssembly(name), units, brief }));
       setError('');
       setNotice(`Started ${name} with its requirements. Save to keep it.`);
+    },
+    /** A blank document holding what a recipe proposes. Throws when the request cannot be built. */
+    propose(recipe: RecipeId, request: string) {
+      const name = nextName(recipeById(recipe)!.documentName);
+      const document = proposeDocument(recipe, request, name);
+      start(saveDocument(document));
+      setError('');
+      const count = proposalsOf(document).length;
+      setNotice(`${count} ${count === 1 ? 'proposal' : 'proposals'} for ${name}. Nothing is applied until you accept.`);
     },
     openSample() {
       const open = tabs.find(tab => !tab.token && tab.file.document.name === 'Sample assembly');
