@@ -36,7 +36,7 @@ from .models import (
     RecommendationConfidence,
     ReportStatus,
 )
-from .services import PartNotFoundError, build_analysis_readiness_preview
+from .services import OFF_THE_SHELF_REASON, PartNotFoundError, build_analysis_readiness_preview
 
 LOCAL_SOLVER_TOOLS = {"FreeCAD", "Gmsh", "CalculiX"}
 STRUCTURAL_JOB_TYPES = {
@@ -102,7 +102,9 @@ def _readiness_review(project: Project, request: AnalysisJobRequest) -> tuple[An
     except PartNotFoundError:
         return None, ["Analysis target is missing from the project."]
     blocking = list(preview.review_required)
-    if preview.state == AnalysisReadinessState.blocked_missing_inputs:
+    if preview.state == AnalysisReadinessState.not_applicable:
+        blocking.append(OFF_THE_SHELF_REASON)
+    elif preview.state == AnalysisReadinessState.blocked_missing_inputs:
         blocking.append("Readiness state is blocked_missing_inputs, so neither local nor cloud solving should start.")
     elif preview.state == AnalysisReadinessState.review_required:
         blocking.append("Readiness state is review_required and needs engineering review before solving.")
@@ -172,22 +174,23 @@ def build_execution_target_recommendation(
     if not request.local_compute_preferred:
         reasons.append("User did not prefer local compute, so cloud is considered only as a disabled planning option.")
 
-    if not target_is_known:
+    off_the_shelf = readiness_state == AnalysisReadinessState.not_applicable
+    if not target_is_known or off_the_shelf:
         unavailable_estimate = _estimate_range(
             "unavailable",
             None,
             None,
             "unavailable",
             EstimateBasis.unavailable,
-            "No execution estimate is available for an unknown project target.",
+            "No execution estimate is available for an unknown or off-the-shelf target.",
         )
         return AnalysisExecutionTargetRecommendation(
             recommended_target=AnalysisExecutionTarget.unavailable,
             status=AnalysisExecutionRecommendationStatus.unavailable,
-            summary="No execution target is available until the analysis target is corrected.",
-            reasons=[*reasons, "The requested project target does not exist."],
+            summary=OFF_THE_SHELF_REASON if off_the_shelf else "No execution target is available until the analysis target is corrected.",
+            reasons=[*reasons, OFF_THE_SHELF_REASON if off_the_shelf else "The requested project target does not exist."],
             missing_local_tools=missing_tools,
-            review_required=[*review_required, "Select an existing project target before execution."],
+            review_required=review_required if off_the_shelf else [*review_required, "Select an existing project target before execution."],
             model_complexity_score=complexity,
             expected_runtime_minutes=unavailable_estimate,
             cost_estimate=unavailable_estimate,

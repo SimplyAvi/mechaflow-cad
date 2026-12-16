@@ -9,6 +9,8 @@ import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
 import { proposalsOf, proposeDocument } from './proposals';
 import { recipeById, type RecipeId } from './recipes';
+import { proposeSystemTree } from './systemTree';
+import { systemTemplateFor } from './systemTemplates';
 import { prepareDocumentSave, SavedDocuments, type DocumentSaveToken, type SavedDocument } from './savedDocuments';
 
 export interface DocumentTab {
@@ -141,9 +143,18 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       const name = used.has(base) ? nextName(base) : base;
       const said = brief.requirements.find(requirement => requirement.id === 'reach')?.unit;
       const units = said === 'cm' || said === 'm' || said === 'in' ? said : 'mm';
-      start(saveDocument({ ...newAssembly(name), units, brief }));
+      const blank: AssemblyDocument = { ...newAssembly(name), units, brief };
+      const tree = systemTemplateFor(brief.templateId);
+      start(saveDocument(tree ? proposeSystemTree(blank) : blank));
       setError('');
-      setNotice(`Started ${name} with its requirements. Save to keep it.`);
+      setNotice(tree
+        ? `Started ${name} with its requirements. Its part tree is proposed for review. Save to keep it.`
+        : `Started ${name} with its requirements. Save to keep it.`);
+    },
+    /** Propose the active design's part tree, as one undoable step. */
+    proposeTree() {
+      if (active?.file.document.kind !== 'assembly') return;
+      this.apply(proposeSystemTree(active.file.document), 'Propose part tree', 'Proposed the part tree. Nothing is added until you accept.');
     },
     /** A blank document holding what a recipe proposes. Throws when the request cannot be built. */
     propose(recipe: RecipeId, request: string) {

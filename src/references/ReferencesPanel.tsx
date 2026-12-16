@@ -170,7 +170,9 @@ function EntryRow({ entry, references, expanded, linked, onToggle, onLink }: {
             {removing ? 'Confirm removal' : 'Remove'}
           </button>
         </div>
-      </div> : <p className="references-hint">Built-in advisory rule of this project, not a standard.</p>}
+      </div> : <p className="references-hint">{entry.kind === 'advisory-rule'
+        ? 'Built-in advisory rule of this project, not a standard.'
+        : 'Built in: a source of the standard parts library.'}</p>}
     </div>}
   </li>;
 }

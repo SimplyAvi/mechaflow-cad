@@ -108,6 +108,23 @@ describe('mapProjectPanelDataToReferenceDesign', () => {
       .toContain('mesh');
   });
 
+  it('offers no analysis for a part bought off the shelf', () => {
+    const panelData = structuredClone(mockProjectPanelData);
+    const assembly = panelData.project.assemblies[0];
+    assembly.parts[0].library_item = { library_id: 'mechaflow-standard', item_id: 'bearing-608zz', version: '1' };
+    panelData.analysis_readiness_previews = [];
+
+    const design = mapProjectPanelDataToReferenceDesign(panelData, mockBackendMetadata);
+    const bought = design.assembly.parts.find((part) => part.id === assembly.parts[0].id)!;
+    expect(bought.analysisReadiness).toMatchObject({ state: 'not_applicable', load_cases: [], solver_pipeline: [] });
+    // The assembly is screened on the parts still to be made.
+    expect(design.assembly.analysisReadiness.state).not.toBe('not_applicable');
+    expect(design.assembly.analysisReadiness.load_cases[0].target_part_ids).not.toContain(assembly.parts[0].id);
+
+    for (const part of assembly.parts) part.library_item = assembly.parts[0].library_item;
+    expect(mapProjectPanelDataToReferenceDesign(panelData, mockBackendMetadata).assembly.analysisReadiness.state).toBe('not_applicable');
+  });
+
   it('does not derive a physical payload rating from the task target', () => {
     const panelData = structuredClone(mockProjectPanelData);
     panelData.project.active_task!.target_value = 50;

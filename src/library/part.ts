@@ -57,7 +57,8 @@ function freeSpot(assembly: AssemblyDocument, part: PartDocument, item: LibraryI
   const right = Math.max(...assembly.instances.map(instance => instance.positionMm[0] + reachMm(resolvePart(assembly, instance.reference))), -PLACEMENT_GAP_MM);
   const lift = item.geometry.kind === 'stack' ? -item.geometry.baseMm : featureSize(item.geometry)[2] / 2;
   const x = assembly.instances.length ? right + PLACEMENT_GAP_MM + reachMm(part) : 0;
-  return [Math.round(x * 10) / 10, 0, lift];
+  // Never -0, which would not survive saving.
+  return [Math.round(x * 10) / 10, 0, lift || 0];
 }
 
 /** The assembly with `count` more of an item, each given its own numbered name. */
@@ -104,7 +105,8 @@ export function removeInstance(assembly: AssemblyDocument, instanceId: string): 
     draft.relationships = draft.relationships
       .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))
       .filter(item => item.instanceIds.length);
-    if (!draft.instances.some(item => item.reference.versionId === instance.reference.versionId)) {
+    const { versionId } = instance.reference;
+    if (!draft.instances.some(item => item.reference.versionId === versionId) && !draft.nodes.some(node => node.part?.versionId === versionId)) {
       draft.parts = draft.parts.filter(part => part.versionId !== instance.reference.versionId);
     }
   });

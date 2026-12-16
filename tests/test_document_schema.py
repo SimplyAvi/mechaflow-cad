@@ -33,9 +33,12 @@ def load(name: str) -> Any:
 
 
 def load_current(name: str) -> Any:
-    """A fixture at the current version, from which its saved version differs only in that number."""
+    """A fixture at the current version: that number and, on an assembly, the empty system tree."""
 
-    return {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
+    saved = {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
+    if saved["document"]["kind"] == "assembly":
+        saved["document"]["nodes"] = []
+    return saved
 
 
 def patched(document: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -63,9 +66,12 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
     Draft202012Validator.check_schema(document_json_schema())
 
 
-@pytest.mark.parametrize("name", ["full.mfassembly.json", "featured.mfpart.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"])
+@pytest.mark.parametrize(
+    "name",
+    ["full.mfassembly.json", "featured.mfpart.json", "standard-parts.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"],
+)
 def test_current_documents_round_trip_unchanged(name: str) -> None:
-    saved = load(name) if name.startswith(("full", "featured")) else load_current(name)
+    saved = load(name) if name.startswith(("full", "featured", "standard")) else load_current(name)
     schema_validator().validate(saved)
     assert dump_document(read_document(json.dumps(saved))) == saved
 
@@ -77,10 +83,10 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
     untouched = copy.deepcopy(saved)
     upgraded = dump_document(read_document(saved))
     assert saved == untouched
-    # The 2.5 assembly carries reference links, as the current full fixture does.
+    # The 2.5 assembly carries reference links, as the 2.6 full fixture does.
     linked = (version, kind) == ("v25", "assembly.mfassembly.json")
-    assert upgraded == (load("full.mfassembly.json") if linked else load_current(f"v24-{kind}"))
-    assert upgraded["schema_version"] == "2.6"
+    assert upgraded == load_current("v26-assembly.mfassembly.json" if linked else f"v24-{kind}")
+    assert upgraded["schema_version"] == "2.8"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
 
@@ -89,13 +95,51 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
 def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) -> None:
     saved = {**load(name), "schema_version": "2.2"}
     expected = copy.deepcopy(saved)
-    expected["schema_version"] = "2.6"
+    expected["schema_version"] = "2.8"
     # Its ports' cap faces take the kernel's names.
     expected = json.loads(json.dumps(expected).replace('"start-cap"', '"start"').replace('"end-cap"', '"end"'))
     document = expected["document"]
     for record in [document, *document.get("parts", [])]:
         record["proposals"] = []
+    if document["kind"] == "assembly":
+        document["nodes"] = []
     assert dump_document(read_document(saved)) == expected
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [("v26-part.mfpart.json", "featured.mfpart.json"), ("v26-assembly.mfassembly.json", None)],
+)
+def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: str | None) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.6"
+    expected = load(current_name) if current_name else load_current(saved_name)
+    assert dump_document(read_document(saved)) == expected
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [("v27-part.mfpart.json", "featured.mfpart.json"), ("v27-assembly.mfassembly.json", "full.mfassembly.json")],
+)
+def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.7"
+    assert dump_document(read_document(saved)) == load(current_name)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"/document/instances/0/demand/safetyFactor": 0.5},
+        {"/document/instances/0/demand/axialN": -1},
+        {"/document/instances/0/demand/loadN": 5},
+        {"/document/parts/0/features/0/primitive/sections": []},
+        {"/document/parts/0/features/0/primitive/sections/0/boreMm": 500},
+    ],
+)
+def test_invalid_demands_and_stacks_are_rejected(change: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("standard-parts.mfassembly.json"), change))
 
 
 def test_a_project_design_brief_reaches_its_first_assembly() -> None:
@@ -148,7 +192,8 @@ def test_seed_project_reads_as_documents() -> None:
         ("conn-finger", "electrical", ["5V", "GND", "SIG+", "SIG-"])
     ]
     original = finger.metadata["project_v1"]["part"]
-    assert original == DEFAULT_ASSEMBLY.parts[0].model_dump(mode="json")
+    # An unset library reference is left out, so documents from custom parts are unchanged.
+    assert original == DEFAULT_ASSEMBLY.parts[0].model_dump(mode="json", exclude={"library_item"})
 
     assert documents_from_project(project) == files, "reading the same project twice must be stable"
     for file in files:

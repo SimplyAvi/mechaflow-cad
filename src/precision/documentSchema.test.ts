@@ -18,6 +18,11 @@ import v25Part from '../../tests/fixtures/documents/v25-part.mfpart.json';
 import v22Part from '../../tests/fixtures/documents/v22-part.mfpart.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
+import v27Assembly from '../../tests/fixtures/documents/v27-assembly.mfassembly.json';
+import v27Part from '../../tests/fixtures/documents/v27-part.mfpart.json';
+import standardParts from '../../tests/fixtures/documents/standard-parts.mfassembly.json';
+import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
+import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
 import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
@@ -29,9 +34,11 @@ import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { extrudeSketch, setPartVisibility } from './partAuthoring';
 
-/** A fixture at the current version, from which the 2.4 fixtures differ only in that number. */
+/** A 2.4 part differs from the current version only in that number; an assembly also
+ * gains the empty system tree. */
 const current = <T extends object>(fixture: T) => ({ ...fixture, schema_version: DOCUMENT_SCHEMA_VERSION });
-const currentPart = current(v24Part), currentAssembly = current(v24Assembly);
+const currentPart = current(v24Part);
+const currentAssembly = current({ ...v24Assembly, document: { ...v24Assembly.document, nodes: [] } });
 
 const patched = (source: unknown, changes: Record<string, unknown>) => {
   const result = structuredClone(source) as Record<string, never>;
@@ -61,7 +68,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  it.each([['full', full], ['featured', featured], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['standard parts', standardParts], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -95,13 +102,25 @@ describe('earlier saved documents', () => {
     ['2.1 part', v21Part, currentPart], ['2.1 assembly', v21Assembly, currentAssembly],
     ['2.2 part', v22Part, currentPart],
     ['2.4 part', v24Part, currentPart], ['2.4 assembly', v24Assembly, currentAssembly],
-    ['2.5 part', v25Part, currentPart], ['2.5 assembly with reference links', v25Assembly, full],
+    ['2.5 part', v25Part, currentPart],
+    ['2.5 assembly with reference links', v25Assembly, current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } })],
+    ['2.6 assembly', v26Assembly, current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } })],
   ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
     expect(file).toEqual(expected);
     expect(saved).toEqual(untouched);
     expect(documentSolids(file.document).length).toBeGreaterThan(0);
+  });
+
+  it('opens a 2.6 part with cut, hole, fillet and chamfer features unchanged', () => {
+    expect(v26Part.schema_version).toBe('2.6');
+    expect(openDocument(v26Part)).toEqual(featured);
+  });
+
+  it.each([['part', v27Part, featured], ['assembly', v27Assembly, full]])('opens a 2.7 %s saved by the previous release', (_, saved, expected) => {
+    expect(saved.schema_version).toBe('2.7');
+    expect(openDocument(saved)).toEqual(expected);
   });
 
   it('refuses a version 1 file that breaks a rule, as before', () => {
@@ -116,7 +135,7 @@ describe('earlier saved documents', () => {
     // Its ports' cap faces take the kernel's names; nothing else changes.
     expect(JSON.stringify(saved)).toContain('"end-cap"');
     const renamed = JSON.parse(JSON.stringify(saved).replace(/"(start|end)-cap"/g, '"$1"')) as typeof saved;
-    expect(file.document).toEqual({ ...renamed, proposals: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) });
+    expect(file.document).toEqual({ ...renamed, proposals: [], nodes: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) });
     expect(file.document.kind === 'assembly' && file.document.brief).toEqual(v22Assembly.document.brief);
   });
 

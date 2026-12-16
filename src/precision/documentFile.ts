@@ -159,6 +159,15 @@ function assembly(doc: AssemblyDocument): void {
       if (range && range[0] > range[1]) fail('Mate limits must be [minimum, maximum].');
     }
   }
+  unique(doc.nodes);
+  const subassemblies = new Set<string>();
+  for (const node of doc.nodes) {
+    json(node.metadata);
+    if (node.parentId !== null && !subassemblies.has(node.parentId)) fail('A system node sits under an earlier subassembly.');
+    if ((node.part === null) !== (node.kind === 'subassembly')) fail('A part node refers to a part and a subassembly does not.');
+    if (node.part) resolvePart(doc, node.part);
+    else subassemblies.add(node.id);
+  }
   proposals(doc.proposals);
   for (const change of doc.proposals.flatMap(item => item.changes)) {
     if (change.collection === 'parts' && change.after) part(change.after);

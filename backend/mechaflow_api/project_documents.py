@@ -93,14 +93,20 @@ def _part_document(project: Project, part: Part) -> dict[str, Any]:
         "revision": 1,
         "name": part.name.strip() or part.id,
         "units": project.units,
-        "metadata": {"project_v1": {"projectId": project.id, "part": part.model_dump(mode="json")}},
+        "metadata": {"project_v1": {
+            "projectId": project.id,
+            "part": part.model_dump(mode="json", exclude=None if part.library_item else {"library_item"}),
+        }},
         "origin": [0.0, 0.0, 0.0],
         "datumPlanes": [{"id": f"{identity}#{plane}", "name": plane, "plane": plane} for plane in ("XY", "XZ", "YZ")],
         "features": [],
         "body": None,
         "ports": _connector_ports(project, part.id),
         "material": None,
-        "source": {"kind": "custom"},
+        "source": {
+            "kind": "library", "libraryId": part.library_item.library_id,
+            "itemId": part.library_item.item_id, "version": part.library_item.version,
+        } if part.library_item else {"kind": "custom"},
         "proposals": [],
     }
     if part.material_id and part.material_id.strip():
@@ -181,6 +187,7 @@ def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, di
         "parts": [parts[part.id] for part in placed],
         "instances": instances,
         "mates": mates,
+        "nodes": [],
         "relationships": [],
         "proposals": [],
     }

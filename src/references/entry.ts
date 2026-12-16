@@ -1,5 +1,6 @@
 /* One entry of the reference index. An entry points at a source and summarizes it in
  * our own words; it never carries the protected text. See docs/reference-index.md. */
+import standardParts from '../../data/standard-parts.seed.json';
 import advisoryRules from '../../data/standards-advisory-rules.seed.json';
 import type { ReferenceKind } from '../precision/documents';
 import { digest, projectPath } from '../precision/managedPaths';
@@ -98,12 +99,17 @@ export function readAttachedFile(value: unknown): AttachedFile | null {
   return { name: file.name, storedName: file.storedName, sha256: file.sha256, size: file.size };
 }
 
-/** The project's own advisory rules, shipped with the app and read-only. */
-export const seedEntries: ReferenceEntry[] = advisoryRules.map(rule => readEntry({
-  kind: 'advisory-rule',
-  issuingBody: 'MechaFlow CAD project',
-  identifier: rule.id,
-  title: rule.name,
-  summary: `${rule.logic} ${rule.source_notes.join(' ')}`,
-  tags: [...rule.applies_to, rule.rule_type, rule.confidence],
-}));
+/** Shipped with the app and read-only: the project's own advisory rules, and the
+ * sources the standard-parts library takes its figures from. */
+export const seedEntries: ReferenceEntry[] = [
+  ...advisoryRules.map(rule => ({
+    kind: 'advisory-rule',
+    issuingBody: 'MechaFlow CAD project',
+    identifier: rule.id,
+    title: rule.name,
+    summary: `${rule.logic} ${rule.source_notes.join(' ')}`,
+    tags: [...rule.applies_to, rule.rule_type, rule.confidence],
+  })),
+  ...standardParts.sources.map(({ kind, issuingBody, identifier, title, summary, url, retrievedOn }) =>
+    ({ kind, issuingBody, identifier, title, summary, url, retrievedOn, tags: ['standard parts library'] })),
+].map(readEntry);

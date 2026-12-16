@@ -1,0 +1,215 @@
+{
+  "library": { "id": "mechaflow.system-templates", "version": "1" },
+  "standardItems": {
+    "joint-motor": "Joint motor",
+    "gear-reducer": "Gear reducer",
+    "servo": "Servo actuator",
+    "micro-actuator": "Micro linear actuator",
+    "bearing": "Bearing",
+    "controller-board": "Motor controller board",
+    "power-supply": "Power supply",
+    "battery": "Battery pack"
+  },
+  "digits": [
+    { "id": "thumb", "cue": "\\bthumb\\b" },
+    { "id": "index", "cue": "\\bindex(?=\\s+fingers?\\b|(?:,|\\s+and)[^.]*\\bfingers?\\b)" },
+    { "id": "middle", "cue": "\\bmiddle(?=\\s+fingers?\\b|(?:,|\\s+and)[^.]*\\bfingers?\\b)" },
+    { "id": "ring", "cue": "\\bring(?=\\s+fingers?\\b|(?:,|\\s+and)[^.]*\\bfingers?\\b)" },
+    { "id": "little", "cue": "\\b(?:little|pinky)(?=\\s+fingers?\\b|(?:,|\\s+and)[^.]*\\bfingers?\\b)" }
+  ],
+  "fragments": {
+    "hand": [
+      { "key": "palm", "name": "Palm", "role": "Carries the digits and routes their tendons.", "fidelity": "approximate", "requirements": ["grip-force"] },
+      {
+        "key": "thumb", "name": "Thumb", "digit": "thumb", "role": "Opposes the fingers to close a grasp.", "requirements": ["grip-force"],
+        "children": [
+          { "key": "metacarpal", "name": "Thumb metacarpal", "role": "Swings the thumb across the palm from its base joint.", "fidelity": "approximate" },
+          { "key": "proximal", "name": "Thumb proximal", "role": "First thumb segment beyond the metacarpal.", "fidelity": "approximate" },
+          { "key": "distal", "name": "Thumb distal", "role": "Thumb tip that presses on the held object.", "fidelity": "approximate" },
+          { "key": "tendon", "name": "Thumb tendon", "role": "Pulls the thumb closed from its actuator." }
+        ]
+      },
+      {
+        "key": "index", "name": "Index finger", "digit": "index", "role": "Main precision finger, pinches with the thumb.", "requirements": ["grip-force"],
+        "children": [
+          { "key": "proximal", "name": "Index proximal", "role": "Segment joined to the palm at the knuckle.", "fidelity": "approximate" },
+          { "key": "middle", "name": "Index middle", "role": "Middle segment between the two finger joints.", "fidelity": "approximate" },
+          { "key": "distal", "name": "Index distal", "role": "Fingertip segment that touches the object.", "fidelity": "approximate" },
+          { "key": "tendon", "name": "Index tendon", "role": "Curls the finger from its actuator." }
+        ]
+      },
+      {
+        "key": "middle", "name": "Middle finger", "digit": "middle", "role": "Longest finger, adds grip strength.", "requirements": ["grip-force"],
+        "children": [
+          { "key": "proximal", "name": "Middle proximal", "role": "Segment joined to the palm at the knuckle.", "fidelity": "approximate" },
+          { "key": "middle", "name": "Middle middle", "role": "Middle segment between the two finger joints.", "fidelity": "approximate" },
+          { "key": "distal", "name": "Middle distal", "role": "Fingertip segment that touches the object.", "fidelity": "approximate" },
+          { "key": "tendon", "name": "Middle tendon", "role": "Curls the finger from its actuator." }
+        ]
+      },
+      {
+        "key": "ring", "name": "Ring finger", "digit": "ring", "role": "Wraps around held objects.", "requirements": ["grip-force"],
+        "children": [
+          { "key": "proximal", "name": "Ring proximal", "role": "Segment joined to the palm at the knuckle.", "fidelity": "approximate" },
+          { "key": "middle", "name": "Ring middle", "role": "Middle segment between the two finger joints.", "fidelity": "approximate" },
+          { "key": "distal", "name": "Ring distal", "role": "Fingertip segment that touches the object.", "fidelity": "approximate" },
+          { "key": "tendon", "name": "Ring tendon", "role": "Curls the finger from its actuator." }
+        ]
+      },
+      {
+        "key": "little", "name": "Little finger", "digit": "little", "role": "Steadies the grasp at the edge of the palm.", "requirements": ["grip-force"],
+        "children": [
+          { "key": "proximal", "name": "Little proximal", "role": "Segment joined to the palm at the knuckle.", "fidelity": "approximate" },
+          { "key": "middle", "name": "Little middle", "role": "Middle segment between the two finger joints.", "fidelity": "approximate" },
+          { "key": "distal", "name": "Little distal", "role": "Fingertip segment that touches the object.", "fidelity": "approximate" },
+          { "key": "tendon", "name": "Little tendon", "role": "Curls the finger from its actuator." }
+        ]
+      }
+    ],
+    "finger-actuators": [
+      { "key": "thumb-actuator", "name": "Thumb actuator", "digit": "thumb", "role": "Drives the thumb tendon.", "item": "micro-actuator", "requirements": ["grip-force"] },
+      { "key": "index-actuator", "name": "Index actuator", "digit": "index", "role": "Drives the index tendon.", "item": "micro-actuator", "requirements": ["grip-force"] },
+      { "key": "middle-actuator", "name": "Middle actuator", "digit": "middle", "role": "Drives the middle finger tendon.", "item": "micro-actuator", "requirements": ["grip-force"] },
+      { "key": "ring-actuator", "name": "Ring actuator", "digit": "ring", "role": "Drives the ring finger tendon.", "item": "micro-actuator", "requirements": ["grip-force"] },
+      { "key": "little-actuator", "name": "Little actuator", "digit": "little", "role": "Drives the little finger tendon.", "item": "micro-actuator", "requirements": ["grip-force"] }
+    ]
+  },
+  "templates": [
+    {
+      "id": "arm-industrial",
+      "version": 1,
+      "label": "Industrial pick-and-place arm",
+      "appliesTo": ["arm-industrial"],
+      "nodes": [
+        {
+          "key": "base", "name": "Base", "role": "Anchors the arm and turns it about the vertical axis.", "requirements": ["payload", "reach"],
+          "children": [
+            { "key": "plate", "name": "Base plate", "role": "Bolts the arm to the bench or floor.", "fidelity": "approximate" },
+            { "key": "housing", "name": "Base housing", "role": "Holds the yaw motor and bearing.", "fidelity": "approximate" },
+            { "key": "yaw-motor", "name": "Base yaw motor", "role": "Turns the arm toward each station.", "item": "joint-motor", "requirements": ["payload", "cycle-time"] },
+            { "key": "yaw-bearing", "name": "Base bearing", "role": "Carries the arm's weight and tipping moment while it turns.", "item": "bearing", "requirements": ["payload", "reach"] }
+          ]
+        },
+        {
+          "key": "shoulder", "name": "Shoulder", "role": "Raises and lowers the whole arm.", "requirements": ["payload", "reach"],
+          "children": [
+            { "key": "housing", "name": "Shoulder housing", "role": "Holds the shoulder motor and reducer.", "fidelity": "approximate" },
+            { "key": "motor", "name": "Shoulder motor", "role": "Drives the shoulder joint.", "item": "joint-motor", "requirements": ["payload", "reach", "cycle-time"] },
+            { "key": "reducer", "name": "Shoulder reducer", "role": "Trades motor speed for joint torque.", "item": "gear-reducer", "requirements": ["payload", "cycle-time"] },
+            { "key": "upper-link", "name": "Upper arm link", "role": "Spans from shoulder to elbow.", "fidelity": "approximate", "requirements": ["reach", "payload"] }
+          ]
+        },
+        {
+          "key": "elbow", "name": "Elbow", "role": "Extends and folds the arm.", "requirements": ["payload", "reach"],
+          "children": [
+            { "key": "housing", "name": "Elbow housing", "role": "Holds the elbow motor and reducer.", "fidelity": "approximate" },
+            { "key": "motor", "name": "Elbow motor", "role": "Drives the elbow joint.", "item": "joint-motor", "requirements": ["payload", "cycle-time"] },
+            { "key": "reducer", "name": "Elbow reducer", "role": "Trades motor speed for joint torque.", "item": "gear-reducer", "requirements": ["payload", "cycle-time"] },
+            { "key": "forearm-link", "name": "Forearm link", "role": "Spans from elbow to wrist.", "fidelity": "approximate", "requirements": ["reach", "payload"] }
+          ]
+        },
+        {
+          "key": "wrist", "name": "Wrist", "role": "Points the gripper at the part.", "requirements": ["payload"],
+          "children": [
+            { "key": "housing", "name": "Wrist housing", "role": "Holds the wrist actuators.", "fidelity": "approximate" },
+            { "key": "pitch", "name": "Wrist pitch actuator", "role": "Tilts the gripper.", "item": "servo", "requirements": ["payload", "cycle-time"] },
+            { "key": "roll", "name": "Wrist roll actuator", "role": "Turns the gripper about its own axis.", "item": "servo", "requirements": ["cycle-time"] },
+            { "key": "flange", "name": "Tool flange", "role": "Mounting face for the gripper.", "fidelity": "approximate" }
+          ]
+        },
+        {
+          "key": "gripper", "name": "Gripper", "role": "Picks up and releases the part.", "requirements": ["payload"],
+          "children": [
+            { "key": "body", "name": "Gripper body", "role": "Guides the two jaws.", "fidelity": "approximate" },
+            { "key": "actuator", "name": "Gripper actuator", "role": "Opens and closes the jaws.", "item": "servo", "requirements": ["payload", "cycle-time"] },
+            { "key": "left-jaw", "name": "Left jaw", "role": "One contact face on the part.", "requirements": ["payload"] },
+            { "key": "right-jaw", "name": "Right jaw", "role": "The opposite contact face.", "requirements": ["payload"] }
+          ]
+        },
+        {
+          "key": "electrical", "name": "Electrical", "role": "Powers and controls the joints.",
+          "children": [
+            { "key": "controller", "name": "Controller", "role": "Coordinates the joint motors.", "item": "controller-board", "requirements": ["cycle-time"] },
+            { "key": "power", "name": "Power supply", "role": "Feeds motors and controller.", "item": "power-supply", "requirements": ["payload"] },
+            { "key": "harness", "name": "Cable harness", "role": "Runs power and signal through the joints.", "requirements": ["reach"] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arm-human",
+      "version": 1,
+      "label": "Human or prosthetic arm",
+      "appliesTo": ["arm-human"],
+      "nodes": [
+        {
+          "key": "shoulder", "name": "Shoulder", "role": "Places the arm in space with three axes.", "requirements": ["payload", "reach"],
+          "children": [
+            { "key": "mount", "name": "Shoulder mount", "role": "Fixes the arm to a torso or stand.", "fidelity": "approximate" },
+            { "key": "flexion", "name": "Shoulder flexion actuator", "role": "Swings the arm forward and back.", "item": "joint-motor", "requirements": ["payload", "reach"] },
+            { "key": "abduction", "name": "Shoulder abduction actuator", "role": "Raises the arm away from the body.", "item": "joint-motor", "requirements": ["payload", "reach"] },
+            { "key": "rotation", "name": "Shoulder rotation actuator", "role": "Turns the upper arm about its length.", "item": "joint-motor", "requirements": ["payload"] }
+          ]
+        },
+        {
+          "key": "upper-arm", "name": "Upper arm", "role": "Spans from shoulder to elbow.", "requirements": ["reach", "payload"],
+          "children": [
+            { "key": "humerus", "name": "Humerus link", "role": "Structural bone of the upper arm.", "fidelity": "approximate", "requirements": ["reach", "payload"] },
+            { "key": "cover", "name": "Upper arm shell", "role": "Gives the arm its outline and protects wiring." }
+          ]
+        },
+        {
+          "key": "elbow", "name": "Elbow", "role": "Flexes the forearm.", "requirements": ["payload"],
+          "children": [
+            { "key": "hinge", "name": "Elbow hinge", "role": "Joins upper arm and forearm about one axis.", "fidelity": "approximate" },
+            { "key": "actuator", "name": "Elbow actuator", "role": "Drives elbow flexion.", "item": "joint-motor", "requirements": ["payload", "reach"] },
+            { "key": "bearing", "name": "Elbow bearing", "role": "Carries the joint load.", "item": "bearing", "requirements": ["payload"] }
+          ]
+        },
+        {
+          "key": "forearm", "name": "Forearm", "role": "Twists the hand and houses the finger actuators.", "requirements": ["reach", "payload"],
+          "children": [
+            { "key": "radius", "name": "Radius link", "role": "Rotates about the ulna to turn the palm over.", "fidelity": "approximate", "requirements": ["reach"] },
+            { "key": "ulna", "name": "Ulna link", "role": "Fixed forearm bone from the elbow.", "fidelity": "approximate", "requirements": ["reach"] },
+            { "key": "pronation", "name": "Pronation actuator", "role": "Turns the palm up and down.", "item": "servo", "requirements": ["payload"] },
+            { "key": "finger-drive", "name": "Finger drive", "role": "Pulls the finger tendons from inside the forearm.", "children": [{ "use": "finger-actuators" }] }
+          ]
+        },
+        {
+          "key": "wrist", "name": "Wrist", "role": "Bends the hand on the forearm.", "requirements": ["payload"],
+          "children": [
+            { "key": "joint", "name": "Wrist joint", "role": "Two-axis joint between forearm and palm.", "fidelity": "approximate" },
+            { "key": "flexion", "name": "Wrist flexion actuator", "role": "Bends the wrist up and down.", "item": "servo", "requirements": ["payload"] },
+            { "key": "deviation", "name": "Wrist deviation actuator", "role": "Tilts the hand side to side.", "item": "servo", "requirements": ["payload"] }
+          ]
+        },
+        { "key": "hand", "name": "Hand", "role": "Grasps objects with jointed fingers.", "requirements": ["payload"], "children": [{ "use": "hand" }] },
+        {
+          "key": "electrical", "name": "Electrical", "role": "Powers and controls the joints.",
+          "children": [
+            { "key": "controller", "name": "Controller", "role": "Coordinates the joint and finger actuators.", "item": "controller-board" },
+            { "key": "battery", "name": "Battery", "role": "Portable power for the arm.", "item": "battery", "requirements": ["payload"] },
+            { "key": "harness", "name": "Cable harness", "role": "Runs power and signal through the joints.", "requirements": ["reach"] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hand",
+      "version": 1,
+      "label": "Jointed human hand",
+      "appliesTo": ["hand-anatomical"],
+      "nodes": [
+        { "use": "hand" },
+        { "key": "actuation", "name": "Finger drive", "role": "Pulls the finger tendons.", "requirements": ["grip-force"], "children": [{ "use": "finger-actuators" }] },
+        {
+          "key": "electrical", "name": "Electrical", "role": "Powers and controls the fingers.",
+          "children": [
+            { "key": "controller", "name": "Controller", "role": "Coordinates the finger actuators.", "item": "controller-board" },
+            { "key": "harness", "name": "Cable harness", "role": "Runs power and signal to the actuators." }
+          ]
+        }
+      ]
+    }
+  ]
+}

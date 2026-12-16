@@ -2,7 +2,9 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
-import { StandardPartsPanel, type PartsView } from '../library/StandardPartsPanel';
+import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
+import { itemById } from '../library/catalog';
+import { StandardPartsPanel, type Choosing, type PartsView } from '../library/StandardPartsPanel';
 import { linksFor } from '../references/links';
 import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
 import { useReferences } from '../references/useReferences';
@@ -22,7 +24,9 @@ import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './Documen
 import { documentSolids } from './documentAdapter';
 import { ProposalPanel } from './ProposalPanel';
 import { ProposeForm } from './ProposeForm';
-import { pendingProposals, previewDocument } from './proposals';
+import { addsGeometry, pendingProposals, previewDocument } from './proposals';
+import { NodeInspector } from './NodeInspector';
+import { builtTree, SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import type { RecipeId } from './recipes';
 import { FeatureTree } from './FeatureTree';
 import { SketchBrowser } from './SketchBrowser';
@@ -36,7 +40,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import type { DesignBrief } from './documents';
+import type { DesignBrief, SystemNode } from './documents';
 import './precision.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
@@ -92,6 +96,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
   const partsOpen = side === 'parts';
   const [partsView, setPartsView] = useState<PartsView>('library');
   const [partsRequest, setPartsRequest] = useState(0);
+  /** The system tree node a library part is being chosen for. */
+  const [choosing, setChoosing] = useState<Choosing | null>(null);
   const partsOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
@@ -102,7 +108,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
   const waiting = activeDocument ? pendingProposals(activeDocument).length : 0;
 
   // What the undecided proposals would add, drawn beside what is built.
-  const previewing = queueOpen && preview && !sketching && waiting > 0;
+  const previewing = queueOpen && preview && !sketching && activeDocument !== undefined && pendingProposals(activeDocument).some(addsGeometry);
   const proposed = useMemo((): SolidPart[] => {
     if (!previewing || !activeDocument) return [];
     const built = new Set(documentSolids(activeDocument).map(solid => solid.id));
@@ -123,11 +129,19 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
   const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
+  // A selected system tree node, kept until something else is selected.
+  const [nodeId, setNodeId] = useState<string | null>(null);
+  const node = activeDocument?.kind === 'assembly' && !selected
+    ? builtTree(activeDocument).find(entry => entry.node.id === nodeId) : undefined;
+  const briefed = activeDocument?.kind === 'assembly' && activeDocument.brief ? activeDocument : undefined;
+  const treePending = briefed?.proposals.some(item => item.status === 'pending' && item.source.recipeId === SYSTEM_TREE_RECIPE);
+
   const [shownDocument, setShownDocument] = useState(activeDocument?.id);
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
     setQueueOpen(waiting > 0);
+    setNodeId(null);
   }
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
@@ -243,16 +257,29 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
     if (opener?.isConnected) opener.focus();
     else focusViewport();
   };
-  const openParts = (view: PartsView = partsView) => {
+  const openParts = (view: PartsView = partsView, choice: Choosing | null = null) => {
     if (!partsOpen) partsOpener.current = window.document.activeElement as HTMLElement | null;
+    setChoosing(choice);
     setPartsView(view);
     if (view === 'library') setPartsRequest(count => count + 1);
     setSide('parts');
     if (!roomForTree()) setTreeOpen(false);
   };
+  /** Only while its node is still in the design on screen. */
+  const choice = activeDocument?.kind === 'assembly' && activeDocument.nodes.some(item => item.id === choosing?.nodeId) ? choosing : null;
+  const chooseFor = (target: SystemNode) => openParts('library', {
+    nodeId: target.id, name: target.name, itemIds: partsFitting(templateItemOf(target)!).map(item => item.itemId),
+  });
+  const applyChoice = (itemId: string) => {
+    if (activeDocument?.kind !== 'assembly' || !choice) return;
+    documents.apply(choosePart(activeDocument, choice.nodeId, itemId), 'Choose standard part', `${itemById(itemId)!.name} is now the part for ${choice.name}.`);
+    setChoosing(null);
+    closeParts();
+  };
   const closeParts = () => {
     const inside = window.document.activeElement?.closest('.parts-panel');
     setSide(null);
+    setChoosing(null);
     if (!inside) return;
     const opener = partsOpener.current;
     if (opener?.isConnected) opener.focus();
@@ -284,11 +311,19 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
     setPreview(true);
     setQueueOpen(true);
   };
+  const focusReview = () =>
+    window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"])')?.focus({ preventScroll: true });
   useEffect(() => {
     if (!reviewNext.current) return;
     reviewNext.current = false;
-    window.document.querySelector<HTMLElement>('.precision-queue .proposal')?.focus({ preventScroll: true });
+    focusReview();
   });
+
+  const proposeTree = () => {
+    documents.proposeTree();
+    reviewNext.current = true;
+    setQueueOpen(true);
+  };
 
   const toggleExploded = () => {
     scene.current?.setExploded(!exploded);
@@ -306,7 +341,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
-    onPropose: () => setProposing(true), onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
+    onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
   const bar = { commands, singleKeys, onExplain: explain };
@@ -322,6 +357,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
     else if (sketching) modeling.escape();
     else if (modeling.selection) modeling.select(null);
+    else if (nodeId) { setNodeId(null); focusViewport(); }
   };
   const saveLatest = useEffectEvent(() => {
     const { save } = commands;
@@ -392,7 +428,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} />
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null}
+            onSelectNode={id => { modeling.select(null); setNodeId(id); }} />
         </>}
       </aside>}
       <div className="precision-viewport">
@@ -436,14 +473,25 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
-          <h2 id="empty-title">Blank design</h2>
-          <p>Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.</p>
-          <div className="empty-actions">
-            <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
-            <button type="button" onClick={() => documents.create('part')}>New part</button>
-            <button type="button" onClick={() => setProposing(true)}>Propose…</button>
-          </div>
+        {briefed && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+          {briefed.nodes.length ? <>
+            <h2 id="empty-title">No geometry yet</h2>
+            <p>The system tree holds empty parts. Nothing is modeled or placed in this assembly yet.</p>
+          </> : <>
+            <h2 id="empty-title">Blank design</h2>
+            <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
+              : 'Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.'}</p>
+            <div className="empty-actions">
+              {treePending ? <button type="button" onClick={() => {
+                if (queueOpen) focusReview();
+                else { reviewNext.current = true; setQueueOpen(true); }
+              }}>Review part tree</button>
+                : !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+              <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
+              <button type="button" onClick={() => documents.create('part')}>New part</button>
+              <button type="button" onClick={() => setProposing(true)}>Propose…</button>
+            </div>
+          </>}
         </section>}
         {activeDocument?.kind === 'assembly' && !activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This assembly is empty</h2>
@@ -470,6 +518,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
         {!error && <TaskPanel modeling={modeling} onDone={focusViewport} />}
+        {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node} onChoose={chooseFor}
+          onClose={() => { setNodeId(null); focusViewport(); }} />}
         {error && <section className="precision-error" role="alert">
           <h2>3D view unavailable</h2>
           <p>{error}</p>
@@ -481,9 +531,10 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
-        selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching} />
+        selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} />
       {queueOpen && <ProposalPanel documents={documents} units={units} locked={sketching} preview={preview} onPreview={setPreview}
-        onPropose={() => setProposing(true)}
+        onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
     </main>
 

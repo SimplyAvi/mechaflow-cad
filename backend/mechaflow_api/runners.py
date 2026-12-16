@@ -138,7 +138,7 @@ def _find_target_parts(project: Project, target_id: str) -> list[Part]:
         return [target_part]
     target_assembly = next((assembly for assembly in project.assemblies if assembly.id == target_id), None)
     if target_assembly is not None:
-        return list(target_assembly.parts)
+        return [part for part in target_assembly.parts if not part.library_item]
     return []
 
 

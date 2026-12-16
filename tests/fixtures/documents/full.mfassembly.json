@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.6",
+  "schema_version": "2.8",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -588,6 +588,45 @@
         "metadata": {}
       }
     ],
+    "nodes": [
+      {
+        "id": "arm",
+        "parentId": null,
+        "kind": "subassembly",
+        "name": "Elbow",
+        "role": "Extends and folds the arm.",
+        "fidelity": "placeholder",
+        "fidelitySource": "template",
+        "part": null,
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 1,
+          "nodeKey": "elbow",
+          "requirementIds": [
+            "kind",
+            "payload"
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "forearm",
+        "parentId": "arm",
+        "kind": "part",
+        "name": "Forearm link",
+        "role": "Spans from elbow to wrist.",
+        "fidelity": "detailed",
+        "fidelitySource": "user",
+        "part": {
+          "documentId": "link",
+          "definitionId": "link-def",
+          "revision": 1,
+          "versionId": "link-v1"
+        },
+        "origin": null,
+        "metadata": {}
+      }
+    ],
     "relationships": [
       {
         "id": "pair",
@@ -693,6 +732,40 @@
                 1.5707963267948966
               ],
               "grounded": false,
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "propose-wrist",
+        "title": "Wrist",
+        "status": "pending",
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 1,
+          "groupId": "tree",
+          "prompt": null,
+          "parameters": []
+        },
+        "rationale": [
+          "From a template."
+        ],
+        "requires": [],
+        "changes": [
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "wrist",
+              "parentId": null,
+              "kind": "subassembly",
+              "name": "Wrist",
+              "role": "Points the gripper.",
+              "fidelity": "placeholder",
+              "fidelitySource": "template",
+              "part": null,
+              "origin": null,
               "metadata": {}
             }
           }

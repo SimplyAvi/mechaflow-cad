@@ -24,6 +24,11 @@
     { "id": "towerpro-mg996r", "issuingBody": "TowerPro", "identifier": "MG996R", "kind": "datasheet", "title": "MG996R metal gear servo datasheet", "url": "https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/f2017/kmv48_rp625/kmv48_rp625/kmv48_rp625/MG996RTowerPro.pdf", "retrievedOn": "2026-12-16", "summary": "Size, weight, stall torque and speed of a metal gear servo." },
     { "id": "teknic-2321s", "issuingBody": "Teknic", "identifier": "CPM-SDSK-2321S-RLN", "kind": "datasheet", "title": "ClearPath-SDSK CPM-SDSK-2321S-RLN model page", "url": "https://teknic.com/model-info/CPM-SDSK-2321S-RLN/", "retrievedOn": "2026-12-16", "summary": "Continuous and peak torque and top speed at 75 V, shaft load limits, ambient range and single-unit motor price of an industrial integrated servo." }
   ],
+  "templateItems": {
+    "joint-motor": ["motor-nema17-17hs19-2004s1", "motor-nema23-23hs22-2804s", "motor-teknic-cpm-sdsk-2321s", "motor-pololu-37d-30-1"],
+    "servo": ["servo-sg92r", "servo-sg5010", "servo-mg996r"],
+    "bearing": ["bearing-625zz", "bearing-608zz", "bearing-6000zz", "bearing-6200"]
+  },
   "screws": {
     "version": "1",
     "standard": "ISO 4762",

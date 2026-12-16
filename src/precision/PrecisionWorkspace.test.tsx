@@ -501,6 +501,8 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       press(mount, 'Accept');
       press(link, 'Accept');
       press(joint, 'Accept');
+      press('NEMA 17 motor from the library', 'Accept');
+      press('4 × M3 × 10 motor screws with washers', 'Accept');
       expect(within(screen.getByRole('list', { name: 'Joints' })).getByRole('listitem')).toHaveTextContent('revolute, not solved');
       expect(entry(mount).getByRole('button', { name: 'Undo accept' })).toHaveAccessibleDescription(`Undo “${link}” first.`);
       click('Save');

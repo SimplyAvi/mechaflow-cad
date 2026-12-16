@@ -163,6 +163,14 @@
           "title": "Mates",
           "type": "array"
         },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/SystemNode"
+          },
+          "maxItems": 1000,
+          "title": "Nodes",
+          "type": "array"
+        },
         "relationships": {
           "items": {
             "$ref": "#/$defs/ReferenceRelationship"
@@ -191,6 +199,7 @@
         "parts",
         "instances",
         "mates",
+        "nodes",
         "relationships",
         "proposals"
       ],
@@ -243,6 +252,10 @@
         "grounded": {
           "title": "Grounded",
           "type": "boolean"
+        },
+        "demand": {
+          "$ref": "#/$defs/InstanceDemand",
+          "default": null
         },
         "metadata": {
           "additionalProperties": true,
@@ -319,6 +332,7 @@
               "mapping": {
                 "instances": "#/$defs/InstanceChange",
                 "mates": "#/$defs/MateChange",
+                "nodes": "#/$defs/NodeChange",
                 "parts": "#/$defs/PartChange"
               },
               "propertyName": "collection"
@@ -332,6 +346,9 @@
               },
               {
                 "$ref": "#/$defs/MateChange"
+              },
+              {
+                "$ref": "#/$defs/NodeChange"
               }
             ]
           },
@@ -1300,7 +1317,8 @@
             "mapping": {
               "box": "#/$defs/BoxPrimitive",
               "cylinder": "#/$defs/CylinderPrimitive",
-              "extrusion": "#/$defs/ExtrusionPrimitive"
+              "extrusion": "#/$defs/ExtrusionPrimitive",
+              "stack": "#/$defs/StackPrimitive"
             },
             "propertyName": "kind"
           },
@@ -1313,6 +1331,9 @@
             },
             {
               "$ref": "#/$defs/CylinderPrimitive"
+            },
+            {
+              "$ref": "#/$defs/StackPrimitive"
             }
           ],
           "title": "Primitive"
@@ -1368,6 +1389,65 @@
         "after"
       ],
       "title": "InstanceChange",
+      "type": "object"
+    },
+    "InstanceDemand": {
+      "additionalProperties": false,
+      "description": "What the design asks of a placed library part, as its author states it. The margin against the\npart's rating is worked out when shown and never stored. A quantity left out is not checked.",
+      "properties": {
+        "axialN": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Axialn",
+          "type": "number"
+        },
+        "shearN": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Shearn",
+          "type": "number"
+        },
+        "radialN": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Radialn",
+          "type": "number"
+        },
+        "torqueNm": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Torquenm",
+          "type": "number"
+        },
+        "speedRpm": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Speedrpm",
+          "type": "number"
+        },
+        "temperatureC": {
+          "default": null,
+          "maximum": 100000.0,
+          "minimum": -273.15,
+          "title": "Temperaturec",
+          "type": "number"
+        },
+        "safetyFactor": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Safetyfactor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "safetyFactor"
+      ],
+      "title": "InstanceDemand",
       "type": "object"
     },
     "LibrarySource": {
@@ -1655,6 +1735,88 @@
         "name"
       ],
       "title": "MaterialReference",
+      "type": "object"
+    },
+    "NodeChange": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "const": "nodes",
+          "title": "Collection",
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemNode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemNode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "collection",
+        "before",
+        "after"
+      ],
+      "title": "NodeChange",
+      "type": "object"
+    },
+    "NodeOrigin": {
+      "additionalProperties": false,
+      "description": "The template entry, and the requirements, that produced a node.",
+      "properties": {
+        "templateId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Templateid",
+          "type": "string"
+        },
+        "templateVersion": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Templateversion",
+          "type": "integer"
+        },
+        "nodeKey": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Nodekey",
+          "type": "string"
+        },
+        "requirementIds": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Requirementids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "templateId",
+        "templateVersion",
+        "nodeKey",
+        "requirementIds"
+      ],
+      "title": "NodeOrigin",
       "type": "object"
     },
     "PartChange": {
@@ -2739,6 +2901,192 @@
       ],
       "title": "SketchPoint",
       "type": "object"
+    },
+    "StackPrimitive": {
+      "additionalProperties": false,
+      "description": "Prisms stacked on one axis, from ``base_mm`` along +Z: screws, nuts, washers and motors.",
+      "properties": {
+        "kind": {
+          "const": "stack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "baseMm": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Basemm",
+          "type": "number"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/StackSection"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Sections",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "baseMm",
+        "sections"
+      ],
+      "title": "StackPrimitive",
+      "type": "object"
+    },
+    "StackSection": {
+      "additionalProperties": false,
+      "description": "One prism of a stack. ``size_mm`` is a circle's diameter, a hexagon's width across flats or a\nsquare's side. ``bore_mm`` is the diameter of a hole through its centre.",
+      "properties": {
+        "shape": {
+          "enum": [
+            "circle",
+            "hexagon",
+            "square"
+          ],
+          "title": "Shape",
+          "type": "string"
+        },
+        "sizeMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Sizemm",
+          "type": "number"
+        },
+        "boreMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Boremm"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shape",
+        "sizeMm",
+        "boreMm",
+        "lengthMm"
+      ],
+      "title": "StackSection",
+      "type": "object"
+    },
+    "SystemNode": {
+      "additionalProperties": false,
+      "description": "A subassembly, or a part pinned in ``parts``. A part may still have no solid.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parentid"
+        },
+        "kind": {
+          "enum": [
+            "subassembly",
+            "part"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Role",
+          "type": "string"
+        },
+        "fidelity": {
+          "enum": [
+            "placeholder",
+            "approximate",
+            "detailed"
+          ],
+          "title": "Fidelity",
+          "type": "string"
+        },
+        "fidelitySource": {
+          "enum": [
+            "template",
+            "user"
+          ],
+          "title": "Fidelitysource",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "parentId",
+        "kind",
+        "name",
+        "role",
+        "fidelity",
+        "fidelitySource",
+        "part",
+        "origin",
+        "metadata"
+      ],
+      "title": "SystemNode",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -2750,7 +3098,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.6",
+      "const": "2.8",
       "title": "Schema Version",
       "type": "string"
     },

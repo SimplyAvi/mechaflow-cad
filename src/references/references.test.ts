@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { memoryProject } from '../test/memoryDirectory';
+import { sources } from '../library/catalog';
 import { entryId, readEntry, seedEntries } from './entry';
 import { parseImport } from './importer';
 import { REFERENCE_INDEX, ReferenceLibrary, storedName } from './library';
@@ -25,12 +26,20 @@ const design = (): AssemblyDocument => ({
 
 describe('reference entries', () => {
   it('ships the four advisory rules as project rules, not standards', () => {
-    expect(seedEntries.map(entry => entry.identifier)).toEqual([
+    const rules = seedEntries.filter(entry => entry.kind === 'advisory-rule');
+    expect(rules.map(entry => entry.identifier)).toEqual([
       'advisory-safety-factor-prompt', 'advisory-printed-part-anisotropy', 'manufacturer-bend-radius-required', 'licensed-standards-not-redistributed',
     ]);
-    expect(seedEntries.every(entry => entry.kind === 'advisory-rule' && entry.url === null && entry.file === null)).toBe(true);
-    expect(seedEntries[2].tags).toContain('wire-harness');
-    expect(seedEntries[2].summary).toContain('Do not invent cable flex ratings');
+    expect(rules.every(entry => entry.url === null && entry.file === null)).toBe(true);
+    expect(rules[2].tags).toContain('wire-harness');
+    expect(rules[2].summary).toContain('Do not invent cable flex ratings');
+  });
+
+  it('ships every source of the standard-parts library as a linked datasheet', () => {
+    const datasheets = seedEntries.filter(entry => entry.kind === 'datasheet');
+    expect(datasheets.map(entry => entry.url)).toEqual(sources.map(source => source.url));
+    expect(datasheets.every(entry => entry.retrievedOn && entry.tags.includes('standard parts library'))).toBe(true);
+    expect(new Set(seedEntries.map(entry => entry.id)).size).toBe(seedEntries.length);
   });
 
   it('derives identity from kind, issuer, identifier and edition, ignoring case and spacing', () => {
@@ -94,7 +103,8 @@ describe('search', () => {
   const found = (query: string, kind?: 'datasheet') => searchEntries(entries, query, kind).map(entry => entry.identifier);
 
   it('matches every word across summaries and tags, by prefix', () => {
-    expect(found('engine class')).toEqual(['EX-100']);
+    // "engine" is also a prefix of Engineering ToolBox, whose table speaks of property class.
+    expect(found('engine class')).toEqual(['EX-100', 'Metric nut proof loads']);
     expect(found('emiss')).toEqual(['EX-100']);
     expect(found('bend radius')).toEqual(['manufacturer-bend-radius-required']);
     expect(found('wire-harness')).toEqual(['manufacturer-bend-radius-required']);
@@ -102,8 +112,8 @@ describe('search', () => {
   });
 
   it('ranks a tag match above a passing mention and filters by kind', () => {
-    expect(found('motor')[0]).toBe('M-7');
-    expect(found('', 'datasheet')).toEqual(['M-7']);
+    expect(found('motor example')[0]).toBe('M-7');
+    expect(found('', 'datasheet')).toHaveLength(sources.length + 1);
     expect(found('')).toHaveLength(entries.length);
   });
 });
@@ -171,7 +181,7 @@ describe('the local index', () => {
     files.set(`references/files/${entry.file!.sha256}/a.pdf`, new TextEncoder().encode('other'));
     await expect(library.readFile(entry.file!)).rejects.toThrow('changed since');
 
-    await expect(library.import([seedEntries[0]])).rejects.toThrow('built-in advisory rule');
+    await expect(library.import([seedEntries[0]])).rejects.toThrow('built-in reference');
 
     const damaged = new TextEncoder().encode('{"references":');
     files.set(REFERENCE_INDEX, damaged);

@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.7';
+export const DOCUMENT_SCHEMA_VERSION = '2.8';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -55,7 +55,8 @@ export interface ProposalSource {
 /** One record added (no `before`), removed (no `after`) or replaced. */
 export type Delta<C extends string, T> = { collection: C; before: T | null; after: T | null };
 export type PartChange = Delta<'features', PartFeature> | Delta<'ports', Port> | Delta<'body', NonNullable<PartDocument['body']>>;
-export type AssemblyChange = Delta<'parts', PartDocument> | Delta<'instances', AssemblyInstance> | Delta<'mates', Mate>;
+export type AssemblyChange = Delta<'parts', PartDocument> | Delta<'instances', AssemblyInstance> | Delta<'mates', Mate>
+  | Delta<'nodes', SystemNode>;
 /** An automated change waiting for the user's decision. It changes nothing until accepted. */
 export interface Proposal<C = PartChange | AssemblyChange> {
   id: string; title: string; status: 'pending' | 'accepted' | 'rejected';
@@ -115,6 +116,17 @@ export interface Mate {
   metadata: Metadata;
 }
 export interface MateEnd { instanceId: string; portId: string | null }
+/** How far a node is meant to be modeled. */
+export type Fidelity = 'placeholder' | 'approximate' | 'detailed';
+/** One entry of the system tree: a subassembly, or a part pinned in the assembly's `parts`.
+ * A part may still have no solid. The tree says what the design is made of, not how it is mated. */
+export interface SystemNode {
+  id: string; parentId: string | null; kind: 'subassembly' | 'part'; name: string; role: string;
+  fidelity: Fidelity; fidelitySource: 'template' | 'user';
+  part: PartReference | null;
+  origin: { templateId: string; templateVersion: number; nodeKey: string; requirementIds: string[] } | null;
+  metadata: Metadata;
+}
 /** Where a requirement's value came from. */
 export type Provenance = 'user-stated' | 'inferred' | 'defaulted';
 export interface Requirement {
@@ -146,6 +158,8 @@ export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
+  // Parents come before their children.
+  nodes: SystemNode[];
   // Informational relationship records, never a claim of solved assembly constraints.
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];
   proposals: Proposal<AssemblyChange>[];
@@ -162,7 +176,7 @@ export function newPart(name = 'Untitled part'): PartDocument {
     datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null, ports: [], material: null, source: { kind: 'custom' }, proposals: [] };
 }
 export function newAssembly(name = 'Untitled assembly'): AssemblyDocument {
-  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], relationships: [], proposals: [] };
+  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], nodes: [], relationships: [], proposals: [] };
 }
 export function referenceTo(part: PartDocument): PartReference {
   return { documentId: part.id, definitionId: part.definitionId, revision: part.revision, versionId: part.versionId };

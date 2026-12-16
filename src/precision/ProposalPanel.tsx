@@ -4,9 +4,11 @@ import type { AuthoringUnit } from '../types';
 import { describeProposal, type DiffLine } from './describeProposal';
 import type { CadDocument, Proposal, ProposalParameter } from './documents';
 import {
-  acceptProposal, blockedReason, canEdit, editProposal, pendingProposals, proposalsOf, rejectProposal, reopenProposal,
+  acceptProposal, addsGeometry, blockedReason, canEdit, editProposal, pendingProposals, proposalsOf, rejectProposal, reopenProposal,
 } from './proposals';
 import { choicesFor } from './recipes';
+import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
+import { SystemTreeReview } from './SystemTreeReview';
 import type { Documents } from './useDocuments';
 import { lengthText } from './useModeling';
 
@@ -150,7 +152,7 @@ function Card({ documents, document, proposal, units, locked }: {
   </li>;
 }
 
-export function ProposalPanel({ documents, units, locked, preview, onPreview, onPropose, onClose }: {
+export function ProposalPanel({ documents, units, locked, preview, onPreview, onPropose, onProposeTree, onClose }: {
   documents: Documents;
   units: AuthoringUnit;
   /** A sketch is in progress, so nothing can be decided. */
@@ -158,16 +160,19 @@ export function ProposalPanel({ documents, units, locked, preview, onPreview, on
   preview: boolean;
   onPreview: (preview: boolean) => void;
   onPropose: () => void;
+  onProposeTree: () => void;
   onClose: () => void;
 }) {
   const document = documents.active?.file.document;
   const proposals = document ? proposalsOf(document) : [];
   const pending = document ? pendingProposals(document) : [];
   const waiting = pending.length;
-  // A joint alone adds nothing to look at.
-  const viewable = pending.some(proposal => proposal.changes.some(change => change.collection !== 'mates'));
+  const viewable = pending.some(addsGeometry);
+  // Tree proposals are reviewed together; the rest are one card each.
+  const tree = document?.kind === 'assembly' && proposals.some(proposal => proposal.source.recipeId === SYSTEM_TREE_RECIPE) ? document : undefined;
+  const cards = proposals.filter(proposal => proposal.source.recipeId !== SYSTEM_TREE_RECIPE);
 
-  return <aside className="precision-queue" aria-label="Proposals">
+  return <aside className={`precision-queue${tree ? ' has-tree' : ''}`} aria-label="Proposals">
     <div className="queue-heading">
       <h2>Proposals</h2>
       {proposals.length > 0 && <span>{waiting ? `${waiting} to review` : 'All reviewed'}</span>}
@@ -178,14 +183,20 @@ export function ProposalPanel({ documents, units, locked, preview, onPreview, on
       Show proposed geometry
     </label>}
     {!proposals.length ? <div className="queue-empty">
-      <p>No proposals for this document. Describe a part or joint to get some.</p>
-      <button type="button" disabled={locked} onClick={onPropose}>Propose…</button>
+      {!systemTreeProblem(document) ? <>
+        <p>No proposals for this design. Its requirements can be broken down into a part tree.</p>
+        <button type="button" disabled={locked} onClick={onProposeTree}>Propose part tree</button>
+      </> : <>
+        <p>No proposals for this document. Describe a part or joint to get some.</p>
+        <button type="button" disabled={locked} onClick={onPropose}>Propose…</button>
+      </>}
     </div> : <>
-      <ol>
-        {proposals.map(proposal => <Card key={`${document!.id}:${proposal.id}`} documents={documents} document={document!}
+      {tree && <SystemTreeReview key={tree.id} documents={documents} document={tree} locked={locked} />}
+      {cards.length > 0 && <ol>
+        {cards.map(proposal => <Card key={`${document!.id}:${proposal.id}`} documents={documents} document={document!}
           proposal={proposal} units={units} locked={locked} />)}
-      </ol>
-      <p className="queue-note">Proposed sizes are starting values. No load, strength or fit has been analyzed.</p>
+      </ol>}
+      {cards.length > 0 && <p className="queue-note">Proposed sizes are starting values. No load, strength or fit has been analyzed.</p>}
     </>}
   </aside>;
 }

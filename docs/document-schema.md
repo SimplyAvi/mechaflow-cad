@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.6`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.7`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -24,7 +24,7 @@ Lengths are millimetres and angles radians; `units` only chooses how they are di
 
 - **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
 - **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`), `proposals` (below).
-- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`, `proposals` (below).
+- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `nodes` (the system tree, below), `relationships`, `proposals` (below).
 
 A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one loop of edges joined by shared points or coincidence constraints, in any order, or a circle. Further circles inside that outline are holes through the solid; with no edges, the largest circle is the outline. The frontend refuses holes that leave the outline, touch it or touch each other.
 
@@ -52,6 +52,14 @@ An assembly may hold `referenceLinks`, each cross-referencing one requirement of
 - `reference` is a copy of the entry's citation (`entryId`, `kind`, `issuingBody`, `identifier`, `edition`, `title`, `url`). A design opened where the index lacks the entry still says what it was checked against, and which edition. Summaries and attached files stay in the index.
 - `state` is `not-checked`, `meets`, `does-not-meet` or `not-applicable`. Every state but `not-checked` needs a `reason`.
 
+## System tree
+
+An assembly's `nodes` say what the design is made of. It is separate from how it is put together: a node needs no instance and no mate.
+
+Each node has an `id`, a `parentId` (null at the top), a `kind` (`subassembly` or `part`), a `name`, a `role` sentence and a `fidelity` target (`placeholder`, `approximate` or `detailed`) with `fidelitySource` (`template` or `user`). A `part` node's `part` pins a part in `parts`, which may still have no solid; a standard part has a `library` source. A parent is a subassembly listed before its children. `origin` records the `templateId`, `templateVersion` and `nodeKey` that produced the node, and the `requirementIds` of the `brief` that bear on it.
+
+The templates are data in `data/system-templates.json` (industrial arm, human arm, jointed hand), read strictly by `src/precision/systemTemplates.ts`. `src/precision/systemTree.ts` turns a brief into one proposal per node, so nothing is added until it is accepted. A template's `standardItems` name kinds of bought part, pinned as items of the `mechaflow.system-templates` library with no size or supplier; the standard-parts library (F20) replaces them with real items.
+
 ## Proposals
 
 An automated change is never written straight into a document. It is added to the document's `proposals`, and takes effect only when the user accepts it. A proposal has:
@@ -60,7 +68,7 @@ An automated change is never written straight into a document. It is added to th
 - `source`: what produced it. `recipeId`, `recipeVersion`, a `groupId` shared by the proposals of one request, the `prompt` (or null), and `parameters`, each with a `basis` of `stated`, `defaulted` or `edited`
 - `rationale`: why, in sentences
 - `requires`: ids of earlier proposals that must be accepted first
-- `changes`: the diff. Each names a `collection` and holds the whole record `before` and `after`; no `before` adds it, no `after` removes it. A part proposes `features`, `ports` and `body`; an assembly proposes `parts`, `instances` and `mates`
+- `changes`: the diff. Each names a `collection` and holds the whole record `before` and `after`; no `before` adds it, no `after` removes it. A part proposes `features`, `ports` and `body`; an assembly proposes `parts`, `instances`, `mates` and `nodes`
 
 Accepting applies the changes if the document still matches every `before`. Undoing an accepted proposal restores them if it still matches every `after`. Both are decisions recorded in the document, so they survive a reload.
 
@@ -68,7 +76,7 @@ Proposals do not depend on how a request was captured. The recipes in `src/preci
 
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5` and `2.6` and write `2.6`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6` and `2.7` and write `2.7`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 
@@ -94,6 +102,5 @@ Nothing here is implemented yet. It records where each later step attaches.
 | Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
-| Part tree from requirements (F15) | `brief.templateId` picks the tree and `brief.requirements` are what its nodes link to. |
 | Multi-project and library tiers (F27, F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
-| Subassemblies and empty tree nodes (F15) | Instances currently reference parts with a solid body only. Allowing assembly references or empty parts widens `PartReference`. |
+| Modeling a tree node | A part node pins an empty part. Opening it to model, and placing it, is not built: instances still need a solid. |

@@ -92,7 +92,9 @@ describe('recipe geometry', () => {
 
   it('proposes a motor mount, a link and a joint between their ports', () => {
     const accepted = acceptAll(joint());
-    expect(accepted.instances.map(instance => instance.name)).toEqual(['Motor mount plate', 'Output link']);
+    expect(accepted.instances.map(instance => instance.name).filter(name => !name.startsWith('M3 '))).toEqual([
+      'Motor mount plate', 'Output link', 'NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)',
+    ]);
     expect(accepted.mates).toHaveLength(1);
     expect(accepted.mates[0]).toMatchObject({ kind: 'revolute', motion: 'driven' });
     const [mount, link] = documentSolids(accepted);
@@ -100,7 +102,8 @@ describe('recipe geometry', () => {
     expect(volumeMm3(mount.feature)).toBeCloseTo((50.3 ** 2 - Math.PI * 11.25 ** 2 - 4 * Math.PI * 1.7 ** 2) * 6, 6);
     expect(featureSize(link.feature)).toEqual([120, 20, 6]);
     expect(volumeMm3(link.feature)).toBeCloseTo((100 * 20 + Math.PI * 100 - Math.PI * 2.5 ** 2 - Math.PI * 2.75 ** 2) * 6, 6);
-    expect(link.position).toEqual([0, 0, 8]);
+    // The link clears the washer and the M3 screw head on the mount.
+    expect(link.position).toEqual([0, 0, 10.5]);
     expectWatertight(mount);
     expectWatertight(link);
     // The holes are on the NEMA 17 bolt square around the shaft.
@@ -108,6 +111,24 @@ describe('recipe geometry', () => {
     const centers = profile.entities.flatMap(entity => entity.kind === 'circle' && entity.radius === 1.7
       ? [profile.points.find(point => point.id === entity.center)!.uv] : []);
     expect(centers).toEqual([[-15.5, -15.5], [15.5, -15.5], [15.5, 15.5], [-15.5, 15.5]]);
+  });
+
+  it('proposes the motor and its screws as standard parts from the library', () => {
+    const document = joint();
+    const [mount, , , motor, screws] = proposalsOf(document);
+    expect([motor.requires, screws.requires]).toEqual([[mount.id], [mount.id, motor.id]]);
+    expect(screws.title).toBe('4 × M3 × 10 motor screws with washers');
+    const accepted = acceptAll(document);
+    const at = (prefix: string) => accepted.instances.filter(instance => instance.name.startsWith(prefix)).map(instance => instance.positionMm);
+    // The motor sits under the mount; washers lie on it and screws seat on the washers.
+    expect(at('NEMA 17')).toEqual([[0, 0, 0]]);
+    expect(at('M3 plain washer').map(position => position[2])).toEqual(Array(4).fill(6));
+    expect(at('M3 × 10').map(position => position[2])).toEqual(Array(4).fill(6.5));
+    expect(accepted.parts.filter(part => part.source.kind === 'library')).toHaveLength(3);
+  });
+
+  it('leaves the screws out where the library motor has no known thread', () => {
+    expect(proposalsOf(joint('NEMA 23 joint')).map(item => item.title).filter(title => title.includes('screw'))).toEqual([]);
   });
 
   it.each([
@@ -138,7 +159,7 @@ describe('the review queue', () => {
   it('changes nothing in the model until a proposal is accepted', () => {
     const document = joint();
     expect([document.parts, document.instances, document.mates]).toEqual([[], [], []]);
-    expect(statuses(document)).toEqual(['pending', 'pending', 'pending']);
+    expect(statuses(document)).toEqual(Array(5).fill('pending'));
     expect(documentSolids(plate())).toEqual([]);
     const file = saveDocument(document);
     expect(openDocument(JSON.parse(JSON.stringify(file)))).toEqual(file);
@@ -225,7 +246,7 @@ describe('the review queue', () => {
     const edited = editProposal(document, mount, { 'mount.motor': 'NEMA 23', 'mount.thickness': 10 });
     expect(parameter(edited, 1, 'link.bore')).toMatchObject({ value: 6.35, basis: 'defaulted' });
     const accepted = acceptAll(edited);
-    expect(accepted.instances[1].positionMm).toEqual([0, 0, 12]);
+    expect(accepted.instances[1].positionMm).toEqual([0, 0, 17]);
     // With the mount in the model, editing the link leaves the mount alone.
     const after = editProposal(acceptProposal(edited, mount), link, { 'link.length': 60 });
     expect(after.instances[0]).toEqual(accepted.instances[0]);
@@ -235,10 +256,11 @@ describe('the review queue', () => {
   it('previews only what could be accepted, without deciding anything', () => {
     const document = joint();
     const preview = previewDocument(document);
-    expect(documentSolids(preview)).toHaveLength(2);
-    expect(statuses(document)).toEqual(['pending', 'pending', 'pending']);
+    // Two made parts, the motor, and four screws on four washers.
+    expect(documentSolids(preview)).toHaveLength(11);
+    expect(statuses(document)).toEqual(Array(5).fill('pending'));
     const rejected = rejectProposal(document, ids(document)[0]);
-    expect(pendingProposals(rejected)).toHaveLength(2);
+    expect(pendingProposals(rejected)).toHaveLength(4);
     expect(documentSolids(previewDocument(rejected))).toEqual([]);
   });
 });

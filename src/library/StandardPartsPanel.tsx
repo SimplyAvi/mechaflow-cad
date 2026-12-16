@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import type { AssemblyDocument, InstanceDemand } from '../precision/documents';
 import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
+import { unfilledNodes } from './breakdown';
 import {
   categoryLabels, LIBRARY_NOTE, quantities, searchItems, sourceById, type Category, type LibraryItem, type Quantity,
 } from './catalog';
@@ -27,7 +28,12 @@ interface Props {
   onClose: () => void;
   /** A sketch is open, so the document cannot be changed. */
   locked: boolean;
+  /** The system tree node a part is being chosen for, if any. */
+  choosing: Choosing | null;
+  onChoose: (itemId: string) => void;
+  onBrowse: () => void;
 }
+export interface Choosing { nodeId: string; name: string; itemIds: string[] }
 
 const usd = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 
@@ -38,8 +44,8 @@ function Source({ id }: { id: string }) {
   </a>;
 }
 
-function ItemDetail({ item, assembly, locked, onInsert }: {
-  item: LibraryItem; assembly: AssemblyDocument | null; locked: boolean; onInsert: (count: number) => void;
+function ItemDetail({ item, assembly, locked, choosing, onInsert }: {
+  item: LibraryItem; assembly: AssemblyDocument | null; locked: boolean; choosing: Choosing | null; onInsert: (count: number) => void;
 }) {
   const id = useId();
   const [count, setCount] = useState('1');
@@ -75,17 +81,20 @@ function ItemDetail({ item, assembly, locked, onInsert }: {
       <p className="parts-basis">The view shows a simplified envelope, not the maker's model.</p>
     </div>
     <form className="parts-insert" onSubmit={submit} noValidate>
-      <label htmlFor={`${id}-count`}>Quantity</label>
-      <input id={`${id}-count`} name="part-quantity" type="number" min={1} max={100} step={1} value={count} onChange={event => { setCount(event.target.value); setProblem(''); }} />
-      <button type="submit" className="is-primary" disabled={locked}>Insert</button>
-      <p className="parts-basis">{locked ? 'Finish or cancel the sketch first.' : assembly ? `Adds to ${assembly.name}.` : 'Starts a new assembly.'}</p>
+      {!choosing && <>
+        <label htmlFor={`${id}-count`}>Quantity</label>
+        <input id={`${id}-count`} name="part-quantity" type="number" min={1} max={100} step={1} value={count} onChange={event => { setCount(event.target.value); setProblem(''); }} />
+      </>}
+      <button type="submit" className="is-primary" disabled={locked}>{choosing ? 'Use this part' : 'Insert'}</button>
+      <p className="parts-basis">{locked ? 'Finish or cancel the sketch first.' : choosing ? `Fills “${choosing.name}” in the part tree and places it.` : assembly ? `Adds to ${assembly.name}.` : 'Starts a new assembly.'}</p>
       {problem && <p className="parts-problem" role="alert">{problem}</p>}
     </form>
   </section>;
 }
 
-function LibraryView({ assembly, request, locked, onInsert }: {
-  assembly: AssemblyDocument | null; request: number; locked: boolean; onInsert: (item: LibraryItem, count: number) => void;
+function LibraryView({ assembly, request, locked, choosing, onInsert, onBrowse }: {
+  assembly: AssemblyDocument | null; request: number; locked: boolean; choosing: Choosing | null;
+  onInsert: (item: LibraryItem, count: number) => void; onBrowse: () => void;
 }) {
   const id = useId();
   const [query, setQuery] = useState('');
@@ -93,7 +102,7 @@ function LibraryView({ assembly, request, locked, onInsert }: {
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const results = searchItems(query, category);
+  const results = searchItems(query, category).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
   const item = results.find(entry => entry.itemId === chosen) ?? (query.trim() ? results[0] : undefined);
   /** The option Tab lands on: the chosen one, or the first. */
   const tabStop = item?.itemId ?? results[0]?.itemId;
@@ -122,6 +131,10 @@ function LibraryView({ assembly, request, locked, onInsert }: {
   };
 
   return <>
+    {choosing && <div className="parts-choosing">
+      <p>Choosing the part for <strong>{choosing.name}</strong></p>
+      <button type="button" onClick={onBrowse}>Browse all</button>
+    </div>}
     <div className="parts-find">
       <input ref={search} type="search" name="part-search" aria-label="Search parts" placeholder="M5 socket head, 608, NEMA 17" value={query}
         aria-controls={`${id}-list`} onChange={event => setQuery(event.target.value)}
@@ -146,7 +159,7 @@ function LibraryView({ assembly, request, locked, onInsert }: {
       <p>No standard part matches. The library is a starting set: fasteners M3 to M8, common ball bearings and a few motors and servos.</p>
       <button type="button" onClick={() => { setQuery(''); setCategory('all'); search.current?.focus(); }}>Show all parts</button>
     </div>}
-    {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} onInsert={count => onInsert(item, count)} />
+    {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} onInsert={count => onInsert(item, count)} />
       : results.length > 0 && <p className="parts-hint">Choose a part to see its ratings and insert it.</p>}
   </>;
 }
@@ -268,6 +281,7 @@ function CheckView({ placed, selectedId, locked, onSelect, onDemand, onRemove }:
 
 function MaterialsView({ assembly, onDownload }: { assembly: AssemblyDocument; onDownload: (csv: string) => void }) {
   const bom = billOfMaterials(assembly);
+  const unfilled = unfilledNodes(assembly).length;
   const price = (line: BomLine) => line.totalUsd === null ? <span className="parts-unpriced">Not priced</span> : usd(line.totalUsd);
   return <div className="parts-scroll">
     <table className="parts-bom">
@@ -286,18 +300,25 @@ function MaterialsView({ assembly, onDownload }: { assembly: AssemblyDocument; o
     {bom.unpricedLines > 0 && <p className="parts-hint">
       The total leaves out {bom.unpricedQuantity} {bom.unpricedQuantity === 1 ? 'piece' : 'pieces'} on {bom.unpricedLines} {bom.unpricedLines === 1 ? 'line' : 'lines'} with no price. Custom parts are not priced.
     </p>}
+    {unfilled > 0 && <p className="parts-hint">
+      {unfilled} standard {unfilled === 1 ? 'part' : 'parts'} in the part tree {unfilled === 1 ? 'has' : 'have'} no library part chosen yet and {unfilled === 1 ? 'is' : 'are'} not listed.
+    </p>}
     <p className="parts-basis parts-padded">List prices on the dates in the library, without shipping or tax. Pack prices are divided per piece.</p>
     <p className="parts-padded"><button type="button" onClick={() => onDownload(bomCsv(bom))}>Download CSV</button></p>
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked }: Props) {
+export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const placed = assembly ? standardInstances(assembly) : [];
   const panel = useRef<HTMLElement>(null);
 
   const insert = (item: LibraryItem, count: number) => {
+    if (choosing) {
+      onChoose(item.itemId);
+      return;
+    }
     const many = count === 1 ? item.name : `${count} × ${item.name}`;
     const added = (next: AssemblyDocument) => next.instances[next.instances.length - 1].id;
     if (assembly) {
@@ -353,7 +374,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
     </div>
     {/* Kept mounted, so a search survives a look at the other views. */}
     <div className="parts-body" hidden={view !== 'library'}>
-      <LibraryView assembly={assembly} request={request} locked={locked} onInsert={insert} />
+      <LibraryView assembly={assembly} request={request} locked={locked} choosing={choosing} onInsert={insert} onBrowse={onBrowse} />
       <p className="parts-note">{LIBRARY_NOTE}</p>
     </div>
     {view === 'check' && (placed.length

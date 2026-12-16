@@ -32,6 +32,29 @@ class SeedDataValidationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Catalog validation passed", result.stdout)
 
+    def test_standard_parts_must_name_their_sources(self) -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import validate_catalog
+
+        library = self.load_json("data/standard-parts.seed.json")
+        breakages = {
+            "names a missing source": lambda data: data["motors"][0]["ratings"][0].update(sourceId="nowhere"),
+            "needs a retrievedOn date": lambda data: data["sources"][0].pop("retrievedOn"),
+            "price must be positive": lambda data: data["bearings"][1]["price"].update(amountUsd=0),
+            "names a missing part": lambda data: data["templateItems"]["bearing"].append("bearing-none"),
+            "unknown template item": lambda data: data["templateItems"].update(sprocket=[]),
+        }
+        for message, breakage in breakages.items():
+            with self.subTest(message), tempfile.TemporaryDirectory() as folder:
+                broken = copy.deepcopy(library)
+                breakage(broken)
+                path = Path(folder) / "standard-parts.json"
+                path.write_text(json.dumps(broken), encoding="utf-8")
+                errors: list[str] = []
+                with patch.object(validate_catalog, "STANDARD_PARTS", path):
+                    validate_catalog.validate_standard_parts(errors)
+                self.assertTrue(any(message in error for error in errors), errors)
+
     def test_handoff_preserves_catalog_license_gate(self) -> None:
         designs = {item["id"]: item for item in self.load_json("catalog/reference-designs/reference-designs.seed.json")}
         handoff = self.load_json("data/backend-frontend-handoff.seed.json")

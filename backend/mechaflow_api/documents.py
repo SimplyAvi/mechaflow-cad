@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.7"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6")
+DOCUMENT_SCHEMA_VERSION = "2.8"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -783,6 +783,39 @@ class Mate(DocumentModel):
     metadata: Metadata
 
 
+# System tree: what a design breaks down into, independent of how it is mated
+
+
+class NodeOrigin(DocumentModel):
+    """The template entry, and the requirements, that produced a node."""
+
+    template_id: Text
+    template_version: Revision
+    node_key: Text
+    requirement_ids: list[Text] = Records
+
+
+class SystemNode(DocumentModel):
+    """A subassembly, or a part pinned in ``parts``. A part may still have no solid."""
+
+    id: Text
+    parent_id: Text | None
+    kind: Literal["subassembly", "part"]
+    name: Text
+    role: Text
+    fidelity: Literal["placeholder", "approximate", "detailed"]
+    fidelity_source: Literal["template", "user"]
+    part: PartReference | None
+    origin: NodeOrigin | None
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_kind(self) -> SystemNode:
+        if (self.part is None) != (self.kind == "subassembly"):
+            raise ValueError("a part node refers to a part and a subassembly does not")
+        return self
+
+
 class ReferenceRelationship(DocumentModel):
     id: Text
     kind: Literal["reference"]
@@ -808,7 +841,13 @@ class MateChange(Change):
     after: Mate | None
 
 
-AssemblyDelta = Annotated[PartChange | InstanceChange | MateChange, Field(discriminator="collection")]
+class NodeChange(Change):
+    collection: Literal["nodes"]
+    before: SystemNode | None
+    after: SystemNode | None
+
+
+AssemblyDelta = Annotated[PartChange | InstanceChange | MateChange | NodeChange, Field(discriminator="collection")]
 
 
 class AssemblyProposal(ProposalModel):
@@ -830,6 +869,8 @@ class AssemblyDocument(DocumentModel):
     parts: list[PartDocument] = Records
     instances: list[AssemblyInstance] = Records
     mates: list[Mate] = Records
+    # Parents come before their children, so the tree cannot loop.
+    nodes: list[SystemNode] = Records
     relationships: list[ReferenceRelationship] = Records
     proposals: list[AssemblyProposal] = Records
 
@@ -863,6 +904,7 @@ class AssemblyDocument(DocumentModel):
                     raise ValueError("mate refers to a missing instance")
                 if end.port_id is not None and all(port.id != end.port_id for port in part.ports):
                     raise ValueError("mate refers to a missing port")
+        self._check_nodes(versions)
         _check_proposals(self.proposals)
         _unique(self.relationships, "relationship")
         links = self.reference_links or []
@@ -875,6 +917,20 @@ class AssemblyDocument(DocumentModel):
         if any(set(item.instance_ids) - instance_ids for item in self.relationships):
             raise ValueError("unsupported or dangling assembly relationship")
         return self
+
+    def _check_nodes(self, versions: dict[tuple[str, str], PartDocument]) -> None:
+        _unique(self.nodes, "system node")
+        subassemblies: set[str] = set()
+        for node in self.nodes:
+            if node.parent_id is not None and node.parent_id not in subassemblies:
+                raise ValueError("a system node sits under an earlier subassembly")
+            if node.kind == "subassembly":
+                subassemblies.add(node.id)
+                continue
+            reference = node.part
+            part = versions.get((reference.document_id, reference.version_id))
+            if part is None or part.definition_id != reference.definition_id or part.revision != reference.revision:
+                raise ValueError(f"missing or mismatched part reference: {reference.document_id}")
 
 
 CadDocument = Annotated[PartDocument | AssemblyDocument, Field(discriminator="kind")]
@@ -903,7 +959,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.7"] = Field(alias="schema_version")
+    schema_version: Literal["2.8"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -962,10 +1018,11 @@ def upgrade_document(data: Any) -> Any:
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
     2.0 have coincidence notes that constrain nothing. Versions 2.1 and 2.2 already carry
     real constraints, and lack only what is optional or new since: the design brief (2.2)
-    and proposals (2.4). Version 2.4 lacks only the optional reference links, 2.5 only
-    the cut, hole, fillet and chamfer feature kinds and the face names (2.6), and 2.6 only
-    the stack primitive and the optional demand on an instance (2.7). Every change
-    is deterministic, so a part and the copy pinned inside an assembly stay identical.
+    and proposals (2.4). Version 2.4 lacks only the optional reference links, 2.5 only the
+    cut, hole, fillet and chamfer feature kinds and the face names (2.6), an assembly before
+    2.7 lacks the system tree, and 2.7 lacks only the stack primitive and the optional demand
+    on an instance (2.8). Every change is deterministic, so a part and the copy pinned inside
+    an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
@@ -974,14 +1031,20 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
-    if version != "2.6":
+    if version not in ("2.6", "2.7"):
         _rename_cap_faces(document)
-    if version in ("2.4", "2.5", "2.6") or not isinstance(document, dict):
+    if not isinstance(document, dict) or version == "2.7":
+        return upgraded
+    if version in ("2.4", "2.5", "2.6"):
+        # Parts are current apart from the face names; an assembly lacks only the system tree.
+        if document.get("kind") == "assembly":
+            document.setdefault("nodes", [])
         return upgraded
     if document.get("kind") == "part":
         _upgrade_part(document, version)
     elif document.get("kind") == "assembly":
         document.setdefault("proposals", [])
+        document.setdefault("nodes", [])
         if version == "1.0":
             document.setdefault("mates", [])
         for part in document.get("parts") or []:
