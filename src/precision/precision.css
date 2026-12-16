@@ -855,4 +855,6 @@
 }
 
 /* A part's process label, and the way to fabrication recommendations. */
+/* Spaced like the buttons it sits between. */
+.document-material .document-label { margin-top: 6px; }
 .document-material .document-label code { color: var(--pw-graphite); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
