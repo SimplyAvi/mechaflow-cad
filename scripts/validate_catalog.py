@@ -265,6 +265,18 @@ def validate_standard_parts(errors: list[str]) -> None:
         else:
             known(price["sourceId"], f"{label} price")
 
+    def check_mass(grams: Any, source_id: Any, label: str) -> None:
+        """A mass may be absent, but one that is given names its source."""
+        if grams is None:
+            return
+        ensure(isinstance(grams, (int, float)) and grams > 0, f"{label} mass must be positive", errors)
+        known(source_id, f"{label} mass")
+
+    def check_pack(pack: Any, quantity: Any, label: str) -> None:
+        ensure(pack.get("packUsd", 0) > 0, f"{label} pack price must be positive", errors)
+        ensure(isinstance(quantity, int) and quantity > 0, f"{label} needs a pack quantity", errors)
+        ensure(str(pack.get("url", "")).startswith("https://"), f"{label} price needs a source", errors)
+
     for family in ("screws", "nuts", "washers"):
         table = library.get(family, {})
         for source_id in string_list(table.get("sourceIds"), f"standard {family} sourceIds", errors):
@@ -272,8 +284,27 @@ def validate_standard_parts(errors: list[str]) -> None:
         sizes = object_list(table.get("sizes"), f"standard {family} sizes", errors)
         threads = [size.get("thread") for size in sizes]
         ensure(len(threads) == len(set(threads)), f"standard {family} lists a thread twice", errors)
+        pricing = table.get("priceSource")
+        if family != "nuts":
+            pricing = pricing if isinstance(pricing, dict) else {}
+            known(pricing.get("sourceId"), f"standard {family} price")
+            ensure(bool(DATE_RE.match(str(pricing.get("retrievedOn", "")))), f"standard {family} prices need a retrievedOn date", errors)
         for size in sizes:
-            check_price(size.get("price"), f"standard {family} {size.get('thread')}")
+            label = f"standard {family} {size.get('thread')}"
+            if family == "screws":
+                lengths = {str(length) for length in size.get("lengthsMm", [])}
+                for length, grams in size.get("massG", {}).items():
+                    ensure(length in lengths, f"{label} weighs a length it does not list: {length}", errors)
+                    check_mass(grams, table.get("massSourceId"), f"{label} x {length}")
+                for length, pack in size.get("price", {}).items():
+                    ensure(length in lengths, f"{label} prices a length it does not list: {length}", errors)
+                    check_pack(pack, pricing.get("packQuantity"), f"{label} x {length}")
+                continue
+            check_mass(size.get("massG"), table.get("massSourceId"), label)
+            if family == "washers" and size.get("price") is not None:
+                check_pack(size["price"], size["price"].get("packQuantity"), label)
+            else:
+                check_price(size.get("price"), label)
 
     parts = object_list(library.get("bearings"), "standard bearings", errors)
     parts += object_list(library.get("motors"), "standard motors", errors)
@@ -282,6 +313,7 @@ def validate_standard_parts(errors: list[str]) -> None:
     for part in parts:
         label = f"standard part {part.get('itemId')}"
         check_price(part.get("price"), label)
+        check_mass(part.get("massG"), part.get("massSourceId"), label)
         if "staticLoadN" in part:
             known(part.get("sourceId"), label)
             for field in ("boreMm", "outerMm", "widthMm", "dynamicLoadN", "staticLoadN", "limitingSpeedRpm"):

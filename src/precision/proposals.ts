@@ -155,7 +155,7 @@ export const blockedReason = (document: CadDocument, proposal: Proposal): string
 
 /** Whether accepting would put something new in the view. Tree nodes and empty parts do not. */
 export const addsGeometry = (proposal: Proposal): boolean =>
-  proposal.changes.some(change => change.collection === 'instances' || change.collection === 'features' || change.collection === 'body');
+  proposal.changes.some(change => (change.collection === 'instances' && !change.before) || change.collection === 'features' || change.collection === 'body');
 
 /** The document as it would be with every pending proposal that can be accepted. Never saved. */
 export function previewDocument<T extends CadDocument>(document: T): T {

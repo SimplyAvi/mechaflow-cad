@@ -1,7 +1,7 @@
 {
   "libraryId": "mechaflow-standard",
   "title": "MechaFlow seed library of standard parts",
-  "note": "Facts only, taken from the sources listed here and restated in our own words. Ratings are published or derived figures, not a certification of any part. Prices are list prices seen on the date shown; an item without a price has none recorded.",
+  "note": "Facts only, taken from the sources listed here and restated in our own words. Ratings are published or derived figures, not a certification of any part. Prices are list prices seen on the date shown, and masses are as published; an item without a price or a mass has none recorded.",
   "sources": [
     { "id": "optimas-proof-load", "issuingBody": "Optimas", "identifier": "ISO metric thread proof loads", "kind": "datasheet", "title": "ISO metric thread stress areas and proof loads", "url": "https://optimas.com/technical-resources/iso-metric-thread-proof-loads/", "retrievedOn": "2026-12-16", "summary": "Stress area and property class 8.8 proof load for metric coarse threads, as published by a fastener distributor." },
     { "id": "fastenal-mechanical", "issuingBody": "Fastenal", "identifier": "Mechanical properties of metric fasteners", "kind": "datasheet", "title": "Mechanical properties of metric fasteners", "url": "https://crafter.fastenal.com/static-assets/pdfs/Mechanical_Properties_of_Metric_Fasteners.pdf", "retrievedOn": "2026-12-16", "summary": "Proof, yield and tensile strengths of metric fastener property classes." },
@@ -9,20 +9,26 @@
     { "id": "fasten-iso4032", "issuingBody": "fasten.it", "identifier": "ISO 4032 dimension table", "kind": "datasheet", "title": "Hexagon nut dimensions (ISO 4032)", "url": "https://fasten.it/norms/norm/din_en_iso_4032", "retrievedOn": "2026-12-16", "summary": "Width across flats and nut height by thread." },
     { "id": "toolbox-nut-proof", "issuingBody": "Engineering ToolBox", "identifier": "Metric nut proof loads", "kind": "datasheet", "title": "Proof loads of metric coarse thread nuts", "url": "https://www.engineeringtoolbox.com/metric-nut-proof-load-d_2029.html", "retrievedOn": "2026-12-16", "summary": "Nut proof load by thread and property class, from M5 upwards." },
     { "id": "fasten-iso7089", "issuingBody": "fasten.it", "identifier": "ISO 7089 dimension table", "kind": "datasheet", "title": "Plain washer dimensions (ISO 7089)", "url": "https://fasten.it/norms/norm/din_en_iso_7089", "retrievedOn": "2026-12-16", "summary": "Hole diameter, outside diameter and thickness by thread." },
-    { "id": "nsk-catalog", "issuingBody": "NSK", "identifier": "Rolling bearings catalog E126h", "kind": "datasheet", "title": "NSK rolling bearings catalog, miniature ball bearings", "url": "https://www.nsk.com/common/data/ctrgPdf/bearings/e126h.pdf", "retrievedOn": "2026-12-16", "summary": "Boundary dimensions, basic load ratings and limiting speeds of 625 and 608 series ball bearings." },
+    { "id": "nsk-catalog", "issuingBody": "NSK", "identifier": "Rolling bearings catalog E126h", "kind": "datasheet", "title": "NSK rolling bearings catalog, miniature ball bearings", "url": "https://www.nsk.com/common/data/ctrgPdf/bearings/e126h.pdf", "retrievedOn": "2026-12-16", "summary": "Boundary dimensions, basic load ratings, limiting speeds and masses of 625 and 608 series ball bearings." },
     { "id": "nsk-deep-groove", "issuingBody": "NSK", "identifier": "Single-row deep groove ball bearings", "kind": "datasheet", "title": "NSK single-row deep groove ball bearing table", "url": "https://www.nsk.com/engineering/products/bearings/ball-bearings/deep-groove-ball-bearings/single-row-deep-groove-ball-bearings.html", "retrievedOn": "2026-12-16", "summary": "Boundary dimensions, basic load ratings and limiting speeds of 6000 and 6200 series ball bearings." },
     { "id": "adafruit-608zz", "issuingBody": "Adafruit", "identifier": "Product 1178", "kind": "datasheet", "title": "608ZZ radial ball bearing, set of 4", "url": "https://www.adafruit.com/product/1178", "retrievedOn": "2026-12-16", "summary": "List price of a set of four generic 608ZZ bearings." },
     { "id": "stepperonline-17hs19", "issuingBody": "StepperOnline", "identifier": "17HS19-2004S1", "kind": "datasheet", "title": "17HS19-2004S1 NEMA 17 stepper motor datasheet", "url": "https://files.omc-stepperonline.com/17HS19-2004S1_Full_Datasheet.pdf", "retrievedOn": "2026-12-16", "summary": "Holding torque, electrical data, ambient range and mounting dimensions of a NEMA 17 stepper." },
     { "id": "stepperonline-17hs19-shop", "issuingBody": "StepperOnline", "identifier": "17HS19-2004S1 listing", "kind": "datasheet", "title": "17HS19-2004S1 product listing", "url": "https://www.omc-stepperonline.com/nema-17-bipolar-59ncm-84oz-in-2a-42x48mm-4-wires-w-1m-cable-connector-17hs19-2004s1", "retrievedOn": "2026-12-16", "summary": "List price and weight." },
     { "id": "stepperonline-23hs22", "issuingBody": "StepperOnline", "identifier": "23HS22-2804S listing", "kind": "datasheet", "title": "23HS22-2804S NEMA 23 stepper motor listing", "url": "https://www.omc-stepperonline.com/nema-23-bipolar-1-8deg-1-26nm-178-4oz-in-2-8a-2-5v-57x57x56mm-4-wires-23hs22-2804s", "retrievedOn": "2026-12-16", "summary": "Holding torque, current, shaft and body size, weight and list price. The listing's title and body state slightly different torques; the body figure is recorded." },
-    { "id": "pololu-4752", "issuingBody": "Pololu", "identifier": "Item 4752", "kind": "datasheet", "title": "30:1 metal gearmotor 37D, 12 V, with encoder", "url": "https://www.pololu.com/product/4752", "retrievedOn": "2026-12-16", "summary": "No-load speed, extrapolated stall torque, recommended continuous load limit and list price." },
+    { "id": "pololu-4752", "issuingBody": "Pololu", "identifier": "Item 4752", "kind": "datasheet", "title": "30:1 metal gearmotor 37D, 12 V, with encoder", "url": "https://www.pololu.com/product/4752", "retrievedOn": "2026-12-16", "summary": "No-load speed, extrapolated stall torque, recommended continuous load limit, weight and list price." },
     { "id": "pololu-37d-drawing", "issuingBody": "Pololu", "identifier": "37D dimension diagram", "kind": "datasheet", "title": "37D metal gearmotor dimension diagram", "url": "https://www.pololu.com/file/0J1735/37d-metal-gearmotors-dimension-diagram.pdf", "retrievedOn": "2026-12-16", "summary": "Gearbox diameter, gearbox length by ratio and output shaft size." },
-    { "id": "pololu-3051", "issuingBody": "Pololu", "identifier": "Item 3051", "kind": "datasheet", "title": "75:1 micro metal gearmotor HPCB, 12 V", "url": "https://www.pololu.com/product/3051", "retrievedOn": "2026-12-16", "summary": "No-load speed, extrapolated stall torque, load guidance, size and list price." },
+    { "id": "pololu-3051", "issuingBody": "Pololu", "identifier": "Item 3051", "kind": "datasheet", "title": "75:1 micro metal gearmotor HPCB, 12 V", "url": "https://www.pololu.com/product/3051", "retrievedOn": "2026-12-16", "summary": "No-load speed, extrapolated stall torque, load guidance, size, weight and list price." },
     { "id": "pololu-micro-drawing", "issuingBody": "Pololu", "identifier": "Micro metal gearmotor dimensions", "kind": "datasheet", "title": "Micro metal gearmotor dimension drawing", "url": "https://www.pololu.com/file/0J949/micro-metal-gearmotor-dimensions.pdf", "retrievedOn": "2026-12-16", "summary": "Gearbox and motor lengths of the micro metal gearmotor family." },
-    { "id": "adafruit-sg92r", "issuingBody": "Adafruit", "identifier": "Product 169", "kind": "datasheet", "title": "TowerPro SG92R micro servo", "url": "https://www.adafruit.com/product/169", "retrievedOn": "2026-12-16", "summary": "Size, voltage, torque, speed, temperature range and list price of a micro servo." },
-    { "id": "adafruit-sg5010", "issuingBody": "Adafruit", "identifier": "Product 155", "kind": "datasheet", "title": "TowerPro SG-5010 standard servo", "url": "https://www.adafruit.com/product/155", "retrievedOn": "2026-12-16", "summary": "Size, voltage, torque, speed, temperature range and list price of a standard servo." },
+    { "id": "adafruit-sg92r", "issuingBody": "Adafruit", "identifier": "Product 169", "kind": "datasheet", "title": "TowerPro SG92R micro servo", "url": "https://www.adafruit.com/product/169", "retrievedOn": "2026-12-16", "summary": "Size, weight, voltage, torque, speed, temperature range and list price of a micro servo." },
+    { "id": "adafruit-sg5010", "issuingBody": "Adafruit", "identifier": "Product 155", "kind": "datasheet", "title": "TowerPro SG-5010 standard servo", "url": "https://www.adafruit.com/product/155", "retrievedOn": "2026-12-16", "summary": "Size, weight, voltage, torque, speed, temperature range and list price of a standard servo." },
     { "id": "towerpro-mg996r", "issuingBody": "TowerPro", "identifier": "MG996R", "kind": "datasheet", "title": "MG996R metal gear servo datasheet", "url": "https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/f2017/kmv48_rp625/kmv48_rp625/kmv48_rp625/MG996RTowerPro.pdf", "retrievedOn": "2026-12-16", "summary": "Size, weight, stall torque and speed of a metal gear servo." },
-    { "id": "teknic-2321s", "issuingBody": "Teknic", "identifier": "CPM-SDSK-2321S-RLN", "kind": "datasheet", "title": "ClearPath-SDSK CPM-SDSK-2321S-RLN model page", "url": "https://teknic.com/model-info/CPM-SDSK-2321S-RLN/", "retrievedOn": "2026-12-16", "summary": "Continuous and peak torque and top speed at 75 V, shaft load limits, ambient range and single-unit motor price of an industrial integrated servo." }
+    { "id": "teknic-2321s", "issuingBody": "Teknic", "identifier": "CPM-SDSK-2321S-RLN", "kind": "datasheet", "title": "ClearPath-SDSK CPM-SDSK-2321S-RLN model page", "url": "https://teknic.com/model-info/CPM-SDSK-2321S-RLN/", "retrievedOn": "2026-12-16", "summary": "Continuous and peak torque and top speed at 75 V, shaft load limits, ambient range and single-unit motor price of an industrial integrated servo." },
+    { "id": "aspen-din912", "issuingBody": "Aspen Fasteners", "identifier": "DIN 912 specification sheet", "kind": "datasheet", "title": "Socket head cap screw dimensions and weights", "url": "https://www.aspenfasteners.com/content/pdf/Metric_DIN_912_spec.pdf", "retrievedOn": "2026-12-16", "summary": "Weight per 1000 pieces by thread and length of DIN 912 socket head cap screws, compiled from public sources." },
+    { "id": "aspen-iso4032", "issuingBody": "Aspen Fasteners", "identifier": "DIN 934 / ISO 4032 specification sheet", "kind": "datasheet", "title": "Hexagon nut dimensions and weights", "url": "https://www.aspenfasteners.com/content/pdf/Metric_ISO_4032_spec.pdf", "retrievedOn": "2026-12-16", "summary": "Weight per 1000 pieces of metric hexagon nuts by thread, compiled from public sources." },
+    { "id": "aspen-din125", "issuingBody": "Aspen Fasteners", "identifier": "DIN 125 specification sheet", "kind": "datasheet", "title": "Flat washer dimensions and weights", "url": "https://www.aspenfasteners.com/content/pdf/Metric_DIN_125_spec.pdf", "retrievedOn": "2026-12-16", "summary": "Weight per 1000 pieces of DIN 125 flat washers by thread, compiled from public sources." },
+    { "id": "aft-fasteners", "issuingBody": "AFT Fasteners", "identifier": "Metric screw and washer listings", "kind": "datasheet", "title": "Pack prices of metric socket head cap screws and washers", "url": "https://www.aftfasteners.com/", "retrievedOn": "2026-12-16", "summary": "List prices of packs of zinc plated DIN 912 class 8.8 screws and DIN 125A washers. Each price links its own listing." },
+    { "id": "nsk-6000zz", "issuingBody": "NSK", "identifier": "6000ZZ product page", "kind": "datasheet", "title": "NSK 6000ZZ deep groove ball bearing", "url": "https://www.oss.nsk.com/6000zz-dgbb-sr.html", "retrievedOn": "2026-12-16", "summary": "Boundary dimensions, load ratings and approximate mass of the 6000ZZ." },
+    { "id": "nsk-6200", "issuingBody": "NSK", "identifier": "6200 product page", "kind": "datasheet", "title": "NSK 6200 deep groove ball bearing", "url": "https://www.oss.nsk.com/6200-dgbb-sr.html", "retrievedOn": "2026-12-16", "summary": "Boundary dimensions, load ratings and approximate mass of the 6200." }
   ],
   "templateItems": {
     "joint-motor": ["motor-nema17-17hs19-2004s1", "motor-nema23-23hs22-2804s", "motor-teknic-cpm-sdsk-2321s", "motor-pololu-37d-30-1"],
@@ -36,12 +42,75 @@
     "tensileStrengthMpa": 800,
     "shearFactor": 0.6,
     "sourceIds": ["fasten-iso4762", "optimas-proof-load", "fastenal-mechanical"],
+    "massSourceId": "aspen-din912",
+    "priceSource": { "sourceId": "aft-fasteners", "packQuantity": 100, "retrievedOn": "2026-12-16", "note": "Zinc plated, sold as DIN 912 class 8.8, the standard ISO 4762 replaced." },
     "sizes": [
-      { "thread": "M3", "pitchMm": 0.5, "headDiameterMm": 5.5, "headHeightMm": 3, "socketMm": 2.5, "stressAreaMm2": 5.03, "proofLoadN": 2920, "lengthsMm": [6, 8, 10, 12, 16, 20, 25, 30] },
-      { "thread": "M4", "pitchMm": 0.7, "headDiameterMm": 7, "headHeightMm": 4, "socketMm": 3, "stressAreaMm2": 8.78, "proofLoadN": 5100, "lengthsMm": [8, 10, 12, 16, 20, 25, 30, 35, 40] },
-      { "thread": "M5", "pitchMm": 0.8, "headDiameterMm": 8.5, "headHeightMm": 5, "socketMm": 4, "stressAreaMm2": 14.2, "proofLoadN": 8230, "lengthsMm": [8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50] },
-      { "thread": "M6", "pitchMm": 1, "headDiameterMm": 10, "headHeightMm": 6, "socketMm": 5, "stressAreaMm2": 20.1, "proofLoadN": 11600, "lengthsMm": [10, 12, 16, 20, 25, 30, 35, 40, 45, 50] },
-      { "thread": "M8", "pitchMm": 1.25, "headDiameterMm": 13, "headHeightMm": 8, "socketMm": 6, "stressAreaMm2": 36.6, "proofLoadN": 21200, "lengthsMm": [12, 16, 20, 25, 30, 35, 40, 45, 50] }
+      { "thread": "M3", "pitchMm": 0.5, "headDiameterMm": 5.5, "headHeightMm": 3, "socketMm": 2.5, "stressAreaMm2": 5.03, "proofLoadN": 2920, "lengthsMm": [6, 8, 10, 12, 16, 20, 25, 30],
+        "massG": { "6": 0.71, "8": 0.8, "10": 0.88, "12": 0.96, "16": 1.16, "20": 1.36, "25": 1.61, "30": 1.86 },
+        "price": {
+          "6": { "packUsd": 5.23, "url": "https://www.aftfasteners.com/m3-0-50-x-6-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "8": { "packUsd": 5.46, "url": "https://www.aftfasteners.com/m3-0-50-x-8-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "10": { "packUsd": 5.69, "url": "https://www.aftfasteners.com/m3-0-50-x-10-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "12": { "packUsd": 5.81, "url": "https://www.aftfasteners.com/m3-0-50-x-12-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "16": { "packUsd": 6.46, "url": "https://www.aftfasteners.com/m3-0-50-x-16-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "20": { "packUsd": 7.23, "url": "https://www.aftfasteners.com/m3-0-50-x-20-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "30": { "packUsd": 9.25, "url": "https://www.aftfasteners.com/m3-0-50-x-30-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" }
+        } },
+      { "thread": "M4", "pitchMm": 0.7, "headDiameterMm": 7, "headHeightMm": 4, "socketMm": 3, "stressAreaMm2": 8.78, "proofLoadN": 5100, "lengthsMm": [8, 10, 12, 16, 20, 25, 30, 35, 40],
+        "massG": { "8": 1.65, "10": 1.8, "12": 1.95, "16": 2.25, "20": 2.85, "25": 3.15, "30": 3.65, "35": 4.15, "40": 4.65 },
+        "price": {
+          "8": { "packUsd": 5.69, "url": "https://www.aftfasteners.com/m4-0-70-x-8-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "10": { "packUsd": 6.35, "url": "https://www.aftfasteners.com/m4-0-70-x-10-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "12": { "packUsd": 6.79, "url": "https://www.aftfasteners.com/m4-0-70-x-12-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "16": { "packUsd": 6.38, "url": "https://www.aftfasteners.com/m4-0-70-x-16-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "20": { "packUsd": 11.19, "url": "https://www.aftfasteners.com/m4-0-70-x-20-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "25": { "packUsd": 11.25, "url": "https://www.aftfasteners.com/m4-0-70-x-25-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "30": { "packUsd": 14.54, "url": "https://www.aftfasteners.com/m4-0-70-x-30-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "35": { "packUsd": 10.08, "url": "https://www.aftfasteners.com/m4-0-70-x-35-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "40": { "packUsd": 12.04, "url": "https://www.aftfasteners.com/m4-0-70-x-40-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" }
+        } },
+      { "thread": "M5", "pitchMm": 0.8, "headDiameterMm": 8.5, "headHeightMm": 5, "socketMm": 4, "stressAreaMm2": 14.2, "proofLoadN": 8230, "lengthsMm": [8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50],
+        "massG": { "10": 2.7, "12": 2.95, "16": 3.45, "20": 4.01, "25": 4.78, "30": 5.55, "35": 6.32, "40": 7.09, "45": 7.88, "50": 8.63 },
+        "price": {
+          "8": { "packUsd": 6.38, "url": "https://www.aftfasteners.com/m5-0-80-x-8-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "10": { "packUsd": 8.35, "url": "https://www.aftfasteners.com/m5-0-80-x-10-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "12": { "packUsd": 7.73, "url": "https://www.aftfasteners.com/m5-0-80-x-12-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "16": { "packUsd": 7.94, "url": "https://www.aftfasteners.com/m5-0-80-x-16-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "20": { "packUsd": 11.42, "url": "https://www.aftfasteners.com/m5-0-80-x-20-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "25": { "packUsd": 7.73, "url": "https://www.aftfasteners.com/m5-0-80-x-25-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "30": { "packUsd": 16.58, "url": "https://www.aftfasteners.com/m5-0-80-x-30-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "35": { "packUsd": 11.88, "url": "https://www.aftfasteners.com/m5-0-80-x-35-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "40": { "packUsd": 12.98, "url": "https://www.aftfasteners.com/m5-0-80-x-40-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "45": { "packUsd": 18.92, "url": "https://www.aftfasteners.com/m5-0-80-x-45-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "50": { "packUsd": 22.87, "url": "https://www.aftfasteners.com/m5-0-80-x-50-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" }
+        } },
+      { "thread": "M6", "pitchMm": 1, "headDiameterMm": 10, "headHeightMm": 6, "socketMm": 5, "stressAreaMm2": 20.1, "proofLoadN": 11600, "lengthsMm": [10, 12, 16, 20, 25, 30, 35, 40, 45, 50],
+        "massG": { "10": 4.7, "12": 5.07, "16": 5.75, "20": 6.53, "25": 7.59, "30": 8.7, "35": 9.91, "40": 11, "45": 12.1, "50": 13.2 },
+        "price": {
+          "10": { "packUsd": 11.73, "url": "https://www.aftfasteners.com/m6-1-00-x-10-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "12": { "packUsd": 9.56, "url": "https://www.aftfasteners.com/m6-1-00-x-12-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "16": { "packUsd": 10.12, "url": "https://www.aftfasteners.com/m6-1-00-x-16-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "20": { "packUsd": 10.79, "url": "https://www.aftfasteners.com/m6-1-00-x-20-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "25": { "packUsd": 11.48, "url": "https://www.aftfasteners.com/m6-1-00-x-25-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "30": { "packUsd": 10.62, "url": "https://www.aftfasteners.com/m6-1-00-x-30-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "35": { "packUsd": 13.48, "url": "https://www.aftfasteners.com/m6-1-00-x-35-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "40": { "packUsd": 14.6, "url": "https://www.aftfasteners.com/m6-1-00-x-40-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "45": { "packUsd": 15.69, "url": "https://www.aftfasteners.com/m6-1-00-x-45-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "50": { "packUsd": 15.88, "url": "https://www.aftfasteners.com/m6-1-00-x-50-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" }
+        } },
+      { "thread": "M8", "pitchMm": 1.25, "headDiameterMm": 13, "headHeightMm": 8, "socketMm": 6, "stressAreaMm2": 36.6, "proofLoadN": 21200, "lengthsMm": [12, 16, 20, 25, 30, 35, 40, 45, 50],
+        "massG": { "16": 12.1, "20": 13.4, "25": 15, "30": 16.9, "35": 18.9, "40": 20.9, "45": 22.9, "50": 24.9 },
+        "price": {
+          "12": { "packUsd": 19.98, "url": "https://www.aftfasteners.com/m8-1-25-x-12-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "16": { "packUsd": 18.4, "url": "https://www.aftfasteners.com/m8-1-25-x-16-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "20": { "packUsd": 18.79, "url": "https://www.aftfasteners.com/m8-1-25-x-20-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "25": { "packUsd": 19.77, "url": "https://www.aftfasteners.com/m8-1-25-x-25-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "30": { "packUsd": 22.75, "url": "https://www.aftfasteners.com/m8-1-25-x-30-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "35": { "packUsd": 23.19, "url": "https://www.aftfasteners.com/m8-1-25-x-35-mm-fully-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "40": { "packUsd": 28.08, "url": "https://www.aftfasteners.com/m8-1-25-x-40-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "45": { "packUsd": 30.12, "url": "https://www.aftfasteners.com/m8-1-25-x-45-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" },
+          "50": { "packUsd": 34.21, "url": "https://www.aftfasteners.com/m8-1-25-x-50-mm-partially-threaded-socket-head-cap-screws-8-8-din-912-alloy-zinc-cr-3-100-pkg/" }
+        } }
     ]
   },
   "nuts": {
@@ -50,37 +119,42 @@
     "propertyClass": "8",
     "sourceIds": ["fasten-iso4032"],
     "proofLoadSourceId": "toolbox-nut-proof",
+    "massSourceId": "aspen-iso4032",
     "sizes": [
-      { "thread": "M3", "acrossFlatsMm": 5.5, "heightMm": 2.4, "proofLoadN": null, "price": { "amountUsd": 0.12, "sourceId": null, "note": "Pack of 25 generic zinc-plated steel M3 nuts at US$2.97; property class not stated.", "url": "https://www.pololu.com/product/1069", "retrievedOn": "2026-12-16" } },
-      { "thread": "M4", "acrossFlatsMm": 7, "heightMm": 3.2, "proofLoadN": null, "price": null },
-      { "thread": "M5", "acrossFlatsMm": 8, "heightMm": 4.7, "proofLoadN": 12140, "price": null },
-      { "thread": "M6", "acrossFlatsMm": 10, "heightMm": 5.2, "proofLoadN": 17200, "price": null },
-      { "thread": "M8", "acrossFlatsMm": 13, "heightMm": 6.8, "proofLoadN": 31800, "price": null }
+      { "thread": "M3", "acrossFlatsMm": 5.5, "heightMm": 2.4, "proofLoadN": null, "massG": 0.38, "price": { "amountUsd": 0.12, "sourceId": null, "note": "Pack of 25 generic zinc-plated steel M3 nuts at US$2.97; property class not stated.", "url": "https://www.pololu.com/product/1069", "retrievedOn": "2026-12-16" } },
+      { "thread": "M4", "acrossFlatsMm": 7, "heightMm": 3.2, "proofLoadN": null, "massG": 0.81, "price": null },
+      { "thread": "M5", "acrossFlatsMm": 8, "heightMm": 4.7, "proofLoadN": 12140, "massG": 1.23, "price": null },
+      { "thread": "M6", "acrossFlatsMm": 10, "heightMm": 5.2, "proofLoadN": 17200, "massG": 2.5, "price": null },
+      { "thread": "M8", "acrossFlatsMm": 13, "heightMm": 6.8, "proofLoadN": 31800, "massG": 5.2, "price": null }
     ]
   },
   "washers": {
     "version": "1",
     "standard": "ISO 7089",
     "sourceIds": ["fasten-iso7089"],
+    "massSourceId": "aspen-din125",
+    "massNote": "The sheet weighs DIN 125 washers, whose M6 and M8 are slightly wider than ISO 7089 (12.5 and 17 mm against 12 and 16 mm).",
+    "priceSource": { "sourceId": "aft-fasteners", "retrievedOn": "2026-12-16", "note": "Zinc plated DIN 125A washer, 140 HV." },
     "sizes": [
-      { "thread": "M3", "holeMm": 3.2, "outerMm": 7, "thicknessMm": 0.5 },
-      { "thread": "M4", "holeMm": 4.3, "outerMm": 9, "thicknessMm": 0.8 },
-      { "thread": "M5", "holeMm": 5.3, "outerMm": 10, "thicknessMm": 1 },
-      { "thread": "M6", "holeMm": 6.4, "outerMm": 12, "thicknessMm": 1.6 },
-      { "thread": "M8", "holeMm": 8.4, "outerMm": 16, "thicknessMm": 1.6 }
+      { "thread": "M3", "holeMm": 3.2, "outerMm": 7, "thicknessMm": 0.5, "massG": 0.12, "price": { "packUsd": 6.25, "packQuantity": 2500, "url": "https://www.aftfasteners.com/m3-din-125a-flat-washer-140-hv-zinc-cr-3-2-500-pkg/" } },
+      { "thread": "M4", "holeMm": 4.3, "outerMm": 9, "thicknessMm": 0.8, "massG": 0.3, "price": { "packUsd": 4.23, "packQuantity": 1000, "url": "https://www.aftfasteners.com/m4-flat-washer-din-125a-zinc-cr-3-low-carbon-metric/" } },
+      { "thread": "M5", "holeMm": 5.3, "outerMm": 10, "thicknessMm": 1, "massG": 0.44, "price": { "packUsd": 5.58, "packQuantity": 1000, "url": "https://www.aftfasteners.com/m5-flat-washer-din-125a-zinc-cr-3-low-carbon-metric/" } },
+      { "thread": "M6", "holeMm": 6.4, "outerMm": 12, "thicknessMm": 1.6, "massG": 1.14, "price": { "packUsd": 1.92, "packQuantity": 200, "url": "https://www.aftfasteners.com/m6-flat-washer-din-125a-zinc-cr-3-low-carbon-metric/" } },
+      { "thread": "M8", "holeMm": 8.4, "outerMm": 16, "thicknessMm": 1.6, "massG": 2.14, "price": { "packUsd": 2.73, "packQuantity": 200, "url": "https://www.aftfasteners.com/m8-flat-washer-din-125a-zinc-cr-3-low-carbon-metric/" } }
     ]
   },
   "bearings": [
-    { "itemId": "bearing-625zz", "version": "1", "designation": "625ZZ", "boreMm": 5, "outerMm": 16, "widthMm": 5, "dynamicLoadN": 1730, "staticLoadN": 670, "limitingSpeedRpm": 36000, "sourceId": "nsk-catalog", "price": null },
-    { "itemId": "bearing-608zz", "version": "1", "designation": "608ZZ", "boreMm": 8, "outerMm": 22, "widthMm": 7, "dynamicLoadN": 3300, "staticLoadN": 1370, "limitingSpeedRpm": 34000, "sourceId": "nsk-catalog", "price": { "amountUsd": 1.74, "sourceId": "adafruit-608zz", "note": "Set of 4 generic 608ZZ (not NSK) at US$6.95.", "retrievedOn": "2026-12-16" } },
-    { "itemId": "bearing-6000zz", "version": "1", "designation": "6000ZZ", "boreMm": 10, "outerMm": 26, "widthMm": 8, "dynamicLoadN": 5050, "staticLoadN": 1970, "limitingSpeedRpm": 30000, "sourceId": "nsk-deep-groove", "price": null },
-    { "itemId": "bearing-6200", "version": "1", "designation": "6200", "boreMm": 10, "outerMm": 30, "widthMm": 9, "dynamicLoadN": 5600, "staticLoadN": 2390, "limitingSpeedRpm": 28000, "sourceId": "nsk-deep-groove", "price": null }
+    { "itemId": "bearing-625zz", "version": "1", "designation": "625ZZ", "boreMm": 5, "outerMm": 16, "widthMm": 5, "dynamicLoadN": 1730, "staticLoadN": 670, "limitingSpeedRpm": 36000, "massG": 4.86, "massSourceId": "nsk-catalog", "sourceId": "nsk-catalog", "price": null },
+    { "itemId": "bearing-608zz", "version": "1", "designation": "608ZZ", "boreMm": 8, "outerMm": 22, "widthMm": 7, "dynamicLoadN": 3300, "staticLoadN": 1370, "limitingSpeedRpm": 34000, "massG": 12.2, "massSourceId": "nsk-catalog", "sourceId": "nsk-catalog", "price": { "amountUsd": 1.74, "sourceId": "adafruit-608zz", "note": "Set of 4 generic 608ZZ (not NSK) at US$6.95.", "retrievedOn": "2026-12-16" } },
+    { "itemId": "bearing-6000zz", "version": "1", "designation": "6000ZZ", "boreMm": 10, "outerMm": 26, "widthMm": 8, "dynamicLoadN": 5050, "staticLoadN": 1970, "limitingSpeedRpm": 30000, "massG": 18, "massSourceId": "nsk-6000zz", "sourceId": "nsk-deep-groove", "price": null },
+    { "itemId": "bearing-6200", "version": "1", "designation": "6200", "boreMm": 10, "outerMm": 30, "widthMm": 9, "dynamicLoadN": 5600, "staticLoadN": 2390, "limitingSpeedRpm": 28000, "massG": 32, "massSourceId": "nsk-6200", "sourceId": "nsk-deep-groove", "price": null }
   ],
   "motors": [
     {
       "itemId": "motor-nema17-17hs19-2004s1", "version": "1", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
+      "massG": 390, "massSourceId": "stepperonline-17hs19-shop",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 42.3, "lengthMm": 48, "shaftMm": 5, "shaftLengthMm": 24 },
-      "facts": [["Current", "2.0 A per phase"], ["Step angle", "1.8°"], ["Mounting", "4 × M3, 31 mm square, 4.5 mm deep"], ["Pilot", "22 mm"], ["Weight", "390 g"]],
+      "facts": [["Current", "2.0 A per phase"], ["Step angle", "1.8°"], ["Mounting", "4 × M3, 31 mm square, 4.5 mm deep"], ["Pilot", "22 mm"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.59, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-17hs19" },
         { "quantity": "temperatureC", "min": -10, "limit": 50, "label": "Ambient temperature", "basis": "Published ambient range.", "sourceId": "stepperonline-17hs19" }
@@ -90,8 +164,9 @@
     },
     {
       "itemId": "motor-nema23-23hs22-2804s", "version": "1", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
+      "massG": 700, "massSourceId": "stepperonline-23hs22",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 57, "lengthMm": 56, "shaftMm": 6.35, "shaftLengthMm": 21 },
-      "facts": [["Current", "2.8 A per phase"], ["Step angle", "1.8°"], ["Weight", "700 g"]],
+      "facts": [["Current", "2.8 A per phase"], ["Step angle", "1.8°"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 1.24, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-23hs22" }
       ],
@@ -100,6 +175,7 @@
     },
     {
       "itemId": "motor-pololu-37d-30-1", "version": "1", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
+      "massG": 200, "massSourceId": "pololu-4752",
       "envelope": { "kind": "shaft-motor", "body": "circle", "faceMm": 36.8, "lengthMm": 52.2, "shaftMm": 6, "shaftLengthMm": 16 },
       "facts": [["Voltage", "12 V"], ["No-load current", "200 mA"], ["Stall current", "5.5 A"], ["Stall torque", "1.37 N·m (14 kg·cm, extrapolated)"], ["Body length", "Gearbox and motor; the encoder is not drawn"]],
       "ratings": [
@@ -111,6 +187,7 @@
     },
     {
       "itemId": "motor-pololu-micro-75-1", "version": "1", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
+      "massG": 9.5, "massSourceId": "pololu-3051",
       "envelope": { "kind": "box", "sizeMm": [10, 12, 24], "shaftMm": 3, "shaftLengthMm": 9 },
       "facts": [["Voltage", "12 V"], ["No-load current", "80 mA"], ["Stall current", "0.75 A"], ["Cross section", "10 × 12 mm"], ["Body length", "24 mm: 9 mm gearbox and 15 mm motor"], ["Shaft", "3 mm D shaft, 9 mm long"]],
       "ratings": [
@@ -122,8 +199,9 @@
     },
     {
       "itemId": "servo-sg92r", "version": "1", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
+      "massG": 9, "massSourceId": "adafruit-sg92r",
       "envelope": { "kind": "box", "sizeMm": [23, 11, 29] },
-      "facts": [["Voltage", "3 to 6 V, 4.8 V nominal"], ["Weight", "9 g"], ["Gears", "Plastic"]],
+      "facts": [["Voltage", "3 to 6 V, 4.8 V nominal"], ["Gears", "Plastic"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.245, "label": "Torque at 4.8 V", "basis": "2.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg92r", "stall": true },
         { "quantity": "speedRpm", "limit": 100, "label": "Speed at 4.8 V", "basis": "0.1 s per 60° as listed.", "sourceId": "adafruit-sg92r" },
@@ -134,8 +212,9 @@
     },
     {
       "itemId": "servo-sg5010", "version": "1", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
+      "massG": 47, "massSourceId": "adafruit-sg5010",
       "envelope": { "kind": "box", "sizeMm": [40.6, 20.5, 38] },
-      "facts": [["Voltage", "4.8 to 6 V"], ["Weight", "47 g"], ["Spline", "25 teeth"]],
+      "facts": [["Voltage", "4.8 to 6 V"], ["Spline", "25 teeth"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.539, "label": "Torque at 5 V", "basis": "5.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg5010", "stall": true },
         { "quantity": "speedRpm", "limit": 50, "label": "Speed at 4.8 V", "basis": "0.2 s per 60° as listed.", "sourceId": "adafruit-sg5010" },
@@ -146,8 +225,9 @@
     },
     {
       "itemId": "servo-mg996r", "version": "1", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
+      "massG": 55, "massSourceId": "towerpro-mg996r",
       "envelope": { "kind": "box", "sizeMm": [40.7, 19.7, 42.9] },
-      "facts": [["Voltage", "4.8 to 7.2 V"], ["Weight", "55 g"], ["Stall current", "2.5 A at 6 V"]],
+      "facts": [["Voltage", "4.8 to 7.2 V"], ["Stall current", "2.5 A at 6 V"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.922, "label": "Stall torque at 4.8 V", "basis": "Stall torque, 9.4 kgf·cm. Not a continuous rating.", "sourceId": "towerpro-mg996r", "stall": true },
         { "quantity": "speedRpm", "limit": 58.8, "label": "Speed at 4.8 V", "basis": "0.17 s per 60° with no load.", "sourceId": "towerpro-mg996r" }
@@ -157,8 +237,9 @@
     },
     {
       "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "1", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
+      "massG": 900, "massSourceId": "teknic-2321s",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 59.2, "lengthMm": 103.9, "shaftMm": 9.52, "shaftLengthMm": null },
-      "facts": [["Voltage", "24 to 75 V DC"], ["Peak torque", "3.5 N·m at 75 V"], ["Shaft", "9.52 mm (length not recorded, not drawn)"], ["Maximum radial load", "111.2 N"], ["Maximum thrust load", "22.2 N"], ["Weight", "0.9 kg"]],
+      "facts": [["Voltage", "24 to 75 V DC"], ["Peak torque", "3.5 N·m at 75 V"], ["Shaft", "9.52 mm (length not recorded, not drawn)"], ["Maximum radial load", "111.2 N"], ["Maximum thrust load", "22.2 N"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.69, "label": "Continuous (RMS) torque", "basis": "Continuous torque at 75 V. Derated above 40 °C ambient on some models.", "sourceId": "teknic-2321s" },
         { "quantity": "speedRpm", "limit": 3240, "label": "Maximum speed", "basis": "At 75 V. Lower supply voltages reduce it.", "sourceId": "teknic-2321s" },

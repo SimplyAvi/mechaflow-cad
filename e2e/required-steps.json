@@ -11,6 +11,7 @@
     "arm.feature-history",
     "arm.gripper-tree",
     "arm.intent",
+    "arm.joint-sizing",
     "arm.joints",
     "arm.keep-modeling",
     "arm.kernel-features",
