@@ -9,6 +9,7 @@ import {
   acceptProposal, blockedReason, editProposal, pendingProposals, previewDocument, proposalsOf, proposeDocument,
   rejectProposal, reopenProposal,
 } from './proposals';
+import { mobility } from './mates';
 import { matchRecipe, recipeById } from './recipes';
 import { addPoint, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { profileOf } from './sketchGeometry';
@@ -95,8 +96,9 @@ describe('recipe geometry', () => {
     expect(accepted.instances.map(instance => instance.name).filter(name => !name.startsWith('M3 '))).toEqual([
       'Motor mount plate', 'Output link', 'NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)',
     ]);
-    expect(accepted.mates).toHaveLength(1);
-    expect(accepted.mates[0]).toMatchObject({ kind: 'revolute', motion: 'driven' });
+    const [joined, ...others] = accepted.mates.filter(mate => mate.kind !== 'fastened');
+    expect([joined, ...others]).toHaveLength(1);
+    expect(joined).toMatchObject({ kind: 'revolute', motion: 'driven' });
     const [mount, link] = documentSolids(accepted);
     expect(featureSize(mount.feature)).toEqual([50.3, 50.3, 6]);
     expect(volumeMm3(mount.feature)).toBeCloseTo((50.3 ** 2 - Math.PI * 11.25 ** 2 - 4 * Math.PI * 1.7 ** 2) * 6, 6);
@@ -125,6 +127,10 @@ describe('recipe geometry', () => {
     expect(at('M3 plain washer').map(position => position[2])).toEqual(Array(4).fill(6));
     expect(at('M3 × 10').map(position => position[2])).toEqual(Array(4).fill(6.5));
     expect(accepted.parts.filter(part => part.source.kind === 'library')).toHaveLength(3);
+    // Every piece of hardware is fastened to the mount, and the joint is the only freedom.
+    const hardware = accepted.mates.filter(mate => mate.kind === 'fastened');
+    expect(hardware.map(mate => mate.ends[0].instanceId)).toEqual(Array(9).fill(accepted.instances[0].id));
+    expect(mobility(accepted)).toMatchObject({ dof: 1, loops: 0 });
   });
 
   it('leaves the screws out where the library motor has no known thread', () => {

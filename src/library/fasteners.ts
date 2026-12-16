@@ -69,7 +69,7 @@ export function holesOf(part: PartDocument): Hole[] {
 /* Fasteners for an assembly */
 
 /** Holes on one line through the assembly, measured along `direction`. */
-interface Stack { direction: Vector3; foot: Vector3; spans: { low: number; high: number; diameterMm: number }[] }
+interface Stack { direction: Vector3; foot: Vector3; spans: { low: number; high: number; diameterMm: number; instanceId: string }[] }
 const LINE_TOLERANCE_MM = 0.2;
 
 const upward = (axis: Vector3): Vector3 => {
@@ -91,7 +91,7 @@ function stacks(assembly: AssemblyDocument): Stack[] {
       let line = lines.find(item => item.direction.dot(direction) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
       if (!line) lines.push(line = { direction, foot, spans: [] });
       const ends = [start.dot(direction), end.dot(direction)];
-      line.spans.push({ low: Math.min(...ends), high: Math.max(...ends), diameterMm: hole.diameterMm });
+      line.spans.push({ low: Math.min(...ends), high: Math.max(...ends), diameterMm: hole.diameterMm, instanceId: instance.id });
     }
   }
   return lines;
@@ -114,20 +114,32 @@ function rotationTo(direction: Vector3): Vec3 {
 }
 const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
 
-export interface Seat { point: Vec3; rotationRad: Vec3 }
-/** Changes that add one library item at each seat, reusing the part when the assembly has it. */
+/** `host` is the component the item sits on. */
+export interface Seat { point: Vec3; rotationRad: Vec3; host: string }
+/** Changes that add one library item at each seat, reusing the part when the assembly has it,
+ * each fastened to its host so it moves with that component. */
 export function placements(assembly: AssemblyDocument, item: LibraryItem, seats: Seat[], prefix: string): AssemblyChange[] {
   const part = libraryPartDocument(item.itemId);
   const present = assembly.instances.filter(instance => instance.reference.versionId === part.versionId).length;
   return [
     { collection: 'parts', before: null, after: part },
-    ...seats.map(({ point, rotationRad }, i): AssemblyChange => ({
-      collection: 'instances', before: null,
-      after: {
-        id: `${prefix}-${item.itemId}-${i + 1}`, name: present + i ? `${part.name} (${present + i + 1})` : part.name,
-        reference: referenceTo(part), positionMm: point.map(tidy) as unknown as Vec3, rotationRad, grounded: false, metadata: {},
-      },
-    })),
+    ...seats.flatMap(({ point, rotationRad, host }, i): AssemblyChange[] => {
+      const id = `${prefix}-${item.itemId}-${i + 1}`, name = present + i ? `${part.name} (${present + i + 1})` : part.name;
+      return [
+        {
+          collection: 'instances', before: null,
+          after: { id, name, reference: referenceTo(part), positionMm: point.map(tidy) as unknown as Vec3, rotationRad, grounded: false, metadata: {} },
+        },
+        {
+          collection: 'mates', before: null,
+          // No connector frames: the mate keeps the placement above.
+          after: {
+            id: `${id}-mate`, name, kind: 'fastened', motion: null, limits: null, metadata: {},
+            ends: [{ instanceId: host, portId: null, frame: null }, { instanceId: id, portId: null, frame: null }],
+          },
+        },
+      ];
+    }),
   ];
 }
 
@@ -177,9 +189,14 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
     if (!screw) continue;
     const key = `${screw.itemId}:${Boolean(tap)}`;
     const group = groups.get(key) ?? { thread, screw, tapped: Boolean(tap), seats: [], nutSeats: [], grips: [] };
-    const seat = (height: number): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction) });
-    group.seats.push(seat(high));
-    if (!tap) group.nutSeats.push(seat(low - nutFor(thread).lengthMm!));
+    const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
+    // The parts the head and the nut bear on: the outermost ones at each end.
+    const flipped = direction !== line.direction;
+    const outer = (end: 'low' | 'high') => clearance.reduce((found, span) => (end === 'high') !== flipped
+      ? span.high > found.high ? span : found
+      : span.low < found.low ? span : found).instanceId;
+    group.seats.push(seat(high, outer('high')));
+    if (!tap) group.nutSeats.push(seat(low - nutFor(thread).lengthMm!, outer('low')));
     group.grips.push(grip);
     groups.set(key, group);
   }
@@ -200,9 +217,9 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
   return [...groups.values()].flatMap(({ thread, screw, tapped, seats, nutSeats, grips }, i) => {
     const id = `${groupId}:screws-${i + 1}`, washer = washerFor(thread), count = seats.length;
     const washerSeats = seats;
-    const screwSeats = seats.map(({ point, rotationRad }): Seat => ({
+    const screwSeats = seats.map(({ point, rotationRad, host }): Seat => ({
       point: new Vector3(...point).addScaledVector(new Vector3(0, 0, 1).applyEuler(new Euler(...rotationRad, 'XYZ')), washer.lengthMm!).toArray() as Vec3,
-      rotationRad,
+      rotationRad, host,
     }));
     const plural = count === 1 ? '' : 's';
     const screws = proposal(id, groupId, `${count} × ${thread} × ${screw.lengthMm} screw${plural} with washer${plural}`, [

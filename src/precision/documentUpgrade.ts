@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -26,16 +26,31 @@ function part(value: unknown, version: unknown): unknown {
   return notes && isRecord(filled) && Array.isArray(filled.features) ? { ...filled, features: filled.features.map(feature) } : filled;
 }
 
-function document(value: unknown, version: unknown): unknown {
-  if (!isRecord(value)) return value;
-  // From 2.4 a part lacks at most the face names; an assembly lacks only the system tree
-  // (and before 2.5, the reference links, which are optional).
-  if (version === '2.4' || version === '2.5' || version === '2.6') return value.kind === 'assembly' ? { nodes: [], ...value } : value;
+/** Mate ends before 2.8 have no connector frame. */
+const mate = (value: unknown): unknown => isRecord(value)
+  ? { ...value, ends: each(value.ends, end => fill(end, () => ({ frame: null }))) }
+  : value;
+const mateChange = (value: unknown): unknown => isRecord(value) && value.collection === 'mates'
+  ? { ...value, before: mate(value.before), after: mate(value.after) }
+  : value;
+const proposal = (value: unknown): unknown => isRecord(value) ? { ...value, changes: each(value.changes, mateChange) } : value;
+
+/** What versions before 2.4 lack. */
+function beforeProposals(value: Json, version: unknown): unknown {
   if (value.kind === 'part') return part(value, version);
   if (value.kind !== 'assembly') return value;
   const parts = each(value.parts, item => part(item, version));
-  if (version !== '1.0') return { proposals: [], nodes: [], ...value, parts };
-  return { mates: [], proposals: [], nodes: [], ...value, parts, instances: each(value.instances, instance => fill(instance, () => ({ grounded: false }))) };
+  return version !== '1.0' ? { proposals: [], ...value, parts }
+    : { mates: [], proposals: [], ...value, parts, instances: each(value.instances, instance => fill(instance, () => ({ grounded: false }))) };
+}
+
+function document(value: unknown, version: unknown): unknown {
+  if (!isRecord(value)) return value;
+  // Since 2.4 nothing has been added but optional fields, feature kinds, the system tree and mate frames.
+  const filled = version === '2.4' || version === '2.5' || version === '2.6' || version === '2.7' ? value : beforeProposals(value, version);
+  if (!isRecord(filled) || filled.kind !== 'assembly') return filled;
+  // The system tree arrived in 2.7. A proposed mate is compared with the applied one, so both gain the same field.
+  return { ...(version === '2.7' ? {} : { nodes: [] }), ...filled, mates: each(filled.mates, mate), proposals: each(filled.proposals, proposal) };
 }
 
 /** Faces had no defined names before 2.6, and extrusion caps were written as `start-cap`
@@ -50,9 +65,10 @@ function capNames(value: unknown): unknown {
 /** Bring a saved file to the current version. Anything else is returned unchanged. */
 export function upgradeDocumentFile(file: Json): Json {
   if (!EARLIER_VERSIONS.includes(file.schema_version as string)) return file;
-  // 2.7 lacks only the stack primitive and instance demands, both optional.
-  if (file.schema_version === '2.7') return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION };
-  // 2.6 already uses the kernel's face names. 2.3 was never released.
-  const filled = document(file.document, file.schema_version);
-  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: file.schema_version === '2.6' ? filled : capNames(filled) };
+  // 2.8 lacks only the stack primitive and instance demands, both optional.
+  if (file.schema_version === '2.8') return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION };
+  const content = document(file.document, file.schema_version);
+  // 2.6 and 2.7 already carry the kernel's face names. 2.3 was never released.
+  const named = file.schema_version === '2.6' || file.schema_version === '2.7';
+  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: named ? content : capNames(content) };
 }

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { stateNames } from './SketchBrowser';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
 import type { SketchDimension } from './documents';
 import { canCloseLoop, SKETCH_SNAP_TEXT, type Draft, type SketchTool } from './sketchDraft';
 import { elementNames, isProfileClosed } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
+import type { Documents } from './useDocuments';
 import { lengthText, sketchPlanes, type Modeling } from './useModeling';
 import { FeatureDraftPanel, FeatureSummary } from './FeaturePanel';
 
@@ -161,11 +163,22 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
   </section>;
 }
 
-export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
-  const { sketching, panel, selected, element, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
+export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling; documents: Documents; onDone: () => void }) {
+  const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
   if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
   if (editor.draft) return <FeatureDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.closeFeature(); onDone(); }} />;
+
+  if (assembling.mating && assembling.assembly && assembling.assembly.instances.length > 1) {
+    return <section className="task-panel is-tall" data-workspace-overlay="true" aria-label="New mate">
+      <MateForm modeling={modeling} onClose={() => { assembling.cancelMate(); onDone(); }} />
+    </section>;
+  }
+
+  if (selectedMate) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected mate">
+    <MatePanel key={`${selectedMate.id}:${units}:${JSON.stringify(selectedMate.limits)}`} modeling={modeling} mate={selectedMate} onClose={() => { select(null); onDone(); }} />
+    <Problem modeling={modeling} />
+  </section>;
 
   if (panel === 'depth') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
     <DepthEditor modeling={modeling} onClose={close} />
@@ -196,6 +209,7 @@ export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: ()
       {featureSize(selected.feature).map((value, i) => <div key={i}><dt>{sizeNames(selected)[i]}</dt><dd>{lengthText(value, units)} {units}</dd></div>)}
       <div><dt>Volume</dt><dd>{volume(volumeMm3(selected.feature), units)} {units}³</dd></div>
     </dl>
+    {assembling.assembly && <ComponentDetails modeling={modeling} documents={documents} instanceId={selected.id} />}
     <Problem modeling={modeling} />
   </section>;
 

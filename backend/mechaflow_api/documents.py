@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.8"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7")
+DOCUMENT_SCHEMA_VERSION = "2.9"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -753,8 +753,15 @@ class AssemblyInstance(DocumentModel):
 
 
 class MateEnd(DocumentModel):
+    """One side of a mate: a connector on an instance.
+
+    ``frame`` is in the instance's part coordinates. When it is null the named port's
+    frame applies, and with neither the mate keeps the placement it was saved with.
+    """
+
     instance_id: Text
     port_id: Text | None
+    frame: Frame | None
 
 
 Range = Annotated[list[float], Field(min_length=2, max_length=2)]
@@ -772,7 +779,12 @@ class MateLimits(DocumentModel):
 
 
 class Mate(DocumentModel):
-    """A recorded joint between two instances. Nothing solves it yet."""
+    """A joint between two instances. The workspace solves open chains of these.
+
+    Its freedom is the second end's frame seen from the first: rotation about and
+    translation along Z, or for ``planar`` translation in X and Y. ``translationMm``
+    limits each translation and ``rotationRad`` the rotation.
+    """
 
     id: Text
     name: Text
@@ -959,7 +971,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.8"] = Field(alias="schema_version")
+    schema_version: Literal["2.9"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1012,17 +1024,24 @@ def _rename_cap_faces(value: Any) -> None:
                 _rename_cap_faces(item)
 
 
+def _upgrade_mate(mate: Any) -> None:
+    """Mate ends before 2.8 have no connector frame."""
+
+    for end in (mate.get("ends") or []) if isinstance(mate, dict) else []:
+        if isinstance(end, dict):
+            end.setdefault("frame", None)
+
+
 def upgrade_document(data: Any) -> Any:
     """Bring a saved document file to the current version. Other input is returned unchanged.
 
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
     2.0 have coincidence notes that constrain nothing. Versions 2.1 and 2.2 already carry
-    real constraints, and lack only what is optional or new since: the design brief (2.2)
-    and proposals (2.4). Version 2.4 lacks only the optional reference links, 2.5 only the
-    cut, hole, fillet and chamfer feature kinds and the face names (2.6), an assembly before
-    2.7 lacks the system tree, and 2.7 lacks only the stack primitive and the optional demand
-    on an instance (2.8). Every change is deterministic, so a part and the copy pinned inside
-    an assembly stay identical.
+    real constraints, and lack only what is optional or new since: the design brief (2.2),
+    proposals (2.4), the optional reference links (2.5), the cut, hole, fillet and chamfer
+    feature kinds and face names (2.6), an assembly's system tree (2.7), the connector frame
+    on mate ends (2.8) and the stack primitive and optional instance demand (2.9). Every
+    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:
@@ -1031,28 +1050,39 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
-    if version not in ("2.6", "2.7"):
+    # 2.6 and later already carry the kernel's face names.
+    if version not in ("2.6", "2.7", "2.8"):
         _rename_cap_faces(document)
-    if not isinstance(document, dict) or version == "2.7":
+    # 2.8 lacks only what 2.9 made optional.
+    if not isinstance(document, dict) or version == "2.8":
         return upgraded
-    if version in ("2.4", "2.5", "2.6"):
-        # Parts are current apart from the face names; an assembly lacks only the system tree.
-        if document.get("kind") == "assembly":
+    kind = document.get("kind")
+    # Since 2.4 nothing has been added but optional fields, feature kinds, the system tree and mate frames.
+    if version not in ("2.4", "2.5", "2.6", "2.7"):
+        if kind == "part":
+            _upgrade_part(document, version)
+        elif kind == "assembly":
+            document.setdefault("proposals", [])
+            if version == "1.0":
+                document.setdefault("mates", [])
+            for part in document.get("parts") or []:
+                _upgrade_part(part, version)
+            if version == "1.0":
+                for instance in document.get("instances") or []:
+                    if isinstance(instance, dict):
+                        instance.setdefault("grounded", False)
+    if kind == "assembly":
+        # The system tree arrived in 2.7.
+        if version != "2.7":
             document.setdefault("nodes", [])
-        return upgraded
-    if document.get("kind") == "part":
-        _upgrade_part(document, version)
-    elif document.get("kind") == "assembly":
-        document.setdefault("proposals", [])
-        document.setdefault("nodes", [])
-        if version == "1.0":
-            document.setdefault("mates", [])
-        for part in document.get("parts") or []:
-            _upgrade_part(part, version)
-        if version == "1.0":
-            for instance in document.get("instances") or []:
-                if isinstance(instance, dict):
-                    instance.setdefault("grounded", False)
+        for mate in document.get("mates") or []:
+            _upgrade_mate(mate)
+        # A proposed mate is compared with the applied one, so both gain the same field.
+        for proposal in document.get("proposals") or []:
+            for change in (proposal.get("changes") or []) if isinstance(proposal, dict) else []:
+                if isinstance(change, dict) and change.get("collection") == "mates":
+                    _upgrade_mate(change.get("before"))
+                    _upgrade_mate(change.get("after"))
     return upgraded
 
 

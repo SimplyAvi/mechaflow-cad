@@ -56,8 +56,11 @@ const partDetail = (part: PartDocument, units: AuthoringUnit): DiffLine[] => par
 
 function describeMate(mate: Mate, names: Map<string, string>): string {
   const [first, second] = mate.ends.map(end => names.get(end.instanceId) ?? 'a missing component');
+  // Hardware comes with one of these each, so it reads as the one thing it does.
+  if (mate.kind === 'fastened') return `Fasten “${second}” to “${first}”`;
+  if (mate.kind === 'unspecified') return `Joint “${mate.name}” between ${first} and ${second}, which constrains no motion`;
   const kind = mate.kind[0].toUpperCase() + mate.kind.slice(1);
-  return `${mate.kind === 'unspecified' ? 'Joint' : `${kind} joint`} “${mate.name}” between ${first} and ${second}, motion not solved`;
+  return `${kind} joint “${mate.name}” between ${first} and ${second}`;
 }
 
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {

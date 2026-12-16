@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.8`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.9`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -10,9 +10,10 @@ It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json
 | --- | --- |
 | `backend/mechaflow_api/documents.py` | The source: Pydantic models, referential checks and the version reader. Also served by `GET /api/schemas`. |
 | `schema/document.schema.json` | Generated from the models. The frontend validates shape against it. |
+| `schema/materials.json` | Generated material densities. The workspace rolls mass up from them. |
 | `src/precision/documents.ts` | The matching TypeScript types and document commands. |
 | `src/precision/documentFile.ts` | Frontend reader: shape from the schema, then referential and profile checks. |
-| `tests/fixtures/documents/` | Files both test suites read, including saved version 1 documents and the invalid cases both sides must reject. |
+| `tests/fixtures/documents/` | Files both test suites read, including saved documents of every earlier version and the invalid cases both sides must reject. |
 
 After changing a model, run `python scripts/generate_document_schema.py`, update the TypeScript types, and add any new referential rule to both readers with a case in `invalid-cases.json`.
 
@@ -31,6 +32,7 @@ A library part's solid is an imported primitive; a `stack` primitive (coaxial ci
 A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one loop of edges joined by shared points or coincidence constraints, in any order, or a circle. Further circles inside that outline are holes through the solid; with no edges, the largest circle is the outline. The frontend refuses holes that leave the outline, touch it or touch each other.
 
 After the extrusion, `cut`, `hole`, `fillet` and `chamfer` features change the solid, in history order. A cut names its own sketch; `depthMm: null` means through all. A hole starts on a `FaceReference` at a point `at` on that face. Fillets and chamfers list `EdgeReference`s. References name faces and edges by the feature that made them, never by kernel order; see [geometry kernel](geometry-kernel.md).
+A mate joins two instances (`ends`), each with an optional `portId` and a connector `frame` (`originMm`, `zAxis`, `xAxis`) in that part's coordinates. See below.
 
 Every object rejects unknown fields. Free-form data belongs in a `metadata` or `extensions` object.
 
@@ -76,9 +78,24 @@ Accepting applies the changes if the document still matches every `before`. Undo
 
 Proposals do not depend on how a request was captured. The recipes in `src/precision/recipes.ts` turn a sentence into proposals today, and anything else that can build these records can feed the same queue. `src/precision/proposals.ts` holds the queue rules.
 
+## Mates
+
+A mate's freedom is the motion of the second end's frame seen from the first. No joint value is stored: the instance transforms are the state, and values are read back from them.
+
+| `kind` | Freedom |
+| --- | --- |
+| `fastened` | none |
+| `revolute` | rotation about Z |
+| `slider` | translation along Z |
+| `cylindrical` | translation along Z and rotation about Z |
+| `planar` | translation in X and Y and rotation about Z |
+| `unspecified` | records a connection and constrains nothing |
+
+`limits.translationMm` applies to each translation and `limits.rotationRad` to the rotation. A mate whose ends record no `frame` sits at the first end's port frame, else the second's, else the second instance's origin about Z, and keeps the placement it was saved with. `src/precision/mates.ts` solves open chains only: components joined in a loop, or two grounded components joined by mates, keep their saved placement. Nothing checks for collisions.
+
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, `2.7` and `2.8` and write `2.8`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Version `2.8` added the `stack` primitive and the optional instance `demand`, so a `2.7` file changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, `2.7`, `2.8` and `2.9` and write `2.9`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Version `2.8` added the connector `frame` on mate ends, including proposed ones; upgrading sets it to null. Version `2.9` added the `stack` primitive and the optional instance `demand`, so a `2.8` file changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 
@@ -87,7 +104,7 @@ Because unknown fields are rejected, **any change to the shape needs a new `sche
 `documents_from_project` in `backend/mechaflow_api/project_documents.py` reads the seed project, or the `project` in a `.mfcad.json` file, as one document per part and per assembly:
 
 - dimensions become an imported box or cylinder; a part without enough of them gets no solid and is listed in the assembly's `unplacedPartIds` instead of being placed
-- cockpit position and rotation become the instance transform, and parent and joint type become a mate
+- cockpit position and rotation become the instance transform, and parent and joint type become a mate at the child's origin about its Z axis, because the cockpit records no joint position or axis
 - connectors become electrical ports with no modeled position, and the assigned material becomes `material`
 - the original part and assembly records are kept under `metadata.project_v1`
 - a `metadata.design_brief` becomes the `brief` of the first assembly
@@ -96,11 +113,11 @@ It is one-way. Tasks, material properties, electronics, wire segments and routes
 
 ## Extension points
 
-Nothing here is implemented yet. It records where each later step attaches.
+It records where each later step attaches.
 
 | Step | Attaches as |
 | --- | --- |
-| Mates and motion (F7, F16) | `Mate.kind`, `ends` (instance and optional port), `motion` (`static`, `driven`, `free`) and `limits` exist and are stored but not solved. Ground is `AssemblyInstance.grounded`. A solver reads these; solved poses keep using the instance transform. |
+| Motion vocabulary (F16) | `Mate.motion` (`static`, `driven`, `free`) is stored and not yet read. The mate solver above already reads `kind`, `limits` and `AssemblyInstance.grounded`. |
 | Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |

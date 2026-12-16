@@ -18,7 +18,7 @@ An item is pinned by `itemId` and `version`. Change an item's facts only togethe
 
 ## In a design
 
-Inserting an item adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings stay in the library and are not copied into the document.
+Inserting an item (the first component of an assembly is grounded) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings stay in the library and are not copied into the document.
 
 **Check** records an instance's `demand` (axial, shear, radial, torque, speed, temperature, and a safety factor on loads). The margin is worked out when shown (`src/library/selection.ts`) and never stored. A quantity with no published rating is reported as unchecked, never as passing. A check compares numbers; it does not certify a design.
 
@@ -29,6 +29,7 @@ Inserting an item adds a part with `source: {kind: "library", libraryId, itemId,
 **Add fasteners** (on a part, **Standard holes**) queues [proposals](document-schema.md#proposals); nothing changes until they are accepted (`src/library/fasteners.ts`).
 
 - In an assembly, clearance holes of M3 to M8 in custom parts get screws and washers, plus nuts where nothing is threaded. No joint is sized for load.
+- Proposed hardware comes with a `fastened` [mate](document-schema.md#mates) to the component it sits on, so it moves with it.
 - On a part, a hole close to a standard clearance size is proposed at that size.
 
 ## The part tree

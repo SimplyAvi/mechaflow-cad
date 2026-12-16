@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
@@ -11,6 +11,8 @@ import { useReferences } from '../references/useReferences';
 import { SceneController, type ViewOrientation } from './SceneController';
 import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
+import { AssemblySummary, InsertDialog } from './AssemblyPanels';
+import { massRollUp } from './massProperties';
 import type { StandardView } from './camera';
 import type { SketchPlane, SolidPart, Vec3 } from './model';
 import type { FaceReference } from './documents';
@@ -24,6 +26,7 @@ import { useWorkspace, type Projects } from '../workspace/useWorkspace';
 import { openDefaultWorkspace, type WorkspaceDirectory } from '../workspace/workspaceDirectory';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
 import { documentSolids } from './documentAdapter';
+import type { DragJoint } from './jointDrag';
 import { ProposalPanel } from './ProposalPanel';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
@@ -116,7 +119,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const references = useReferences(openProject);
   const { active, storage } = documents;
   const modeling = useModeling(documents, createKernel);
-  const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError } = modeling;
+  const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
     ? modeling.editor.draft.kind === 'hole' ? 'face' : 'edge' : null;
 
@@ -124,6 +127,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const designDialog = useRef<HTMLDialogElement>(null);
   const [designing, setDesigning] = useState(false);
   const [statement, setStatement] = useState('');
+  const insertDialog = useRef<HTMLDialogElement>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState<{ id: string; name: string } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -166,9 +170,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   }, [previewing, activeDocument]);
   const shown = proposed.length ? [...solids, ...proposed] : solids;
 
-  // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only.
-  // A kernel solid is told apart by its revision, not by its megabytes of mesh.
-  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ ...part, name: '' })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
+  // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
+  // and moving a joint only moves them. A kernel solid is told apart by its revision, not
+  // by its megabytes of mesh.
+  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
+  const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
+  const jointKey = JSON.stringify(assembling.marker(modeling.selection));
+  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt).centerMm : null);
   const sketchKey = JSON.stringify(presentation);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
@@ -180,8 +188,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
-  const node = activeDocument?.kind === 'assembly' && !selected
-    ? builtTree(activeDocument).find(entry => entry.node.id === nodeId) : undefined;
+  if (nodeId && (modeling.selection || assembling.mating)) setNodeId(null);
+  const node = activeDocument?.kind === 'assembly' ? builtTree(activeDocument).find(entry => entry.node.id === nodeId) : undefined;
   const briefed = activeDocument?.kind === 'assembly' && activeDocument.brief ? activeDocument : undefined;
   const treePending = briefed?.proposals.some(item => item.status === 'pending' && item.source.recipeId === SYSTEM_TREE_RECIPE);
 
@@ -202,18 +210,22 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
     if (face) modeling.editor.chooseFace(face, point);
   });
-  const showSolids = useEffectEvent(() => scene.current?.setParts(shown));
   const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
-  // A ref callback, so the scene exists before the effects below and leaves with its canvas.
-  const attachScene = useCallback((node: HTMLCanvasElement) => {
-    canvas.current = node;
+  const onDragStart = useEffectEvent(assembling.dragStart);
+  const onDrag = useEffectEvent(assembling.drag);
+  const onDragEnd = useEffectEvent(assembling.dragEnd);
+
+  // The first effect, so the scene exists for the ones below. A hot update runs them all
+  // again in order, which refills the scene it recreates.
+  useEffect(() => {
     try {
-      scene.current = new SceneController(node, {
+      scene.current = new SceneController(canvas.current!, {
         onSelect: (id, element) => onPick(id, element), onError: setError, onViewChange: setOrientation,
         onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
         onLabel: id => onLabel(id),
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
+        onDragStart: id => onDragStart(id), onDrag: (id, moved) => onDrag(id, moved), onDragEnd: commit => onDragEnd(commit),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -221,9 +233,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     return () => {
       scene.current?.dispose();
       scene.current = null;
-      canvas.current = null;
     };
   }, []);
+
+  const showSolids = useEffectEvent(() => scene.current?.setParts(shown));
+  const poseSolids = useEffectEvent(() => scene.current?.setPoses(shown));
 
   useEffect(() => {
     showSolids();
@@ -236,6 +250,29 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   }, [picking, highlightKey, solidKey]);
 
   useEffect(() => {
+    poseSolids();
+  }, [poseKey]);
+
+  useEffect(() => {
+    scene.current?.setJoint(JSON.parse(jointKey));
+  }, [jointKey]);
+
+  // On a phone the inspector covers the bottom of the view, so a joint picked there is brought above it.
+  const pickedMate = modeling.selection?.kind === 'mate' ? modeling.selection.id : null;
+  // Once per pick: the joint moving afterwards must not move the view.
+  const uncoverJoint = useEffectEvent(() => {
+    const joint = JSON.parse(jointKey) as DragJoint | null;
+    if (joint) scene.current?.uncover(joint.origin);
+  });
+  useEffect(() => {
+    if (pickedMate) uncoverJoint();
+  }, [pickedMate]);
+
+  useEffect(() => {
+    scene.current?.setCenterOfMass(JSON.parse(centerKey));
+  }, [centerKey]);
+
+  useEffect(() => {
     scene.current?.setSketch(JSON.parse(sketchKey) as SketchPresentation);
   }, [sketchKey]);
 
@@ -243,6 +280,17 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   useEffect(() => {
     scene.current?.setSketchLabels(JSON.parse(labelKey) as typeof modeling.labels);
   }, [labelKey]);
+
+  // Components arriving or being brought together can end up out of view. Opening a document
+  // is framed above; only changes to the one on screen are followed here.
+  const assemblyId = assembling.assembly?.id;
+  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${shown.length}`;
+  const lastLayout = useRef({ assemblyId, layout });
+  useEffect(() => {
+    const last = lastLayout.current;
+    lastLayout.current = { assemblyId, layout };
+    if (last.assemblyId === assemblyId && last.layout !== layout) scene.current?.reveal();
+  }, [assemblyId, layout]);
 
   // After the two effects above, so Fit sees what is now on screen.
   useEffect(() => {
@@ -256,9 +304,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   // After the panels have mounted, so the callout can avoid them.
   useEffect(() => {
-    scene.current?.setSelected(selected?.id ?? null, modeling.element?.key);
+    scene.current?.setSelected(highlighted, modeling.element?.key);
     scene.current?.setDimensions(dimension);
-  }, [selected, modeling.element, dimension, solidKey]);
+  }, [highlighted, modeling.element, dimension, solidKey, poseKey]);
 
   const focusViewport = () => canvas.current?.focus({ preventScroll: true });
   // A control that removes or disables itself would drop focus on the page.
@@ -395,9 +443,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
-    onToggleParts: () => partsOpen ? closeParts() : openParts(), onInsertPart: () => openParts('library'), onProposeFasteners: proposeFasteners,
+    onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners,
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
+    onInsert: () => insertDialog.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
     onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
@@ -413,6 +462,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   /** Escape backs out one thing at a time, and never throws away drawn geometry. */
   const escape = () => {
     if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
+    else if (assembling.mating) { assembling.cancelMate(); focusViewport(); }
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
     else if (sketching) modeling.escape();
     else if (modeling.selection) modeling.select(null);
@@ -460,7 +510,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       : presentation.mode === 'draw'
         ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
         : picking === 'face' ? 'Click a flat face to place the hole · Drag to orbit'
-          : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit' : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
+          : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
+            : assembling.shown?.mates.length ? 'Drag a mated part to move its joint · Drag the background to orbit · Scroll to zoom'
+              : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
@@ -490,12 +542,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
           <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null}
-            onSelectNode={id => { modeling.select(null); setNodeId(id); }} />
+            onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }} />
+          {assembling.shown && assembling.shown.instances.length > 0 && <AssemblySummary assembling={assembling} units={units} building={building} />}
         </>}
       </aside>}
       <div className="precision-viewport">
         <canvas
-          ref={attachScene}
+          ref={canvas}
           className="precision-canvas"
           tabIndex={error ? -1 : 0}
           role="application"
@@ -534,32 +587,31 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {briefed && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
-          {briefed.nodes.length ? <>
+        {activeDocument?.kind === 'assembly' && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+          {briefed?.nodes.length ? <>
             <h2 id="empty-title">No geometry yet</h2>
-            <p>The system tree holds empty parts. Nothing is modeled or placed in this assembly yet.</p>
+            <p>The system tree holds empty parts. Model each as its own document, then insert it here.</p>
+            <div className="empty-actions">
+              <button type="button" onClick={() => documents.create('part')}>New part</button>
+              <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
+            </div>
           </> : <>
-            <h2 id="empty-title">Blank design</h2>
+            <h2 id="empty-title">{briefed ? 'Blank design' : 'This assembly is empty'}</h2>
             <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
-              : 'Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.'}</p>
+              : briefed ? 'Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.'
+                : 'Use standard parts where they fit. Insert saved parts, then mate them to make them move.'}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
                 if (queueOpen) focusReview();
                 else { reviewNext.current = true; setQueueOpen(true); }
               }}>Review part tree</button>
-                : !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+                : briefed && !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
               <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
-              <button type="button" onClick={() => documents.create('part')}>New part</button>
-              <button type="button" onClick={() => setProposing(true)}>Propose…</button>
+              {briefed && <button type="button" onClick={() => documents.create('part')}>New part</button>}
+              <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
+              {briefed && <button type="button" onClick={() => setProposing(true)}>Propose…</button>}
             </div>
           </>}
-        </section>}
-        {activeDocument?.kind === 'assembly' && !activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
-          <h2 id="empty-title">This assembly is empty</h2>
-          <p>Add screws, bearings and motors from the standard parts library.</p>
-          <div className="empty-actions">
-            <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
-          </div>
         </section>}
         {building && !kernelError && !error && !modeling.editor.draft && <p className="precision-building" data-workspace-overlay="true" role="status">
           Building the solid…
@@ -578,7 +630,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         {proposed.length > 0 && !error && <p className="proposed-legend" data-workspace-overlay="true">
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
-        {!error && <TaskPanel modeling={modeling} onDone={focusViewport} />}
+        {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} />}
         {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node} onChoose={chooseFor}
           onClose={() => { setNodeId(null); focusViewport(); }} />}
         {error && <section className="precision-error" role="alert">
@@ -625,6 +677,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         <button type="button" className="dialog-cancel" onClick={() => proposeDialog.current?.close()}>Cancel</button>
       </div>
     </dialog>
+    <InsertDialog documents={documents} assembling={assembling} dialog={insertDialog} onStandard={() => openParts('library')} />
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />

@@ -9,17 +9,23 @@ import seedDocuments from '../../tests/fixtures/documents/seed-project.documents
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
 import v21Assembly from '../../tests/fixtures/documents/v21-assembly.mfassembly.json';
+import v21Mated from '../../tests/fixtures/documents/v21-mated.mfassembly.json';
 import v21Part from '../../tests/fixtures/documents/v21-part.mfpart.json';
 import v22Assembly from '../../tests/fixtures/documents/v22-assembly.mfassembly.json';
 import v24Assembly from '../../tests/fixtures/documents/v24-assembly.mfassembly.json';
+import v24Mated from '../../tests/fixtures/documents/v24-mated.mfassembly.json';
 import v24Part from '../../tests/fixtures/documents/v24-part.mfpart.json';
 import v25Assembly from '../../tests/fixtures/documents/v25-assembly.mfassembly.json';
 import v25Part from '../../tests/fixtures/documents/v25-part.mfpart.json';
 import v22Part from '../../tests/fixtures/documents/v22-part.mfpart.json';
+import v27Mated from '../../tests/fixtures/documents/v27-mated.mfassembly.json';
+import v27Part from '../../tests/fixtures/documents/v27-part.mfpart.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
+import v2Mated from '../../tests/fixtures/documents/v2-mated.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
 import v27Assembly from '../../tests/fixtures/documents/v27-assembly.mfassembly.json';
-import v27Part from '../../tests/fixtures/documents/v27-part.mfpart.json';
+import v28Assembly from '../../tests/fixtures/documents/v28-assembly.mfassembly.json';
+import v28Part from '../../tests/fixtures/documents/v28-part.mfpart.json';
 import standardParts from '../../tests/fixtures/documents/standard-parts.mfassembly.json';
 import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
 import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
@@ -27,7 +33,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
 import { assertShape } from './documentSchema';
-import { DOCUMENT_SCHEMA_VERSION, insertPart, newAssembly, newPart, type DocumentFile } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, insertPart, newAssembly, newPart, type AssemblyDocument, type DocumentFile } from './documents';
 import { encode, PROJECT_MANIFEST, sha256 } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import { DOCUMENT_INDEX, SavedDocuments } from './savedDocuments';
@@ -39,6 +45,10 @@ import { extrudeSketch, setPartVisibility } from './partAuthoring';
 const current = <T extends object>(fixture: T) => ({ ...fixture, schema_version: DOCUMENT_SCHEMA_VERSION });
 const currentPart = current(v24Part);
 const currentAssembly = current({ ...v24Assembly, document: { ...v24Assembly.document, nodes: [] } });
+
+/** The same file with its mate ends as they were before they had connector frames. */
+const unframed = <T,>(file: T): T => JSON.parse(JSON.stringify(file, (_, value: unknown) =>
+  value && typeof value === 'object' && 'instanceId' in value && 'portId' in value ? { ...value, frame: null } : value)) as T;
 
 const patched = (source: unknown, changes: Record<string, unknown>) => {
   const result = structuredClone(source) as Record<string, never>;
@@ -95,6 +105,33 @@ describe('documents shared with the backend', () => {
   });
 });
 
+describe('saved mated assemblies', () => {
+  const framed = (mate: { ends: object[] }) => ({ ...mate, ends: mate.ends.map(end => ({ ...end, frame: null })) });
+  it.each([['2.0', v2Mated], ['2.1', v21Mated], ['2.2', v22Assembly], ['2.4', v24Mated], ['2.5', v25Assembly], ['2.6', v26Assembly], ['2.7', v27Mated]])('keeps a %s assembly and gives its mate ends empty frames', (_, saved) => {
+    const untouched = structuredClone(saved);
+    const file = openDocument(saved);
+    const document = file.document as AssemblyDocument;
+    expect(saved).toEqual(untouched);
+    expect(file.schema_version).toBe(DOCUMENT_SCHEMA_VERSION);
+    expect(document.mates.length).toBeGreaterThan(0);
+    expect(document.mates).toEqual(saved.document.mates.map(framed));
+    expect(document.instances).toEqual(saved.document.instances);
+  });
+
+  it('keeps the reference links of a 2.5 assembly', () => {
+    const document = openDocument(v25Assembly).document as AssemblyDocument;
+    expect(v25Assembly.document.referenceLinks.length).toBeGreaterThan(0);
+    expect(document.referenceLinks).toEqual(v25Assembly.document.referenceLinks);
+  });
+
+  it.each([['2.4', v24Mated], ['2.5', v25Assembly], ['2.6', v26Assembly], ['2.7', v27Mated]])('gives a %s proposed mate the same empty frames as the applied one, so it can still be undone', (_, saved) => {
+    const document = openDocument(saved).document as AssemblyDocument;
+    const proposed = document.proposals.flatMap(item => item.changes).filter(change => change.collection === 'mates');
+    expect(proposed.length).toBeGreaterThan(0);
+    for (const change of proposed) expect(change.after).toEqual(document.mates.find(mate => mate.id === change.after!.id));
+  });
+});
+
 describe('earlier saved documents', () => {
   it.each([
     ['1.0 part', v1Part, currentPart], ['1.0 assembly', v1Assembly, currentAssembly],
@@ -103,8 +140,9 @@ describe('earlier saved documents', () => {
     ['2.2 part', v22Part, currentPart],
     ['2.4 part', v24Part, currentPart], ['2.4 assembly', v24Assembly, currentAssembly],
     ['2.5 part', v25Part, currentPart],
-    ['2.5 assembly with reference links', v25Assembly, current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } })],
-    ['2.6 assembly', v26Assembly, current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } })],
+    ['2.5 assembly with reference links', v25Assembly, unframed(current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } }))],
+    ['2.6 assembly', v26Assembly, unframed(current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } }))],
+    ['2.7 assembly', v27Mated, unframed(current(v27Mated))],
   ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
@@ -118,8 +156,8 @@ describe('earlier saved documents', () => {
     expect(openDocument(v26Part)).toEqual(featured);
   });
 
-  it.each([['part', v27Part, featured], ['assembly', v27Assembly, full]])('opens a 2.7 %s saved by the previous release', (_, saved, expected) => {
-    expect(saved.schema_version).toBe('2.7');
+  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(full)], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, full]])('opens a saved %s from an earlier release', (name, saved, expected) => {
+    expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
   });
 
@@ -132,10 +170,10 @@ describe('earlier saved documents', () => {
     const file = openDocument(v22Assembly);
     const saved = structuredClone(v22Assembly.document);
     expect(file.schema_version).toBe(DOCUMENT_SCHEMA_VERSION);
-    // Its ports' cap faces take the kernel's names; nothing else changes.
+    // Its ports' cap faces take the kernel's names, and its mate ends gain an empty frame.
     expect(JSON.stringify(saved)).toContain('"end-cap"');
     const renamed = JSON.parse(JSON.stringify(saved).replace(/"(start|end)-cap"/g, '"$1"')) as typeof saved;
-    expect(file.document).toEqual({ ...renamed, proposals: [], nodes: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) });
+    expect(file.document).toEqual(unframed({ ...renamed, proposals: [], nodes: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) }));
     expect(file.document.kind === 'assembly' && file.document.brief).toEqual(v22Assembly.document.brief);
   });
 

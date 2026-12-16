@@ -132,9 +132,48 @@ def _part_document(project: Project, part: Part) -> dict[str, Any]:
     return document
 
 
+def _pose(part: Part) -> dict[str, Any]:
+    visual = _record(part.metadata.get("visual_authoring"))
+    return {
+        "id": part.id,
+        "positionMm": _vector(visual.get("position_mm")),
+        "rotationRad": _vector(visual.get("rotation_deg"), math.pi / 180),
+    }
+
+
+def _to_local(rotation: list[float], vector: list[float]) -> list[float]:
+    """Undo an XYZ Euler rotation (R = Rx * Ry * Rz) on a world vector."""
+
+    x, y, z = vector
+    for angle, axis in zip(rotation, range(3), strict=True):
+        cos, sin = math.cos(-angle), math.sin(-angle)
+        if axis == 0:
+            y, z = y * cos - z * sin, y * sin + z * cos
+        elif axis == 1:
+            x, z = x * cos + z * sin, -x * sin + z * cos
+        else:
+            x, y = x * cos - y * sin, x * sin + y * cos
+    return [round(value, 9) or 0.0 for value in (x, y, z)]
+
+
+def _mate_end(instance: dict[str, Any], origin: list[float]) -> dict[str, Any]:
+    offset = [world - at for world, at in zip(origin, instance["positionMm"], strict=True)]
+    rotation = instance["rotationRad"]
+    return {
+        "instanceId": instance["id"],
+        "portId": None,
+        "frame": {
+            "originMm": _to_local(rotation, offset),
+            "zAxis": _to_local(rotation, [0.0, 0.0, 1.0]),
+            "xAxis": _to_local(rotation, [1.0, 0.0, 0.0]),
+        },
+    }
+
+
 def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, dict[str, Any]]) -> dict[str, Any]:
     placed = [part for part in assembly.parts if parts[part.id]["body"]]
     placed_ids = {part.id for part in placed}
+    poses = {part.id: _pose(part) for part in placed}
     instances = []
     mates = []
     for part in placed:
@@ -150,8 +189,8 @@ def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, di
                     "revision": document["revision"],
                     "versionId": document["versionId"],
                 },
-                "positionMm": _vector(visual.get("position_mm")),
-                "rotationRad": _vector(visual.get("rotation_deg"), math.pi / 180),
+                "positionMm": poses[part.id]["positionMm"],
+                "rotationRad": poses[part.id]["rotationRad"],
                 "grounded": False,
                 "metadata": {},
             }
@@ -159,12 +198,16 @@ def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, di
         parent = visual.get("parent_part_id")
         if parent in placed_ids and parent != part.id:
             joint = visual.get("joint_type")
+            # The cockpit records no joint position or axis: the joint sits at the
+            # child's origin about Z, which keeps the saved placement.
+            child = instances[-1]
+            origin = child["positionMm"]
             mates.append(
                 {
                     "id": f"mate:{part.id}",
                     "name": f"{document['name']} joint",
                     "kind": _MATE_KINDS.get(joint, "unspecified"),
-                    "ends": [{"instanceId": parent, "portId": None}, {"instanceId": part.id, "portId": None}],
+                    "ends": [_mate_end(poses[parent], origin), _mate_end(child, origin)],
                     "motion": None,
                     "limits": None,
                     "metadata": {"project_v1": {"jointType": joint, "parentPartId": parent}},

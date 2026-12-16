@@ -37,8 +37,25 @@ def load_current(name: str) -> Any:
 
     saved = {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
     if saved["document"]["kind"] == "assembly":
-        saved["document"]["nodes"] = []
+        saved["document"].setdefault("nodes", [])
     return saved
+
+
+def unframed(value: Any) -> Any:
+    """The same data with its mate ends as they were before they had connector frames."""
+
+    if isinstance(value, list):
+        return [unframed(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {key: unframed(item) for key, item in value.items()}
+    if "instanceId" in result and "portId" in result:
+        result["frame"] = None
+    return result
+
+
+def renamed_caps(value: Any) -> Any:
+    return json.loads(json.dumps(value).replace('"start-cap"', '"start"').replace('"end-cap"', '"end"'))
 
 
 def patched(document: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -85,8 +102,8 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
     assert saved == untouched
     # The 2.5 assembly carries reference links, as the 2.6 full fixture does.
     linked = (version, kind) == ("v25", "assembly.mfassembly.json")
-    assert upgraded == load_current("v26-assembly.mfassembly.json" if linked else f"v24-{kind}")
-    assert upgraded["schema_version"] == "2.8"
+    assert upgraded == (unframed(load_current("v26-assembly.mfassembly.json")) if linked else load_current(f"v24-{kind}"))
+    assert upgraded["schema_version"] == DOCUMENT_SCHEMA_VERSION
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
 
@@ -95,9 +112,9 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
 def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) -> None:
     saved = {**load(name), "schema_version": "2.2"}
     expected = copy.deepcopy(saved)
-    expected["schema_version"] = "2.8"
-    # Its ports' cap faces take the kernel's names.
-    expected = json.loads(json.dumps(expected).replace('"start-cap"', '"start"').replace('"end-cap"', '"end"'))
+    expected["schema_version"] = DOCUMENT_SCHEMA_VERSION
+    # Its ports' cap faces take the kernel's names, and its mate ends gain an empty frame.
+    expected = unframed(renamed_caps(expected))
     document = expected["document"]
     for record in [document, *document.get("parts", [])]:
         record["proposals"] = []
@@ -113,7 +130,7 @@ def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) 
 def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: str | None) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.6"
-    expected = load(current_name) if current_name else load_current(saved_name)
+    expected = load(current_name) if current_name else unframed(load_current(saved_name))
     assert dump_document(read_document(saved)) == expected
 
 
@@ -124,6 +141,17 @@ def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: st
 def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.7"
+    current = load(current_name)
+    assert dump_document(read_document(saved)) == (unframed(current) if "assembly" in saved_name else current)
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [("v28-part.mfpart.json", "featured.mfpart.json"), ("v28-assembly.mfassembly.json", "full.mfassembly.json")],
+)
+def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.8"
     assert dump_document(read_document(saved)) == load(current_name)
 
 
@@ -160,6 +188,27 @@ def test_a_project_design_brief_reaches_its_first_assembly() -> None:
 def test_invalid_features_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("featured.mfpart.json"), case["set"]))
+
+
+@pytest.mark.parametrize("name", ["v2-mated", "v21-mated", "v22-assembly", "v24-mated", "v25-assembly", "v26-assembly", "v27-mated"])
+def test_saved_mates_keep_their_content_and_gain_empty_connector_frames(name: str) -> None:
+    saved = load(f"{name}.mfassembly.json")
+    untouched = copy.deepcopy(saved)
+    expected = unframed(renamed_caps(load_current(f"{name}.mfassembly.json")))
+    document = expected["document"]
+    if name in ("v2-mated", "v21-mated", "v22-assembly"):
+        for record in [document, *document["parts"]]:
+            record["proposals"] = []
+    if name == "v2-mated":
+        # The old coincidence notes are dropped, as for every file before 2.1.
+        for part in document["parts"]:
+            for feature in part["features"]:
+                if feature["kind"] == "sketch":
+                    feature["constraints"] = [item for item in feature["constraints"] if "pointId" not in item]
+    upgraded = dump_document(read_document(saved))
+    assert saved == untouched
+    assert document["mates"], "the fixture has to carry mates"
+    assert upgraded == expected
 
 
 @pytest.mark.parametrize("case", load("invalid-cases.json"), ids=lambda case: case["name"])
@@ -250,6 +299,12 @@ def test_project_pose_joints_and_missing_geometry_are_read() -> None:
     assert [(mate.kind, [end.instance_id for end in mate.ends]) for mate in assembly.mates] == [
         ("revolute", ["base", "shoulder"])
     ]
+    # Joint labels become mates with connectors at the child's origin, so placement holds.
+    base_end, shoulder_end = assembly.mates[0].ends
+    assert base_end.frame.origin_mm == [130, -60, 36]
+    assert base_end.frame.z_axis == [0, 0, 1]
+    assert shoulder_end.frame.origin_mm == [0, 0, 0]
+    assert shoulder_end.frame.x_axis == pytest.approx([0, -1, 0])
     assert assembly.metadata["project_v1"]["unplacedPartIds"] == ["label"]
     assert [file.document.name for file in files if file.document.kind == "part"] == ["Base", "Shoulder", "Label"]
 

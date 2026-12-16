@@ -8,7 +8,8 @@ import { unfilledNodes } from './breakdown';
 import {
   categoryLabels, LIBRARY_NOTE, quantities, searchItems, sourceById, type Category, type LibraryItem, type Quantity,
 } from './catalog';
-import { insertItem, removeInstance, setDemand, standardInstances, type Placed } from './part';
+import { removeInstance } from '../precision/mates';
+import { insertItem, setDemand, standardInstances, type Placed } from './part';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
 import './library.css';
 

@@ -57,10 +57,10 @@ export interface CommandContext {
   onToggleReferences: () => void;
   onToggleParts: () => void;
   /** Open the library to insert from it. */
-  onInsertPart: () => void;
   onProposeFasteners: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
+  onInsert: () => void;
   onHelp: () => void;
   onToggleTree: () => void;
   onToggleExploded: () => void;
@@ -78,9 +78,9 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsertPart, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
-  const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
+  const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
   const unready = storage === 'opening' || busy || projects.busy ? 'Working…' : false;
   const locked = unready || (sketching && 'Finish or cancel the sketch first.');
@@ -107,6 +107,11 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
   const constraints = Object.fromEntries(constraintKinds.map(kind => [kind, {
     label: constraintLabels[kind], reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
   }])) as Record<ConstraintKind, Command>;
+  const components = assembling.assembly?.instances ?? [];
+  const component = components.find(item => item.id === selected?.id);
+  const needComponent = unready || (!component && 'Select a component first.');
+  // Undo under a joint that is still being moved would be overwritten when it is let go.
+  const held = assembling.moving && 'Release the joint first.';
   const nothingTo = (verb: string) => sketching ? `Nothing to ${verb} in this sketch.` : `Nothing to ${verb}.`;
   const selectFilter = (next: SelectionFilter, label: string, key: string): Command => ({
     label, pressed: filter === next, shortcuts: [{ key, shift: true }],
@@ -142,13 +147,13 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     undo: {
       label: 'Undo', shortcuts: [{ key: 'z', mod: true }],
       hint: undo.label && `Undo ${undo.label}`,
-      reason: unready || (!undo.label && nothingTo('undo')),
+      reason: unready || held || (!undo.label && nothingTo('undo')),
       run: undo.run,
     },
     redo: {
       label: 'Redo', shortcuts: [{ key: 'z', mod: true, shift: true }, { key: 'y', mod: true }],
       hint: redo.label && `Redo ${redo.label}`,
-      reason: unready || (!redo.label && nothingTo('redo')),
+      reason: unready || held || (!redo.label && nothingTo('redo')),
       run: redo.run,
     },
 
@@ -187,10 +192,17 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       run: () => modeling.openDimension(),
     },
     delete: {
-      label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }], hint: 'Delete the selected geometry or feature',
+      label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }],
+      hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
-        : !modifier && 'Only sketch geometry, cuts, holes and blends can be deleted. Undo takes back a step.',
-      run: () => { if (sketching) modeling.deletePicked(); else if (modifier) modeling.removeFeature(modifier.id); },
+        : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
+          : !modifier && 'Only sketch geometry, cuts, holes and blends can be deleted. Undo takes back a step.',
+      run: () => {
+        if (sketching) modeling.deletePicked();
+        else if (modifier) modeling.removeFeature(modifier.id);
+        else if (selectedMate) assembling.deleteMate(selectedMate.id);
+        else assembling.remove(component!.id);
+      },
     },
     closeProfile: {
       label: 'Close profile', shortcuts: [{ key: 'c', shift: true }],
@@ -216,7 +228,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
 
-    insert: { label: 'Insert component', hint: 'Insert a standard part from the library. Custom parts cannot be inserted yet.', reason: locked, run: onInsertPart },
+    insert: {
+      label: 'Insert component', hint: 'Insert a standard part or a saved part',
+      primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert,
+    },
     parts: {
       label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
       expanded: partsOpen, run: onToggleParts,
@@ -227,6 +242,15 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       hint: modeling.document?.kind === 'part' ? 'Propose standard sizes for holes that are close to one' : 'Propose library screws, washers and nuts for the clearance holes',
       reason: noDocument || locked, run: onProposeFasteners,
     },
+    mate: {
+      label: 'Mate', expanded: Boolean(assembling.mating), reason: locked || (components.length < 2 && 'A mate needs two components.'),
+      run: () => assembling.startMate(component?.id),
+    },
+    ground: {
+      label: 'Ground', pressed: Boolean(component?.grounded), reason: needComponent,
+      hint: 'Hold the selected component in place', run: () => assembling.ground(component!.id, !component!.grounded),
+    },
+    removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
     openPart: unavailable('Open part', 'Opening a part from its assembly is not in this workspace yet.'),
     explode: {
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,

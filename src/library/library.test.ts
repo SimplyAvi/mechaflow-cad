@@ -11,7 +11,8 @@ import { billOfMaterials, bomCsv } from './bom';
 import { choosePart, partsFitting, templateItemOf, unfilledNodes } from './breakdown';
 import { itemById, items, quantities, searchItems, sourceById, sources } from './catalog';
 import { proposeStandardParts } from './fasteners';
-import { insertItem, itemFor, libraryPartDocument, removeInstance, setDemand, standardInstances } from './part';
+import { driveMates, mobility, removeInstance } from '../precision/mates';
+import { insertItem, itemFor, libraryPartDocument, setDemand, standardInstances } from './part';
 import { checkSelection, checkText } from './selection';
 
 const item = (id: string) => itemById(id)!;
@@ -89,7 +90,6 @@ describe('library parts in a design', () => {
     expect([one.parts.length, one.instances.length]).toEqual([1, 1]);
     const none = removeInstance(one, one.instances[0].id);
     expect([none.parts.length, none.instances.length]).toEqual([0, 0]);
-    expect(() => removeInstance(none, 'gone')).toThrow('no longer');
   });
 });
 
@@ -215,7 +215,25 @@ describe('standard-first proposals', () => {
     expect(at('M5 × 16')).toEqual([11, 11, 11, 11]);
     expect(at('M5 hex nut')).toEqual([-4.7, -4.7, -4.7, -4.7]);
     expect(reopened(accepted)).toEqual(accepted);
-    expect(reopenProposal(reopenProposal(accepted, nuts.id), screws.id).instances).toEqual(before.instances);
+    const undone = reopenProposal(reopenProposal(accepted, nuts.id), screws.id);
+    expect([undone.instances, undone.mates]).toEqual([before.instances, []]);
+  });
+
+  it('fastens each piece to the part it bears on, so it moves with that part', () => {
+    const before = stacked();
+    before.instances[0].grounded = true;
+    before.mates = [{
+      id: 'lift', name: 'Lift', kind: 'slider', ends: [{ instanceId: 'plate-0', portId: null, frame: null }, { instanceId: 'plate-1', portId: null, frame: null }],
+      motion: null, limits: null, metadata: {},
+    }];
+    const proposed = proposeStandardParts(before);
+    const accepted = acceptProposals(proposed, proposed.proposals.map(proposal => proposal.id));
+    expect(mobility(accepted)).toMatchObject({ dof: 1, loops: 0 });
+    const lifted = driveMates(accepted, { lift: { tz: 10 } });
+    const height = (prefix: string) => lifted.instances.find(instance => instance.name.startsWith(prefix))!.positionMm[2];
+    // Screws and washers ride the upper plate; the nuts stay under the lower one.
+    expect([height('M5 plain washer'), height('M5 × 16'), height('M5 hex nut')]).toEqual([20, 21, -4.7]);
+    expect(reopened(lifted)).toEqual(lifted);
   });
 
   it('does not propose again while waiting, or for holes that already have a screw', () => {
@@ -228,6 +246,11 @@ describe('standard-first proposals', () => {
   it('says so when there is nothing to fasten', () => {
     expect(() => proposeStandardParts(insertItem(newAssembly(), 'bearing-608zz'))).toThrow('No standard screw clearance holes');
     expect(() => proposeStandardParts(joint())).not.toThrow('already');
+  });
+
+  it('grounds the first component inserted, as inserting a saved part does', () => {
+    const assembly = insertItem(newAssembly(), 'bearing-608zz', 2);
+    expect(assembly.instances.map(instance => instance.grounded)).toEqual([true, false]);
   });
 
   it('proposes the standard size for a hole that is close to one', () => {

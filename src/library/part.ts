@@ -70,6 +70,7 @@ export function insertItem(assembly: AssemblyDocument, itemId: string, count = 1
   for (let i = 0; i < count; i++) {
     next = insertPart(next, part, freeSpot(next, part, item));
     const added = next.instances[next.instances.length - 1];
+    added.grounded = next.instances.length === 1;
     const same = next.instances.filter(instance => instance.reference.versionId === part.versionId).length;
     if (same > 1) added.name = `${part.name} (${same})`;
   }
@@ -92,22 +93,5 @@ export function setDemand(assembly: AssemblyDocument, instanceId: string, demand
     if (!instance) throw Error('That part is no longer in the assembly.');
     if (demand) instance.demand = demand;
     else delete instance.demand;
-  });
-}
-
-/** Take one placement out, with any joint or note that named it, and its part when unused. */
-export function removeInstance(assembly: AssemblyDocument, instanceId: string): AssemblyDocument {
-  return revised(assembly, draft => {
-    const instance = draft.instances.find(item => item.id === instanceId);
-    if (!instance) throw Error('That part is no longer in the assembly.');
-    draft.instances = draft.instances.filter(item => item.id !== instanceId);
-    draft.mates = draft.mates.filter(mate => mate.ends.every(end => end.instanceId !== instanceId));
-    draft.relationships = draft.relationships
-      .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))
-      .filter(item => item.instanceIds.length);
-    const { versionId } = instance.reference;
-    if (!draft.instances.some(item => item.reference.versionId === versionId) && !draft.nodes.some(node => node.part?.versionId === versionId)) {
-      draft.parts = draft.parts.filter(part => part.versionId !== instance.reference.versionId);
-    }
   });
 }

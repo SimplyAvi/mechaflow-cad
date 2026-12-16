@@ -36,7 +36,7 @@ export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: s
   const part = next.parts.find(item => item.versionId === placed.reference.versionId)!;
   const instance: AssemblyInstance = {
     ...placed, id: instanceId, name: node.name,
-    ...before && { positionMm: before.positionMm, rotationRad: before.rotationRad, ...before.demand && { demand: before.demand } },
+    ...before && { positionMm: before.positionMm, rotationRad: before.rotationRad, grounded: before.grounded, ...before.demand && { demand: before.demand } },
   };
   next.instances[next.instances.length - 1] = instance;
   const filled: SystemNode = { ...node, part: referenceTo(part) };

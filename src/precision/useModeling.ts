@@ -7,6 +7,7 @@ import { emptyStack, record, redoStep, undoStep, type CommandStack } from './com
 import type { AuthoringUnit } from '../types';
 import { documentSolids, needsKernel } from './documentAdapter';
 import { resolvePart, type ModifierFeature, type PartDocument } from './documents';
+import { mateTree } from './mates';
 import { featureSize, type SketchPlane, type SolidPart } from './model';
 import {
   extrudeSketch, extrusionOf, openSketch, partVisibility, removeSketch, setExtrusionDepth, setPartVisibility, sketchOf, sketchesOf,
@@ -26,6 +27,7 @@ import { loadedSolver, loadSketchSolver, type SketchAnalysis, type SketchSolver 
 import type { SelectionFilter } from './SceneController';
 import { solidTopology } from './topology';
 import { noHighlight, type Highlight } from './TopologyScene';
+import { useAssembly } from './useAssembly';
 import type { Documents } from './useDocuments';
 import { partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
@@ -33,7 +35,7 @@ import { useKernel, type KernelJob } from './useKernel';
 export const sketchPlanes: SketchPlane[] = ['XY', 'XZ', 'YZ'];
 
 /** `element` narrows a selected solid to one of its faces or edges. */
-export type Selection = { kind: 'solid' | 'sketch' | 'plane' | 'feature'; id: string; element?: string } | null;
+export type Selection = { kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate'; id: string; element?: string } | null;
 /** One undoable moment of a sketch. The tool travels with it, because the clicks of
  * an unfinished shape only mean something to the tool that took them. */
 interface SketchState { draft: Draft; tool: SketchTool }
@@ -99,13 +101,24 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const [selection, setSelection] = useState<Selection>(null);
   const [session, setSession] = useState<SketchSession | null>(null);
   const sketching = session !== null;
+  const [problem, setProblem] = useState('');
+
+  /** Run an authoring step; a refused one leaves everything as it was and says why. */
+  const attempt = (step: () => void) => {
+    try {
+      step();
+      setProblem('');
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
   const [panel, setPanel] = useState<FeaturePanel>(null);
   const [tool, setTool] = useState<SketchTool>('line');
   const [filter, setFilterState] = useState<SelectionFilter>('body');
   /** Sketch elements chosen for the next constraint or dimension. */
   const [picked, setPicked] = useState<string[]>([]);
   const [target, setTarget] = useState<SketchDimension | null>(null);
-  const [problem, setProblem] = useState('');
   // The planes carry no labels, so pointing at a plane button lights up its plane.
   const [previewPlane, setPreviewPlane] = useState<SketchPlane | null>(null);
   const { solver, solverStatus, retrySolver } = useSolver();
@@ -162,20 +175,29 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // Meshes are compared by identity, so the list only changes when a solid does.
   const exactKey = exactSolids.map(solid => solid ? revisionOf(solid) : '').join() + (topology ? revisionOf(topology) : '');
   const editingCutSketch = Boolean(part?.body && session && session.draft?.sketch.id !== sketchOf(part)?.id);
+  /** The kernel's solid for a part of this document, once it has one. */
+  const rebuilt = (used: PartDocument) => {
+    const job = jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId));
+    const solid = document?.kind === 'part' && topology ? topology : exactSolids[job];
+    return solid ? { solid, revision: revisionOf(solid) } : null;
+  };
+  const assembling = useAssembly(documents, {
+    attempt,
+    rebuilt,
+    selectSolid: id => select(id ? { kind: 'solid', id } : null),
+    selectMate: id => select(id ? { kind: 'mate', id } : null),
+  });
+  // A joint being dragged is shown before it is recorded.
+  const displayed = assembling.shown ?? document;
   const solids = useMemo(() => {
-    if (!document) return [];
-    const byPart = (used: PartDocument) => {
-      const job = jobs.findIndex(item => item.id === (document.kind === 'part' ? used.id : used.versionId));
-      const solid = document.kind === 'part' && topology ? topology : exactSolids[job];
-      return solid ? { solid, revision: revisionOf(solid) } : null;
-    };
+    if (!displayed) return [];
     // While a profile is drawn the solid would cover it: hide it, or ghost it to place a cut.
     if (sketching && !editingCutSketch) return [];
-    if (document.kind === 'part' && !editor.draft && !sketching && !partVisibility(document).body) return [];
-    const shown = documentSolids(document, byPart);
+    if (displayed.kind === 'part' && !editor.draft && !sketching && !partVisibility(displayed).body) return [];
+    const shown = documentSolids(displayed, rebuilt);
     return sketching ? shown.map(item => ({ ...item, ghost: true })) : shown;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exactKey stands for the kernel's solids.
-  }, [document, sketching, editingCutSketch, exactKey, editor.draft === null]);
+  }, [displayed, sketching, editingCutSketch, exactKey, editor.draft === null]);
 
   const selected = selection?.kind === 'solid' ? solids.find(solid => solid.id === selection.id) : undefined;
   const element = useMemo(() => {
@@ -222,16 +244,6 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsavedDrawing]);
-
-  /** Run an authoring step; a refused one leaves everything as it was and says why. */
-  const attempt = (step: () => void) => {
-    try {
-      step();
-      setProblem('');
-    } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
 
   const select = (next: Selection) => {
     setSelection(next);
@@ -460,6 +472,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       // An open editor would still show the value from before.
       setPanel(null);
       closeFeature();
+      assembling.cancelMate();
       setProblem('');
     }
   };
@@ -566,7 +579,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return { owner: selected.id, text: sizeText(selected, units), onActivate: extrusion ? () => openPanel('depth') : undefined };
   }, [presentation, selected, element, units, extrusion, labels, editor.draft]); // eslint-disable-line react-hooks/exhaustive-deps -- openPanel only sets state.
 
+  const selectedMate = selection?.kind === 'mate' ? assembling.shown?.mates.find(mate => mate.id === selection.id) : undefined;
+  /** The solid drawn as selected: for a mate, the component it moves. */
+  const highlighted = selectedMate
+    ? mateTree(assembling.shown!).joints.find(joint => joint.mate.id === selectedMate.id)?.childId ?? selectedMate.ends[1].instanceId
+    : selected?.id ?? null;
+
   return {
+    assembling, selectedMate, highlighted,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
     selection, selected, element, select, filter, setFilter, feature,
     editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,

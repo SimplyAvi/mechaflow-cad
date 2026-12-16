@@ -11,7 +11,7 @@ import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
   fail: false, events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) {
@@ -21,6 +21,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setParts = spies.setParts;
   setView = spies.setView;
   fit = spies.fit;
+  reveal() {}
   setSelected = spies.setSelected;
   setDimensions = spies.setDimensions;
   setSketch = spies.setSketch;
@@ -28,6 +29,9 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketchLabels = spies.setSketchLabels;
   setPicking = spies.setPicking;
   setExploded = spies.setExploded;
+  setPoses = spies.setPoses;
+  setJoint = spies.setJoint;
+  setCenterOfMass = spies.setCenterOfMass;
   dispose = spies.dispose;
 } }));
 
@@ -503,7 +507,11 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       press(joint, 'Accept');
       press('NEMA 17 motor from the library', 'Accept');
       press('4 × M3 × 10 motor screws with washers', 'Accept');
-      expect(within(screen.getByRole('list', { name: 'Joints' })).getByRole('listitem')).toHaveTextContent('revolute, not solved');
+      const mates = within(screen.getByRole('list', { name: 'Mates' }));
+      expect(mates.getByText('Revolute · 0°')).toBeInTheDocument();
+      // The motor and its screws are fastened to the mount, so the joint is the one freedom left.
+      expect(mates.getAllByText('Fastened')).toHaveLength(9);
+      expect(screen.getByRole('region', { name: 'Assembly properties' })).toHaveTextContent('Degrees of freedom1');
       expect(entry(mount).getByRole('button', { name: 'Undo accept' })).toHaveAccessibleDescription(`Undo “${link}” first.`);
       click('Save');
       await waitFor(() => expect(card()).toHaveTextContent('Saved'));
@@ -513,7 +521,8 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(screen.queryByRole('complementary', { name: 'Proposals' })).not.toBeInTheDocument();
       fireEvent.click(waiting());
       press(joint, 'Undo accept');
-      expect(screen.queryByRole('list', { name: 'Joints' })).not.toBeInTheDocument();
+      // The joint goes; the hardware stays fastened to the mount.
+      expect(screen.getByRole('list', { name: 'Mates' })).not.toHaveTextContent('Revolute');
     });
 
     it('hides proposed geometry on request and closes the queue without deciding anything', async () => {

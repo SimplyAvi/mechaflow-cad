@@ -342,7 +342,8 @@ const motorJoint: Recipe = {
     // Above the washers and screw heads, whose height is the screw diameter.
     const linkZ = round(mountThickness + washer.lengthMm! + headMm + HEAD_CLEARANCE_MM);
     const corners4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * motor.boltSquareMm / 2, y * motor.boltSquareMm / 2]);
-    const seats = (z: number) => corners4.map(([x, y]) => ({ point: [x, y, z] as Vec3, rotationRad: [0, 0, 0] as Vec3 }));
+    const host = `${mountId}-instance`;
+    const seats = (z: number) => corners4.map(([x, y]) => ({ point: [x, y, z] as Vec3, rotationRad: [0, 0, 0] as Vec3, host }));
     const motorId = `${groupId}:motor`, screwsId = `${groupId}:screws`;
 
     const jointId = `${groupId}:joint`;
@@ -354,7 +355,7 @@ const motorJoint: Recipe = {
           `Standard ${motorItem.designation}, its face against the underside of the mount. Swap it in Standard parts if another motor fits better.`,
           'The motor is not matched to any load: state the torque on it in Standard parts to check it.',
         ],
-        changes: placements(document, motorItem, [{ point: [0, 0, 0], rotationRad: [0, 0, 0] }], motorId),
+        changes: placements(document, motorItem, [{ point: [0, 0, 0], rotationRad: [0, 0, 0], host }], motorId),
       },
       ...screwItem ? [{
         id: screwsId, title: `4 × ${motor.screw} × ${screwItem.lengthMm} motor screws with washers`, status: 'pending' as const, requires: [mountId, motorId], source: source([]),
@@ -387,12 +388,16 @@ const motorJoint: Recipe = {
       },
       {
         id: jointId, title: 'Revolute joint at the motor shaft', status: 'pending', requires: [mountId, linkId], source: source([]),
-        rationale: ['The link turns about the motor shaft. The joint is recorded; motion is not solved yet.'],
+        rationale: ['The link turns about the motor shaft.'],
         changes: [{
           collection: 'mates', before: null,
           after: {
             id: jointId, name: 'Motor joint', kind: 'revolute',
-            ends: [{ instanceId: `${mountId}-instance`, portId: `${mountId}-shaft` }, { instanceId: `${linkId}-instance`, portId: `${linkId}-pivot` }],
+            // Both connectors are at the shaft face; the link rides the gap above it.
+            ends: [
+              { instanceId: `${mountId}-instance`, portId: `${mountId}-shaft`, frame: { originMm: [0, 0, mountThickness], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
+              { instanceId: `${linkId}-instance`, portId: `${linkId}-pivot`, frame: { originMm: [0, 0, -round(linkZ - mountThickness)], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
+            ],
             motion: 'driven', limits: null, metadata: {},
           },
         }],

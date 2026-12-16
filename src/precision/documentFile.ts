@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, DocumentFile, PartDocument, Proposal, SketchFeature } from './documents';
+import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, Proposal, SketchFeature } from './documents';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -68,11 +68,11 @@ function proposals(items: Proposal[]): void {
     }
   }
 }
-function frameAxes(port: PartDocument['ports'][number]): void {
-  if (!port.frame) return;
-  const { zAxis, xAxis } = port.frame;
+function frameAxes(frame: Frame | null): void {
+  if (!frame) return;
+  const { zAxis, xAxis } = frame;
   const off = [Math.hypot(...zAxis) - 1, Math.hypot(...xAxis) - 1, zAxis.reduce((sum, value, i) => sum + value * xAxis[i], 0)];
-  if (off.some(value => Math.abs(value) > 1e-6)) fail('Port frame axes must be perpendicular unit vectors.');
+  if (off.some(value => Math.abs(value) > 1e-6)) fail('Frame axes must be perpendicular unit vectors.');
 }
 function part(doc: PartDocument): void {
   json(doc.metadata);
@@ -107,13 +107,13 @@ function part(doc: PartDocument): void {
   proposals(doc.proposals);
   for (const change of doc.proposals.flatMap(item => item.changes)) {
     if (change.collection === 'features' && change.after?.kind === 'sketch') sketch(change.after, planeIds);
-    if (change.collection === 'ports' && change.after) frameAxes(change.after);
+    if (change.collection === 'ports' && change.after) frameAxes(change.after.frame);
   }
   if (doc.body === null) { if (solid) fail('Solid feature is missing its body identity.'); }
   else if (doc.body.featureId !== solid?.id) fail('Invalid solid body or feature dependency.');
   unique(doc.ports);
   for (const port of doc.ports) {
-    json(port.metadata); frameAxes(port);
+    json(port.metadata); frameAxes(port.frame);
     if (port.face && !featureIds.has(port.face.featureId)) fail('Port face refers to a missing feature.');
   }
 }
@@ -152,6 +152,7 @@ function assembly(doc: AssemblyDocument): void {
     if (mate.ends[0].instanceId === mate.ends[1].instanceId) fail('A mate joins two different instances.');
     for (const end of mate.ends) {
       const target = placed.get(end.instanceId);
+      frameAxes(end.frame);
       if (!target) fail('Mate refers to a missing instance.');
       if (end.portId !== null && !target!.ports.some(port => port.id === end.portId)) fail('Mate refers to a missing port.');
     }
@@ -171,6 +172,7 @@ function assembly(doc: AssemblyDocument): void {
   proposals(doc.proposals);
   for (const change of doc.proposals.flatMap(item => item.changes)) {
     if (change.collection === 'parts' && change.after) part(change.after);
+    if (change.collection === 'mates') change.after?.ends.forEach(end => frameAxes(end.frame));
   }
   unique(doc.relationships);
   for (const r of doc.relationships) {

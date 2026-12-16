@@ -11,6 +11,9 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
+import { jointDrag, type DragJoint, type Point } from './jointDrag';
+import { centerOfMassMarker, jointMarker } from './markers';
+import type { JointValues } from './mates';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { LabelLayer } from './LabelLayer';
@@ -54,6 +57,12 @@ export interface SceneEvents {
   onSelect: (id: string | null, element?: string) => void;
   onError: (message: string) => void;
   onViewChange: (orientation: ViewOrientation) => void;
+  /** The joint that dragging this solid would move, or null to leave the drag to the camera. */
+  onDragStart?: (id: string) => DragJoint | null;
+  /** Motion since the drag began. */
+  onDrag?: (id: string, moved: JointValues) => void;
+  /** `commit` is false when the drag was abandoned. */
+  onDragEnd?: (commit: boolean) => void;
 }
 
 /** Owns renderer resources and camera controls for one canvas. Parts and sketch
@@ -82,6 +91,9 @@ export class SceneController {
   private topology = new TopologyScene();
   private picking: 'face' | 'edge' | null = null;
   private pointerStart: { x: number; y: number } | null = null;
+  private drag: { id: string; start: Point; move: (to: Point) => JointValues; active: boolean } | null = null;
+  private joint: ReturnType<typeof jointMarker> | null = null;
+  private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
   private width = 1;
   private height = 1;
   /** True after Fit until the user navigates; a resize then refits. */
@@ -133,10 +145,12 @@ export class SceneController {
     });
     this.scene.add(this.floor, this.solids, this.sketch.group, this.topology.group);
 
+    // Capture runs before OrbitControls, so a joint drag can claim the pointer.
+    canvas.addEventListener('pointerdown', this.grab, true);
     canvas.addEventListener('pointerdown', this.pointerDown);
+    canvas.addEventListener('pointermove', this.pointerMove);
     canvas.addEventListener('pointerup', this.pointerUp);
     canvas.addEventListener('pointercancel', this.pointerCancel);
-    canvas.addEventListener('pointermove', this.pointerMove);
     canvas.addEventListener('keydown', this.keyDown);
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
@@ -187,10 +201,42 @@ export class SceneController {
     this.floor.visible = forward.z < 0.01;
     const owner = this.dimensionContent?.anchor ? null : this.meshes.find(mesh => mesh.userData.partId === this.selected) ?? null;
     this.dimensions.update(owner, this.meshes, this.camera, this.width, this.height);
+    // Markers keep their size on screen at any zoom.
+    const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
+    this.joint?.scale.setScalar(millimetresPerPixel * 34);
+    this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
+    this.reportGrabPoint();
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
+  }
+
+  /** Where the selected solid can be picked up, in canvas pixels, for tests to drive. */
+  private reportGrabPoint(): void {
+    const mesh = this.meshes.find(item => item.userData.partId === this.selected);
+    const center = mesh && new Box3().setFromObject(mesh).getCenter(new Vector3()).project(this.camera);
+    const point = center && { x: (center.x + 1) * this.width / 2, y: (1 - center.y) * this.height / 2 };
+    if (point && this.hitAt(point) === this.selected) this.canvas.dataset.grabPoint = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+    else delete this.canvas.dataset.grabPoint;
+  }
+
+  private ray(point: Point): Raycaster {
+    const ray = new Raycaster();
+    this.camera.updateMatrixWorld(true);
+    ray.setFromCamera(new Vector2(point.x / this.width * 2 - 1, -point.y / this.height * 2 + 1), this.camera);
+    return ray;
+  }
+
+  private hitAt(point: Point): string | null {
+    this.solids.updateMatrixWorld(true);
+    const hit = this.ray(point).intersectObjects(this.pickable(), false)[0];
+    return hit ? hit.object.userData.partId as string : null;
+  }
+
+  private local(event: PointerEvent): Point {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.x, y: event.clientY - rect.y };
   }
 
   private reportOrientation(forward: Vector3): void {
@@ -201,6 +247,39 @@ export class SceneController {
     if (key === this.orientationKey) return;
     this.orientationKey = key;
     this.events.onViewChange(orientation);
+  }
+
+  /** Move the displayed solids, keeping their meshes, the camera and the explosion. */
+  setPoses(poses: Pick<SolidPart, 'id' | 'position' | 'rotation' | 'separation'>[]): void {
+    this.parts = this.parts.map(part => ({ ...part, ...poses.find(pose => pose.id === part.id) }));
+    this.meshes.forEach((mesh, i) => {
+      mesh.position.fromArray(displayPosition(this.parts[i], this.explosion));
+      mesh.rotation.set(...this.parts[i].rotation);
+    });
+    this.invalidate();
+  }
+
+  /** Show the axis and motion of one joint, or nothing. */
+  setJoint(joint: DragJoint | null): void {
+    this.joint = this.replaceMarker(this.joint, joint && jointMarker(joint));
+  }
+
+  setCenterOfMass(point: Vec3 | null): void {
+    this.centerOfMass = this.replaceMarker(this.centerOfMass, point && centerOfMassMarker(point));
+  }
+
+  private replaceMarker(old: Group | null, next: Group | null): Group | null {
+    if (old) {
+      this.scene.remove(old);
+      old.traverse(object => {
+        if (!(object instanceof Mesh)) return;
+        object.geometry.dispose();
+        (object.material as MeshBasicMaterial).dispose();
+      });
+    }
+    if (next) this.scene.add(next);
+    this.invalidate();
+    return next;
   }
 
   /** Replace the displayed solids. Camera and selection are left to the caller. */
@@ -353,11 +432,60 @@ export class SceneController {
     const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
-      this.controls.target.copy(fitCamera(this.camera, bounds, this.width / this.height));
+      const covered = this.covered();
+      this.controls.target.copy(fitCamera(this.camera, bounds, (this.width - covered.right) / (this.height - covered.bottom)));
+      // Widen to the right or downward, so what was framed stays clear of the inspector there.
+      const perPixel = (this.camera.top - this.camera.bottom) / (this.height - covered.bottom);
+      this.camera.right += covered.right * perPixel;
+      this.camera.bottom -= covered.bottom * perPixel;
+      this.camera.updateProjectionMatrix();
       this.controls.update();
       this.fitted = true;
     }
     this.invalidate();
+  }
+
+  /** Fit only if part of the model is off screen or behind the inspector. */
+  reveal(): void {
+    this.solids.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(this.solids);
+    if (bounds.isEmpty()) return;
+    this.camera.updateMatrixWorld(true);
+    const covered = this.covered();
+    const right = this.width - covered.right, bottom = this.height - covered.bottom;
+    const outside = [bounds.min.x, bounds.max.x].some(x => [bounds.min.y, bounds.max.y].some(y => [bounds.min.z, bounds.max.z].some(z => {
+      const at = new Vector3(x, y, z).project(this.camera);
+      return at.x < -1 || at.y > 1 || (at.x + 1) * this.width / 2 > right || (1 - at.y) * this.height / 2 > bottom;
+    })));
+    if (outside) this.fit();
+  }
+
+  /** A narrow view has its inspector as a sheet over the bottom. Pan, keeping the zoom, so a point stays above it. */
+  uncover(point: Vec3): void {
+    const covered = this.covered().bottom;
+    if (!covered) return;
+    const visible = this.height - covered;
+    this.camera.updateMatrixWorld(true);
+    const y = (1 - new Vector3(...point).project(this.camera).y) * this.height / 2;
+    // Room for the joint's marker around the point.
+    if (y > 48 && y < visible - 48) return;
+    const shift = (y - visible / 2) * (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
+    const move = new Vector3(0, -shift, 0).applyQuaternion(this.camera.quaternion);
+    this.camera.position.add(move);
+    this.controls.target.add(move);
+    this.controls.update();
+    this.invalidate();
+  }
+
+  /** Canvas pixels behind the inspector: a panel beside the model, or a sheet across the bottom.
+   * A panel that leaves almost nothing showing is not worked around. */
+  private covered(): { right: number; bottom: number } {
+    const panel = this.canvas.parentElement?.querySelector('.task-panel')?.getBoundingClientRect();
+    if (!panel?.width) return { right: 0, bottom: 0 };
+    const view = this.canvas.getBoundingClientRect();
+    const beside = view.right - panel.left, below = view.bottom - panel.top;
+    if (panel.width < this.width / 2) return { right: beside > 0 && beside < this.width / 2 ? beside : 0, bottom: 0 };
+    return { right: 0, bottom: below > 0 && below < this.height * 0.75 ? below : 0 };
   }
 
   setView(view: StandardView): void {
@@ -371,39 +499,84 @@ export class SceneController {
     this.pointerStart = event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
   };
 
-  private pointerCancel = () => { this.pointerStart = null; };
-
-  private rayAt(event: PointerEvent): { ray: Raycaster; rect: DOMRect } {
-    const rect = this.canvas.getBoundingClientRect();
-    const ray = new Raycaster();
-    this.camera.updateMatrixWorld(true);
-    ray.setFromCamera(new Vector2((event.clientX - rect.x) / rect.width * 2 - 1, -(event.clientY - rect.y) / rect.height * 2 + 1), this.camera);
-    return { ray, rect };
-  }
+  private grab = (event: PointerEvent) => {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    // An exploded view is a presentation, so its parts are not where the joints are.
+    if (this.sketch.mode !== 'view' || this.explosion !== 0) return;
+    const start = this.local(event), id = this.hitAt(start);
+    const joint = id ? this.events.onDragStart?.(id) : null;
+    if (!id || !joint) return;
+    this.drag = { id, start, move: jointDrag(joint, this.camera, { width: this.width, height: this.height }, start), active: false };
+    this.controls.enabled = false;
+    this.canvas.setPointerCapture?.(event.pointerId);
+    window.addEventListener('keydown', this.abandonKey, true);
+  };
 
   private pointerMove = (event: PointerEvent) => {
-    if (this.sketch.mode !== 'draw' || event.buttons) return;
-    this.sketch.hover(this.rayAt(event).ray);
-    this.invalidate();
+    const point = this.local(event);
+    if (!this.drag) {
+      if (event.buttons) return;
+      // While drawing, the pointer previews the shape being placed.
+      if (this.sketch.mode === 'draw') {
+        this.sketch.hover(this.ray(point));
+        this.invalidate();
+      }
+      if (this.sketch.mode !== 'view') return;
+      const id = this.explosion === 0 ? this.hitAt(point) : null;
+      this.canvas.style.cursor = id && this.events.onDragStart?.(id) ? 'grab' : '';
+      return;
+    }
+    if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
+    this.drag.active = true;
+    this.canvas.style.cursor = 'grabbing';
+    this.events.onDrag?.(this.drag.id, this.drag.move(point));
+  };
+
+  /** Returns whether a drag had actually moved the joint. */
+  private endDrag(commit: boolean): boolean {
+    const drag = this.drag;
+    if (!drag) return false;
+    this.drag = null;
+    this.controls.enabled = true;
+    window.removeEventListener('keydown', this.abandonKey, true);
+    if (drag.active) {
+      this.canvas.style.cursor = '';
+      this.events.onDragEnd?.(commit);
+    }
+    return drag.active;
+  }
+
+  private abandonKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.pointerStart = null;
+    this.endDrag(false);
+  };
+
+  private pointerCancel = () => {
+    this.pointerStart = null;
+    this.endDrag(false);
   };
 
   private pointerUp = (event: PointerEvent) => {
     const start = this.pointerStart;
     this.pointerStart = null;
+    if (this.endDrag(true)) return;
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
-    const { ray, rect } = this.rayAt(event);
-    if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height)) return;
+    const point = this.local(event), ray = this.ray(point);
+    if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height)) return;
     this.solids.updateMatrixWorld(true);
     if (this.picking) {
-      const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height;
+      const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
       const pick = this.topology.pick(ray, this.pickable()[0] ?? null, this.picking, millimetresPerPixel);
       if (pick?.kind === 'face') this.events.onPickFace?.(pick.face, pick.point);
       if (pick?.kind === 'edge') this.events.onPickEdge?.(pick.edge);
       return;
     }
     if (this.filter === 'edge') {
-      this.pickEdge(event.clientX - rect.x, event.clientY - rect.y, ray);
+      this.pickEdge(point.x, point.y, ray);
       return;
     }
     const hit = ray.intersectObjects(this.pickable(), false)[0];
@@ -510,10 +683,12 @@ export class SceneController {
     this.dimensions.dispose();
     this.labels.dispose();
     this.controls.dispose();
+    this.endDrag(false);
+    this.canvas.removeEventListener('pointerdown', this.grab, true);
     this.canvas.removeEventListener('pointerdown', this.pointerDown);
+    this.canvas.removeEventListener('pointermove', this.pointerMove);
     this.canvas.removeEventListener('pointerup', this.pointerUp);
     this.canvas.removeEventListener('pointercancel', this.pointerCancel);
-    this.canvas.removeEventListener('pointermove', this.pointerMove);
     this.canvas.removeEventListener('keydown', this.keyDown);
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     this.clearSolids();

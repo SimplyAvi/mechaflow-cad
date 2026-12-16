@@ -222,22 +222,6 @@ export const joinParts = (id: string, joints: JointSpec[]): Step => ({
   },
 });
 
-export const mateMovesChain = (id: string, root: string, tip: string): Step => ({
-  id: `${id}.mate-moves-chain`,
-  title: `A joint constrains motion: moving ${root} carries ${tip} with it`,
-  pending: 'F7',
-  run: async (context) => {
-    const { page, expect } = context;
-    const x = page.getByRole('spinbutton', { name: /Selected part X position/ });
-    await selectPart(context, tip);
-    const before = await x.inputValue();
-    await selectPart(context, root);
-    await page.getByRole('button', { name: 'X +', exact: true }).click();
-    await selectPart(context, tip);
-    await expect(x).not.toHaveValue(before);
-  },
-});
-
 export const motionSemantics = (id: string, anchored: string, moving: string, motion: 'Driven' | 'Free'): Step => ({
   id: `${id}.motion-semantics`,
   title: `Declare ${anchored} anchored and ${moving} ${motion.toLowerCase()}`,
@@ -627,7 +611,7 @@ export const proposedJoint = (id: string): Step => ({
     await link.press('Undo reject');
 
     for (const item of [mount, link, joint]) await item.press('Accept');
-    const joints = page.getByRole('list', { name: 'Joints' });
+    const joints = page.getByRole('list', { name: 'Mates' });
     await expect(joints).toContainText('Motor joint');
     await tree.getByRole('button', { name: 'Motor mount plate' }).click();
     await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*12,5\d\d mm³/);
@@ -674,6 +658,158 @@ export const proposedPlate = (id: string): Step => ({
 
     await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
+  },
+});
+
+/** A part for the assembly: a rectangle of `size` [length, width] extruded `size[2]`. */
+export interface LinkSpec {
+  name: string;
+  size: [number, number, number];
+}
+
+const documentCommand = (page: StepContext['page'], name: string) =>
+  page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name, exact: true });
+
+const saveDocumentNamed = async ({ page, expect }: StepContext, name: string): Promise<void> => {
+  await documentCommand(page, 'Save').click();
+  await expect(page.getByRole('status').filter({ hasText: `Saved ${name}` })).toBeVisible();
+};
+
+const nameDocument = async ({ page }: StepContext, name: string): Promise<void> => {
+  const title = page.getByRole('textbox', { name: 'Document name' });
+  await title.fill(name);
+  await title.press('Enter');
+};
+
+const leaveWorkspace = async (context: StepContext): Promise<void> => {
+  await context.page.getByRole('link', { name: 'Classic cockpit' }).click();
+  await openCockpit(context);
+};
+
+const modelLink = async (context: StepContext, { name, size: [length, width, depth] }: LinkSpec): Promise<void> => {
+  const { page } = context;
+  await documentCommand(page, 'New part').click();
+  await nameDocument(context, name);
+  await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Aluminum 6061-T6' });
+  await documentCommand(page, 'New sketch').click();
+  await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
+  for (const [u, v] of [[0, 0], [length, 0], [length, width], [0, width]]) {
+    await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
+    await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
+    await page.getByRole('button', { name: 'Add point' }).click();
+  }
+  await page.getByRole('button', { name: 'Close profile' }).first().click();
+  await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+  await page.getByRole('button', { name: 'Extrude' }).first().click();
+  await page.getByRole('textbox', { name: /Extrusion depth/ }).fill(String(depth));
+  await page.getByRole('button', { name: 'Create extrusion' }).click();
+  await saveDocumentNamed(context, name);
+};
+
+const component = (page: StepContext['page'], name: string) =>
+  page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*Grounded)?$`) });
+
+export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]): Step => ({
+  id: `${id}.assembly-insert`,
+  title: 'Insert saved parts into an assembly as components, the first one grounded, and total their mass',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    for (const part of parts) await modelLink(context, part);
+
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, assembly);
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    // The whole name, so another step's "Elbow plate" is not taken for "Elbow".
+    for (const part of parts) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+
+    for (const part of parts) await expect(component(page, part.name)).toBeVisible();
+    await expect(component(page, parts[0]!.name)).toHaveText(/Grounded/);
+    const summary = page.getByRole('region', { name: 'Assembly properties' });
+    await expect(summary).toContainText(`Degrees of freedom${(parts.length - 1) * 6}`);
+    const grams = parts.reduce((sum, { size }) => sum + size[0] * size[1] * size[2] * 0.0027, 0);
+    await expect(summary).toContainText(`Mass${Number(grams.toPrecision(4))} g`);
+    await saveDocumentNamed(context, assembly);
+    await leaveWorkspace(context);
+  },
+});
+
+/** Mates the inserted parts end to end, then moves the first joint by value and by dragging. */
+export const mateMovesChain = (id: string, assembly: string, chain: string[], tip: string): Step => ({
+  id: `${id}.mate-moves-chain`,
+  title: `A joint constrains motion: moving ${chain[1]} carries ${tip} with it, within limits`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const [ground, root] = chain as [string, string];
+    await openWorkspace(context);
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(assembly);
+
+    const form = page.getByRole('region', { name: 'New mate' });
+    for (let index = 1; index < chain.length; index++) {
+      await documentCommand(page, 'Mate').click();
+      await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: chain[index - 1]! });
+      await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: index === 1 ? '+Z face' : '+X face' });
+      await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: chain[index]! });
+      await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−X face' });
+      await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Revolute' });
+      await form.getByRole('combobox', { name: 'Axis' }).selectOption({ label: index === 1 ? 'Z' : 'Y' });
+      if (index === 1) {
+        await form.getByRole('textbox', { name: 'Rotation limit minimum' }).fill('-60');
+        await form.getByRole('textbox', { name: 'Rotation limit maximum' }).fill('60');
+      }
+      await form.getByRole('button', { name: 'Create mate' }).click();
+      await expect(form).toBeHidden();
+    }
+    await expect(page.getByRole('region', { name: 'Assembly properties' })).toContainText(`Degrees of freedom${chain.length - 1}`);
+
+    const centerOf = async (name: string): Promise<string> => {
+      await component(page, name).click();
+      const panel = page.getByRole('region', { name: 'Selected solid' });
+      await expect(panel.getByRole('heading', { name })).toBeVisible();
+      return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
+    };
+    const tipBefore = await centerOf(tip);
+    const groundBefore = await centerOf(ground);
+
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const rotation = page.getByRole('textbox', { name: 'Rotation (°)' });
+    const turnTo = async (degrees: string) => {
+      await tree.getByRole('button', { name: /^Revolute 1\b/ }).click();
+      await rotation.fill(degrees);
+      await rotation.press('Enter');
+    };
+    await turnTo('45');
+    await expect(rotation).toHaveValue('45');
+    expect(await centerOf(tip), `${tip} follows the joint`).not.toBe(tipBefore);
+    expect(await centerOf(ground), `${ground} is grounded`).toBe(groundBefore);
+    await turnTo('400');
+    await expect(rotation).toHaveValue('60');
+    await turnTo('0');
+    expect(await centerOf(tip)).toBe(tipBefore);
+
+    // Drag the part itself in the viewport, looking down the joint axis.
+    await page.getByRole('button', { name: 'Top', exact: true }).click();
+    await component(page, root).click();
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await expect(viewport).toHaveAttribute('data-grab-point', /,/);
+    const [x, y] = (await viewport.getAttribute('data-grab-point'))!.split(',').map(Number) as [number, number];
+    const box = (await viewport.boundingBox())!;
+    await page.mouse.move(box.x + x, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + x, box.y + y - 30, { steps: 5 });
+    await expect.poll(async () => Number(await rotation.inputValue())).toBeGreaterThan(0);
+    // Far past the limit: the joint stops there.
+    await page.mouse.move(box.x + x - 300, box.y + y - 200, { steps: 10 });
+    await page.mouse.up();
+    await expect(rotation).toHaveValue('60');
+    expect(await centerOf(tip)).not.toBe(tipBefore);
+    expect(await centerOf(ground)).toBe(groundBefore);
+
+    await saveDocumentNamed(context, assembly);
+    await leaveWorkspace(context);
   },
 });
 
