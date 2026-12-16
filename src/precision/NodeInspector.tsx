@@ -18,7 +18,8 @@ function NodePart({ model, nodeId, standard, fits, busy, assembling, onOpen, onS
 }) {
   const { placeable, saved, unsaved, instances, library } = model;
   const component = instances[0];
-  const newer = component && saved?.body && saved.revision > component.reference.revision ? saved : null;
+  const outdated = instances.find(item => assembling.newer.has(item.id));
+  const newer = outdated && assembling.newer.get(outdated.id);
   const state = component ? 'Placed in the assembly.'
     : library ? 'Chosen, not placed.'
       : placeable ? `Modeled, revision ${placeable.revision}. Not placed yet.`
@@ -41,7 +42,7 @@ function NodePart({ model, nodeId, standard, fits, busy, assembling, onOpen, onS
       {!library && <button type="button" className={placeable || chooseFirst ? undefined : 'is-primary'} disabled={busy} onClick={onOpen}>Open part</button>}
     </div>
     {newer && <div className="panel-actions">
-      <button type="button" disabled={busy} onClick={() => assembling.update(component.id, newer)}>Update to revision {newer.revision}</button>
+      <button type="button" disabled={busy} onClick={() => assembling.update(outdated.id, newer)}>Update to revision {newer.revision}</button>
     </div>}
   </div>;
 }

@@ -628,6 +628,13 @@
 .system-meta { display: flex; flex: none; gap: 6px; margin-left: auto; color: var(--pw-muted); font-size: 11px; }
 .system-status.is-accepted { color: #1f5c38; }
 .system-progress { color: #174f8a; font-weight: 600; }
+.system-newer-inside { color: #8a4c06; font-weight: 600; }
+/* A part saved since it was placed: a second line under its row, in the tree and the component list. */
+.tree-row:has(.newer-revision), .system-row.is-outdated { flex-wrap: wrap; }
+.newer-revision { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 0 0 4px 19px; cursor: default; }
+.newer-badge { color: #8a4c06; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.precision-app .newer-revision .tree-update { min-height: 24px; padding: 1px 8px; border-color: var(--pw-line); border-radius: 999px; background: var(--pw-surface); color: #174f8a; font-size: 11px; white-space: nowrap; }
+.precision-app .newer-revision .tree-update:hover:not(:disabled) { background: #dce8f4; }
 .system-part { margin-top: 8px; padding: 8px 0; border-block: 1px solid var(--pw-line); }
 .precision-app .task-panel .system-part .system-state { margin-top: 0; font-size: 12px; }
 .system-part .panel-actions button { flex: 1 1 auto; white-space: nowrap; }
