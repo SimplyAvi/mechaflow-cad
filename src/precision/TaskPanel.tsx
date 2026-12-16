@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { stateNames } from './SketchBrowser';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
+import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
 import type { SketchDimension } from './documents';
@@ -167,6 +168,7 @@ export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling;
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
   if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
+  if (modeling.connector.draft) return <ConnectorDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.connector.close(); onDone(); }} />;
   if (editor.draft) return <FeatureDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.closeFeature(); onDone(); }} />;
 
   if (assembling.mating && assembling.assembly && assembling.assembly.instances.length > 1) {
@@ -186,6 +188,7 @@ export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling;
   </section>;
 
   if (feature && feature.kind !== 'sketch') return <FeatureSummary modeling={modeling} onDone={onDone} />;
+  if (selection?.kind === 'port') return <ConnectorSummary modeling={modeling} portId={selection.id} onDone={onDone} />;
 
   if (selected && element) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label={`Selected ${element.type}`}>
     <div className="panel-heading">

@@ -69,7 +69,7 @@ export const humanHand: Journey = {
     shared.joinParts('hand', joints),
     shared.motionSemantics('hand', 'Palm', 'Index distal', 'Free'),
     shared.wire('hand', 'Finger actuator', 'Palm'),
-    shared.nets('hand', 'Finger actuator', [/power/i, /signal|sensor/i]),
+    shared.nets('hand', 'Finger actuator', 'Driver board', [/power/i, /signal|sensor/i]),
     shared.saveAndReopen('hand', parts),
     shared.analyzePart('hand', 'Index proximal'),
     shared.keepModeling('hand', parts, { name: 'Fingertip pad', shape: 'Bracket' }),

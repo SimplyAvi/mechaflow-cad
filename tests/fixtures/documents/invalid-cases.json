@@ -375,5 +375,15 @@
     "set": {
       "/document/nodes/1/fidelity": "perfect"
     }
-  }
+  },
+  {"name": "a net on a mechanical port", "set": {"/document/nets/0/pins/0/portId": "output"}},
+  {"name": "a net on a missing instance", "set": {"/document/nets/0/pins/0/instanceId": "gone"}},
+  {"name": "a net pin its connector does not have", "set": {"/document/nets/0/pins/0/pin": "PWM"}},
+  {"name": "a net of one pin", "set": {"/document/nets/0/pins": [{"instanceId": "servo-1", "portId": "lead", "pin": "SIG"}]}},
+  {"name": "a net taking two pins of one connector", "set": {"/document/nets/0/pins/1": {"instanceId": "servo-1", "portId": "lead", "pin": "GND"}}},
+  {"name": "an unknown signal type", "set": {"/document/nets/0/signal": "audio"}},
+  {"name": "a wire gauge out of range", "set": {"/document/nets/0/gaugeAwg": 41}},
+  {"name": "a cable route joining a connector to itself", "set": {"/document/routes/0/ends/1": {"instanceId": "servo-1", "portId": "lead"}}},
+  {"name": "a cable route past a missing instance", "set": {"/document/routes/0/via/0/instanceId": "gone"}},
+  {"name": "a cable of no length", "set": {"/document/routes/0/lengthMm": 0}}
 ]

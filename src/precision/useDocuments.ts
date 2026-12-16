@@ -3,7 +3,7 @@ import { emptyStack, record, redoStep, undoStep, type CommandStack } from './com
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -219,6 +219,15 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         setNotice(`Opened ${found!.file.document.name}.`);
       } catch (cause) { setNotice(''); setError(`Could not open that document. ${reason(cause)}`); }
       finally { setBusy(false); }
+    },
+    /** Open the part a component was made from: its saved document, or else the copy the assembly holds. */
+    async openPart(part: PartDocument) {
+      if (tabs.some(tab => idOf(tab) === part.id) || savedDocuments.some(item => item.file.document.id === part.id)) return this.openSaved(part.id);
+      changed();
+      // As its own baseline, the copy's first changed save advances past the revision the assembly uses.
+      const file = saveDocument(part);
+      show({ file, saved: file, token: null, history: emptyStack() });
+      setNotice(`Opened the copy of ${part.name} held by the assembly.`);
     },
     async openFile(source: File) {
       changed();

@@ -4,6 +4,10 @@
 
 Use WireViz to document wire harnesses, connectors, labels, lengths, BOMs, and assembly diagrams.
 
+## Export from the workspace
+
+The 3D workspace writes a WireViz YAML file of an assembly's harness: connectors with pin labels, one cable per gauge per run with its cut length and wire colors, and pin-to-pin connections. See [wiring and electronics](../wiring-electronics.md#harness-design-in-the-3d-workspace). The items below remain for an adapter that runs WireViz.
+
 ## Initial capabilities
 
 - Parse WireViz YAML into normalized harness JSON.

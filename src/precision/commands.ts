@@ -1,5 +1,5 @@
 import type { StandardView } from './camera';
-import { isModifier, type ConstraintKind } from './documents';
+import { isModifier, resolvePart, type ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
@@ -58,6 +58,8 @@ export interface CommandContext {
   onToggleParts: () => void;
   /** Open the library to insert from it. */
   onProposeFasteners: () => void;
+  onToggleWiring: () => void;
+  wiringOpen: boolean;
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
@@ -78,7 +80,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -227,6 +229,11 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     fillet: onSolid('Fillet', 'fillet', () => modeling.openFeature('fillet')),
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
+    connector: {
+      label: 'Connector', hint: 'Add an electrical connector to a face, for wiring', expanded: Boolean(modeling.connector.draft),
+      reason: needPart || locked || noScene || (!part!.body && 'Extrude a sketch first.'),
+      run: () => modeling.openConnector(),
+    },
 
     insert: {
       label: 'Insert component', hint: 'Insert a standard part or a saved part',
@@ -251,7 +258,14 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       hint: 'Hold the selected component in place', run: () => assembling.ground(component!.id, !component!.grounded),
     },
     removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
-    openPart: unavailable('Open part', 'Opening a part from its assembly is not in this workspace yet.'),
+    openPart: {
+      label: 'Open part', hint: 'Open the selected component’s part, to change it or its connectors', reason: needComponent || locked,
+      run: () => void documents.openPart(resolvePart(assembling.assembly!, component!.reference)),
+    },
+    wiring: {
+      label: 'Wiring', shortcuts: [{ key: 'w' }], hint: 'Connect pins, route cables and list what to buy', expanded: wiringOpen,
+      reason: noDocument || (!assembling.assembly && 'Wiring belongs to assemblies.'), run: onToggleWiring,
+    },
     explode: {
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
       reason: noScene || (modeling.solids.length < 2 && 'Exploding needs at least two components.'),

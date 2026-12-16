@@ -10,6 +10,7 @@ import {
 import type { Vec3 } from './model';
 import { baseFeature, solidExtent, solidFeature, type Rebuilt } from './partSolid';
 import type { Documents } from './useDocuments';
+import { pruneWiring } from './wiring';
 
 /** A component's world bounding box, of its base solid until the kernel has built it. */
 export function componentBounds(assembly: AssemblyDocument, instanceId: string, rebuilt?: Rebuilt): Box3 {
@@ -45,6 +46,8 @@ export function updateComponent(assembly: AssemblyDocument, instanceId: string, 
     draft.parts = draft.parts.filter(item => kept || !sameReference(referenceTo(item), pinned));
     draft.parts.push(structuredClone(part));
     draft.instances = draft.instances.map(item => sameReference(item.reference, pinned) ? { ...item, reference: referenceTo(part) } : item);
+    // The new revision may no longer have a connector or pin that was wired.
+    pruneWiring(draft);
   });
 }
 
@@ -74,8 +77,10 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   }
 
   /** One undoable step named `label`. */
-  const edit = (label: string, change: (current: AssemblyDocument) => AssemblyDocument, message = '') => attempt(() => {
-    if (assembly) documents.apply(change(assembly), label, message);
+  const edit = (label: string, change: (current: AssemblyDocument) => AssemblyDocument, message: string | (() => string) = '') => attempt(() => {
+    if (!assembly) return;
+    const next = change(assembly);
+    documents.apply(next, label, typeof message === 'function' ? message() : message);
   });
   const mateName = (mateId: string) => assembly!.mates.find(mate => mate.id === mateId)!.name;
   /** Show a joint moving without recording a step until it is committed. */
@@ -138,7 +143,15 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     ground(instanceId: string, grounded: boolean) {
       edit(grounded ? 'Ground component' : 'Unground component', current => setGrounded(current, instanceId, grounded), grounded ? 'Component grounded.' : 'Component ungrounded.');
     },
-    update(instanceId: string, part: PartDocument) { edit('Update component', current => updateComponent(current, instanceId, part), `Updated to revision ${part.revision}.`); },
+    update(instanceId: string, part: PartDocument) {
+      let dropped = 0;
+      edit('Update component', current => {
+        const next = updateComponent(current, instanceId, part);
+        const pins = (of: AssemblyDocument) => of.nets.reduce((sum, net) => sum + net.pins.length, 0);
+        dropped = pins(current) - pins(next);
+        return next;
+      }, () => dropped ? `Updated to revision ${part.revision}. Disconnected ${dropped} ${dropped === 1 ? 'pin' : 'pins'} it no longer has.` : `Updated to revision ${part.revision}.`);
+    },
 
     dragStart: (instanceId: string): DragJoint | null => jointOf(instanceId)?.drag ?? null,
     drag(instanceId: string, moved: JointValues) {

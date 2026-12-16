@@ -1,7 +1,7 @@
 [
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.9",
+    "schema_version": "2.10",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-finger-link",
@@ -182,7 +182,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.9",
+    "schema_version": "2.10",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-palm-plate",
@@ -351,7 +351,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.9",
+    "schema_version": "2.10",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-actuator-bracket",
@@ -472,7 +472,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.9",
+    "schema_version": "2.10",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-controller-pcb",
@@ -672,12 +672,12 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.9",
+    "schema_version": "2.10",
     "document": {
       "kind": "assembly",
       "id": "project-open-gripper-demo/asm-open-gripper-demo",
       "revision": 1,
-      "versionId": "3e9826c99bd1155b241d55bc10ee410c34587d0b2cbd4ac599238541174bb676",
+      "versionId": "3f987ae2c1957e6099061b9bcdd95e57c1418eb2a2352fe4102c52fd54eac6cb",
       "name": "Open gripper demo assembly",
       "units": "mm",
       "metadata": {
@@ -1681,6 +1681,8 @@
         }
       ],
       "mates": [],
+      "nets": [],
+      "routes": [],
       "nodes": [],
       "relationships": [],
       "proposals": []
@@ -1690,12 +1692,12 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.9",
+    "schema_version": "2.10",
     "document": {
       "kind": "assembly",
       "id": "project-open-gripper-demo/asm-finger",
       "revision": 1,
-      "versionId": "375db29d1b9c976c80d98b3bdf9d0f129a0e25f4ff527718b7c54197d3b163fc",
+      "versionId": "03e23c39175ba9f408d07c611e333ee83073eac389a8d43858f5ce526c0d6876",
       "name": "Finger subassembly",
       "units": "mm",
       "metadata": {
@@ -1736,6 +1738,8 @@
       "parts": [],
       "instances": [],
       "mates": [],
+      "nets": [],
+      "routes": [],
       "nodes": [],
       "relationships": [],
       "proposals": []

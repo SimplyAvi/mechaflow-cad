@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.9';
+export const DOCUMENT_SCHEMA_VERSION = '2.10';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -81,7 +81,10 @@ export interface Port {
   id: string; name: string; kind: 'mechanical' | 'electrical';
   frame: Frame | null;
   face: FaceReference | null;
-  pins: string[]; metadata: Metadata;
+  pins: string[];
+  /** The connector fitted here, for the harness bill of materials. */
+  connector?: string;
+  metadata: Metadata;
 }
 export interface MaterialReference { materialId: string; name: string }
 /** A library part is pinned to one version of the library item. */
@@ -119,6 +122,24 @@ export interface Mate {
 }
 /** `frame` is in part coordinates. Null takes the port's frame, or keeps the saved placement. */
 export interface MateEnd { instanceId: string; portId: string | null; frame: Frame | null }
+/** An electrical port on one instance. */
+export interface PortEnd { instanceId: string; portId: string }
+export interface NetPin extends PortEnd { pin: string }
+export type SignalType = 'power' | 'ground' | 'signal' | 'data';
+/** Pins that are electrically one. With more than two, each is wired from the first. */
+export interface Net { id: string; name: string; signal: SignalType; gaugeAwg: number; pins: NetPin[]; metadata: Metadata }
+/** A point the wire passes, in one instance's part coordinates, so it moves with it. */
+export interface RouteWaypoint { instanceId: string; atMm: Vec3 }
+/** What the user decided about the wires between two connectors. A null field is automatic. */
+export interface CableRoute {
+  id: string; ends: [PortEnd, PortEnd];
+  via: RouteWaypoint[] | null;
+  /** The length every wire of the run is cut to. */
+  lengthMm: number | null;
+  /** From the cable's datasheet. Null uses an estimate from the wire gauges. */
+  minBendRadiusMm: number | null;
+  metadata: Metadata;
+}
 /** How far a node is meant to be modeled. */
 export type Fidelity = 'placeholder' | 'approximate' | 'detailed';
 /** One entry of the system tree: a subassembly, or a part pinned in the assembly's `parts`.
@@ -161,6 +182,8 @@ export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
+  // Wiring: nets say what is connected, routes say where the wire runs.
+  nets: Net[]; routes: CableRoute[];
   // Parents come before their children.
   nodes: SystemNode[];
   // Informational relationship records, never a claim of solved assembly constraints.
@@ -179,7 +202,7 @@ export function newPart(name = 'Untitled part'): PartDocument {
     datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: identity(), name: plane, plane })), features: [], body: null, ports: [], material: null, source: { kind: 'custom' }, proposals: [] };
 }
 export function newAssembly(name = 'Untitled assembly'): AssemblyDocument {
-  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], nodes: [], relationships: [], proposals: [] };
+  return { kind: 'assembly', id: identity(), revision: 1, versionId: identity(), name, units: 'mm', metadata: {}, parts: [], instances: [], mates: [], nets: [], routes: [], nodes: [], relationships: [], proposals: [] };
 }
 export function referenceTo(part: PartDocument): PartReference {
   return { documentId: part.id, definitionId: part.definitionId, revision: part.revision, versionId: part.versionId };

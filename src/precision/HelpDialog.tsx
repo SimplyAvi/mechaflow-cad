@@ -38,6 +38,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>Cut removes a sketched profile. Hole, Fillet and Chamfer work on faces and edges you click or choose from a list. Double-click a feature in the tree to edit it.</dd>
       <dt>Assemble parts</dt>
       <dd>New assembly, Insert component, then Mate two points. The first component is grounded. Drag a mated part, or select the mate and use its slider or exact value. Undo takes back each step, and Delete removes the selected mate or component. Only open chains are solved, and nothing checks for collisions.</dd>
+      <dt>Wire parts</dt>
+      <dd>In a part, Connector places a named plug with its pins on a face. In an assembly, Wiring connects pins into nets, routes each cable, checks its bends and length over the travel of the joints, and exports a bill of materials and a WireViz file. Collisions, current and voltage drop are not analyzed.</dd>
       <dt>Pointer</dt>
       <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>

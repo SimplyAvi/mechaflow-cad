@@ -20,6 +20,9 @@ import v25Part from '../../tests/fixtures/documents/v25-part.mfpart.json';
 import v22Part from '../../tests/fixtures/documents/v22-part.mfpart.json';
 import v27Mated from '../../tests/fixtures/documents/v27-mated.mfassembly.json';
 import v27Part from '../../tests/fixtures/documents/v27-part.mfpart.json';
+import v29Assembly from '../../tests/fixtures/documents/v29-assembly.mfassembly.json';
+import v29Part from '../../tests/fixtures/documents/v29-part.mfpart.json';
+import v29StandardParts from '../../tests/fixtures/documents/v29-standard-parts.mfassembly.json';
 import v2Assembly from '../../tests/fixtures/documents/v2-assembly.mfassembly.json';
 import v2Mated from '../../tests/fixtures/documents/v2-mated.mfassembly.json';
 import v2Part from '../../tests/fixtures/documents/v2-part.mfpart.json';
@@ -41,10 +44,14 @@ import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketch
 import { extrudeSketch, setPartVisibility } from './partAuthoring';
 
 /** A 2.4 part differs from the current version only in that number; an assembly also
- * gains the empty system tree. */
+ * gains the empty system tree and wiring. */
+const added = { nodes: [], nets: [], routes: [] };
 const current = <T extends object>(fixture: T) => ({ ...fixture, schema_version: DOCUMENT_SCHEMA_VERSION });
 const currentPart = current(v24Part);
-const currentAssembly = current({ ...v24Assembly, document: { ...v24Assembly.document, nodes: [] } });
+const currentAssembly = current({ ...v24Assembly, document: { ...v24Assembly.document, ...added } });
+
+/** An assembly saved before wiring, as it opens now. */
+const unwired = <T extends { document: object }>(file: T) => current({ ...file, document: { ...file.document, nets: [], routes: [] } });
 
 /** The same file with its mate ends as they were before they had connector frames. */
 const unframed = <T,>(file: T): T => JSON.parse(JSON.stringify(file, (_, value: unknown) =>
@@ -140,9 +147,9 @@ describe('earlier saved documents', () => {
     ['2.2 part', v22Part, currentPart],
     ['2.4 part', v24Part, currentPart], ['2.4 assembly', v24Assembly, currentAssembly],
     ['2.5 part', v25Part, currentPart],
-    ['2.5 assembly with reference links', v25Assembly, unframed(current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } }))],
-    ['2.6 assembly', v26Assembly, unframed(current({ ...v26Assembly, document: { ...v26Assembly.document, nodes: [] } }))],
-    ['2.7 assembly', v27Mated, unframed(current(v27Mated))],
+    ['2.5 assembly with reference links', v25Assembly, unframed(current({ ...v26Assembly, document: { ...v26Assembly.document, ...added } }))],
+    ['2.6 assembly', v26Assembly, unframed(current({ ...v26Assembly, document: { ...v26Assembly.document, ...added } }))],
+    ['2.7 assembly', v27Mated, unframed(current({ ...v27Mated, document: { ...v27Mated.document, nets: [], routes: [] } }))],
   ])('upgrades a saved %s the same way the backend does', (_, saved, expected) => {
     const untouched = structuredClone(saved);
     const file = openDocument(saved);
@@ -156,7 +163,12 @@ describe('earlier saved documents', () => {
     expect(openDocument(v26Part)).toEqual(featured);
   });
 
-  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(full)], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, full]])('opens a saved %s from an earlier release', (name, saved, expected) => {
+  it.each([
+    ['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(unwired(v27Assembly))],
+    ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, unwired(v28Assembly)],
+    ['2.9 part', v29Part, featured], ['2.9 assembly', v29Assembly, unwired(v29Assembly)],
+    ['2.9 assembly of library parts', v29StandardParts, standardParts],
+  ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
   });
@@ -173,7 +185,7 @@ describe('earlier saved documents', () => {
     // Its ports' cap faces take the kernel's names, and its mate ends gain an empty frame.
     expect(JSON.stringify(saved)).toContain('"end-cap"');
     const renamed = JSON.parse(JSON.stringify(saved).replace(/"(start|end)-cap"/g, '"$1"')) as typeof saved;
-    expect(file.document).toEqual(unframed({ ...renamed, proposals: [], nodes: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) }));
+    expect(file.document).toEqual(unframed({ ...renamed, ...added, proposals: [], parts: renamed.parts.map(part => ({ ...part, proposals: [] })) }));
     expect(file.document.kind === 'assembly' && file.document.brief).toEqual(v22Assembly.document.brief);
   });
 

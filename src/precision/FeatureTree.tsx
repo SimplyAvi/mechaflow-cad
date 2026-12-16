@@ -54,7 +54,8 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
   const failedAt = failure ? part?.features.findIndex(item => item.id === failure.featureId) ?? -1 : -1;
   // A new selection takes the tab stop with it.
   const roving = useRovingTree<HTMLElement>(JSON.stringify(selection && [selection.kind, selection.id]));
-  const is = (kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate', id: string) => selection?.kind === kind && selection.id === id;
+  const is = (kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate' | 'port', id: string) => selection?.kind === kind && selection.id === id;
+  const connectors = part?.ports.filter(port => port.kind === 'electrical') ?? [];
 
   // A pick in the viewport may select a row that is scrolled out of sight.
   useEffect(() => {
@@ -118,6 +119,14 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
 
     {part && !part.features.length && <p className="tree-empty">{part.proposals.some(item => item.status === 'pending')
       ? 'No features yet. Accept a proposal or start with a sketch.' : 'No features yet. Start with a sketch.'}</p>}
+
+    {connectors.length > 0 && <>
+      <h2 id="connectors-title" className="tree-section">Connectors</h2>
+      <ul aria-labelledby="connectors-title">{connectors.map(port => <li key={port.id}>
+        <Row glyph="port" label={port.name} detail={`${port.pins.length} ${port.pins.length === 1 ? 'pin' : 'pins'}`} locked={locked} selected={is('port', port.id)}
+          onSelect={() => modeling.select({ kind: 'port', id: port.id })} onOpen={() => modeling.openConnector(port.id)} />
+      </li>)}</ul>
+    </>}
 
     {assembly && (assembly.instances.length
       ? <ul>{assembly.instances.map(instance => <li key={instance.id}>

@@ -163,6 +163,22 @@
           "title": "Mates",
           "type": "array"
         },
+        "nets": {
+          "items": {
+            "$ref": "#/$defs/Net"
+          },
+          "maxItems": 1000,
+          "title": "Nets",
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/CableRoute"
+          },
+          "maxItems": 1000,
+          "title": "Routes",
+          "type": "array"
+        },
         "nodes": {
           "items": {
             "$ref": "#/$defs/SystemNode"
@@ -199,6 +215,8 @@
         "parts",
         "instances",
         "mates",
+        "nets",
+        "routes",
         "nodes",
         "relationships",
         "proposals"
@@ -464,6 +482,84 @@
         "size"
       ],
       "title": "BoxPrimitive",
+      "type": "object"
+    },
+    "CableRoute": {
+      "additionalProperties": false,
+      "description": "What the user decided about the wires between two connectors. A null field is automatic.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "ends": {
+          "items": {
+            "$ref": "#/$defs/PortEnd"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Ends",
+          "type": "array"
+        },
+        "via": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RouteWaypoint"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Via"
+        },
+        "lengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lengthmm"
+        },
+        "minBendRadiusMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minbendradiusmm"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "ends",
+        "via",
+        "lengthMm",
+        "minBendRadiusMm",
+        "metadata"
+      ],
+      "title": "CableRoute",
       "type": "object"
     },
     "ChamferFeature": {
@@ -1749,6 +1845,99 @@
       "title": "MaterialReference",
       "type": "object"
     },
+    "Net": {
+      "additionalProperties": false,
+      "description": "Pins that are electrically one. With more than two, each is wired from the first.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "signal": {
+          "enum": [
+            "power",
+            "ground",
+            "signal",
+            "data"
+          ],
+          "title": "Signal",
+          "type": "string"
+        },
+        "gaugeAwg": {
+          "maximum": 40,
+          "minimum": 0,
+          "title": "Gaugeawg",
+          "type": "integer"
+        },
+        "pins": {
+          "items": {
+            "$ref": "#/$defs/NetPin"
+          },
+          "maxItems": 1000,
+          "minItems": 2,
+          "title": "Pins",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "signal",
+        "gaugeAwg",
+        "pins",
+        "metadata"
+      ],
+      "title": "Net",
+      "type": "object"
+    },
+    "NetPin": {
+      "additionalProperties": false,
+      "properties": {
+        "instanceId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Instanceid",
+          "type": "string"
+        },
+        "portId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Portid",
+          "type": "string"
+        },
+        "pin": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pin",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instanceId",
+        "portId",
+        "pin"
+      ],
+      "title": "NetPin",
+      "type": "object"
+    },
     "NodeChange": {
       "additionalProperties": false,
       "properties": {
@@ -2264,6 +2453,14 @@
           "title": "Pins",
           "type": "array"
         },
+        "connector": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Connector",
+          "type": "string"
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -2317,6 +2514,32 @@
         "after"
       ],
       "title": "PortChange",
+      "type": "object"
+    },
+    "PortEnd": {
+      "additionalProperties": false,
+      "description": "An electrical port on one instance.",
+      "properties": {
+        "instanceId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Instanceid",
+          "type": "string"
+        },
+        "portId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Portid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instanceId",
+        "portId"
+      ],
+      "title": "PortEnd",
       "type": "object"
     },
     "ProposalParameter": {
@@ -2592,6 +2815,36 @@
         "provenance"
       ],
       "title": "Requirement",
+      "type": "object"
+    },
+    "RouteWaypoint": {
+      "additionalProperties": false,
+      "description": "A point the wire passes, in one instance's part coordinates, so it moves with it.",
+      "properties": {
+        "instanceId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Instanceid",
+          "type": "string"
+        },
+        "atMm": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Atmm",
+          "type": "array"
+        }
+      },
+      "required": [
+        "instanceId",
+        "atMm"
+      ],
+      "title": "RouteWaypoint",
       "type": "object"
     },
     "SketchArc": {
@@ -3110,7 +3363,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.9",
+      "const": "2.10",
       "title": "Schema Version",
       "type": "string"
     },

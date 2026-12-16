@@ -483,12 +483,96 @@
 @keyframes pw-appear { from { opacity: 0; } }
 @keyframes pw-tip { from { visibility: hidden; } }
 
+/* Wiring: a column beside the canvas, like the review queue, and a little wider for its tables. */
+.precision-stage.has-wiring { grid-template-columns: minmax(0, 1fr) 344px; }
+.precision-stage.has-dock.has-wiring { grid-template-columns: 248px minmax(0, 1fr) 344px; }
+.wiring-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-left: 1px solid var(--pw-line); background: var(--pw-surface); }
+.wiring-panel .queue-heading { position: static; flex: none; }
+.wiring-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 14px; }
+.wiring-scroll section + section { margin-top: 4px; }
+.precision-app .wiring-scroll h3 { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.wiring-scroll h3 span { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.wiring-scroll ul { margin: 0; padding: 0; list-style: none; }
+.wiring-scroll label { display: block; color: var(--pw-muted); font-size: 12px; }
+.precision-app .wiring-scroll select, .precision-app .wiring-scroll input { box-sizing: border-box; min-width: 0; min-height: 32px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 12px; }
+.precision-app .wiring-scroll input { display: block; width: 100%; padding: 3px 8px; }
+.precision-app .wiring-scroll select { padding: 3px 6px; }
+.wiring-scroll label > select, .precision-app .wiring-scroll label > select { display: block; width: 100%; margin-top: 2px; }
+.precision-app .wiring-scroll button { border-color: var(--pw-line); }
+.precision-app .wiring-scroll button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .wiring-scroll button.is-primary:hover:not(:disabled) { background: #3a4b60; }
+.precision-app .wiring-empty { padding: 10px 0 2px; color: var(--pw-muted); }
+.precision-app .wiring-note { margin-top: 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .wiring-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
+.wiring-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.wiring-actions button { flex: 1; }
+.wiring-update { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--pw-line); border-left: 3px solid var(--pw-blue); border-radius: 6px; }
+.precision-app .wiring-update button { margin-top: 6px; }
+
+.wiring-connect { display: flex; flex-direction: column; gap: 8px; }
+.wiring-connect fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.wiring-connect legend { padding: 0; color: var(--pw-muted); font-size: 12px; }
+.wiring-scroll .pin-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 8px; margin-top: 4px; color: var(--pw-graphite); }
+.pin-pair span { overflow-wrap: anywhere; }
+
+.net-table, .bom-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.net-table th, .bom-table th { padding: 0 4px 4px 0; color: var(--pw-muted); font-size: 11px; font-weight: 400; text-align: left; }
+.net-table th:nth-child(2) { width: 92px; }
+.net-table th:nth-child(3) { width: 60px; }
+.net-table td, .bom-table td { padding: 6px 4px 6px 0; border-top: 1px solid var(--pw-line); vertical-align: top; }
+.precision-app .wiring-scroll .net-table select { width: 100%; }
+.net-name { display: flex; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
+.net-table ul { margin-top: 2px; color: var(--pw-muted); font-size: 11px; }
+.net-table li { overflow-wrap: anywhere; }
+.precision-app .wiring-scroll .net-remove { min-height: 26px; margin-top: 4px; padding: 0 8px; font-size: 11px; }
+/* The same colors the exported harness names. */
+.wire-swatch { width: 10px; height: 10px; flex: none; border: 1px solid #26344466; border-radius: 3px; }
+.wire-RD { background: #c32a1b; } .wire-BK { background: #16202c; } .wire-YE { background: #f2c618; } .wire-WH { background: #ffffff; }
+.wire-OG { background: #e8791e; } .wire-GN { background: #2c7a4b; } .wire-BU { background: #1c6dd0; } .wire-VT { background: #7b4bb5; }
+.wire-GY { background: #8a94a0; } .wire-BN { background: #7a4b26; }
+
+.run { padding: 2px 0 8px; border-top: 1px solid var(--pw-line); }
+.run.is-selected { box-shadow: inset 3px 0 0 var(--pw-amber); padding-left: 9px; }
+.precision-app .wiring-scroll .run-title { width: calc(100% + 8px); margin-left: -4px; padding: 4px; border-color: transparent; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.precision-app .run-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--pw-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.run-state { padding: 0 7px; border: 1px solid var(--pw-line); border-radius: 999px; font-size: 11px; font-weight: 600; }
+.run-state.is-ok { border-color: #2c7a4b66; color: #22603b; }
+.run-state.is-warning { border-color: #a65d0966; color: #8a4c06; }
+.run-state.is-problem { border-color: #c32a1b66; background: #fbe9e7; color: #8f1d12; }
+.wiring-scroll .run-findings li { margin-top: 6px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
+.wiring-scroll .run-findings li.is-problem { border-color: var(--pw-over); color: #8f1d12; }
+.run-lengths { margin-top: 8px !important; font-size: 12px; font-variant-numeric: tabular-nums; }
+.run-lengths div { display: flex; justify-content: space-between; gap: 10px; }
+.run-lengths dt { color: var(--pw-muted); }
+.run-lengths dd { margin: 0; text-align: right; white-space: nowrap; }
+.route-form label { margin-top: 8px; }
+.route-form fieldset { min-width: 0; margin: 8px 0 0; padding: 0; border: 0; }
+.route-form legend { padding: 0; color: var(--pw-muted); font-size: 12px; }
+.precision-app .route-form .wiring-note { margin-top: 0; }
+.waypoint { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 32px; gap: 4px; margin-top: 8px; }
+.waypoint select { grid-column: 1 / -1; width: 100%; }
+.route-form .waypoint label { margin: 0; font-size: 11px; }
+.precision-app .wiring-scroll .waypoint button { align-self: end; min-width: 32px; min-height: 32px; padding: 0; font-size: 17px; }
+.precision-app .wiring-scroll fieldset > button { margin-top: 8px; }
+
+.bom-table th:nth-child(2), .bom-table td:nth-child(2) { width: 84px; text-align: right; }
+.bom-table td { font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.wiring-components li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--pw-line); }
+.wiring-components li > div { flex: 1; min-width: 0; }
+.wiring-components strong { display: block; overflow-wrap: anywhere; }
+.wiring-components span { display: block; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
+.precision-app .wiring-components button { flex: none; min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.glyph-port { border-radius: 50% 50% 2px 2px; border-color: var(--pw-graphite); }
+
 @media (max-width: 1100px) {
   /* Tighter commands, so every group stays on the ribbon's one row. */
   .ribbon-group { padding: 0 3px; }
   .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 5px; }
   .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 280px; }
   .precision-stage.has-dock.has-queue { grid-template-columns: 208px minmax(0, 1fr) 280px; }
+  .precision-stage.has-wiring { grid-template-columns: minmax(0, 1fr) 312px; }
+  .precision-stage.has-dock.has-wiring { grid-template-columns: 208px minmax(0, 1fr) 312px; }
 }
 /* Cut, hole, fillet and chamfer panels. */
 .feature-form .panel-field, .feature-form .panel-choice { display: block; margin-top: 8px; }
@@ -523,7 +607,9 @@
   .ribbon-group { flex: none; padding: 0 6px; }
   .ribbon-commands { grid-template-rows: 32px; }
   .command-tip { display: none !important; }
-  .precision-stage.has-dock, .precision-stage.has-queue, .precision-stage.has-dock.has-queue { grid-template-columns: minmax(0, 1fr); }
+  .precision-stage.has-dock, .precision-stage.has-queue, .precision-stage.has-dock.has-queue,
+  .precision-stage.has-wiring, .precision-stage.has-dock.has-wiring { grid-template-columns: minmax(0, 1fr); }
+  .wiring-panel { border-top: 1px solid var(--pw-line); border-left: 0; }
   /* On a small screen the queue sits under the view, so the proposed model stays in sight. */
   .precision-stage.has-queue { grid-template-rows: minmax(0, 45%) minmax(0, 55%); }
   .precision-queue { border-top: 1px solid var(--pw-line); border-left: 0; }

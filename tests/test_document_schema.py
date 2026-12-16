@@ -33,11 +33,12 @@ def load(name: str) -> Any:
 
 
 def load_current(name: str) -> Any:
-    """A fixture at the current version: that number and, on an assembly, the empty system tree."""
+    """A fixture at the current version: that number and, on an assembly, the empty records added since."""
 
     saved = {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
     if saved["document"]["kind"] == "assembly":
-        saved["document"].setdefault("nodes", [])
+        for added in ("nodes", "nets", "routes"):
+            saved["document"].setdefault(added, [])
     return saved
 
 
@@ -119,7 +120,7 @@ def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) 
     for record in [document, *document.get("parts", [])]:
         record["proposals"] = []
     if document["kind"] == "assembly":
-        document["nodes"] = []
+        document.update(nodes=[], nets=[], routes=[])
     assert dump_document(read_document(saved)) == expected
 
 
@@ -141,8 +142,8 @@ def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: st
 def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.7"
-    current = load(current_name)
-    assert dump_document(read_document(saved)) == (unframed(current) if "assembly" in saved_name else current)
+    expected = unframed(load_current(saved_name)) if "assembly" in saved_name else load(current_name)
+    assert dump_document(read_document(saved)) == expected
 
 
 @pytest.mark.parametrize(
@@ -152,7 +153,21 @@ def test_a_2_7_document_opens_with_its_content(saved_name: str, current_name: st
 def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
     saved = load(saved_name)
     assert saved["schema_version"] == "2.8"
-    assert dump_document(read_document(saved)) == load(current_name)
+    expected = load_current(saved_name) if "assembly" in saved_name else load(current_name)
+    assert dump_document(read_document(saved)) == expected
+
+
+@pytest.mark.parametrize(
+    "saved_name",
+    ["v29-part.mfpart.json", "v29-assembly.mfassembly.json", "v29-standard-parts.mfassembly.json"],
+)
+def test_a_2_9_document_opens_with_its_content(saved_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.9"
+    opened = dump_document(read_document(saved))
+    schema_validator().validate(opened)
+    # Before wiring, so nothing changes but the version and an assembly's two empty lists.
+    assert opened == load_current(saved_name)
 
 
 @pytest.mark.parametrize(

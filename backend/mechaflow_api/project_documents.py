@@ -230,6 +230,8 @@ def _assembly_document(project: Project, assembly: Assembly, parts: dict[str, di
         "parts": [parts[part.id] for part in placed],
         "instances": instances,
         "mates": mates,
+        "nets": [],
+        "routes": [],
         "nodes": [],
         "relationships": [],
         "proposals": [],

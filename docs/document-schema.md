@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.9`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.10`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -25,7 +25,7 @@ Lengths are millimetres and angles radians; `units` only chooses how they are di
 
 - **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
 - **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`), `proposals` (below).
-- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `nodes` (the system tree, below), `relationships`, `proposals` (below).
+- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `nodes` (the system tree, below), `nets` and `routes` (wiring, below), `relationships`, `proposals` (below).
 
 A library part's solid is an imported primitive; a `stack` primitive (coaxial circle, hexagon or square sections, each optionally bored) draws screws, nuts, washers and motors. An instance may hold a `demand`: what the design asks of a library part, checked against its rating as described in [standard parts](standard-parts.md).
 
@@ -93,9 +93,17 @@ A mate's freedom is the motion of the second end's frame seen from the first. No
 
 `limits.translationMm` applies to each translation and `limits.rotationRad` to the rotation. A mate whose ends record no `frame` sits at the first end's port frame, else the second's, else the second instance's origin about Z, and keeps the placement it was saved with. `src/precision/mates.ts` solves open chains only: components joined in a loop, or two grounded components joined by mates, keep their saved placement. Nothing checks for collisions.
 
+## Wiring
+
+A connector is a part port of kind `electrical`: a `name`, its `pins` (labels), an optional `connector` type for the bill of materials, the `face` it sits on and a `frame` whose Z axis is the way the wire leaves. The frame follows its face when the part is rebuilt; an imported solid has no face names, so its ports keep the stored frame.
+
+An assembly's `nets` say what is connected. Each has a `name`, a `signal` (`power`, `ground`, `signal`, `data`), a `gaugeAwg` and two or more `pins`, each `(instanceId, portId, pin)`. A pin belongs to one net, and a net takes one pin from each connector.
+
+The wires between two connectors are one cable run, wired from each net's first pin. A run is routed automatically and nothing is stored for it. A `routes` record keeps only what the user decided about a run, named by its two connectors in `ends`: `via` waypoints (each in one component's part coordinates, so it moves with that component), a cut `lengthMm` and a `minBendRadiusMm`. Null means automatic. How routes are checked is described in [wiring and electronics](wiring-electronics.md#harness-design-in-the-3d-workspace).
+
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, `2.7`, `2.8` and `2.9` and write `2.9`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Version `2.8` added the connector `frame` on mate ends, including proposed ones; upgrading sets it to null. Version `2.9` added the `stack` primitive and the optional instance `demand`, so a `2.8` file changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, `2.7`, `2.8`, `2.9` and `2.10` and write `2.10`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`. Version `2.4` added `proposals` (`2.3` was never released), so every earlier part and assembly gains an empty list; a `2.1` or `2.2` file changes in nothing else. Version `2.5` added the optional assembly `referenceLinks`, so a `2.4` file only changes its version number. Version `2.6` added the cut, hole, fillet and chamfer features, so a `2.5` file changes only its version number and, as every earlier file does, the face names `start-cap` and `end-cap`, which become `start` and `end`. Version `2.7` added the assembly `nodes`, so every earlier assembly gains an empty list and a `2.6` part changes only its version number. Version `2.8` added the connector `frame` on mate ends, including proposed ones; upgrading sets it to null. Version `2.9` added the `stack` primitive and the optional instance `demand`, so a `2.8` file changes only its version number. Version `2.10` added the assembly `nets` and `routes` and the optional port `connector`, so every earlier assembly gains two empty lists and a `2.9` part changes only its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 
@@ -119,6 +127,5 @@ It records where each later step attaches.
 | --- | --- |
 | Motion vocabulary (F16) | `Mate.motion` (`static`, `driven`, `free`) is stored and not yet read. The mate solver above already reads `kind`, `limits` and `AssemblyInstance.grounded`. |
 | Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
-| Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
 | Modeling a tree node | A custom part node pins an empty part. Opening it to model, and placing it, is not built: instances still need a solid. |

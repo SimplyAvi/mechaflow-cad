@@ -1,6 +1,30 @@
-# Wiring and electronics MVP
+# Wiring and electronics
 
-The desktop MVP now includes a wiring and electronics pass for the robot design cockpit. It is intended to make harness impacts visible while users author the same assembly, BOM, manufacturing, import/export, and solver-readiness workflows.
+## Harness design in the 3D workspace
+
+Wiring is designed with the parts, in the [part and assembly documents](document-schema.md#wiring).
+
+1. In a part, **Connector** places a named plug and its pins on a face, from a preset or by hand. Click the face or choose it, then set the position.
+2. In an assembly, **Wiring** (`W`) opens a panel beside the view. A component whose part has a newer saved revision offers **Use revision N**; pins the new revision no longer has are disconnected. **Open part** opens a component's part.
+3. Choose two connectors. Pins with the same label are paired; change any pairing, then connect. Each net gets a signal type and a wire gauge guessed from its pin label, both editable.
+4. Each cable run is routed and checked. Waypoints, the cut length and a datasheet bend radius can be set per run.
+5. The panel totals the bill of materials and downloads it as CSV, and downloads a [WireViz](https://github.com/wireviz/WireViz) YAML file of the harness. WireViz is not needed to use MechaFlow and draws no diagram here.
+
+### How a route is made and checked
+
+The automatic route leaves each connector straight, loops out if the connector faces away, and crosses a revolute or cylindrical joint on its axis when that neither bends the wire harder than going straight across nor makes the route more than half again as long. It is computed with every joint at zero, so it does not depend on the pose the assembly was saved in.
+
+The checks move the joints between the two connectors through their limits (a full turn for a revolute joint without limits) on a sampled grid, and report:
+
+- a cut length too short for the longest path. The automatic length is the longest path plus 10%, rounded up to 5 mm
+- a bend tighter than the minimum radius: your value, or else an estimate of 4 cable diameters, 10 where a joint flexes the wire. Cable diameters are estimated from the gauge
+- connectors with no position, joints without travel limits, and closed loops of mates, which are not solved
+
+A route is straight segments between points. It does not sag, takes no slack into account, and is not checked for collisions with solids. Current rating, voltage drop, EMI and flex life are not analyzed, and there is no electrical simulation or PCB design.
+
+## Cockpit wiring
+
+The desktop MVP also includes a wiring and electronics pass for the robot design cockpit. It is intended to make harness impacts visible while users author the same assembly, BOM, manufacturing, import/export, and solver-readiness workflows.
 
 ## What is modeled
 

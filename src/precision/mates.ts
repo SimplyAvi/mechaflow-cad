@@ -3,6 +3,8 @@ import { editDocument } from './documentFile';
 import { identity, resolvePart, type AssemblyDocument, type AssemblyInstance, type Frame, type Mate, type MateEnd } from './documents';
 import type { Vec3 } from './model';
 import { solidExtent, solidFeature, type Rebuilt } from './partSolid';
+import { portFrame } from './portFrames';
+import { pruneWiring } from './wiring';
 
 /*
  * Mates and their motion solve for open chains. A mate is two connector frames, one on
@@ -82,7 +84,10 @@ export function anchorsOf(assembly: AssemblyDocument, instanceId: string, rebuil
       { id: `-${name}`, label: `−${name} face`, originMm: face(i, min[i]), portId: null },
       { id: `+${name}`, label: `+${name} face`, originMm: face(i, max[i]), portId: null },
     ]),
-    ...part.ports.filter(port => port.frame).map(port => ({ id: `port:${port.id}`, label: port.name, originMm: port.frame!.originMm, portId: port.id })),
+    ...part.ports.flatMap(port => {
+      const frame = portFrame(part, port);
+      return frame ? [{ id: `port:${port.id}`, label: port.name, originMm: frame.originMm, portId: port.id }] : [];
+    }),
   ];
 }
 
@@ -99,8 +104,11 @@ function frameIn(pose: Pose, world: Matrix4): Frame {
 export function mateFrames(assembly: AssemblyDocument, mate: Mate): [Frame, Frame] {
   const [a, b] = mate.ends;
   if (a.frame && b.frame) return [a.frame, b.frame];
-  const port = (end: MateEnd) => end.portId === null ? null
-    : partOf(assembly, end.instanceId).ports.find(item => item.id === end.portId)?.frame ?? null;
+  const port = (end: MateEnd) => {
+    if (end.portId === null) return null;
+    const part = partOf(assembly, end.instanceId), found = part.ports.find(item => item.id === end.portId);
+    return found ? portFrame(part, found) : null;
+  };
   const [end, frame] = [[a, a.frame], [b, b.frame], [a, port(a)], [b, port(b)]].find(([, found]) => found) as [MateEnd, Frame] | undefined ?? [];
   const world = end ? worldFrame(assembly, end, frame!)
     : new Matrix4().setPosition(new Vector3(...instanceOf(assembly, b.instanceId).positionMm));
@@ -201,6 +209,33 @@ export function solvePoses(assembly: AssemblyDocument, drive: Record<string, Par
   return poses;
 }
 
+/** World matrices of every component with joints set to other values, without editing the
+ * assembly: for sweeping their travel. A joint left out keeps its current value. */
+export function jointSweep(assembly: AssemblyDocument) {
+  const tree = mateTree(assembly);
+  const base = new Map(assembly.instances.map(instance => [instance.id, poseMatrix(instance)]));
+  const links = tree.joints.map(joint => {
+    const [first, second] = mateFrames(assembly, joint.mate).map(frameMatrix);
+    const [near, far] = joint.reversed ? [second, first] : [first, second];
+    return { ...joint, near, far: far.clone().invert(), values: clampValues(joint.mate, mateValues(assembly, joint.mate)) };
+  });
+  return {
+    tree,
+    /** Each joint's frame on its parent's side, and its current values. */
+    links,
+    at(values: ReadonlyMap<string, JointValues>): Map<string, Matrix4> {
+      const world = new Map(base);
+      for (const { mate, parentId, childId, reversed, near, far, values: current } of links) {
+        const { rz, tx, ty, tz } = values.get(mate.id) ?? current;
+        const motion = new Matrix4().makeRotationZ(rz).setPosition(tx, ty, tz);
+        if (reversed) motion.invert();
+        world.set(childId, world.get(parentId)!.clone().multiply(near).multiply(motion).multiply(far));
+      }
+      return world;
+    },
+  };
+}
+
 function placed(assembly: AssemblyDocument, poses: Map<string, Pose>): AssemblyDocument['instances'] {
   return assembly.instances.map(instance => {
     const pose = poses.get(instance.id)!;
@@ -292,6 +327,7 @@ export function removeInstance(assembly: AssemblyDocument, instanceId: string): 
   return editDocument(assembly, draft => {
     draft.instances = draft.instances.filter(instance => instance.id !== instanceId);
     draft.mates = draft.mates.filter(mate => mate.ends.every(end => end.instanceId !== instanceId));
+    pruneWiring(draft);
     draft.relationships = draft.relationships
       .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))
       .filter(item => item.instanceIds.length);
