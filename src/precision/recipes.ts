@@ -11,6 +11,9 @@ import {
   type PartChange, type PartDocument, type PartFeature, type Port, type Proposal, type ProposalParameter,
   type SketchFeature,
 } from './documents';
+import { itemById } from '../library/catalog';
+import { placements, screwOfLength, washerFor } from '../library/fasteners';
+import { holeSizes } from '../library/holeSizes';
 import type { Vec3 } from './model';
 
 export type RecipeId = 'mounting-plate' | 'motor-joint';
@@ -34,25 +37,27 @@ export interface Recipe {
 
 /* Dimension data. These are geometry conventions, not strength ratings. */
 
-/** ISO 273 medium-series clearance holes for metric screws. */
-const clearanceHoles: Record<string, { screwMm: number; holeMm: number }> = {
-  M3: { screwMm: 3, holeMm: 3.4 }, M4: { screwMm: 4, holeMm: 4.5 }, M5: { screwMm: 5, holeMm: 5.5 }, M6: { screwMm: 6, holeMm: 6.6 },
-};
 /** Common NEMA stepper mounting faces. A given motor's datasheet wins. */
-const motors: Record<string, { faceMm: number; boltSquareMm: number; boltHoleMm: number; pilotMm: number; shaftMm: number }> = {
-  'NEMA 17': { faceMm: 42.3, boltSquareMm: 31, boltHoleMm: 3.4, pilotMm: 22, shaftMm: 5 },
-  'NEMA 23': { faceMm: 56.4, boltSquareMm: 47.14, boltHoleMm: 5.5, pilotMm: 38.1, shaftMm: 6.35 },
+const motors: Record<string, {
+  faceMm: number; boltSquareMm: number; boltHoleMm: number; pilotMm: number; shaftMm: number;
+  /** The screw its face takes, and the library motor of that size. */
+  screw: string; itemId: string;
+  /** How deep the motor's own holes are tapped; null when the face has plain holes. */
+  tappedMm: number | null;
+}> = {
+  'NEMA 17': { faceMm: 42.3, boltSquareMm: 31, boltHoleMm: 3.4, pilotMm: 22, shaftMm: 5, screw: 'M3', itemId: 'motor-nema17-17hs19-2004s1', tappedMm: 4.5 },
+  'NEMA 23': { faceMm: 56.4, boltSquareMm: 47.14, boltHoleMm: 5.5, pilotMm: 38.1, shaftMm: 6.35, screw: 'M5', itemId: 'motor-nema23-23hs22-2804s', tappedMm: null },
 };
 const PILOT_CLEARANCE_MM = 0.5;
-/** Room between the mount's top face and the link. */
-const LINK_GAP_MM = 2;
+/** Room left above the screw heads that hold the motor, under the link. */
+const HEAD_CLEARANCE_MM = 1;
 const MAX_SIZE_MM = 10000;
 /** Material left between a hole and an edge or another hole. */
 const MIN_WALL_MM = 1;
 
 /** The options of a value that is picked rather than measured. */
 export const parameterChoices: Record<string, string[]> = {
-  screw: Object.keys(clearanceHoles),
+  screw: ['M3', 'M4', 'M5', 'M6'],
   motor: Object.keys(motors),
 };
 export const choicesFor = (name: string): string[] | undefined => parameterChoices[name.split('.').at(-1)!];
@@ -225,7 +230,7 @@ const mountingPlate: Recipe = {
     if (document.kind !== 'part') throw Error('A mounting plate is proposed on a part.');
     const values = parameters(given);
     const screw = values.choice('plate.screw', 'Screw', 'M4');
-    const { screwMm, holeMm } = clearanceHoles[screw];
+    const { screwMm, holeMm } = holeSizes[screw];
     const width = values.length('plate.width', 'Width', 80);
     const height = values.length('plate.height', 'Height', 60);
     const thickness = values.length('plate.thickness', 'Thickness', 5);
@@ -255,9 +260,9 @@ const mountingPlate: Recipe = {
 
 const motorJoint: Recipe = {
   id: 'motor-joint',
-  version: 1,
+  version: 2,
   label: 'Joint with motor mount',
-  summary: 'A motor mount plate, a link on the motor shaft and a revolute joint between them.',
+  summary: 'A motor mount plate, a standard motor, a link on its shaft and a revolute joint.',
   target: 'assembly',
   documentName: 'Motor joint',
   read(prompt) {
@@ -299,7 +304,7 @@ const motorJoint: Recipe = {
     const linkThickness = linkValues.length('link.thickness', 'Link thickness', 6);
     const shaftBore = linkValues.length('link.bore', 'Shaft bore', motor.shaftMm);
     const screw = linkValues.choice('link.screw', 'End hole screw', 'M5');
-    const endHole = clearanceHoles[screw].holeMm, radius = width / 2;
+    const endHole = holeSizes[screw].holeMm, radius = width / 2;
     if (width < Math.max(shaftBore, endHole) + 2 * MIN_WALL_MM) throw Error('The link is too narrow for its holes.');
     if (length < (shaftBore + endHole) / 2 + MIN_WALL_MM) throw Error('The link is too short: its two holes would meet.');
     const linkId = `${groupId}:link`;
@@ -327,8 +332,42 @@ const motorJoint: Recipe = {
       { key: 'end', name: 'End hole', at: [length, 0], top: true },
     ]);
 
+    // Standard parts for the motor and its screws, as they come from the library.
+    const motorItem = itemById(motor.itemId)!;
+    const washer = washerFor(motor.screw), headMm = holeSizes[motor.screw].screwMm;
+    // A NEMA 23 flange is not in the library, so no length can be chosen for its screws.
+    const screwItem = motor.tappedMm === null ? undefined : screwOfLength(
+      motor.screw, mountThickness + washer.lengthMm! + motor.tappedMm, mountThickness + washer.lengthMm! + motor.tappedMm, mountThickness + washer.lengthMm! + headMm / 2,
+    );
+    // Above the washers and screw heads, whose height is the screw diameter.
+    const linkZ = round(mountThickness + washer.lengthMm! + headMm + HEAD_CLEARANCE_MM);
+    const corners4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * motor.boltSquareMm / 2, y * motor.boltSquareMm / 2]);
+    const host = `${mountId}-instance`;
+    const seats = (z: number) => corners4.map(([x, y]) => ({ point: [x, y, z] as Vec3, rotationRad: [0, 0, 0] as Vec3, host }));
+    const motorId = `${groupId}:motor`, screwsId = `${groupId}:screws`;
+
     const jointId = `${groupId}:joint`;
     const source = (list: ProposalParameter[]) => ({ recipeId: this.id, recipeVersion: this.version, groupId, prompt, parameters: list });
+    const hardware: Proposal[] = [
+      {
+        id: motorId, title: `${motorName} motor from the library`, status: 'pending', requires: [mountId], source: source([]),
+        rationale: [
+          `Standard ${motorItem.designation}, its face against the underside of the mount. Swap it in Standard parts if another motor fits better.`,
+          'The motor is not matched to any load: state the torque on it in Standard parts to check it.',
+        ],
+        changes: placements(document, motorItem, [{ point: [0, 0, 0], rotationRad: [0, 0, 0], host }], motorId),
+      },
+      ...screwItem ? [{
+        id: screwsId, title: `4 × ${motor.screw} × ${screwItem.lengthMm} motor screws with washers`, status: 'pending' as const, requires: [mountId, motorId], source: source([]),
+        rationale: [
+          `Standard ${screwItem.designation} through the mount into the motor's ${motor.screw} holes, ${motor.tappedMm} mm deep.`,
+        ],
+        changes: [
+          ...placements(document, washer, seats(mountThickness), screwsId),
+          ...placements(document, screwItem, seats(round(mountThickness + washer.lengthMm!)), screwsId),
+        ],
+      }] : [],
+    ];
     return [
       {
         id: mountId, title: 'Motor mount plate', status: 'pending', requires: [], source: source(mountValues.list),
@@ -343,9 +382,9 @@ const motorJoint: Recipe = {
         id: linkId, title: 'Output link', status: 'pending', requires: [mountId], source: source(linkValues.list),
         rationale: [
           `The bore matches the ${motorName} shaft. It has no fit tolerance, flat or set screw yet.`,
-          `It sits ${LINK_GAP_MM} mm above the mount. Rounded ends keep the same clearance at every angle.`,
+          `It sits ${round(linkZ - mountThickness)} mm above the mount, clear of the motor screw heads. Rounded ends keep the same clearance at every angle.`,
         ],
-        changes: component(linkId, linkPart, linkShape, [0, 0, round(mountThickness + LINK_GAP_MM)], false),
+        changes: component(linkId, linkPart, linkShape, [0, 0, linkZ], false),
       },
       {
         id: jointId, title: 'Revolute joint at the motor shaft', status: 'pending', requires: [mountId, linkId], source: source([]),
@@ -357,12 +396,13 @@ const motorJoint: Recipe = {
             // Both connectors are at the shaft face; the link rides the gap above it.
             ends: [
               { instanceId: `${mountId}-instance`, portId: `${mountId}-shaft`, frame: { originMm: [0, 0, mountThickness], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
-              { instanceId: `${linkId}-instance`, portId: `${linkId}-pivot`, frame: { originMm: [0, 0, -LINK_GAP_MM], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
+              { instanceId: `${linkId}-instance`, portId: `${linkId}-pivot`, frame: { originMm: [0, 0, -round(linkZ - mountThickness)], zAxis: [0, 0, 1], xAxis: [1, 0, 0] } },
             ],
             motion: 'driven', limits: null, metadata: {},
           },
         }],
       },
+      ...hardware,
     ];
   },
 };

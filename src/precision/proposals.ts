@@ -8,7 +8,7 @@
 import { editDocument } from './documentFile';
 import {
   canonicalJson, identity, newAssembly, newPart,
-  type AssemblyChange, type CadDocument, type PartChange, type Proposal,
+  type AssemblyChange, type AssemblyDocument, type CadDocument, type PartChange, type Proposal,
 } from './documents';
 import { recipeById, type GivenValues, type RecipeId } from './recipes';
 
@@ -41,10 +41,17 @@ function swap(document: CadDocument, collection: Change['collection'], from: unk
   const key = keyOf(collection, (from ?? to) as Item);
   const index = list.findIndex(item => keyOf(collection, item) === key);
   if (from === null) {
+    // An assembly holds one copy of a part version, so one that is already there is shared.
+    if (index >= 0 && collection === 'parts' && same(list[index], to)) return;
     if (index >= 0) throw Error(CHANGED);
     list.push(structuredClone(to) as Item);
   } else {
     if (index < 0 || !same(list[index], from)) throw Error(CHANGED);
+    // A shared part stays while anything else still places it or names it.
+    if (to === null && collection === 'parts') {
+      const { instances, nodes } = document as AssemblyDocument;
+      if (instances.some(item => item.reference.versionId === key) || nodes.some(item => item.part?.versionId === key)) return;
+    }
     if (to === null) list.splice(index, 1);
     else list[index] = structuredClone(to) as Item;
   }

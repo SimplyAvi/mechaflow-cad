@@ -1981,8 +1981,10 @@ function SelectedPartCanvasCard({
         <article>
           <strong>Load cases, constraints, and serviceability</strong>
           <ul>
+            {part.analysisReadiness.state === 'not_applicable' ? <li>Off the shelf: check it by selection against its rated limits. No load case or constraints are needed.</li> : <>
             <li>{part.analysisReadiness.load_cases[0]?.name ?? loadCriterion?.label ?? 'Load case review required'}: {part.analysisReadiness.load_cases[0]?.magnitude == null ? loadCriterion?.value ?? 'review required' : `${formatMeasurement(part.analysisReadiness.load_cases[0].magnitude)} ${part.analysisReadiness.load_cases[0].unit ?? ''}`}.</li>
             <li>{part.analysisReadiness.constraints[0]?.name ?? 'Constraints review required'}: {part.analysisReadiness.constraints[0]?.region ?? 'fixture, joint, and contact regions need CAD naming'}.</li>
+            </>}
             <li>Manufacturing: {processCriterion?.plainEnglish ?? 'process and tolerance review required'}.</li>
             <li>Wiring or serviceability: {part.relatedWires.length ? `${part.relatedWires.length} linked route(s) need clearance and service-loop review` : activeTask.serviceGoal}.</li>
           </ul>
@@ -2231,6 +2233,19 @@ function PreSolverReadinessPanel({ readiness, title }: { readiness: Part['analys
       : 'pre-solver input only';
   const thermalLimit = thermal?.heat_deflection_temp_c ?? thermal?.max_service_temp_c ?? null;
 
+  if (readiness.state === 'not_applicable') {
+    return (
+      <section className="readiness-panel" aria-label={`${title} pre-solver analysis readiness`}>
+        <p className="eyebrow">{title}</p>
+        <div className="readiness-banner state-not_applicable">
+          <span>No analysis needed</span>
+          <strong>Off the shelf - checked by selection</strong>
+        </div>
+        <p>{readiness.summary}</p>
+      </section>
+    );
+  }
+
   return (
     <section className="readiness-panel" aria-label={`${title} pre-solver analysis readiness`}>
       <p className="eyebrow">{title}</p>
@@ -2449,7 +2464,8 @@ function AnalysisPanel({
   selectedPart: Part;
   solverReadiness: LocalSolverReadinessSummary | null;
 }) {
-  const canRun = Boolean(design.backend.apiBaseUrl) && !runPending;
+  const offTheShelf = selectedPart.analysisReadiness.state === 'not_applicable';
+  const canRun = Boolean(design.backend.apiBaseUrl) && !runPending && !offTheShelf;
   const fixtureMode = solverReadiness?.execution_modes.find((mode) => mode.id === 'calculix_fixture');
   const jobCounts = design.analysisJobs.reduce<Record<string, number>>((counts, job) => {
     counts[job.status] = (counts[job.status] ?? 0) + 1;
@@ -2477,9 +2493,9 @@ function AnalysisPanel({
         <div>
           <strong>Selected target</strong>
           <span className={`readiness-pill state-${selectedPart.analysisReadiness.state}`}>
-            {selectedPart.analysisReadiness.state.replaceAll('_', ' ')}
+            {offTheShelf ? 'off the shelf' : selectedPart.analysisReadiness.state.replaceAll('_', ' ')}
           </span>
-          <small>{selectedPart.analysisReadiness.trust_label.replaceAll('_', ' ')} - selected part readiness</small>
+          <small>{offTheShelf ? 'checked by selection, not solved' : `${selectedPart.analysisReadiness.trust_label.replaceAll('_', ' ')} - selected part readiness`}</small>
         </div>
         <div>
           <strong>Solver fixture</strong>
@@ -2515,6 +2531,7 @@ function AnalysisPanel({
           {runPending ? 'Running analysis job...' : `Run solver-readiness fixture for ${selectedPart.name}`}
         </button>
       </div>
+      {offTheShelf ? <small className="runner-note">{selectedPart.analysisReadiness.summary}</small> : null}
       {!design.backend.apiBaseUrl ? (
         <small className="runner-note">Connect the React desktop demo to the local FastAPI backend to persist runner jobs.</small>
       ) : null}

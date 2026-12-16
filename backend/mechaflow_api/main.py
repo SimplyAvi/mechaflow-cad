@@ -62,6 +62,7 @@ from .models import (
 )
 from .job_queue import (
     build_analysis_job_queue,
+    STRUCTURAL_JOB_TYPES,
     build_execution_target_recommendation,
     enrich_analysis_job_for_queue,
 )
@@ -81,7 +82,9 @@ from .services import (
     MaterialNotFoundError,
     PartNotFoundError,
     apply_project_modification,
+    OFF_THE_SHELF_REASON,
     build_analysis_readiness_preview,
+    is_off_the_shelf,
     build_material_substitution_options,
     build_material_substitution_preview,
     build_project_panel_data,
@@ -836,6 +839,10 @@ def create_app(settings: Settings | None = None, project_store: ProjectStore | N
         return build_local_solver_readiness_summary(api_prefix=settings.api_prefix)
 
     def add_queued_analysis_job(request: AnalysisJobRequest, adapter_name: str | None = None) -> AnalysisJob:
+        if request.job_type in STRUCTURAL_JOB_TYPES and request.project_id is not None:
+            project = project_store.get_project(request.project_id)
+            if project is not None and is_off_the_shelf(project, request.target_id):
+                raise HTTPException(status_code=409, detail=OFF_THE_SHELF_REASON)
         adapter = choose_adapter(request) if adapter_name is None else None
         now = datetime.now(timezone.utc)
         plan = adapter.plan(request) if adapter else None

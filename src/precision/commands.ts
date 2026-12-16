@@ -52,8 +52,12 @@ export interface CommandContext {
   sceneError: boolean;
   treeOpen: boolean;
   referencesOpen: boolean;
+  partsOpen: boolean;
   exploded: boolean;
   onToggleReferences: () => void;
+  onToggleParts: () => void;
+  /** Open the library to insert from it. */
+  onProposeFasteners: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
@@ -74,7 +78,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onInsert, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -224,7 +228,20 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
 
-    insert: { label: 'Insert component', primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert },
+    insert: {
+      label: 'Insert component', hint: 'Insert a standard part or a saved part',
+      primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert,
+    },
+    parts: {
+      label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
+      expanded: partsOpen, run: onToggleParts,
+    },
+    fasteners: {
+      // On a part this standardizes hole sizes; on an assembly it fastens the holes.
+      label: modeling.document?.kind === 'part' ? 'Standard holes' : 'Add fasteners',
+      hint: modeling.document?.kind === 'part' ? 'Propose standard sizes for holes that are close to one' : 'Propose library screws, washers and nuts for the clearance holes',
+      reason: noDocument || locked, run: onProposeFasteners,
+    },
     mate: {
       label: 'Mate', expanded: Boolean(assembling.mating), reason: locked || (components.length < 2 && 'A mate needs two components.'),
       run: () => assembling.startMate(component?.id),

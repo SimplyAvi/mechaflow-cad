@@ -1,0 +1,125 @@
+/* Uses the workspace tokens; everything stays inside .precision-app. */
+.precision-stage.has-parts { grid-template-columns: minmax(0, 1fr) 344px; }
+.precision-stage.has-dock.has-parts { grid-template-columns: 248px minmax(0, 1fr) 344px; }
+
+.parts-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--pw-line); background: var(--pw-surface); font-variant-numeric: tabular-nums; }
+.parts-panel[hidden], .parts-body[hidden] { display: none; }
+.parts-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 2px 12px; }
+.precision-app .parts-header h2 { font-size: 14px; }
+.precision-app .parts-close { min-width: 32px; min-height: 32px; padding: 0; font-size: 20px; }
+.parts-views { display: flex; flex: none; gap: 2px; margin: 0 12px 8px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; }
+.precision-app .parts-views button { flex: 1; min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.parts-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.parts-scroll { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--pw-line); }
+.precision-app .parts-panel :is(input, select) { box-sizing: border-box; min-width: 0; min-height: 32px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; }
+.precision-app .parts-panel input[aria-invalid="true"] { border-color: var(--pw-amber); }
+.precision-app .parts-panel button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .parts-panel button.is-primary:hover:not(:disabled) { background: #3a4b60; }
+.precision-app .parts-panel ul { margin: 0; padding: 0; list-style: none; }
+.precision-app .parts-panel h3 { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.precision-app .parts-panel h4 { margin: 10px 0 3px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.precision-app .parts-basis { color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
+.parts-basis em { margin-left: 5px; padding: 0 5px; border: 1px solid var(--pw-line); border-radius: 4px; color: var(--pw-muted); font-size: 10px; font-style: normal; }
+.precision-app .parts-hint { padding: 10px 12px; color: var(--pw-muted); font-size: 12px; }
+.precision-app .parts-padded { padding: 0 12px 10px; }
+.precision-app .parts-problem { padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
+.parts-empty { padding: 16px; color: var(--pw-muted); }
+.precision-app .parts-empty button { margin-top: 10px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
+
+.parts-choosing { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px 8px; padding: 6px 6px 6px 10px; border: 1px solid #6c9bd0; border-radius: 6px; background: #eaf2fc; font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .parts-choosing button { flex: none; min-height: 28px; padding: 2px 8px; border-color: var(--pw-line); background: white; }
+.precision-app .system-choose { justify-self: start; margin-top: 8px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .system-choose:hover:not(:disabled) { background: #3a4b60; }
+.parts-find { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) 104px; gap: 6px; padding: 0 12px 6px; border-bottom: 1px solid var(--pw-line); }
+.precision-app .parts-count { grid-column: 1 / -1; color: var(--pw-muted); font-size: 11px; }
+/* A short list takes only what it needs, so the detail below gets the rest. */
+.parts-body > .parts-list { flex: 0 1 auto; min-height: 56px; max-height: 45%; overflow: auto; }
+.parts-body > .parts-list:has(~ .parts-hint) { max-height: none; }
+.parts-body > .parts-empty, .parts-body > .parts-hint { flex: none; }
+.parts-list li { display: block; padding: 5px 12px; border-bottom: 1px solid #e6ebf0; cursor: pointer; }
+.parts-list li:hover { background: #eef3f8; }
+.parts-list li[aria-selected="true"] { background: #dce8f4; box-shadow: inset 3px 0 0 var(--pw-blue); }
+.precision-app .parts-list li:focus-visible { outline-offset: -2px; }
+.parts-name, .parts-meta { display: block; overflow-wrap: anywhere; }
+.parts-name { font-weight: 600; line-height: 1.35; }
+.parts-meta { color: var(--pw-muted); font-size: 11px; font-weight: 400; }
+
+.parts-detail { display: flex; flex: 1 1 0; flex-direction: column; min-height: min(220px, 48%); border-top: 2px solid var(--pw-line); background: white; }
+.parts-detail-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 10px; }
+.precision-app .parts-detail-scroll:focus-visible { outline-offset: -2px; }
+.precision-app .parts-facts { margin-top: 6px; font-size: 12px; }
+.parts-facts div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.parts-facts dt { flex: none; color: var(--pw-muted); }
+.precision-app .parts-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.parts-ratings li + li { margin-top: 6px; }
+.precision-app .parts-ratings p:first-child { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.parts-ratings em { margin-left: 5px; padding: 0 5px; border: 1px solid var(--pw-line); border-radius: 4px; color: var(--pw-muted); font-size: 10px; font-style: normal; }
+.parts-ratings strong { flex: none; white-space: nowrap; }
+.parts-sources { font-size: 12px; }
+.parts-sources li + li { margin-top: 2px; }
+.parts-insert { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-top: 1px solid var(--pw-line); background: var(--pw-surface); }
+.parts-insert label { font-size: 12px; }
+.precision-app .parts-panel .parts-insert input { width: 64px; }
+.parts-insert button { min-width: 84px; }
+.precision-app .parts-insert .parts-basis, .precision-app .parts-insert .parts-problem { flex: 1 1 100%; margin: 0; }
+
+.precision-app .parts-placed { max-height: 34%; overflow: auto; border-bottom: 1px solid var(--pw-line); }
+.precision-app .parts-placed button { display: block; width: 100%; padding: 6px 12px; border-radius: 0; text-align: left; }
+.precision-app .parts-placed button[aria-pressed="true"] { background: #dce8f4; box-shadow: inset 3px 0 0 var(--pw-blue); color: var(--pw-graphite); }
+.precision-app .parts-placed button:focus-visible { outline-offset: -2px; }
+.parts-check { padding: 10px 12px 14px; }
+.parts-check > .parts-basis, .parts-check > details { margin-top: 8px !important; }
+.parts-demand { display: grid; gap: 6px; margin-top: 8px; }
+.parts-demand label { display: grid; grid-template-columns: minmax(0, 1fr) 112px; align-items: center; gap: 8px; font-size: 12px; }
+.precision-app .parts-panel .parts-demand input { width: 100%; }
+.parts-demand button { justify-self: start; min-width: 96px; }
+.precision-app .parts-demand .parts-problem { margin: 0; }
+.parts-result { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--pw-line); font-size: 12px; }
+.parts-result li { display: grid; gap: 2px; margin-top: 8px; }
+.parts-result li.is-not-stated { color: var(--pw-muted); }
+.parts-result li.is-over strong, .parts-result li.is-over span:not(.parts-meter) { color: var(--pw-over); }
+.parts-result li.is-no-rating span { color: #8a4c06; }
+.parts-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: #e3e9ef; }
+.parts-meter span { display: block; height: 100%; border-radius: 2px; background: #2f6f3e; transition: width 160ms ease-out; }
+.is-over .parts-meter span { background: var(--pw-over); }
+
+/* Each verdict has its own shape as well as color, and always its name beside it. */
+.parts-verdict { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11px; font-weight: 600; }
+.parts-verdict > span { flex: none; box-sizing: border-box; width: 9px; height: 9px; border: 2px solid var(--pw-muted); border-radius: 50%; }
+.parts-verdict.is-within > span { border-color: #2f6f3e; background: #2f6f3e; }
+.parts-verdict.is-over { color: var(--pw-over); }
+.parts-verdict.is-over > span { border-color: var(--pw-over); border-radius: 0; background: var(--pw-over); }
+.parts-verdict.is-incomplete { color: #8a4c06; }
+.parts-verdict.is-incomplete > span { border-color: var(--pw-amber); border-radius: 0; transform: rotate(45deg); }
+.parts-verdict.is-not-checked { color: var(--pw-muted); }
+.precision-app .parts-remove { margin-top: 12px; border-color: var(--pw-line); background: white; }
+
+.parts-bom { width: 100%; border-collapse: collapse; font-size: 12px; }
+.parts-bom th, .parts-bom td { padding: 6px 8px; border-bottom: 1px solid var(--pw-line); text-align: left; vertical-align: top; }
+.parts-bom thead th { color: var(--pw-muted); font-size: 11px; font-weight: 600; }
+.parts-bom tbody th { font-weight: 400; }
+.parts-bom :is(th, td):first-child { width: 34px; padding-left: 12px; }
+.parts-bom :is(th, td):last-child { width: 68px; padding-right: 12px; text-align: right; white-space: nowrap; }
+.parts-bom tfoot { font-weight: 600; }
+.parts-unpriced { color: var(--pw-muted); font-size: 11px; }
+.parts-bom + .parts-hint { padding-bottom: 4px; }
+.precision-app .parts-scroll button[type="button"]:not([aria-pressed]):not(.parts-remove) { border-color: var(--pw-line); background: white; }
+
+@media (max-width: 1100px) {
+  .precision-stage.has-parts { grid-template-columns: minmax(0, 1fr) 300px; }
+  .precision-stage.has-dock.has-parts { grid-template-columns: 208px minmax(0, 1fr) 300px; }
+}
+/* Beside the panel the view is narrow: keep the presets on one line next to the selection card. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .precision-app .precision-stage.has-parts .task-panel { width: 240px; }
+  .precision-stage.has-parts .view-bar { max-width: calc(100% - 272px); }
+  .precision-app .precision-stage.has-parts .view-bar button { padding-inline: 5px; }
+}
+@media (max-width: 760px) {
+  /* Under the view, so an inserted part is seen arriving. */
+  .precision-stage.has-parts, .precision-stage.has-dock.has-parts { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 36%) minmax(0, 64%); }
+  .parts-panel { border-top: 1px solid var(--pw-line); border-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .parts-meter span { transition: none; }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
-import type { Mate, PartDocument } from './documents';
+import { resolvePart, type Mate, type PartDocument } from './documents';
 import { densityOf, massRollUp, partMassKg } from './massProperties';
 import {
   anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, partOf,
@@ -274,13 +274,16 @@ export function AssemblySummary({ assembling, units, building }: { assembling: A
   const mass = massRollUp(assembly, assembling.rebuilt);
   // A total that leaves out a part still being built would read as the answer.
   const waiting = mass.unbuilt.length ? building ? 'Building…' : 'Unknown' : null;
+  const standard = assembly.instances.filter(instance => resolvePart(assembly, instance.reference).source.kind === 'library').length;
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>
       <div><dt>Degrees of freedom</dt><dd>{dof ?? 'Not solved'}</dd></div>
       <div><dt>Mass</dt><dd>{waiting ?? (mass.counted ? massText(mass.massKg) : 'Unknown')}</dd></div>
       <div><dt>Center of mass</dt><dd>{mass.centerMm ? `${mass.centerMm.map(value => coordinate(value, units)).join(', ')}\u00a0${units}` : waiting ?? 'Unknown'}</dd></div>
     </dl>
-    {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No material on'} {mass.missing.length} of {assembly.instances.length}. Materials come from saved part documents: set one there, then insert or update the component.</p>}
+    {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No material on'} {mass.missing.length} of {assembly.instances.length}.
+      {mass.missing.length > standard && ' Materials come from saved part documents: set one there, then insert or update the component.'}
+      {standard > 0 && ' Standard parts carry none, so their weight is not counted.'}</p>}
     {!grounded && <p>Nothing is grounded, so the whole assembly floats.</p>}
     {loops > 0 && <p className="is-warning">A closed loop of mates keeps its saved placement. Only open chains move.</p>}
     <label className="panel-check">
@@ -290,13 +293,22 @@ export function AssemblySummary({ assembling, units, building }: { assembling: A
   </section>;
 }
 
-export function InsertDialog({ documents, assembling, dialog }: { documents: Documents; assembling: Assembling; dialog: RefObject<HTMLDialogElement | null> }) {
+export function InsertDialog({ documents, assembling, dialog, onStandard }: {
+  documents: Documents; assembling: Assembling; dialog: RefObject<HTMLDialogElement | null>; onStandard: () => void;
+}) {
   const parts = documents.savedDocuments.map(item => item.file.document).filter((item): item is PartDocument => item.kind === 'part')
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   const solid = parts.filter(part => part.body), empty = parts.length - solid.length;
   const [added, setAdded] = useState<{ name: string; count: number }>({ name: '', count: 0 });
   return <dialog ref={dialog} className="precision-dialog" aria-labelledby="insert-title" onClose={() => setAdded({ name: '', count: 0 })}>
     <h2 id="insert-title">Insert a component</h2>
+    <ul className="saved-list insert-standard"><li>
+      <button type="button" onClick={() => { dialog.current?.close(); onStandard(); }}>
+        <span className="kind-glyph kind-part" aria-hidden="true" />
+        <span className="saved-name">Standard part…</span>
+        <span className="saved-meta">Screws, bearings and motors with published ratings</span>
+      </button>
+    </li></ul>
     {!solid.length ? <p>No saved part has a solid yet. Create a part, extrude a sketch and save it.</p>
       : <ul className="saved-list">
         {solid.map(part => <li key={part.id}>

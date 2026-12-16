@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { jointText } from './AssemblyPanels';
-import { isModifier } from './documents';
+import { isModifier, resolvePart } from './documents';
 import { stateNames } from './SketchBrowser';
 import { SystemTreeView } from './SystemTreeView';
 import { builtTree } from './systemTree';
@@ -121,7 +121,8 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
 
     {assembly && (assembly.instances.length
       ? <ul>{assembly.instances.map(instance => <li key={instance.id}>
-        <Row glyph="solid" label={instance.name} detail={instance.grounded ? 'Grounded' : undefined} locked={locked} selected={is('solid', instance.id)}
+        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)}
+          detail={[instance.grounded && 'Grounded', resolvePart(assembly, instance.reference).source.kind === 'library' && 'standard'].filter(Boolean).join(' · ') || undefined}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })} />
       </li>)}</ul>
       : !built.length && <p className="tree-empty">No components in this assembly.</p>)}

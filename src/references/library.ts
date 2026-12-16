@@ -2,7 +2,7 @@
  * The user's own entries and attached files, in the granted project storage:
  *   references/index.json                       the entries
  *   references/files/<sha256>/<filename>        attached copies, never bundled with the app or a document
- * The shipped advisory rules are not stored here.
+ * The shipped entries are not stored here.
  */
 import { encode, MAX_FILE_BYTES, sha256, type ProjectDirectory } from '../precision/projectDirectory';
 import { REFERENCE_INDEX } from '../precision/projectManifest';
@@ -50,7 +50,7 @@ export class ReferenceLibrary {
   /** New identities are added; known ones are replaced and keep their attached file. */
   async import(incoming: ReferenceEntry[]): Promise<{ entries: ReferenceEntry[]; added: number; updated: number }> {
     const shipped = incoming.find(entry => seeded.has(entry.id));
-    if (shipped) throw Error(`Nothing was imported. ${shipped.identifier} is a built-in advisory rule and cannot be replaced.`);
+    if (shipped) throw Error(`Nothing was imported. ${shipped.identifier} is a built-in reference and cannot be replaced.`);
     let added = 0, updated = 0;
     const entries = await this.update(current => {
       const next = new Map(current.map(entry => [entry.id, entry]));

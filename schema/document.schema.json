@@ -253,6 +253,10 @@
           "title": "Grounded",
           "type": "boolean"
         },
+        "demand": {
+          "$ref": "#/$defs/InstanceDemand",
+          "default": null
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -1313,7 +1317,8 @@
             "mapping": {
               "box": "#/$defs/BoxPrimitive",
               "cylinder": "#/$defs/CylinderPrimitive",
-              "extrusion": "#/$defs/ExtrusionPrimitive"
+              "extrusion": "#/$defs/ExtrusionPrimitive",
+              "stack": "#/$defs/StackPrimitive"
             },
             "propertyName": "kind"
           },
@@ -1326,6 +1331,9 @@
             },
             {
               "$ref": "#/$defs/CylinderPrimitive"
+            },
+            {
+              "$ref": "#/$defs/StackPrimitive"
             }
           ],
           "title": "Primitive"
@@ -1381,6 +1389,65 @@
         "after"
       ],
       "title": "InstanceChange",
+      "type": "object"
+    },
+    "InstanceDemand": {
+      "additionalProperties": false,
+      "description": "What the design asks of a placed library part, as its author states it. The margin against the\npart's rating is worked out when shown and never stored. A quantity left out is not checked.",
+      "properties": {
+        "axialN": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Axialn",
+          "type": "number"
+        },
+        "shearN": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Shearn",
+          "type": "number"
+        },
+        "radialN": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Radialn",
+          "type": "number"
+        },
+        "torqueNm": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Torquenm",
+          "type": "number"
+        },
+        "speedRpm": {
+          "default": null,
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Speedrpm",
+          "type": "number"
+        },
+        "temperatureC": {
+          "default": null,
+          "maximum": 100000.0,
+          "minimum": -273.15,
+          "title": "Temperaturec",
+          "type": "number"
+        },
+        "safetyFactor": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Safetyfactor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "safetyFactor"
+      ],
+      "title": "InstanceDemand",
       "type": "object"
     },
     "LibrarySource": {
@@ -2847,6 +2914,87 @@
       "title": "SketchPoint",
       "type": "object"
     },
+    "StackPrimitive": {
+      "additionalProperties": false,
+      "description": "Prisms stacked on one axis, from ``base_mm`` along +Z: screws, nuts, washers and motors.",
+      "properties": {
+        "kind": {
+          "const": "stack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "baseMm": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Basemm",
+          "type": "number"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/StackSection"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Sections",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "baseMm",
+        "sections"
+      ],
+      "title": "StackPrimitive",
+      "type": "object"
+    },
+    "StackSection": {
+      "additionalProperties": false,
+      "description": "One prism of a stack. ``size_mm`` is a circle's diameter, a hexagon's width across flats or a\nsquare's side. ``bore_mm`` is the diameter of a hole through its centre.",
+      "properties": {
+        "shape": {
+          "enum": [
+            "circle",
+            "hexagon",
+            "square"
+          ],
+          "title": "Shape",
+          "type": "string"
+        },
+        "sizeMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Sizemm",
+          "type": "number"
+        },
+        "boreMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Boremm"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shape",
+        "sizeMm",
+        "boreMm",
+        "lengthMm"
+      ],
+      "title": "StackSection",
+      "type": "object"
+    },
     "SystemNode": {
       "additionalProperties": false,
       "description": "A subassembly, or a part pinned in ``parts``. A part may still have no solid.",
@@ -2962,7 +3110,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.8",
+      "const": "2.9",
       "title": "Schema Version",
       "type": "string"
     },

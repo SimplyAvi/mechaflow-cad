@@ -24,7 +24,11 @@ DATA_FILES = {
     "capability-ratings": ROOT / "data" / "capability-ratings.seed.json",
     "standards-advisory-rules": ROOT / "data" / "standards-advisory-rules.seed.json",
 }
+STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
+SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
+RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BACKEND_JOB_TYPES = {
     "import_design",
     "generate_exploded_view",
@@ -233,6 +237,69 @@ def validate_datasets(errors: list[str]) -> dict[str, set[str]]:
         ensure(bool(ids), f"{name} must not be empty", errors)
         ids_by_name[name] = ids
     return ids_by_name
+
+
+def validate_standard_parts(errors: list[str]) -> None:
+    """Every figure and price in the standard-parts library names where it came from."""
+
+    library = load_json(STANDARD_PARTS)
+    sources = object_list(library.get("sources"), "standard parts sources", errors)
+    source_ids = validate_unique_ids("standard parts sources", sources, errors)
+    for source in sources:
+        label = f"standard parts source {source.get('id')}"
+        for field in ("issuingBody", "identifier", "title", "summary"):
+            string_value(source.get(field), f"{label} {field}", errors)
+        ensure(str(source.get("url", "")).startswith("https://"), f"{label} must link an https url", errors)
+        ensure(bool(DATE_RE.match(str(source.get("retrievedOn", "")))), f"{label} needs a retrievedOn date", errors)
+
+    def known(source_id: Any, label: str) -> None:
+        ensure(source_id in source_ids, f"{label} names a missing source: {source_id}", errors)
+
+    def check_price(price: Any, label: str) -> None:
+        if price is None:
+            return
+        ensure(price.get("amountUsd", 0) > 0, f"{label} price must be positive", errors)
+        ensure(bool(DATE_RE.match(str(price.get("retrievedOn", "")))), f"{label} price needs a retrievedOn date", errors)
+        if price.get("sourceId") is None:
+            ensure(str(price.get("url", "")).startswith("https://"), f"{label} price needs a source", errors)
+        else:
+            known(price["sourceId"], f"{label} price")
+
+    for family in ("screws", "nuts", "washers"):
+        table = library.get(family, {})
+        for source_id in string_list(table.get("sourceIds"), f"standard {family} sourceIds", errors):
+            known(source_id, f"standard {family}")
+        sizes = object_list(table.get("sizes"), f"standard {family} sizes", errors)
+        threads = [size.get("thread") for size in sizes]
+        ensure(len(threads) == len(set(threads)), f"standard {family} lists a thread twice", errors)
+        for size in sizes:
+            check_price(size.get("price"), f"standard {family} {size.get('thread')}")
+
+    parts = object_list(library.get("bearings"), "standard bearings", errors)
+    parts += object_list(library.get("motors"), "standard motors", errors)
+    item_ids = [part.get("itemId") for part in parts]
+    ensure(len(item_ids) == len(set(item_ids)), "standard parts lists an itemId twice", errors)
+    for part in parts:
+        label = f"standard part {part.get('itemId')}"
+        check_price(part.get("price"), label)
+        if "staticLoadN" in part:
+            known(part.get("sourceId"), label)
+            for field in ("boreMm", "outerMm", "widthMm", "dynamicLoadN", "staticLoadN", "limitingSpeedRpm"):
+                ensure(part.get(field, 0) > 0, f"{label} {field} must be positive", errors)
+            continue
+        for source_id in string_list(part.get("sourceIds"), f"{label} sourceIds", errors):
+            known(source_id, label)
+        for rating in object_list(part.get("ratings"), f"{label} ratings", errors):
+            known(rating.get("sourceId"), f"{label} rating")
+            ensure(rating.get("quantity") in RATED_QUANTITIES, f"{label} rates an unknown quantity", errors)
+            ensure(rating.get("limit", 0) > 0, f"{label} rating limit must be positive", errors)
+            string_value(rating.get("basis"), f"{label} rating basis", errors)
+
+    kinds = load_json(SYSTEM_TEMPLATES).get("standardItems", {})
+    for kind, fitting in library.get("templateItems", {}).items():
+        ensure(kind in kinds, f"standard parts fill an unknown template item: {kind}", errors)
+        for item_id in string_list(fitting, f"standard parts templateItems {kind}", errors):
+            ensure(item_id in item_ids, f"template item {kind} names a missing part: {item_id}", errors)
 
 
 def validate_integration_adapters(errors: list[str]) -> tuple[set[str], dict[str, AdapterContract]]:
@@ -521,6 +588,7 @@ def main() -> int:
     errors: list[str] = []
     try:
         ids_by_name = validate_datasets(errors)
+        validate_standard_parts(errors)
         adapter_ids, adapter_contracts = validate_integration_adapters(errors)
         design_ids = validate_reference_designs(errors, adapter_ids, ids_by_name)
         validate_handoff(errors, ids_by_name, design_ids, adapter_ids, adapter_contracts)

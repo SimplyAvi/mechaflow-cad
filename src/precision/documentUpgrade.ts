@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6', '2.7', '2.8'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -65,6 +65,8 @@ function capNames(value: unknown): unknown {
 /** Bring a saved file to the current version. Anything else is returned unchanged. */
 export function upgradeDocumentFile(file: Json): Json {
   if (!EARLIER_VERSIONS.includes(file.schema_version as string)) return file;
+  // 2.8 lacks only the stack primitive and instance demands, both optional.
+  if (file.schema_version === '2.8') return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION };
   const content = document(file.document, file.schema_version);
   // 2.6 and 2.7 already carry the kernel's face names. 2.3 was never released.
   const named = file.schema_version === '2.6' || file.schema_version === '2.7';

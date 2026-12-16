@@ -148,6 +148,7 @@ class AnalysisReadinessState(str, Enum):
     review_required = "review_required"
     blocked_missing_inputs = "blocked_missing_inputs"
     solver_result_available = "solver_result_available"
+    not_applicable = "not_applicable"
 
 
 class AnalysisResultTrust(str, Enum):
@@ -401,6 +402,14 @@ class PartDimensions(StrictModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class LibraryItemRef(StrictModel):
+    """An off-the-shelf part, pinned to one version of a library item."""
+
+    library_id: str = Field(min_length=1)
+    item_id: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+
+
 class Part(StrictModel):
     id: str
     name: str
@@ -413,6 +422,8 @@ class Part(StrictModel):
     related_fasteners: list[str] = Field(default_factory=list)
     wiring_route_ids: list[str] = Field(default_factory=list)
     source_file: str | None = None
+    # Set for an existing part bought as it is: it is checked by selection, never analyzed.
+    library_item: LibraryItemRef | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
