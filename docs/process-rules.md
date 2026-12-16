@@ -20,10 +20,12 @@ Casting and molding have no machine profile: their limits follow the alloy or pl
 
 | Process | Rules |
 | --- | --- |
-| 3D printing | Fits the printer, wall thickness, overhangs, layer height, hole size, material |
+| 3D printing | Fits the printer, wall thickness, overhangs, layer height, whole layers, hole size, material |
 | CNC milling | Fits the machine, wall thickness (metals and plastics differ), hole size, hole depth, inside corners along the tool direction, material |
 | Sheet metal | Fits the sheet, sheet thickness, hole size against thickness, material; flange length and bend radius are listed as not checked until bends can be modeled |
 | Casting and molding | Fits the mold machine (molding), draft, minimum wall, thickest section (molding), shrinkage, material against the alloy or plastic |
+
+A printed wall under the limit comes with the thickness to use: whole lines of the nozzle where the profile states one. Whole layers notes a height that is not a multiple of the layer height; it has no limit and is not a problem.
 
 Draft features cannot be modeled yet, so a molded part's straight walls are reported with no draft.
 

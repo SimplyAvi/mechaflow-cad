@@ -90,6 +90,7 @@ export const robotArm: Journey = {
     shared.nets('arm', 'Shoulder motor', 'Controller', [/power/i, /signal/i]),
     shared.harness('arm', 'Shoulder motor', 'Controller'),
     shared.printProcess('arm', 'Elbow'),
+    shared.printFile('arm', 'Elbow'),
     shared.processLimits('arm', 'Elbow'),
     shared.saveAndReopen('arm', parts),
     shared.analyzePart('arm', 'Shoulder'),

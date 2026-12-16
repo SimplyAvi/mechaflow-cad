@@ -29,6 +29,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 - Seed catalog, material, manufacturing, integration, ready-example, task, and handoff data in `catalog/` and `data/`.
 - CI-backed validation for Python, catalog, frontend, smoke, and captain desktop smoke paths.
 - A CI [design acceptance gate](docs/design-acceptance-gate.md) that drives robot-arm, human-hand and car design journeys in a real browser.
+- [STL and 3MF export](docs/slicing.md) of a part with watertight and manifold checks, a comparison of which way up to print, and opening or slicing it in [PrusaSlicer](docs/slicer-evaluation.md) when that is installed.
 - A car design with [screening analyses](docs/analyses.md) of top speed, acceleration and mass, each labeled with how far it can be trusted, and combustion, thermal, drivetrain and crash shown as unsupported.
 
 ## Honest limitations
@@ -37,6 +38,7 @@ Do not claim these capabilities exist until code and validation prove them:
 
 - No photo-to-3D, prompt-to-CAD, or parametric CAD generation exists. Reference images are local intake metadata only. The intent entry classifies a sentence by rules and records requirements; it generates no geometry. The classic cockpit authors SVG visual primitives and persists their project metadata. The 3D workspace extrudes one closed sketch per part (lines and arcs, or one circle), then cuts, drills, fillets and chamfers it with an OpenCascade kernel ([limits](docs/geometry-kernel.md#limits)). There is no union, pattern or multi-body modeling. Its constraint solver works in the 2D sketch only; there are no mates.
 - FEA covers one part at a time: the [part solver](docs/part-solver.md) runs a linear static analysis of a defined study with Gmsh and CalculiX when both are installed. There is no assembly, contact, dynamic or nonlinear analysis. The classic cockpit's pre-solver runner creates review-required packages and optional nominal demo screening, and its CalculiX fixture proves executable plumbing only.
+- No G-code preview or printer control exists. Slicing is handed to PrusaSlicer, which you install yourself ([from the model to a printer](docs/slicing.md)).
 - No cloud compute is configured. Queue recommendations may say cloud would be useful when configured, but remote execution, credentials, billing, budget guardrails, and provider approvals are absent.
 - No exact supplier quote, purchase flow, or paid API dependency exists. Cost and lead time are ranged seed estimates.
 - No exact electrical validation exists. Wiring review is deterministic MVP heuristics for recorded route data, not voltage drop, EMI, flex-life, current-rating, standards, or CAD clearance certification.

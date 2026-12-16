@@ -44,6 +44,8 @@ export interface BuildFit {
   /** Width and depth on the bed and height above it: as modeled if that fits, else turned to fit best. */
   sizeMm: Vec3;
   fits: boolean;
+  /** The part's directions that run along the bed's X and Y, and up: a right-handed frame. */
+  axes: [Vec3, Vec3, Vec3];
 }
 
 /** The part stood with `up` upwards and, only if it must be, turned on the bed by whole degrees until it fits. */
@@ -64,17 +66,31 @@ export function buildFit(mesh: Mesh, up: Vec3, volumeMm: Vec3): BuildFit {
   };
   const height = span(point => point[2]);
   const [bedX, bedY, tall] = volumeMm;
-  let best = { across: Infinity, width: 0, depth: 0 };
+  let best = { across: Infinity, width: 0, depth: 0, angle: 0 };
   // A quarter turn comes right after none, so a part that fits square stays square.
   for (const degrees of [0, 90, ...Array.from({ length: 180 }, (_, i) => i)]) {
     const angle = degrees * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
     const width = span(point => point[0] * cos + point[1] * sin), depth = span(point => point[1] * cos - point[0] * sin);
     // How much of the bed it takes: above 1 it does not fit at this turn.
     const across = Math.max(width / bedX, depth / bedY);
-    if (across < best.across - 1e-9) best = { across, width, depth };
+    if (across < best.across - 1e-9) best = { across, width, depth, angle };
     if (best.across <= 1 + 1e-6) break;
   }
-  return { sizeMm: [best.width, best.depth, height], fits: best.across <= 1 + 1e-6 && height <= tall + 1e-6 };
+  const cos = Math.cos(best.angle), sin = Math.sin(best.angle);
+  const alongX = u.clone().multiplyScalar(cos).addScaledVector(v, sin), alongY = v.clone().multiplyScalar(cos).addScaledVector(u, -sin);
+  return {
+    sizeMm: [best.width, best.depth, height], fits: best.across <= 1 + 1e-6 && height <= tall + 1e-6,
+    axes: [alongX.toArray(), alongY.toArray(), axis.toArray()],
+  };
+}
+
+/** How much of the surface lies flat on the bed with the part stood this way up. */
+export function bedContactMm2(mesh: Mesh, up: Vec3): number {
+  const axis = new Vector3(...up).normalize(), faces = facesOf(mesh);
+  let bed = Infinity;
+  for (const point of corners(faces)) bed = Math.min(bed, point.dot(axis));
+  return faces.reduce((total, { triangle, normal, area }) =>
+    normal.dot(axis) < -0.999 && [triangle.a, triangle.b, triangle.c].every(point => point.dot(axis) - bed < 0.05) ? total + area : total, 0);
 }
 
 export interface Overhangs {

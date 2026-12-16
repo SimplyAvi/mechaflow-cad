@@ -67,6 +67,7 @@ from .job_queue import (
     enrich_analysis_job_for_queue,
 )
 from .part_solver.api import solver_router
+from .slicer.api import slicer_router
 from .runners import (
     LOCAL_PRE_SOLVER_RUNNER_NAME,
     PRE_SOLVER_SCREENING_RUNNER,
@@ -262,6 +263,7 @@ def create_app(settings: Settings | None = None, project_store: ProjectStore | N
 
     solver_routes, solve_jobs = solver_router(settings.api_prefix, settings.artifact_dir)
     app.include_router(solver_routes)
+    app.include_router(slicer_router(settings.api_prefix, settings.artifact_dir, settings.host, settings.cors_origins))
     app.router.add_event_handler("shutdown", solve_jobs.close)
 
     def get_project_or_404(project_id: str) -> Project:

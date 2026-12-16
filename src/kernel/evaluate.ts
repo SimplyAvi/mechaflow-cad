@@ -11,7 +11,7 @@ import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
 import { edgeKey, faceKey, fromFaceUV } from './references';
-import type { KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid } from './types';
+import type { EvaluateOptions, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
 /** TopAbs_ShapeEnum value of a face in the indexed history lists. */
@@ -288,10 +288,12 @@ function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid
 
 /* Display data */
 
-function describe(kernel: OcctKernel, solid: Named): KernelSolid {
+function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
-  const mesh = kernel.meshShape(solid.shape, { linearDeflection: Math.max(0.005, size * 0.0005), angularDeflection: 0.2 });
+  const mesh = kernel.meshShape(solid.shape, tolerance
+    ? { linearDeflection: tolerance.linearMm, angularDeflection: tolerance.angularRad }
+    : { linearDeflection: Math.max(0.005, size * 0.0005), angularDeflection: 0.2 });
   const handles = faces(kernel, solid.shape);
   // The kernel reports each face's run in indices, three to a triangle.
   const triangles = new Map<number, [number, number]>();
@@ -327,7 +329,7 @@ function describe(kernel: OcctKernel, solid: Named): KernelSolid {
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
  * and the solid returned is the last good one. All shapes are freed before returning.
  * `brep` also writes that solid out, from the same build its faces are read from. */
-export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false } = {}): KernelEvaluation {
+export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   let solid: Named | null = null;
   let failure: KernelEvaluation['failure'] = null;
   try {
@@ -342,7 +344,7 @@ export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = fals
         break;
       }
     }
-    return { solid: solid ? describe(kernel, solid) : null, failure, ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}) };
+    return { solid: solid ? describe(kernel, solid, tolerance) : null, failure, ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}) };
   } finally {
     kernel.releaseAll();
   }

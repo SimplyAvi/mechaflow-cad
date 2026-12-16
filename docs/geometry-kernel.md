@@ -129,4 +129,4 @@ It is a young package from a single maintainer. Only `src/kernel/` imports it, s
 - Imported box and cylinder primitives have no exact solid and cannot be modified.
 - Split-face numbers follow position. If an edit moves the pieces past each other, `#1` and `#2` swap.
 - Deleting a sketch edge and drawing it again gives it a new identity. Features on the old face report it as missing rather than guess.
-- Meshes are tessellated for display. Volume and area come from the exact solid.
+- Meshes are tessellated for display, and again more finely for [export](slicing.md#the-mesh). Volume and area come from the exact solid.

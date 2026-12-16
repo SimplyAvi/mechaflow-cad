@@ -49,7 +49,16 @@ export interface KernelEvaluation {
   brep?: string;
 }
 
-export type KernelRequest = { id: number; part: KernelPart; brep?: boolean } | { id: number; part: null };
+/** How far a mesh's flat triangles may sit from the curved surface they stand for. */
+export interface MeshTolerance { linearMm: number; angularRad: number }
+export interface EvaluateOptions {
+  /** Also return the solid as BREP text. */
+  brep?: boolean;
+  /** Mesh to these limits instead of the display's. */
+  tolerance?: MeshTolerance;
+}
+
+export type KernelRequest = ({ id: number; part: KernelPart } & EvaluateOptions) | { id: number; part: null };
 export type KernelResponse =
   | { id: number; ok: true; evaluation: KernelEvaluation | null; loadMs: number; evaluateMs: number }
   | { id: number; ok: false; message: string };

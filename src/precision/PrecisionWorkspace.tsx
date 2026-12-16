@@ -51,6 +51,8 @@ import { prepareStudy } from '../solver/spec';
 import { solveKey, useSolver } from '../solver/useSolver';
 import { ProblemsPanel, type CheckedPart } from './ProblemsPanel';
 import { ProcessPanel } from './ProcessPanel';
+import { PrintFilePanel } from '../print/PrintFilePanel';
+import type { SlicerApi } from '../print/slicerApi';
 import { ProfilesDialog } from './ProfilesDialog';
 import { useChecks, warningCount } from './useChecks';
 import { useMachineProfiles } from './useMachineProfiles';
@@ -114,10 +116,11 @@ interface WorkspaceProps {
   /** How to start the geometry kernel; by default in its own worker. */
   createKernel?: () => GeometryKernel;
   createSolver?: () => SolverApi;
+  createSlicer?: () => SlicerApi;
 }
 
 /** The workspace: which project is on screen, and what the others are holding. */
-export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace, createKernel, createSolver }: WorkspaceProps) {
+export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace, createKernel, createSolver, createSlicer }: WorkspaceProps) {
   const projects = useWorkspace(openWorkspace);
   // Unsaved tabs and undo history stay with their project while another is shown.
   const [sessions] = useState(() => new Map<string, DocumentSession>());
@@ -138,12 +141,13 @@ export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspac
     <section role="status"><p>Opening saved documents…</p></section>
   </main>;
   if (status === 'ready' && !active) return <NoProject projects={projects} />;
-  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} createKernel={createKernel} createSolver={createSolver} />;
+  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} createKernel={createKernel} createSolver={createSolver} createSlicer={createSlicer} />;
 }
 
 interface ProjectWorkspaceProps {
   createKernel?: () => GeometryKernel;
   createSolver?: () => SolverApi;
+  createSlicer?: () => SlicerApi;
   projects: Projects;
   sessions: Map<string, DocumentSession>;
   /** This replaced another project's page, so focus returns to the switcher. */
@@ -151,7 +155,7 @@ interface ProjectWorkspaceProps {
 }
 
 /** Everything that belongs to one project. Remounted for each, so nothing carries over. */
-function ProjectWorkspace({ projects, sessions, switched, createKernel, createSolver }: ProjectWorkspaceProps) {
+function ProjectWorkspace({ projects, sessions, switched, createKernel, createSolver, createSlicer }: ProjectWorkspaceProps) {
   const id = projects.active?.id ?? '';
   const [openProject] = useState(() => {
     const directory = projects.active ? projects.directory(id) : null;
@@ -204,7 +208,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const suggested = pendingSuggestions(charter).length;
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'problems' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'problems' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -394,8 +398,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    // A study, decisions, analyses or process setup belong to the document being left; references, parts and problems do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' ? null : current);
+    // A study, decisions, analyses, process setup or print file belong to the document being left; references, parts and problems do not.
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -676,6 +680,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const setupPart = side === 'process' && part?.manufacturing ? part : undefined;
   const closeSetup = () => { setSide(null); focusViewport(); };
   const openSetup = () => { setSide('process'); if (!roomForTree()) setTreeOpen(false); };
+  // A bought part is not printed.
+  const exported = side === 'print-file' && part?.body && !isStandardPart(part) ? part : undefined;
+  const openPrintFile = () => { setSide('print-file'); if (!roomForTree()) setTreeOpen(false); };
 
   // The parts of your own on screen, once each, for the Problems panel and its count.
   const shownAssembly = assembling.assembly;
@@ -840,7 +847,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || problemsOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || problemsOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -850,7 +857,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
           onReview={reviewUpdates} /> : <>
-          <DocumentCard documents={documents} home={backToDesign} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()} />
+          <DocumentCard documents={documents} home={backToDesign} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
+            printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
@@ -986,7 +994,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
       {setupPart && <ProcessPanel key={setupPart.id} modeling={modeling} documents={documents} part={setupPart} profiles={machineProfiles} locked={sketching}
         onEditProfiles={() => setEditingProfile(setupPart.manufacturing && 'machine' in setupPart.manufacturing ? setupPart.manufacturing.machine?.id ?? '' : '')}
-        onClose={closeSetup} />}
+        onPrintFile={openPrintFile} onClose={closeSetup} />}
+      {exported && <PrintFilePanel key={exported.id} part={exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
+        announce={documents.announce} onSetup={openSetup} onClose={closeSetup} />}
       {problemsOpen && <ProblemsPanel parts={checkable} unchosen={distinct.filter(item => !item.part.manufacturing && item.part.body).length}
         assembly={activeDocument.kind === 'assembly'} checks={processChecks}
         onShow={(subject, element) => modeling.select({ kind: 'solid', id: subject.instanceId ?? subject.part.body!.id, element })}
