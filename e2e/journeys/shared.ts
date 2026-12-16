@@ -235,7 +235,7 @@ export const wire = (id: string, from: string, to: string): Step => ({
 });
 
 /** Gives the open part a connector on its top face, from one of the panel's kinds. */
-const addConnector = async (context: StepContext, part: string, kind: string): Promise<void> => {
+export const addConnector = async (context: StepContext, part: string, kind: string): Promise<void> => {
   const { page, expect } = context;
   await documentCommand(page, 'Connector').click();
   const form = page.getByRole('region', { name: 'New connector' });
@@ -864,7 +864,7 @@ export const modelLink = async (context: StepContext, { name, size: [length, wid
 };
 
 /** Sketch a rectangle on XY in the open part and extrude it. */
-const extrudeBlock = async ({ page }: StepContext, [length, width, depth]: LinkSpec['size']): Promise<void> => {
+export const extrudeBlock = async ({ page }: StepContext, [length, width, depth]: LinkSpec['size']): Promise<void> => {
   await documentCommand(page, 'New sketch').click();
   await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
   for (const [u, v] of [[0, 0], [length, 0], [length, width], [0, width]]) {
@@ -879,7 +879,7 @@ const extrudeBlock = async ({ page }: StepContext, [length, width, depth]: LinkS
   await page.getByRole('button', { name: 'Create extrusion' }).click();
 };
 
-const component = (page: StepContext['page'], name: string) =>
+export const component = (page: StepContext['page'], name: string) =>
   page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*(Grounded|Static|Driven|Free)( · standard)?)?$`) });
 
 export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]): Step => ({
@@ -1890,9 +1890,9 @@ const breakDown = async (context: StepContext, sentence: string, kind: RegExp): 
   return name;
 };
 
-const treeNode = (page: StepContext['page'], name: string) =>
+export const treeNode = (page: StepContext['page'], name: string) =>
   page.getByRole('tree', { name: 'System tree' }).getByRole('treeitem', { name, exact: true });
-const nodePanel = (page: StepContext['page']) => page.getByRole('region', { name: 'Selected node' });
+export const nodePanel = (page: StepContext['page']) => page.getByRole('region', { name: 'Selected node' });
 
 /** From a node of the design, open its empty part, model it, save it and come back. */
 const modelNode = async (context: StepContext, name: string, size: LinkSpec['size']): Promise<void> => {

@@ -1,0 +1,113 @@
+/* Runs the walkthrough's steps as a test and, when recording, holds each step for as
+ * long as its narration takes. See docs/walkthrough-video.md. */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { test, type Locator, type Page } from '@playwright/test';
+import type { StepContext } from '../gate/types';
+
+export type EpisodeId = 'design' | 'prove' | 'make';
+
+export interface FilmStep {
+  id: string;
+  title: string;
+  narration: string;
+  /** What must be true when the step is done; `check` asserts it. */
+  expected: string;
+  actions: (context: StepContext) => Promise<void>;
+  check: (context: StepContext) => Promise<void>;
+}
+
+export type Actions = Record<string, Pick<FilmStep, 'actions' | 'check'>>;
+
+export const recording = process.env.VIDEO_RECORD !== '0';
+export const outputDirectory = resolve(process.env.VIDEO_OUT || 'video-out');
+
+interface Script { title: string; steps: { id: string; title: string; narration: string; expected: string }[] }
+
+export const script = JSON.parse(readFileSync(new URL('./script.json', import.meta.url), 'utf8')) as Record<EpisodeId, Script>;
+
+/** Joins an episode's words to what is done on screen; every step needs both. */
+export const episodeSteps = (episode: EpisodeId, actions: Actions): FilmStep[] => script[episode].steps.map((words) => {
+  const step = actions[words.id];
+  if (!step) throw new Error(`${words.id} is in script.json but has no actions.`);
+  return { ...words, ...step };
+});
+
+/** A pause that only matters to a viewer. */
+export const beat = async (page: Page, milliseconds = 900): Promise<void> => {
+  if (recording) await page.waitForTimeout(milliseconds);
+};
+
+/** Types where a viewer can follow it; a test run just fills. */
+export const type = async (field: Locator, value: string): Promise<void> => {
+  if (!recording) {
+    await field.fill(value);
+    return;
+  }
+  await field.click();
+  await field.fill('');
+  await field.pressSequentially(value, { delay: value.length > 40 ? 28 : 90 });
+};
+
+/** Moves slowly down a long panel so it can be read. */
+export const scrollThrough = async (page: Page, over: Locator, distance: number): Promise<void> => {
+  await over.hover();
+  for (let moved = 0; moved < distance; moved += 120) {
+    await page.mouse.wheel(0, 120);
+    await beat(page, 220);
+  }
+};
+
+const narrationSeconds = (id: string): number => {
+  const file = join(outputDirectory, 'narration', `${id}.wav`);
+  if (!existsSync(file)) throw new Error(`No narration for ${id}. Run scripts/video/narrate.py first.`);
+  return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString());
+};
+
+export interface Timeline {
+  episode: EpisodeId;
+  /** Seconds after the sync flash ended. */
+  steps: { id: string; title: string; narration: string; start: number; end: number }[];
+}
+
+/** A magenta flash the assembly script finds in the video, to line the sound up with it. */
+export const syncFlash = async (page: Page): Promise<number> => {
+  await page.evaluate(() => new Promise<void>((done) => {
+    const flash = document.createElement('div');
+    flash.style.cssText = 'position:fixed;inset:0;background:#f0f;z-index:2147483647';
+    document.body.append(flash);
+    setTimeout(() => { flash.remove(); requestAnimationFrame(() => requestAnimationFrame(() => done())); }, 700);
+  }));
+  return Date.now();
+};
+
+/**
+ * Runs the steps in order on one page. The first failed expectation stops the take,
+ * leaving a screenshot and the step's name behind.
+ */
+export async function runEpisode(episode: EpisodeId, steps: FilmStep[], context: StepContext, syncedAt: number): Promise<void> {
+  const timeline: Timeline = { episode, steps: [] };
+  const timelineFile = join(outputDirectory, 'timeline', `${episode}.json`);
+  mkdirSync(join(outputDirectory, 'timeline'), { recursive: true });
+  for (const step of steps) {
+    await test.step(`${step.id}: ${step.title}`, async () => {
+      const hold = recording ? narrationSeconds(step.id) + 0.8 : 0;
+      const started = Date.now();
+      try {
+        await step.actions(context);
+        await step.check(context);
+      } catch (error) {
+        const screenshot = join(outputDirectory, 'failures', `${step.id}.png`);
+        await context.page.screenshot({ path: screenshot });
+        console.error(`${step.id} failed. Expected: ${step.expected} Screenshot: ${screenshot}`);
+        throw error;
+      }
+      const remaining = hold * 1000 - (Date.now() - started);
+      if (remaining > 0) await context.page.waitForTimeout(remaining);
+      timeline.steps.push({ id: step.id, title: step.title, narration: step.narration, start: (started - syncedAt) / 1000, end: (Date.now() - syncedAt) / 1000 });
+      writeFileSync(timelineFile, `${JSON.stringify(timeline, null, 2)}\n`);
+      console.log(`${step.id} ${step.title}: ok in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    });
+  }
+}

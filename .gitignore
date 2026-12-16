@@ -34,3 +34,7 @@ frontend/runtime-config.js
 .DS_Store
 .idea/
 .vscode/
+
+# The narrated walkthrough video (docs/walkthrough-video.md)
+video-out/
+dist-video/
