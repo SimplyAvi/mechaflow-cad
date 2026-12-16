@@ -5,7 +5,7 @@ import { processes } from '../precision/processRules';
 import { planDimensions, type DimensionPlan } from './dimensions';
 import type { DrawingGeometry } from './geometry';
 import { layoutSheet, type TitleBlock } from './layout';
-import { fabricationLabel } from '../fabrication/label';
+import { fabricationLabel, labelValues, termOf } from '../fabrication/label';
 import { unwritable } from './pdf';
 import type { Sheet } from './sheet';
 
@@ -21,10 +21,20 @@ export const defaultDrawing = (part: PartDocument): DrawingSetup => ({
 });
 export const drawingOf = (part: PartDocument): DrawingSetup => part.drawing ?? defaultDrawing(part);
 
+/** The name of the finish or heat treatment accepted for the part, as its label has it. */
+export const acceptedNote = (part: PartDocument, aspect: 'finish' | 'heat-treatment'): string | undefined =>
+  termOf(aspect, labelValues(part)[aspect])?.name;
+
 export function titleOf(part: PartDocument, date: string): TitleBlock {
   const material = part.material ? materials.find(item => item.materialId === part.material!.materialId)?.name ?? part.material.name : 'Not chosen';
   const process = part.manufacturing ? processes[part.manufacturing.process].name : 'Not chosen';
-  return { name: part.name, material, process, label: fabricationLabel(part).code, revision: part.revision, date };
+  const { finish, heatTreatment } = drawingOf(part);
+  return {
+    name: part.name, material, process, label: fabricationLabel(part).code, revision: part.revision, date,
+    // What was typed on the drawing wins over the accepted choice.
+    finish: finish.trim() || acceptedNote(part, 'finish') || '',
+    heatTreatment: heatTreatment.trim() || acceptedNote(part, 'heat-treatment') || '',
+  };
 }
 
 export interface Drawing { plan: DimensionPlan; sheet: Sheet & { size: SheetSize } }

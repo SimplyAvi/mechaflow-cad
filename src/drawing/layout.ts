@@ -9,12 +9,16 @@ import { axisOf, dot3, type Curve, type DrawingGeometry, type OrthoView, type Po
 import { clip, textWidth, wrap, type Anchor, type Layer, type Mark, type Sheet } from './sheet';
 
 /** `label` is the part's process label, as decided so far. */
-export interface TitleBlock { name: string; material: string; process: string; label: string; revision: number; date: string }
+export interface TitleBlock {
+  name: string; material: string; process: string; label: string; revision: number; date: string;
+  /** Empty where nothing is typed or accepted. */
+  finish: string; heatTreatment: string;
+}
 export interface LayoutInput {
   geometry: DrawingGeometry;
   plan: DimensionPlan;
   units: AuthoringUnit;
-  setup: Pick<DrawingSetup, 'projection' | 'sheet' | 'generalTolerance' | 'surfaceFinish' | 'finish' | 'heatTreatment' | 'notes'>;
+  setup: Pick<DrawingSetup, 'projection' | 'sheet' | 'generalTolerance' | 'surfaceFinish' | 'notes'>;
   title: TitleBlock;
 }
 
@@ -408,8 +412,8 @@ function titleBlock(ink: Ink, input: LayoutInput, width: number, height: number,
   cell(x + TITLE.width - LABEL_CELL, y + 28, LABEL_CELL, 'Process label', title.label, true, TEXT);
   cell(x, y + 21, half, 'Material', title.material);
   cell(x + half, y + 21, half, 'Process', title.process);
-  cell(x, y + 14, half, 'Finish', orNone(setup.finish));
-  cell(x + half, y + 14, half, 'Heat treatment', orNone(setup.heatTreatment));
+  cell(x, y + 14, half, 'Finish', orNone(title.finish));
+  cell(x + half, y + 14, half, 'Heat treatment', orNone(title.heatTreatment));
   cell(x, y + 7, half, 'General tolerances', setup.generalTolerance ? `ISO 2768-${setup.generalTolerance}` : 'Not specified');
   cell(x + half, y + 7, half, 'Surface texture', orNone(setup.surfaceFinish));
   cell(x, y, 18, 'Scale', scaleText(scale));

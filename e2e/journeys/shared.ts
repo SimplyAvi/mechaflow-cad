@@ -2145,6 +2145,7 @@ export const fabricationLabels = (id: string, part: string): Step => ({
     // A drawing of the part carries the label in its title block.
     await documentCommand(page, '2D drawing').click();
     await expect(page.getByRole('img', { name: `2D drawing of ${made}` })).toContainText('CNC-AL6061-0-AN2-LM');
+    for (const text of ['Anodize, Type II', 'No heat treatment']) await expect(page.getByRole('img', { name: `2D drawing of ${made}` })).toContainText(text);
     await page.getByRole('button', { name: 'Close drawing' }).click();
     await leaveWorkspace(context);
   },
