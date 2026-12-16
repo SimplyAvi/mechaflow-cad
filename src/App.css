@@ -418,6 +418,10 @@ small,
   padding: 10px;
 }
 
+.brand-block .project-file-message {
+  margin-top: 8px;
+}
+
 .assembly-selector {
   color: var(--muted);
   display: grid;

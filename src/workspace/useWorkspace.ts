@@ -24,6 +24,7 @@ interface Loaded {
   workspace: Workspace | null;
   state: WorkspaceState;
   charters: Charters;
+  unavailable?: string;
   /** The project this page created last, so its suggestions can be shown once. */
   createdId?: string;
   folder?: WorkspaceDirectory['folder'];
@@ -81,8 +82,7 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         if (live) setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes });
       } catch (cause) {
         if (!live) return;
-        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, folder });
-        setError(reason(cause));
+        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, folder, unavailable: reason(cause) });
       }
     });
     return () => { live = false; };
@@ -164,6 +164,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     status: loaded.status,
     state,
     folder: loaded.folder,
+    /** Why there is no project storage. */
+    unavailable: loaded.unavailable ?? '',
     busy,
     error,
     announcement,

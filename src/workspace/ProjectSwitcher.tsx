@@ -130,7 +130,7 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       </div>}
       {folder && <p className="project-folder">Workspace folder: {folder.name}</p>}
     </div>}
-    {status === 'ready' && error && <div className="project-error" role="alert">
+    {error && <div className="project-error" role="alert">
       <p>{error}</p>
       <button type="button" onClick={projects.dismissError}>Dismiss</button>
     </div>}

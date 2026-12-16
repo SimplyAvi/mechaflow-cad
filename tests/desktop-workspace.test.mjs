@@ -196,6 +196,8 @@ describe('desktop workspace bridge', () => {
     const call = bridge({ workspaceRoot: path.join(temporary, 'gone'), dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) } });
     const info = (await call({ operation: 'currentProject' })).value;
     expect(info).toMatchObject({ available: false, name: 'gone', context: expect.any(String) });
+    expect(info.reason).toContain('“gone”');
+    expect(info.reason).toContain('Open workspace folder…');
     expect(info.reason).not.toContain(temporary);
     expect(await call({ operation: 'chooseWorkspace', context: info.context })).toEqual({ ok: true, value: false });
   });

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { mockBackendMetadata, mockProjectPanelData } from './data/mockDesign';
 import { stubBrowserStorage } from './test/memoryDirectory';
+import { openDesktopWorkspace } from './workspace/workspaceDirectory';
+import type { DesktopProjectBridge } from './precision/desktopProjectDirectory';
 
 describe('MechaFlow input-first cockpit', () => {
   afterEach(() => {
@@ -801,5 +803,27 @@ describe('MechaFlow input-first cockpit', () => {
 
     expect(screen.getByRole('heading', { name: /^Controller PCB placeholder$/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Controller assembly$/i })).toBeInTheDocument();
+  });
+
+  it('says why it is not saving when the workspace folder cannot be opened', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    const user = userEvent.setup();
+    const reason = 'The workspace folder “arm” cannot be opened. Choose “Open workspace folder…” in the project switcher.';
+    const refused = '“locked” was not opened. MechaFlow cannot write to it.';
+    const bridge = {
+      currentProject: async () => ({ available: false, reason, context: 'grant', name: 'arm' }),
+      chooseWorkspace: async () => { throw Error(refused); },
+    } as unknown as DesktopProjectBridge;
+    const openWorkspace = () => openDesktopWorkspace(bridge);
+
+    render(<App openWorkspace={openWorkspace} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    const switcher = screen.getByRole('button', { name: 'Switch project, Not saving' });
+    await user.click(switcher);
+    await user.click(screen.getByRole('menuitem', { name: 'Open workspace folder…' }));
+    // A refused choice is said too, and the reason for not saving stays.
+    expect(await screen.findByText(refused)).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
   });
 });

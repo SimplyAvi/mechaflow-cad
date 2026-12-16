@@ -165,7 +165,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const id = projects.active?.id ?? '';
   const [openProject] = useState(() => {
     const directory = projects.active ? projects.directory(id) : null;
-    const unavailable = projects.error;
+    const unavailable = projects.unavailable;
     return async (): Promise<ProjectDirectory> => {
       if (!directory) throw Error(unavailable);
       return directory;

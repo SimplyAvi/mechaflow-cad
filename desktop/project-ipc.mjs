@@ -24,6 +24,9 @@ const messages = {
   io: 'Project storage is unavailable. Check the configured project and filesystem.',
 };
 function deny(code) { throw new StoreError(code, messages[code]); }
+const codeOf = error => error instanceof StoreError ? error.code : ['EACCES', 'EPERM', 'EROFS'].includes(error.code) ? 'permission' : error.code === 'EEXIST' ? 'conflict' : error.code === 'ELOOP' ? 'unsafe' : error instanceof TypeError ? 'invalid' : 'io';
+/** A folder is told to the user by its own name, never by its path. */
+const folderName = folder => path.basename(folder) || folder;
 function fields(request, names) {
   if (!request || typeof request !== 'object' || Array.isArray(request) || Object.keys(request).some(key => !names.includes(key))) deny('invalid');
 }
@@ -85,7 +88,12 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       if (request.operation === 'currentProject') {
         fields(request, ['operation']);
         try { await ready; }
-        catch { check(); return { ok: true, value: { available: false, reason: messages.io, context: grant, name: path.basename(chosenRoot) } }; }
+        catch {
+          check();
+          const name = folderName(chosenRoot);
+          const reason = `The workspace folder “${name}” cannot be opened. Choose “Open workspace folder…” in the project switcher.`;
+          return { ok: true, value: { available: false, reason, context: grant, name } };
+        }
         check();
         return { ok: true, value: { available: true, context: grant, name: store.name } };
       }
@@ -161,7 +169,7 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       }
       check(); return { ok: true, value };
     } catch (error) {
-      const code = error instanceof StoreError ? error.code : ['EACCES', 'EPERM'].includes(error.code) ? 'permission' : error.code === 'EEXIST' ? 'conflict' : error.code === 'ELOOP' ? 'unsafe' : error instanceof TypeError ? 'invalid' : 'io';
+      const code = codeOf(error);
       return { ok: false, code, message: messages[code] ?? messages.io };
     }
   };
