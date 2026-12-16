@@ -50,7 +50,7 @@ export interface RobotArmLoadSizingResult {
   findings: RobotArmLoadSizingFinding[];
 }
 
-const LB_TO_NEWTON = 4.44822;
+export const LB_TO_NEWTON = 4.44822;
 const BASELINE_SAFETY_FACTOR = 2;
 const SHOULDER_EFFECTIVE_MOMENT_FACTOR = 0.052;
 

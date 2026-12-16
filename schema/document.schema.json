@@ -186,6 +186,15 @@
           "maxItems": 1000,
           "title": "Proposals",
           "type": "array"
+        },
+        "studies": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/Study"
+          },
+          "maxItems": 1000,
+          "title": "Studies",
+          "type": "array"
         }
       },
       "required": [
@@ -333,7 +342,9 @@
                 "instances": "#/$defs/InstanceChange",
                 "mates": "#/$defs/MateChange",
                 "nodes": "#/$defs/NodeChange",
-                "parts": "#/$defs/PartChange"
+                "parts": "#/$defs/PartChange",
+                "studyFixtures": "#/$defs/StudyFixtureChange",
+                "studyLoads": "#/$defs/StudyLoadChange"
               },
               "propertyName": "collection"
             },
@@ -349,6 +360,12 @@
               },
               {
                 "$ref": "#/$defs/NodeChange"
+              },
+              {
+                "$ref": "#/$defs/StudyLoadChange"
+              },
+              {
+                "$ref": "#/$defs/StudyFixtureChange"
               }
             ]
           },
@@ -1009,6 +1026,25 @@
       "title": "FaceReference",
       "type": "object"
     },
+    "FaceTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "face",
+          "title": "Kind",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        }
+      },
+      "required": [
+        "kind",
+        "face"
+      ],
+      "title": "FaceTarget",
+      "type": "object"
+    },
     "FeatureChange": {
       "additionalProperties": false,
       "properties": {
@@ -1170,6 +1206,95 @@
       "title": "FilletFeature",
       "type": "object"
     },
+    "ForceLoad": {
+      "additionalProperties": false,
+      "description": "A total force over the target. A null value has not been decided.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "user-stated",
+            "inferred",
+            "defaulted",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "kind": {
+          "const": "force",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target": {
+          "discriminator": {
+            "mapping": {
+              "face": "#/$defs/FaceTarget",
+              "mate": "#/$defs/MateTarget"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FaceTarget"
+            },
+            {
+              "$ref": "#/$defs/MateTarget"
+            }
+          ],
+          "title": "Target"
+        },
+        "forceN": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Forcen"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provenance",
+        "reason",
+        "kind",
+        "target",
+        "forceN"
+      ],
+      "title": "ForceLoad",
+      "type": "object"
+    },
     "Frame": {
       "additionalProperties": false,
       "properties": {
@@ -1213,6 +1338,69 @@
         "xAxis"
       ],
       "title": "Frame",
+      "type": "object"
+    },
+    "GravityLoad": {
+      "additionalProperties": false,
+      "description": "Acts on the whole part through its mass, so it has no target.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "user-stated",
+            "inferred",
+            "defaulted",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "kind": {
+          "const": "gravity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "accelerationMS2": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Accelerationms2",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provenance",
+        "reason",
+        "kind",
+        "accelerationMS2"
+      ],
+      "title": "GravityLoad",
       "type": "object"
     },
     "HoleFeature": {
@@ -1798,6 +1986,30 @@
       "title": "MateLimits",
       "type": "object"
     },
+    "MateTarget": {
+      "additionalProperties": false,
+      "description": "The connector frame this component has on one of its mates.",
+      "properties": {
+        "kind": {
+          "const": "mate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "mateId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Mateid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mateId"
+      ],
+      "title": "MateTarget",
+      "type": "object"
+    },
     "MaterialReference": {
       "additionalProperties": false,
       "properties": {
@@ -1821,6 +2033,95 @@
         "name"
       ],
       "title": "MaterialReference",
+      "type": "object"
+    },
+    "MomentLoad": {
+      "additionalProperties": false,
+      "description": "A total moment about the target. A null value has not been decided.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "user-stated",
+            "inferred",
+            "defaulted",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "kind": {
+          "const": "moment",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target": {
+          "discriminator": {
+            "mapping": {
+              "face": "#/$defs/FaceTarget",
+              "mate": "#/$defs/MateTarget"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FaceTarget"
+            },
+            {
+              "$ref": "#/$defs/MateTarget"
+            }
+          ],
+          "title": "Target"
+        },
+        "momentNm": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Momentnm"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provenance",
+        "reason",
+        "kind",
+        "target",
+        "momentNm"
+      ],
+      "title": "MomentLoad",
       "type": "object"
     },
     "NodeChange": {
@@ -2123,6 +2424,15 @@
           "maxItems": 1000,
           "title": "Proposals",
           "type": "array"
+        },
+        "studies": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/Study"
+          },
+          "maxItems": 1000,
+          "title": "Studies",
+          "type": "array"
         }
       },
       "required": [
@@ -2203,7 +2513,9 @@
               "mapping": {
                 "body": "#/$defs/BodyChange",
                 "features": "#/$defs/FeatureChange",
-                "ports": "#/$defs/PortChange"
+                "ports": "#/$defs/PortChange",
+                "studyFixtures": "#/$defs/StudyFixtureChange",
+                "studyLoads": "#/$defs/StudyLoadChange"
               },
               "propertyName": "collection"
             },
@@ -2216,6 +2528,12 @@
               },
               {
                 "$ref": "#/$defs/BodyChange"
+              },
+              {
+                "$ref": "#/$defs/StudyLoadChange"
+              },
+              {
+                "$ref": "#/$defs/StudyFixtureChange"
               }
             ]
           },
@@ -3069,6 +3387,280 @@
       "title": "StackSection",
       "type": "object"
     },
+    "Study": {
+      "additionalProperties": false,
+      "description": "One analysis of one part. Vectors are in the coordinates of the document that holds\nthe study: the part's own, or the assembly's at its saved pose.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "instanceId": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instanceid"
+        },
+        "fixtures": {
+          "items": {
+            "$ref": "#/$defs/StudyFixture"
+          },
+          "maxItems": 1000,
+          "title": "Fixtures",
+          "type": "array"
+        },
+        "loads": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "force": "#/$defs/ForceLoad",
+                "gravity": "#/$defs/GravityLoad",
+                "moment": "#/$defs/MomentLoad"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GravityLoad"
+              },
+              {
+                "$ref": "#/$defs/ForceLoad"
+              },
+              {
+                "$ref": "#/$defs/MomentLoad"
+              }
+            ]
+          },
+          "maxItems": 1000,
+          "title": "Loads",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "instanceId",
+        "fixtures",
+        "loads",
+        "metadata"
+      ],
+      "title": "Study",
+      "type": "object"
+    },
+    "StudyFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "user-stated",
+            "inferred",
+            "defaulted",
+            "estimated"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "target": {
+          "discriminator": {
+            "mapping": {
+              "face": "#/$defs/FaceTarget",
+              "mate": "#/$defs/MateTarget"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FaceTarget"
+            },
+            {
+              "$ref": "#/$defs/MateTarget"
+            }
+          ],
+          "title": "Target"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "provenance",
+        "reason",
+        "target"
+      ],
+      "title": "StudyFixture",
+      "type": "object"
+    },
+    "StudyFixtureChange": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "const": "studyFixtures",
+          "title": "Collection",
+          "type": "string"
+        },
+        "studyId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Studyid",
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StudyFixture"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StudyFixture"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "collection",
+        "studyId",
+        "before",
+        "after"
+      ],
+      "title": "StudyFixtureChange",
+      "type": "object"
+    },
+    "StudyLoadChange": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "const": "studyLoads",
+          "title": "Collection",
+          "type": "string"
+        },
+        "studyId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Studyid",
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "force": "#/$defs/ForceLoad",
+                  "gravity": "#/$defs/GravityLoad",
+                  "moment": "#/$defs/MomentLoad"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GravityLoad"
+                },
+                {
+                  "$ref": "#/$defs/ForceLoad"
+                },
+                {
+                  "$ref": "#/$defs/MomentLoad"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "force": "#/$defs/ForceLoad",
+                  "gravity": "#/$defs/GravityLoad",
+                  "moment": "#/$defs/MomentLoad"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GravityLoad"
+                },
+                {
+                  "$ref": "#/$defs/ForceLoad"
+                },
+                {
+                  "$ref": "#/$defs/MomentLoad"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After"
+        }
+      },
+      "required": [
+        "collection",
+        "studyId",
+        "before",
+        "after"
+      ],
+      "title": "StudyLoadChange",
+      "type": "object"
+    },
     "SystemNode": {
       "additionalProperties": false,
       "description": "A subassembly, or a part pinned in ``parts``. A part may still have no solid.",
@@ -3184,7 +3776,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.10",
+      "const": "2.11",
       "title": "Schema Version",
       "type": "string"
     },

@@ -69,6 +69,12 @@ Every component is marked **Ground**, **Static**, **Driven** or **Free** in the 
 
 ![A selected revolute mate with its axis drawn on the model](screenshots/assembly-joint-selected.png)
 
+### Studies
+
+Each component, and each modeled part, can have a [study](document-schema.md#studies): what holds it and what loads it. Start one from the status shown beside it in the tree, the selected solid's panel, or **Study** in the ribbon. The study panel lists what is still needed, takes fixtures and loads on named faces or mates, and can propose them for review with where each came from and why. A complete study reads **Defined, not solved**: no solver runs yet, so there are no results. Parts that stopped matching it, such as a removed face or mate, are flagged as broken. Standard library parts are checked against their rated limits instead and get no study.
+
+![A study of a mated component, with its fixtures, loads and status](screenshots/study-defined.png)
+
 ### Part tree
 
 Starting a design of a kind with a template (industrial arm, human or prosthetic arm, anatomical hand, robot gripper) also proposes its system tree; `Part tree` in the ribbon proposes it for a design that has none. The queue shows it as one tree: accept a node, a node with everything below it, or the whole tree, and set each node's fidelity target. Every node names the template and requirements that produced it. Accepted nodes appear in the model tree as empty parts and subassemblies; standard parts are marked, and each can be filled from the [standard parts](standard-parts.md#the-part-tree) library. Accepting shapes, places and analyzes nothing else.

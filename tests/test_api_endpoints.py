@@ -951,9 +951,10 @@ def test_analysis_readiness_preview_exposes_pre_solver_contract_without_running_
     assert response.status_code == 200
     payload = response.json()
     assert payload["target_id"] == "part-finger-link"
-    assert payload["state"] == "pre_solver_ready"
+    assert payload["state"] == "review_required"
     assert payload["trust_label"] == "pre_solver_input"
-    assert "not a real FEA result" in payload["summary"]
+    assert "no study binds loads and fixtures to named faces" in payload["summary"]
+    assert "No FEA was run" in payload["summary"]
     assert payload["load_cases"][0]["load_type"] == "force"
     assert payload["load_cases"][0]["magnitude"] == 50
     assert payload["material_properties"]["material_id"] == "mat-aluminum-6061-t6"
@@ -978,7 +979,7 @@ def test_analysis_readiness_preview_exposes_pre_solver_contract_without_running_
     )
     assert created_preview.status_code == 200
     assert created_preview.json()["target_id"] == "part-controller-pcb"
-    assert created_preview.json()["state"] in {"pre_solver_ready", "blocked_missing_inputs"}
+    assert created_preview.json()["state"] in {"review_required", "blocked_missing_inputs"}
     assert client.get("/api/projects/project-open-gripper-demo/analysis-readiness/part-typo").status_code == 404
 
 

@@ -791,11 +791,6 @@ small,
   text-transform: uppercase;
 }
 
-.readiness-banner.state-pre_solver_ready {
-  background: rgba(34, 197, 94, 0.12);
-  border: 1px solid rgba(34, 197, 94, 0.28);
-}
-
 .readiness-banner.state-blocked_missing_inputs,
 .readiness-banner.state-review_required {
   background: rgba(245, 158, 11, 0.12);
@@ -1063,7 +1058,6 @@ small,
   text-transform: uppercase;
 }
 
-.readiness-pill.state-pre_solver_ready,
 .readiness-pill.state-ready_to_execute {
   background: #86efac;
 }

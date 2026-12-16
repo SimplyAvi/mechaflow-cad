@@ -1,0 +1,176 @@
+/* A study says what one part is to be analyzed under: what holds it and what
+ * pushes on it, bound to named faces or mate connectors. It is a definition only.
+ * Whether it is complete is worked out here from the document, never stored, and a
+ * complete study is still unsolved. */
+
+import { faceKey } from '../kernel/references';
+import { editDocument } from './documentFile';
+import {
+  identity, resolvePart,
+  type CadDocument, type Mate, type PartDocument, type Study, type StudyFixture, type StudyLoad, type StudyProvenance,
+  type StudyTarget,
+} from './documents';
+import type { Vec3 } from './model';
+
+/** Standard gravity, m/s². */
+export const STANDARD_GRAVITY = 9.80665;
+
+export const studyProvenanceLabels: Record<StudyProvenance, string> = {
+  'user-stated': 'You said', inferred: 'Inferred', defaulted: 'Assumed', estimated: 'Estimated',
+};
+
+/** What a study analyzes: the open part, or one component of the open assembly. */
+export interface StudySubject {
+  instanceId: string | null;
+  name: string;
+  part: PartDocument;
+}
+
+export function subjectOf(document: CadDocument, instanceId: string | null): StudySubject | null {
+  if (document.kind === 'part') return instanceId === null ? { instanceId, name: document.name, part: document } : null;
+  const instance = document.instances.find(item => item.id === instanceId);
+  return instance ? { instanceId: instance.id, name: instance.name, part: resolvePart(document, instance.reference) } : null;
+}
+
+export const studiesOf = (document: CadDocument): Study[] => document.studies ?? [];
+export const studyFor = (document: CadDocument, instanceId: string | null): Study | undefined =>
+  studiesOf(document).find(study => study.instanceId === instanceId);
+
+/** Why a part gets no study, or nothing when it can have one. */
+export function analysisRefusal(part: PartDocument): string | undefined {
+  if (part.source.kind === 'library') return 'Standard parts are checked against their rated limits, not analyzed.';
+  if (!part.body) return 'Model this part before defining a study.';
+  return undefined;
+}
+
+export function createStudy<T extends CadDocument>(document: T, instanceId: string | null): { document: T; studyId: string } {
+  const subject = subjectOf(document, instanceId);
+  if (!subject) throw Error('That component is no longer in this assembly.');
+  const refusal = analysisRefusal(subject.part);
+  if (refusal) throw Error(refusal);
+  const existing = studyFor(document, instanceId);
+  if (existing) return { document, studyId: existing.id };
+  const studyId = identity();
+  return {
+    studyId,
+    document: editDocument(document, draft => {
+      draft.studies = [...studiesOf(draft), { id: studyId, name: `${subject.name} study`, instanceId, fixtures: [], loads: [], metadata: {} }];
+    }),
+  };
+}
+
+export function removeStudy<T extends CadDocument>(document: T, studyId: string): T {
+  return editDocument(document, draft => {
+    draft.studies = studiesOf(draft).filter(study => study.id !== studyId);
+    // Nothing waiting for a study that is gone can ever be accepted.
+    const belongs = (change: { collection: string; studyId?: string }) => change.studyId === studyId;
+    draft.proposals = draft.proposals.filter(proposal => !proposal.changes.some(belongs)) as typeof draft.proposals;
+  });
+}
+
+function editStudy<T extends CadDocument>(document: T, studyId: string, change: (study: Study) => void): T {
+  return editDocument(document, draft => {
+    const study = studiesOf(draft).find(item => item.id === studyId);
+    if (!study) throw Error('That study is no longer in this document.');
+    change(study);
+  });
+}
+
+const put = <T extends { id: string }>(list: T[], record: T): T[] =>
+  list.some(item => item.id === record.id) ? list.map(item => item.id === record.id ? record : item) : [...list, record];
+
+export const putLoad = <T extends CadDocument>(document: T, studyId: string, load: StudyLoad): T =>
+  editStudy(document, studyId, study => { study.loads = put(study.loads, load); });
+export const putFixture = <T extends CadDocument>(document: T, studyId: string, fixture: StudyFixture): T =>
+  editStudy(document, studyId, study => { study.fixtures = put(study.fixtures, fixture); });
+export const removeRecord = <T extends CadDocument>(document: T, studyId: string, recordId: string): T =>
+  editStudy(document, studyId, study => {
+    study.loads = study.loads.filter(load => load.id !== recordId);
+    study.fixtures = study.fixtures.filter(fixture => fixture.id !== recordId);
+  });
+
+export const targetOf = (record: StudyLoad | StudyFixture): StudyTarget | null => 'target' in record ? record.target : null;
+export const targetKey = (target: StudyTarget): string => target.kind === 'face' ? `face:${faceKey(target.face)}` : `mate:${target.mateId}`;
+/** A load's vector, or null for one not decided yet. */
+export const loadVector = (load: StudyLoad): Vec3 | null =>
+  load.kind === 'gravity' ? load.accelerationMS2 : load.kind === 'force' ? load.forceN : load.momentNm;
+
+const sizeFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
+/** One rounding for a load wherever it is shown, so a suggestion reads as the record it becomes. */
+export const amountText = (value: number): string => sizeFormat.format(value);
+
+/** The mates that join a component, which its study can bind to. */
+export const matesOf = (document: CadDocument, instanceId: string | null): Mate[] =>
+  document.kind === 'assembly' && instanceId !== null ? document.mates.filter(mate => mate.ends.some(end => end.instanceId === instanceId)) : [];
+
+/** "Revolute 1 to Base": a mate seen from one of the components it joins. */
+export function mateLabel(document: CadDocument, instanceId: string | null, mateId: string): string | null {
+  const mate = matesOf(document, instanceId).find(item => item.id === mateId);
+  if (!mate || document.kind !== 'assembly') return null;
+  const other = mate.ends.find(end => end.instanceId !== instanceId)!.instanceId;
+  return `${mate.name} to ${document.instances.find(instance => instance.id === other)?.name ?? 'a missing component'}`;
+}
+
+/** What the kernel knows about the subject's faces: their keys, nothing yet, or why there are none. */
+export type KnownFaces = { keys: ReadonlySet<string> } | { building: true } | { problem: string };
+
+export type StudyState = 'unresolved' | 'checking' | 'defined' | 'not-analyzed';
+export interface StudyCheck {
+  state: StudyState;
+  /** What stands between the study and a definition a solver could take. */
+  issues: string[];
+  /** Loads and fixtures whose face or mate is no longer there. */
+  broken: ReadonlySet<string>;
+}
+
+/** Worked out from the document every time, so an edit can never leave a stale verdict. */
+export function checkStudy(document: CadDocument, study: Study, faces: KnownFaces): StudyCheck {
+  const broken = new Set<string>();
+  const subject = subjectOf(document, study.instanceId);
+  if (!subject) return { state: 'unresolved', issues: ['Its component is no longer in this assembly.'], broken };
+  const refusal = analysisRefusal(subject.part);
+  if (refusal) return { state: subject.part.source.kind === 'library' ? 'not-analyzed' : 'unresolved', issues: [refusal], broken };
+
+  const issues: string[] = [];
+  let building = false;
+  if (!subject.part.material) issues.push(`Assign a material to ${subject.name}.`);
+  if ('problem' in faces) issues.push(faces.problem);
+  if (!study.fixtures.length) issues.push('Add a fixture: what holds this part.');
+  if (!study.loads.length) issues.push('Add a load: what pushes or pulls on it.');
+
+  const features = new Set(subject.part.features.map(feature => feature.id));
+  const mates = new Set(matesOf(document, study.instanceId).map(mate => mate.id));
+  for (const record of [...study.fixtures, ...study.loads]) {
+    const target = targetOf(record);
+    if (!target) continue;
+    if (target.kind === 'mate') {
+      if (!mates.has(target.mateId)) {
+        broken.add(record.id);
+        issues.push(`${record.name}: its mate no longer joins this part.`);
+      }
+    } else if (!features.has(target.face.featureId) || ('keys' in faces && !faces.keys.has(faceKey(target.face)))) {
+      broken.add(record.id);
+      issues.push(`${record.name}: its face is no longer on the part.`);
+    } else if ('building' in faces) building = true;
+  }
+
+  const held = new Set(study.fixtures.map(fixture => targetKey(fixture.target)));
+  for (const load of study.loads) {
+    const vector = loadVector(load);
+    if (!vector) issues.push(`${load.name}: enter its size and direction.`);
+    else if (vector.every(value => value === 0)) issues.push(`${load.name} is zero.`);
+    const target = targetOf(load);
+    if (target && held.has(targetKey(target))) issues.push(`${load.name} acts where the part is held, so it would do nothing.`);
+  }
+
+  return { state: issues.length ? 'unresolved' : building || 'building' in faces ? 'checking' : 'defined', issues, broken };
+}
+
+/** A component's study in the fewest words, for the tree. Never "ready": nothing has been solved. */
+export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces): string {
+  const subject = subjectOf(document, instanceId);
+  if (subject?.part.source.kind === 'library') return 'Not analyzed';
+  const study = studyFor(document, instanceId);
+  if (!study) return 'No study';
+  return { unresolved: 'Unresolved', checking: 'Checking', defined: 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];
+}
