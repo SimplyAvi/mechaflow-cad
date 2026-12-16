@@ -241,7 +241,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       const { joints } = mateTree(current);
       const joint = selection.kind === 'mate' ? joints.find(item => item.mate.id === selection.id)
         : selection.kind === 'solid' ? drivenJoint(current, selection.id) : null;
-      return joint ? { dofs: movableDofs(joint.mate), ...jointFrame(current, joint) } : null;
+      return joint ? { dofs: movableDofs(joint.mate), followPartId: joint.childId, ...jointFrame(current, joint) } : null;
     },
   };
 }

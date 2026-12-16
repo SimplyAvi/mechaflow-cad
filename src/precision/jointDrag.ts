@@ -3,7 +3,7 @@ import type { Dof, JointValues } from './mates';
 import type { Vec3 } from './model';
 
 /** The joint a component hangs from, in world coordinates. */
-export interface DragJoint { dofs: Dof[]; origin: Vec3; axis: Vec3; xAxis: Vec3 }
+export interface DragJoint { dofs: Dof[]; origin: Vec3; axis: Vec3; xAxis: Vec3; followPartId?: string }
 export interface Point { x: number; y: number }
 
 /** Radians per pixel when the rotation plane is seen edge-on. */

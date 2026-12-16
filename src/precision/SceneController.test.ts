@@ -326,4 +326,19 @@ describe('scene controller', () => {
     expect(w.scene.snapshot().parts[0].position).toEqual([-40, 0, 5]);
     w.scene.dispose();
   });
+
+  it('moves a selected joint marker with its exploded child and restores it on collapse', () => {
+    const w = workspace();
+    w.scene.setJoint({ dofs: ['rz'], origin: [40, 0, 5], axis: [0, 0, 1], xAxis: [1, 0, 0], followPartId: 'right' });
+    expect(w.scene.snapshot().joint).toEqual([40, 0, 5]);
+    w.scene.setExploded(true);
+    w.flush();
+    expect(w.scene.snapshot().parts[1].position).toEqual([40, 0, 55]);
+    expect(w.scene.snapshot().joint).toEqual([40, 0, 55]);
+    w.scene.setExploded(false);
+    w.flush();
+    expect(w.scene.snapshot().parts[1].position).toEqual([40, 0, 5]);
+    expect(w.scene.snapshot().joint).toEqual([40, 0, 5]);
+    w.scene.dispose();
+  });
 });
