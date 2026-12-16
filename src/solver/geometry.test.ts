@@ -43,6 +43,8 @@ const parts: Record<string, KernelPart> = {
   'short-block': extruded(rectangle(30, 20), 20),
   /** A bracket plate with two screw holes, so round faces are found in the mesh too. */
   'holed-bracket': extruded(rectangle(80, 40, [[15, 20, 4], [30, 20, 4]]), 6),
+  /** A plate with one hole in its middle: held there, the part is all round the support. */
+  'center-holed': extruded(rectangle(60, 40, [[30, 20, 4]]), 6),
   /** An angle with a sharp inside corner, where stress has no finite value. */
   angle: extruded(outline([[0, 0], [60, 0], [60, 10], [10, 10], [10, 60], [0, 60]]), 20),
 };

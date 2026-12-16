@@ -95,7 +95,7 @@ Each result estimates how much reading the stress away from the held face leaves
 - **How.** By statics, from the applied forces, moments and gravity alone. No CalculiX figure goes into it and none is changed by it.
 - **What it means.** With a share `s`, the moment at the held face is `s / (1 - s)` higher than where the stress is read, so expect about that much more stress there and a safety factor about `s` lower. It is about the held face; where the lowest figure is somewhere else on the part, that figure is not affected.
 - **No figure.** From a share of 50% the load acts so near the held face that the result is marked without a number.
-- **Not estimated.** Where the held faces are on different sides of the part, such as both ends of a beam, how they share the load does not follow from statics, and the result says so.
+- **Not estimated.** The estimate needs one direction from the held faces into the part. There is none where two held faces are on different sides of the part, such as both ends of a beam, where the support is centered in the part, such as the wall of a hole in the middle of a plate, or where it reaches across more than half of the part. The result says which.
 
 The upright bar above is at 4.7% and is not marked. A 30 × 20 × 20 mm block held at one end and pushed at the other is at 19% and is.
 
