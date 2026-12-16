@@ -34,10 +34,10 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
       {group('Document', buttons('newDesign', 'newPart', 'newAssembly', 'open', 'save', 'download'))}
       {group('Edit', buttons('undo', 'redo'))}
       {group('Automate', buttons('propose', 'proposals', 'partTree', 'fasteners', 'sizing', 'problems'))}
-      {document?.kind !== 'assembly' && group('Parts', buttons('parts'))}
+      {document?.kind !== 'assembly' && group('Parts', buttons('parts', 'shops'))}
       {document?.kind !== 'assembly' && group('Sketch', buttons('newSketch', 'editSketch'))}
       {document?.kind !== 'assembly' && group('Features', buttons('extrude', 'editDepth', 'cut', 'hole', 'fillet', 'chamfer', 'connector', 'datumPlane'))}
-      {document?.kind === 'assembly' && group('Assembly', buttons('insert', 'parts', 'mate', 'ground', 'removeComponent', 'openPart', 'wiring', 'explode', 'previewMotion', 'editInContext'))}
+      {document?.kind === 'assembly' && group('Assembly', buttons('insert', 'parts', 'mate', 'ground', 'removeComponent', 'openPart', 'wiring', 'explode', 'previewMotion', 'editInContext', 'shops'))}
       {group('Analyze', buttons('study', 'analyses', 'decisions', 'report'))}
     </>}
 

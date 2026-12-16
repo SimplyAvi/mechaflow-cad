@@ -1,0 +1,61 @@
+{
+  "format": "mechaflow-cad.shop-pack",
+  "schema_version": "1.0",
+  "name": "Synthetic test data. None of these businesses exist.",
+  "shops": [
+    {
+      "id": "syn-print",
+      "name": "Synthetic Print Bench (test data)",
+      "place": "Testville (fictional)",
+      "location": { "latitudeDeg": 40.0, "longitudeDeg": -105.0 },
+      "url": "https://print.example.invalid",
+      "email": "quotes@print.example.invalid",
+      "services": ["Support removal", "Vapor smoothing"],
+      "machines": [
+        {
+          "id": "syn-print-fdm",
+          "name": "Bench FDM",
+          "process": "fdm",
+          "materialIds": ["mat-petg-generic"],
+          "sizeMm": [250, 210, 220],
+          "minWallMm": 1.2,
+          "minHoleMm": 2,
+          "tolerancePlusMinusMm": 0.3,
+          "rate": { "setupUsd": [5, 10], "hourUsd": [4, 6] }
+        }
+      ],
+      "leadTimeDays": [2, 4],
+      "quantity": [1, 50],
+      "delivery": { "flatUsd": [6, 8], "perKmUsd": [0.1, 0.2], "transitDays": [1, 2] },
+      "asOf": "2026-12-01",
+      "validUntil": "2027-03-31",
+      "notes": "Synthetic record for tests."
+    },
+    {
+      "id": "syn-mill",
+      "name": "Synthetic Mill Room (test data)",
+      "place": "Mockford (fictional)",
+      "location": { "latitudeDeg": 40.9, "longitudeDeg": -105.0 },
+      "services": ["Anodizing"],
+      "machines": [
+        {
+          "id": "syn-mill-3x",
+          "name": "3-axis mill",
+          "process": "cnc-milling",
+          "materialIds": ["mat-aluminum-6061-t6"],
+          "sizeMm": [400, 300, 150],
+          "tolerancePlusMinusMm": 0.05,
+          "rate": { "setupUsd": [60, 90], "hourUsd": [70, 95] }
+        }
+      ],
+      "leadTimeDays": [8, 12],
+      "asOf": "2026-06-01"
+    },
+    {
+      "id": "syn-unstated",
+      "name": "Synthetic Unstated Works (test data)",
+      "machines": [{ "id": "syn-unstated-fdm", "name": "Unlisted printer", "process": "fdm" }],
+      "asOf": "2026-11-15"
+    }
+  ]
+}
