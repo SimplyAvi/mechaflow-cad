@@ -22,9 +22,9 @@ from fastapi.testclient import TestClient
 
 from mechaflow_api.catalog import DEFAULT_MATERIALS
 from mechaflow_api.main import create_app
-from mechaflow_api.part_solver import deck, layers, mesh as meshing, results, solve as solving, tools
+from mechaflow_api.part_solver import deck, layers, mesh as meshing, readout, results, solve as solving, tools
 from mechaflow_api.part_solver.jobs import QueueFull, SolveJobs
-from mechaflow_api.part_solver.models import PrintLayers, SolveRequest
+from mechaflow_api.part_solver.models import Geometry, MeshLevel, PrintLayers, SolveRequest
 from mechaflow_api.part_solver.process import Cancelled, SolveError, run
 from mechaflow_api.part_solver.solve import material_for
 from mechaflow_api.settings import Settings
@@ -119,11 +119,17 @@ def test_cantilever_end_load_matches_beam_theory(tmp_path: Path) -> None:
     assert mean_stress(result, LENGTH / 2, THICKNESS) == pytest.approx(bending, rel=0.03)
     assert mean_stress(result, LENGTH / 2, 0) == pytest.approx(bending, rel=0.03)
 
-    # The peak is at the clamp, at least the nominal 30 MPa, and sets the safety factor.
-    peak = result["summary"]["max_von_mises_mpa"]
-    assert force * LENGTH * (THICKNESS / 2) / INERTIA * 0.95 < peak < 60
-    assert result["summary"]["max_von_mises_at"][0] == pytest.approx(0, abs=3)
-    assert result["summary"]["min_safety_factor"] == pytest.approx(YIELD / peak)
+    # The peak is read the stated distance from the clamp, where beam theory gives
+    # the nominal 30 MPa less the shorter arm, and it sets the safety factor.
+    summary = result["summary"]
+    peak, distance = summary["max_von_mises_mpa"], summary["read_distance_mm"]
+    root = force * LENGTH * (THICKNESS / 2) / INERTIA
+    assert peak == pytest.approx(root * (LENGTH - distance) / LENGTH, rel=0.04)
+    assert summary["max_von_mises_at"][0] == pytest.approx(distance, abs=0.2)
+    assert summary["min_safety_factor"] == pytest.approx(YIELD / peak)
+    # What the clamp's own edge computed is kept, apart and no lower.
+    assert summary["held_edge"]["max_von_mises_at"][0] < distance
+    assert peak < summary["held_edge"]["max_von_mises_mpa"] < 60
 
     # What holds the part pushes back with what was applied.
     assert result["applied_force_n"] == pytest.approx([0, 0, -force], abs=1e-6)
@@ -218,8 +224,7 @@ def test_the_build_direction_decides_how_a_printed_cantilever_bends_and_fails(tm
             if abs(px - LENGTH / 2) < 3 and abs(pz - z) < 0.01 and 6 < py < 14
         ]
         assert sum(found) / len(found) == pytest.approx(strength / 7.5, rel=0.03)
-    assert any("on a held face" in warning for warning in upright["warnings"])
-    assert not any("on a held face" in warning for warning in flat["warnings"])
+    assert any("edges of held faces" in warning for warning in upright["warnings"])
     assert any("20% infill" in warning for warning in flat["warnings"])
     assert not any("infill" in warning for warning in upright["warnings"])
 
@@ -259,6 +264,122 @@ def test_bracket_held_by_its_screw_holes(tmp_path: Path) -> None:
     # Between the hand bounds of a cantilever from each hole: 80-30=50 and 80-15=65 mm arms.
     stiffness = 3 * MODULUS * (40 * 6**3 / 12)
     assert 50 * 50**3 / stiffness * 0.8 < result["summary"]["max_displacement_mm"] < 50 * 65**3 / stiffness * 1.5
+
+
+# A figure at a held edge, and whether it has settled
+
+# How far the reported safety factor may be from the hand calculation.
+HAND_TOLERANCE = 0.10
+DENSITIES = ("coarse", "medium", "fine")
+
+
+def across_densities(api: TestClient, body: dict) -> list[dict]:
+    return [solved(api, {**body, "mesh_density": density}) for density in DENSITIES]
+
+
+@needs_solvers
+def test_an_upright_printed_bar_reports_a_safety_factor_that_does_not_depend_on_the_mesh(tmp_path: Path) -> None:
+    results_ = across_densities(client(tmp_path), request([load("force", [0, 0, -50], FREE_END)], **printed([1, 0, 0])))
+    # Bending at the root is Mc/I = 15 MPa, pulling the layers apart: 24 / 15 = 1.6.
+    by_hand = ACROSS_MPA / (50 * LENGTH * (THICKNESS / 2) / INERTIA)
+    reported = [result["summary"]["min_safety_factor"] for result in results_]
+    assert reported == pytest.approx([by_hand] * 3, rel=HAND_TOLERANCE)
+    assert max(reported) / min(reported) < 1.05
+    for result in results_:
+        summary, check = result["summary"], result["convergence"]
+        assert summary["safety_across_layers"]
+        assert check["converged"] is True and check["change"] < check["limit"]
+        # Two coarser meshes and then the one the result is from.
+        elements = [level["elements"] for level in check["levels"]]
+        assert len(elements) == 3 and elements == sorted(elements) and elements[-1] == result["mesh"]["elements"]
+        assert check["levels"][-1]["min_safety_factor"] == summary["min_safety_factor"]
+    # The figure at the held edge is the one that keeps falling with a finer mesh.
+    edges = [result["summary"]["held_edge"]["min_safety_factor"] for result in results_]
+    assert edges[2] < 0.9 * edges[0] and edges[2] < 0.75 * reported[2]
+    # The colored surface says which of its vertices are that near.
+    surface = results_[1]["surface"]
+    distance = results_[1]["summary"]["read_distance_mm"]
+    for i, near in enumerate(surface["near_held_edge"]):
+        x, _, z = surface["positions"][3 * i : 3 * i + 3]
+        if near:
+            assert x < distance
+        elif z in (0, THICKNESS):
+            assert x >= distance - 1e-4
+
+
+@needs_solvers
+def test_the_bracket_reports_a_safety_factor_near_its_net_section(tmp_path: Path) -> None:
+    holes = ("extrude/side:h0", "extrude/side:h1")
+    coarse, medium, fine = across_densities(
+        client(tmp_path), request([load("force", [0, 0, -50], "extrude/side:e1")], "holed-bracket", holes)
+    )
+    # Bending through the hole nearest the load, 50 mm from it, with the hole taken out.
+    by_hand = YIELD / (50 * 50 / ((40 - 8) * 6**2 / 6))
+    reported = [result["summary"]["min_safety_factor"] for result in (coarse, medium, fine)]
+    assert reported == pytest.approx([by_hand] * 3, rel=HAND_TOLERANCE)
+    assert max(reported) / min(reported) < 1.06
+    assert coarse["convergence"]["converged"] and fine["convergence"]["converged"]
+    assert fine["summary"]["held_edge"]["min_safety_factor"] < 0.6 * fine["summary"]["min_safety_factor"]
+
+
+@needs_solvers
+def test_a_sharp_inside_corner_is_reported_as_not_converged(tmp_path: Path) -> None:
+    result = solved(
+        client(tmp_path), request([load("force", [0, -200, 0], "extrude/side:e1")], "angle", ("extrude/side:e4",))
+    )
+    check = result["convergence"]
+    assert check["converged"] is False and check["change"] > check["limit"]
+    # The lowest figure is at the inside corner, far from the held end.
+    assert result["summary"]["min_safety_factor_at"][:2] == pytest.approx([10, 10], abs=1.5)
+    assert any("has not settled" in warning for warning in result["warnings"])
+
+
+@needs_solvers
+def test_a_coarse_mesh_that_fails_leaves_the_result_and_says_it_was_not_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = meshing.generate
+
+    def only_the_chosen(*args, size: float = 1.0, **kwargs):
+        if size != 1.0:
+            raise SolveError("Gmsh could not mesh this part.")
+        return real(*args, size=size, **kwargs)
+
+    monkeypatch.setattr(meshing, "generate", only_the_chosen)
+    result = solved(client(tmp_path), request([load("force", [0, 0, -50], FREE_END)]))
+    check = result["convergence"]
+    assert check["converged"] is None and check["change"] is None and len(check["levels"]) == 1
+    assert "Gmsh could not mesh" in check["note"]
+    assert any("convergence was not checked" in warning for warning in result["warnings"])
+
+
+def test_convergence_needs_distinct_meshes_and_compares_them_with_the_finest() -> None:
+    def level(elements: int, safety: float | None, stress: float = 10) -> MeshLevel:
+        return MeshLevel(element_size_mm=1, elements=elements, max_von_mises_mpa=stress, min_safety_factor=safety,
+                         held_edge_max_von_mises_mpa=None, held_edge_min_safety_factor=None)
+
+    settled = readout.convergence([level(4000, 2.0), level(1000, 2.06), level(2000, 1.98)])
+    assert settled.converged is True and settled.change == pytest.approx(0.03)
+    assert [item.elements for item in settled.levels] == [1000, 2000, 4000]
+    assert readout.convergence([level(1000, 2.4), level(2000, 2.2), level(4000, 2.0)]).converged is False
+    # A material with no strength is judged on the stress.
+    stressed = readout.convergence([level(1000, None, 8), level(2000, None, 9), level(4000, None, 10)])
+    assert stressed.converged is False and stressed.change == pytest.approx(0.2)
+    same = readout.convergence([level(1000, 2.0), level(1010, 2.0), level(1020, 2.0)])
+    assert same.converged is None and "nearly the same size" in same.note
+
+
+def test_the_held_edge_is_the_rim_of_the_held_surface_and_the_distance_follows_the_part() -> None:
+    # A 6 x 4 rectangle as two six-node triangles: the diagonal between them is inside it.
+    points = [(0, 0, 0), (6, 0, 0), (6, 4, 0), (0, 4, 0), (3, 0, 0), (6, 2, 0), (3, 2, 0), (3, 4, 0), (0, 2, 0), (3, 1, 2)]
+    nodes = {i + 1: tuple(map(float, point)) for i, point in enumerate(points)}
+    face = [(1, 2, 3, 5, 6, 7), (1, 3, 4, 7, 8, 9)]
+    mesh = meshing.Mesh(nodes=nodes, tetrahedra=[], surfaces={1: face}, element_size_mm=4)
+    segments = readout.held_edges(mesh, [face])
+    assert len(segments) == 8
+    apart = readout.distances(mesh, segments, reach=10)
+    assert [apart[node] for node in (1, 5, 7, 10)] == pytest.approx([0, 0, 2, math.sqrt(5)])
+    assert readout.distances(mesh, segments, reach=1)[7] == 1
+    bar = Geometry.model_validate(geometry("cantilever"))
+    assert readout.read_distance(bar) == pytest.approx(1.5 * 20000 / 6400)
 
 
 @needs_solvers

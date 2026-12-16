@@ -27,9 +27,9 @@ Without `VITE_SOLVER_API_URL` the workspace uses `VITE_API_BASE_URL`. When a sol
 
 1. Open a part, or a component in an assembly, and choose **Study**.
 2. Give it at least one fixture and one load on named faces, and a material.
-3. Choose a mesh and **Solve**. The panel follows the run through export, meshing, solving and reading, and can cancel it.
+3. Choose a mesh and **Solve**. The panel follows the run through export, meshing, solving, checking against coarser meshes and reading, and can cancel it.
 
-A result can be shown as von Mises stress, displacement or safety factor, with the movement exaggerated. Hovering the part reads the value there. **Solver inputs and versions** lists the material values, mesh, held faces, loads with their provenance, the Gmsh and CalculiX versions, and links to the input deck and logs.
+A result can be shown as von Mises stress, displacement or safety factor, with the movement exaggerated. Hovering the part reads the value there, and says when that is at a held edge. **Solver inputs and versions** lists the material values, mesh, held faces, loads with their provenance, the Gmsh and CalculiX versions, and links to the input deck and logs.
 
 Changing the part, its material or the study marks the result out of date and removes its colors. Results last for the browser session; they are not saved in the document.
 
@@ -46,7 +46,7 @@ The design-rationale report includes the results of studies solved in this sessi
 | Torque | A pure couple on the face about the given axis, with no net force. |
 | Gravity | Body force from the material's density. |
 | Material | The catalog values in `backend/mechaflow_api/catalog.py`, with their confidence and notes. They are representative values, not certified data. |
-| Safety factor | Yield strength over von Mises stress. A material without a yield strength gets none. A [3D-printed part](#3d-printed-parts) is checked differently. |
+| Safety factor | Yield strength over von Mises stress, [away from held edges](#held-edges-and-mesh-convergence). A material without a yield strength gets none. A [3D-printed part](#3d-printed-parts) is checked differently. |
 
 CalculiX runs on one thread. With several, Ubuntu's CalculiX 2.21 package now and then returns wrong displacements and stresses without reporting an error.
 
@@ -61,17 +61,38 @@ The safety factor is the lower of two figures:
 - strength within a layer (the lower of yield and breaking strength) over von Mises stress;
 - strength across layers over the pull and shear between layers, `sqrt(tension² + 3 · shear²)` on the layer plane. Pressing layers together does not count.
 
-The result says which of the two decides it. On a held face only the stress the face itself transmits counts towards the second figure, because holding a face perfectly still otherwise invents a pull along it. At the edge of a held face the figure still falls as the mesh is refined, and the result warns when the lowest one is there.
+The result says which of the two decides it. On a held face only the stress the face itself transmits counts towards the second figure, because holding a face perfectly still otherwise invents a pull along it.
 
 Infill is not modeled: the part is solved solid and the result says so. Layer height has no effect.
 
 ![Safety factor on a bar printed standing on end, limited across its layers](screenshots/part-solver-printed.png)
 
+## Held edges and mesh convergence
+
+Holding a face perfectly still makes the stress at the edges of that face rise without limit as the mesh is refined. No finer mesh gives that peak a value, so it is not reported as the part's figure.
+
+- **Where the figures are read.** The stress and safety factor are taken at least 0.75 × the part's wall thickness (twice its volume over its area) from the edges of held faces. The distance follows from the part, not the mesh. Where it falls between two nodes, CalculiX's stress is taken linearly between them.
+- **What is nearer.** The peak there is shown separately, labeled a singularity. The part keeps its computed colors, and the color key and hover readout say where they include it.
+- **Convergence.** Each solve is repeated on two coarser meshes, with elements 1.6 and 1.25 times larger. The figure is converged when all three are within 5% of the reported one. The panel and the report list the figure on each mesh. A figure that has not converged is marked and warned about, which is what happens at a sharp inside corner.
+
+The bar above is 100 × 20 × 10 mm PETG, printed standing on end, held at one end and pushed with 50 N at the other. Bending at its root is 15 MPa by hand, so the safety factor across layers is 24 / 15 = 1.6:
+
+| Mesh | Reported | At the held edge |
+|---|---|---|
+| Coarse | 1.62 | 1.30 |
+| Medium | 1.66 | 1.11 |
+| Fine | 1.67 | 1.07 |
+
+The reported figure is a little above the root value because it is read 4.7 mm along the bar, where the moment is 5% smaller. That is the cost of the method: on a part that is short against its thickness, stress read away from a held edge can be noticeably lower than the stress carried there. The real stress at a bolt, clamp or glued joint needs its own check.
+
+![A part with a sharp inside corner, marked as not converged](screenshots/part-solver-not-converged.png)
+
 ## Limits
 
 - One part at a time. No assemblies, contact, dynamics, buckling, thermal or nonlinear analysis. Yielding is not modeled: above yield the real part deforms more than shown.
 - A fully fixed face is stiffer than a real bolted or clamped joint.
-- Stress at sharp inside corners and at the edges of held faces can rise without limit as the mesh is refined. There is no automatic convergence study: solve again with a finer mesh and compare.
+- Stress at sharp inside corners can rise without limit as the mesh is refined. The convergence check marks the figure when it does; it does not remove it.
+- A part too small against its held faces to have anywhere far enough from their edges is reported with the edge peak included, and says so.
 - A load or fixture bound to a mate connector solves only when the connector lies on one flat face of the part.
 - A result is a numerical analysis of the stated inputs, not a certification. A qualified engineer should review anything that matters.
 
@@ -89,7 +110,7 @@ Kept files follow the retention of the [local artifact store](local-solver-execu
 
 ## Tests
 
-`tests/test_part_solver.py` checks a cantilever under an end force, a pure moment and gravity against beam theory, a printed bar and cantilever with layers along and across the load, and solves a holed bracket. Without `gmsh` and `ccx` those tests skip; `MECHAFLOW_REQUIRE_SOLVERS=1`, set in CI, makes a missing solver fail instead. The fixtures in `tests/fixtures/solver/` come from the real geometry kernel:
+`tests/test_part_solver.py` checks a cantilever under an end force, a pure moment and gravity against beam theory, a printed bar and cantilever with layers along and across the load, and solves a holed bracket. It holds the upright bar and the bracket to within 10% of their hand calculations on coarse, medium and fine meshes, and an angle to being reported as not converged. Without `gmsh` and `ccx` those tests skip; `MECHAFLOW_REQUIRE_SOLVERS=1`, set in CI, makes a missing solver fail instead. The fixtures in `tests/fixtures/solver/` come from the real geometry kernel:
 
 ```bash
 UPDATE_SOLVER_FIXTURES=1 npx vitest run src/solver/geometry.test.ts

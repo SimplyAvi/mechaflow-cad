@@ -19,11 +19,20 @@ export const solverResult = (): SolveResult => ({
   summary: {
     max_von_mises_mpa: 200, max_von_mises_at: [100, 0, 0],
     max_displacement_mm: 1, max_displacement_at: [100, 0, 0], min_safety_factor: 1.38, safety_across_layers: false,
+    min_safety_factor_at: [100, 0, 0], read_distance_mm: 4.69,
+    held_edge: { max_von_mises_mpa: 310, max_von_mises_at: [0, 0, 0], min_safety_factor: 0.89, safety_across_layers: false },
+  },
+  convergence: {
+    limit: 0.05, change: 0.012, converged: true, note: null,
+    levels: [[300, 1.4, 1.1], [500, 1.39, 0.99], [600, 1.38, 0.89]].map(([elements, safety, edge]) => ({
+      element_size_mm: 4, elements, max_von_mises_mpa: 276 / safety, min_safety_factor: safety,
+      held_edge_max_von_mises_mpa: 276 / edge, held_edge_min_safety_factor: edge,
+    })),
   },
   applied_force_n: [0, 0, -12],
   reaction_force_n: [0, 0, 12],
   warnings: [],
-  surface: { positions: [0, 0, 0, 100, 0, 0, 0, 20, 0], triangles: [0, 1, 2], displacements: [0, 0, 0, 0, 0, -0.5, 0, 0, -1], von_mises: [0, 100, 200], safety_factor: [1e6, 2.76, 1.38] },
+  surface: { positions: [0, 0, 0, 100, 0, 0, 0, 20, 0], triangles: [0, 1, 2], displacements: [0, 0, 0, 0, 0, -0.5, 0, 0, -1], von_mises: [0, 100, 200], safety_factor: [1e6, 2.76, 1.38], near_held_edge: [1, 0, 0] },
   solved_at: '2026-12-16T10:00:00+00:00',
   duration_s: 1.2,
   files: [{ name: 'study.inp', url: '/api/solver/runs/abc/files/study.inp' }],

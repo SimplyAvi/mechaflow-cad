@@ -152,7 +152,44 @@ class MeshUsed(BaseModel):
     elements: int
 
 
+class HeldEdge(BaseModel):
+    """What CalculiX computed nearer a held face's edge than the figures are read.
+    It rises as the mesh is refined, so it is not a figure to design to."""
+
+    max_von_mises_mpa: float
+    max_von_mises_at: list[float]
+    min_safety_factor: float | None
+    safety_across_layers: bool = False
+
+
+class MeshLevel(BaseModel):
+    """The same study solved on one mesh."""
+
+    element_size_mm: float
+    elements: int
+    max_von_mises_mpa: float
+    min_safety_factor: float | None
+    held_edge_max_von_mises_mpa: float | None
+    held_edge_min_safety_factor: float | None
+
+
+class Convergence(BaseModel):
+    """Whether the reported figure stays put as the mesh is refined."""
+
+    # The largest relative difference that still counts as settled.
+    limit: float
+    # Coarsest first; the last is the mesh the result is from.
+    levels: list[MeshLevel]
+    change: float | None
+    # None where it could not be checked, and ``note`` says why.
+    converged: bool | None
+    note: str | None
+
+
 class Summary(BaseModel):
+    """The stress and safety factor are read ``read_distance_mm`` or more from the
+    edges of held faces; without a distance they are over the whole part."""
+
     max_von_mises_mpa: float
     max_von_mises_at: list[float]
     max_displacement_mm: float
@@ -160,6 +197,9 @@ class Summary(BaseModel):
     min_safety_factor: float | None
     # The lowest factor is set by the pull or shear between printed layers.
     safety_across_layers: bool = False
+    min_safety_factor_at: list[float] | None = None
+    read_distance_mm: float | None = None
+    held_edge: HeldEdge | None = None
 
 
 class Surface(BaseModel):
@@ -171,6 +211,8 @@ class Surface(BaseModel):
     von_mises: list[float]
     # Null where the material has no strength to divide by.
     safety_factor: list[float] | None
+    # 1 where a vertex is nearer a held edge than the figures are read.
+    near_held_edge: list[int]
 
 
 class ResultFile(BaseModel):
@@ -191,6 +233,7 @@ class SolveResult(BaseModel):
     fixtures: list[Fixture]
     loads: list[Load]
     summary: Summary
+    convergence: Convergence
     applied_force_n: list[float]
     reaction_force_n: list[float] | None
     warnings: list[str]
@@ -208,7 +251,7 @@ class RunError(BaseModel):
 class Run(BaseModel):
     id: str
     state: Literal["queued", "running", "succeeded", "failed", "cancelled"]
-    stage: Literal["queued", "meshing", "solving", "reading"]
+    stage: Literal["queued", "meshing", "solving", "checking", "reading"]
     elapsed_s: float
     error: RunError | None = None
     result: SolveResult | None = None
