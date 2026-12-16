@@ -1,8 +1,9 @@
 import type { LayoutDirectory, ProjectDirectory } from './projectDirectory';
 
 /** `name` is the workspace folder's own name. A folder that could not be opened still
- * grants a context, so the user can choose another one. */
-export type DesktopProjectInfo = { available: true; context: string; name: string } | { available: false; reason: string; context?: string; name?: string };
+ * grants a context, so the user can choose another one. `readOnly` says why changes to
+ * an open folder may not be saved. */
+export type DesktopProjectInfo = { available: true; context: string; name: string; readOnly?: string } | { available: false; reason: string; context?: string; name?: string };
 export interface DesktopSelection { filename: string; bytes: Uint8Array }
 export interface DesktopProjectBridge {
   currentProject(): Promise<DesktopProjectInfo>;

@@ -352,6 +352,7 @@
 .precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
 .status-document { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
 .status-document span:empty { display: none; }
+.status-document .status-read-only { color: #8a4c06; }
 
 .precision-help, .precision-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid #c4cdd7; border-radius: 10px; padding: 22px; color: var(--pw-graphite); background: var(--pw-surface); box-shadow: 0 12px 70px #26344430; }
 .precision-help::backdrop, .precision-dialog::backdrop { background: #26344450; }

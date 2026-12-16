@@ -102,8 +102,12 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
           const reason = `The workspace folder “${name}” cannot be opened. Choose “Open workspace folder…” in the project switcher.`;
           return { ok: true, value: { available: false, reason, context: grant, name } };
         }
+        // Asked at every load: a folder can turn read-only after it was chosen. It stays
+        // open to read, and the user decides what to do.
+        const writable = await store.assertWritable().then(() => true, () => false);
         check();
-        return { ok: true, value: { available: true, context: grant, name: store.name } };
+        const readOnly = `MechaFlow cannot write to the workspace folder “${store.name}”, so changes may not be saved. Choose another with “Open workspace folder…” in the project switcher, or allow writing to this one and reopen the app.`;
+        return { ok: true, value: { available: true, context: grant, name: store.name, ...!writable && { readOnly } } };
       }
       await ready; check();
       switch (request.operation) {

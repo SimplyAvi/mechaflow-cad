@@ -221,6 +221,21 @@ describe('desktop workspace bridge', () => {
     expect((await call({ operation: 'currentProject' })).value).toMatchObject({ available: true, name: 'workspace', context });
   });
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('opens a folder that has turned read-only, and says so', async () => {
+    await new DesktopWorkspaceStore(root).initialize();
+    const call = bridge({ workspaceRoot: root });
+    expect((await call({ operation: 'currentProject' })).value).not.toHaveProperty('readOnly');
+    await fs.chmod(root, 0o500);
+    try {
+      // Asked again, as the next launch does.
+      const info = (await call({ operation: 'currentProject' })).value;
+      expect(info).toMatchObject({ available: true, name: 'workspace' });
+      expect(info.readOnly).toContain('cannot write to the workspace folder “workspace”');
+      expect(info.readOnly).toContain('Open workspace folder…');
+      expect(info.readOnly).not.toContain(temporary);
+    } finally { await fs.chmod(root, 0o700); }
+  });
+
   it('lets the user choose another folder when the current one cannot be opened', async () => {
     const call = bridge({ workspaceRoot: path.join(temporary, 'gone'), dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) } });
     const info = (await call({ operation: 'currentProject' })).value;

@@ -1016,9 +1016,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={modeling.retryKernel}>Retry</button>
           </div>
         </section>}
-        {documents.error && <div className="precision-notice" data-workspace-overlay="true" role="alert">
-          <p>{documents.error}</p>
-          <button type="button" onClick={documents.dismissError}>Dismiss</button>
+        {/* A failure just now is said first; the folder's warning returns once it is dismissed. */}
+        {(documents.error || projects.folderWarning) && <div className="precision-notice" data-workspace-overlay="true" role="alert">
+          <p>{documents.error || projects.folderWarning}</p>
+          <button type="button" onClick={documents.error ? documents.dismissError : projects.dismissFolderWarning}>Dismiss</button>
         </div>}
         {resultView && !error && <ResultLegend result={resultView.result} name={onResult!.subject.name} field={resultView.field} deform={resultView.deform}
           probes={probes} onClose={() => { setPainted(null); focusViewport(); }} />}
@@ -1077,6 +1078,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       <span className="status-document">
         <span role="status">{documents.notice}</span>
         <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
+        {projects.folder?.readOnly && <span className="status-read-only">Folder is read-only</span>}
         <span>{unitNames[units]} · Z up</span>
       </span>
     </footer>
