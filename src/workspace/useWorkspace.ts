@@ -24,6 +24,8 @@ interface Loaded {
   workspace: Workspace | null;
   state: WorkspaceState;
   charters: Charters;
+  unavailable?: string;
+  arrived?: boolean;
   /** The project this page created last, so its suggestions can be shown once. */
   createdId?: string;
   folder?: WorkspaceDirectory['folder'];
@@ -51,6 +53,9 @@ const without = (stack: CommandStack<Past>, projectId: string): CommandStack<Pas
   return { past: stack.past.filter(kept), future: stack.future.filter(kept) };
 };
 
+/** Set just before the reload that shows a newly chosen folder, so the next page can say so. */
+export const FOLDER_ARRIVAL = 'mechaflow.opened-workspace-folder';
+
 /** The open workspace, its projects and the undo history of changes to them. */
 export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty, charters: {} });
@@ -70,6 +75,7 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     void inTurn(async () => {
       let folder: WorkspaceDirectory['folder'];
       let trashes = false;
+      const arrived = Boolean(sessionStorage.getItem(FOLDER_ARRIVAL));
       try {
         const directory = await openWorkspace();
         folder = directory.folder;
@@ -78,11 +84,14 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         try { await migrateRecentProjects(workspace); }
         catch (cause) { if (live) setError(`An earlier cockpit design could not be moved into a project and was kept. ${reason(cause)}`); }
         const charters = await readCharters(workspace);
-        if (live) setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes });
+        if (!live) return;
+        setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes, arrived });
+        sessionStorage.removeItem(FOLDER_ARRIVAL);
+        if (arrived && folder) setAnnouncement({ text: `Opened workspace folder ${folder.name}.` });
       } catch (cause) {
         if (!live) return;
-        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, folder });
-        setError(reason(cause));
+        sessionStorage.removeItem(FOLDER_ARRIVAL);
+        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, folder, unavailable: reason(cause) });
       }
     });
     return () => { live = false; };
@@ -164,6 +173,19 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     status: loaded.status,
     state,
     folder: loaded.folder,
+    /** Why there is no project storage. */
+    unavailable: loaded.unavailable ?? '',
+    /** This page shows a folder the user just chose. */
+    arrived: Boolean(loaded.arrived),
+    /** Let the user pick another workspace folder, and show it. */
+    chooseFolder: () => {
+      setError('');
+      void loaded.folder!.choose().then(chosen => {
+        if (!chosen) return;
+        sessionStorage.setItem(FOLDER_ARRIVAL, '1');
+        window.location.reload();
+      }, cause => setError(reason(cause)));
+    },
     busy,
     error,
     announcement,

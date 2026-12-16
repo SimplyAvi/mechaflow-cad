@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import { memoryProject } from '../test/memoryDirectory';
+import { FOLDER_ARRIVAL } from './useWorkspace';
 
 vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setParts() {}
@@ -249,6 +250,38 @@ describe('several projects in the 3D workspace', () => {
     expect(item('Delete Hand…')).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('the desktop workspace folder', () => {
+  beforeEach(() => { window.sessionStorage.clear(); });
+
+  const folder = (choose: () => Promise<boolean>) => ({ name: 'arm', choose });
+
+  it('puts focus on the switcher and says which folder was opened, once', async () => {
+    window.sessionStorage.setItem(FOLDER_ARRIVAL, '1');
+    const memory = memoryProject();
+    const openWorkspace = async () => ({ ...memory.workspace, folder: folder(async () => false) });
+    render(<PrecisionWorkspace openWorkspace={openWorkspace} />);
+    await current('My project');
+    expect(trigger()).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Opened workspace folder arm.'));
+    expect(window.sessionStorage.getItem(FOLDER_ARRIVAL)).toBeNull();
+  });
+
+  it('says why a chosen folder was refused, even when the current one cannot be opened', async () => {
+    const unreadable = () => Promise.reject(Error('The workspace folder “arm” cannot be opened.'));
+    const refused = '“locked” was not opened. MechaFlow cannot write to it.';
+    render(<PrecisionWorkspace openWorkspace={async () => ({
+      project: () => ({ read: unreadable, write: unreadable }), relocate: unreadable,
+      folder: folder(() => Promise.reject(Error(refused))),
+    })} />);
+    await waitFor(() => expect(trigger()).toHaveTextContent('Not saving'));
+    // Saved documents are still opening until the refusal to read them arrives.
+    await waitFor(() => expect(trigger()).not.toHaveAttribute('aria-disabled'));
+    expect(screen.getByRole('contentinfo')).not.toHaveTextContent('in this browser');
+    pick('Open workspace folder…');
+    await waitFor(() => expect(screen.getAllByRole('alert').map(alert => alert.textContent).join(' ')).toContain(refused));
   });
 });
 

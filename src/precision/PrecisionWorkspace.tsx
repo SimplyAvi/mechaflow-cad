@@ -165,7 +165,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const id = projects.active?.id ?? '';
   const [openProject] = useState(() => {
     const directory = projects.active ? projects.directory(id) : null;
-    const unavailable = projects.error;
+    const unavailable = projects.unavailable;
     return async (): Promise<ProjectDirectory> => {
       if (!directory) throw Error(unavailable);
       return directory;
@@ -715,9 +715,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // What happened to the projects is said on the page that follows it.
   const { announcement } = projects;
   const announceArrival = useEffectEvent((text: string) => documents.announce(text));
+  // Said after the documents have opened, whose own message would replace it.
+  const opening = storage === 'opening';
   useEffect(() => {
-    if (announcement) announceArrival(announcement.text);
-  }, [announcement]);
+    if (announcement && !opening) announceArrival(announcement.text);
+  }, [announcement, opening]);
 
   const unsaved = new Set([...sessions].filter(([project, session]) => project !== id && unsavedIn(session)).map(([project]) => project));
   if (documents.tabs.some(atRisk)) unsaved.add(id);
@@ -1067,7 +1069,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       <span id="viewport-instructions">{instructions}</span>
       <span className="status-document">
         <span role="status">{documents.notice}</span>
-        <span>{storage === 'unavailable' ? 'Not saving in this browser' : active ? saveState(active) : ''}</span>
+        <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
         <span>{unitNames[units]} · Z up</span>
       </span>
     </footer>

@@ -24,6 +24,9 @@ const messages = {
   io: 'Project storage is unavailable. Check the configured project and filesystem.',
 };
 function deny(code) { throw new StoreError(code, messages[code]); }
+const codeOf = error => error instanceof StoreError ? error.code : ['EACCES', 'EPERM', 'EROFS'].includes(error.code) ? 'permission' : error.code === 'EEXIST' ? 'conflict' : error.code === 'ELOOP' ? 'unsafe' : error instanceof TypeError ? 'invalid' : 'io';
+/** A folder is told to the user by its own name, never by its path. */
+const folderName = folder => path.basename(folder) || folder;
 function fields(request, names) {
   if (!request || typeof request !== 'object' || Array.isArray(request) || Object.keys(request).some(key => !names.includes(key))) deny('invalid');
 }
@@ -64,7 +67,8 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       if (request.operation === 'chooseWorkspace') {
         // Works even when the current folder cannot be opened, which is when it is needed most.
         fields(request, ['operation', 'context']);
-        const selected = await dialog.showOpenDialog(window, { title: 'Open workspace folder', properties: ['openDirectory', 'createDirectory'] });
+        // It starts in the current folder, so pressing Open by reflex changes nothing.
+        const selected = await dialog.showOpenDialog(window, { title: 'Open workspace folder', defaultPath: chosenRoot, properties: ['openDirectory', 'createDirectory'] });
         check();
         if (selected.canceled || selected.filePaths.length !== 1) return { ok: true, value: false };
         // The user may reach their folder through a link; the store refuses links, so it is
@@ -72,7 +76,14 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         const folder = await fs.realpath(selected.filePaths[0]);
         // Opened before anything is given up: a folder that cannot be used changes nothing.
         const next = new DesktopWorkspaceStore(folder, { trashItem });
-        await next.initialize();
+        try {
+          await next.initialize();
+          await next.assertWritable();
+        } catch (error) {
+          const code = codeOf(error);
+          const why = code === 'permission' ? 'MechaFlow cannot write to it.' : messages[code] ?? messages.io;
+          return { ok: false, code, message: `“${folderName(folder)}” was not opened. ${why}` };
+        }
         check();
         store?.revoke();
         store = next;
@@ -85,7 +96,12 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       if (request.operation === 'currentProject') {
         fields(request, ['operation']);
         try { await ready; }
-        catch { check(); return { ok: true, value: { available: false, reason: messages.io, context: grant, name: path.basename(chosenRoot) } }; }
+        catch {
+          check();
+          const name = folderName(chosenRoot);
+          const reason = `The workspace folder “${name}” cannot be opened. Choose “Open workspace folder…” in the project switcher.`;
+          return { ok: true, value: { available: false, reason, context: grant, name } };
+        }
         check();
         return { ok: true, value: { available: true, context: grant, name: store.name } };
       }
@@ -161,7 +177,7 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       }
       check(); return { ok: true, value };
     } catch (error) {
-      const code = error instanceof StoreError ? error.code : ['EACCES', 'EPERM'].includes(error.code) ? 'permission' : error.code === 'EEXIST' ? 'conflict' : error.code === 'ELOOP' ? 'unsafe' : error instanceof TypeError ? 'invalid' : 'io';
+      const code = codeOf(error);
       return { ok: false, code, message: messages[code] ?? messages.io };
     }
   };
