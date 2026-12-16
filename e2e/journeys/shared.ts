@@ -811,9 +811,9 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await expect(page.getByRole('button', { name: 'New part' }).first()).toBeEnabled();
-  // The header's three controls (project, help, cockpit), then the whole ribbon as one
-  // stop, walked with arrows.
-  for (let stop = 0; stop < 4; stop++) await page.keyboard.press('Tab');
+  // The header's four controls (project, purpose, help, cockpit), then the whole ribbon
+  // as one stop, walked with arrows.
+  for (let stop = 0; stop < 5; stop++) await page.keyboard.press('Tab');
   const ribbon = page.getByRole('toolbar', { name: 'CAD commands' });
   await expect(ribbon.getByRole('button', { name: 'New design…' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -994,9 +994,10 @@ export const renameAndDeleteProject = (id: string): Step => ({
       await trigger.click();
       await menu.getByRole('menuitem', { name: item }).click();
     };
-    const nameIn = async (dialog: string, name: string, submit: string) => {
+    const nameIn = async (dialog: string, name: string, submit: string, purpose?: string) => {
       const form = page.getByRole('dialog', { name: dialog });
       await form.getByRole('textbox', { name: 'Project name' }).fill(name);
+      if (purpose) await form.getByRole('textbox', { name: 'Project purpose' }).fill(purpose);
       await form.getByRole('button', { name: submit }).click();
       await expect(trigger).toContainText(name);
     };
@@ -1004,7 +1005,7 @@ export const renameAndDeleteProject = (id: string): Step => ({
     await openWorkspace(context);
     const first = await trigger.locator('.project-current').innerText();
     await choose('New project…');
-    await nameIn('New project', 'Scratch project', 'Create project');
+    await nameIn('New project', 'Scratch project', 'Create project', 'A scratch project to rename and delete');
     await page.getByRole('button', { name: 'New part' }).first().click();
     await title.fill('Scratch part');
     await title.press('Enter');
@@ -1074,6 +1075,7 @@ export const multiProject = (id: string, part: string): Step => ({
     await menu.getByRole('menuitem', { name: 'New project…' }).click();
     const dialog = page.getByRole('dialog', { name: 'New project' });
     await dialog.getByRole('textbox', { name: 'Project name' }).fill('Second project');
+    await dialog.getByRole('textbox', { name: 'Project purpose' }).fill('A second project to keep apart from the first');
     await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(trigger).toContainText('Second project');
     await expect(tabs).toContainText('No document open');
@@ -1108,6 +1110,96 @@ export const multiProject = (id: string, part: string): Step => ({
     await switchTo(first);
     await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
+  },
+});
+
+export interface CharterSpec {
+  name: string;
+  purpose: string;
+  /** Suggestions the purpose must produce, by card name. The first two are accepted. */
+  suggested: [string, string, ...string[]];
+  /** A sentence that leaves the kind and a requirement for the charter to supply. */
+  sentence: string;
+  kind: RegExp;
+  field: [label: string, value: string];
+}
+
+export const projectCharter = (id: string, spec: CharterSpec): Step => ({
+  id: `${id}.project-charter`,
+  title: 'A new project requires a one-sentence purpose, read into suggestions that apply only when accepted',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const trigger = page.getByRole('button', { name: /^Switch project/ });
+    const menu = page.getByRole('menu', { name: 'Projects' });
+    await expect(trigger).not.toHaveAccessibleName(/Opening/);
+    const first = (await trigger.getAttribute('aria-label'))!.replace('Switch project, ', '');
+    const chip = page.getByRole('button', { name: /^Project purpose: / });
+    const queue = page.getByRole('region', { name: 'Project charter' });
+    const card = (name: string) => queue.getByRole('article', { name, exact: true });
+    const review = page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Proposals/ });
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: 'New project…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    const purpose = dialog.getByRole('textbox', { name: 'Project purpose' });
+    const create = dialog.getByRole('button', { name: 'Create project' });
+    await expect(purpose).toHaveAttribute('required', '');
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill(spec.name);
+    for (const refused of ['', 'One thing for a start. And another.']) {
+      await purpose.fill(refused);
+      await create.click();
+      await expect(dialog.getByRole('alert')).toContainText(/one sentence/);
+      await expect(dialog).toBeVisible();
+    }
+    await purpose.fill(spec.purpose);
+    await create.click();
+    await expect(trigger).toContainText(spec.name);
+    await expect(chip).toContainText(spec.purpose);
+
+    // Everything read from the sentence waits for a decision.
+    for (const name of spec.suggested) await expect(card(name).getByRole('button', { name: 'Accept' })).toBeVisible();
+    await chip.click();
+    const about = page.getByRole('dialog', { name: `What is ${spec.name} for?` });
+    await expect(about.getByRole('textbox', { name: 'Project purpose' })).toHaveValue(spec.purpose);
+    await expect(about).not.toContainText('Accepted for this project');
+    await about.getByRole('button', { name: 'Cancel' }).click();
+
+    const [kind, requirement] = spec.suggested;
+    for (const name of [kind, requirement]) await card(name).getByRole('button', { name: 'Accept' }).click();
+    await expect(card(requirement).getByRole('button', { name: 'Undo accept' })).toBeVisible();
+    await undo.click();
+    await expect(card(requirement).getByRole('button', { name: 'Accept' })).toBeVisible();
+    await card(requirement).getByRole('button', { name: 'Accept' }).click();
+    await expect(card(requirement).getByRole('button', { name: 'Undo accept' })).toBeVisible();
+
+    await page.reload();
+    await expect(trigger).toContainText(spec.name);
+    await review.click();
+    for (const name of [kind, requirement]) await expect(card(name).getByRole('button', { name: 'Undo accept' })).toBeVisible();
+
+    // The intent box works inside this project, with what was accepted.
+    const intent = page.getByRole('textbox', { name: 'What are you building?' });
+    await expect(intent).toHaveAccessibleDescription(new RegExp(`For ${spec.name}`));
+    await intent.fill(spec.sentence);
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('radio', { name: spec.kind })).toBeChecked();
+    await expect(page.getByRole('textbox', { name: spec.field[0] })).toHaveValue(spec.field[1]);
+
+    // The sentence can be edited, and the edit taken back.
+    await chip.click();
+    await about.getByRole('textbox', { name: 'Project purpose' }).fill('Something else entirely for now');
+    await about.getByRole('button', { name: 'Save purpose' }).click();
+    await expect(chip).toContainText('Something else entirely');
+    await undo.click();
+    await expect(chip).toContainText(spec.purpose);
+
+    await trigger.click();
+    await expect(menu.getByRole('menuitem', { name: spec.name, exact: true })).toHaveAccessibleDescription(spec.purpose);
+    await menu.getByRole('menuitem', { name: first }).click();
+    await expect(trigger).toContainText(first);
+    await leaveForCockpit(context);
   },
 });
 
