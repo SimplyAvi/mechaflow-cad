@@ -8,7 +8,8 @@ import { itemById, LIBRARY_ID } from '../library/catalog';
 import { downloadBundle } from '../library/bundleFiles';
 import { isLibraryPart } from '../library/part';
 import { ProjectBrowser } from '../library/ProjectBrowser';
-import { ShopDirectoryDialog } from '../shops/ShopDirectoryDialog';
+import { localDay } from '../shops/estimate';
+import { SourcingView } from '../sourcing/SourcingView';
 import { UpgradeDialog } from '../library/UpgradeDialog';
 import { useProjectLibrary } from '../library/useProjectLibrary';
 import { StandardPartsPanel, type Choosing, type PartsView } from '../library/StandardPartsPanel';
@@ -269,11 +270,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
-  /** The full-screen view over the workspace: the rationale report, the fabrication lookup,
-   * or a part's drawing by its id. */
-  const [overlay, setOverlay] = useState<'report' | 'fabrication' | { drawing: string } | null>(null);
-  const drawn = overlay && typeof overlay === 'object' && modeling.part?.id === overlay.drawing ? modeling.part : null;
-  const covered = overlay === 'report' || overlay === 'fabrication' || drawn !== null;
+  /** The full-screen view over the workspace: the rationale report, sourcing, the fabrication
+   * lookup, or a part's drawing by its id. */
+  const [overlay, setOverlay] = useState<'report' | 'sourcing' | 'fabrication' | { drawing: string } | null>(null);
+  const drawn = overlay !== null && typeof overlay === 'object' && modeling.part?.id === overlay.drawing ? modeling.part : null;
+  const covered = overlay === 'report' || overlay === 'sourcing' || overlay === 'fabrication' || drawn !== null;
   /** Where focus was, so closing the view puts it back. */
   const overlayOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
@@ -704,7 +705,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt);
   const problemsOpen = side === 'problems' && activeDocument !== undefined;
   const machineProfiles = useMachineProfiles(sharedDirectory);
-  const [shopsOpen, setShopsOpen] = useState(false);
   /** The profile the editor opens on, while it is open. */
   const [editingProfile, setEditingProfile] = useState<string | null>(null);
   const showView = (next: StandardView) => scene.current?.setView(next);
@@ -778,7 +778,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       // On a small screen the two panels would cover each other.
       if (!analyzed && !roomForTree()) setTreeOpen(false);
     },
-    shopsOpen, onOpenShops: () => setShopsOpen(true),
+    onSourcing: () => openOverlay('sourcing'),
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleWiring: () => {
       setSide(wiringOpen ? null : 'wiring');
@@ -820,7 +820,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || window.document.querySelector('dialog[open]')) return;
-    // The report, the lookup and a drawing cover the workspace; their keys are their own.
+    // A view over the workspace has its own keys.
     if (covered) {
       const typing = isTextEntry(event.target as HTMLElement);
       if (event.key === 'Escape') {
@@ -1094,7 +1094,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     {editingProfile !== null && <ProfilesDialog initialId={editingProfile} profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
-    {shopsOpen && <ShopDirectoryDialog shared={sharedDirectory} onClose={() => setShopsOpen(false)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
     {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
@@ -1110,5 +1109,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectWide(), date: new Date().toISOString().slice(0, 10),
     }} />}
+    {overlay === 'sourcing' && <SourcingView
+      documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
+      activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view}
+      evaluate={modeling.evaluate} packetSolid={modeling.packetSolid} meshSolid={modeling.meshSolid}
+      onOpenPart={target => { closeOverlay(); void documents.openPart(target); }} onClose={closeOverlay} today={localDay()} />}
   </>;
 }

@@ -10,8 +10,8 @@ export interface Shops extends ShopDirectory {
   change: (change: (directory: ShopDirectory) => ShopDirectory) => Promise<void>;
 }
 
-/** The workspace's shops, read afresh by whoever shows them. */
-export function useShops(shared: (() => ProjectDirectory) | null): Shops {
+/** The workspace's shops, read afresh by whoever shows them, and again for a new `revision`. */
+export function useShops(shared: (() => ProjectDirectory) | null, revision = 0): Shops {
   const [store] = useState(() => shared ? shopStore(shared()) : null);
   const [status, setStatus] = useState<Shops['status']>(store ? 'loading' : 'unavailable');
   const [directory, setDirectory] = useState<ShopDirectory>({ location: null, shops: [] });
@@ -24,7 +24,7 @@ export function useShops(shared: (() => ProjectDirectory) | null): Shops {
       cause => { if (live) { setProblem(cause instanceof Error ? cause.message : String(cause)); setStatus('unavailable'); } },
     );
     return () => { live = false; };
-  }, [store]);
+  }, [store, revision]);
 
   const change = useCallback(async (next: (value: ShopDirectory) => ShopDirectory) => {
     if (!store) throw Error('Shops cannot be kept here.');

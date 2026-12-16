@@ -73,7 +73,8 @@ export interface ShopDirectory { location: UserLocation | null; shops: Shop[] }
 export interface PartSourcing {
   /** The part's `definitionId`, so the record follows it across revisions. */
   partId: string;
-  quantity: number;
+  /** Pieces to order. Null orders as many as the design places. */
+  quantity: number | null;
   tolerancePlusMinusMm: number | null;
   maxDistanceKm: number | null;
   maxLeadTimeDays: number | null;
@@ -81,10 +82,14 @@ export interface PartSourcing {
   hoursEach: Range | null;
   pinnedShopId: string | null;
 }
-export interface SourcingPlan { parts: PartSourcing[] }
+export interface SourcingPlan {
+  parts: PartSourcing[];
+  /** When the whole build is needed: a longest lead time for every part. */
+  neededWithinDays?: number;
+}
 
 export const newSourcing = (partId: string): PartSourcing => ({
-  partId, quantity: 1, tolerancePlusMinusMm: null, maxDistanceKm: null, maxLeadTimeDays: null, hoursEach: null, pinnedShopId: null,
+  partId, quantity: null, tolerancePlusMinusMm: null, maxDistanceKm: null, maxLeadTimeDays: null, hoursEach: null, pinnedShopId: null,
 });
 
 export const MAX_SHOPS = 500;
@@ -244,10 +249,12 @@ export function readLocation(value: unknown): UserLocation | null {
 }
 
 const PART_KEYS = ['partId', 'quantity', 'tolerancePlusMinusMm', 'maxDistanceKm', 'maxLeadTimeDays', 'hoursEach', 'pinnedShopId'];
+export const readLeadLimit = (value: unknown): number | null => positive(value, 'Needed within, days');
+
 export function readPartSourcing(value: unknown): PartSourcing {
   const part = object(value, 'A sourced part', PART_KEYS);
-  const quantity = amount(part.quantity, 'Quantity', 1, 1e9);
-  if (!Number.isInteger(quantity)) fail('Quantity must be a whole number.');
+  const quantity = absent(part.quantity) ? null : amount(part.quantity, 'Quantity', 1, 1e9);
+  if (quantity !== null && !Number.isInteger(quantity)) fail('Quantity must be a whole number.');
   return {
     partId: required(part.partId, 'A sourced part: identity'),
     quantity,

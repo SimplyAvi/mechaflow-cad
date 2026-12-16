@@ -10,7 +10,7 @@ import { encode, sha256, type ProjectDirectory } from '../precision/projectDirec
 import { SavedDocuments } from '../precision/savedDocuments';
 import { readAttachedFile, readEntry, type ReferenceEntry } from '../references/entry';
 import { ReferenceLibrary } from '../references/library';
-import { readPartSourcing, type PartSourcing } from '../shops/schema';
+import { readLeadLimit, readPartSourcing, type SourcingPlan } from '../shops/schema';
 import { sourcingStore } from '../shops/store';
 import { readCharter, type Charter } from '../workspace/charter';
 import { readSnapshot, snapshotFrom, writeSnapshot, type CockpitSnapshot } from '../workspace/cockpitSession';
@@ -34,7 +34,7 @@ export interface Bundle {
   attachments: Map<string, Uint8Array>;
   cockpit: CockpitSnapshot | null;
   /** What the project needs of the user's shops. The shops themselves stay behind. */
-  sourcing: PartSourcing[];
+  sourcing: SourcingPlan;
 }
 
 const hashOf = (value: unknown) => sha256(new TextEncoder().encode(canonicalJson(value)));
@@ -71,6 +71,7 @@ export async function exportBundle({ projectId, name, charter, directory, shared
     else missing.push(ref);
   }
 
+  const sourcing = await sourcingStore(directory).load();
   const store = new ReferenceLibrary(directory);
   const entries = await store.list();
   const attachments: { sha256: string; base64: string }[] = [];
@@ -86,7 +87,8 @@ export async function exportBundle({ projectId, name, charter, directory, shared
     library,
     references: { entries, attachments },
     cockpit: await readSnapshot(directory),
-    sourcing: (await sourcingStore(directory).load()).parts,
+    sourcing: sourcing.parts,
+    ...sourcing.neededWithinDays !== undefined && { neededWithinDays: sourcing.neededWithinDays },
   });
   if (bytes.length > MAX_BUNDLE_BYTES) throw Error('This project is too large for one bundle.');
   return { bytes, missing, documents: files.length, parts: library.length };
@@ -149,7 +151,11 @@ export async function readBundle(bytes: Uint8Array): Promise<Bundle> {
 
   const cockpit = value.cockpit === null || value.cockpit === undefined ? null : snapshotFrom(value.cockpit) ?? fail('The cockpit design in this bundle cannot be read.');
   const active = typeof value.activeDocumentId === 'string' && ids.has(value.activeDocumentId) ? value.activeDocumentId : null;
-  const sourcing = value.sourcing === undefined ? [] : list(value.sourcing).map(readPartSourcing);
+  const neededWithinDays = readLeadLimit(value.neededWithinDays);
+  const sourcing: SourcingPlan = {
+    parts: value.sourcing === undefined ? [] : list(value.sourcing).map(readPartSourcing),
+    ...neededWithinDays !== null && { neededWithinDays },
+  };
   return { name, charter: readCharter(project.charter), activeDocumentId: active, documents, library: await libraryRecords(value.library), references: entries, attachments, cockpit, sourcing };
 }
 
@@ -171,7 +177,7 @@ export async function importBundle(workspace: Workspace, bundle: Bundle, shared:
       for (const { id, file } of bundle.references) if (file) await store.attach(id, file.name, bundle.attachments.get(file.sha256)!);
     }
     if (bundle.cockpit) await writeSnapshot(directory, bundle.cockpit);
-    if (bundle.sourcing.length) await sourcingStore(directory).change(() => ({ parts: bundle.sourcing }));
+    if (bundle.sourcing.parts.length || bundle.sourcing.neededWithinDays !== undefined) await sourcingStore(directory).change(() => bundle.sourcing);
     await syncProject(entry.id, directory, shared);
     return entry;
   } catch (cause) {

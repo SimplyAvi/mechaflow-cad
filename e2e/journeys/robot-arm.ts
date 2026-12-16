@@ -1,5 +1,4 @@
-import type { Journey, Step, StepContext } from '../gate/types';
-import { openCockpit } from './cockpit';
+import type { Journey } from '../gate/types';
 import * as shared from './shared';
 import type { JointSpec, LinkSpec, PartSpec } from './shared';
 
@@ -38,14 +37,6 @@ const recorded: shared.Recorded[] = [
   ['Cycle time', '5 s', 'Assumed'],
 ];
 const industrial = /industrial/i;
-
-/** A pending step whose whole assertion is that one labeled control or view exists. */
-const feature = (
-  id: string,
-  pending: string,
-  title: string,
-  check: (context: StepContext) => Promise<void>,
-): Step => ({ id: `arm.${id}`, title, pending, run: check });
 
 export const robotArm: Journey = {
   id: 'arm',
@@ -99,12 +90,7 @@ export const robotArm: Journey = {
     shared.solveStudy('arm', 'Shoulder'),
     shared.fabricationLabels('arm', 'Elbow'),
     shared.partDrawing('arm', 'Elbow'),
-    feature('sourcing', 'F26', 'Rank shops that can make a custom part, separate from standard parts', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /sourcing/i }).click();
-      await context.expect(context.page.getByRole('region', { name: /shops for custom parts/i })).toBeVisible();
-      await context.expect(context.page.getByRole('region', { name: /standard parts/i })).toBeVisible();
-    }),
+    shared.sourcing('arm', 'Elbow'),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',

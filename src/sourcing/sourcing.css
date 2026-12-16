@@ -1,0 +1,93 @@
+/* Sourcing: a page over the workspace, on its canvas colour and in its tokens. */
+.sourcing-view { position: fixed; inset: 0; z-index: 20; overflow: auto; background: #eef1f4; color: #263444; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.sourcing-view:focus { outline: none; }
+.sourcing-view :focus-visible { outline: 2px solid #225f9f; outline-offset: 2px; }
+.sourcing-view :is(h2, h3, h4, p, dl, dd) { margin: 0; }
+.sourcing-view :is(button, select, input) { min-height: 32px; border-radius: 5px; font: inherit; color: inherit; }
+.sourcing-view button { padding: 4px 12px; border: 1px solid #d4dce4; background: white; cursor: pointer; transition: background-color 90ms ease-out; }
+.sourcing-view button:hover:not(:disabled) { background: #e7edf3; }
+.sourcing-view button:disabled { cursor: progress; opacity: 0.45; }
+.sourcing-view button.primary, .sourcing-view .sourcing-bar .sourcing-close { border-color: #263444; background: #263444; color: white; }
+.sourcing-view button.primary:hover, .sourcing-view .sourcing-bar .sourcing-close:hover { background: #3a4b60; }
+.sourcing-view button[aria-pressed="true"] { border-color: #225f9f; background: #dce8f4; color: #174f8a; }
+.sourcing-view :is(select, input) { box-sizing: border-box; min-width: 0; padding: 3px 8px; border: 1px solid #b9c5d2; background: white; }
+.sourcing-view input[aria-invalid="true"] { border-color: #a65d09; }
+.sourcing-view a { color: #225f9f; }
+.sourcing-view .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.sourcing-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; border-bottom: 1px solid #d4dce4; background: #fbfcfd; }
+.sourcing-bar h2 { font-size: 15px; }
+.sourcing-bar label { display: flex; align-items: center; gap: 6px; color: #596a7c; }
+.sourcing-bar select { max-width: 260px; color: #263444; }
+.sourcing-bar input { width: 72px; color: #263444; }
+.sourcing-bar .sourcing-close { margin-left: auto; }
+
+.sourcing-page { box-sizing: border-box; max-width: 980px; margin: 0 auto; padding: 16px 16px 48px; }
+.sourcing-page > section { margin-top: 24px; }
+.sourcing-page > section:not(.sourcing-batch) > h3, .sourcing-heading { padding-bottom: 5px; border-bottom: 2px solid #263444; }
+.sourcing-page > section:not(.sourcing-batch) > h3, .sourcing-heading h3 { font-size: 15px; }
+.sourcing-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px; }
+.sourcing-note, .sourcing-quiet { color: #596a7c; }
+.sourcing-quiet, .sourcing-old { font-size: 12px; }
+.sourcing-status:not(:empty) { margin-top: 8px !important; padding: 8px 12px; border-left: 3px solid #225f9f; background: white; overflow-wrap: anywhere; }
+.sourcing-problem, .sourcing-old { color: #8a4c06; }
+.sourcing-problem { margin-top: 8px !important; padding-left: 8px; border-left: 3px solid #a65d09; overflow-wrap: anywhere; }
+.sourcing-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 0; color: #596a7c; }
+
+.sourcing-summary > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+.sourcing-summary > div > div { padding: 12px 16px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.sourcing-summary h4 { color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.sourcing-view .sourcing-figure { margin: 4px 0 2px; font-size: 20px; line-height: 1.3; letter-spacing: -0.01em; }
+
+.sourcing-batch { padding: 12px 16px; border: 1px solid #225f9f; border-radius: 6px; background: #f2f7fc; }
+.sourcing-batch h3 { font-size: 14px; }
+.sourcing-batch p { margin-top: 4px; }
+.sourcing-view .sourcing-batch button { margin-top: 10px; }
+
+.sourcing-shops { margin: 10px 0 0; padding: 0; list-style: none; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.sourcing-shops > li { min-width: 0; padding: 10px 14px; overflow-wrap: anywhere; }
+.sourcing-shops > li + li { border-top: 1px solid #e6ebf0; }
+.sourcing-shops > li.is-chosen { box-shadow: inset 3px 0 0 #225f9f; }
+.sourcing-shop-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.sourcing-shop-head button { margin-left: auto; }
+.sourcing-facts { color: #596a7c; font-size: 12px; }
+.sourcing-shops dl { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 4px 0; }
+.sourcing-shops dt { color: #596a7c; font-size: 11px; }
+.sourcing-shops li > button { margin-top: 8px; }
+.sourcing-badge { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; white-space: nowrap; }
+.sourcing-shop-head .sourcing-badge { margin-left: 0; }
+.sourcing-badge.is-match { color: #1d6b3f; }
+.sourcing-badge.is-unknown { color: #8a4c06; }
+.sourcing-badge.is-excluded { color: #a3261a; }
+.sourcing-reasons, .sourcing-warnings ul { margin: 4px 0; padding-left: 18px; font-size: 12px; }
+.sourcing-view details { margin-top: 4px; font-size: 12px; }
+.sourcing-view summary { min-height: 24px; cursor: pointer; color: #225f9f; }
+.sourcing-view details ul:not(.sourcing-shops) { margin: 4px 0; padding-left: 18px; }
+.sourcing-excluded .sourcing-shops { font-size: 13px; }
+
+.sourcing-part { margin-top: 14px; padding: 12px 14px 14px; border: 1px solid #d4dce4; border-radius: 6px; background: #fbfcfd; }
+.sourcing-part > header { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.sourcing-part > header > div { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.sourcing-part h4 { font-size: 14px; }
+.sourcing-needs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; min-width: 0; margin: 10px 0 0; padding: 0; border: 0; }
+.sourcing-needs legend { padding: 0 0 4px; color: #596a7c; font-size: 12px; font-weight: 600; }
+.sourcing-needs label { display: flex; flex-direction: column; gap: 2px; color: #596a7c; font-size: 12px; }
+.sourcing-needs input { width: 112px; color: #263444; font-size: 13px; }
+.sourcing-warnings { margin-top: 10px; padding: 8px 12px; border: 1px solid #e4c798; border-radius: 6px; background: #fdf6ec; font-size: 12px; }
+
+.sourcing-table { position: relative; max-width: 100%; margin-top: 10px; overflow-x: auto; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.sourcing-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.sourcing-table :is(th, td) { padding: 7px 10px; border-bottom: 1px solid #e6ebf0; text-align: left; vertical-align: top; }
+.sourcing-table thead th { background: #f3f5f8; font-weight: 600; }
+.sourcing-table tbody th { font-weight: 600; }
+.sourcing-table :is(th, td) > span:not(.sourcing-badge) { display: block; color: #596a7c; font-size: 11px; font-weight: 400; }
+
+.sourcing-dialog-host.precision-app { display: contents; }
+
+@media (max-width: 760px) {
+  .sourcing-bar { position: static; }
+  .sourcing-bar .sourcing-close { margin-left: 0; }
+  .sourcing-table table { min-width: 520px; }
+  .sourcing-needs input { width: 100px; }
+}
+@media (prefers-reduced-motion: reduce) { .sourcing-view button { transition: none; } }

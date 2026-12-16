@@ -1,6 +1,6 @@
 # Shop directory
 
-A local list of fabrication shops and services that the user keeps. **Shops** on the 3D workspace ribbon opens it. Everything in it was typed or imported by the user: prices and lead times are estimates with a date, and nothing is a quote. MechaFlow contacts no shop and no provider.
+A local list of fabrication shops and services that the user keeps. **Sourcing** on the 3D workspace ribbon, then **Shop directoryâ€¦**, opens it. Everything in it was typed or imported by the user: prices and lead times are estimates with a date, and nothing is a quote. MechaFlow contacts no shop and no provider.
 
 ## What a shop record holds
 
@@ -31,7 +31,7 @@ Set **Your location** to sort shops by distance and filter them with **Within â€
 
 ## Matching a part to shops
 
-`matchShops` in `src/shops/match.ts` is the library the sourcing view (F26) will show; no screen calls it yet. For a custom part with a [process](process-rules.md) and a built solid it returns each shop as `match`, `unknown` or `excluded`, with reasons:
+[Sourcing](sourcing.md) shows what `matchShops` in `src/shops/match.ts` finds. For a custom part with a [process](process-rules.md) and a built solid it returns each shop as `match`, `unknown` or `excluded`, with reasons:
 
 - **Capability**: the shop's machine is held to the part's process rules with the shop's own limits in place of the profile's (size, wall, hole), plus material. Where a shop states no limit, a warning the part already has stays open as `unknown`.
 - **Order**: tolerance, quantity, distance and lead time, for what the sourcing record asks.
@@ -42,7 +42,7 @@ A match is a reason to ask the shop, not a promise that it will make the part.
 
 ## Sourcing records
 
-`PartSourcing` (quantity, tolerance, greatest distance, longest lead time, machine hours and a pinned shop, by part `definitionId`) is what a project needs of the shops. F26 will edit it; this step defines, stores and carries it.
+`PartSourcing` (quantity, tolerance, greatest distance, longest lead time, machine hours and a pinned shop, by part `definitionId`) is what a project needs of the shops, with `neededWithinDays` for the whole build. [Sourcing](sourcing.md) edits it. A null quantity follows the number the design places.
 
 ## Where it is kept
 

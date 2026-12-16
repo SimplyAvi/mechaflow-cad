@@ -6,7 +6,7 @@ import { materialOptions } from '../precision/massProperties';
 import type { ProjectDirectory } from '../precision/projectDirectory';
 import { processes, processIds } from '../precision/processRules';
 import type { ProcessId } from '../precision/documents';
-import { distanceKm, freshness, kmText } from './estimate';
+import { distanceKm, freshness, kmText, localDay } from './estimate';
 import { MAX_IMPORT_BYTES, mergeShops, readShopFile, shopPack, shopsCsv } from './exchange';
 import type { Shop } from './schema';
 import { draftOf, newDraft, newMachine, parsePosition, positionText, shopFrom, type MachineDraft, type Pair, type ShopDraft } from './shopDraft';
@@ -15,10 +15,6 @@ import './shops.css';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const count = (value: number, noun = 'shop') => `${value} ${noun}${value === 1 ? '' : 's'}`;
-const localDay = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
 
 function download(name: string, content: string, type: string): void {
   const link = document.createElement('a');

@@ -19,6 +19,7 @@ const shops = readShops(pack.shops);
 const [printShop, millShop, unstated] = shops;
 const TODAY = '2026-12-16';
 const petg = { materialId: 'mat-petg-generic', name: 'PETG' };
+const order = (partId: string) => ({ ...newSourcing(partId), quantity: 1 });
 
 let kernel: GeometryKernel;
 beforeAll(async () => {
@@ -48,7 +49,7 @@ async function input(part: PartDocument, over: Partial<MatchInput> = {}): Promis
   const evaluation = await kernel.evaluate(kernelPart(part));
   expect(evaluation.failure).toBeNull();
   const solid = solidToCheck(part, () => ({ solid: evaluation.solid!, revision: `${part.id}` })) as CheckedSolid;
-  return { part, solid, requirement: newSourcing(part.definitionId), location: { latitudeDeg: 40.1, longitudeDeg: -105.0 }, today: TODAY, ...over };
+  return { part, solid, requirement: order(part.definitionId), location: { latitudeDeg: 40.1, longitudeDeg: -105.0 }, today: TODAY, ...over };
 }
 const byId = (fits: ShopFit[], id: string) => fits.find(fit => fit.shopId === id)!;
 const reason = (fit: ShopFit, field: string) => fit.reasons.find(item => item.field === field);
@@ -234,7 +235,7 @@ describe('matching shops to a part', () => {
     const part = setProcess({ ...plate(100, 60, 10), material: { materialId: 'mat-aluminum-6061-t6', name: 'Aluminum 6061-T6' } }, 'cnc-milling');
     const without = await input(part);
     expect(matchShops(without, shops).shops[0]).toMatchObject({ shopId: 'syn-mill', fit: 'match', estimate: { totalUsd: null } });
-    const timed = await input(part, { requirement: { ...newSourcing(part.definitionId), hoursEach: [0.5, 1] } });
+    const timed = await input(part, { requirement: { ...order(part.definitionId), hoursEach: [0.5, 1] } });
     const mill = matchShops(timed, shops).shops[0];
     expect(mill.estimate!.totalUsd).toEqual([35 + 60, 95 + 90]);
     expect(mill.estimate!.freshness.state).toBe('old');

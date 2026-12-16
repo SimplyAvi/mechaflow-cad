@@ -153,4 +153,9 @@ it('saves a printable mesh where the user says, under a name any part can have, 
   ]);
   await expect(desktop.exportToDevice(context, asked[0].defaultPath, bytes)).rejects.toThrow();
   await expect(desktop.exportToDevice(context, '../outside.stl', bytes)).rejects.toThrow();
+
+  // A quote packet is a ZIP, however long the name of what it is for.
+  const packet = `quote-${fileStem('y'.repeat(300))}.zip`;
+  expect(await desktop.exportToDevice(context, packet, bytes)).toBe(true);
+  expect(asked.at(-1).filters[0]).toEqual({ name: 'Quote packet', extensions: ['zip'] });
 });
