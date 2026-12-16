@@ -7,7 +7,9 @@ import { volumeMm3, type Vec3 } from './model';
 import { solidExtent, solidFeature, type Rebuilt } from './partSolid';
 
 /** The material table generated from the backend catalog. */
-export const materialOptions: (MaterialReference & { densityKgM3: number })[] = materials;
+export const materialOptions: (MaterialReference & {
+  densityKgM3: number; elasticModulusGpa: number | null; tensileStrengthMpa: number | null; poissonRatio: number | null;
+})[] = materials;
 export const densityOf = (part: PartDocument): number | null =>
   materialOptions.find(item => item.materialId === part.material?.materialId)?.densityKgM3 ?? null;
 

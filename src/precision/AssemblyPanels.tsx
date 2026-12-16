@@ -5,6 +5,7 @@ import { isLibraryPart } from '../library/part';
 import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partMassKg } from './massProperties';
+import { printProcesses } from './printing';
 import {
   anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
   type Axis, type Dof, type MateInput,
@@ -351,6 +352,7 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
       <div><dt>Mass</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
         mass !== null ? massText(mass) : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+      {part.manufacturing && <div><dt>Process</dt><dd>{printProcesses[part.manufacturing.process].name}</dd></div>}
     </dl>
     <label className="panel-field">Motion role
       <select value={role ?? ''} aria-describedby="motion-role-note" onChange={event => assembling.setRole(instanceId, event.target.value as MotionRole)}>

@@ -4,8 +4,13 @@ import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020'
 import schema from '../../schema/document.schema.json';
 
 // Pydantic writes the OpenAPI discriminator `mapping`, which Ajv rejects. It reads the
-// same tag from each branch's `const`, which gives one precise error per bad record.
-const forAjv = JSON.parse(JSON.stringify(schema), (key, value: unknown) => key === 'mapping' ? undefined : value) as object;
+// same tag from each branch's `const`, which gives one precise error per bad record. Ajv
+// applies a discriminator to objects only, so a union also says that it must be one:
+// otherwise null or a number would pass here and be refused by the backend.
+const forAjv = JSON.parse(JSON.stringify(schema), (key, value: unknown) => {
+  if (key === 'mapping') return undefined;
+  return value && typeof value === 'object' && 'discriminator' in value ? { type: 'object', ...value } : value;
+}) as object;
 const ajv = new Ajv2020({ discriminator: true, strict: false, strictNumbers: true });
 ajv.addSchema(forAjv, 'document');
 

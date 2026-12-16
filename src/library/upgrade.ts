@@ -10,6 +10,7 @@ import { studyFor } from '../precision/studies';
 import { massText } from '../precision/AssemblyPanels';
 import { partMassKg } from '../precision/massProperties';
 import { featureSize } from '../precision/model';
+import { directionText, printProcesses } from '../precision/printing';
 import { pruneWiring } from '../precision/wiring';
 import { quantities, usd } from './catalog';
 import { partFromRecord, refKey, type LibraryRecord, type LibraryRef } from './records';
@@ -18,6 +19,10 @@ import { amount, checkSelection, verdictLabels } from './selection';
 export interface DiffRow { label: string; before: string; after: string }
 
 const NONE = 'none';
+
+const printText = ({ manufacturing: setup }: PartDocument): string => !setup ? NONE
+  : `${printProcesses[setup.process].shortName}, ${directionText(setup.buildDirection)} up, ${setup.layerHeightMm} mm layers${
+    setup.process === 'fdm' ? `, ${setup.infillPercent}% infill` : ''}`;
 const size = (part: PartDocument): string => {
   const feature = part.features.find(item => item.id === part.body?.featureId);
   if (feature?.kind === 'imported-primitive') return `${featureSize(feature.primitive).map(value => Math.round(value * 100) / 100).join(' × ')} mm`;
@@ -44,6 +49,7 @@ function facts(record: LibraryRecord): Map<string, string> {
     const mass = partMassKg(part);
     rows.set('Material', part.material?.name ?? NONE);
     if (mass !== null) rows.set('Mass', massText(mass));
+    rows.set('3D print', printText(part));
     rows.set('Features', part.features.map(feature => feature.name).join(', ') || NONE);
     rows.set('Ports', part.ports.map(portText).join(', ') || NONE);
     rows.set('Color', part.body?.color ?? NONE);

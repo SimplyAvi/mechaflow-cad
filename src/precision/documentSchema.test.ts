@@ -47,6 +47,13 @@ import v212StandardParts from '../../tests/fixtures/documents/v212-standard-part
 import v212Studied from '../../tests/fixtures/documents/v212-studied.mfassembly.json';
 import decided from '../../tests/fixtures/documents/decided.mfassembly.json';
 import invalidDecisionCases from '../../tests/fixtures/documents/invalid-decision-cases.json';
+import v213Assembly from '../../tests/fixtures/documents/v213-assembly.mfassembly.json';
+import v213Part from '../../tests/fixtures/documents/v213-part.mfpart.json';
+import v213StandardParts from '../../tests/fixtures/documents/v213-standard-parts.mfassembly.json';
+import v213Studied from '../../tests/fixtures/documents/v213-studied.mfassembly.json';
+import v213Decided from '../../tests/fixtures/documents/v213-decided.mfassembly.json';
+import printed from '../../tests/fixtures/documents/printed.mfpart.json';
+import invalidPrintCases from '../../tests/fixtures/documents/invalid-print-cases.json';
 import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
@@ -189,9 +196,20 @@ describe('earlier saved documents', () => {
     ['2.11 assembly of library parts', v211StandardParts, standardParts], ['2.11 studied assembly', v211Studied, studied],
     ['2.12 part', v212Part, featured], ['2.12 assembly', v212Assembly, full],
     ['2.12 assembly of library parts', v212StandardParts, standardParts], ['2.12 studied assembly', v212Studied, studied],
+    ['2.13 part', v213Part, featured], ['2.13 assembly', v213Assembly, full],
+    ['2.13 assembly of library parts', v213StandardParts, standardParts], ['2.13 studied assembly', v213Studied, studied],
+    ['2.13 decided assembly', v213Decided, decided],
   ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
+  });
+
+  it('keeps a print setup through a round trip', () => {
+    expect(openDocument(printed)).toEqual(printed);
+  });
+
+  it.each(invalidPrintCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(printed, set as Record<string, unknown>))).toThrow();
   });
 
   it.each(invalidStudyCases)('rejects $name', ({ set }) => {

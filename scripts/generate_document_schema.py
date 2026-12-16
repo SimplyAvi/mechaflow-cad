@@ -38,6 +38,9 @@ def generated_files() -> dict[Path, str]:
             "yieldStrengthMpa": material.properties.yield_strength_mpa,
             "maxServiceTempC": material.properties.max_service_temp_c,
             "heatDeflectionTempC": material.properties.heat_deflection_temp_c,
+            "tensileStrengthMpa": material.properties.ultimate_strength_mpa
+            or material.properties.yield_strength_mpa,
+            "poissonRatio": material.properties.poisson_ratio,
             "processes": [process.value for process in material.compatible_processes],
             "note": " ".join(material.notes),
         }

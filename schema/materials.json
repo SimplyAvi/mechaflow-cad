@@ -7,6 +7,8 @@
     "yieldStrengthMpa": 276.0,
     "maxServiceTempC": 150.0,
     "heatDeflectionTempC": null,
+    "tensileStrengthMpa": 310.0,
+    "poissonRatio": 0.33,
     "processes": [
       "cnc_machining",
       "sheet_metal"
@@ -21,6 +23,8 @@
     "yieldStrengthMpa": 70.0,
     "maxServiceTempC": null,
     "heatDeflectionTempC": 120.0,
+    "tensileStrengthMpa": 90.0,
+    "poissonRatio": 0.35,
     "processes": [
       "additive_fdm",
       "additive_sls"
@@ -35,6 +39,8 @@
     "yieldStrengthMpa": 250.0,
     "maxServiceTempC": 250.0,
     "heatDeflectionTempC": null,
+    "tensileStrengthMpa": 250.0,
+    "poissonRatio": null,
     "processes": [
       "cnc_machining",
       "sheet_metal"
@@ -49,6 +55,8 @@
     "yieldStrengthMpa": 45.0,
     "maxServiceTempC": null,
     "heatDeflectionTempC": 55.0,
+    "tensileStrengthMpa": 60.0,
+    "poissonRatio": 0.36,
     "processes": [
       "additive_fdm"
     ],
@@ -62,10 +70,42 @@
     "yieldStrengthMpa": 40.0,
     "maxServiceTempC": null,
     "heatDeflectionTempC": 70.0,
+    "tensileStrengthMpa": 50.0,
+    "poissonRatio": 0.38,
     "processes": [
       "additive_fdm"
     ],
     "note": "Use supplier data or coupon tests before load-bearing analysis."
+  },
+  {
+    "materialId": "mat-sla-resin-generic",
+    "name": "Generic standard SLA resin",
+    "densityKgM3": 1180.0,
+    "elasticModulusGpa": 2.5,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 55.0,
+    "tensileStrengthMpa": 55.0,
+    "poissonRatio": 0.38,
+    "processes": [
+      "additive_sla"
+    ],
+    "note": "Post-cure, age and sunlight change resin properties. Use the resin's datasheet."
+  },
+  {
+    "materialId": "mat-pa12-sls",
+    "name": "Nylon PA12 (SLS powder)",
+    "densityKgM3": 1010.0,
+    "elasticModulusGpa": 1.7,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": 95.0,
+    "tensileStrengthMpa": 48.0,
+    "poissonRatio": 0.39,
+    "processes": [
+      "additive_sls"
+    ],
+    "note": "Powder refresh ratio and machine settings change properties. Use the supplier's datasheet."
   },
   {
     "materialId": "mat-fr4-generic",
@@ -75,6 +115,8 @@
     "yieldStrengthMpa": null,
     "maxServiceTempC": 130.0,
     "heatDeflectionTempC": null,
+    "tensileStrengthMpa": null,
+    "poissonRatio": 0.13,
     "processes": [
       "pcb_fabrication"
     ],

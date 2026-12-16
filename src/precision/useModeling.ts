@@ -155,13 +155,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   // Parts with cuts, holes or blends are rebuilt by the geometry kernel.
   const picking = editor.draft && editor.draft.kind !== 'cut' ? editor.draft : null;
-  // A study binds to named faces, so its part is built by the kernel too.
+  // A study binds to named faces and printability is checked on them, so those parts are built by the kernel too.
   const studied = studying?.instanceId;
   const jobs = useMemo(() => {
     const list: KernelJob[] = [];
     const exact = (used: PartDocument, instanceId: string | null) => needsKernel(used)
       || (extrusionOf(used) !== undefined && !isStandardPart(used)
-        && Boolean(document && (studyFor(document, instanceId) || studied === instanceId)));
+        && (Boolean(used.manufacturing) || Boolean(document && (studyFor(document, instanceId) || studied === instanceId))));
     if (part && exact(part, null)) list.push({ id: part.id, part: kernelPart(part) });
     if (document?.kind === 'assembly') {
       for (const instance of document.instances) {

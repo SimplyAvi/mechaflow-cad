@@ -44,6 +44,7 @@ const modificationFields = new Set([
 const manufacturingProcesses = new Set([
   'off_the_shelf',
   'additive_fdm',
+  'additive_sla',
   'additive_sls',
   'cnc_machining',
   'sheet_metal',

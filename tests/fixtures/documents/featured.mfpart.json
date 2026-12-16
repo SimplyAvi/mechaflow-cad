@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.13",
+  "schema_version": "2.14",
   "document": {
     "kind": "part",
     "id": "plate",
