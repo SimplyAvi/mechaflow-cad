@@ -1,0 +1,58 @@
+{
+  "design": {
+    "title": "Design",
+    "steps": [
+      { "id": "S01", "title": "Open the app", "narration": "This is MechaFlow. It opens on one question: what are you building? We will build a robot arm with a gripper, from that first sentence to parts that are ready to make.", "expected": "The front door asks what you are building." },
+      { "id": "S02", "title": "Create a project with a purpose", "narration": "First, a project. We give it a name and one sentence saying what it is for: the job, who it is for, how it will be made, the load, the reach and the budget.", "expected": "The new project shows its name and purpose." },
+      { "id": "S03", "title": "Accept the project charter", "narration": "MechaFlow reads that sentence and suggests a charter: payload, reach, process, region, and the safety standards to look at. Nothing is applied until we accept it.", "expected": "Every suggestion is accepted." },
+      { "id": "S04", "title": "Say what you are building", "narration": "Now we describe the machine itself. It asks only what changes the design, and marks which values came from our words and which it assumed.", "expected": "A blank assembly records a 1 kilogram payload and half a metre of reach." },
+      { "id": "S05", "title": "Accept the part breakdown", "narration": "From the requirements it proposes a part tree: base, shoulder, elbow, wrist, gripper and electronics. Parts are marked as standard parts to buy, or parts to make. We accept it and save.", "expected": "The system tree lists the arm's parts and is saved." },
+      { "id": "S06", "title": "Open the base plate", "narration": "We start at the bottom. Opening the base plate gives it its own part document. We choose the material, PETG plastic, and how it will be made: filament 3D printing.", "expected": "The base plate is open with its material and process set." },
+      { "id": "S07", "title": "Draw and dimension a sketch", "narration": "We draw a rectangle on the top plane. The clicks do not need to be exact. We then type the real sizes, one hundred millimetres by eighty, and the sketch reports that it is fully defined.", "expected": "The sketch is fully defined at 100 by 80 millimetres." },
+      { "id": "S08", "title": "Extrude it", "narration": "Extruding eight millimetres turns the sketch into a solid. The app now knows its mass, and gives it a short fabrication label.", "expected": "A solid of about 81 grams with a process label." },
+      { "id": "S09", "title": "Add a hole", "narration": "A five millimetre hole goes through the middle. Cuts, fillets and chamfers are in the same group of commands.", "expected": "Hole 1 is listed on the part." }
+    ]
+  },
+  "prove": {
+    "title": "Prove",
+    "steps": [
+      { "id": "S10", "title": "Run the print checks", "narration": "Before making anything, we check that it can be printed. Each rule shows what was measured, the limit, and where the limit comes from. Time and cost are estimates, not a quote.", "expected": "Printability checks and a print estimate are shown." },
+      { "id": "S11", "title": "Export and slice", "narration": "We export the part as a 3MF file, after a check that the mesh is watertight. PrusaSlicer, a free slicer on this computer, then works out the print time and the filament used.", "expected": "A watertight 3MF is downloaded and PrusaSlicer reports its figures." },
+      { "id": "S12", "title": "Accept how it is made", "narration": "There are no problems to fix. MechaFlow then suggests how to finish the part, with a reason for each suggestion. We accept them, and the label updates.", "expected": "The label records no heat treatment, as made, marking modeled in." },
+      { "id": "S13", "title": "Make the 2D drawing", "narration": "The same model produces a dimensioned drawing with a section view and a title block, carrying the finish we just accepted. We set a general tolerance and download it.", "expected": "The drawing shows the accepted finish and downloads as PDF." },
+      { "id": "S14", "title": "Set up a study", "narration": "Will it hold? MechaFlow proposes how the part is held and what loads it, and we check those assumptions. Then we add our own load of twenty newtons on one side.", "expected": "The study has a fixture, gravity and a 20 newton force, with every panel header still in view." },
+      { "id": "S15", "title": "Solve", "narration": "Gmsh, a free mesher, cuts the part into small elements, and CalculiX, a free solver, works out how each one is strained.", "expected": "The solve finishes." },
+      { "id": "S15b", "title": "Read the result", "narration": "The colours show stress. We get the highest stress, the deflection and a safety factor, with notes saying how far to trust them.", "expected": "A solver result with stress, displacement and safety factor." },
+      { "id": "S16", "title": "Model two links and place the parts", "narration": "Back in the design, we place the base plate. Then we model the upper arm and the forearm the same way, and place them too. The tree keeps track of what is done.", "expected": "Base plate, upper arm link and forearm link are placed." },
+      { "id": "S17", "title": "Mate the joints", "narration": "Mates connect the parts. The upper arm turns on the base, and the forearm turns on the upper arm, each with limits of ninety degrees either way.", "expected": "Two revolute joints give two degrees of freedom." },
+      { "id": "S18", "title": "Move it and choose motion types", "narration": "Each part is marked as ground, driven, free or static. We turn the joints and preview the motion, without changing the design.", "expected": "The upper arm is driven, the base is ground, and the preview runs." },
+      { "id": "S19", "title": "Explode the assembly", "narration": "An exploded view pulls the parts apart to show how they stack.", "expected": "The exploded view is on, then off again." },
+      { "id": "S20", "title": "Pick a motor from the library", "narration": "Motors, screws and bearings come from a library of standard parts, with their published ratings. We pick a small stepper motor for the shoulder.", "expected": "The shoulder motor node holds a library part." },
+      { "id": "S21", "title": "Check the motor and read the bill of materials", "narration": "Is it strong enough? We ask for five newton metres, and the check says plainly that the motor falls far short, so a gearbox or a bigger motor is needed. The bill of materials lists what to buy and what to make.", "expected": "The motor is over its rating and the bill of materials downloads." },
+      { "id": "S22", "title": "Widen the hole", "narration": "Now we widen the hole in the base plate, so that a standard screw fits through it.", "expected": "The hole is five and a half millimetres." },
+      { "id": "S22b", "title": "Update the part and add screws", "narration": "The assembly shows that it holds an older version of the plate, and we update it. MechaFlow then proposes the screw, washer and nut.", "expected": "The newer revision is marked, then M5 fasteners are added." }
+    ]
+  },
+  "make": {
+    "title": "Make",
+    "steps": [
+      { "id": "S23", "title": "Put connectors on parts", "narration": "Now the wiring. We put a controller connector on the base plate and a motor connector on the upper arm.", "expected": "Both parts have a connector." },
+      { "id": "S24", "title": "Wire and export the harness", "narration": "Connecting the two creates power, ground and signal wires. The cable is routed in three dimensions and checked as the joints move. Here it warns that one bend is too tight. The harness exports as a wire list and a WireViz file.", "expected": "Three nets and a tight-bend warning, with WireViz and CSV downloads." },
+      { "id": "S25", "title": "Attach references", "narration": "A requirement can be tied to a reference. Here we link a safety factor rule to the payload, and record honestly that we do not meet it yet.", "expected": "The payload shows the linked rule as not met." },
+      { "id": "S26", "title": "Record why you chose", "narration": "Design choices are recorded with what was rejected, and why. Here we compare printed plastic with machined aluminium for the upper arm.", "expected": "The material decision is recorded." },
+      { "id": "S27", "title": "Open the design report", "narration": "All of it becomes a design report: requirements, decisions, standards, studies and open items. It does not certify that anything is safe.", "expected": "The report has its sections and downloads as Markdown." },
+      { "id": "S28", "title": "Load your shop list", "narration": "Who can make it? We load a list of shops. These ones are made up for testing. The list stays on this computer.", "expected": "The test shops are in the directory." },
+      { "id": "S29", "title": "Look up how every part is made", "narration": "The fabrication lookup lists every custom part with its process label and status.", "expected": "The lookup lists the parts with labels." },
+      { "id": "S30", "title": "Rank shops and build a quote packet", "narration": "Sourcing compares making with buying, ranks the shops, and builds a quote packet with drawings and models. Nothing is sent. You attach it to your own message.", "expected": "A quote packet downloads and nothing is sent." },
+      { "id": "S31", "title": "Save and export the project", "narration": "Every document is a file in the project. The whole project exports as one bundle, to back up or share.", "expected": "The project bundle downloads." },
+      { "id": "K1", "title": "A car that has to reach a top speed", "narration": "The same front door works for other machines. Here is a car that should reach two hundred and forty kilometres an hour.", "expected": "A combustion car records a 240 km/h target." },
+      { "id": "K1b", "title": "Screen the target", "narration": "It screens the target and says it falls short. It also lists what it does not analyze.", "expected": "Top speed falls short and unsupported analyses are listed." }
+    ]
+  },
+  "inserts": {
+    "title": "Clips filmed outside the browser",
+    "steps": [
+      {"id": "S11-insert", "title": "The layers in PrusaSlicer", "narration": "These are the layers from that slice, in PrusaSlicer's own viewer. The part builds up from the bed, one layer at a time. The legend gives the print time, two hours and eighteen minutes, and the filament for each kind of line. No real printer was chosen, so this is for looking, not for printing.", "expected": "PrusaSlicer's viewer shows the layers, the time and the filament."}
+    ]
+  }
+}
