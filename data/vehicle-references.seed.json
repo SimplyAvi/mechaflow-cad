@@ -1,0 +1,98 @@
+[
+  {
+    "kind": "regulation",
+    "issuingBody": "US EPA",
+    "identifier": "40 CFR Part 86",
+    "title": "Emissions from new and in-use highway vehicles and engines",
+    "summary": "The US federal rules that limit what new cars and light trucks may emit and say how it is measured and certified. Meeting them is shown by testing an engine and vehicle, not by calculation from a design.",
+    "url": "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86",
+    "tags": [
+      "vehicle",
+      "emissions",
+      "epa",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US EPA",
+    "identifier": "40 CFR Part 600",
+    "title": "Fuel economy and greenhouse gas exhaust emissions of motor vehicles",
+    "summary": "How fuel economy, electric range figures and greenhouse gas emissions of a model are measured on test cycles, calculated and labeled in the United States.",
+    "url": "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-Q/part-600",
+    "tags": [
+      "vehicle",
+      "emissions",
+      "fuel economy",
+      "range",
+      "epa",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Regulation (EU) 2024/1257",
+    "title": "Type-approval of vehicles with respect to emissions and battery durability (Euro 7)",
+    "summary": "Sets emission limits, including particles from brakes and tires, and battery durability requirements for vehicles approved for the EU market. Check which application dates cover your vehicle category.",
+    "url": "https://eur-lex.europa.eu/eli/reg/2024/1257/oj",
+    "tags": [
+      "vehicle",
+      "emissions",
+      "battery",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR Part 571",
+    "title": "Federal Motor Vehicle Safety Standards",
+    "summary": "Minimum safety performance for vehicles and equipment sold in the United States, including crash protection, braking and lighting. Compliance is established by physical test.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571",
+    "tags": [
+      "vehicle",
+      "crash",
+      "safety",
+      "braking",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Regulation (EU) 2018/858",
+    "title": "Approval and market surveillance of motor vehicles",
+    "summary": "The framework a vehicle is type-approved under before it can be sold or registered in the EU. It points to the separate safety and environmental acts that apply.",
+    "url": "https://eur-lex.europa.eu/eli/reg/2018/858/oj",
+    "tags": [
+      "vehicle",
+      "crash",
+      "safety",
+      "type approval",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "SAE International",
+    "identifier": "SAE J2263",
+    "edition": "2020",
+    "title": "Road load measurement using onboard anemometry and coastdown techniques",
+    "summary": "A track procedure for measuring a real vehicle's resistance to motion by letting it coast down. Measured road load is what replaces an assumed drag and rolling resistance once a vehicle exists.",
+    "url": "https://www.sae.org/standards/content/j2263_202005/",
+    "tags": [
+      "vehicle",
+      "drag",
+      "rolling resistance",
+      "top speed",
+      "road load"
+    ],
+    "retrievedOn": "2026-12-16"
+  }
+]

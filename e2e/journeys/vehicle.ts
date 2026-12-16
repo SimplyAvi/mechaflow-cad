@@ -1,0 +1,284 @@
+import { readFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
+import type { Journey, Step, StepContext } from '../gate/types';
+import * as shared from './shared';
+
+/* The second domain (decision D8): the same front door, part tree, proposal queue and report,
+ * for a car that has to reach a speed. What can be screened says so; what cannot, says that. */
+
+const combustion = /combustion/i;
+const electric = /electric/i;
+const sentence = 'A road car that reaches 240 km/h';
+const recorded: shared.Recorded[] = [
+  ['Design type', 'Car', 'Inferred'],
+  ['Top speed', '240 km/h', 'You said'],
+  ['Acceleration from rest', '10 s to 100 km/h', 'Assumed'],
+  ['Mass budget', '1400 kg', 'Assumed'],
+  ['Peak power', '100 kW', 'Assumed'],
+];
+
+/** A new car in the workspace: its requirements recorded and its part tree waiting for review. */
+const startCar = async (context: StepContext, kind = combustion, statement = sentence): Promise<void> => {
+  const { page } = context;
+  await shared.openWorkspace(context);
+  await page.getByRole('button', { name: 'New design…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New design' });
+  await shared.stateSentence(dialog, statement, 'Continue');
+  await dialog.getByRole('radio', { name: kind }).check();
+  await dialog.getByRole('button', { name: 'Create blank design' }).click();
+};
+
+const acceptTree = async ({ page }: StepContext): Promise<Locator> => {
+  await page.getByRole('region', { name: /proposed (part|system) tree/i }).getByRole('button', { name: /^Accept all \d+$/ }).click();
+  return page.getByRole('navigation', { name: 'Feature tree' }).getByRole('tree', { name: 'System tree' });
+};
+
+const openAnalyses = async ({ page, expect }: StepContext): Promise<Locator> => {
+  await shared.documentCommand(page, 'Analyses').click();
+  const panel = page.getByRole('region', { name: 'Analyses', exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+};
+
+/** The card of one analysis, found by its heading in one of the panel's lists. */
+const card = ({ page }: StepContext, panel: Locator, list: 'Screening checks' | 'Not analyzed', name: string): Locator =>
+  panel.getByRole('list', { name: list }).getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+
+const type = async (panel: Locator, label: string, value: string): Promise<void> => {
+  const field = panel.getByRole('textbox', { name: label, exact: true });
+  await field.fill(value);
+  await field.press('Enter');
+};
+
+const screening: Step = {
+  id: 'car.screening',
+  title: 'Top speed, acceleration and mass are screened against the requirements, and answer to what is changed',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const panel = await openAnalyses(context);
+    const speed = card(context, panel, 'Screening checks', 'Top speed');
+    // Drag and rolling resistance take all of 100 kW at 207 km/h; 240 km/h takes 153 kW.
+    for (const fact of ['Analytic screening', '207 km/h at best', 'Falls short', 'at least 153 kW']) await expect(speed).toContainText(fact);
+    await expect(card(context, panel, 'Screening checks', 'Acceleration')).toContainText('Within reach');
+    const mass = card(context, panel, 'Screening checks', 'Mass budget');
+    await expect(mass).toContainText('Not judged');
+
+    await type(panel, 'Peak power', '170');
+    await expect(speed).toContainText('Within reach');
+    await type(panel, 'Mass estimate', '1500');
+    await expect(mass).toContainText('Over budget');
+    await type(panel, 'Drag coefficient (Cd)', '0.6');
+    await expect(speed).toContainText('Falls short');
+    await panel.getByRole('textbox', { name: 'Why this drag coefficient (cd)' }).fill('An open, boxy body.');
+    await panel.getByRole('textbox', { name: 'Why this drag coefficient (cd)' }).blur();
+
+    await shared.saveAndReload(context);
+    await openAnalyses(context);
+    await expect(panel.getByRole('textbox', { name: 'Peak power', exact: true })).toHaveValue('170');
+    await expect(panel.getByRole('textbox', { name: 'Drag coefficient (Cd)', exact: true })).toHaveValue('0.6');
+    await expect(panel.getByRole('textbox', { name: 'Why this drag coefficient (cd)' })).toHaveValue('An open, boxy body.');
+    await expect(speed).toContainText('Falls short');
+    await shared.leaveForCockpit(context);
+  },
+};
+
+const unsupported: Step = {
+  id: 'car.unsupported',
+  title: 'Combustion, thermal, drivetrain dynamics and crash are shown as unsupported, with no figure or verdict',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const panel = await openAnalyses(context);
+    for (const name of ['Combustion', 'Emissions and fuel economy', 'Thermal and cooling', 'Drivetrain dynamics', 'Crash safety']) {
+      await expect(card(context, panel, 'Not analyzed', name)).toContainText('Unsupported');
+    }
+    const list = panel.getByRole('list', { name: 'Not analyzed' });
+    // The verdicts and results a screened check would carry.
+    await expect(list).not.toContainText(/Within reach|Within budget|Falls short|Over budget|at best/);
+    await expect(list.getByRole('textbox')).toHaveCount(0);
+    await expect(card(context, panel, 'Not analyzed', 'Emissions and fuel economy').getByRole('link', { name: /40 CFR Part 86/ }))
+      .toHaveAttribute('href', /^https:\/\/www\.ecfr\.gov\//);
+    await panel.getByRole('button', { name: 'Close analyses' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(shared.documentCommand(page, 'Analyses')).toHaveAttribute('aria-expanded', 'false');
+    await shared.leaveForCockpit(context);
+  },
+};
+
+const electricCar: Step = {
+  id: 'car.electric',
+  title: 'An electric car gets a motor and battery instead of an engine, and its own unsupported analyses',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context, electric, 'An electric car with a top speed of 150 km/h');
+    const proposed = page.getByRole('region', { name: /proposed (part|system) tree/i });
+    await expect(proposed.getByRole('treeitem', { name: 'Traction battery pack', exact: true })).toBeVisible();
+    await expect(proposed.getByRole('treeitem', { name: 'Engine block', exact: true })).toHaveCount(0);
+    await acceptTree(context);
+    const panel = await openAnalyses(context);
+    await expect(card(context, panel, 'Not analyzed', 'Energy use and range')).toContainText('Unsupported');
+    await expect(card(context, panel, 'Not analyzed', 'Combustion')).toHaveCount(0);
+    await shared.leaveForCockpit(context);
+  },
+};
+
+const partAnalyses: Step = {
+  id: 'car.part-analyses',
+  title: 'Each part of the tree lists the analyses that bear on it, with how far each can be trusted',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const tree = await acceptTree(context);
+    await tree.getByRole('treeitem', { name: 'Engine block', exact: true }).press('Enter');
+    const node = page.getByRole('region', { name: 'Selected node' });
+    await expect(node).toContainText(/Analyses that bear on it/i);
+    const rows = node.getByRole('listitem');
+    await expect(rows.filter({ hasText: 'Mass budget' })).toContainText('Analytic screening');
+    await expect(rows.filter({ hasText: 'Thermal and cooling' })).toContainText('Unsupported');
+    await shared.leaveForCockpit(context);
+  },
+};
+
+const massRollUp: Step = {
+  id: 'car.mass-budget',
+  title: 'The mass of a modeled part counts against the budget as soon as it is placed',
+  run: async (context) => {
+    const { page, expect } = context;
+    // 2000 × 1000 × 300 mm of aluminum at 2700 kg/m³ is 1620 kg.
+    const slab = 'Chassis billet';
+    await shared.openWorkspace(context);
+    await shared.modelLink(context, { name: slab, size: [2000, 1000, 300] });
+    await startCar(context);
+    await shared.documentCommand(page, 'Insert component').click();
+    const insert = page.getByRole('dialog', { name: 'Insert a component' });
+    await insert.getByRole('button', { name: new RegExp(`^${slab}\\s*Aluminum 6061-T6`) }).click();
+    await insert.getByRole('button', { name: 'Done' }).click();
+    const mass = card(context, await openAnalyses(context), 'Screening checks', 'Mass budget');
+    for (const fact of ['1,620 kg already placed', 'Over budget']) await expect(mass).toContainText(fact);
+    await shared.leaveForCockpit(context);
+  },
+};
+
+const crossReference: Step = {
+  id: 'car.cross-reference',
+  title: 'An EPA emissions rule is found, linked to the design and judged with a reason that survives a reload',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const requirements = page.getByRole('region', { name: 'Requirements' });
+    await requirements.getByRole('button', { name: 'Link a reference to Design type' }).click();
+    const panel = page.getByRole('complementary', { name: 'References' });
+    await panel.getByRole('searchbox', { name: 'Search references' }).fill('emissions 86');
+    const rule = 'Emissions from new and in-use highway vehicles and engines';
+    await expect(panel.getByRole('link', { name: /40 CFR Part 86|official source/i }).first()).toHaveAttribute('href', /^https:/);
+    await panel.getByRole('button', { name: `Link ${rule}` }).click();
+    await panel.getByRole('combobox', { name: `Compliance with ${rule}` }).selectOption('does-not-meet');
+    const reason = 'Nothing here tests emissions; a certification cycle is still needed.';
+    await panel.getByRole('textbox', { name: `Reason for ${rule}` }).fill(reason);
+    await panel.getByRole('button', { name: 'Record' }).click();
+    const judged = requirements.getByRole('button', { name: `${rule}: Does not meet` });
+    await expect(judged).toBeVisible();
+    await shared.saveAndReload(context);
+    await judged.click();
+    await expect(panel.getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue(reason);
+    await shared.leaveForCockpit(context);
+  },
+};
+
+const report: Step = {
+  id: 'car.rationale-report',
+  title: 'The rationale report carries each check, its trust level, its assumptions and what is not analyzed',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    await startCar(context);
+    const panel = await openAnalyses(context);
+    await type(panel, 'Mass estimate', '1350');
+    await panel.getByRole('button', { name: 'Open the rationale report' }).click();
+    const article = page.getByRole('article', { name: /design rationale/i });
+    await expect(article.getByRole('heading', { name: 'Analyses and how far to trust them' })).toBeVisible();
+    const checks = article.getByRole('table', { name: /^Screening checks of / });
+    await expect(checks.getByRole('row').filter({ hasText: 'Top speed' })).toContainText('Analytic screening');
+    await expect(checks.getByRole('row').filter({ hasText: 'Top speed' })).toContainText('Falls short');
+    await expect(article.getByRole('table', { name: /^Figures the checks of / }).getByRole('row').filter({ hasText: 'Mass estimate' }))
+      .toContainText('You set');
+    await expect(article.getByRole('table', { name: /^Not analyzed for / }).getByRole('row').filter({ hasText: 'Crash safety' }))
+      .toContainText('Unsupported');
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download Markdown' }).click();
+    const file = outputPath('car-design-rationale.md');
+    await (await download).saveAs(file);
+    const markdown = readFileSync(file, 'utf8');
+    for (const part of ['## Analyses and how far to trust them', 'Analytic screening', 'Unsupported', 'https://www.ecfr.gov/']) {
+      expect(markdown).toContain(part);
+    }
+    await page.getByRole('button', { name: 'Close report' }).click();
+    await shared.leaveForCockpit(context);
+  },
+};
+
+/* What the plan still has to build before a car's parts can be taken further. */
+
+const solverResult: Step = {
+  id: 'car.solver-result',
+  title: 'A highly stressed car part is solved, and its analysis is labeled a solver result',
+  pending: 'F9',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const tree = await acceptTree(context);
+    await tree.getByRole('treeitem', { name: 'Wheel hub', exact: true }).press('Enter');
+    await expect(page.getByRole('region', { name: 'Selected node' }).getByRole('listitem').filter({ hasText: 'Part stress' }))
+      .toContainText('Solver result');
+  },
+};
+
+const fabrication: Step = {
+  id: 'car.fabrication',
+  title: 'A way to make a car part is recommended with its reason and source',
+  pending: 'F23',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const tree = await acceptTree(context);
+    await tree.getByRole('treeitem', { name: 'Wheel hub', exact: true }).press('Enter');
+    await page.getByRole('region', { name: 'Selected node' }).getByRole('button', { name: /recommend fabrication/i }).click();
+    await expect(page.getByRole('article', { name: /forg|machin|cast/i }).first()).toContainText(/because|source/i);
+  },
+};
+
+const sourcing: Step = {
+  id: 'car.sourcing',
+  title: 'Shops that can make or supply the parts of the car are ranked',
+  pending: 'F26',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    await acceptTree(context);
+    await shared.documentCommand(page, 'Sourcing').click();
+    await expect(page.getByRole('region', { name: /sourcing/i }).getByRole('list', { name: /shops/i })).toBeVisible();
+  },
+};
+
+export const vehicle: Journey = {
+  id: 'car',
+  title: 'Car that has to reach a top speed',
+  steps: [
+    shared.openAndState('car', sentence, [/240 km\/h top speed/], combustion, recorded),
+    shared.askKind('car', 'A car', [combustion, electric]),
+    shared.blankProject('car'),
+    shared.workspaceIntent('car', sentence, combustion, recorded),
+    shared.decompose('car', sentence, combustion, 'Engine', ['Body shell', 'Wheel rim', 'Tire', 'Differential', 'Engine block']),
+    screening,
+    unsupported,
+    electricCar,
+    partAnalyses,
+    massRollUp,
+    crossReference,
+    report,
+    solverResult,
+    fabrication,
+    sourcing,
+  ],
+};

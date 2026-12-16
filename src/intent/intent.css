@@ -82,10 +82,12 @@
 .intent-kind-label { font-weight: 600; }
 .intent-kind-hint { grid-column: 2; color: var(--intent-muted); font-size: 12px; }
 
-.intent-field { display: grid; grid-template-columns: minmax(0, 1fr) 96px 68px; align-items: center; gap: 2px 8px; margin-bottom: 8px; }
+.intent-field { display: grid; grid-template-columns: minmax(0, 1fr) 96px 72px; align-items: center; gap: 2px 8px; margin-bottom: 8px; }
+/* Where a unit is a phrase, such as "s to 100 km/h", its column is as wide as the phrase. */
+.intent-fields:has(.is-phrase) .intent-field { grid-template-columns: minmax(0, 1fr) 96px 10em; }
 .intent-field label { font-size: 13px; }
 .intent-door .intent-field input, .intent-door .intent-field select { width: 100%; }
-.intent-door .intent-field select { border-color: var(--intent-line); background-color: var(--intent-surface); }
+.intent-door .intent-field select { border-color: var(--intent-line); background-color: var(--intent-surface); padding-left: 8px; padding-right: 2px; }
 .intent-unit { color: var(--intent-muted); padding-left: 2px; }
 .intent-field-source { grid-column: 2 / -1; color: var(--intent-muted); font-size: 11px; }
 .intent-actions { display: flex; flex-wrap: wrap; gap: 8px; }

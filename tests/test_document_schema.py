@@ -161,21 +161,23 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
     "saved_name",
     [
         f"v{version}-{kind}"
-        for version in ("29", "210", "211", "212", "213")
+        for version in ("29", "210", "211", "212", "213", "214")
         for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
     ]
-    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213")]
-    + ["v213-decided.mfassembly.json"],
+    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214")]
+    + ["v213-decided.mfassembly.json", "v214-decided.mfassembly.json", "v214-printed.mfpart.json"],
 )
 def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13")
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     # Nothing changes but the version and, before wiring, an assembly's two empty lists.
     assert opened == load_current(saved_name)
-    assert "manufacturing" not in json.dumps(opened)
-    if saved["schema_version"] != "2.13":
+    assert "assumptions" not in opened["document"]
+    if "printed" not in saved_name:
+        assert "manufacturing" not in json.dumps(opened)
+    if saved["schema_version"] not in ("2.13", "2.14"):
         assert "decisions" not in opened["document"]
     if saved["schema_version"] in ("2.9", "2.10"):
         assert "studies" not in opened["document"]
@@ -209,6 +211,17 @@ def test_a_part_of_your_own_library_keeps_its_print_setup() -> None:
 def test_invalid_print_setups_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("printed.mfpart.json"), case["set"]))
+
+
+def test_analysis_assumptions_round_trip_and_are_unique_per_figure() -> None:
+    saved = load("full.mfassembly.json")
+    assumption = {"id": "drag-coefficient", "label": "Drag coefficient", "value": 0.6, "unit": None, "reason": ""}
+    saved["document"]["assumptions"] = [assumption]
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    saved["document"]["assumptions"] = [assumption, assumption]
+    with pytest.raises(ValueError, match="assumption"):
+        read_document(saved)
 
 
 def test_decisions_round_trip() -> None:

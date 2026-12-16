@@ -8,7 +8,9 @@
     "bearing": "Bearing",
     "controller-board": "Motor controller board",
     "power-supply": "Power supply",
-    "battery": "Battery pack"
+    "battery": "Battery pack",
+    "tire": "Tire",
+    "brake-caliper": "Brake caliper"
   },
   "digits": [
     { "id": "thumb", "cue": "\\bthumb\\b" },
@@ -267,6 +269,77 @@
           "children": [
             { "key": "controller", "name": "Controller", "role": "Commands the grip and holds its force.", "item": "controller-board", "requirements": ["grip-force"] },
             { "key": "harness", "name": "Cable harness", "role": "Runs power and signal from the robot wrist." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vehicle-car",
+      "version": 1,
+      "label": "Car",
+      "appliesTo": ["car-combustion", "car-electric"],
+      "nodes": [
+        {
+          "key": "body", "name": "Body and chassis", "role": "Holds the occupants and carries every other assembly.", "requirements": ["top-speed", "mass-budget"],
+          "children": [
+            { "key": "chassis", "name": "Chassis frame", "role": "Load-bearing structure the suspension and drivetrain bolt to.", "fidelity": "approximate", "requirements": ["mass-budget"] },
+            { "key": "shell", "name": "Body shell", "role": "Outer surface. Its shape sets the drag the car has to push through.", "fidelity": "approximate", "requirements": ["top-speed", "mass-budget"] },
+            { "key": "front-suspension", "name": "Front suspension", "role": "Holds the front wheels to the chassis and lets them move and steer.", "requirements": ["mass-budget"] },
+            { "key": "rear-suspension", "name": "Rear suspension", "role": "Holds the rear wheels to the chassis and lets them move.", "requirements": ["mass-budget"] },
+            { "key": "steering", "name": "Steering rack", "role": "Turns the front wheels from the steering wheel." }
+          ]
+        },
+        {
+          "key": "wheels", "name": "Wheels and tires", "role": "Carry the car and pass drive and braking to the road. Placed at all four corners.", "requirements": ["top-speed", "acceleration", "mass-budget"],
+          "children": [
+            { "key": "rim", "name": "Wheel rim", "role": "Metal wheel the tire is fitted to. One at each corner.", "fidelity": "approximate", "requirements": ["mass-budget"] },
+            { "key": "tire", "name": "Tire", "role": "Touches the road: sets rolling resistance and the grip available to accelerate.", "requirements": ["top-speed", "acceleration"], "item": "tire" },
+            { "key": "hub", "name": "Wheel hub", "role": "Carries the rim and brake disc and is turned by the axle shaft.", "requirements": ["mass-budget"] },
+            { "key": "bearing", "name": "Wheel bearing", "role": "Lets the hub turn while holding the car's weight.", "requirements": ["mass-budget"], "item": "bearing" },
+            { "key": "brake-disc", "name": "Brake disc", "role": "Turns with the hub and is clamped to slow the car.", "requirements": ["mass-budget"] },
+            { "key": "brake-caliper", "name": "Brake caliper", "role": "Clamps the pads onto the disc.", "item": "brake-caliper" }
+          ]
+        },
+        {
+          "key": "drivetrain", "name": "Drivetrain", "role": "Takes power to the driven wheels.", "requirements": ["top-speed", "acceleration", "power"],
+          "children": [
+            { "key": "clutch", "name": "Clutch", "only": ["car-combustion"], "role": "Disconnects the engine to start and change gear.", "requirements": ["acceleration"] },
+            { "key": "gearbox", "name": "Gearbox", "only": ["car-combustion"], "role": "Trades engine speed for wheel force through several ratios.", "requirements": ["top-speed", "acceleration"] },
+            { "key": "reducer", "name": "Reduction gear", "only": ["car-electric"], "role": "Single fixed ratio between the motor and the differential.", "requirements": ["top-speed", "acceleration"] },
+            { "key": "propshaft", "name": "Drive shaft", "only": ["car-combustion"], "role": "Carries torque from the gearbox to the differential.", "requirements": ["acceleration"] },
+            { "key": "differential", "name": "Differential", "role": "Lets the driven wheels turn at different speeds in a corner.", "requirements": ["acceleration"] },
+            { "key": "axle-shafts", "name": "Axle shafts", "role": "Join the differential to the wheel hubs through constant-velocity joints.", "requirements": ["acceleration"] }
+          ]
+        },
+        {
+          "key": "engine", "name": "Engine", "only": ["car-combustion"], "role": "Burns fuel to make the power the car is screened on.", "requirements": ["power", "top-speed", "acceleration"],
+          "children": [
+            { "key": "block", "name": "Engine block", "role": "Holds the cylinders and the crankshaft.", "requirements": ["power", "mass-budget"] },
+            { "key": "head", "name": "Cylinder head", "role": "Closes the cylinders and houses the valves.", "requirements": ["power"] },
+            { "key": "crankshaft", "name": "Crankshaft", "role": "Turns piston strokes into rotation.", "requirements": ["power"] },
+            { "key": "pistons", "name": "Pistons and rods", "role": "Take combustion pressure down to the crankshaft.", "requirements": ["power"] },
+            { "key": "valvetrain", "name": "Valvetrain", "role": "Opens and closes the intake and exhaust valves.", "requirements": ["power"] },
+            { "key": "intake", "name": "Intake", "role": "Brings air and fuel to the cylinders.", "requirements": ["power"] },
+            { "key": "exhaust", "name": "Exhaust and catalytic converter", "role": "Carries burnt gas away and cleans it. Bears on emissions limits.", "requirements": ["mass-budget"] },
+            { "key": "cooling", "name": "Cooling radiator", "role": "Sheds the engine's waste heat.", "requirements": ["power"] },
+            { "key": "fuel-tank", "name": "Fuel tank", "role": "Stores the fuel.", "requirements": ["mass-budget"] }
+          ]
+        },
+        {
+          "key": "motor", "name": "Traction motor and battery", "only": ["car-electric"], "role": "Stores energy and turns it into the power the car is screened on.", "requirements": ["power", "top-speed", "acceleration"],
+          "children": [
+            { "key": "stator", "name": "Motor stator", "role": "Fixed windings that make the rotating field.", "requirements": ["power"] },
+            { "key": "rotor", "name": "Motor rotor", "role": "Turns in the field and drives the reduction gear.", "requirements": ["power"] },
+            { "key": "inverter", "name": "Inverter", "role": "Turns battery direct current into the motor's phases.", "requirements": ["power"] },
+            { "key": "battery", "name": "Traction battery pack", "role": "Stores the energy. Usually the heaviest single part.", "requirements": ["mass-budget", "power"], "item": "battery" },
+            { "key": "cooling", "name": "Battery and motor cooling", "role": "Keeps the pack, inverter and motor in their temperature range.", "requirements": ["power"] }
+          ]
+        },
+        {
+          "key": "electrical", "name": "Low-voltage electrics", "role": "Controls the car and powers its accessories.",
+          "children": [
+            { "key": "control-unit", "name": "Vehicle control unit", "role": "Reads the sensors and commands the powertrain.", "item": "controller-board" },
+            { "key": "low-battery", "name": "12 volt battery", "role": "Powers the electronics and accessories.", "requirements": ["mass-budget"], "item": "battery" }
           ]
         }
       ]

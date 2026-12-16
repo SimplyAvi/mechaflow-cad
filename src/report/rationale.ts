@@ -1,13 +1,16 @@
 /* The design-rationale report of one project, as plain blocks of content. The screen,
  * the printed PDF and the Markdown file are all drawn from the same blocks, so they
- * cannot say different things. Nothing here is computed afresh: figures are the ones
- * each decision recorded. */
+ * cannot say different things. A decision's figures are the ones it recorded; the
+ * screening checks are worked out by the same function the Analyses panel shows. */
+import { trustLabels } from '../analysis/registry';
+import { analyzeDesign, type DesignAnalyses } from '../analysis/run';
 import { requirementText } from '../intent/brief';
 import { billOfMaterials } from '../library/bom';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';
 import { shortName, stateLabels } from '../references/links';
 import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
+import type { Rebuilt } from '../precision/partSolid';
 import {
   resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type PartDocument, type Provenance, type Study,
 } from '../precision/documents';
@@ -39,6 +42,8 @@ export interface ReportInput {
   facesOf: (part: PartDocument) => { faces: Labelled<KernelFace>[]; known: KnownFaces };
   /** The libraries as this project sees them: its pinned versions first. */
   library?: LibraryView;
+  /** The kernel's rebuild of a part, for weighing parts with cuts and blends. */
+  rebuilt?: Rebuilt;
 }
 
 const sources: Record<Provenance, string> = { 'user-stated': 'You said', inferred: 'Inferred', defaulted: 'Assumed' };
@@ -65,7 +70,7 @@ function withPinned(documents: CadDocument[]): CadDocument[] {
   return [...documents, ...pinned];
 }
 
-export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, library = sharedView }: ReportInput): Report {
+export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, library = sharedView, rebuilt }: ReportInput): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -95,6 +100,15 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   text(`Every figure is labeled. A Result came from a solver run; an Estimate did not, and that includes catalog material values and hand calculations. ${
     hasResult ? '' : 'No solver has run for any decision here, so this report contains no analysis results. '}It does not certify that anything is safe or compliant.`);
 
+  const analyzed: { design: AssemblyDocument; analyses: DesignAnalyses }[] = designs.flatMap(design => {
+    const analyses = analyzeDesign(design, rebuilt, library);
+    return analyses ? [{ design, analyses }] : [];
+  });
+  /** What screening says of one requirement, or nothing where no check reads it. */
+  const screenedFor = (documentId: string, requirementId: string) => analyzed.find(item => item.design.id === documentId)?.analyses.checks
+    .filter(check => check.analysis.requirements[0] === requirementId)
+    .map(check => `${check.analysis.label.toLowerCase()} screening: ${check.verdictLabel.toLowerCase()}`)[0];
+
   // Requirement coverage
   heading(2, 'Requirement coverage');
   const coverage = requirements.map(({ design, requirement, ref }) => {
@@ -102,15 +116,48 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     const links = (design.referenceLinks ?? []).filter(link => link.requirementId === requirement.id);
     const parts = design.nodes.filter(node => node.kind === 'part' && node.origin?.requirementIds.includes(requirement.id)).map(node => node.name);
     const judged = links.filter(link => link.state !== 'not-checked');
+    const addressed = made.length ? 'Decision recorded' : judged.length ? 'Reference judged, no decision' : null;
+    const screened = screenedFor(design.id, requirement.id);
     return [
       ref, design.name, requirement.label, requirementText(requirement), sources[requirement.provenance],
       parts.join(', ') || 'None named', made.map(item => item.ref).join(', ') || 'None',
       links.map(link => `${shortName(link.reference)}: ${stateLabels[link.state]}`).join('; ') || 'None',
-      made.length ? 'Decision recorded' : judged.length ? 'Reference judged, no decision' : 'Not addressed',
+      [addressed ?? (screened ? 'No decision' : 'Not addressed'), screened].filter(Boolean).join('; '),
     ];
   });
   table('Requirements and what addresses them', ['No.', 'Design', 'Requirement', 'Value', 'Source', 'Parts it bears on', 'Decisions', 'References', 'Coverage'],
     coverage, 'No requirements are recorded. Start a design from “What are you building?” to record them.');
+
+  // Analyses, only for designs whose sort has a registry.
+  if (analyzed.length) {
+    heading(2, 'Analyses and how far to trust them');
+    text('Analytic screening is a hand calculation on stated figures: an estimate, never a simulation. “Within reach” only means a best case does not rule a target out. Unsupported means nothing was computed.');
+  }
+  for (const { design, analyses } of analyzed) {
+    heading(3, design.name);
+    table(`Screening checks of ${design.name}`, ['Check', 'Trust', 'Result', 'Target', 'Verdict', 'Notes'],
+      analyses.checks.map(check => [
+        check.analysis.label, trustLabels[check.analysis.trust], check.headline, check.target ?? 'Not recorded', check.verdictLabel,
+        check.facts.join(' '),
+      ]), 'No screening check applies.');
+    if (analyses.checks.length) text('How each check was worked out.');
+    list(analyses.checks.filter(check => check.method).map(check => `${check.analysis.label}: ${check.method}`));
+    table(`Figures the checks of ${design.name} use`, ['Figure', 'Value', 'Source', 'Why'], analyses.inputs.map(input => [
+      input.label, input.value === null ? 'Not given' : `${input.value}${input.unit ? ` ${input.unit}` : ''}`, input.source, input.reason || input.why,
+    ]), 'No figures.');
+    table(`Not analyzed for ${design.name}`, ['Analysis', 'Trust', 'Why', 'Regulations and standards to check'], [
+      ...analyses.unsupported.map(analysis => [analysis.label, trustLabels[analysis.trust], analysis.why!,
+        analysis.references.map(entry => entry.identifier).join(', ') || 'None listed']),
+      ...analyses.elsewhere.map(analysis => [analysis.label, trustLabels[analysis.trust], analysis.where!,
+        analysis.references.map(entry => entry.identifier).join(', ') || 'None listed']),
+    ], 'Every listed analysis is screened.');
+    const listed = [...new Map([...analyses.checks.map(check => check.analysis), ...analyses.unsupported]
+      .flatMap(analysis => analysis.references).map(entry => [entry.id, entry])).values()];
+    if (listed.length) {
+      text('Official sources. Listing one is a pointer to check, not a finding that it applies or is met.');
+      list(listed.map(entry => citation(`${entry.identifier}: ${entry.title}`, entry.url)));
+    }
+  }
 
   // Decisions
   heading(2, 'Decisions and options considered');
@@ -238,6 +285,14 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   }
   const addressed = requirements.filter(({ design, requirement }) => serving(design.id, requirement.id).length).length;
   if (requirements.length > addressed) open.push(`${requirements.length - addressed} of ${requirements.length} requirements have no recorded decision.`);
+  for (const { design, analyses } of analyzed) {
+    for (const check of analyses.checks.filter(item => item.verdict !== 'within')) {
+      open.push(`${check.analysis.label} of ${design.name}: ${check.verdictLabel.toLowerCase()} (${check.headline.toLowerCase()}${check.target ? `, target ${check.target}` : ''}).`);
+    }
+    if (analyses.unsupported.length) {
+      open.push(`Not analyzed for ${design.name}: ${analyses.unsupported.map(item => item.label.toLowerCase()).join(', ')}. Nothing here says they are acceptable.`);
+    }
+  }
   for (const document of all) {
     if (document.kind !== 'part' || document.source.kind !== 'custom' || !document.body) continue;
     const decided = decisions.some(item => item.decision.kind === 'material-process' && item.part?.id === document.id);

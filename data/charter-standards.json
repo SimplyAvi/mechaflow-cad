@@ -51,6 +51,61 @@
       "templates": ["arm-industrial", "hand-robot"],
       "regions": ["eu"],
       "why": "Sets the requirements for machinery placed on the EU market. Check its application date."
+    },
+    {
+      "kind": "regulation",
+      "issuingBody": "US EPA",
+      "identifier": "40 CFR Part 86",
+      "edition": null,
+      "title": "Emissions from new and in-use highway vehicles and engines",
+      "url": "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86",
+      "templates": ["car-combustion"],
+      "regions": ["us"],
+      "why": "A new car with an engine sold in the US has to be certified against its emission limits."
+    },
+    {
+      "kind": "regulation",
+      "issuingBody": "US EPA",
+      "identifier": "40 CFR Part 600",
+      "edition": null,
+      "title": "Fuel economy and greenhouse gas exhaust emissions of motor vehicles",
+      "url": "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-Q/part-600",
+      "templates": ["car-combustion", "car-electric"],
+      "regions": ["us"],
+      "why": "Fuel economy, range and greenhouse gas labels in the US are measured under it."
+    },
+    {
+      "kind": "regulation",
+      "issuingBody": "US NHTSA",
+      "identifier": "49 CFR Part 571",
+      "edition": null,
+      "title": "Federal Motor Vehicle Safety Standards",
+      "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571",
+      "templates": ["car-combustion", "car-electric"],
+      "regions": ["us"],
+      "why": "A road vehicle sold in the US has to meet these safety standards."
+    },
+    {
+      "kind": "regulation",
+      "issuingBody": "European Union",
+      "identifier": "Regulation (EU) 2018/858",
+      "edition": null,
+      "title": "Approval and market surveillance of motor vehicles",
+      "url": "https://eur-lex.europa.eu/eli/reg/2018/858/oj",
+      "templates": ["car-combustion", "car-electric"],
+      "regions": ["eu"],
+      "why": "A road vehicle is type-approved under it before it is sold in the EU."
+    },
+    {
+      "kind": "regulation",
+      "issuingBody": "European Union",
+      "identifier": "Regulation (EU) 2024/1257",
+      "edition": null,
+      "title": "Type-approval of vehicles with respect to emissions and battery durability (Euro 7)",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1257/oj",
+      "templates": ["car-combustion", "car-electric"],
+      "regions": ["eu"],
+      "why": "Sets emission and battery durability requirements for EU approval. Check its application dates."
     }
   ]
 }

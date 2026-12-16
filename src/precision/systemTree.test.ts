@@ -36,8 +36,8 @@ const under = (document: AssemblyDocument, parent: string) => {
 const idOf = (document: AssemblyDocument, name: string) => proposedTree(document).find(entry => entry.node.name === name)!.proposal!.id;
 
 describe('loading the templates', () => {
-  it('reads all four from data, each for a kind the front door can ask for', () => {
-    expect(systemTemplates.templates.map(template => template.id)).toEqual(['arm-industrial', 'arm-human', 'hand', 'hand-robot']);
+  it('reads each from data, for a kind the front door can ask for', () => {
+    expect(systemTemplates.templates.map(template => template.id)).toEqual(['arm-industrial', 'arm-human', 'hand', 'hand-robot', 'vehicle-car']);
     const asked = domains.flatMap(domain => domain.kinds.map(kind => kind.templateId));
     for (const template of systemTemplates.templates) {
       for (const id of template.appliesTo) expect(asked).toContain(id);

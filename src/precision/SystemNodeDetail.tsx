@@ -1,4 +1,6 @@
 import { useId, type ReactNode } from 'react';
+import { TrustChip } from '../analysis/AnalysisPanel';
+import { analysesForNode } from '../analysis/registry';
 import { provenanceLabels, requirementText } from '../intent/brief';
 import { itemById } from '../library/catalog';
 import type { DesignBrief, Fidelity } from './documents';
@@ -27,6 +29,7 @@ export function SystemNodeDetail({ entry, brief, disabled, onFidelity, actions, 
   const { node, item } = entry;
   const origin = node.origin;
   const template = origin && systemTemplates.templates.find(candidate => candidate.id === origin.templateId);
+  const analyses = analysesForNode(brief?.templateId, origin?.nodeKey);
   const requirements = origin ? origin.requirementIds.flatMap(key => brief?.requirements.find(requirement => requirement.id === key) ?? []) : [];
   // A template names a kind of part; choosing one replaces that with a library item.
   const unchosen = item !== null && item in systemTemplates.standardItems;
@@ -47,6 +50,10 @@ export function SystemNodeDetail({ entry, brief, disabled, onFidelity, actions, 
       {fidelityHints[node.fidelity]} {node.fidelitySource === 'user' ? 'You set this.' : 'Template default.'}
     </p>
     {children}
+    {analyses.length > 0 && <div className="system-provenance system-analyses">
+      <h4>Analyses that bear on it</h4>
+      <ul>{analyses.map(analysis => <li key={analysis.id}><span>{analysis.label}</span><TrustChip trust={analysis.trust} /></li>)}</ul>
+    </div>}
     {origin && <div className="system-provenance">
       <h4>Where it came from</h4>
       <p>{template ? `${template.label} template` : 'Template'} <span className="system-note">({origin.templateId}, version {origin.templateVersion})</span></p>

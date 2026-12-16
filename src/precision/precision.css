@@ -484,7 +484,7 @@
 .study-source.is-defaulted { border-style: dotted; border-color: var(--pw-muted); color: var(--pw-muted); }
 .study-source.is-estimated { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
 .study-panel:focus { outline: none; }
-.study-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 14px; font-size: 12px; }
+.study-body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 14px; font-size: 12px; }
 .precision-app .study-body h3 { margin: 16px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .study-state { padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }
 .study-state.is-unresolved { border-color: #d9b98c; background: #fdf6ec; }

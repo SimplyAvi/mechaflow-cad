@@ -48,7 +48,7 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
   // Questions belong to one sentence. Editing it asks again.
   const current = asked && asked.statement === statement.trim() ? asked : null;
 
-  const said = current ? readStatement(current.statement) : null;
+  const said = current ? readStatement(current.statement, current.domain.id) : null;
   const reading = current ? scopedReading(current.statement, current.domain.id, current.kind.id, defaults) : null;
   const domain = findDomain(current?.domain.id ?? null);
   const kind = findKind(domain, current?.kind.id ?? null);
@@ -94,7 +94,7 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
     event.preventDefault();
     if (!current) return;
     const missing = !current.domain.id ? 'Choose what you are designing.'
-      : domain && !kind ? `Choose what kind of ${domain.id === 'arm' ? 'arm' : 'hand'} first.`
+      : domain && !kind ? domain.unanswered
         : shownFields.map(field => entryProblem(field, entryFor(field))).find(Boolean);
     if (missing) { setProblem(missing); return; }
     setProblem('');
@@ -172,7 +172,8 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
               aria-invalid={entryProblem(field, entry) ? true : undefined} aria-describedby={`${id}-${field}-source`}
               onChange={event => change({ ...entry, text: event.target.value })} />
             {spec.units.length > 1
-              ? <select aria-label={`${spec.label} unit`} value={entry.unit ?? ''} onChange={event => change({ ...entry, unit: event.target.value })}>
+              ? <select className={spec.units.some(unit => unit.includes(' ')) ? 'is-phrase' : undefined} aria-label={`${spec.label} unit`}
+                value={entry.unit ?? ''} onChange={event => change({ ...entry, unit: event.target.value })}>
                 {spec.units.map(unit => <option key={unit} value={unit}>{unit}</option>)}
               </select>
               : <span className="intent-unit">{entry.unit}</span>}
