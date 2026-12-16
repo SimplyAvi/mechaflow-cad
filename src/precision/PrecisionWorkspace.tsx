@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
+import { proposeStandardParts } from '../library/fasteners';
+import { StandardPartsPanel, type PartsView } from '../library/StandardPartsPanel';
 import { linksFor } from '../references/links';
 import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
 import { useReferences } from '../references/useReferences';
@@ -83,10 +85,14 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
   const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
   const focused = useRef<Element | null>(null);
-  /** Proposals and references share the right edge, so one shows at a time. */
-  const [side, setSide] = useState<'proposals' | 'references' | null>(null);
+  /** Proposals, references and standard parts share the right edge, so one shows at a time. */
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | null>(null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
+  const partsOpen = side === 'parts';
+  const [partsView, setPartsView] = useState<PartsView>('library');
+  const [partsRequest, setPartsRequest] = useState(0);
+  const partsOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
   const proposeDialog = useRef<HTMLDialogElement>(null);
@@ -237,6 +243,34 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
     if (opener?.isConnected) opener.focus();
     else focusViewport();
   };
+  const openParts = (view: PartsView = partsView) => {
+    if (!partsOpen) partsOpener.current = window.document.activeElement as HTMLElement | null;
+    setPartsView(view);
+    if (view === 'library') setPartsRequest(count => count + 1);
+    setSide('parts');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeParts = () => {
+    const inside = window.document.activeElement?.closest('.parts-panel');
+    setSide(null);
+    if (!inside) return;
+    const opener = partsOpener.current;
+    if (opener?.isConnected) opener.focus();
+    else focusViewport();
+  };
+  const proposeFasteners = () => {
+    if (!activeDocument) return;
+    try {
+      const next = proposeStandardParts(activeDocument);
+      const count = pendingProposals(next).length - waiting;
+      documents.apply(next, 'Propose standard parts', `${count} ${count === 1 ? 'proposal' : 'proposals'} added. Nothing is applied until you accept.`);
+      reviewNext.current = true;
+      setPreview(true);
+      setQueueOpen(true);
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   // Mounted only while open, like the design dialog, so it starts empty and focused.
   useEffect(() => {
@@ -266,7 +300,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
   const allHidden = part?.body && !sketching && !solids.length && !presentation.sketches.length && !presentation.planes.length;
 
   const commands = workspaceCommands({
-    documents, modeling, sceneError: error !== '', treeOpen, referencesOpen, exploded,
+    documents, modeling, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
+    onToggleParts: () => partsOpen ? closeParts() : openParts(), onInsertPart: () => openParts('library'), onProposeFasteners: proposeFasteners,
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
@@ -348,7 +383,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} />
@@ -403,15 +438,19 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
         </section>}
         {activeDocument?.kind === 'assembly' && activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">Blank design</h2>
-          <p>Its requirements are recorded. Parts are modeled as their own documents; inserting them here is not in this workspace yet.</p>
+          <p>Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.</p>
           <div className="empty-actions">
+            <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
             <button type="button" onClick={() => documents.create('part')}>New part</button>
             <button type="button" onClick={() => setProposing(true)}>Propose…</button>
           </div>
         </section>}
         {activeDocument?.kind === 'assembly' && !activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This assembly is empty</h2>
-          <p>It can be named and saved. Inserting parts is not in this workspace yet.</p>
+          <p>Add screws, bearings and motors from the standard parts library.</p>
+          <div className="empty-actions">
+            <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
+          </div>
         </section>}
         {building && !kernelError && !error && !modeling.editor.draft && <p className="precision-building" data-workspace-overlay="true" role="status">
           Building the solid…
@@ -441,6 +480,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject, creat
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
+      <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
+        selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching} />
       {queueOpen && <ProposalPanel documents={documents} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}

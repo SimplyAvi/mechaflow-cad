@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { isModifier } from './documents';
+import { isModifier, resolvePart } from './documents';
 import { stateNames } from './SketchBrowser';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { useRovingTree } from './useRovingTree';
@@ -105,6 +105,7 @@ export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading
     {document?.kind === 'assembly' && (document.instances.length
       ? <ul>{document.instances.map(instance => <li key={instance.id}>
         <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)}
+          detail={resolvePart(document, instance.reference).source.kind === 'library' ? 'standard' : undefined}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })} />
       </li>)}</ul>
       : <p className="tree-empty">No components in this assembly.</p>)}

@@ -48,8 +48,13 @@ export interface CommandContext {
   sceneError: boolean;
   treeOpen: boolean;
   referencesOpen: boolean;
+  partsOpen: boolean;
   exploded: boolean;
   onToggleReferences: () => void;
+  onToggleParts: () => void;
+  /** Open the library to insert from it. */
+  onInsertPart: () => void;
+  onProposeFasteners: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
   onHelp: () => void;
@@ -68,7 +73,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, partsOpen, exploded, onToggleReferences, onToggleParts, onInsertPart, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
@@ -199,7 +204,17 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, r
     chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
 
-    insert: unavailable('Insert component', 'Inserting parts is not in this workspace yet.'),
+    insert: { label: 'Insert component', hint: 'Insert a standard part from the library. Custom parts cannot be inserted yet.', reason: locked, run: onInsertPart },
+    parts: {
+      label: 'Standard parts library', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
+      expanded: partsOpen, run: onToggleParts,
+    },
+    fasteners: {
+      // On a part this standardizes hole sizes; on an assembly it fastens the holes.
+      label: modeling.document?.kind === 'part' ? 'Standard holes' : 'Add fasteners',
+      hint: modeling.document?.kind === 'part' ? 'Propose standard sizes for holes that are close to one' : 'Propose library screws, washers and nuts for the clearance holes',
+      reason: noDocument || locked, run: onProposeFasteners,
+    },
     openPart: unavailable('Open part', 'Opening a part from its assembly is not in this workspace yet.'),
     explode: {
       label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,

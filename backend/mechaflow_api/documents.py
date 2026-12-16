@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.6"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5")
+DOCUMENT_SCHEMA_VERSION = "2.7"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -319,7 +319,33 @@ class CylinderPrimitive(DocumentModel):
     length: Length
 
 
-Primitive = Annotated[BoxPrimitive | ExtrusionPrimitive | CylinderPrimitive, Field(discriminator="kind")]
+class StackSection(DocumentModel):
+    """One prism of a stack. ``size_mm`` is a circle's diameter, a hexagon's width across flats or a
+    square's side. ``bore_mm`` is the diameter of a hole through its centre."""
+
+    shape: Literal["circle", "hexagon", "square"]
+    size_mm: Length
+    bore_mm: Length | None
+    length_mm: Length
+
+    @model_validator(mode="after")
+    def check_bore(self) -> StackSection:
+        if self.bore_mm is not None and self.bore_mm >= self.size_mm:
+            raise ValueError("a bore must be smaller than its section")
+        return self
+
+
+class StackPrimitive(DocumentModel):
+    """Prisms stacked on one axis, from ``base_mm`` along +Z: screws, nuts, washers and motors."""
+
+    kind: Literal["stack"]
+    base_mm: Coordinate
+    sections: Annotated[list[StackSection], Field(min_length=1, max_length=16)]
+
+
+Primitive = Annotated[
+    BoxPrimitive | ExtrusionPrimitive | CylinderPrimitive | StackPrimitive, Field(discriminator="kind")
+]
 
 
 class ImportedPrimitiveFeature(DocumentModel):
@@ -697,6 +723,22 @@ class PartReference(DocumentModel):
     managed: ManagedReference = Field(default=None)
 
 
+Demand = Annotated[float, Field(ge=0, le=1e9)]
+
+
+class InstanceDemand(DocumentModel):
+    """What the design asks of a placed library part, as its author states it. The margin against the
+    part's rating is worked out when shown and never stored. A quantity left out is not checked."""
+
+    axial_n: Demand = Field(default=None)
+    shear_n: Demand = Field(default=None)
+    radial_n: Demand = Field(default=None)
+    torque_nm: Demand = Field(default=None)
+    speed_rpm: Demand = Field(default=None)
+    temperature_c: Annotated[float, Field(ge=-273.15, le=1e5)] = Field(default=None)
+    safety_factor: Annotated[float, Field(ge=1, le=100)]
+
+
 class AssemblyInstance(DocumentModel):
     """One placement of a pinned part version. Transform is position plus XYZ Euler rotation."""
 
@@ -706,6 +748,7 @@ class AssemblyInstance(DocumentModel):
     position_mm: Vec3
     rotation_rad: Vec3
     grounded: bool
+    demand: InstanceDemand = Field(default=None)
     metadata: Metadata
 
 
@@ -860,7 +903,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.6"] = Field(alias="schema_version")
+    schema_version: Literal["2.7"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -919,8 +962,9 @@ def upgrade_document(data: Any) -> Any:
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
     2.0 have coincidence notes that constrain nothing. Versions 2.1 and 2.2 already carry
     real constraints, and lack only what is optional or new since: the design brief (2.2)
-    and proposals (2.4). Version 2.4 lacks only the optional reference links, and 2.5 only
-    the cut, hole, fillet and chamfer feature kinds and the face names (2.6). Every change
+    and proposals (2.4). Version 2.4 lacks only the optional reference links, 2.5 only
+    the cut, hole, fillet and chamfer feature kinds and the face names (2.6), and 2.6 only
+    the stack primitive and the optional demand on an instance (2.7). Every change
     is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
@@ -930,8 +974,9 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     document = upgraded.get("document")
-    _rename_cap_faces(document)
-    if version in ("2.4", "2.5") or not isinstance(document, dict):
+    if version != "2.6":
+        _rename_cap_faces(document)
+    if version in ("2.4", "2.5", "2.6") or not isinstance(document, dict):
         return upgraded
     if document.get("kind") == "part":
         _upgrade_part(document, version)

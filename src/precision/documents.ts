@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.6';
+export const DOCUMENT_SCHEMA_VERSION = '2.7';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -94,9 +94,16 @@ export interface PartReference {
   // Optional project-local backing; embedded snapshots remain exact, never latest-version links.
   managed?: ManagedReference;
 }
+/** What the design asks of a placed library part, as its author states it. The margin
+ * against the part's rating is computed, never stored. A quantity left out is not checked. */
+export interface InstanceDemand {
+  axialN?: number; shearN?: number; radialN?: number; torqueNm?: number; speedRpm?: number; temperatureC?: number;
+  /** The demand is multiplied by this before it is compared with the rating. */
+  safetyFactor: number;
+}
 export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
-  positionMm: Vec3; rotationRad: Vec3; grounded: boolean; metadata: Metadata;
+  positionMm: Vec3; rotationRad: Vec3; grounded: boolean; demand?: InstanceDemand; metadata: Metadata;
 }
 /** A recorded joint between two instances. Nothing solves it yet. */
 export interface Mate {

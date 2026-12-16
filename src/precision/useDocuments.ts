@@ -3,7 +3,7 @@ import { emptyStack, record, redoStep, undoStep, type CommandStack } from './com
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument, type DesignBrief, type DocumentFile } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile } from './documents';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -126,6 +126,13 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     redo: () => travel(redoStep, 'Redid'),
     create(kind: 'part' | 'assembly') {
       start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
+    },
+    /** A new assembly with a first change already made, so Undo takes it back. */
+    startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {
+      const blank = saveDocument(newAssembly(nextName('Assembly')));
+      const file = fileWith({ file: blank, saved: null, token: null, history: emptyStack() }, build(blank.document as AssemblyDocument));
+      show({ file, saved: null, token: null, history: record(emptyStack(), label, blank.document) });
+      setNotice(message);
     },
     /** A blank assembly that carries what the user said they are building. */
     startDesign(brief: DesignBrief) {
