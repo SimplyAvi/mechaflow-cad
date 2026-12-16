@@ -14,6 +14,11 @@ export const decodeProjectFile = (bytes: Uint8Array): string => {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 };
 
+/** The manifest's fields, or null if nothing has been saved here yet. */
+export function manifestFields(bytes: Uint8Array | null): Record<string, unknown> | null {
+  return manifestId(bytes) === null ? null : JSON.parse(decodeProjectFile(bytes!)) as Record<string, unknown>;
+}
+
 /** The project's identity, or null if nothing has been saved here yet. Other fields are left as found. */
 export function manifestId(bytes: Uint8Array | null): string | null {
   if (bytes === null) return null;

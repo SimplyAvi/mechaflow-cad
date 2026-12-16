@@ -28,10 +28,11 @@ const current = (name: string) => waitFor(() => {
 });
 const openMenu = () => { fireEvent.click(trigger()); return within(screen.getByRole('menu', { name: 'Projects' })); };
 const pick = (name: string | RegExp) => fireEvent.click(openMenu().getByRole('menuitem', { name }));
-const newProject = async (name: string) => {
+const newProject = async (name: string, purpose = 'A project made by a test') => {
   pick('New project…');
   const dialog = within(screen.getByRole('dialog', { name: 'New project' }));
   fireEvent.change(dialog.getByRole('textbox', { name: 'Project name' }), { target: { value: name } });
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Project purpose' }), { target: { value: purpose } });
   fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
   await current(name);
 };
@@ -161,6 +162,7 @@ describe('several projects in the 3D workspace', () => {
     pick('New project…');
     const dialog = within(screen.getByRole('dialog', { name: 'New project' }));
     fireEvent.change(dialog.getByRole('textbox', { name: 'Project name' }), { target: { value: 'my PROJECT' } });
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Project purpose' }), { target: { value: 'A second go at the arm' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
     expect(dialog.getByRole('alert')).toHaveTextContent('A project named my PROJECT already exists.');
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
@@ -244,5 +246,161 @@ describe('several projects in the 3D workspace', () => {
     expect(item('Delete Hand…')).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('what a project is for', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const purpose = 'An industrial pick-and-place arm, 2 kg payload';
+  const queue = () => within(screen.getByRole('region', { name: 'Project charter' }));
+  const card = (name: string) => within(queue().getByRole('article', { name }));
+  const chip = () => screen.getByRole('button', { name: /^(Project purpose|Add a purpose)/ });
+
+  it('stays with its project through a rename and a delete, without blocking undo', async () => {
+    await workspace();
+    await newProject('Arm', purpose);
+    fireEvent.click(card('Payload: 2 kg').getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(card('Payload: 2 kg').getByRole('button', { name: 'Undo accept' })).toBeVisible());
+
+    pick('Rename Arm…');
+    const rename = within(screen.getByRole('dialog', { name: 'Rename Arm' }));
+    expect(rename.queryByRole('textbox', { name: 'Project purpose' })).not.toBeInTheDocument();
+    fireEvent.change(rename.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Gantry' } });
+    fireEvent.click(rename.getByRole('button', { name: 'Rename project' }));
+    await current('Gantry');
+    expect(chip()).toHaveAccessibleName(new RegExp(`^Project purpose: ${purpose}`));
+
+    pick('Delete Gantry…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete Gantry?' })).getByRole('button', { name: 'Delete Gantry' }));
+    await current('My project');
+    // The deleted project's decision is not what undo reaches for next.
+    await newProject('Hand', 'A prosthetic hand with 15 N grip force');
+    undo();
+    await current('My project');
+    undo();
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Undid New project Arm.'));
+    await current('My project');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    pick('Restore Gantry');
+    await current('Gantry');
+    expect(chip()).toHaveAccessibleName(new RegExp(`^Project purpose: ${purpose}`));
+    fireEvent.click(chip());
+    expect(screen.getByRole('dialog', { name: 'What is Gantry for?' })).toHaveTextContent(/Accepted for this projectPayload2 kg/);
+  });
+
+  it('is required of a new project and read into suggestions that wait for review', async () => {
+    await workspace();
+    pick('New project…');
+    const dialog = within(screen.getByRole('dialog', { name: 'New project' }));
+    const box = dialog.getByRole('textbox', { name: 'Project purpose' });
+    expect(box).toBeRequired();
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Arm' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('Say in one sentence');
+    expect(box).toHaveFocus();
+    fireEvent.change(box, { target: { value: purpose } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
+    await current('Arm');
+
+    expect(chip()).toHaveAccessibleName(new RegExp(`^Project purpose: ${purpose}, \\d+ to review$`));
+    expect(card('Payload: 2 kg').getByRole('button', { name: 'Accept' })).toBeVisible();
+    fireEvent.click(chip());
+    expect(screen.getByRole('dialog', { name: 'What is Arm for?' })).not.toHaveTextContent('Accepted for this project');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('textbox', { name: 'What are you building?' })).toHaveAccessibleDescription(new RegExp(`For Arm: ${purpose}`));
+  });
+
+  it('records decisions, takes them back with undo, and scopes the next design', async () => {
+    const { view, openWorkspace } = await workspace();
+    await newProject('Arm', purpose);
+    fireEvent.click(card('Design template: Industrial pick-and-place').getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(card('Design template: Industrial pick-and-place').getByRole('button', { name: 'Undo accept' })).toBeVisible());
+    fireEvent.click(card('Payload: 2 kg').getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(card('Payload: 2 kg').getByRole('button', { name: 'Undo accept' })).toBeVisible());
+    undo();
+    await waitFor(() => expect(card('Payload: 2 kg').getByRole('button', { name: 'Accept' })).toBeVisible());
+    redo();
+    await waitFor(() => expect(card('Payload: 2 kg').getByRole('button', { name: 'Undo accept' })).toBeVisible());
+
+    view.unmount();
+    render(<PrecisionWorkspace openWorkspace={openWorkspace} />);
+    await current('Arm');
+    fireEvent.change(screen.getByRole('textbox', { name: 'What are you building?' }), { target: { value: 'An arm' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('radio', { name: 'Industrial pick-and-place' })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Payload' })).toHaveValue('2');
+    expect(screen.getByRole('textbox', { name: 'Payload' })).toHaveAccessibleDescription('From the project charter');
+    fireEvent.click(screen.getByRole('button', { name: 'Create blank design' }));
+    expect(screen.getByRole('region', { name: 'Requirements' })).toHaveTextContent('Payload');
+    expect(screen.getByRole('region', { name: 'Requirements' })).toHaveTextContent('2 kg');
+    command('Save');
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Pick-and-place arm'));
+  });
+
+  it('opens the charter for review from the intent box, once', async () => {
+    await workspace();
+    await newProject('Arm', purpose);
+    const panel = () => screen.queryByRole('complementary', { name: 'Proposals' });
+    command('New part');
+    expect(panel()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Project purpose/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Review \d+ suggestions$/ }));
+    expect(panel()).toBeInTheDocument();
+    expect(card('Design template: Industrial pick-and-place').getByRole('button', { name: 'Accept' }).closest('article')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Close proposals' }));
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name: /^Proposals/ }));
+    expect(card('Design template: Industrial pick-and-place').getByRole('button', { name: 'Accept' }).closest('article')).not.toHaveFocus();
+  });
+
+  it('asks a project without one, and edits it with undo', async () => {
+    await workspace();
+    expect(chip()).toHaveAccessibleName('Add a purpose for this project');
+    fireEvent.click(chip());
+    let dialog = within(screen.getByRole('dialog', { name: 'What is My project for?' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Project purpose' }), { target: { value: 'A robot hand for sorting' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save purpose' }));
+    await waitFor(() => expect(chip()).toHaveAccessibleName(/^Project purpose: A robot hand for sorting/));
+    expect(openMenu().getByRole('menuitem', { name: 'My project' })).toHaveAccessibleDescription('A robot hand for sorting');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+    fireEvent.click(chip());
+    dialog = within(screen.getByRole('dialog', { name: 'What is My project for?' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Project purpose' }), { target: { value: 'A gripper for eggs' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save purpose' }));
+    await waitFor(() => expect(chip()).toHaveAccessibleName(/^Project purpose: A gripper for eggs/));
+    undo();
+    await waitFor(() => expect(chip()).toHaveAccessibleName(/^Project purpose: A robot hand for sorting/));
+    undo();
+    await waitFor(() => expect(chip()).toHaveAccessibleName('Add a purpose for this project'));
+  });
+
+  it('takes the sentence spoken, and records that it was', async () => {
+    class Recognition {
+      continuous = false; interimResults = false; lang = '';
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onresult: ((event: unknown) => void) | null = null;
+      start() { this.onresult?.({ results: [[{ transcript: 'a robot gripper for eggs' }]] }); this.onend?.(); }
+      stop() {}
+    }
+    vi.stubGlobal('SpeechRecognition', Recognition);
+    const { memory } = await workspace();
+    pick('New project…');
+    const dialog = within(screen.getByRole('dialog', { name: 'New project' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Eggs' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Speak' }));
+    expect(dialog.getByRole('textbox', { name: 'Project purpose' })).toHaveValue('a robot gripper for eggs');
+    fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
+    await current('Eggs');
+    const manifest = JSON.parse(new TextDecoder().decode(memory.files.get('projects/eggs/project.mfproject.json'))) as { charter: { source: string } };
+    expect(manifest.charter.source).toBe('voice');
   });
 });

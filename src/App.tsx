@@ -39,7 +39,10 @@ import {
 import type { AuthoringUnit, BackendProject, CADJointType, CADPrimitiveShape } from './types';
 import { cockpitSession, type ReferenceImageRecord } from './workspace/cockpitSession';
 import { NoProject } from './workspace/NoProject';
+import { useSpeechInput } from './intent/useSpeechInput';
+import { ProjectCharter, useProjectUndoKeys } from './workspace/ProjectCharter';
 import { ProjectSwitcher } from './workspace/ProjectSwitcher';
+import { intentDefaults, pendingSuggestions } from './workspace/charter';
 import { useWorkspace, type Projects } from './workspace/useWorkspace';
 import { openDefaultWorkspace, type WorkspaceDirectory } from './workspace/workspaceDirectory';
 import './App.css';
@@ -203,32 +206,7 @@ const isSuccessfulLocalAnalysisJob = (job: ReferenceDesign['analysisJobs'][numbe
 );
 
 type WorkspaceMode = 'design' | 'analysis' | 'manufacturing' | 'reports' | 'backend';
-type SpeechState = 'idle' | 'listening' | 'unsupported' | 'error';
 type ReferenceImageSource = 'upload' | 'drop';
-
-interface SpeechRecognitionResultEventLike {
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
-}
-
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onend: (() => void) | null;
-  onerror: (() => void) | null;
-  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
-
-declare global {
-  interface Window {
-    SpeechRecognition?: SpeechRecognitionConstructor;
-    webkitSpeechRecognition?: SpeechRecognitionConstructor;
-  }
-}
 
 const workspaceModes: { id: WorkspaceMode; label: string; summary: string }[] = [
   { id: 'design', label: 'Design', summary: '3D canvas, model tree, prompt, and selected-part tools' },
@@ -314,6 +292,8 @@ function App({ openWorkspace = openDefaultWorkspace }: { openWorkspace?: () => P
 }
 
 function Cockpit({ projects, switched }: { projects: Projects; switched: boolean }) {
+  const charter = projects.active ? projects.charters[projects.active.id] : undefined;
+  useProjectUndoKeys(projects, Boolean(projects.charterUndoLabel));
   const [saveProblem, setSaveProblem] = useState('');
   // Null where there is no project storage: the cockpit then works for this visit only.
   const [session] = useState(() => projects.active
@@ -353,15 +333,14 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
   const [contextDrawerOpen, setContextDrawerOpen] = useState(false);
   const [intentText, setIntentText] = useState('');
   const [intentMessage, setIntentMessage] = useState<string | null>('Robot arm demo is loaded. Say what you are building to start a blank design.');
+  const speech = useSpeechInput(transcript => setIntentText(current => `${current} ${transcript}`.trim()), setIntentMessage);
   const [referenceImages, setReferenceImages] = useState<ReferenceImageRecord[]>([]);
   const [imageDropActive, setImageDropActive] = useState(false);
-  const [speechState, setSpeechState] = useState<SpeechState>('idle');
   const [dimensionDrafts, setDimensionDrafts] = useState<Record<string, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<string, string>>({});
   const intentDock = useRef<HTMLElement>(null);
   const projectLoadVersion = useRef(0);
   const importRequestVersion = useRef(0);
-  const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const markDemoStep = (stepId: string) => {
     setDemoStepReviews((current) => new Set(current).add(stepId));
@@ -404,12 +383,6 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
     setSelectedOptionId(loadedDesign.materialOptions[0]?.id ?? '');
     markDemoStep('open-reference');
   };
-
-  useEffect(() => {
-    return () => {
-      speechRecognitionRef.current?.stop();
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -707,43 +680,6 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
     event.preventDefault();
     setImageDropActive(false);
     addReferenceImages(event.dataTransfer.files, 'drop');
-  };
-
-  const startSpeechInput = () => {
-    const SpeechRecognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setSpeechState('unsupported');
-      setIntentMessage('Voice input uses browser-native speech recognition when available. It is not available here, so type the design intent instead.');
-      return;
-    }
-    try {
-      const recognition = new SpeechRecognition();
-      speechRecognitionRef.current = recognition;
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = 'en-US';
-      recognition.onresult = (event) => {
-        const transcript = event.results[0]?.[0]?.transcript?.trim();
-        if (transcript) {
-          setIntentText((current) => `${current} ${transcript}`.trim());
-          setIntentMessage('Voice intent captured by the browser. Check the sentence, then start the design.');
-        }
-      };
-      recognition.onerror = () => {
-        setSpeechState('error');
-        setIntentMessage('Speech capture did not complete. Type the design intent or try the browser microphone again.');
-      };
-      recognition.onend = () => {
-        setSpeechState((current) => current === 'listening' ? 'idle' : current);
-      };
-      recognition.start();
-      setSpeechState('listening');
-      setIntentMessage('Listening for design intent through browser-native speech recognition.');
-    } catch (error) {
-      console.warn('Speech input failed to start.', error);
-      setSpeechState('error');
-      setIntentMessage('Speech capture is unavailable in this browser. Type the design intent instead.');
-    }
   };
 
   const runMaterialSubstitutionAction = async (action: 'preview' | 'apply') => {
@@ -1140,6 +1076,7 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
             </p>
             <a className="workspace-link" href={workspaceHref(window.location)}>Back to the 3D workspace</a>
             <ProjectSwitcher projects={projects} focusOnMount={switched} />
+            <ProjectCharter projects={projects} reviewHref={workspaceHref(window.location)} ownUndo />
             {saveProblem && <p role="alert" className="project-file-message">{saveProblem}</p>}
           </div>
         </div>
@@ -1382,18 +1319,21 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
             <IntentFrontDoor
               accessory={(
                 <button
-                  aria-pressed={speechState === 'listening'}
+                  aria-pressed={speech.state === 'listening'}
                   className="voice-button"
-                  onClick={startSpeechInput}
+                  onClick={speech.start}
                   type="button"
                 >
-                  {speechState === 'listening' ? 'Listening' : 'Speak'}
+                  {speech.state === 'listening' ? 'Listening' : 'Speak'}
                 </button>
               )}
               onCreate={createProjectFromBrief}
               onStatementChange={setIntentText}
               statement={intentText}
               submitLabel="Start design"
+              scope={projects.active ? {
+                project: projects.active.name, purpose: charter?.purpose, defaults: intentDefaults(charter), waiting: pendingSuggestions(charter).length,
+              } : undefined}
             />
             {brief ? <RequirementList brief={brief} /> : null}
             <section
