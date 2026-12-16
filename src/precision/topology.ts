@@ -1,0 +1,139 @@
+/* The faces and edges of an analytic solid, in the local coordinates of its
+ * display mesh. They name what a pick landed on and measure it exactly; this is
+ * not a B-rep, and nothing here can be edited. */
+import { planeFrames, type SolidFeature, type Vec3 } from './model';
+import { closedProfile, type ProfileOutline, type UV } from './profile';
+
+export interface FaceInfo { key: string; label: string; areaMm2: number }
+export interface EdgeInfo {
+  key: string;
+  label: string;
+  lengthMm: number;
+  /** A polyline for drawing and picking. */
+  points: Vec3[];
+}
+export interface Topology {
+  faces: FaceInfo[];
+  edges: EdgeInfo[];
+  /** The face a surface point belongs to, given the surface normal there. */
+  faceAt: (point: Vec3, normal: Vec3) => string;
+}
+
+const CIRCLE_SEGMENTS = 64;
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const along = <T,>(count: number, at: (t: number) => T): T[] => Array.from({ length: count + 1 }, (_, i) => at(i / count));
+
+/** A box with one corner at `min`; extrusions and boxes differ only in that and in their axes. */
+function boxTopology(size: Vec3, axes: { u: Vec3; v: Vec3; n: Vec3 }, min: Vec3, names: string[]): Topology {
+  const local = (a: number, b: number, c: number) => [0, 1, 2].map(i => axes.u[i] * a + axes.v[i] * b + axes.n[i] * c) as unknown as Vec3;
+  const directions = [axes.u, axes.v, axes.n];
+  const faces: FaceInfo[] = names.map((label, index) => {
+    const axis = Math.floor(index / 2);
+    return { key: `face-${index}`, label, areaMm2: size.filter((_, i) => i !== axis).reduce((a, b) => a * b, 1) };
+  });
+  const edges: EdgeInfo[] = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const [p, q] = [0, 1, 2].filter(i => i !== axis);
+    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const end = (t: number) => {
+        const at = [...min] as number[];
+        at[axis] += t * size[axis]; at[p] += i * size[p]; at[q] += j * size[q];
+        return local(at[0], at[1], at[2]);
+      };
+      edges.push({ key: `edge-${edges.length}`, label: `Edge ${edges.length + 1}`, lengthMm: size[axis], points: [end(0), end(1)] });
+    }
+  }
+  return {
+    faces,
+    edges,
+    faceAt: (_, normal) => {
+      const along = directions.map(direction => dot(normal, direction));
+      const axis = along.reduce((best, value, i) => Math.abs(value) > Math.abs(along[best]) ? i : best, 0);
+      return `face-${axis * 2 + (along[axis] > 0 ? 1 : 0)}`;
+    },
+  };
+}
+
+function cylinderTopology(radius: number, length: number): Topology {
+  const cap = Math.PI * radius ** 2, rim = 2 * Math.PI * radius;
+  const circle = (z: number) => along(CIRCLE_SEGMENTS, t => [radius * Math.cos(t * 2 * Math.PI), radius * Math.sin(t * 2 * Math.PI), z] as Vec3);
+  return {
+    faces: [
+      { key: 'face-bottom', label: 'Bottom cap', areaMm2: cap },
+      { key: 'face-top', label: 'Top cap', areaMm2: cap },
+      { key: 'face-side', label: 'Curved side', areaMm2: rim * length },
+    ],
+    edges: [
+      { key: 'edge-bottom', label: 'Bottom rim', lengthMm: rim, points: circle(-length / 2) },
+      { key: 'edge-top', label: 'Top rim', lengthMm: rim, points: circle(length / 2) },
+    ],
+    faceAt: (_, normal) => Math.abs(normal[2]) > 0.9 ? `face-${normal[2] > 0 ? 'top' : 'bottom'}` : 'face-side',
+  };
+}
+
+interface Curve { length: number; at: (t: number) => UV; distance: (p: UV) => number }
+
+function curves(profile: ProfileOutline): Curve[] {
+  const points = new Map(profile.points.map(point => [point.id, point.uv]));
+  const gap = (a: UV, b: UV) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  return profile.entities.map(edge => {
+    const a = points.get(edge.start)!, b = points.get(edge.end)!;
+    if (edge.kind === 'line') {
+      const delta: UV = [b[0] - a[0], b[1] - a[1]], length = gap(a, b);
+      const at = (t: number): UV => [a[0] + delta[0] * t, a[1] + delta[1] * t];
+      return { length, at, distance: p => gap(p, at(Math.max(0, Math.min(1, ((p[0] - a[0]) * delta[0] + (p[1] - a[1]) * delta[1]) / length ** 2)))) };
+    }
+    const c = points.get(edge.center)!, radius = gap(a, c);
+    const start = Math.atan2(a[1] - c[1], a[0] - c[0]);
+    let sweep = (Math.atan2(b[1] - c[1], b[0] - c[0]) - start + Math.PI * 2) % (Math.PI * 2);
+    if (edge.clockwise) sweep -= Math.PI * 2;
+    const at = (t: number): UV => [c[0] + radius * Math.cos(start + sweep * t), c[1] + radius * Math.sin(start + sweep * t)];
+    return {
+      length: radius * Math.abs(sweep),
+      at,
+      distance: p => {
+        const angle = Math.atan2(p[1] - c[1], p[0] - c[0]);
+        const travel = ((angle - start) * Math.sign(sweep) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        return travel <= Math.abs(sweep) ? Math.abs(gap(p, c) - radius) : Math.min(gap(p, a), gap(p, b));
+      },
+    };
+  });
+}
+
+function profileTopology(feature: Extract<SolidFeature, { kind: 'profile-extrusion' }>): Topology {
+  const { u, v, n } = planeFrames[feature.plane], depth = feature.depthMm;
+  const sides = curves(feature.profile), area = closedProfile(feature.profile).areaMm2;
+  const local = ([a, b]: UV, w: number) => [0, 1, 2].map(i => u[i] * a + v[i] * b + n[i] * w) as unknown as Vec3;
+  const lines = feature.profile.entities.map(edge => edge.kind === 'line');
+  const edges: EdgeInfo[] = [];
+  const edge = (lengthMm: number, points: Vec3[]) => edges.push({ key: `edge-${edges.length}`, label: `Edge ${edges.length + 1}`, lengthMm, points });
+  for (const w of [0, depth]) sides.forEach((side, i) => edge(side.length, along(lines[i] ? 1 : CIRCLE_SEGMENTS, t => local(side.at(t), w))));
+  sides.forEach(side => edge(depth, [local(side.at(0), 0), local(side.at(0), depth)]));
+  return {
+    faces: [
+      { key: 'face-start', label: 'Sketch face', areaMm2: area },
+      { key: 'face-end', label: 'Extruded face', areaMm2: area },
+      ...sides.map((side, i) => ({ key: `face-side-${i}`, label: `${lines[i] ? 'Side' : 'Curved side'} ${i + 1}`, areaMm2: side.length * depth })),
+    ],
+    edges,
+    faceAt: (point, normal) => {
+      const facing = dot(normal, n);
+      if (Math.abs(facing) > 0.9) return facing > 0 ? 'face-end' : 'face-start';
+      const at: UV = [dot(point, u), dot(point, v)];
+      const distances = sides.map(side => side.distance(at));
+      return `face-side-${distances.indexOf(Math.min(...distances))}`;
+    },
+  };
+}
+
+export function solidTopology(feature: SolidFeature): Topology {
+  if (feature.kind === 'profile-extrusion') return profileTopology(feature);
+  if (feature.kind === 'cylinder') return cylinderTopology(feature.radius, feature.length);
+  const [x, y, z] = feature.size;
+  if (feature.kind === 'box') {
+    return boxTopology(feature.size, { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] }, [-x / 2, -y / 2, -z / 2],
+      ['Left face', 'Right face', 'Front face', 'Back face', 'Bottom face', 'Top face']);
+  }
+  return boxTopology(feature.size, planeFrames[feature.plane], [0, 0, 0],
+    ['Side 1', 'Side 2', 'Side 3', 'Side 4', 'Sketch face', 'Extruded face']);
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
 import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument, type DocumentFile } from './documents';
@@ -12,6 +13,8 @@ export interface DocumentTab {
   saved: DocumentFile | null;
   /** Present once the document has a head in project storage. */
   token: DocumentSaveToken | null;
+  /** Edits made in this session. Saving keeps it; closing the document drops it. */
+  history: CommandStack<CadDocument>;
 }
 /** Work that exists only in this page and would be lost by closing it. */
 export const atRisk = (tab: DocumentTab): boolean => tab.file !== tab.saved;
@@ -20,7 +23,17 @@ export const saveState = (tab: DocumentTab): 'Saved' | 'Unsaved changes' | 'Not 
 
 const idOf = (tab: DocumentTab) => tab.file.document.id;
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
-const savedTab = ({ file, token }: SavedDocument): DocumentTab => ({ file, saved: file, token });
+const savedTab = ({ file, token }: SavedDocument): DocumentTab => ({ file, saved: file, token, history: emptyStack() });
+const sameFile = (a: DocumentFile, b: DocumentFile) => canonicalJson(a) === canonicalJson(b);
+
+/** The tab's file holding `content`. It keeps the tab's revision, which only saving
+ * advances, and is the saved file itself again when nothing differs from it. */
+function fileWith(tab: DocumentTab, content: CadDocument): DocumentFile {
+  const { revision, versionId } = tab.file.document;
+  const file = saveDocument({ ...content, revision, versionId }, tab.file);
+  if (sameFile(file, tab.file)) return tab.file;
+  return tab.saved && sameFile(file, tab.saved) ? tab.saved : file;
+}
 
 /** Open documents, their dirty state and their persistence. No renderer or selection state. */
 export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
@@ -79,19 +92,33 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     while (used.has(`${label} ${index}`)) index++;
     return `${label} ${index}`;
   };
-  const start = (file: DocumentFile) => { show({ file, saved: null, token: null }); setNotice(''); };
+  const start = (file: DocumentFile) => { show({ file, saved: null, token: null, history: emptyStack() }); setNotice(''); };
+  const replace = (next: DocumentTab) => setTabs(current => current.map(tab => idOf(tab) === idOf(next) ? next : tab));
+  const travel = (step: typeof undoStep<CadDocument>, verb: string) => {
+    // A save in flight would overwrite the result with what it wrote.
+    const move = active && !saving.current ? step(active.history, active.file.document) : null;
+    if (!move) return false;
+    replace({ ...active!, file: fileWith(active!, move.state), history: move.stack });
+    setNotice(`${verb} ${move.label}.`);
+    return true;
+  };
 
   return {
     storage, busy, tabs, active, savedDocuments, notice, error,
     dismissError: () => setError(''),
     announce: (message: string) => setNotice(message),
-    /** Take an edited copy of the active document. It is validated and left unsaved. */
-    apply(next: CadDocument, message = '') {
+    /** Take an edited copy of the active document as one undoable step named `label`.
+     * It is validated and left unsaved. */
+    apply(next: CadDocument, label: string, message = '') {
       if (!active) return;
-      const file = saveDocument(next, active.file);
-      setTabs(current => current.map(tab => idOf(tab) === file.document.id ? { ...tab, file } : tab));
+      const file = fileWith(active, next);
+      if (file !== active.file) replace({ ...active, file, history: record(active.history, label, active.file.document) });
       setNotice(message);
     },
+    undoLabel: active?.history.past.at(-1)?.label,
+    redoLabel: active?.history.future.at(-1)?.label,
+    undo: () => travel(undoStep, 'Undid'),
+    redo: () => travel(redoStep, 'Redid'),
     create(kind: 'part' | 'assembly') {
       start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
     },
@@ -110,21 +137,23 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     rename(name: string) {
       const next = name.trim();
       if (!active || !next || next === active.file.document.name) return;
-      this.apply(editDocument(active.file.document, draft => { draft.name = next; }));
+      this.apply(editDocument(active.file.document, draft => { draft.name = next; }), 'Rename');
     },
     async openSaved(id: string) {
       const open = tabs.find(tab => idOf(tab) === id);
       if (open) { show(open); return; }
       setBusy(true);
+      setNotice('Opening the saved document…');
       try {
         const found = await store.current!.open(id);
         show(savedTab(found!));
         setNotice(`Opened ${found!.file.document.name}.`);
-      } catch (cause) { setError(`Could not open that document. ${reason(cause)}`); }
+      } catch (cause) { setNotice(''); setError(`Could not open that document. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
     async openFile(source: File) {
       setBusy(true);
+      setNotice(`Opening ${source.name}…`);
       try {
         if (source.size > MAX_FILE_BYTES) throw Error('Native document exceeds 10 MB.');
         const file = parseDocument(await source.text());
@@ -133,9 +162,9 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
         const open = tabs.find(tab => idOf(tab) === file.document.id);
         if (open && !same(open.file)) throw Error(`A different copy of ${open.file.document.name} is already open. Close it first.`);
         const stored = savedDocuments.find(item => item.file.document.id === file.document.id);
-        show(open ?? (stored && same(stored.file) ? savedTab(stored) : { file, saved: file, token: null }));
+        show(open ?? (stored && same(stored.file) ? savedTab(stored) : { file, saved: file, token: null, history: emptyStack() }));
         setNotice(`Opened ${source.name}.`);
-      } catch (cause) { setError(`Could not open ${source.name}. ${reason(cause)}`); }
+      } catch (cause) { setNotice(''); setError(`Could not open ${source.name}. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
     async save() {
@@ -145,9 +174,10 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
       setBusy(true);
       setError('');
       const name = tab.file.document.name;
+      setNotice(`Saving ${name}…`);
       try {
         const result = await documents.save(tab.file, tab.token, tab.saved);
-        setTabs(current => current.map(other => idOf(other) === idOf(tab) ? savedTab(result) : other));
+        setTabs(current => current.map(other => idOf(other) === idOf(tab) ? { ...savedTab(result), history: other.history } : other));
         setSavedDocuments(current => [...current.filter(item => item.file.document.id !== idOf(tab)), result]);
         setNotice(`Saved ${name} · revision ${result.file.document.revision}`);
       } catch (cause) {

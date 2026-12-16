@@ -10,6 +10,8 @@ import { SKETCH_SNAP_MM } from './sketchDraft';
 export interface SketchPresentation {
   /** `pick-plane` and `draw` take clicks; `view` only displays. */
   mode: 'view' | 'pick-plane' | 'draw';
+  /** Drawing with no tool active: clicks place nothing. */
+  idle?: boolean;
   /** Datum planes to show. */
   planes: SketchPlane[];
   /** The plane being drawn on, or the one chosen in the tree. */
@@ -80,7 +82,10 @@ export class SketchScene {
         for (let i = 1; i < 64; i++) points.push(world(center[0] + radius * Math.cos(start + sweep * i / 64), center[1] + radius * Math.sin(start + sweep * i / 64)));
       }
       points.push(world(...b));
-      this.group.add(new Line(new BufferGeometry().setFromPoints(points), new LineBasicMaterial({ color, depthTest: false })));
+      // Sorted with the transparent datum planes and drawn after them, or they would paint over the strokes.
+      const stroke = new Line(new BufferGeometry().setFromPoints(points), new LineBasicMaterial({ color, depthTest: false, transparent: true }));
+      stroke.renderOrder = 1;
+      this.group.add(stroke);
     }
     // Endpoint markers while drawing; a single first point has no edge to show it.
     const ends = [...new Set(sketch.entities.flatMap(edge => [edge.start, edge.end]))];
@@ -88,9 +93,9 @@ export class SketchScene {
     if ((this.current.mode === 'draw' || !sketch.entities.length) && marked.length) {
       const markers = new Points(
         new BufferGeometry().setFromPoints(marked.map(id => world(...lookup.get(id)!))),
-        new PointsMaterial({ color, size: 8, sizeAttenuation: false, depthTest: false, depthWrite: false }),
+        new PointsMaterial({ color, size: 8, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true }),
       );
-      markers.renderOrder = 1;
+      markers.renderOrder = 2;
       this.group.add(markers);
     }
   }

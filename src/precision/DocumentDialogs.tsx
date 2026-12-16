@@ -87,7 +87,7 @@ export function DocumentCard({ documents }: { documents: Documents }) {
         onBlur={event => { documents.rename(event.target.value); if (!event.target.value.trim()) event.target.value = name; }}
         onKeyDown={event => {
           if (event.key === 'Enter') event.currentTarget.blur();
-          if (event.key === 'Escape') { event.currentTarget.value = name; event.currentTarget.blur(); }
+          if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>

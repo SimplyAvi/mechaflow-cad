@@ -18,6 +18,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected = spies.setSelected;
   setDimensions = spies.setDimensions;
   setSketch = spies.setSketch;
+  setFilter() {}
   fit() {}
   setExploded() {}
   dispose() {}
@@ -133,7 +134,7 @@ describe('sketch and extrude a part', () => {
     expect(row(/Extrude/)).toHaveAttribute('aria-current', 'true');
 
     fireEvent.click(row(/Sketch/));
-    expect(spies.setSelected).toHaveBeenLastCalledWith(null);
+    expect(spies.setSelected).toHaveBeenLastCalledWith(null, undefined);
     expect(sketchShown().sketches).toMatchObject([{ plane: 'XY', highlighted: true }]);
     fireEvent.click(row('YZ plane'));
     expect(sketchShown()).toMatchObject({ planes: ['YZ'], activePlane: 'YZ' });
@@ -173,15 +174,15 @@ describe('sketch and extrude a part', () => {
     command('Edit sketch');
     // The solid steps aside so the profile is not covered, and returns afterwards.
     expect(spies.setParts.mock.lastCall![0]).toEqual([]);
-    command('Undo point');
-    command('Undo point');
+    command('Remove point');
+    command('Remove point');
     click('Cancel sketch');
     expect(spies.setParts.mock.lastCall![0]).toHaveLength(1);
     expect(row(/Sketch, ?4 edges/)).toBeVisible();
 
     command('Edit sketch');
-    command('Undo point');
-    command('Undo point');
+    command('Remove point');
+    command('Remove point');
     addPoint(0, 20);
     click('Close profile', 'Sketch');
     command('Finish sketch');
@@ -227,16 +228,19 @@ describe('sketch and extrude a part', () => {
 
     for (const name of ['New part', 'Save', 'Open…', 'Download']) unavailable(name);
     command('Save');
-    expect(status()).toHaveTextContent('Finish or cancel the sketch first.');
+    expect(status()).toHaveTextContent('Finish or cancel the sketch before saving.');
+    command('New part');
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     await waitFor(() => expect(status()).toHaveTextContent('Finish or cancel the sketch before saving.'));
     expect(screen.getByRole('button', { name: /^Close Part 1/ })).toBeDisabled();
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
-    // Escape leaves placed points alone; only the explicit button discards them.
+    // Escape puts the tool away but leaves placed points alone; only the button discards them.
+    fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('region', { name: 'Sketch' })).toBeVisible();
+    expect(status()).toHaveTextContent('Points are kept.');
     click('Cancel sketch');
     expect(status()).toHaveTextContent('The part is unchanged');
     expect(tree().getByText('No features yet. Start with a sketch.')).toBeVisible();

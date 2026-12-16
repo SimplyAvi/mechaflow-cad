@@ -354,3 +354,149 @@ export const featureHistory = (id: string, part: string): Step => ({
     await openCockpit(context);
   },
 });
+
+/** A 40 x 20 x 12 mm block in a new part, built without touching the pointer. */
+const blockByKeyboard = async (context: StepContext): Promise<void> => {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  await expect(page.getByRole('button', { name: 'New part' }).first()).toBeEnabled();
+  // The header's two controls, then the whole ribbon as one stop.
+  for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab');
+  const newPart = page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: 'New part' });
+  await expect(newPart).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'This part has no solid yet' })).toBeVisible();
+
+  await page.keyboard.press('s');
+  const planes = page.getByRole('group', { name: 'Sketch plane' });
+  await expect(planes.getByRole('button', { name: 'XY' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  const u = page.getByRole('textbox', { name: /Point U/ });
+  for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab');
+  await expect(u).toBeFocused();
+  for (const [first, second] of [[0, 0], [40, 0], [40, 20], [0, 20]]) {
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(String(first));
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(String(second));
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Tab');
+  }
+  // Out of the fields, the letter is a tool again.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('c');
+  const viewport = page.getByRole('application', { name: '3D viewport' });
+  await expect(page.getByText('Loop closed. Finish the sketch.')).toBeVisible();
+  await viewport.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Next step' })).toBeVisible();
+
+  await page.keyboard.press('e');
+  await expect(page.getByRole('textbox', { name: /Extrusion depth/ })).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('12');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*9,600 mm³/);
+  await expect(viewport).toBeFocused();
+};
+
+const backToCockpit = async (context: StepContext): Promise<void> => {
+  await context.page.getByRole('link', { name: 'Classic cockpit' }).click();
+  await openCockpit(context);
+};
+
+export const keyboardModel = (id: string): Step => ({
+  id: `${id}.keyboard-model`,
+  title: 'Sketch and extrude a part with the keyboard alone, with hotkeys named in tooltips',
+  run: async (context) => {
+    const { page, expect } = context;
+    await blockByKeyboard(context);
+    const edit = page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: 'Edit depth' });
+    await expect(edit).toHaveAccessibleDescription(/Edit depth E$/);
+    await edit.hover();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Edit depth' })).toBeVisible();
+    await backToCockpit(context);
+  },
+});
+
+export const undoRedo = (id: string): Step => ({
+  id: `${id}.undo-redo`,
+  title: 'Undo and redo document edits and sketch points with Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z',
+  run: async (context) => {
+    const { page, expect } = context;
+    await blockByKeyboard(context);
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const extrude = tree.getByRole('button', { name: /^Extrude/ });
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(extrude).toHaveCount(0);
+    await expect(tree.getByRole('button', { name: /^Sketch/ })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(tree).toContainText('No features yet. Start with a sketch.');
+    await page.keyboard.press('Shift+ControlOrMeta+z');
+    await page.keyboard.press('Shift+ControlOrMeta+z');
+    await expect(extrude).toContainText('12 mm');
+
+    // Inside a sketch the same keys walk its points, not the document.
+    await page.keyboard.press('s');
+    const panel = page.getByRole('region', { name: 'Sketch' });
+    await expect(panel).toContainText('4 edges');
+    await page.keyboard.press('Backspace');
+    await expect(panel).toContainText('3 edges');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(panel).toContainText('4 edges');
+    await page.keyboard.press('Shift+ControlOrMeta+z');
+    await expect(panel).toContainText('3 edges');
+    // Escape puts the drawing tool away and keeps the points.
+    await page.keyboard.press('Escape');
+    await expect(panel).toContainText('Drawing tool off');
+    await panel.getByRole('button', { name: 'Cancel sketch' }).press('Enter');
+    await expect(extrude).toContainText('12 mm');
+    await backToCockpit(context);
+  },
+});
+
+export const keyboardSelection = (id: string): Step => ({
+  id: `${id}.keyboard-selection`,
+  title: 'Walk the feature tree with arrows and pick faces and edges through the selection filter',
+  run: async (context) => {
+    const { page, expect } = context;
+    await blockByKeyboard(context);
+    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    await tree.getByRole('button', { name: /^Extrude/ }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tree.getByRole('button', { name: 'Hide solid' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    await expect(tree.getByRole('button', { name: /^Sketch/ })).toBeFocused();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await expect(tree.getByRole('button', { name: 'XY plane' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tree.getByRole('button', { name: 'XY plane' })).toHaveAttribute('aria-current', 'true');
+
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    const filter = page.getByRole('toolbar', { name: 'Selection filter' });
+    await page.keyboard.press('Shift+F');
+    await expect(filter.getByRole('button', { name: 'Faces' })).toHaveAttribute('aria-pressed', 'true');
+    await viewport.focus();
+    await page.keyboard.press(']');
+    const face = page.getByRole('region', { name: 'Selected face' });
+    await expect(face).toContainText(/Area[\d,.\s]+mm²/);
+    await page.keyboard.press('Escape');
+    await expect(face).toHaveCount(0);
+    // A real pick in the middle of the framed block lands on one of its faces.
+    await page.keyboard.press('7');
+    await viewport.click();
+    await expect(face).toContainText('Extruded face');
+    await expect(face).toContainText('800 mm²');
+
+    await page.keyboard.press('Shift+E');
+    await page.keyboard.press(']');
+    await expect(page.getByRole('region', { name: 'Selected edge' })).toContainText(/Length\s*40 mm/);
+    await page.keyboard.press('Shift+B');
+    await backToCockpit(context);
+  },
+});

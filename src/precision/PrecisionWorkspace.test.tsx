@@ -23,6 +23,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected = spies.setSelected;
   setDimensions = spies.setDimensions;
   setSketch = spies.setSketch;
+  setFilter() {}
   setExploded = spies.setExploded;
   dispose = spies.dispose;
 } }));
@@ -133,7 +134,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     click('Sample assembly');
     expect(screen.getByLabelText('3D viewport')).toHaveFocus();
     fireEvent.click(tree().getByRole('button', { name: 'Base plate' }));
-    expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base');
+    expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base', undefined);
     expect(spies.setDimensions).toHaveBeenLastCalledWith({ owner: 'slide-base', text: '164 × 92 × 10 mm', onActivate: undefined });
     // A pick in the viewport moves the tree's selection, and the other way round.
     act(() => events().onSelect('carriage'));
@@ -220,7 +221,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
 
   it('offers every standard view from the keyboard-reachable ribbon', async () => {
     await project().mount();
-    const views = within(screen.getByRole('group', { name: 'Standard views' }));
+    const views = within(screen.getByRole('toolbar', { name: 'Standard views' }));
     for (const name of ['Iso', 'Front', 'Back', 'Left', 'Right', 'Top', 'Bottom']) fireEvent.click(views.getByRole('button', { name }));
     expect(spies.setView.mock.calls.map(call => call[0])).toEqual(['isometric', 'front', 'back', 'left', 'right', 'top', 'bottom']);
   });
@@ -232,7 +233,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('could not start WebGL');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
     expect(view.queryByRole('heading', { name: 'No document open' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Iso' })).toBeDisabled();
+    unavailable('Iso');
     expect(screen.getByLabelText('3D viewport')).toHaveAttribute('tabindex', '-1');
     expect(screen.queryByText(/Drag to orbit/)).not.toBeInTheDocument();
     ribbon('New part');

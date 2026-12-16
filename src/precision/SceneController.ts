@@ -1,14 +1,23 @@
 import {
-  AmbientLight, Box3, Color, DirectionalLight, EdgesGeometry, GridHelper, Group,
-  HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
+  AmbientLight, Box3, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
+  GridHelper, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { SketchScene, type SketchPresentation } from './SketchScene';
+import { solidTopology } from './topology';
+
+/** What a click or a bracket key selects. */
+export type SelectionFilter = 'body' | 'face' | 'edge';
+const EDGE_PICK_PIXELS = 8;
+const HIGHLIGHT = '#e09a2b';
 
 /** Camera basis in world space, for orientation indicators. */
 export interface ViewOrientation {
@@ -20,7 +29,8 @@ export interface ViewOrientation {
 export interface SceneEvents {
   onPlanePick?: (plane: SketchPlane) => void;
   onSketchPoint?: (uv: [number, number]) => void;
-  onSelect: (id: string | null) => void;
+  /** `element` names a face or edge of the solid when the filter asks for one. */
+  onSelect: (id: string | null, element?: string) => void;
   onError: (message: string) => void;
   onViewChange: (orientation: ViewOrientation) => void;
 }
@@ -44,6 +54,9 @@ export class SceneController {
   private explosionFrame = 0;
   private explosion = 0;
   private selected: string | null = null;
+  private selectedElement: string | undefined;
+  private filter: SelectionFilter = 'body';
+  private highlight: Mesh | Line2 | null = null;
   private pointerStart: { x: number; y: number } | null = null;
   private width = 1;
   private height = 1;
@@ -124,6 +137,7 @@ export class SceneController {
     this.width = width;
     this.height = height;
     this.renderer.setSize(width, height, false);
+    if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     if (aspectChanged && this.fitted) this.fit();
     else resizeCamera(this.camera, width / height);
     this.invalidate();
@@ -182,17 +196,66 @@ export class SceneController {
     this.setSelected(this.selected);
   }
 
-  setSelected(id: string | null): void {
+  setFilter(filter: SelectionFilter): void {
+    this.filter = filter;
+  }
+
+  setSelected(id: string | null, element?: string): void {
     this.selected = id;
+    this.selectedElement = element;
+    this.clearHighlight();
     for (const mesh of this.meshes) {
-      const selected = mesh.userData.partId === id;
+      // A selected face or edge is marked on its own; the solid keeps its color.
+      const selected = mesh.userData.partId === id && !element;
       // Recolor rather than tint: a glow over a blue solid reads as muddy, not selected.
       (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : this.parts.find(part => part.id === mesh.userData.partId)!.color);
       const edgeMaterial = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
       edgeMaterial.color.set(selected ? '#7a4305' : '#455465');
       edgeMaterial.opacity = selected ? 1 : 0.35;
+      if (element && mesh.userData.partId === id) this.showElement(mesh, element);
     }
     this.invalidate();
+  }
+
+  private featureOf(mesh: Mesh) {
+    return this.parts.find(part => part.id === mesh.userData.partId)!.feature;
+  }
+
+  /** Drawn as a child of its solid, so it follows the exploded view. */
+  private showElement(mesh: Mesh, element: string): void {
+    const topology = solidTopology(this.featureOf(mesh));
+    const edge = topology.edges.find(item => item.key === element);
+    if (edge) {
+      const geometry = new LineGeometry().setPositions(edge.points.flatMap(point => [...point]));
+      const material = new LineMaterial({ color: '#b4610a', linewidth: 4, depthTest: false, transparent: true });
+      material.resolution.set(this.width, this.height);
+      this.highlight = new Line2(geometry, material);
+      this.highlight.renderOrder = 1;
+    } else {
+      const source = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+      const position = source.getAttribute('position'), kept: number[] = [];
+      const corners = [new Vector3(), new Vector3(), new Vector3()];
+      for (let i = 0; i < position.count; i += 3) {
+        const [a, b, c] = corners.map((corner, j) => corner.fromBufferAttribute(position, i + j));
+        const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        const centre = a.clone().add(b).add(c).divideScalar(3);
+        if (topology.faceAt(centre.toArray(), normal.toArray()) === element) kept.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+      }
+      if (source !== mesh.geometry) source.dispose();
+      const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(kept, 3));
+      this.highlight = new Mesh(geometry, new MeshBasicMaterial({ color: HIGHLIGHT, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      // Stepping by keyboard can reach a face turned away, so it also shows faintly through the solid.
+      this.highlight.add(new Mesh(geometry, new MeshBasicMaterial({ color: HIGHLIGHT, side: DoubleSide, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false })));
+    }
+    mesh.add(this.highlight);
+  }
+
+  private clearHighlight(): void {
+    if (!this.highlight) return;
+    this.highlight.removeFromParent();
+    this.highlight.geometry.dispose();
+    for (const object of [this.highlight, ...this.highlight.children as Mesh[]]) (object.material as MeshBasicMaterial).dispose();
+    this.highlight = null;
   }
 
   setDimensions(content: DimensionContent | null): void {
@@ -203,7 +266,7 @@ export class SceneController {
 
   setSketch(presentation: SketchPresentation): void {
     this.sketch.show(presentation);
-    this.canvas.style.cursor = presentation.mode === 'view' ? '' : 'crosshair';
+    this.canvas.style.cursor = presentation.mode === 'view' || presentation.idle ? '' : 'crosshair';
     this.invalidate();
   }
 
@@ -260,23 +323,69 @@ export class SceneController {
     ray.setFromCamera(new Vector2((event.clientX - rect.x) / rect.width * 2 - 1, -(event.clientY - rect.y) / rect.height * 2 + 1), this.camera);
     if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / rect.height)) return;
     this.solids.updateMatrixWorld(true);
+    if (this.filter === 'edge') {
+      this.pickEdge(event.clientX - rect.x, event.clientY - rect.y, ray);
+      return;
+    }
     const hit = ray.intersectObjects(this.meshes, false)[0];
-    this.events.onSelect(hit ? hit.object.userData.partId as string : null);
+    if (!hit) { this.events.onSelect(null); return; }
+    const mesh = hit.object as Mesh, id = mesh.userData.partId as string;
+    if (this.filter === 'body') { this.events.onSelect(id); return; }
+    const local = mesh.worldToLocal(hit.point.clone());
+    this.events.onSelect(id, solidTopology(this.featureOf(mesh)).faceAt(local.toArray(), hit.face!.normal.toArray()));
   };
+
+  /** The visible edge closest to the pointer, measured on screen. */
+  private pickEdge(x: number, y: number, ray: Raycaster): void {
+    const screen = (world: Vector3) => {
+      const p = world.clone().project(this.camera);
+      return new Vector2((p.x + 1) * this.width / 2, (1 - p.y) * this.height / 2);
+    };
+    const pointer = new Vector2(x, y), found: { id: string; element: string; distance: number; at: Vector3 }[] = [];
+    for (const mesh of this.meshes) {
+      for (const edge of solidTopology(this.featureOf(mesh)).edges) {
+        const world = edge.points.map(point => mesh.localToWorld(new Vector3(...point)));
+        for (let i = 1; i < world.length; i++) {
+          const a = screen(world[i - 1]), span = screen(world[i]).sub(a);
+          const length = span.lengthSq();
+          const t = length ? Math.max(0, Math.min(1, pointer.clone().sub(a).dot(span) / length)) : 0;
+          const distance = pointer.distanceTo(a.addScaledVector(span, t));
+          // The camera is orthographic, so a screen fraction is the same fraction in space.
+          if (distance <= EDGE_PICK_PIXELS) found.push({ id: mesh.userData.partId as string, element: edge.key, distance, at: world[i - 1].clone().lerp(world[i], t) });
+        }
+      }
+    }
+    const hit = found.sort((a, b) => a.distance - b.distance).find(candidate => {
+      const p = candidate.at.clone().project(this.camera);
+      ray.setFromCamera(new Vector2(p.x, p.y), this.camera);
+      const depth = ray.ray.direction.dot(candidate.at.clone().sub(ray.ray.origin));
+      return !ray.intersectObjects(this.meshes, false).some(other => other.distance < depth - 0.1);
+    });
+    if (hit) this.events.onSelect(hit.id, hit.element);
+    else this.events.onSelect(null);
+  }
+
+  /** Everything the current filter can select, in a stable order. */
+  private selectable(): { id: string; element?: string }[] {
+    if (this.filter === 'body') return this.parts.map(part => ({ id: part.id }));
+    return this.parts.flatMap(part => {
+      const topology = solidTopology(part.feature);
+      return (this.filter === 'face' ? topology.faces : topology.edges).map(item => ({ id: part.id, element: item.key }));
+    });
+  }
 
   private keyDown = (event: KeyboardEvent) => {
     // Leave browser shortcuts such as find and page zoom alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key.toLowerCase() === 'f') { event.preventDefault(); this.fit(); }
-    // While sketching, solids are not selectable and Escape belongs to the workspace.
-    const selecting = this.sketch.mode === 'view';
-    if (event.key === 'Escape' && selecting) this.events.onSelect(null);
-    if ((event.key === '[' || event.key === ']') && selecting && this.parts.length) {
+    if (event.key === 'f') { event.preventDefault(); this.fit(); }
+    // While sketching, solids are not selectable. Escape belongs to the workspace.
+    if ((event.key === '[' || event.key === ']') && this.sketch.mode === 'view' && this.parts.length) {
       event.preventDefault();
-      const step = event.key === ']' ? 1 : -1;
-      const current = this.parts.findIndex(part => part.id === this.selected);
-      const next = current < 0 ? (step > 0 ? 0 : this.parts.length - 1) : (current + step + this.parts.length) % this.parts.length;
-      this.events.onSelect(this.parts[next].id);
+      const step = event.key === ']' ? 1 : -1, items = this.selectable();
+      const current = items.findIndex(item => item.id === this.selected && item.element === this.selectedElement);
+      const next = items[current < 0 ? (step > 0 ? 0 : items.length - 1) : (current + step + items.length) % items.length];
+      if (next.element) this.events.onSelect(next.id, next.element);
+      else this.events.onSelect(next.id);
     }
     // With an orthographic camera, OrbitControls' dollyOut is what enlarges.
     if (event.key === '+' || event.key === '=') this.controls.dollyOut(1.15);
@@ -287,6 +396,7 @@ export class SceneController {
   snapshot() {
     return {
       selectedId: this.selected,
+      selectedElement: this.selectedElement,
       camera: { position: this.camera.position.toArray(), target: this.controls.target.toArray(), zoom: this.camera.zoom, view: this.camera.matrixWorldInverse.toArray(), projection: this.camera.projectionMatrix.toArray() },
       size: [this.width, this.height],
       sketchMode: this.sketch.mode,
@@ -295,6 +405,7 @@ export class SceneController {
   }
 
   private clearSolids(): void {
+    this.clearHighlight();
     for (const mesh of this.meshes) {
       mesh.geometry.dispose();
       (mesh.material as MeshStandardMaterial).dispose();
