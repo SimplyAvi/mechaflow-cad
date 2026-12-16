@@ -730,11 +730,13 @@ def build_analysis_readiness_preview(
         message.startswith(("No source CAD", "No material", "A single aggregate", "Geometry dimensions", "No load-bearing"))
         for message in review_required
     )
-    state = AnalysisReadinessState.blocked_missing_inputs if blocking_inputs_missing else AnalysisReadinessState.pre_solver_ready
+    # These inputs are derived from the task, not from a study bound to named faces, so this preview
+    # can report what is missing but never that the target is ready to solve.
+    state = AnalysisReadinessState.blocked_missing_inputs if blocking_inputs_missing else AnalysisReadinessState.review_required
     summary = (
-        "Pre-solver ready: explicit loads, constraints, material properties, and expected solver artifacts are recorded. "
-        "This is not a real FEA result."
-        if state is AnalysisReadinessState.pre_solver_ready
+        "Unresolved: no study binds loads and fixtures to named faces here. "
+        "Define one on the part in the 3D workspace. No FEA was run."
+        if state is AnalysisReadinessState.review_required
         else "Review required before meshing or solving: one or more required analysis inputs are missing. No FEA was run."
     )
     excluded = 0 if target_assembly is None else len(target_assembly.parts) - len(assembly_parts)

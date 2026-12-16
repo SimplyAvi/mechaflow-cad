@@ -2221,11 +2221,9 @@ function StrengthInfoPanel({ part }: { part: Part }) {
 function PreSolverReadinessPanel({ readiness, title }: { readiness: Part['analysisReadiness']; title: string }) {
   const material = readiness.material_properties;
   const thermal = readiness.thermal_guidance;
-  const stateLabel = readiness.state === 'pre_solver_ready'
-    ? 'Pre-solver ready'
-    : readiness.state === 'solver_result_available'
-      ? 'Real solver result available'
-      : 'Review required before solve';
+  const stateLabel = readiness.state === 'solver_result_available'
+    ? 'Real solver result available'
+    : 'Review required before solve';
   const trustLabel = readiness.trust_label === 'solver_result'
     ? 'real solver result'
     : readiness.trust_label === 'demo_estimate'

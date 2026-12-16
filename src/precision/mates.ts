@@ -301,6 +301,13 @@ export function removeInstance(assembly: AssemblyDocument, instanceId: string): 
     draft.relationships = draft.relationships
       .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))
       .filter(item => item.instanceIds.length);
+    // A study of a component goes with it. Another study bound to a removed mate keeps the
+    // binding, and says it broke.
+    if (draft.studies) {
+      const removed = new Set(draft.studies.filter(study => study.instanceId === instanceId).map(study => study.id));
+      draft.studies = draft.studies.filter(study => !removed.has(study.id));
+      draft.proposals = draft.proposals.filter(proposal => !proposal.changes.some(change => 'studyId' in change && removed.has(change.studyId)));
+    }
     // A system tree node keeps its part, with or without a component.
     const used = [...draft.instances.map(instance => instance.reference), ...draft.nodes.flatMap(node => node.part ?? [])];
     draft.parts = draft.parts.filter(part => used.some(reference => reference.documentId === part.id && reference.versionId === part.versionId));

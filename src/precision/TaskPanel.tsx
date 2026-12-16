@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { stateNames } from './SketchBrowser';
+import { analysisRefusal, studyFor, subjectOf } from './studies';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
 import type { AuthoringUnit } from '../types';
@@ -163,6 +164,20 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
   </section>;
 }
 
+/** The way into the selected part's study. */
+function StudyAction({ modeling, documents, instanceId }: { modeling: Modeling; documents: Documents; instanceId: string | null }) {
+  const document = documents.active?.file.document;
+  const subject = document && subjectOf(document, instanceId);
+  if (!subject) return null;
+  const refusal = analysisRefusal(subject.part);
+  if (refusal) return <p className="panel-note">{refusal}</p>;
+  return <div className="panel-actions">
+    <button type="button" onClick={() => modeling.newStudy(instanceId)}>
+      {studyFor(document, instanceId) ? `Open study of ${subject.name}` : `New study for ${subject.name}`}
+    </button>
+  </div>;
+}
+
 export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling; documents: Documents; onDone: () => void }) {
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
@@ -210,6 +225,7 @@ export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling;
       <div><dt>Volume</dt><dd>{volume(volumeMm3(selected.feature), units)} {units}³</dd></div>
     </dl>
     {assembling.assembly && <ComponentDetails modeling={modeling} documents={documents} instanceId={selected.id} />}
+    <StudyAction modeling={modeling} documents={documents} instanceId={assembling.assembly ? selected.id : null} />
     <Problem modeling={modeling} />
   </section>;
 

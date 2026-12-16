@@ -34,6 +34,7 @@ import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './Documen
 import { documentSolids } from './documentAdapter';
 import type { DragJoint } from './jointDrag';
 import { ProposalPanel } from './ProposalPanel';
+import { StudyPanel } from './StudyPanel';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
@@ -163,9 +164,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
-  /** Proposals, references and standard parts share the right edge, so one shows at a time.
-   * A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  /** Proposals, references, standard parts and a study share the right edge, so one shows at
+   * a time. A project made just now opens on what was read from its purpose. */
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -174,12 +175,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   /** The system tree node a library part is being chosen for. */
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const partsOpener = useRef<HTMLElement | null>(null);
+  // Asking for a study, from the tree or the model, brings it to the right edge.
+  const [askedStudy, setAskedStudy] = useState(modeling.studying);
+  if (askedStudy !== modeling.studying) {
+    setAskedStudy(modeling.studying);
+    if (modeling.studying) setSide('study');
+  }
+  const studyOpen = side === 'study' && modeling.studying !== null;
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
   const [preview, setPreview] = useState(true);
   const proposeDialog = useRef<HTMLDialogElement>(null);
   const [proposing, setProposing] = useState(false);
-  /** Set when a request was just made, so focus moves on to reviewing it. */
-  const reviewNext = useRef(false);
+  /** Set when a request was just made, so focus moves on to reviewing it: to one
+   * suggestion where it is known which. */
+  const reviewNext = useRef<boolean | string>(false);
   const waiting = (activeDocument ? pendingProposals(activeDocument).length : 0) + suggested;
 
   // What the undecided proposals would add, drawn beside what is built.
@@ -264,7 +273,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    setQueueOpen(waiting > suggested);
+    // A study belongs to the document being left; references and parts do not.
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -496,12 +506,21 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     setQueueOpen(true);
   };
   // The document's own proposals come before the charter's.
-  const focusReview = () => (window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"]):not(.charter-queue *)')
-    ?? window.document.querySelector<HTMLElement>('.precision-queue .proposal'))?.focus({ preventScroll: true });
+  const focusReview = (proposalId?: string) => {
+    const asked = proposalId ? [...window.document.querySelectorAll<HTMLElement>('.precision-queue [data-proposal]')].find(card => card.dataset.proposal === proposalId) : undefined;
+    if (asked) {
+      asked.focus({ preventScroll: true });
+      asked.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    (window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"]):not(.charter-queue *)')
+      ?? window.document.querySelector<HTMLElement>('.precision-queue .proposal'))?.focus({ preventScroll: true });
+  };
   useEffect(() => {
-    if (!reviewNext.current) return;
+    const next = reviewNext.current;
+    if (!next) return;
     reviewNext.current = false;
-    focusReview();
+    focusReview(typeof next === 'string' ? next : undefined);
   });
 
   const proposeTree = () => {
@@ -530,8 +549,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const unsaved = new Set([...sessions].filter(([project, session]) => project !== id && unsavedIn(session)).map(([project]) => project));
   if (documents.tabs.some(atRisk)) unsaved.add(id);
 
+  const closeStudy = () => { setSide(null); modeling.setStudying(null); focusViewport(); };
   const commands = workspaceCommands({
-    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
+    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen,
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners,
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
@@ -627,7 +647,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} home={backToDesign} />
@@ -754,6 +774,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
+      {studyOpen && <StudyPanel key={`${activeDocument?.id}:${modeling.studying!.instanceId}`} modeling={modeling} documents={documents}
+        instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
+        onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
     </main>
 
     <footer className="precision-status">
