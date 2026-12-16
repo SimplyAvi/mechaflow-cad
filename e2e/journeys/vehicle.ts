@@ -290,6 +290,8 @@ export const vehicle: Journey = {
     shared.openAndState('car', sentence, [/240 km\/h top speed/], combustion, recorded),
     shared.askKind('car', 'A car', [combustion, electric]),
     shared.blankProject('car'),
+    // A car asks the most requirements, so it is the tallest card.
+    shared.intentCardFits('car', 'A road car, 300 kg payload, top speed 240 km/h', combustion),
     shared.workspaceIntent('car', sentence, combustion, recorded),
     shared.decompose('car', sentence, combustion, 'Engine', ['Body shell', 'Wheel rim', 'Tire', 'Differential', 'Engine block']),
     screening,
