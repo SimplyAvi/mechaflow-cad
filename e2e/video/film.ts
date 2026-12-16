@@ -64,6 +64,9 @@ export const scrollThrough = async (page: Page, over: Locator, distance: number,
   }
 };
 
+/** How long a step's result stays on screen, however long the work to get there took. */
+const resultOnScreen = 2500;
+
 const narrationSeconds = (id: string): number => {
   const file = join(outputDirectory, 'narration', `${id}.wav`);
   if (!existsSync(file)) throw new Error(`No narration for ${id}. Run scripts/video/narrate.py first.`);
@@ -109,8 +112,8 @@ export async function runEpisode(episode: EpisodeId, steps: FilmStep[], context:
         console.error(`${step.id} failed. Expected: ${step.expected} Screenshot: ${screenshot}`);
         throw error;
       }
-      const remaining = hold * 1000 - (Date.now() - started);
-      if (remaining > 0) await context.page.waitForTimeout(remaining);
+      // As long as the narration, and long enough afterwards to see what happened.
+      if (recording) await context.page.waitForTimeout(Math.max(resultOnScreen, hold * 1000 - (Date.now() - started)));
       timeline.steps.push({ id: step.id, title: step.title, narration: step.narration, start: (started - syncedAt) / 1000, end: (Date.now() - syncedAt) / 1000 });
       writeFileSync(timelineFile, `${JSON.stringify(timeline, null, 2)}\n`);
       console.log(`${step.id} ${step.title}: ok in ${((Date.now() - started) / 1000).toFixed(1)} s`);

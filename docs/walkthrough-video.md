@@ -19,7 +19,7 @@ Also needed: `ffmpeg`, and for the voice an Apple Silicon Mac with `pip install 
 ```
 export VIDEO_OUT=video-out                                  # where the media goes
 python scripts/video/narrate.py --out "$VIDEO_OUT"          # 1. speak every line
-npm run video                                               # 2. record, holding each step as long as its line
+npm run video                                               # 2. record; a step lasts as long as its line, and its result stays up
 node scripts/video/prusaslicer.mjs --out "$VIDEO_OUT"       # 3. the slicer clip (macOS, see below)
 node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. 1-design.mp4, 2-prove.mp4, 3-make.mp4 and .srt
 ```
