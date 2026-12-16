@@ -60,7 +60,7 @@ function readClause(clause: string, first: boolean): PrintingSaid['scope'] | nul
 /** What a sentence says about 3D printing the thing or parts of it. Null where it says
  * nothing clear, such as a frame for a 3D printer. */
 export function printingSaid(sentence: string): PrintingSaid | null {
-  const clauses = sentence.split(/[,;:()]|\s[—–-]\s|\.\s/).map(item => item.trim()).filter(Boolean);
+  const clauses = sentence.split(/[,;:()]|\s[\u2014\u2013-]\s|\.\s/).map(item => item.trim()).filter(Boolean);
   let named: string[] = [], quote = '';
   const process: PrintProcess = /\b(resin|sla|msla)\b/i.test(sentence) ? 'sla' : /\b(sls|powder[- ]bed)\b/i.test(sentence) ? 'sls' : 'fdm';
   for (const [index, clause] of clauses.entries()) {

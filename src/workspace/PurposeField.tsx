@@ -51,6 +51,6 @@ export function PurposeField({ value, onChange, problem, autoFocus = false, fiel
         onChange={event => onChange({ ...value, printEverything: event.target.checked })} />
       I will 3D print every part I make
     </label>
-    <p id={`${id}-print`} className="project-help">Leave it unticked to decide how each part is made after analyzing it.</p>
+    <p id={`${id}-print`} className="project-help">Unticked, only what your sentence says is printed is set. The rest is decided after analysis.</p>
   </div>;
 }

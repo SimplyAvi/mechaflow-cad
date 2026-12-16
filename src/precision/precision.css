@@ -513,6 +513,7 @@
 .study-suggest { margin-top: 10px; }
 .precision-app .study-suggest > button { width: 100%; min-height: 32px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .study-suggest > button:disabled { opacity: 0.6; }
+.precision-app .study-suggest:not(.is-secondary) > button:hover:not(:disabled) { background: #3a4b60; }
 .precision-app .study-suggest.is-secondary > button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 .precision-app .study-suggest p { margin: 6px 0 0; color: var(--pw-muted); }
 .precision-app .study-suggest p button { min-height: 24px; padding: 0 8px; border-color: var(--pw-line); background: white; }
@@ -879,4 +880,6 @@
 .study-next { margin: 10px 0; padding: 10px; border: 1px solid var(--pw-line); border-radius: 6px; }
 .study-next h3 { margin: 0 0 4px; }
 .study-next p { margin: 0 0 8px; line-height: 1.4; }
+.precision-app .study-next button { width: 100%; min-height: 32px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .study-next button:hover:not(:disabled) { background: #3a4b60; }
 .document-material .document-label code { color: var(--pw-graphite); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
