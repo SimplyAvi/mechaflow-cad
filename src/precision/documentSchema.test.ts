@@ -36,6 +36,11 @@ import v210Assembly from '../../tests/fixtures/documents/v210-assembly.mfassembl
 import v210Part from '../../tests/fixtures/documents/v210-part.mfpart.json';
 import v26Assembly from '../../tests/fixtures/documents/v26-assembly.mfassembly.json';
 import v26Part from '../../tests/fixtures/documents/v26-part.mfpart.json';
+import v211Assembly from '../../tests/fixtures/documents/v211-assembly.mfassembly.json';
+import v211Part from '../../tests/fixtures/documents/v211-part.mfpart.json';
+import v211Studied from '../../tests/fixtures/documents/v211-studied.mfassembly.json';
+import decided from '../../tests/fixtures/documents/decided.mfassembly.json';
+import invalidDecisionCases from '../../tests/fixtures/documents/invalid-decision-cases.json';
 import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
@@ -166,13 +171,26 @@ describe('earlier saved documents', () => {
     expect(openDocument(v26Part)).toEqual(featured);
   });
 
-  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(undriven(full))], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, undriven(full)], ['2.9 part', v29Part, featured], ['2.9 assembly', v29Assembly, undriven(full)], ['2.10 part', v210Part, featured], ['2.10 assembly', v210Assembly, full], ['2.9 standard-parts assembly', v29StandardParts, standardParts]])('opens a saved %s from an earlier release', (name, saved, expected) => {
+  it.each([['2.7 part', v27Part, featured], ['2.7 assembly', v27Assembly, unframed(undriven(full))], ['2.8 part', v28Part, featured], ['2.8 assembly', v28Assembly, undriven(full)], ['2.9 part', v29Part, featured], ['2.9 assembly', v29Assembly, undriven(full)], ['2.10 part', v210Part, featured], ['2.10 assembly', v210Assembly, full], ['2.9 standard-parts assembly', v29StandardParts, standardParts], ['2.11 part', v211Part, featured], ['2.11 assembly', v211Assembly, full], ['2.11 studied assembly', v211Studied, studied]])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);
   });
 
   it.each(invalidStudyCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(studied, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('reads decision records unchanged', () => {
+    expect(openDocument(decided)).toEqual(decided);
+  });
+
+  it.each(invalidDecisionCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(decided, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('rejects a part decision about a component', () => {
+    const decisions = [decided.document.decisions[0]];
+    expect(() => openDocument(patched(featured, { '/document/decisions': decisions }))).toThrow('no component');
   });
 
   it('refuses a version 1 file that breaks a rule, as before', () => {

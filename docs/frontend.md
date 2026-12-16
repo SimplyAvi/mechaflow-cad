@@ -73,6 +73,8 @@ Every component is marked **Ground**, **Static**, **Driven** or **Free** in the 
 
 Each component, and each modeled part, can have a [study](document-schema.md#studies): what holds it and what loads it. Start one from the status shown beside it in the tree, the selected solid's panel, or **Study** in the ribbon. The study panel lists what is still needed, takes fixtures and loads on named faces or mates, and can propose them for review with where each came from and why. A complete study reads **Defined, not solved**: no solver runs yet, so there are no results. Parts that stopped matching it, such as a removed face or mate, are flagged as broken. Standard library parts are checked against their rated limits instead and get no study.
 
+**Decisions** records what was considered at a design choice and why one option won, and **Report** turns those records into a Markdown or PDF write-up. See [decision records and the rationale report](design-rationale.md).
+
 ![A study of a mated component, with its fixtures, loads and status](screenshots/study-defined.png)
 
 ### Part tree

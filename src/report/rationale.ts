@@ -1,0 +1,291 @@
+/* The design-rationale report of one project, as plain blocks of content. The screen,
+ * the printed PDF and the Markdown file are all drawn from the same blocks, so they
+ * cannot say different things. Nothing here is computed afresh: figures are the ones
+ * each decision recorded. */
+import { requirementText } from '../intent/brief';
+import { billOfMaterials } from '../library/bom';
+import { sourceById } from '../library/catalog';
+import { itemFor } from '../library/part';
+import { checkSelection, checkText } from '../library/selection';
+import { shortName, stateLabels } from '../references/links';
+import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
+import {
+  resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type PartDocument, type Provenance, type Study,
+} from '../precision/documents';
+import { faceKey } from '../kernel/references';
+import {
+  checkStudy, mateLabel, studiesOf, studyProvenanceLabels, subjectOf, targetOf, vectorText, type KnownFaces,
+} from '../precision/studies';
+import type { KernelFace } from '../kernel/types';
+import type { Labelled } from '../precision/topologyLabels';
+
+export type Cell = string | { text: string; href: string };
+export type Block =
+  | { kind: 'heading'; level: 2 | 3 | 4; text: string }
+  | { kind: 'paragraph'; text: string }
+  | { kind: 'list'; items: Cell[] }
+  | { kind: 'table'; caption: string; head: string[]; rows: Cell[][] };
+export interface Report { title: string; blocks: Block[] }
+
+export interface ReportInput {
+  project: string;
+  purpose: string;
+  /** What the user accepted for the project, in words. */
+  accepted: string[];
+  /** Standards accepted for the project, whether or not a requirement cites them. */
+  standards: CitedReference[];
+  documents: CadDocument[];
+  /** ISO date the report was made. */
+  date: string;
+  facesOf: (part: PartDocument) => { faces: Labelled<KernelFace>[]; known: KnownFaces };
+}
+
+const sources: Record<Provenance, string> = { 'user-stated': 'You said', inferred: 'Inferred', defaulted: 'Assumed' };
+
+/** A part decided about or studied: a part document, or a component of a design. */
+interface Subject { document: CadDocument; instanceId: string | null; part: PartDocument | undefined; name: string }
+
+interface Numbered extends Subject { ref: string; decision: Decision }
+
+function subjectFor(document: CadDocument, instanceId: string | null, recorded: string): Subject {
+  const found = subjectOf(document, instanceId);
+  const name = instanceId === null ? document.name : `${found?.name ?? recorded} in ${document.name}`;
+  return { document, instanceId, part: found?.part, name };
+}
+
+/** Part documents, and the pinned parts of designs that have no document of their own here. */
+function withPinned(documents: CadDocument[]): CadDocument[] {
+  const seen = new Set(documents.map(document => document.id));
+  const pinned = documents.flatMap(document => document.kind === 'assembly' ? document.parts : []).filter(part => {
+    if (seen.has(part.id)) return false;
+    seen.add(part.id);
+    return true;
+  });
+  return [...documents, ...pinned];
+}
+
+export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf }: ReportInput): Report {
+  const blocks: Block[] = [];
+  const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
+  const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
+  const list = (items: Cell[]) => { if (items.length) blocks.push({ kind: 'list', items }); };
+  const table = (caption: string, head: string[], rows: Cell[][], empty: string) => {
+    if (rows.length) blocks.push({ kind: 'table', caption, head, rows });
+    else text(empty);
+  };
+
+  const all = withPinned([...documents].sort((a, b) => a.name.localeCompare(b.name)));
+  const designs = all.filter((document): document is AssemblyDocument => document.kind === 'assembly');
+  const decisions: Numbered[] = all.flatMap(document => decisionsOf(document).map(decision => ({ document, decision })))
+    .map(({ document, decision }, index) => ({ ref: `D${index + 1}`, decision, ...subjectFor(document, decision.instanceId, decision.subject) }));
+
+  const requirements = designs.flatMap(design => (design.brief?.requirements ?? []).map(requirement => ({ design, requirement })))
+    .map((entry, index) => ({ ...entry, ref: `R${index + 1}` }));
+  const requirementRef = (documentId: string, requirementId: string) =>
+    requirements.find(entry => entry.design.id === documentId && entry.requirement.id === requirementId)?.ref;
+  const serving = (documentId: string, requirementId: string) => decisions.filter(({ decision }) =>
+    decision.requirements.some(item => item.documentId === documentId && item.requirementId === requirementId));
+
+  const hasResult = decisions.some(({ decision }) => decision.options.some(option => option.metrics.some(metric => metric.basis === 'result')));
+
+  heading(2, 'About this report');
+  text(`Project: ${project}. Made on ${date}.${purpose ? ` Purpose: ${purpose}` : ''}`);
+  list(accepted);
+  text(`Every figure is labeled. A Result came from a solver run; an Estimate did not, and that includes catalog material values and hand calculations. ${
+    hasResult ? '' : 'No solver has run for any decision here, so this report contains no analysis results. '}It does not certify that anything is safe or compliant.`);
+
+  // Requirement coverage
+  heading(2, 'Requirement coverage');
+  const coverage = requirements.map(({ design, requirement, ref }) => {
+    const made = serving(design.id, requirement.id);
+    const links = (design.referenceLinks ?? []).filter(link => link.requirementId === requirement.id);
+    const parts = design.nodes.filter(node => node.kind === 'part' && node.origin?.requirementIds.includes(requirement.id)).map(node => node.name);
+    const judged = links.filter(link => link.state !== 'not-checked');
+    return [
+      ref, design.name, requirement.label, requirementText(requirement), sources[requirement.provenance],
+      parts.join(', ') || 'None named', made.map(item => item.ref).join(', ') || 'None',
+      links.map(link => `${shortName(link.reference)}: ${stateLabels[link.state]}`).join('; ') || 'None',
+      made.length ? 'Decision recorded' : judged.length ? 'Reference judged, no decision' : 'Not addressed',
+    ];
+  });
+  table('Requirements and what addresses them', ['No.', 'Design', 'Requirement', 'Value', 'Source', 'Parts it bears on', 'Decisions', 'References', 'Coverage'],
+    coverage, 'No requirements are recorded. Start a design from “What are you building?” to record them.');
+
+  // Decisions
+  heading(2, 'Decisions and options considered');
+  if (!decisions.length) text('No decisions have been recorded yet. Open a part or select a component, choose Decisions, and record what you considered.');
+  for (const { ref, decision, document, instanceId, part, name } of decisions) {
+    const chosen = chosenOption(decision);
+    const last = decision.history[decision.history.length - 1];
+    heading(3, `${ref}. ${decision.question}`);
+    text(`Subject: ${name}. Chosen: ${chosen.label}. Recorded by ${decision.author === 'user' ? 'you' : 'automation'} on ${last.at.slice(0, 10)}.`);
+    heading(4, `Options considered for ${ref}`);
+    const columns = [...new Map(decision.options.flatMap(option => option.metrics).map(metric => [metric.key, metric.label])).entries()];
+    blocks.push({
+      kind: 'table', caption: `Options considered for ${ref}`,
+      head: ['Option', ...columns.map(([, label]) => label), 'Outcome'],
+      rows: decision.options.map(option => [
+        option.label,
+        ...columns.map(([key]) => {
+          const metric = option.metrics.find(item => item.key === key);
+          if (!metric || metric.value === null) return 'Not estimated';
+          return `${metricText(metric)} (${basisLabels[metric.basis]}${metric.source ? `: ${metric.source}` : ''})`;
+        }),
+        option.id === chosen.id ? 'Chosen' : `Rejected: ${option.rejectedReason}`,
+      ]),
+    });
+    text(`Why: ${decision.reason}`);
+    const serves = decision.requirements.map(item => {
+      const number = requirementRef(item.documentId, item.requirementId);
+      return `Serves ${number ? `${number}, ` : ''}${item.label}: ${item.value}`;
+    });
+    list([
+      ...serves,
+      ...decision.references.map(reference => citation(`Relies on ${shortName(reference)}${reference.edition ? ` (${reference.edition})` : ''}${shortName(reference) === reference.title ? '' : `: ${reference.title}`}`, reference.url)),
+      ...(serves.length || decision.references.length ? [] : ['Linked to no requirement or reference.']),
+    ]);
+    const methods = methodNotes(decision.options);
+    if (methods.length) {
+      text('How the figures were obtained:');
+      list(methods);
+    }
+    if (decision.history.length > 1) {
+      text('History:');
+      list(decision.history.map(event => `${event.at.slice(0, 10)}, ${event.author === 'user' ? 'you' : 'automation'} chose ${event.chosen}: ${event.reason}`));
+    }
+    list(staleness(document, decision, instanceId, part).map(note => `Check this record: ${note}`));
+  }
+
+  heading(2, 'Rejected alternatives');
+  table('Rejected alternatives', ['Decision', 'Option', 'Why not'], decisions.flatMap(({ ref, decision }) => decision.options
+    .filter(option => option.id !== decision.chosenId).map(option => [`${ref}. ${decision.question}`, option.label, option.rejectedReason!])),
+  'Nothing has been rejected yet.');
+
+  // Standards compliance
+  heading(2, 'Standards compliance matrix');
+  text('Each state is the author’s own judgement with its reason. MechaFlow does not verify compliance with any standard.');
+  const citing = (entryId: string) => decisions.filter(({ decision }) => decision.references.some(item => item.entryId === entryId))
+    .map(item => item.ref).join(', ') || 'None';
+  const rows: Cell[][] = [];
+  const linked = new Set<string>();
+  for (const design of designs) {
+    for (const link of design.referenceLinks ?? []) {
+      linked.add(link.reference.entryId);
+      rows.push([
+        citation(shortName(link.reference), link.reference.url), link.reference.edition ?? 'Not stated',
+        `${requirementRef(design.id, link.requirementId) ?? ''} ${design.brief?.requirements.find(item => item.id === link.requirementId)?.label ?? ''}`.trim(),
+        design.name, stateLabels[link.state], link.reason || 'None given', citing(link.reference.entryId),
+      ]);
+    }
+  }
+  const unlinked = new Map([...standards, ...decisions.flatMap(({ decision }) => decision.references)]
+    .filter(reference => !linked.has(reference.entryId)).map(reference => [reference.entryId, reference]));
+  for (const reference of unlinked.values()) {
+    rows.push([citation(shortName(reference), reference.url), reference.edition ?? 'Not stated', 'No requirement linked', 'Project', 'Not judged', 'None given', citing(reference.entryId)]);
+  }
+  table('Standards and references against requirements', ['Reference', 'Edition', 'Requirement', 'Design', 'State', 'Reason', 'Decisions'], rows,
+    'No standards or references are linked. Link them from a requirement in the workspace.');
+
+  // Studies
+  heading(2, 'Studies');
+  const studied: { subject: Subject; study: Study }[] = all.flatMap(document =>
+    studiesOf(document).map(study => ({ subject: subjectFor(document, study.instanceId, study.name), study })));
+  if (!studied.length) text('No study says yet what holds or loads any part.');
+  for (const { subject, study } of studied) {
+    const { faces, known } = subject.part ? facesOf(subject.part) : { faces: [], known: { building: true } as const };
+    const check = checkStudy(subject.document, study, known);
+    heading(3, `${study.name}: ${subject.name}`);
+    text(check.state === 'defined' ? `Material: ${subject.part?.material?.name ?? 'Not set'}. Defined, not solved: no solver has run, so there are no results.`
+      : check.state === 'checking' ? 'Its faces have not been checked.'
+        : `Unresolved: ${check.issues.join(' ')}`);
+    const where = (record: Study['loads'][number] | Study['fixtures'][number]) => {
+      const target = targetOf(record);
+      if (!target) return 'Whole part';
+      if (target.kind === 'mate') return mateLabel(subject.document, subject.instanceId, target.mateId) ?? 'A mate that is gone';
+      return faces.find(face => face.key === faceKey(target.face))?.label ?? 'A face that could not be named';
+    };
+    table(`Fixtures and loads of ${study.name}`, ['Kind', 'Name', 'Size', 'Where', 'Source', 'Why'], [
+      ...study.fixtures.map(record => ['Fixture', record.name, 'Held', where(record), studyProvenanceLabels[record.provenance], record.reason]),
+      ...study.loads.map(record => ['Load', record.name, vectorText(record), where(record), studyProvenanceLabels[record.provenance], record.reason]),
+    ], 'It has no fixtures or loads yet.');
+  }
+
+  // Standard parts
+  heading(2, 'Standard parts and selection checks');
+  const bought = designs.flatMap(design => billOfMaterials(design).lines.filter(line => line.kind === 'standard').map(line => {
+    const placed = design.instances.filter(instance => {
+      const part = resolvePart(design, instance.reference);
+      const item = itemFor(part);
+      return item ? `${item.itemId}@${item.version}` === line.key : part.versionId === line.key;
+    });
+    const item = itemFor(resolvePart(design, placed[0].reference));
+    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(item, instance.demand).checks.map(checkText)))] : [];
+    const source = item?.ratings[0] && sourceById(item.ratings[0].sourceId);
+    return [
+      design.name, String(line.quantity), line.name, line.designation, line.check || 'Not checked', checks.join(' ') || 'No demand stated',
+      source ? { text: `${source.issuingBody}: ${source.title}`, href: source.url } : 'No rating source',
+    ];
+  }));
+  table('Standard parts, their checks and where the ratings come from', ['Design', 'Qty', 'Part', 'Designation', 'Selection check', 'Demand against rating', 'Rating source'],
+    bought, 'No standard parts are placed in any design.');
+
+  // Open items
+  heading(2, 'Open items and assumptions');
+  const open: string[] = [];
+  for (const { design, requirement, ref } of requirements) {
+    if (requirement.provenance === 'defaulted') open.push(`${ref} ${requirement.label} of ${design.name} is assumed (${requirementText(requirement)}), not stated.`);
+  }
+  const addressed = requirements.filter(({ design, requirement }) => serving(design.id, requirement.id).length).length;
+  if (requirements.length > addressed) open.push(`${requirements.length - addressed} of ${requirements.length} requirements have no recorded decision.`);
+  for (const document of all) {
+    if (document.kind !== 'part' || document.source.kind !== 'custom' || !document.body) continue;
+    const decided = decisions.some(item => item.decision.kind === 'material-process' && item.part?.id === document.id);
+    if (!decided) open.push(`${document.name}: no material decision is recorded (${document.material?.name ?? 'no material set'}).`);
+  }
+  for (const { subject, study } of studied) {
+    const assumed = [...study.fixtures, ...study.loads].filter(record => record.provenance === 'defaulted' || record.provenance === 'estimated');
+    if (assumed.length) open.push(`${study.name} (${subject.name}) rests on assumed or estimated values: ${assumed.map(record => record.name).join(', ')}.`);
+  }
+  for (const { ref, decision, document, instanceId, part } of decisions) {
+    if (staleness(document, decision, instanceId, part).length) open.push(`${ref} ${decision.question} no longer matches its part and should be checked.`);
+  }
+  if (open.length) list(open);
+  else text('Nothing is open in what has been recorded.');
+
+  // Proposals the user decided on
+  heading(2, 'Automated suggestions reviewed');
+  table('Suggestions from automation and what you did with them', ['Document', 'Suggestion', 'Your decision', 'Why it was suggested'],
+    all.flatMap(document => document.proposals.filter(proposal => proposal.status !== 'pending')
+      .map(proposal => [document.name, proposal.title, proposal.status === 'accepted' ? 'Accepted' : 'Rejected', proposal.rationale.join(' ') || 'No reason recorded'])),
+    'No automated suggestions have been decided.');
+
+  return { title: `Design rationale - ${project}`, blocks };
+}
+
+/** A decision about a design as a whole has no part to drift from. */
+function staleness(document: CadDocument, decision: Decision, instanceId: string | null, part: PartDocument | undefined): string[] {
+  return outdated(document, decision, instanceId === null && document.kind === 'assembly' ? undefined : part);
+}
+
+function citation(label: string, url: string | null | undefined): Cell {
+  return url ? { text: label, href: url } : label;
+}
+
+// Markdown
+
+/** Text written by people, kept from turning into markup or HTML. */
+const escape = (value: string): string => value.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\\`*_[\]<>|]/g, '\\$&');
+const inline = (cell: Cell): string => typeof cell === 'string' ? escape(cell)
+  : `[${escape(cell.text)}](<${cell.href.replace(/[<>]/g, encodeURIComponent)}>)`;
+const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+
+export function toMarkdown({ title, blocks }: Report): string {
+  const parts = blocks.map(block => {
+    if (block.kind === 'heading') return `${'#'.repeat(block.level)} ${escape(block.text)}`;
+    // A paragraph must not start a list or a heading of its own.
+    if (block.kind === 'paragraph') return escape(block.text).replace(/^([#+-]|\d+(?=[.)]))/, '\\$1');
+    if (block.kind === 'list') return block.items.map(item => `- ${inline(item)}`).join('\n');
+    return [row(block.head.map(escape)), row(block.head.map(() => '---')), ...block.rows.map(cells => row(cells.map(inline)))].join('\n');
+  });
+  return [`# ${escape(title)}`, ...parts].join('\n\n') + '\n';
+}

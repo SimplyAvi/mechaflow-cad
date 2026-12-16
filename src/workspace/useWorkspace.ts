@@ -55,6 +55,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   /** What the last change did, for the status line. A new object each time. */
   const [announcement, setAnnouncement] = useState<{ text: string } | null>(null);
   const acting = useRef(false);
+  /** The charter change in flight, which the next one waits for. */
+  const charterTurn = useRef(Promise.resolve(true));
 
   useEffect(() => {
     let live = true;
@@ -122,12 +124,16 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     }
     return done;
   };
-  /** A change to one project's charter, which undo takes back. */
-  const changeCharter = async (projectId: string, label: string, message: string, change: (charter: Charter | null) => Charter | null) => {
-    let before: Charter | null = null;
-    const done = await act(async current => { ({ before } = await current.updateCharter(projectId, change)); });
-    if (done) remember(label, message, { kind: 'charter', projectId, charter: before });
-    return done;
+  /** A change to one project's charter, which undo takes back. Suggestions are
+   * decided one click after another, so these queue instead of being refused. */
+  const changeCharter = (projectId: string, label: string, message: string, change: (charter: Charter | null) => Charter | null) => {
+    charterTurn.current = charterTurn.current.then(async () => {
+      let before: Charter | null = null;
+      const done = await act(async current => { ({ before } = await current.updateCharter(projectId, change)); });
+      if (done) remember(label, message, { kind: 'charter', projectId, charter: before });
+      return done;
+    });
+    return charterTurn.current;
   };
   const travel = async (step: typeof undoStep<Past>, verb: string): Promise<void> => {
     const next = (step === undoStep ? history.past : history.future).at(-1)?.state;

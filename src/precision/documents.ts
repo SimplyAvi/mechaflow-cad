@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.11';
+export const DOCUMENT_SCHEMA_VERSION = '2.12';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -110,12 +110,50 @@ export interface Study {
   instanceId: string | null;
   fixtures: StudyFixture[]; loads: StudyLoad[]; metadata: Metadata;
 }
+/** Only a solver run makes a `result`; everything else, catalog values included, is an `estimate`. */
+export type MetricBasis = 'result' | 'estimate';
+export interface DecisionMetric {
+  key: string; label: string; value: number | string | null; unit: string | null;
+  basis: MetricBasis;
+  /** How the figure was obtained, in words. */
+  method: string;
+  /** The run a result came from. Null for an estimate. */
+  source: string | null;
+}
+export interface DecisionOption {
+  id: string; label: string;
+  material: MaterialReference | null; process: string | null; valueMm: number | null;
+  metrics: DecisionMetric[];
+  /** Why it was not chosen. Null on the chosen option. */
+  rejectedReason: string | null;
+}
+export type ParameterField = 'depthMm' | 'diameterMm' | 'radiusMm' | 'distanceMm';
+export interface DecisionRequirement { documentId: string; requirementId: string; label: string; value: string }
+export type DecisionAuthor = 'user' | 'automation';
+export interface DecisionEvent { at: string; chosen: string; reason: string; author: DecisionAuthor }
+/** A design choice: what was chosen, what else was considered and why not. */
+export interface Decision {
+  id: string; kind: 'material-process' | 'parameter' | 'other'; question: string;
+  /** The component decided about, in an assembly. Null for the document itself. */
+  instanceId: string | null;
+  /** The subject's name, so a record still reads after its component is removed. */
+  subject: string;
+  parameter: { featureId: string; field: ParameterField; label: string } | null;
+  options: DecisionOption[]; chosenId: string; reason: string;
+  requirements: DecisionRequirement[];
+  references: CitedReference[];
+  author: DecisionAuthor; history: DecisionEvent[];
+  /** Fingerprints the geometry and study the figures were worked out from. */
+  inputs: string | null;
+  metadata: Metadata;
+}
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
   ports: Port[]; material: MaterialReference | null; source: PartSource;
   proposals: Proposal<PartChange>[];
   studies?: Study[];
+  decisions?: Decision[];
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;
@@ -202,6 +240,7 @@ export interface AssemblyDocument extends DocumentBase {
   relationships: { id: string; kind: 'reference'; instanceIds: string[]; metadata: Metadata }[];
   proposals: Proposal<AssemblyChange>[];
   studies?: Study[];
+  decisions?: Decision[];
 }
 export type CadDocument = PartDocument | AssemblyDocument;
 export interface DocumentFile {

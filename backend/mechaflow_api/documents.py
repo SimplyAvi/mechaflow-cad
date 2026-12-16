@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.11"
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10")
+DOCUMENT_SCHEMA_VERSION = "2.12"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -745,6 +745,101 @@ def _check_proposals(proposals: list[Any]) -> None:
         earlier.add(proposal.id)
 
 
+# Decision records: what was chosen at a design choice, what else was considered and why not.
+
+
+class DecisionMetric(DocumentModel):
+    """One figure an option was compared by. Only a solver run makes a ``result``; everything
+    else, catalog values included, is an ``estimate``."""
+
+    key: Text
+    label: Text
+    value: float | Text | None
+    unit: Text | None
+    basis: Literal["result", "estimate"]
+    # How the figure was obtained, in words.
+    method: Text
+    # The run a result came from. Null for an estimate.
+    source: Text | None
+
+    @model_validator(mode="after")
+    def check_source(self) -> DecisionMetric:
+        if (self.basis == "result") != (self.source is not None):
+            raise ValueError("a result names the run it came from and an estimate has none")
+        return self
+
+
+class DecisionOption(DocumentModel):
+    id: Text
+    label: Text
+    # What choosing it sets: a material and process, or a value of the swept dimension.
+    material: MaterialReference | None
+    process: Text | None
+    value_mm: Length | None
+    metrics: list[DecisionMetric] = Records
+    # Why it was not chosen. Null on the chosen option.
+    rejected_reason: Text | None
+
+
+class DecisionParameter(DocumentModel):
+    """The feature dimension a sweep varies."""
+
+    feature_id: Text
+    field: Literal["depthMm", "diameterMm", "radiusMm", "distanceMm"]
+    label: Text
+
+
+class DecisionRequirement(DocumentModel):
+    """A requirement the decision serves, copied from the design brief that records it."""
+
+    document_id: Text
+    requirement_id: Text
+    label: Text
+    value: Text
+
+
+class DecisionEvent(DocumentModel):
+    """One time the decision was recorded or changed."""
+
+    at: Text
+    chosen: Text
+    reason: Text
+    author: Literal["user", "automation"]
+
+
+class Decision(DocumentModel):
+    id: Text
+    kind: Literal["material-process", "parameter", "other"]
+    question: Text
+    # The component decided about, in an assembly. Null for the document itself.
+    instance_id: Text | None
+    # Names the subject, so a record still reads after its component is removed.
+    subject: Text
+    parameter: DecisionParameter | None
+    options: Annotated[list[DecisionOption], Field(min_length=2, max_length=64)]
+    chosen_id: Text
+    reason: Text
+    requirements: list[DecisionRequirement] = Records
+    references: list[CitedReference] = Records
+    author: Literal["user", "automation"]
+    history: Annotated[list[DecisionEvent], Field(min_length=1, max_length=1000)]
+    # Fingerprints the geometry and study the figures were worked out from, to tell when they
+    # are out of date.
+    inputs: Text | None
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_options(self) -> Decision:
+        ids = _unique(self.options, "decision option")
+        if self.chosen_id not in ids:
+            raise ValueError("the chosen option must be one of those considered")
+        if any((option.id == self.chosen_id) != (option.rejected_reason is None) for option in self.options):
+            raise ValueError("every option but the chosen one needs a reason for rejecting it")
+        if (self.parameter is None) == (self.kind == "parameter"):
+            raise ValueError("a parameter decision, and only that, names the parameter")
+        return self
+
+
 # Parts and assemblies
 
 
@@ -769,6 +864,7 @@ class PartDocument(DocumentModel):
     proposals: list[PartProposal] = Records
     # Optional, like the dependencies above: only a studied part has one.
     studies: list[Study] = Field(default=None, max_length=1000)
+    decisions: list[Decision] = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -826,6 +922,9 @@ class PartDocument(DocumentModel):
                     raise ValueError("sketch has a missing datum plane")
         _unique(self.ports, "port")
         _check_studies(self.studies or [], {None}, "this part")
+        _unique(self.decisions or [], "decision")
+        if any(decision.instance_id is not None for decision in self.decisions or []):
+            raise ValueError("a part decision has no component")
         if any(target.kind == "mate" for target in _targets(self.studies or [])):
             raise ValueError("a part study has no mates to bind to")
         if any(port.face is not None and port.face.feature_id not in feature_ids for port in self.ports):
@@ -1037,6 +1136,7 @@ class AssemblyDocument(DocumentModel):
     relationships: list[ReferenceRelationship] = Records
     proposals: list[AssemblyProposal] = Records
     studies: list[Study] = Field(default=None, max_length=1000)
+    decisions: list[Decision] = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -1059,6 +1159,7 @@ class AssemblyDocument(DocumentModel):
                 raise ValueError("assembly instance references an empty part")
             placed[instance.id] = part
         _check_studies(self.studies or [], set(placed), "a component of this assembly")
+        _unique(self.decisions or [], "decision")
         _unique(self.mates, "mate")
         for mate in self.mates:
             if mate.ends[0].instance_id == mate.ends[1].instance_id:
@@ -1124,7 +1225,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.11"] = Field(alias="schema_version")
+    schema_version: Literal["2.12"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1194,7 +1295,8 @@ def upgrade_document(data: Any) -> Any:
     proposals (2.4), the optional reference links (2.5), the cut, hole, fillet and chamfer
     feature kinds and face names (2.6), an assembly's system tree (2.7), the connector frame
     on mate ends (2.8), the stack primitive and optional instance demand (2.9), the optional
-    drive on a mate (2.10) and the optional per-part studies (2.11). Every change is
+    drive on a mate (2.10), the optional per-part studies (2.11) and the optional decision
+    records (2.12). Every change is
     deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
@@ -1204,8 +1306,8 @@ def upgrade_document(data: Any) -> Any:
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
     # 2.8 and later lack only what is optional: stacks and instance demands (2.9), mate drives
-    # (2.10) and studies (2.11).
-    if version in ("2.8", "2.9", "2.10"):
+    # (2.10), studies (2.11) and decisions (2.12).
+    if version in ("2.8", "2.9", "2.10", "2.11"):
         return upgraded
     document = upgraded.get("document")
     # 2.6 and later already carry the kernel's face names.

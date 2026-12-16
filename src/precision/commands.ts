@@ -59,6 +59,9 @@ export interface CommandContext {
   canMove: boolean;
   onToggleMotion: () => void;
   studyOpen: boolean;
+  decisionsOpen: boolean;
+  onToggleDecisions: (instanceId: string | null) => void;
+  onReport: () => void;
   onToggleReferences: () => void;
   onToggleParts: () => void;
   /** Open the library to insert from it. */
@@ -87,7 +90,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, decisionsOpen, onToggleDecisions, onReport, canMove, onToggleMotion, onToggleReferences, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -244,6 +247,16 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       label: 'Study', expanded: studyOpen, hint: 'Say what holds and loads a part, ready for analysis',
       reason: locked || noDocument || (!studySubject ? 'Select a component first.' : analysisRefusal(studySubject.part)),
       run: () => modeling.newStudy(studySubject!.instanceId),
+    },
+    decisions: {
+      label: 'Decisions', expanded: decisionsOpen, hint: 'Record what was considered, chosen and rejected',
+      reason: locked || noDocument,
+      run: () => onToggleDecisions(assembling.assembly ? component?.id ?? null : null),
+    },
+    report: {
+      label: 'Report', hint: 'Design rationale: the choices of this project and why, as Markdown or PDF',
+      reason: unready || (sketching && 'Finish or cancel the sketch first.'),
+      run: onReport,
     },
 
     insert: {
