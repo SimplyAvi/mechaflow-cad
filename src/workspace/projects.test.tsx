@@ -281,6 +281,25 @@ describe('the desktop workspace folder', () => {
     expect(window.sessionStorage.getItem(FOLDER_ARRIVAL)).toBeNull();
   });
 
+  it('warns before any save that the folder is read-only, with the project still shown', async () => {
+    const { memory, view } = await workspace();
+    command('New part');
+    command('Save');
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Part 1'));
+    view.unmount();
+
+    const readOnly = 'MechaFlow cannot write to the workspace folder “arm”, so changes may not be saved.';
+    render(<PrecisionWorkspace openWorkspace={async () => ({ ...memory.workspace, folder: { ...folder(async () => false), readOnly } })} />);
+    await current('My project');
+    await waitFor(() => expect(tabNames()).toEqual(['Part 1']));
+    expect(screen.getByRole('alert')).toHaveTextContent(readOnly);
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Folder is read-only');
+    fireEvent.click(trigger());
+    expect(screen.getByText('Workspace folder: arm (read-only)')).toBeInTheDocument();
+  });
+
   it('says why a chosen folder was refused, even when the current one cannot be opened', async () => {
     const unreadable = () => Promise.reject(Error('The workspace folder “arm” cannot be opened.'));
     const refused = '“locked” was not opened. MechaFlow cannot write to it.';

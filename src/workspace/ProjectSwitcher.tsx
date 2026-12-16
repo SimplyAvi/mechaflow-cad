@@ -125,7 +125,7 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
         {action(`Close ${active.name}`, () => void projects.close(active))}
         {action(`Delete ${active.name}…`, () => setDialog({ kind: 'delete', project: active }))}
       </div>}
-      {folder && <p className="project-folder">Workspace folder: {folder.name}</p>}
+      {folder && <p className="project-folder">Workspace folder: {folder.name}{folder.readOnly && ' (read-only)'}</p>}
     </div>}
     {error && <div className="project-error" role="alert">
       <p>{error}</p>

@@ -62,6 +62,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty, charters: {} });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Held here so that switching projects does not bring the warning back.
+  const [warned, setWarned] = useState(false);
   const [history, setHistory] = useState<CommandStack<Past>>(emptyStack);
   // Undo means the last thing done: projects until the user works in a document.
   const [leading, setLeading] = useState(false);
@@ -175,6 +177,9 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     status: loaded.status,
     state,
     folder: loaded.folder,
+    /** Set until dismissed when the open folder cannot be written to. */
+    folderWarning: warned ? '' : loaded.folder?.readOnly ?? '',
+    dismissFolderWarning: () => setWarned(true),
     /** Why there is no project storage. */
     unavailable: loaded.unavailable ?? '',
     /** Set when this page shows a folder the user just chose. */

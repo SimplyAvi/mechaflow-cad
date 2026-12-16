@@ -14,7 +14,7 @@ export interface WorkspaceDirectory {
   /** Present where there is a system Trash: move a project's folder under `projects/` into it. */
   trash?(folder: string): Promise<void>;
   /** Present where the user can point the app at another folder. */
-  folder?: { name: string; choose(): Promise<boolean> };
+  folder?: { name: string; readOnly?: string; choose(): Promise<boolean> };
 }
 
 /** A project directory whose handle is looked up on first use and, when a write
@@ -112,7 +112,7 @@ export async function openDesktopWorkspace(bridge: DesktopProjectBridge | undefi
       return true;
     },
     trash: folder => bridge.trashProject(info.context, folder),
-    folder: { name: info.name, choose: () => bridge.chooseWorkspace(info.context) },
+    folder: { name: info.name, readOnly: info.readOnly, choose: () => bridge.chooseWorkspace(info.context) },
   };
   const { context, name } = info;
   if (!context || !name) throw Error(info.reason);
