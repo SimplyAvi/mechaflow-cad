@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { stage } from './ci-stage.mjs';
 
 const parsePositiveInteger = (value, name) => {
   const parsed = Number(value);
@@ -54,6 +55,7 @@ const runSmoke = (run) => new Promise(resolve => {
 
 const failures = [];
 for (let run = 1; run <= runs; run += 1) {
+  stage(`desktop reliability: run ${run} of ${runs}`);
   const result = await runSmoke(run);
   if (result.code !== 0) failures.push({ run, ...result });
 }

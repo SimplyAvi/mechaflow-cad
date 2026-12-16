@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { stage } from './ci-stage.mjs';
 import { getFreePorts } from './port-utils.mjs';
 
+stage('captain smoke: desktop launcher');
 const desktopSmoke = spawnSync(process.execPath, ['scripts/desktop-smoke.mjs'], {
   encoding: 'utf8',
   stdio: 'pipe',
@@ -65,7 +67,9 @@ async function waitForApi() {
 }
 
 try {
+  stage('captain smoke: mock backend start');
   await waitForApi();
+  stage('captain smoke: fixture import and local-safe analysis');
 
   const fixtureText = await fs.readFile('data/captain-demo-project.mfcad.json', 'utf8');
   const fixture = JSON.parse(fixtureText);
@@ -132,6 +136,7 @@ try {
   assert.equal(fixtureJob.status, 'solver_unavailable');
   assert.match(fixtureJob.artifacts[0].title, /solver unavailable/i);
 
+  stage('captain smoke: export round trip');
   const exported = await fetchJson('/api/projects/project-open-gripper-demo/export-file');
   assert.equal(exported.format, 'mechaflow-cad.project');
   assert.ok(exported.project.analysis_jobs.length >= fixture.project.analysis_jobs.length + 2, 'export should retain new local jobs');

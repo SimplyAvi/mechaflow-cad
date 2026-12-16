@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stage } from './ci-stage.mjs';
 import { getFreePorts } from './port-utils.mjs';
 
 const [backendPort, frontendPort] = await getFreePorts(2);
@@ -50,6 +51,7 @@ function launch(env, expected) {
   }
 }
 
+stage('desktop smoke: first launch (workspace, rename, export)');
 launch({ MECHAFLOW_WORKSPACE_ROOT: workspace, MECHAFLOW_SMOKE_EXPORT: bundle }, [
   `app:      ${appName}`,
   `backend:  http://127.0.0.1:${backendPort}`,
@@ -62,10 +64,12 @@ launch({ MECHAFLOW_WORKSPACE_ROOT: workspace, MECHAFLOW_SMOKE_EXPORT: bundle }, 
   `${appName} opened a workspace with two projects and kept them apart`,
   `${appName} rendered the classic cockpit`,
 ]);
+stage('desktop smoke: second launch (open the exported bundle)');
 launch({ MECHAFLOW_WORKSPACE_ROOT: elsewhere, MECHAFLOW_SMOKE_IMPORT: bundle }, [
   `${appName} opened an exported bundle in a new workspace`,
 ]);
 
+stage('desktop smoke: checking the workspace folders');
 // What the renderer showed is what the folder holds: two projects, one document each.
 const stored = (...segments) => JSON.parse(readFileSync(path.join(workspace, ...segments), 'utf8'));
 const { projects } = stored('.mechaflow', 'workspace.mfworkspace.json');

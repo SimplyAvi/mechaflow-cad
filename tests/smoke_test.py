@@ -20,6 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 STARTUP_TIMEOUT_SECONDS = 15
 
 
+def stage(name: str) -> None:
+    """Name what is running, so a stopped CI run says where (docs/ci.md)."""
+    print(f"[stage] local app smoke: {name}", flush=True)
+
+
 def stream_output(process: subprocess.Popen[str], lines: queue.Queue[str]) -> None:
     assert process.stdout is not None
     for line in process.stdout:
@@ -85,7 +90,9 @@ def main() -> int:
     reader = threading.Thread(target=stream_output, args=(process, lines), daemon=True)
     reader.start()
     try:
+        stage("waiting for the server to start")
         base_url = read_startup_url(process, lines)
+        stage("API checks")
         health = json.loads(fetch(f"{base_url}/api/health"))
         assert health["ok"] is True
         assert health["status"] == "ok"
@@ -127,10 +134,12 @@ def main() -> int:
             assert traversal_status == 404
             assert b"Project agent memory" not in traversal_body
 
+        stage("frontend module against the live server")
         subprocess.run(
             [node, str(ROOT / "tests" / "frontend_smoke.mjs"), base_url],
             cwd=ROOT,
             check=True,
+            timeout=60,
         )
     finally:
         if process.poll() is None:

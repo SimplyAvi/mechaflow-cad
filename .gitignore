@@ -20,6 +20,7 @@ dist/
 dist-gate/
 test-results/
 playwright-report/
+ci-logs/
 coverage/
 .vite/
 *.local
