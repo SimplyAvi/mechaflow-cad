@@ -98,6 +98,7 @@ describe('the print file of a part in the workspace', () => {
     await openPanel();
     fireEvent.click(await panel().findByRole('button', { name: 'Slice' }));
     const result = within(await panel().findByRole('region', { name: 'Slicing result' }));
+    expect(result.getByText('MechaFlow estimate')).toBeInTheDocument();
     expect(result.getByText('22m 0s')).toBeInTheDocument();
     expect(result.getByText('1.72 m, 5.25 g')).toBeInTheDocument();
     expect(result.getByText(/No G-code is offered/)).toBeInTheDocument();

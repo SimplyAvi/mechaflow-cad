@@ -12,6 +12,7 @@
       "depositMm3PerS": [5, 12],
       "secondsPerLayer": [2, 6],
       "setupMinutes": [5, 15],
+      "motionOverhead": [1.1, 1.35],
       "machineUsdPerHour": [1, 4],
       "materials": {
         "mat-pla-generic": { "usdPerKg": [18, 35], "acrossStrength": 0.55, "acrossStiffness": 0.85 },

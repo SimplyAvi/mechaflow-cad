@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPrintSetup, type PartDocument } from '../precision/documents';
-import { directionText } from '../precision/printing';
+import { directionText, estimatePrint, hoursText } from '../precision/printing';
 import type { KernelEvaluation, KernelPart, MeshTolerance } from '../kernel/types';
 import { stlBytes, threeMfBytes } from './formats';
 import { printable } from './mesh';
@@ -69,13 +69,20 @@ function MeshChecks({ file }: { file: PrintFile }) {
   </>;
 }
 
+function EstimateReference({ part, file }: { part: PartDocument; file: PrintFile }) {
+  const estimate = estimatePrint(part, { mesh: { positions: file.mesh.positions, indices: file.mesh.triangles }, faces: [] });
+  if (!estimate) return null;
+  return <div><dt>MechaFlow estimate</dt><dd>{hoursText(estimate.hours[0])} to {hoursText(estimate.hours[1])}</dd></div>;
+}
+
 type Service = { state: 'checking' } | { state: 'unreachable'; message: string } | { state: 'answered'; status: SlicerStatus };
 type Run = { key: string } & (
   | { phase: 'slicing' } | { phase: 'opening' } | { phase: 'opened' }
   | { phase: 'failed'; message: string } | { phase: 'sliced'; result: SliceResult });
 
-function Slicer({ api, name, file, settings, fileKey, process, announce }: {
+function Slicer({ api, part, name, file, settings, fileKey, process, announce }: {
   api: SlicerApi;
+  part: PartDocument;
   name: string;
   file: PrintFile;
   settings: SliceSettings | null;
@@ -161,6 +168,7 @@ function Slicer({ api, name, file, settings, fileKey, process, announce }: {
     {result && <section className="print-result" aria-label="Slicing result">
       <h4>Sliced by {result.slicer} {result.version ?? ''}</h4>
       <dl className="study-facts print-ranges">
+        <EstimateReference part={part} file={file} />
         <div><dt>Print time</dt><dd>{result.print_time ?? 'Not stated'}</dd></div>
         <div><dt>Filament</dt><dd>{[
           result.filament_mm !== null && `${short(result.filament_mm / 1000)} m`,
@@ -245,7 +253,7 @@ export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlic
             {problem && <p className="study-problem" role="alert">{problem}</p>}
 
             <h3>Slicer</h3>
-            <Slicer api={api} name={part.name} file={built.file} settings={built.settings} fileKey={key} process={setup?.process} announce={announce} />
+            <Slicer api={api} part={part} name={part.name} file={built.file} settings={built.settings} fileKey={key} process={setup?.process} announce={announce} />
           </>}
     </div>
   </section>;

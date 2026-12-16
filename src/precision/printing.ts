@@ -23,6 +23,8 @@ export interface ProcessProfile {
   defaultLayerHeightMm: number;
   secondsPerLayer: number[];
   setupMinutes: number[];
+  /** Multiplier for path planning time omitted by a volume-only flow estimate. */
+  motionOverhead?: number[];
   machineUsdPerHour: number[];
   materials: Record<string, MaterialAssumption>;
   shellMm?: number;
@@ -176,10 +178,12 @@ export function estimatePrint(part: PartDocument, solid: CheckedSolid): PrintEst
     const [low, high] = profile.depositMm3PerS!;
     const flow = setup.layerHeightMm / FLOW_LAYER_MM;
     printed = [deposit, deposit];
-    seconds = range(end => deposit / ([high, low][end] * flow) + layers * perLayer[end] + warmUp[end] * 60);
+    const overhead = profile.motionOverhead ?? [1, 1];
+    seconds = range(end => (deposit / ([high, low][end] * flow) + layers * perLayer[end]) * overhead[end] + warmUp[end] * 60);
     how = [
       `About ${cm3(deposit)} of filament laid: a ${mm(profile.shellMm!)} solid shell, ${setup.infillPercent}% infill inside and ${supportText(support)}.`,
       `${low} to ${high} mm³/s at ${FLOW_LAYER_MM} mm layers, in proportion to layer height, plus ${perLayer[0]} to ${perLayer[1]} s a layer and ${warmUp[0]} to ${warmUp[1]} min to heat and level.`,
+      `Path-time allowance is ${overhead[0]}× to ${overhead[1]}× for perimeter and infill motion, travel and acceleration limits that a volume-only flow calculation cannot see.`,
     ];
   } else {
     seconds = range(end => layers * perLayer[end] + warmUp[end] * 60);
