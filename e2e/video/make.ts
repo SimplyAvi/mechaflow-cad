@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { addConnector, component, documentCommand, expectRecorded, nodePanel, saveDocumentNamed, stateSentence, treeNode } from '../journeys/shared';
+import { addConnector, component, documentCommand, expectRecorded, nodePanel, ribbonTab, saveDocumentNamed, stateSentence, treeNode } from '../journeys/shared';
 import { assembly, project } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 
@@ -90,6 +90,7 @@ export const make: Actions = {
   S26: {
     actions: async ({ page }) => {
       await component(page, 'Upper arm link').click();
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Decisions').click();
       const panel = page.getByRole('region', { name: 'Decisions for Upper arm link' });
       await panel.getByRole('button', { name: 'Compare materials' }).click();
@@ -107,12 +108,14 @@ export const make: Actions = {
       const { page, expect } = context;
       await expect(page.getByRole('list', { name: 'Recorded decisions' })).toContainText('Generic PETG');
       await beat(page, 2000);
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Decisions').click();
       await saveDocumentNamed(context, assembly);
     },
   },
   S27: {
     actions: async ({ page }) => {
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Report').click();
       const report = page.getByRole('article', { name: /design rationale/i });
       await beat(page, 2500);
@@ -216,6 +219,7 @@ export const make: Actions = {
   },
   K1b: {
     actions: async ({ page }) => {
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Analyses').click();
       await rest(page);
     },

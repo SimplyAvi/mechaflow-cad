@@ -43,7 +43,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Constrain a sketch</dt>
       <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
       <dt>Change a solid</dt>
-      <dd>Cut removes a sketched profile. Hole, Fillet and Chamfer work on faces and edges you click or choose from a list. Double-click a feature in the tree to edit it.</dd>
+      <dd>The Features tab groups tools by what they do: Extrude adds material, Cut and Hole remove it, Fillet and Chamfer change edges. Cut removes a sketched profile; draw it on the Sketch tab, or start with Cut. Hole, Fillet and Chamfer take the face or edge already selected, or one you click or choose from a list. Double-click a feature in the tree to edit it.</dd>
       <dt>Assemble parts</dt>
       <dd>New assembly, Insert component, then Mate two points. The first component is grounded. Drag a mated part, or select the mate and use its slider or exact value. Undo takes back each step, and Delete removes the selected mate or component. Only open chains are solved, and nothing checks for collisions.</dd>
       <dt>Wire parts</dt>
@@ -55,7 +55,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Keyboard, with the viewport focused</dt>
       <dd>Arrows pan, Shift + arrows orbit, + and - zoom, [ and ] step through whatever the selection filter allows.</dd>
       <dt>Keyboard, elsewhere</dt>
-      <dd>Tab moves between areas. Arrows move inside the ribbon, view bars and tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then steps back through a sketch: the unfinished shape, the tool, the selection, then an empty sketch.</dd>
+      <dd>Tab moves between areas. Arrows move inside the ribbon, its tabs, the view bars and the tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then steps back through a sketch: the unfinished shape, the tool, the selection, then an empty sketch.</dd>
       <dt>Documents</dt>
       <dd>{window.mechaflowProject
         ? "Saving keeps the document in the project's folder inside your workspace folder. Export writes a copy wherever you choose."

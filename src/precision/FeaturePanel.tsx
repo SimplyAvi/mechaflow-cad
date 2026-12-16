@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
+import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { clearanceThread, holeSizes, tappingThread } from '../library/holeSizes';
 import { isModifier } from './documents';
 import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
@@ -33,6 +35,35 @@ function Depth({ modeling, draft, from }: { modeling: Modeling; draft: Extract<F
   </fieldset>;
 }
 
+/** A hole by type and screw size, which fill the diameter in. A diameter typed by hand is its own size. */
+function HoleSize({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'hole' }> }) {
+  const { units, editor } = modeling;
+  const diameterMm = lengthToMm(Number(draft.diameter), units);
+  const clearance = clearanceThread(diameterMm), tapping = tappingThread(diameterMm);
+  const [type, setType] = useState<'holeMm' | 'tapMm'>(draft.id && !clearance && tapping ? 'tapMm' : 'holeMm');
+  const size = (type === 'holeMm' ? clearance : tapping) ?? '';
+  const inUnits = (mm: number) => String(Number(lengthFromMm(mm, units).toFixed(4)));
+  const fill = (nextType: typeof type, next: string) => {
+    setType(nextType);
+    if (next) editor.change({ diameter: inUnits(holeSizes[next][nextType]) });
+  };
+  return <div className="panel-pair">
+    <label className="panel-field">Hole type
+      <select value={type} onChange={event => fill(event.target.value as typeof type, size)}>
+        <option value="holeMm">Clearance</option>
+        <option value="tapMm">Tap drill</option>
+      </select>
+    </label>
+    <label className="panel-field">Screw size
+      <select value={size} onChange={event => fill(type, event.target.value)}>
+        <option value="" disabled>Custom</option>
+        {Object.entries(holeSizes).map(([name, item]) => <option key={name} value={name}>{name}, {inUnits(item[type])} {units}</option>)}
+      </select>
+    </label>
+    {type === 'tapMm' && <p className="panel-note panel-wide">The hole is drilled for tapping. The thread is not modeled.</p>}
+  </div>;
+}
+
 function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'hole' }> }) {
   const { units, editor, topology, part, setPreview } = modeling;
   const faces = useMemo(() => topology && part ? faceLabels(topology, part).filter(face => face.item.surface === 'plane') : [], [topology, part]);
@@ -51,6 +82,7 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
       <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
       <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
     </div>
+    <HoleSize key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
     <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
     <Depth modeling={modeling} draft={draft} from="Measured into the part from the start face." />
   </>;

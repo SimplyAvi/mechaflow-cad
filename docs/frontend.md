@@ -53,6 +53,19 @@ It renders solids from analytic primitives and extruded profiles, with orbit, pa
 
 Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by step inside a sketch; history is kept in memory only. Every command is defined once in `commands.ts`, which drives the ribbon, the tooltips, the hotkeys and the list of shortcuts under Help, where single-key shortcuts can be turned off. A selection filter picks bodies, faces or edges of the solids shown.
 
+### Command ribbon
+
+The ribbon follows the grouping that established mechanical CAD tools use. Tabs in the middle hold the commands for the work at hand, and each tooltip names its tab and group:
+
+| Tab | Shown for | Groups |
+| --- | --- | --- |
+| Features | parts | Add material, Remove material, Edges, Reference |
+| Sketch | parts | Sketch, Draw, and Constrain while sketching |
+| Assembly | assemblies | Components, Position, Fasteners, Explode & motion, Electrical |
+| Analyze | parts and assemblies | Studies, Check, Rationale |
+
+Document, Edit, Automate, Parts and View stay beside the tabs. The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Fillet or Chamfer.
+
 ### Proposals
 
 `Propose…` takes a sentence and starts a blank part or assembly holding proposed changes; nothing is applied until you accept it. The review queue shows each proposal's changes, its reason and its inputs, marked as said by you, default or set by you. `Accept`, `Edit` and `Reject` decide it. A decided card offers `Undo accept` or `Undo reject`, and Ctrl/Cmd+Z steps back through decisions like any other edit. Undecided geometry is drawn dashed and translucent, and cannot be selected.

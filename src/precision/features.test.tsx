@@ -166,6 +166,121 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 9 * 4, 5));
   });
 
+  it('groups the modeling tools under tabs, as established CAD tools do', async () => {
+    await workspace();
+    plate();
+    const tabs = () => commands().getAllByRole('tab').map(tab => `${tab.textContent}${tab.getAttribute('aria-selected') === 'true' ? '*' : ''}`);
+    const groups = () => Object.fromEntries(within(commands().getByRole('tabpanel')).getAllByRole('group')
+      .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
+    expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
+    expect(groups()).toEqual({
+      'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Standard holes'],
+      Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'],
+    });
+    // The tooltip names the group; the description stays what the command says.
+    const cut = commands().getByRole('button', { name: 'Cut' });
+    expect(within(cut.parentElement!).getByRole('tooltip')).toHaveTextContent(/^Features · Remove material/);
+    expect(cut).toHaveAccessibleDescription(/^Extruded cut:/);
+
+    const selected = commands().getByRole('tab', { name: 'Features' });
+    selected.focus();
+    fireEvent.keyDown(selected, { key: 'ArrowRight' });
+    expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveFocus();
+    expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
+    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc'] });
+    fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
+    expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Problems'], Rationale: ['Decisions', 'Report'] });
+
+    command('New assembly');
+    expect(tabs()).toEqual(['Assembly*', 'Analyze']);
+    expect(groups()).toEqual({
+      Components: ['Insert component', 'Standard parts', 'Open part', 'Edit in context', 'Remove'], Position: ['Mate', 'Ground'],
+      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
+    });
+    fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
+    expect(groups()).toMatchObject({ Check: ['Problems', 'Size fasteners'] });
+  });
+
+  it('starts a sketch with the tool picked on the Sketch tab', async () => {
+    await workspace();
+    command('New part');
+    command('Rectangle');
+    press('XY', 'Sketch');
+    expect(commands().getByRole('button', { name: 'Rectangle' })).toHaveAttribute('aria-pressed', 'true');
+    addPoint(0, 0);
+    addPoint(40, 20);
+    command('Finish sketch');
+    // Leaving the sketch returns to the features, where the next step is.
+    expect(commands().getByRole('tab', { name: 'Features' })).toHaveAttribute('aria-selected', 'true');
+    command('Extrude');
+    fill('Extrusion depth (mm)', '10');
+    press('Create extrusion', 'Feature');
+    expect(shownSolid().feature.kind).toBe('profile-extrusion');
+  });
+
+  /** Pick the face or edge of the solid that has this label, as a click in the view would. */
+  const select = (filter: 'Faces' | 'Edges', find: (topology: ReturnType<typeof solidTopology>) => string) => {
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Selection filter' })).getByRole('button', { name: filter }));
+    const solid = shownSolid() as unknown as { id: string; feature: Parameters<typeof solidTopology>[0] };
+    act(() => events().onSelect(solid.id, find(solidTopology(solid.feature))));
+  };
+  /** The edge along the middle of the top front of the plate. */
+  const topFront = (topology: ReturnType<typeof solidTopology>) => topology.edges.find(edge =>
+    edge.points.every(([, y, z]) => Math.abs(y) < 1e-6 && Math.abs(z - 10) < 1e-6))!.key;
+
+  it('starts a fillet and a chamfer on the edge already selected', async () => {
+    await workspace();
+    plate();
+    select('Edges', topFront);
+    command('Fillet');
+    const box = await screen.findByRole('checkbox', { name: /^Top \/ Front, 80 mm/ });
+    await waitFor(() => expect(box).toBeChecked());
+    expect(screen.getByRole('group', { name: 'Edges, 1 chosen' })).toBeVisible();
+    fill('Radius (mm)', '3');
+    press('Create fillet', 'Fillet');
+    await waitFor(() => expect(status()).toHaveTextContent('Edges filleted'));
+
+    // On a solid the kernel built, the selection carries its name already.
+    await waitFor(() => expect(shownSolid().feature.kind).toBe('mesh'));
+    select('Edges', topology => topology.edges.find(edge => Math.abs(edge.lengthMm - 30) < 1e-6)!.key);
+    command('Chamfer');
+    expect(await screen.findByRole('group', { name: 'Edges, 1 chosen' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
+    // Closing the panel drops the selection with it: the next one starts empty.
+    command('Chamfer');
+    expect(await screen.findByRole('group', { name: 'Edges, 0 chosen' })).toBeVisible();
+  });
+
+  it('starts a hole on the face already selected, sized by type and screw', async () => {
+    await workspace();
+    plate();
+    select('Faces', topology => topology.faces.find(face => face.label === 'Extruded face')!.key);
+    command('Hole');
+    await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('Start face').selectedOptions[0]).toHaveTextContent('Top face'));
+    expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
+
+    const type = screen.getByLabelText('Hole type'), size = screen.getByLabelText('Screw size');
+    // 5 mm is no screw's clearance hole.
+    expect(size).toHaveValue('');
+    fireEvent.change(size, { target: { value: 'M5' } });
+    expect(screen.getByLabelText('Diameter (mm)')).toHaveValue('5.5');
+    fireEvent.change(type, { target: { value: 'tapMm' } });
+    expect(screen.getByLabelText('Diameter (mm)')).toHaveValue('4.2');
+    expect(screen.getByText(/The thread is not modeled/)).toBeVisible();
+    // A diameter typed by hand is its own size.
+    fill('Diameter (mm)', '7');
+    expect(size).toHaveValue('');
+    fireEvent.change(size, { target: { value: 'M5' } });
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 2.1 ** 2 * 10, 5));
+    // Editing it reads the type and size back from the diameter.
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(screen.getByLabelText('Hole type')).toHaveValue('tapMm');
+    expect(screen.getByLabelText('Screw size')).toHaveValue('M5');
+  });
+
   it('undoes and redoes features as document edits, closing any open editor', async () => {
     await workspace();
     plate();

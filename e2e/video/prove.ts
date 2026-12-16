@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { component, documentCommand, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
+import { component, documentCommand, nodePanel, ribbonTab, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { assembly } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
@@ -112,6 +112,7 @@ export const prove: Actions = {
   S12: {
     actions: async (context) => {
       const { page, expect } = context;
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Problems').or(page.getByRole('button', { name: /^Problems/ })).first().click();
       await expect(page.getByRole('region', { name: 'Problems', exact: true })).toContainText(/nothing to fix/i);
       await beat(page, 2000);
@@ -156,10 +157,12 @@ export const prove: Actions = {
   },
   S14: {
     actions: async ({ page, expect }) => {
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Study').click();
       const study = page.getByRole('region', { name: 'Study of Base plate' });
       await study.getByRole('button', { name: 'Propose loads and fixtures' }).click();
       await acceptAll(page);
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Study').click();
       if (!await study.isVisible()) await documentCommand(page, 'Study').click();
       await expect(study).toBeVisible();
