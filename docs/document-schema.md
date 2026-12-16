@@ -62,7 +62,9 @@ An assembly's `nodes` say what the design is made of. It is separate from how it
 
 Each node has an `id`, a `parentId` (null at the top), a `kind` (`subassembly` or `part`), a `name`, a `role` sentence and a `fidelity` target (`placeholder`, `approximate` or `detailed`) with `fidelitySource` (`template` or `user`). A `part` node's `part` pins a part in `parts`, which may still have no solid; a standard part has a `library` source. A parent is a subassembly listed before its children. `origin` records the `templateId`, `templateVersion` and `nodeKey` that produced the node, and the `requirementIds` of the `brief` that bear on it.
 
-The templates are data in `data/system-templates.json` (industrial arm, human arm, jointed hand), read strictly by `src/precision/systemTemplates.ts`. `src/precision/systemTree.ts` turns a brief into one proposal per node, so nothing is added until it is accepted. A template's `standardItems` name kinds of bought part, pinned as items of the `mechaflow.system-templates` library with no size or supplier; choosing a part from the [standard-parts library](standard-parts.md#the-part-tree) replaces one with a real item.
+The templates are data in `data/system-templates.json` (industrial arm, human arm, jointed hand, robot gripper), read strictly by `src/precision/systemTemplates.ts`. `src/precision/systemTree.ts` turns a brief into one proposal per node, so nothing is added until it is accepted. A template's `standardItems` name kinds of bought part, pinned as items of the `mechaflow.system-templates` library with no size or supplier; choosing a part from the [standard-parts library](standard-parts.md#the-part-tree) replaces one with a real item. A template node with `digit` is kept when the design has that digit, one with `finger: n` when it has at least `n` fingers.
+
+A node is not tied to a component by any field of its own. The components that stand for a custom node are the instances of its part document; for a node filled from the library, which several nodes can share, it is the instance with the id `<nodeId>:instance`. A part document for a node starts from the pinned version, so its first save carries that history on. Placing it, or moving its component to a newer version, re-pins the node to that version.
 
 ## Proposals
 
@@ -146,4 +148,3 @@ It records where each later step attaches.
 | Motor sizing | A driven mate's `drive` states the speed and range to meet. No load or torque is recorded yet. |
 | Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). Face names are defined by the [geometry kernel](geometry-kernel.md). Mate-borne loads refer to mate ids. |
 | Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
-| Modeling a tree node | A custom part node pins an empty part. Opening it to model, and placing it, is not built: instances still need a solid. |

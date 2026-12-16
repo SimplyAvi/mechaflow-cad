@@ -25,12 +25,16 @@ export function templateItemOf(node: SystemNode): string | null {
 /** The library parts that can fill a node of this kind. None for kinds the library lacks. */
 export const partsFitting = (templateItem: string): LibraryItem[] => (fitting[templateItem] ?? []).flatMap(id => itemById(id) ?? []);
 
+/** The id of the component a node placed. Library parts are shared between nodes, so for
+ * them only this says which copy is whose. */
+export const nodeInstanceId = (nodeId: string) => `${nodeId}:instance`;
+
 /** Fill a node with a library part: the node refers to it, and it is placed once under
  * the node's name. Choosing again swaps the part and keeps the placement and demand. */
 export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: string): AssemblyDocument {
   const node = assembly.nodes.find(item => item.id === nodeId);
   if (!node?.part) throw Error('That node is no longer a part in this design.');
-  const instanceId = `${nodeId}:instance`;
+  const instanceId = nodeInstanceId(nodeId);
   const before = assembly.instances.find(item => item.id === instanceId);
   const next = insertItem({ ...assembly, instances: assembly.instances.filter(item => item.id !== instanceId) }, itemId);
   const placed = next.instances[next.instances.length - 1];

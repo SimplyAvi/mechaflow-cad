@@ -210,7 +210,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     async openSaved(id: string) {
       changed();
       const open = tabs.find(tab => idOf(tab) === id);
-      if (open) { show(open); return; }
+      if (open) { show(open); setNotice(''); return; }
       setBusy(true);
       setNotice('Opening the saved document…');
       try {
@@ -220,14 +220,17 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       } catch (cause) { setNotice(''); setError(`Could not open that document. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
-    /** Open the part a component was made from: its saved document, or else the copy the assembly holds. */
-    async openPart(part: PartDocument) {
-      if (tabs.some(tab => idOf(tab) === part.id) || savedDocuments.some(item => item.file.document.id === part.id)) return this.openSaved(part.id);
+    /** Open the part behind a component or a tree node. One never saved starts from the copy
+     * the assembly pins, so its first save carries on from that version. */
+    async openPart(pinned: PartDocument) {
+      if (tabs.some(tab => idOf(tab) === pinned.id) || savedDocuments.some(item => item.file.document.id === pinned.id)) {
+        await this.openSaved(pinned.id);
+        return;
+      }
+      const file = saveDocument(pinned);
       changed();
-      // As its own baseline, the copy's first changed save advances past the revision the assembly uses.
-      const file = saveDocument(part);
       show({ file, saved: file, token: null, history: emptyStack() });
-      setNotice(`Opened the copy of ${part.name} held by the assembly.`);
+      setNotice(`Opened ${pinned.name}. Save it to keep it as its own document.`);
     },
     async openFile(source: File) {
       changed();

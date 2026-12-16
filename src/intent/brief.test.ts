@@ -45,6 +45,7 @@ describe('classifying what the user is building', () => {
 
   it.each([
     ['A hand with 4 fingers', 4, 'user-stated'],
+    ['A three-jaw gripper', 3, 'user-stated'],
     ['A hand with four fingers and a thumb', 5, 'inferred'],
     ['A hand with an index finger and a thumb', 2, 'inferred'],
     ['A hand with index, middle and ring fingers', 3, 'inferred'],

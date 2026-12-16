@@ -210,6 +210,66 @@
           ]
         }
       ]
+    },
+    {
+      "id": "hand-robot",
+      "version": 1,
+      "label": "Robot gripper",
+      "appliesTo": ["hand-robot"],
+      "nodes": [
+        { "key": "mount", "name": "Mounting flange", "role": "Bolts the gripper to the robot.", "fidelity": "approximate" },
+        { "key": "body", "name": "Gripper body", "role": "Houses the drive and guides the fingers.", "fidelity": "approximate", "requirements": ["grip-force"] },
+        {
+          "key": "drive", "name": "Finger drive", "role": "Turns one actuator into matched finger motion.", "requirements": ["grip-force"],
+          "children": [
+            { "key": "actuator", "name": "Gripper actuator", "role": "Opens and closes the fingers.", "item": "servo", "requirements": ["grip-force"] },
+            { "key": "linkage", "name": "Drive linkage", "role": "Shares the actuator's motion between the fingers.", "fidelity": "approximate", "requirements": ["grip-force"] },
+            { "key": "bearing", "name": "Drive bearing", "role": "Carries the load on the drive shaft.", "item": "bearing", "requirements": ["grip-force"] }
+          ]
+        },
+        {
+          "key": "finger-1", "name": "Finger 1", "finger": 1, "role": "First contact point of the grasp.", "requirements": ["grip-force"],
+          "children": [
+            { "key": "link", "name": "Finger 1 link", "role": "Carries the pad and follows the drive.", "fidelity": "approximate" },
+            { "key": "pad", "name": "Finger 1 pad", "role": "Contact face that presses on the part.", "requirements": ["grip-force"] }
+          ]
+        },
+        {
+          "key": "finger-2", "name": "Finger 2", "finger": 2, "role": "Closes against the first finger.", "requirements": ["grip-force"],
+          "children": [
+            { "key": "link", "name": "Finger 2 link", "role": "Carries the pad and follows the drive.", "fidelity": "approximate" },
+            { "key": "pad", "name": "Finger 2 pad", "role": "Contact face that presses on the part.", "requirements": ["grip-force"] }
+          ]
+        },
+        {
+          "key": "finger-3", "name": "Finger 3", "finger": 3, "role": "Steadies and centers the part.", "requirements": ["grip-force"],
+          "children": [
+            { "key": "link", "name": "Finger 3 link", "role": "Carries the pad and follows the drive.", "fidelity": "approximate" },
+            { "key": "pad", "name": "Finger 3 pad", "role": "Contact face that presses on the part.", "requirements": ["grip-force"] }
+          ]
+        },
+        {
+          "key": "finger-4", "name": "Finger 4", "finger": 4, "role": "Adds a contact point for wider parts.", "requirements": ["grip-force"],
+          "children": [
+            { "key": "link", "name": "Finger 4 link", "role": "Carries the pad and follows the drive.", "fidelity": "approximate" },
+            { "key": "pad", "name": "Finger 4 pad", "role": "Contact face that presses on the part.", "requirements": ["grip-force"] }
+          ]
+        },
+        {
+          "key": "finger-5", "name": "Finger 5", "finger": 5, "role": "Completes an all-round grasp.", "requirements": ["grip-force"],
+          "children": [
+            { "key": "link", "name": "Finger 5 link", "role": "Carries the pad and follows the drive.", "fidelity": "approximate" },
+            { "key": "pad", "name": "Finger 5 pad", "role": "Contact face that presses on the part.", "requirements": ["grip-force"] }
+          ]
+        },
+        {
+          "key": "electrical", "name": "Electrical", "role": "Powers and controls the gripper.",
+          "children": [
+            { "key": "controller", "name": "Controller", "role": "Commands the grip and holds its force.", "item": "controller-board", "requirements": ["grip-force"] },
+            { "key": "harness", "name": "Cable harness", "role": "Runs power and signal from the robot wrist." }
+          ]
+        }
+      ]
     }
   ]
 }

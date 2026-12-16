@@ -28,8 +28,6 @@
 
 .parts-choosing { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px 8px; padding: 6px 6px 6px 10px; border: 1px solid #6c9bd0; border-radius: 6px; background: #eaf2fc; font-size: 12px; overflow-wrap: anywhere; }
 .precision-app .parts-choosing button { flex: none; min-height: 28px; padding: 2px 8px; border-color: var(--pw-line); background: white; }
-.precision-app .system-choose { justify-self: start; margin-top: 8px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
-.precision-app .system-choose:hover:not(:disabled) { background: #3a4b60; }
 .parts-find { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) 104px; gap: 6px; padding: 0 12px 6px; border-bottom: 1px solid var(--pw-line); }
 .precision-app .parts-count { grid-column: 1 / -1; color: var(--pw-muted); font-size: 11px; }
 /* A short list takes only what it needs, so the detail below gets the rest. */

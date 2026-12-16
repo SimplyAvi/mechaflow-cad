@@ -1,5 +1,5 @@
 import type { StandardView } from './camera';
-import { isModifier, resolvePart, type ConstraintKind } from './documents';
+import { isModifier, type ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
@@ -66,6 +66,10 @@ export interface CommandContext {
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
+  /** Opens the part behind the selected component or tree node, when one is selected. */
+  onOpenPart?: () => void;
+  /** Why the selection has no part to open. */
+  openPartReason?: string;
   onHelp: () => void;
   onToggleTree: () => void;
   onToggleExploded: () => void;
@@ -83,7 +87,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -262,8 +266,8 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     },
     removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
     openPart: {
-      label: 'Open part', hint: 'Open the selected component’s part, to change it or its connectors', reason: needComponent || locked,
-      run: () => void documents.openPart(resolvePart(assembling.assembly!, component!.reference)),
+      label: 'Open part', hint: 'Open the selected component or tree node to model it',
+      reason: locked || (!onOpenPart && (openPartReason ?? 'Select a component or a part in the system tree first.')), run: () => onOpenPart?.(),
     },
     wiring: {
       label: 'Wiring', shortcuts: [{ key: 'w' }], hint: 'Connect pins, route cables and list what to buy', expanded: wiringOpen,
