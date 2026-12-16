@@ -1,0 +1,257 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.6",
+  "document": {
+    "kind": "part",
+    "id": "plate",
+    "definitionId": "plate-def",
+    "revision": 1,
+    "versionId": "plate-v1",
+    "name": "Featured plate",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "plate-XY",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "plate-XZ",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "plate-YZ",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "outline",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "plate-XY",
+        "points": [
+          {
+            "id": "outline-p0",
+            "uv": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "outline-p1",
+            "uv": [
+              80,
+              0
+            ]
+          },
+          {
+            "id": "outline-p2",
+            "uv": [
+              80,
+              30
+            ]
+          },
+          {
+            "id": "outline-p3",
+            "uv": [
+              0,
+              30
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "outline-e0",
+            "kind": "line",
+            "start": "outline-p0",
+            "end": "outline-p1"
+          },
+          {
+            "id": "outline-e1",
+            "kind": "line",
+            "start": "outline-p1",
+            "end": "outline-p2"
+          },
+          {
+            "id": "outline-e2",
+            "kind": "line",
+            "start": "outline-p2",
+            "end": "outline-p3"
+          },
+          {
+            "id": "outline-e3",
+            "kind": "line",
+            "start": "outline-p3",
+            "end": "outline-p0"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "outline",
+        "depthMm": 10,
+        "metadata": {}
+      },
+      {
+        "id": "window",
+        "kind": "sketch",
+        "name": "Sketch 2",
+        "planeId": "plate-XY",
+        "points": [
+          {
+            "id": "window-p0",
+            "uv": [
+              10,
+              10
+            ]
+          },
+          {
+            "id": "window-p1",
+            "uv": [
+              30,
+              10
+            ]
+          },
+          {
+            "id": "window-p2",
+            "uv": [
+              30,
+              20
+            ]
+          },
+          {
+            "id": "window-p3",
+            "uv": [
+              10,
+              20
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "window-e0",
+            "kind": "line",
+            "start": "window-p0",
+            "end": "window-p1"
+          },
+          {
+            "id": "window-e1",
+            "kind": "line",
+            "start": "window-p1",
+            "end": "window-p2"
+          },
+          {
+            "id": "window-e2",
+            "kind": "line",
+            "start": "window-p2",
+            "end": "window-p3"
+          },
+          {
+            "id": "window-e3",
+            "kind": "line",
+            "start": "window-p3",
+            "end": "window-p0"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "cut-1",
+        "kind": "cut",
+        "name": "Cut 1",
+        "sketchId": "window",
+        "depthMm": null,
+        "metadata": {}
+      },
+      {
+        "id": "hole-1",
+        "kind": "hole",
+        "name": "Hole 1",
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "at": [
+          60,
+          15
+        ],
+        "diameterMm": 8,
+        "depthMm": 6,
+        "metadata": {}
+      },
+      {
+        "id": "fillet-1",
+        "kind": "fillet",
+        "name": "Fillet 1",
+        "edges": [
+          {
+            "faces": [
+              {
+                "featureId": "extrude",
+                "face": "end"
+              },
+              {
+                "featureId": "extrude",
+                "face": "side:outline-e0"
+              }
+            ],
+            "index": 0
+          }
+        ],
+        "radiusMm": 2,
+        "metadata": {}
+      },
+      {
+        "id": "chamfer-1",
+        "kind": "chamfer",
+        "name": "Chamfer 1",
+        "edges": [
+          {
+            "faces": [
+              {
+                "featureId": "extrude",
+                "face": "side:outline-e2"
+              },
+              {
+                "featureId": "extrude",
+                "face": "start"
+              }
+            ],
+            "index": 0
+          }
+        ],
+        "distanceMm": 1,
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "plate-body",
+      "featureId": "extrude",
+      "color": "#356caa"
+    },
+    "ports": [],
+    "material": null,
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

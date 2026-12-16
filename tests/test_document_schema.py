@@ -33,9 +33,12 @@ def load(name: str) -> Any:
 
 
 def load_current(name: str) -> Any:
-    """A fixture at the current version, from which its saved version differs only in that number."""
+    """A fixture at the current version: that number and, on an assembly, the empty system tree."""
 
-    return {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
+    saved = {**load(name), "schema_version": DOCUMENT_SCHEMA_VERSION}
+    if saved["document"]["kind"] == "assembly":
+        saved["document"]["nodes"] = []
+    return saved
 
 
 def patched(document: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -77,10 +80,10 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
     untouched = copy.deepcopy(saved)
     upgraded = dump_document(read_document(saved))
     assert saved == untouched
-    # The 2.5 assembly carries reference links, as the current full fixture does.
+    # The 2.5 assembly carries reference links, as the 2.6 full fixture does.
     linked = (version, kind) == ("v25", "assembly.mfassembly.json")
-    assert upgraded == (load("full.mfassembly.json") if linked else load_current(f"v24-{kind}"))
-    assert upgraded["schema_version"] == "2.6"
+    assert upgraded == load_current("v26-assembly.mfassembly.json" if linked else f"v24-{kind}")
+    assert upgraded["schema_version"] == "2.7"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
 
@@ -89,12 +92,25 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
 def test_a_2_2_document_from_before_proposals_opens_with_its_content(name: str) -> None:
     saved = {**load(name), "schema_version": "2.2"}
     expected = copy.deepcopy(saved)
-    expected["schema_version"] = "2.6"
+    expected["schema_version"] = "2.7"
     # Its ports' cap faces take the kernel's names.
     expected = json.loads(json.dumps(expected).replace('"start-cap"', '"start"').replace('"end-cap"', '"end"'))
     document = expected["document"]
     for record in [document, *document.get("parts", [])]:
         record["proposals"] = []
+    if document["kind"] == "assembly":
+        document["nodes"] = []
+    assert dump_document(read_document(saved)) == expected
+
+
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [("v26-part.mfpart.json", "featured.mfpart.json"), ("v26-assembly.mfassembly.json", None)],
+)
+def test_a_2_6_document_opens_with_its_content(saved_name: str, current_name: str | None) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.6"
+    expected = load(current_name) if current_name else load_current(saved_name)
     assert dump_document(read_document(saved)) == expected
 
 

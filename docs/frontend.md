@@ -59,6 +59,10 @@ Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by st
 
 Two recipes exist: a mounting plate with four ISO 273 clearance holes (M3 to M6), and a revolute joint with a NEMA 17 or NEMA 23 motor mount and a link. They read sizes from the sentence by simple rules, not a language model. Proposed sizes are starting values that no analysis has checked, and the joint is recorded but not solved. See [proposals](document-schema.md#proposals).
 
+### Part tree
+
+Starting a design of a kind with a template (industrial arm, human or prosthetic arm, anatomical hand) also proposes its system tree; `Part tree` in the ribbon proposes it for a design that has none. The queue shows it as one tree: accept a node, a node with everything below it, or the whole tree, and set each node's fidelity target. Every node names the template and requirements that produced it. Accepted nodes appear in the model tree as empty parts and subassemblies; standard parts are marked, with no size or supplier chosen. Nothing is shaped, placed or analyzed, and a node's part cannot yet be opened to model.
+
 ### Documents
 
 Work is organized as isolated Part and Assembly documents, each in its own tab; the viewport shows only the active one. You can create, rename, save, open and download documents, or open the built-in sample assembly.

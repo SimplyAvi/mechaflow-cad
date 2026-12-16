@@ -142,17 +142,6 @@ export const crossReference = (id: string, sentence: string, kind: RegExp, requi
   },
 });
 
-export const decompose = (id: string, labels: string[]): Step => ({
-  id: `${id}.decomposes`,
-  title: 'The app proposes a labeled part tree to accept',
-  pending: 'F15',
-  run: async (context) => {
-    await openCockpit(context);
-    const proposal = context.page.getByRole('region', { name: /proposed (part|system) tree/i });
-    for (const label of labels) await context.expect(proposal.getByRole('treeitem', { name: label })).toBeVisible();
-  },
-});
-
 export const buildParts = (id: string, parts: PartSpec[]): Step => ({
   id: `${id}.parts`,
   title: 'Build the labeled parts in their own assembly and find them in the model tree',
@@ -365,6 +354,47 @@ const openWorkspace = async ({ page, expect }: StepContext): Promise<void> => {
   await page.goto(workspacePath);
   await expect(page.getByRole('main', { name: /3D workspace|Document modeling workspace/i })).toBeVisible();
 };
+
+export const decompose = (id: string, sentence: string, kind: RegExp, root: string, labels: string[]): Step => ({
+  id: `${id}.decomposes`,
+  title: 'The app proposes a labeled part tree, applied only when accepted, with a fidelity target per node',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(dialog, sentence, 'Continue');
+    await dialog.getByRole('radio', { name: kind }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+
+    const proposed = page.getByRole('region', { name: /proposed (part|system) tree/i });
+    for (const label of labels) await expect(proposed.getByRole('treeitem', { name: label, exact: true })).toBeVisible();
+    const model = page.getByRole('navigation', { name: 'Feature tree' });
+    await expect(model).toContainText('No components in this assembly');
+    await expect(model.getByRole('treeitem')).toHaveCount(0);
+
+    // Each node says which template and requirement produced it.
+    await proposed.getByRole('treeitem', { name: root, exact: true }).press('Enter');
+    const reviewed = proposed.getByRole('article', { name: root, exact: true });
+    await expect(reviewed).toContainText(/Where it came from.*template.*version \d/is);
+    await expect(reviewed).toContainText(/Kind: /);
+
+    await proposed.getByRole('button', { name: /^Accept all \d+$/ }).click();
+    const built = model.getByRole('tree', { name: 'System tree' });
+    for (const label of labels) await expect(built.getByRole('treeitem', { name: label, exact: true })).toBeVisible();
+
+    const target = built.getByRole('treeitem', { name: labels.at(-1)!, exact: true });
+    await target.press('Enter');
+    const node = page.getByRole('region', { name: 'Selected node' });
+    await node.getByRole('combobox', { name: 'Fidelity target' }).selectOption('detailed');
+    await saveAndReload(context);
+    await expect(built.getByRole('treeitem')).not.toHaveCount(0);
+    await target.press('Enter');
+    await expect(node.getByRole('combobox', { name: 'Fidelity target' })).toHaveValue('detailed');
+
+    await leaveForCockpit(context);
+  },
+});
 
 export const workspaceSolids = (id: string): Step => ({
   id: `${id}.workspace-solids`,

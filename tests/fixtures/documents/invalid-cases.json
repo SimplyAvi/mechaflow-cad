@@ -320,5 +320,41 @@
     "set": {
       "/document/parts/0/proposals/0/changes/0/after/planeId": "gone"
     }
+  },
+  {
+    "name": "a system node under a missing parent",
+    "set": {
+      "/document/nodes/1/parentId": "gone"
+    }
+  },
+  {
+    "name": "a system node under a part",
+    "set": {
+      "/document/nodes/0/parentId": "forearm"
+    }
+  },
+  {
+    "name": "a part node without its part",
+    "set": {
+      "/document/nodes/1/part": null
+    }
+  },
+  {
+    "name": "a subassembly node holding a part",
+    "set": {
+      "/document/nodes/0/kind": "part"
+    }
+  },
+  {
+    "name": "a system node naming a missing part version",
+    "set": {
+      "/document/nodes/1/part/versionId": "gone"
+    }
+  },
+  {
+    "name": "an unknown fidelity target",
+    "set": {
+      "/document/nodes/1/fidelity": "perfect"
+    }
   }
 ]

@@ -3,7 +3,7 @@
  * pinned inside an assembly stay identical after upgrading. */
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
-export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5'];
+export const EARLIER_VERSIONS = ['1.0', '2.0', '2.1', '2.2', '2.4', '2.5', '2.6'];
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -28,11 +28,14 @@ function part(value: unknown, version: unknown): unknown {
 
 function document(value: unknown, version: unknown): unknown {
   if (!isRecord(value)) return value;
+  // From 2.4 a part lacks at most the face names; an assembly lacks only the system tree
+  // (and before 2.5, the reference links, which are optional).
+  if (version === '2.4' || version === '2.5' || version === '2.6') return value.kind === 'assembly' ? { nodes: [], ...value } : value;
   if (value.kind === 'part') return part(value, version);
   if (value.kind !== 'assembly') return value;
   const parts = each(value.parts, item => part(item, version));
-  if (version !== '1.0') return { proposals: [], ...value, parts };
-  return { mates: [], proposals: [], ...value, parts, instances: each(value.instances, instance => fill(instance, () => ({ grounded: false }))) };
+  if (version !== '1.0') return { proposals: [], nodes: [], ...value, parts };
+  return { mates: [], proposals: [], nodes: [], ...value, parts, instances: each(value.instances, instance => fill(instance, () => ({ grounded: false }))) };
 }
 
 /** Faces had no defined names before 2.6, and extrusion caps were written as `start-cap`
@@ -47,7 +50,7 @@ function capNames(value: unknown): unknown {
 /** Bring a saved file to the current version. Anything else is returned unchanged. */
 export function upgradeDocumentFile(file: Json): Json {
   if (!EARLIER_VERSIONS.includes(file.schema_version as string)) return file;
-  // 2.4 lacks only the optional reference links, and 2.5 the feature kinds added since. 2.3 was never released.
-  const filled = file.schema_version === '2.4' || file.schema_version === '2.5' ? file.document : document(file.document, file.schema_version);
-  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: capNames(filled) };
+  // 2.6 already uses the kernel's face names. 2.3 was never released.
+  const filled = document(file.document, file.schema_version);
+  return { ...file, schema_version: DOCUMENT_SCHEMA_VERSION, document: file.schema_version === '2.6' ? filled : capNames(filled) };
 }

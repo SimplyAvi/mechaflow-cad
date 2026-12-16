@@ -50,37 +50,54 @@ function swap(document: CadDocument, collection: Change['collection'], from: unk
   }
 }
 
-/** The document with a proposal's changes made and its status set. */
-function decide<T extends CadDocument>(document: T, id: string, status: Proposal['status'], direction: 'apply' | 'revert' | 'none'): T {
-  return editDocument(document, draft => {
-    const proposal = find(draft, id);
-    const changes: Change[] = direction === 'revert' ? [...proposal.changes].reverse() : proposal.changes;
-    const hadSketch = draft.kind === 'part' && draft.features.some(feature => feature.kind === 'sketch');
-    if (direction !== 'none') {
-      for (const change of changes) {
-        const [from, to] = direction === 'apply' ? [change.before, change.after] : [change.after, change.before];
-        swap(draft, change.collection, from, to);
-      }
+type Direction = 'apply' | 'revert' | 'none';
+
+/** Make a proposal's changes in `draft` and set its status. */
+function settle(draft: CadDocument, id: string, status: Proposal['status'], direction: Direction): void {
+  const proposal = find(draft, id);
+  const changes: Change[] = direction === 'revert' ? [...proposal.changes].reverse() : proposal.changes;
+  const hadSketch = draft.kind === 'part' && draft.features.some(feature => feature.kind === 'sketch');
+  if (direction !== 'none') {
+    for (const change of changes) {
+      const [from, to] = direction === 'apply' ? [change.before, change.after] : [change.after, change.before];
+      swap(draft, change.collection, from, to);
     }
-    // A part is extruded from one sketch, so a proposed one cannot join one already there.
-    // Cuts add further sketches, which other proposals leave alone.
-    const addsSketch = changes.some(change => change.collection === 'features' && !change.before && change.after?.kind === 'sketch');
-    if (direction === 'apply' && hadSketch && addsSketch) throw Error('This part already has a sketch.');
-    proposal.status = status;
-  });
+  }
+  // A part is extruded from one sketch, so a proposed one cannot join one already there.
+  // Cuts add further sketches, which other proposals leave alone.
+  const addsSketch = changes.some(change => change.collection === 'features' && !change.before && change.after?.kind === 'sketch');
+  if (direction === 'apply' && hadSketch && addsSketch) throw Error('This part already has a sketch.');
+  proposal.status = status;
 }
 
-function requirementProblem(document: CadDocument, proposal: Proposal): string | undefined {
+const decide = <T extends CadDocument>(document: T, id: string, status: Proposal['status'], direction: Direction): T =>
+  editDocument(document, draft => settle(draft, id, status, direction));
+
+export function requirementProblem(document: CadDocument, proposal: Proposal): string | undefined {
   const waiting = proposal.requires.map(id => find(document, id)).find(item => item.status !== 'accepted');
   if (!waiting) return undefined;
   return waiting.status === 'rejected' ? `Needs “${waiting.title}”, which you rejected.` : `Accept “${waiting.title}” first.`;
 }
 
-export function acceptProposal<T extends CadDocument>(document: T, id: string): T {
+function checkAcceptable(document: CadDocument, id: string): void {
   const proposal = find(document, id);
   if (proposal.status !== 'pending') throw Error('That proposal is already decided.');
   const problem = requirementProblem(document, proposal);
   if (problem) throw Error(problem);
+}
+
+/** Accept several proposals as one change, in the order given. All of them or none. */
+export function acceptProposals<T extends CadDocument>(document: T, ids: string[]): T {
+  return editDocument(document, draft => {
+    for (const id of ids) {
+      checkAcceptable(draft, id);
+      settle(draft, id, 'accepted', 'apply');
+    }
+  });
+}
+
+export function acceptProposal<T extends CadDocument>(document: T, id: string): T {
+  checkAcceptable(document, id);
   return decide(document, id, 'accepted', 'apply');
 }
 
@@ -89,13 +106,19 @@ export function rejectProposal<T extends CadDocument>(document: T, id: string): 
   return decide(document, id, 'rejected', 'none');
 }
 
+/** What has to be undone before an accepted proposal can be. */
+export function dependencyProblem(document: CadDocument, proposal: Proposal): string | undefined {
+  const dependent = proposalsOf(document).find(item => item.status === 'accepted' && item.requires.includes(proposal.id));
+  return dependent && `Undo “${dependent.title}” first.`;
+}
+
 /** Undo a decision: the proposal waits again, and anything it added is removed. */
 export function reopenProposal<T extends CadDocument>(document: T, id: string): T {
   const proposal = find(document, id);
   if (proposal.status === 'pending') throw Error('That proposal is not decided yet.');
   if (proposal.status === 'rejected') return decide(document, id, 'pending', 'none');
-  const dependent = proposalsOf(document).find(item => item.status === 'accepted' && item.requires.includes(id));
-  if (dependent) throw Error(`Undo “${dependent.title}” first.`);
+  const dependent = dependencyProblem(document, proposal);
+  if (dependent) throw Error(dependent);
   try {
     return decide(document, id, 'pending', 'revert');
   } catch {
@@ -114,6 +137,10 @@ const reason = (step: () => unknown): string | undefined => {
 /** Why a pending proposal cannot be accepted now, or a decided one not undone. */
 export const blockedReason = (document: CadDocument, proposal: Proposal): string | undefined =>
   reason(() => proposal.status === 'pending' ? acceptProposal(document, proposal.id) : reopenProposal(document, proposal.id));
+
+/** Whether accepting would put something new in the view. Tree nodes and empty parts do not. */
+export const addsGeometry = (proposal: Proposal): boolean =>
+  proposal.changes.some(change => change.collection === 'instances' || change.collection === 'features' || change.collection === 'body');
 
 /** The document as it would be with every pending proposal that can be accepted. Never saved. */
 export function previewDocument<T extends CadDocument>(document: T): T {

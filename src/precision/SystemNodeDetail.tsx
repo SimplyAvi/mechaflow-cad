@@ -1,0 +1,55 @@
+import { useId, type ReactNode } from 'react';
+import { provenanceLabels, requirementText } from '../intent/brief';
+import type { DesignBrief, Fidelity } from './documents';
+import type { TreeEntry } from './systemTree';
+import { fidelities, systemTemplates } from './systemTemplates';
+
+const fidelityNames: Record<Fidelity, string> = { placeholder: 'Placeholder', approximate: 'Approximate', detailed: 'Detailed' };
+const fidelityHints: Record<Fidelity, string> = {
+  placeholder: 'Holds its place in the design.',
+  approximate: 'Rough shape and size.',
+  detailed: 'Ready to make.',
+};
+
+/** What a node is, how far to model it, and which template and requirements produced it. */
+export function SystemNodeDetail({ entry, brief, disabled, onFidelity, children }: {
+  entry: TreeEntry;
+  brief: DesignBrief | undefined;
+  disabled: boolean;
+  onFidelity: (fidelity: Fidelity) => void;
+  /** Decisions, where the node is being reviewed. */
+  children?: ReactNode;
+}) {
+  const id = useId();
+  const { node, item } = entry;
+  const origin = node.origin;
+  const template = origin && systemTemplates.templates.find(candidate => candidate.id === origin.templateId);
+  const requirements = origin ? origin.requirementIds.flatMap(key => brief?.requirements.find(requirement => requirement.id === key) ?? []) : [];
+  const type = node.kind === 'subassembly' ? 'Subassembly'
+    : item ? `Standard part: ${systemTemplates.standardItems[item] ?? item}` : 'Custom part';
+
+  return <>
+    <p className="system-type">{type}</p>
+    <p className="system-role">{node.role}</p>
+    {item && <p className="system-note">No size or supplier is chosen yet.</p>}
+    <label className="system-fidelity" htmlFor={`${id}-fidelity`}>Fidelity target</label>
+    <select id={`${id}-fidelity`} value={node.fidelity} disabled={disabled} aria-describedby={`${id}-hint`}
+      onChange={event => onFidelity(event.target.value as Fidelity)}>
+      {fidelities.map(value => <option key={value} value={value}>{fidelityNames[value]}</option>)}
+    </select>
+    <p id={`${id}-hint`} className="system-note">
+      {fidelityHints[node.fidelity]} {node.fidelitySource === 'user' ? 'You set this.' : 'Template default.'}
+    </p>
+    {children}
+    {origin && <div className="system-provenance">
+      <h4>Where it came from</h4>
+      <p>{template ? `${template.label} template` : 'Template'} <span className="system-note">({origin.templateId}, version {origin.templateVersion})</span></p>
+      {requirements.length > 0 && <ul>
+        {requirements.map(requirement => <li key={requirement.id}>
+          <span>{requirement.label}: {requirementText(requirement)}</span>
+          <span className={`intent-source is-${requirement.provenance}`}>{provenanceLabels[requirement.provenance]}</span>
+        </li>)}
+      </ul>}
+    </div>}
+  </>;
+}

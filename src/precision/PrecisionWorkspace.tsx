@@ -22,7 +22,9 @@ import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './Documen
 import { documentSolids } from './documentAdapter';
 import { ProposalPanel } from './ProposalPanel';
 import { ProposeForm } from './ProposeForm';
-import { pendingProposals, previewDocument } from './proposals';
+import { addsGeometry, pendingProposals, previewDocument } from './proposals';
+import { NodeInspector } from './NodeInspector';
+import { builtTree, SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import type { RecipeId } from './recipes';
 import { FeatureTree } from './FeatureTree';
 import { SketchBrowser } from './SketchBrowser';
@@ -145,7 +147,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const waiting = activeDocument ? pendingProposals(activeDocument).length : 0;
 
   // What the undecided proposals would add, drawn beside what is built.
-  const previewing = queueOpen && preview && !sketching && waiting > 0;
+  const previewing = queueOpen && preview && !sketching && activeDocument !== undefined && pendingProposals(activeDocument).some(addsGeometry);
   const proposed = useMemo((): SolidPart[] => {
     if (!previewing || !activeDocument) return [];
     const built = new Set(documentSolids(activeDocument).map(solid => solid.id));
@@ -166,11 +168,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
+  // A selected system tree node, kept until something else is selected.
+  const [nodeId, setNodeId] = useState<string | null>(null);
+  const node = activeDocument?.kind === 'assembly' && !selected
+    ? builtTree(activeDocument).find(entry => entry.node.id === nodeId) : undefined;
+  const briefed = activeDocument?.kind === 'assembly' && activeDocument.brief ? activeDocument : undefined;
+  const treePending = briefed?.proposals.some(item => item.status === 'pending' && item.source.recipeId === SYSTEM_TREE_RECIPE);
+
   const [shownDocument, setShownDocument] = useState(activeDocument?.id);
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
     setQueueOpen(waiting > 0);
+    setNodeId(null);
   }
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
@@ -299,11 +309,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     setPreview(true);
     setQueueOpen(true);
   };
+  const focusReview = () =>
+    window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"])')?.focus({ preventScroll: true });
   useEffect(() => {
     if (!reviewNext.current) return;
     reviewNext.current = false;
-    window.document.querySelector<HTMLElement>('.precision-queue .proposal')?.focus({ preventScroll: true });
+    focusReview();
   });
+
+  const proposeTree = () => {
+    documents.proposeTree();
+    reviewNext.current = true;
+    setQueueOpen(true);
+  };
 
   const toggleExploded = () => {
     scene.current?.setExploded(!exploded);
@@ -330,7 +348,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
     onFit: () => scene.current?.fit(), onView: showView, hasContent,
-    onPropose: () => setProposing(true), onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
+    onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
   const bar = { commands, singleKeys, onExplain: explain };
@@ -346,6 +364,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
     else if (sketching) modeling.escape();
     else if (modeling.selection) modeling.select(null);
+    else if (nodeId) { setNodeId(null); focusViewport(); }
   };
   const saveLatest = useEffectEvent(() => {
     const { save } = commands;
@@ -418,7 +437,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} />
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null}
+            onSelectNode={id => { modeling.select(null); setNodeId(id); }} />
         </>}
       </aside>}
       <div className="precision-viewport">
@@ -462,13 +482,24 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
-          <h2 id="empty-title">Blank design</h2>
-          <p>Its requirements are recorded. Parts are modeled as their own documents; inserting them here is not in this workspace yet.</p>
-          <div className="empty-actions">
-            <button type="button" onClick={() => documents.create('part')}>New part</button>
-            <button type="button" onClick={() => setProposing(true)}>Propose…</button>
-          </div>
+        {briefed && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+          {briefed.nodes.length ? <>
+            <h2 id="empty-title">No geometry yet</h2>
+            <p>The system tree holds empty parts. Nothing is modeled or placed in this assembly yet.</p>
+          </> : <>
+            <h2 id="empty-title">Blank design</h2>
+            <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
+              : 'Its requirements are recorded. Parts are modeled as their own documents; inserting them here is not in this workspace yet.'}</p>
+            <div className="empty-actions">
+              {treePending ? <button type="button" onClick={() => {
+                if (queueOpen) focusReview();
+                else { reviewNext.current = true; setQueueOpen(true); }
+              }}>Review part tree</button>
+                : !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+              <button type="button" onClick={() => documents.create('part')}>New part</button>
+              <button type="button" onClick={() => setProposing(true)}>Propose…</button>
+            </div>
+          </>}
         </section>}
         {activeDocument?.kind === 'assembly' && !activeDocument.brief && !shown.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This assembly is empty</h2>
@@ -492,6 +523,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
         {!error && <TaskPanel modeling={modeling} onDone={focusViewport} />}
+        {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node}
+          onClose={() => { setNodeId(null); focusViewport(); }} />}
         {error && <section className="precision-error" role="alert">
           <h2>3D view unavailable</h2>
           <p>{error}</p>
@@ -503,7 +536,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       {queueOpen && <ProposalPanel documents={documents} units={units} locked={sketching} preview={preview} onPreview={setPreview}
-        onPropose={() => setProposing(true)}
+        onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
     </main>
 

@@ -9,6 +9,7 @@ import type { SceneEvents } from './SceneController';
 import { loadSketchSolver } from './sketchSolver';
 import { solidTopology } from './topology';
 import type { Highlight } from './TopologyScene';
+import { DOCUMENT_SCHEMA_VERSION } from './documents';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -119,7 +120,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
 
     command('Save');
     await waitFor(() => expect(status()).toHaveTextContent('Saved Part 1'));
-    expect((await store.documents.open())!.file).toMatchObject({ schema_version: '2.6', document: { features: [{ kind: 'sketch' }, { kind: 'extrude' }, { kind: 'sketch' }, { kind: 'cut', depthMm: null }] } });
+    expect((await store.documents.open())!.file).toMatchObject({ schema_version: DOCUMENT_SCHEMA_VERSION, document: { features: [{ kind: 'sketch' }, { kind: 'extrude' }, { kind: 'sketch' }, { kind: 'cut', depthMm: null }] } });
     store.view.unmount();
     spies.setParts.mockClear();
     await store.mount();
