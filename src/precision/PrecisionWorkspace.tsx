@@ -269,7 +269,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     return () => window.removeEventListener('keydown', listen);
   }, []);
 
-  const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[modeling.filter];
+  // The filter outlives a document, but its bar is hidden until there is something to pick.
+  const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[solids.length ? modeling.filter : 'body'];
   const instructions = error ? '3D view unavailable'
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'

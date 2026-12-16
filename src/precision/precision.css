@@ -349,7 +349,10 @@
 .selection-filter ~ .proposed-legend { top: 54px; }
 .proposed-legend span { width: 14px; height: 9px; flex: none; border: 1.5px dashed #1459a6; background: #4f9be84d; }
 
-.tree-joint { min-height: 30px; gap: 8px; padding: 3px 6px 3px 8px; }
+.tree-joint { flex-wrap: wrap; min-height: 30px; gap: 0 8px; padding: 3px 6px 3px 8px; }
+/* In a narrow tree the joint's kind drops below its name instead of cutting the name off. */
+.tree-joint .tree-label { flex: 1 0 auto; max-width: calc(100% - 24px); }
+.tree-joint .tree-detail { margin-left: auto; }
 .glyph-joint { border-radius: 50%; }
 .precision-app .feature-tree ul + h2 { margin-top: 14px; }
 

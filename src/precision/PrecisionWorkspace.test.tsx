@@ -329,6 +329,13 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(screen.getByText(`Redid Accept ${title}.`)).toBeInTheDocument();
       press(title, 'Undo accept');
 
+      // The pick hint follows the filter only while something built can be picked.
+      press(title, 'Accept');
+      click('Faces');
+      expect(screen.getByText(/Click a face to select/)).toBeVisible();
+      press(title, 'Undo accept');
+      expect(screen.getByText(/Click a solid to select/)).toBeVisible();
+
       press(title, 'Reject');
       expect(solids()).toEqual([]);
       expect(entry(title).getByText('Rejected')).toBeVisible();
