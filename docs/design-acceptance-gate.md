@@ -9,7 +9,7 @@ The `Design acceptance gate` CI job builds the app, starts the real FastAPI back
 
 Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, being asked which kind, starting a blank design with recorded requirements, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
 
-In the 3D workspace, a sample assembly renders, can be selected and measured, and explodes, a named part document can be saved and survives a reload, a part can be sketched and extruded into a solid, and a sketch can be constrained from under-defined to fully defined, shows when it is over-defined, and drives the size of its solid.
+In the 3D workspace, a sample assembly renders, can be selected and measured, and explodes, a named part document can be saved and survives a reload, a part can be sketched and extruded into a solid, and a sketch can be constrained from under-defined to fully defined, shows when it is over-defined, and drives the size of its solid. The same part can be modeled with the keyboard alone, edits, sketch geometry and constraints can be undone and redone, the feature tree can be walked with arrows, and faces and edges can be picked through the selection filter.
 
 It does not prove that the model is real CAD. Cockpit parts are still box and cylinder proxies, joint types are labels, and the analysis is screening, not FEA. The steps that would prove more are written already and marked pending.
 

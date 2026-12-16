@@ -51,6 +51,8 @@ The workspace lives in `src/precision/`. A part is modeled by picking a datum pl
 
 It renders solids from analytic primitives and extruded profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, and an exploded view. The meshes are for display, not exact B-rep solids. It does not talk to the backend.
 
+Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by step inside a sketch; history is kept in memory only. Every command is defined once in `commands.ts`, which drives the ribbon, the tooltips, the hotkeys and the list of shortcuts under Help, where single-key shortcuts can be turned off. A selection filter picks bodies, faces or edges of the display solids.
+
 ### Documents
 
 Work is organized as isolated Part and Assembly documents, each in its own tab; the viewport shows only the active one. You can create, rename, save, open and download documents, or open the built-in sample assembly.

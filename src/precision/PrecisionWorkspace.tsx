@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
 import { SceneController, type ViewOrientation } from './SceneController';
 import ViewCube from './ViewCube';
+import { CommandButton } from './CommandButton';
 import type { StandardView } from './camera';
 import type { SketchPlane, SolidPart } from './model';
 import { cockpitHref } from './route';
@@ -13,7 +14,11 @@ import { atRisk, saveState, useDocuments } from './useDocuments';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
 import { FeatureTree } from './FeatureTree';
 import { SketchBrowser } from './SketchBrowser';
+import { HelpDialog } from './HelpDialog';
+import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
+import { workspaceCommands, type Command } from './commands';
+import { SelectionFilterBar, ViewBar } from './ViewportBars';
 import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
 import { sizeText, useModeling } from './useModeling';
@@ -21,19 +26,14 @@ import type { AuthoringUnit } from '../types';
 import type { DesignBrief } from './documents';
 import './precision.css';
 
-const views: { view: StandardView; label: string }[] = [
-  { view: 'isometric', label: 'Iso' },
-  { view: 'front', label: 'Front' },
-  { view: 'back', label: 'Back' },
-  { view: 'left', label: 'Left' },
-  { view: 'right', label: 'Right' },
-  { view: 'top', label: 'Top' },
-  { view: 'bottom', label: 'Bottom' },
-];
 /** Looking straight at a plane puts its U axis to the right and V up. */
 const planeViews: Record<SketchPlane, StandardView> = { XY: 'top', XZ: 'front', YZ: 'right' };
 const unitNames: Record<AuthoringUnit, string> = { mm: 'Millimeters', cm: 'Centimeters', m: 'Meters', in: 'Inches' };
 
+const SINGLE_KEYS = 'mechaflow.single-key-shortcuts';
+const storedSingleKeys = () => {
+  try { return window.localStorage.getItem(SINGLE_KEYS) !== 'off'; } catch { return true; }
+};
 /** The tree stays open where there is room beside the canvas. */
 const roomForTree = () => !window.matchMedia?.('(max-width: 760px)').matches;
 
@@ -58,6 +58,8 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const [exploded, setExploded] = useState(false);
   const [error, setError] = useState('');
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
+  const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
+  const focused = useRef<Element | null>(null);
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only.
   const solidKey = JSON.stringify({ document: activeDocument?.id, parts: solids.map(part => ({ ...part, name: '' })) });
@@ -77,14 +79,14 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const onPlanePick = useEffectEvent(modeling.pickPlane);
   const onSketchPoint = useEffectEvent(modeling.click);
   const onLabel = useEffectEvent(modeling.openDimension);
-  const onPick = useEffectEvent((id: string | null) => modeling.select(id ? { kind: 'solid', id } : null));
+  const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
 
   // A ref callback, so the scene exists before the effects below and leaves with its canvas.
   const attachScene = useCallback((node: HTMLCanvasElement) => {
     canvas.current = node;
     try {
       scene.current = new SceneController(node, {
-        onSelect: id => onPick(id), onError: setError, onViewChange: setOrientation,
+        onSelect: (id, element) => onPick(id, element), onError: setError, onViewChange: setOrientation,
         onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
         onLabel: id => onLabel(id),
       });
@@ -119,46 +121,24 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the camera follows the step, not the content.
   }, [frameKey]);
 
+  useEffect(() => {
+    scene.current?.setFilter(modeling.filter);
+  }, [modeling.filter]);
+
   // After the panels have mounted, so the callout can avoid them.
   useEffect(() => {
-    scene.current?.setSelected(selected?.id ?? null);
+    scene.current?.setSelected(selected?.id ?? null, modeling.element?.key);
     scene.current?.setDimensions(dimension);
-  }, [selected, dimension, solidKey]);
+  }, [selected, modeling.element, dimension, solidKey]);
 
-  const saveActive = useEffectEvent(() => {
-    if (sketching) documents.announce('Finish or cancel the sketch before saving.');
-    else void documents.save();
+  const focusViewport = () => canvas.current?.focus({ preventScroll: true });
+  // A control that removes or disables itself would drop focus on the page.
+  useLayoutEffect(() => {
+    const last = focused.current;
+    if (!last || (last.isConnected && !last.matches(':disabled'))) return;
+    focused.current = null;
+    if (window.document.activeElement === window.document.body || window.document.activeElement === last) focusViewport();
   });
-  const escape = useEffectEvent(() => {
-    if (modeling.panel) modeling.openPanel(null);
-    else if (sketching) modeling.escape();
-  });
-  /** Undo and delete while sketching; a text field keeps its own keys. */
-  const edit = useEffectEvent((event: KeyboardEvent) => {
-    if (!sketching || (event.target instanceof HTMLElement && event.target.matches('input, select, textarea'))) return;
-    const command = event.metaKey || event.ctrlKey;
-    if (command && !event.shiftKey && event.key.toLowerCase() === 'z') {
-      event.preventDefault();
-      modeling.undo();
-    } else if (!command && (event.key === 'Delete' || event.key === 'Backspace') && modeling.picked.length) {
-      event.preventDefault();
-      modeling.deletePicked();
-    }
-  });
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (window.document.querySelector('dialog[open]')) return;
-      if (event.key === 'Escape') { escape(); return; }
-      edit(event);
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
-      event.preventDefault(); // never the browser's "save page"
-      // Commit a name still being typed before saving it.
-      if (window.document.activeElement instanceof HTMLInputElement) window.document.activeElement.blur();
-      setTimeout(() => saveActive(), 0);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   const closeDocument = (id: string) => {
     const tab = documents.tabs.find(item => item.file.document.id === id);
@@ -186,30 +166,85 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     setExploded(!exploded);
   };
   const showView = (next: StandardView) => scene.current?.setView(next);
-  const focusViewport = () => canvas.current?.focus({ preventScroll: true });
   const emptyPart = part && !part.features.length && !sketching;
+  // A part with a solid and nothing on screen would look like a failure.
+  const allHidden = part?.body && !sketching && !solids.length && !presentation.sketches.length && !presentation.planes.length;
 
+  const commands = workspaceCommands({
+    documents, modeling, sceneError: error !== '', treeOpen, exploded,
+    onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
+    onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
+    onFit: () => scene.current?.fit(), onView: showView,
+  });
+  const explain = documents.announce;
+  const bar = { commands, singleKeys, onExplain: explain };
+
+  const chooseSingleKeys = (on: boolean) => {
+    setSingleKeys(on);
+    try { window.localStorage.setItem(SINGLE_KEYS, on ? 'on' : 'off'); } catch { /* kept for this visit */ }
+  };
+
+  /** Escape backs out one thing at a time, and never throws away drawn geometry. */
+  const escape = () => {
+    if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
+    else if (sketching) modeling.escape();
+    else if (modeling.selection) modeling.select(null);
+  };
+  const saveLatest = useEffectEvent(() => {
+    const { save } = commands;
+    if (save.reason) explain(save.reason);
+    else save.run();
+  });
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || window.document.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape') { escape(); return; }
+    const target = event.target as HTMLElement;
+    const applies = (shortcut: Shortcut) => {
+      if (!matchesShortcut(event, shortcut)) return false;
+      if (shortcut.viewport && target !== canvas.current && target !== window.document.body) return false;
+      // A field being typed into keeps its own undo.
+      if (shortcut.mod) return !['z', 'y'].includes(shortcut.key) || !isTextEntry(target) || target.dataset.appUndo !== undefined;
+      return singleKeys && !event.repeat && !isTextEntry(target) && !(target instanceof HTMLSelectElement);
+    };
+    const matches = (Object.values(commands) as Command[]).filter(command => command.shortcuts?.some(applies));
+    if (!matches.length) return;
+    event.preventDefault(); // never the browser's "save page" or "open file"
+    if (matches[0] === commands.save) {
+      // Commit a name still being typed before saving it.
+      if (window.document.activeElement instanceof HTMLInputElement) window.document.activeElement.blur();
+      setTimeout(() => saveLatest(), 0);
+      return;
+    }
+    const ready = matches.find(command => !command.reason);
+    if (ready) ready.run();
+    else explain(matches[0].reason as string);
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+
+  const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[modeling.filter];
   const instructions = error ? '3D view unavailable'
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
-      : presentation.mode === 'draw' ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
-        : 'Drag to orbit · Shift-drag to pan · Scroll to zoom · Click a solid to select';
+      : presentation.mode === 'draw'
+        ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
+        : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
-  return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'}>
+  return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
       <div className="precision-brand">
         <span className="brand-symbol" aria-hidden="true">M</span>
         <h1>MechaFlow <span>3D workspace</span></h1>
       </div>
       <nav className="header-actions" aria-label="Workspace">
-        {/* Focus starts on Close, not on the first link in the text. */}
-        <button type="button" onClick={() => { help.current?.showModal(); help.current?.querySelector('button')?.focus(); }}>Help</button>
+        <CommandButton command={commands.help} singleKeys={singleKeys} onExplain={explain} />
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
       </nav>
     </header>
 
-    <Ribbon documents={documents} modeling={modeling} sceneError={error !== ''} treeOpen={treeOpen} exploded={exploded}
-      onOpen={() => openDialog.current?.showModal()} onNewDesign={() => setDesigning(true)} onToggleTree={() => setTreeOpen(open => !open)}
-      onToggleExploded={toggleExploded} onFit={() => scene.current?.fit()} />
+    <Ribbon {...bar} modeling={modeling} />
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
@@ -218,7 +253,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} />
           {activeDocument?.kind === 'assembly' && activeDocument.brief && <RequirementList brief={activeDocument.brief} />}
-          <FeatureTree modeling={modeling} />
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} />
         </>}
       </aside>}
       <div className="precision-viewport">
@@ -228,13 +263,13 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
           tabIndex={error ? -1 : 0}
           role="application"
           aria-label="3D viewport"
-          aria-describedby="viewport-instructions"
+          aria-describedby="viewport-instructions viewport-keys"
           data-selected-id={selected?.id ?? ''}
+          data-selected-element={modeling.element?.key ?? ''}
         />
+        <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
-        <div className="view-bar" role="group" aria-label="Standard views" data-workspace-overlay="true">
-          {views.map(({ view: item, label }) => <button type="button" key={item} disabled={error !== ''} onClick={() => showView(item)}>{label}</button>)}
-        </div>
+        {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
         {storage === 'opening' && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
@@ -252,6 +287,13 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
           <p>Pick a datum plane, draw a closed profile, then extrude it.</p>
           <div className="empty-actions">
             <button type="button" onClick={() => { modeling.startSketch(); focusViewport(); }}>New sketch</button>
+          </div>
+        </section>}
+        {allHidden && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+          <h2 id="empty-title">Everything is hidden</h2>
+          <p>The solid is still part of this document.</p>
+          <div className="empty-actions">
+            <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
         {activeDocument?.kind === 'assembly' && activeDocument.brief && !solids.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
@@ -273,8 +315,10 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
         {error && <section className="precision-error" role="alert">
           <h2>3D view unavailable</h2>
           <p>{error}</p>
+          {documents.tabs.some(atRisk) && <p>There are unsaved changes. Save or download them before reloading.</p>}
           <button type="button" onClick={() => window.location.reload()}>Reload</button>
         </section>}
+        <ViewBar {...bar} />
       </div>
     </main>
 
@@ -298,29 +342,6 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     </dialog>
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
-    <dialog ref={help} className="precision-help" aria-labelledby="help-title">
-      <h2 id="help-title">Using the workspace</h2>
-      <dl>
-        <dt>Start a design</dt>
-        <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
-        <dt>Model a part</dt>
-        <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
-        <dt>Constrain a sketch</dt>
-        <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined. Ctrl or ⌘ + Z undoes, Delete removes the selection.</dd>
-        <dt>Pointer</dt>
-        <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
-        <dt>Keyboard, with the viewport focused</dt>
-        <dd>Arrows pan, Shift + arrows orbit, + and - zoom, F fits, [ and ] step through solids, Escape clears the selection.</dd>
-        <dt>Keyboard, elsewhere</dt>
-        <dd>Left and Right move along the ribbon, Up and Down through the tree. Escape closes an editor.</dd>
-        <dt>Documents</dt>
-        <dd>Ctrl or ⌘ + S saves to this browser's private storage, which clearing site data removes. Download keeps a copy as a file.</dd>
-        <dt>What you are seeing</dt>
-        <dd>Display meshes in millimeters, not exact B-rep solids. The sample is not a solved assembly.</dd>
-        <dt>Constraint solver</dt>
-        <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
-      </dl>
-      <form method="dialog"><button type="submit">Close</button></form>
-    </dialog>
+    <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>;
 }

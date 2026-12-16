@@ -1,10 +1,9 @@
-import { useRef } from 'react';
 import { ORIGIN, type SketchConstraint, type SketchDimension } from './documents';
-import { moveFocus } from './keyboard';
 import { elementNames, refsOf } from './sketchGeometry';
 import { dimensionText } from './sketchLabels';
 import type { DefinitionState } from './sketchSolver';
 import type { Modeling } from './useModeling';
+import { useRovingTree } from './useRovingTree';
 
 export const stateNames: Record<DefinitionState, string> = { under: 'under-defined', full: 'fully defined', over: 'over-defined' };
 
@@ -18,7 +17,7 @@ const dimensionNames = { distance: 'Distance', diameter: 'Diameter', angle: 'Ang
  * viewport offers, with each element's definition state. */
 export function SketchBrowser({ modeling }: { modeling: Modeling }) {
   const { draft, analysis, picked, units, target } = modeling;
-  const list = useRef<HTMLElement>(null);
+  const roving = useRovingTree<HTMLElement>();
   const sketch = draft?.sketch;
   if (!sketch) return <nav className="feature-tree sketch-browser" aria-label="Sketch elements">
     <h2>Geometry</h2>
@@ -44,15 +43,15 @@ export function SketchBrowser({ modeling }: { modeling: Modeling }) {
       : `${constraintNames[item.kind]} · ${subjects}`;
   };
 
-  return <nav ref={list} className="feature-tree sketch-browser" aria-label="Sketch elements"
-    onKeyDown={event => moveFocus(event, 'vertical', '.tree-item')}>
+  return <nav {...roving} className="feature-tree sketch-browser" aria-label="Sketch elements" aria-describedby="sketch-keys">
+    <span id="sketch-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Remove.</span>
     <h2 id="geometry-title">Geometry</h2>
     <ul aria-labelledby="geometry-title">
       {elements.map(id => {
         const state = analysis?.elements.get(id);
         return <li key={id}>
           <div className={`tree-row${picked.includes(id) ? ' is-picked' : ''}${state ? ` is-${state}` : ''}`}>
-            <button type="button" className="tree-item" aria-pressed={picked.includes(id)} onClick={() => modeling.toggle(id)}>
+            <button type="button" className="tree-item" data-tree-item="" aria-pressed={picked.includes(id)} onClick={() => modeling.toggle(id)}>
               <span className="state-mark" aria-hidden="true" />
               <span className="tree-label">{names.get(id)}</span>
               {state && id !== ORIGIN && <><span className="sr-only">, </span><span className="tree-detail">{stateNames[state]}</span></>}
@@ -71,7 +70,7 @@ export function SketchBrowser({ modeling }: { modeling: Modeling }) {
         const name = nameOf(item);
         return <li key={item.id}>
           <div className={`tree-row is-relation${flag ? ' is-over' : ''}${target?.id === item.id ? ' is-picked' : ''}`}>
-            <button type="button" className="tree-item" title={isDimension ? `Edit: ${name}` : name}
+            <button type="button" className="tree-item" data-tree-item="" title={isDimension ? `Edit: ${name}` : name}
               // A dimension opens its editor; a constraint points out what it relates.
               onClick={() => { if (isDimension) modeling.openDimension(item.id); else refsOf(item).forEach(id => { if (!picked.includes(id)) modeling.toggle(id); }); }}>
               <span className="tree-label">{name}</span>

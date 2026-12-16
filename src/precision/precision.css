@@ -67,12 +67,16 @@
 .precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
 .precision-app .ribbon-commands select { border-color: var(--pw-line); background: white; }
 .command { position: relative; display: flex; }
-/* The reason a command is unavailable, shown where the user is looking. */
-.command-reason { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 12px; white-space: normal; pointer-events: none; }
-.command:hover .command-reason, .command:focus-within .command-reason { display: block; }
+/* What a command does, its hotkey, or why it is unavailable. */
+.command-tip { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 12px; line-height: 1.45; text-align: left; white-space: normal; pointer-events: none; }
+.precision-app kbd { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid #ffffff55; border-radius: 4px; font: 11px/1.5 inherit; font-family: inherit; }
+/* A pointer resting shows it after a moment; keyboard focus shows it at once. */
+.command:hover .command-tip { display: block; animation: pw-tip 1ms 450ms backwards; }
+.command:has(:focus-visible) .command-tip { display: block; animation: none; }
 /* From the upper row, drop below the lower one so it covers no other command. */
-.command:nth-child(odd) .command-reason { top: calc(200% + 7px); }
-.ribbon-group:last-child .command-reason { left: auto; right: 0; }
+.ribbon-commands .command:nth-child(odd) .command-tip { top: calc(200% + 7px); }
+.ribbon-group:last-child .command-tip, .header-actions .command-tip { left: auto; right: 0; }
+.view-bar .command-tip { top: auto; bottom: calc(100% + 8px); }
 
 .document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
 .document-tabs ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -116,15 +120,20 @@
 .precision-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .precision-app .precision-canvas:focus-visible { outline-offset: -3px; }
 
-.view-bar { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 1px; max-width: calc(100% - 320px); padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; background: var(--pw-surface); }
-.precision-app .view-bar button { min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.view-bar, .selection-filter { position: absolute; display: flex; gap: 1px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; background: var(--pw-surface); }
+.view-bar { z-index: 2; left: 12px; bottom: 12px; flex-wrap: wrap; max-width: calc(100% - 320px); }
+.selection-filter { z-index: 2; top: 12px; left: 12px; align-items: center; }
+.bar-caption { padding: 0 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .view-bar button, .precision-app .selection-filter button { min-height: 28px; padding: 2px 8px; font-size: 12px; }
 
 .view-cube { position: absolute; top: 12px; right: 12px; width: 112px; height: 112px; overflow: visible; user-select: none; }
 .view-cube [data-view] { cursor: pointer; }
 .view-cube polygon { fill: var(--pw-surface); stroke: #8796a6; stroke-width: 0.04; stroke-linejoin: round; }
 .view-cube [data-view]:hover polygon { fill: #dce8f4; }
 .view-cube text { fill: var(--pw-graphite); stroke: none; font-size: 0.42px; text-anchor: middle; dominant-baseline: central; }
-.view-axis { pointer-events: none; }
+.view-axis, .view-cube-label { pointer-events: none; }
+/* A halo in the face color breaks any axis line passing behind the name. */
+.view-cube .view-cube-label { paint-order: stroke; stroke: var(--pw-surface); stroke-width: 0.16; stroke-linejoin: round; }
 .view-axis line { stroke-width: 0.08; }
 .view-axis text { font-weight: 700; }
 .view-cube .view-axis-x line { stroke: #b3403a; } .view-cube .view-axis-x text { fill: #b3403a; }
@@ -238,7 +247,18 @@
 .precision-help::backdrop, .precision-dialog::backdrop { background: #26344450; }
 .precision-help dt { font-weight: 600; margin-top: 12px; }
 .precision-help dd { margin: 4px 0; color: var(--pw-muted); }
-.precision-help form { margin-top: 18px; }
+/* Stays in view while the text scrolls under it, and takes no height of its own. */
+.precision-help .help-close { position: sticky; top: -8px; z-index: 1; display: flex; justify-content: flex-end; height: 0; }
+.precision-help .help-close button { height: 30px; margin-top: -4px; }
+.precision-app .precision-help h3 { margin: 18px 0 6px; font-size: 14px; }
+.help-toggle { display: flex; align-items: center; gap: 7px; }
+.precision-app .help-note { color: var(--pw-muted); font-size: 12px; }
+.precision-help table { width: 100%; margin-top: 12px; border-collapse: collapse; }
+.precision-help caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.precision-help th { font-weight: 400; text-align: left; color: var(--pw-muted); }
+.precision-help th, .precision-help td { padding: 3px 0; border-top: 1px solid var(--pw-line); }
+.precision-help td { text-align: right; white-space: nowrap; }
+.precision-app .precision-help kbd { border-color: var(--pw-line); background: white; }
 .precision-app .precision-dialog h3 { margin: 6px 0; color: var(--pw-muted); font-size: 12px; font-weight: 600; }
 .precision-dialog p { color: var(--pw-muted); }
 .saved-list { max-height: min(280px, 40dvh); margin: 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--pw-line); border-radius: 6px; }
@@ -256,6 +276,7 @@
 .precision-app .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @keyframes pw-appear { from { opacity: 0; } }
+@keyframes pw-tip { from { visibility: hidden; } }
 
 @media (max-width: 760px) {
   .precision-header { padding: 6px 10px; }
@@ -270,12 +291,14 @@
     var(--pw-surface); }
   .ribbon-group { flex: none; padding: 0 6px; }
   .ribbon-commands { grid-template-rows: 32px; }
-  .command-reason { display: none !important; }
+  .command-tip { display: none !important; }
   .precision-stage.has-dock { grid-template-columns: minmax(0, 1fr); }
   .precision-dock { position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; width: min(248px, 82%); box-shadow: 4px 0 16px #2634441f; }
   .document-tabs { padding-inline: 6px; }
   .view-cube { width: 84px; height: 84px; top: 8px; right: 8px; }
   .view-bar { left: 8px; right: 8px; bottom: 8px; max-width: none; justify-content: center; }
+  .selection-filter { top: 8px; left: 8px; }
+  .bar-caption { display: none; }
   .task-panel { left: 8px; right: 8px; bottom: 56px; width: auto; max-height: calc(60% - 56px); }
   .precision-notice { top: 8px; }
   .precision-status #viewport-instructions { display: none; }

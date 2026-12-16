@@ -82,8 +82,38 @@ describe('scene controller', () => {
     w.scene.setSelected('right');
     w.press(']');
     expect(w.events.onSelect).toHaveBeenLastCalledWith('left');
-    w.press('Escape');
+    w.scene.dispose();
+  });
+
+  it('picks faces and visible edges when the filter asks for them', () => {
+    const w = workspace();
+    w.scene.setView('top');
+    w.flush();
+    w.scene.setFilter('face');
+    w.click(w.screen([40, 0, 10]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right', 'face-5');
+    w.scene.setFilter('edge');
+    // Looking down, the top edge hides the bottom one directly beneath it.
+    w.click(w.screen([60, 0, 10]));
+    const [id, element] = w.events.onSelect.mock.lastCall!;
+    expect(id).toBe('right');
+    w.scene.setSelected(id, element);
+    expect(w.scene.snapshot()).toMatchObject({ selectedId: 'right', selectedElement: element });
+    w.click(w.screen([40, 0, 10]));
     expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+    w.scene.dispose();
+  });
+
+  it('steps through the faces of each solid in turn', () => {
+    const w = workspace();
+    w.scene.setFilter('face');
+    w.press(']');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('left', 'face-0');
+    w.press('[');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right', 'face-5');
+    w.scene.setSelected('left', 'face-5');
+    w.press(']');
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right', 'face-0');
     w.scene.dispose();
   });
 
