@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { IntentFrontDoor } from '../intent/IntentFrontDoor';
+import { RequirementList } from '../intent/RequirementList';
 import { SceneController, type ViewOrientation } from './SceneController';
 import ViewCube from './ViewCube';
 import type { StandardView } from './camera';
@@ -16,6 +18,7 @@ import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
+import type { DesignBrief } from './documents';
 import './precision.css';
 
 const views: { view: StandardView; label: string }[] = [
@@ -43,6 +46,9 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension } = modeling;
 
   const openDialog = useRef<HTMLDialogElement>(null);
+  const designDialog = useRef<HTMLDialogElement>(null);
+  const [designing, setDesigning] = useState(false);
+  const [statement, setStatement] = useState('');
   const discardDialog = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState<{ id: string; name: string } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -162,6 +168,19 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     discardDialog.current?.showModal();
   };
 
+  // Opened after its content has mounted, so focus lands in the question.
+  useEffect(() => {
+    if (designing) designDialog.current?.showModal();
+  }, [designing]);
+
+  const startDesign = (brief: DesignBrief) => {
+    designDialog.current?.close();
+    documents.startDesign(brief);
+    setStatement('');
+    setTreeOpen(roomForTree());
+  };
+  const frontDoor = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue" />;
+
   const toggleExploded = () => {
     scene.current?.setExploded(!exploded);
     setExploded(!exploded);
@@ -189,7 +208,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     </header>
 
     <Ribbon documents={documents} modeling={modeling} sceneError={error !== ''} treeOpen={treeOpen} exploded={exploded}
-      onOpen={() => openDialog.current?.showModal()} onToggleTree={() => setTreeOpen(open => !open)}
+      onOpen={() => openDialog.current?.showModal()} onNewDesign={() => setDesigning(true)} onToggleTree={() => setTreeOpen(open => !open)}
       onToggleExploded={toggleExploded} onFit={() => scene.current?.fit()} />
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
@@ -198,6 +217,7 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {sketching ? <SketchBrowser modeling={modeling} /> : <>
           <DocumentCard documents={documents} />
+          {activeDocument?.kind === 'assembly' && activeDocument.brief && <RequirementList brief={activeDocument.brief} />}
           <FeatureTree modeling={modeling} />
         </>}
       </aside>}
@@ -218,9 +238,9 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
         {storage === 'opening' && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
-        {storage !== 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
-          <h2 id="empty-title">No document open</h2>
-          <p>Start a part to sketch and extrude it, or open something you saved.</p>
+        {storage !== 'opening' && !active && !error && <section className="precision-empty is-front-door" data-workspace-overlay="true" aria-label="Start a design">
+          {!designing && frontDoor}
+          <p className="empty-or">Or start with a document</p>
           <div className="empty-actions">
             <button type="button" onClick={() => documents.create('part')}>New part</button>
             <button type="button" onClick={() => documents.create('assembly')}>New assembly</button>
@@ -234,7 +254,14 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
             <button type="button" onClick={() => { modeling.startSketch(); focusViewport(); }}>New sketch</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !solids.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && activeDocument.brief && !solids.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+          <h2 id="empty-title">Blank design</h2>
+          <p>Its requirements are recorded. Parts are modeled as their own documents; inserting them here is not in this workspace yet.</p>
+          <div className="empty-actions">
+            <button type="button" onClick={() => documents.create('part')}>New part</button>
+          </div>
+        </section>}
+        {activeDocument?.kind === 'assembly' && !activeDocument.brief && !solids.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This assembly is empty</h2>
           <p>It can be named and saved. Inserting parts is not in this workspace yet.</p>
         </section>}
@@ -262,11 +289,20 @@ export default function PrecisionWorkspace({ openProject = defaultProject }: { o
     <p className="sr-only" role="status">{selected ? `Selected ${selected.name}, ${sizeText(selected, units)}` : ''}</p>
 
     <OpenDialog documents={documents} dialog={openDialog} />
+    <dialog ref={designDialog} className="precision-dialog" aria-labelledby="design-title" onClose={() => setDesigning(false)}>
+      <h2 id="design-title">New design</h2>
+      {designing && frontDoor}
+      <div className="dialog-actions">
+        <button type="button" className="dialog-cancel" onClick={() => designDialog.current?.close()}>Cancel</button>
+      </div>
+    </dialog>
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     <dialog ref={help} className="precision-help" aria-labelledby="help-title">
       <h2 id="help-title">Using the workspace</h2>
       <dl>
+        <dt>Start a design</dt>
+        <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
         <dt>Model a part</dt>
         <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
         <dt>Constrain a sketch</dt>

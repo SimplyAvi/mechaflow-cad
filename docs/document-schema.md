@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.1`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.2`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -24,15 +24,27 @@ Lengths are millimetres and angles radians; `units` only chooses how they are di
 
 - **File**: `format`, `schema_version`, `document`, `metadata`, `extensions`.
 - **Part**: identity (`id`, `definitionId`, `revision`, `versionId`), `origin`, `datumPlanes`, ordered `features` (sketches are features of kind `sketch`, so their order in history is kept; see below), `body` (identity and color of the derived solid; meshes are never stored), `ports`, `material`, `source` (`custom` or `library`).
-- **Assembly**: `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`.
+- **Assembly**: an optional `brief` (below), `parts` (the exact part versions pinned), `instances` (`positionMm`, XYZ Euler `rotationRad`, `grounded`), `mates`, `relationships`.
 
 A sketch holds `points`, `entities` (line, arc, circle), driving `dimensions` (distance, diameter, angle) and `constraints`, whose `refs` name points and entities; the id `origin` stands for the plane's fixed origin. Stored geometry agrees with every dimension, within the solver's precision. An extruded sketch is one circle, or one loop of edges joined by shared points or coincidence constraints, in any order.
 
 Every object rejects unknown fields. Free-form data belongs in a `metadata` or `extensions` object.
 
+## Design brief
+
+A design started from "What are you building?" records `brief` on its assembly: the user's `statement`, the `templateId` of the domain template that asked the questions (null when none applies), and `requirements`. Each requirement has a stable `id`, a `label`, a `value` in the `unit` the user used, and a `provenance`:
+
+| Provenance | Meaning |
+| --- | --- |
+| `user-stated` | The user typed the value or picked the answer. |
+| `inferred` | Read out of their words, such as the kind of arm from "pick and place". |
+| `defaulted` | Left blank, so the template's assumption applies. |
+
+Templates are data in `src/intent/templates.ts`. A cockpit project keeps the same object in `metadata.design_brief`.
+
 ## Versions and compatibility
 
-Readers accept `1.0`, `2.0` and `2.1` and write `2.1`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
+Readers accept `1.0`, `2.0`, `2.1` and `2.2` and write `2.2`. A `1.0` file gains empty `ports` and `mates`, a null `material`, a `custom` source and `grounded: false`. Version `2.1` added circles, diameter and angle dimensions and geometric constraints to sketches; upgrading a `1.0` or `2.0` file drops its old coincidence notes, which only repeated a shared endpoint. Version `2.2` added the optional assembly `brief`, so a `2.1` file only changes its version number. Identities, revision and version id do not change. In browser storage the saved earlier revision stays as it is until the document is changed and saved.
 
 Because unknown fields are rejected, **any change to the shape needs a new `schema_version`** and an upgrade step in both readers (`upgrade_document` and `documentUpgrade.ts`).
 
@@ -44,6 +56,7 @@ Because unknown fields are rejected, **any change to the shape needs a new `sche
 - cockpit position and rotation become the instance transform, and parent and joint type become a mate
 - connectors become electrical ports with no modeled position, and the assigned material becomes `material`
 - the original part and assembly records are kept under `metadata.project_v1`
+- a `metadata.design_brief` becomes the `brief` of the first assembly
 
 It is one-way. Tasks, material properties, electronics, wire segments and routes, jobs and reports stay in the project.
 
@@ -57,5 +70,6 @@ Nothing here is implemented yet. It records where each later step attaches.
 | Per-part studies (F8) | A `studies` list on Part, whose loads and fixtures use `FaceReference` (`featureId` plus a face name). The face naming scheme comes with the geometry kernel (F6). Mate-borne loads refer to mate ids. |
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
+| Part tree from requirements (F15) | `brief.templateId` picks the tree and `brief.requirements` are what its nodes link to. |
 | Multi-project and library tiers (F27, F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
 | Subassemblies and empty tree nodes (F15) | Instances currently reference parts with a solid body only. Allowing assembly references or empty parts widens `PartReference`. |

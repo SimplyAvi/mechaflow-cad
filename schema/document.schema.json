@@ -126,6 +126,10 @@
           "title": "Manageddependencies",
           "type": "array"
         },
+        "brief": {
+          "$ref": "#/$defs/DesignBrief",
+          "default": null
+        },
         "parts": {
           "items": {
             "$ref": "#/$defs/PartDocument"
@@ -376,6 +380,48 @@
         "plane"
       ],
       "title": "DatumPlane",
+      "type": "object"
+    },
+    "DesignBrief": {
+      "additionalProperties": false,
+      "description": "What the user said they are building, and the requirements recorded from it.",
+      "properties": {
+        "statement": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Statement",
+          "type": "string"
+        },
+        "templateId": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Templateid"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "maxItems": 1000,
+          "title": "Requirements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "statement",
+        "templateId",
+        "requirements"
+      ],
+      "title": "DesignBrief",
       "type": "object"
     },
     "DiameterDimension": {
@@ -1271,6 +1317,72 @@
       "title": "ReferenceRelationship",
       "type": "object"
     },
+    "Requirement": {
+      "additionalProperties": false,
+      "description": "One thing the design has to meet, and where its value came from.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "provenance": {
+          "enum": [
+            "user-stated",
+            "inferred",
+            "defaulted"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "value",
+        "unit",
+        "provenance"
+      ],
+      "title": "Requirement",
+      "type": "object"
+    },
     "SketchArc": {
       "additionalProperties": false,
       "properties": {
@@ -1601,7 +1713,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.1",
+      "const": "2.2",
       "title": "Schema Version",
       "type": "string"
     },

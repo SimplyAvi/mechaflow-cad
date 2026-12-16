@@ -50,12 +50,13 @@ export interface RibbonProps {
   treeOpen: boolean;
   exploded: boolean;
   onOpen: () => void;
+  onNewDesign: () => void;
   onToggleTree: () => void;
   onToggleExploded: () => void;
   onFit: () => void;
 }
 
-export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onToggleTree, onToggleExploded, onFit }: RibbonProps) {
+export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, onOpen, onNewDesign, onToggleTree, onToggleExploded, onFit }: RibbonProps) {
   const { active, storage, busy } = documents;
   const { document, part, sketch, extrusion, session, sketching, tool, panel } = modeling;
   const explain = documents.announce;
@@ -100,6 +101,7 @@ export function Ribbon({ documents, modeling, sceneError, treeOpen, exploded, on
       </Group>
     </> : <>
       <Group label="Document">
+        {run('New design…', locked, onNewDesign)}
         {run('New part', locked, () => documents.create('part'))}
         {run('New assembly', locked, () => documents.create('assembly'))}
         {run('Open…', locked, onOpen)}

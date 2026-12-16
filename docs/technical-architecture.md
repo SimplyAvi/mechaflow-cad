@@ -48,7 +48,7 @@ Owner files:
 - `src/lib/api.ts` for backend and mock API calls.
 - `src/lib/backendMapper.ts` for mapping backend panel data into cockpit state.
 - `src/lib/visualAuthoring.ts` for browser-side unit conversion, primitive creation, geometry mutation, assembly metadata, visible wire-route creation, local project-file export projection, and remapping authored backend project data into React state.
-- `src/lib/designIntent.ts` for local design-intent chip extraction.
+- `src/intent/` for the "What are you building?" entry: domain templates, classification, and requirements with provenance.
 - `src/data/backendPanelData.json`, `src/data/mockDesign.ts`, and `src/data/readyExamples.ts` for local fallback demo state.
 - `src/*.test.tsx`, `src/lib/*.test.ts`, and `src/data/*.test.ts` for frontend behavior coverage.
 

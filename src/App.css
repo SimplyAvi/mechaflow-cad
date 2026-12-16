@@ -1547,9 +1547,7 @@ small,
 .tool-rail button,
 .quick-start-stack button,
 .open-project-button,
-.example-card button,
-.command-row button,
-.intent-chip-list button {
+.example-card button {
   border: 1px solid rgba(148, 163, 184, 0.24);
   color: var(--text);
   cursor: pointer;
@@ -1648,7 +1646,6 @@ small,
 .ready-example-list,
 .model-tree,
 .command-dock,
-.command-form,
 .reference-image-list,
 .mode-deck,
 .context-sidebar,
@@ -1714,7 +1711,6 @@ small,
 
 .section-heading-row,
 .example-card,
-.command-row,
 .reference-dropzone,
 .mode-deck-heading {
   align-items: center;
@@ -1775,74 +1771,41 @@ small,
   padding: 16px;
 }
 
-.command-form label {
-  color: #e0f2fe;
-  font-size: 0.9rem;
-  font-weight: 900;
-}
-
-.command-row {
-  align-items: stretch;
-}
-
-.command-row input {
-  background: rgba(2, 6, 23, 0.8);
-  border: 1px solid rgba(125, 211, 252, 0.3);
-  border-radius: 999px;
-  color: var(--text);
-  flex: 1 1 360px;
-  font-size: 1rem;
-  min-height: 48px;
-  padding: 0 18px;
-}
-
-.command-row input:focus-visible {
-  border-color: rgba(56, 189, 248, 0.92);
-  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.16);
-  outline: none;
-}
-
-.command-row button {
+.command-dock .voice-button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: 6px;
   background: rgba(15, 23, 42, 0.88);
-  border-radius: 999px;
-  min-height: 48px;
-  padding: 0 16px;
+  color: var(--text);
+  cursor: pointer;
 }
 
-.command-row .submit-command {
-  background: linear-gradient(135deg, #38bdf8, #34d399);
-  border: 0;
-  color: #03111f;
+.command-dock .voice-button:focus-visible,
+.command-dock .voice-button[aria-pressed="true"] {
+  border-color: #38bdf8;
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
 }
 
-.intent-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.command-dock .intent-requirements {
+  padding-top: 4px;
 }
 
-.intent-chip,
-.intent-chip-list button {
-  border-radius: 999px;
-  font-size: 0.8rem;
-  padding: 7px 10px;
+.command-dock .intent-requirements ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  column-gap: 16px;
 }
 
-.intent-chip {
-  background: rgba(56, 189, 248, 0.16);
-  border: 1px solid rgba(125, 211, 252, 0.28);
-  color: #e0f2fe;
-  font-weight: 850;
+.context-sidebar > .sidebar-copy {
+  margin: 0;
+  padding: 14px 16px;
 }
 
-.intent-chip.kind-restriction,
-.intent-chip.kind-constraint {
-  background: rgba(245, 158, 11, 0.13);
-  border-color: rgba(245, 158, 11, 0.32);
-}
-
-.intent-chip-list button {
-  background: rgba(2, 6, 23, 0.46);
+.canvas-nudge-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .reference-dropzone {
@@ -1997,7 +1960,6 @@ small,
   .brand-block,
   .section-heading-row,
   .example-card,
-  .command-row,
   .reference-dropzone,
   .mode-deck-heading,
   .viewer-toolbar,
@@ -2061,8 +2023,11 @@ small,
 }
 
 /* Visual CAD authoring MVP overrides */
-.input-first-shell .workspace-topbar {
-  grid-template-columns: minmax(380px, 1.15fr) minmax(430px, max-content) minmax(300px, 390px);
+/* Wide screens only: unscoped, this undid the single column above and pushed narrow pages sideways. */
+@media (min-width: 1281px) {
+  .input-first-shell .workspace-topbar {
+    grid-template-columns: minmax(380px, 1.15fr) minmax(430px, max-content) minmax(300px, 390px);
+  }
 }
 
 .input-first-shell .project-cockpit {
@@ -2987,6 +2952,13 @@ small,
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Four columns are too narrow for "Connector" and "Electronics" on a phone. */
+@media (max-width: 760px) {
+  .canvas-tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .canvas-tool-grid button {

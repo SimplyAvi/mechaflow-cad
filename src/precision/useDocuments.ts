@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument, type DocumentFile } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, type CadDocument, type DesignBrief, type DocumentFile } from './documents';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -95,6 +96,17 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>) {
     },
     create(kind: 'part' | 'assembly') {
       start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
+    },
+    /** A blank assembly that carries what the user said they are building. */
+    startDesign(brief: DesignBrief) {
+      const base = designName(brief);
+      const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);
+      const name = used.has(base) ? nextName(base) : base;
+      const said = brief.requirements.find(requirement => requirement.id === 'reach')?.unit;
+      const units = said === 'cm' || said === 'm' || said === 'in' ? said : 'mm';
+      start(saveDocument({ ...newAssembly(name), units, brief }));
+      setError('');
+      setNotice(`Started ${name} with its requirements. Save to keep it.`);
     },
     openSample() {
       const open = tabs.find(tab => !tab.token && tab.file.document.name === 'Sample assembly');

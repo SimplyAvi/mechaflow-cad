@@ -21,18 +21,27 @@ const joints: JointSpec[] = [
   { child: 'Finger actuator', parent: 'Palm', type: 'fixed' },
 ];
 
+const sentence = 'A human hand with a palm, an index finger and a thumb';
+const recorded: shared.Recorded[] = [
+  ['Kind', 'Prosthetic or anatomical hand', 'Inferred'],
+  ['Fingers', '2', 'Inferred'],
+  ['Grip force', '20 N', 'Assumed'],
+];
+const anatomical = /prosthetic|anatomical/i;
+
 export const humanHand: Journey = {
   id: 'hand',
   title: 'Human hand with jointed fingers',
   steps: [
     // With no payload or reach stated, only the fact that the design was started is recorded today.
-    shared.openAndState('hand', 'A human hand with a palm, an index finger and a thumb', [/human hand/i]),
-    shared.askKind('hand', [/prosthetic|anatomical/i, /robot/i]),
+    shared.openAndState('hand', sentence, [/human hand/i, /2 fingers/], anatomical, recorded),
+    shared.askKind('hand', 'A hand', [anatomical, /robot/i]),
     shared.blankProject('hand'),
     shared.decompose('hand', ['Palm', 'Index proximal', 'Index middle', 'Index distal', 'Thumb proximal', 'Thumb distal']),
     shared.buildParts('hand', parts),
     shared.solidsRender('hand', parts),
     shared.editDimension('hand', 'Index proximal', 0.045),
+    shared.workspaceIntent('hand', sentence, anatomical, recorded),
     shared.workspaceDocument('hand', 'Index proximal'),
     shared.featureHistory('hand', 'Index proximal'),
     shared.sketchConstraints('hand'),

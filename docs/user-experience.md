@@ -13,7 +13,7 @@ The current product direction is visual-authoring first, input-first, and 3D-fir
 - The app opens directly into an interactive visual CAD workspace with an XYZ grid.
 - Users can choose units, create editable primitives, select canvas geometry, orbit, pan, zoom, and explode before opening advanced panels.
 - The Design mode inspector edits dimensions, XYZ position, rotation, material, process, parent, joint type, motors, connectors, and visible wire routes.
-- One command line captures design intent before forcing detailed setup.
+- One "What are you building?" entry captures intent and requirements before forcing detailed setup.
 - CAD-style contextual sidebars and a selected-part detail card keep part name, statistics, criteria, and material rationale near the canvas.
 - New, open/import, recent, reference catalog, and ready-example paths are visible but compact.
 - Reference images are accepted as local context only.
@@ -28,7 +28,7 @@ This direction is implemented in `src/App.tsx`, `src/VisualCadWorkspace.tsx`, an
 The first screen should show:
 
 - Large interactive robot or machine authoring viewport on an XYZ grid.
-- Design-intent command line.
+- "What are you building?" intent entry.
 - Compact left project browser.
 - Contextual right inspector.
 - Mode rail for Design, Analysis, Manufacturing, Reports, and Backend tools.
@@ -39,7 +39,7 @@ The user should be able to orbit, pan, zoom, explode, create primitives, route v
 
 The user can choose:
 
-- Start a local prompt concept from design intent.
+- Start a blank design from a stated intent.
 - Open or import a `.mfcad.json` project file.
 - Reopen a recent project.
 - Open a repository-local ready example.
@@ -187,7 +187,7 @@ Backend mode should expose API handoff details for workers without distracting f
 ### Opening cockpit
 
 - Visual CAD assembly viewport on an XYZ grid.
-- Command line for design intent.
+- Intent entry with clarifying questions.
 - Reference image intake.
 - Compact project paths.
 - Contextual selected-part inspector.

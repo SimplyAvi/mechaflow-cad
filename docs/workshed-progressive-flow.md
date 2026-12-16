@@ -5,7 +5,7 @@ This artifact documents the streamlined live app flow introduced for the Workshe
 ## Core path
 
 1. Open the app. The 3D viewport and the `Progressive CAD flow` strip are dominant.
-2. Choose `Create or open` to reveal the start drawer with new prompt, local `.mfcad`, recent project, ready examples, and model tree controls.
+2. Choose `Create or open` to reveal the start drawer with new design, local `.mfcad`, recent project, ready examples, and model tree controls.
 3. Choose `Add a sketch block` to place an editable visual primitive in the active assembly.
 4. Choose `Extrude and dimension` to reveal the focused CAD tools drawer. Edit units, dimensions, position, material, process, parent joint, visible wiring, and export without exposing analysis or factory panels by default.
 5. Choose `Save .mfcad`, then reopen through the same start drawer to verify project-file persistence.

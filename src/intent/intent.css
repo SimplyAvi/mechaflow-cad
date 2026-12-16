@@ -1,0 +1,107 @@
+/* The intent entry and the requirement list. Light by default for the 3D workspace;
+ * the dark cockpit overrides the tokens. Selectors carry two classes where needed so
+ * the hosts' blanket button and input rules do not restyle them. */
+.intent-door, .intent-requirements {
+  --intent-text: #263444;
+  --intent-muted: #596a7c;
+  --intent-line: #c9d3dd;
+  --intent-accent: #225f9f;
+  --intent-surface: #fff;
+  --intent-selected: #e8f1fb;
+  --intent-strong: #263444;
+  --intent-on-strong: #fff;
+  --intent-warn: #8a4c06;
+  color: var(--intent-text);
+  text-align: left;
+}
+.app-shell .intent-door, .app-shell .intent-requirements {
+  --intent-text: #e0f2fe;
+  --intent-muted: #9fb2c8;
+  --intent-line: rgba(148, 163, 184, 0.34);
+  --intent-accent: #38bdf8;
+  --intent-surface: rgba(8, 17, 31, 0.72);
+  --intent-selected: rgba(56, 189, 248, 0.14);
+  --intent-strong: #38bdf8;
+  --intent-on-strong: #04111f;
+  --intent-warn: #fbbf24;
+}
+
+.intent-door .intent-ask > label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.intent-ask-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.intent-door input[type="text"], .intent-door select {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--intent-line);
+  border-radius: 6px;
+  background: var(--intent-surface);
+  color: inherit;
+  font: inherit;
+}
+.intent-door .intent-ask-row input { flex: 1 1 220px; min-width: 0; }
+.intent-door input[aria-invalid="true"] { border-color: var(--intent-warn); }
+/* One element more specific than the workspace's blanket button and hover rules. */
+.intent-door form button.intent-primary, .intent-door form button.intent-secondary {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--intent-line);
+  border-radius: 6px;
+  background: var(--intent-surface);
+  color: var(--intent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.intent-door form button.intent-primary { border-color: var(--intent-strong); background: var(--intent-strong); color: var(--intent-on-strong); font-weight: 600; }
+.intent-door form button.intent-primary:hover { background: var(--intent-strong); filter: brightness(1.18); }
+.intent-door form button.intent-secondary:hover { background: var(--intent-selected); }
+.intent-door :focus-visible { outline: 2px solid var(--intent-accent); outline-offset: 2px; }
+
+.intent-questions { max-width: 560px; margin-top: 14px; animation: intent-reveal 160ms ease-out; }
+.intent-door fieldset { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
+.intent-door legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.intent-domain { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.intent-domain legend { float: left; width: 100%; }
+.intent-domain label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+.intent-door input[type="radio"] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--intent-accent); }
+.intent-kinds label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--intent-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.intent-kinds label:hover { border-color: var(--intent-accent); }
+.intent-kinds label:has(input:checked) { border-color: var(--intent-accent); background: var(--intent-selected); }
+.intent-kind-label { font-weight: 600; }
+.intent-kind-hint { grid-column: 2; color: var(--intent-muted); font-size: 12px; }
+
+.intent-field { display: grid; grid-template-columns: minmax(0, 1fr) 96px 68px; align-items: center; gap: 2px 8px; margin-bottom: 8px; }
+.intent-field label { font-size: 13px; }
+.intent-door .intent-field input, .intent-door .intent-field select { width: 100%; }
+.intent-door .intent-field select { border-color: var(--intent-line); background-color: var(--intent-surface); }
+.intent-unit { color: var(--intent-muted); padding-left: 2px; }
+.intent-field-source { grid-column: 2 / -1; color: var(--intent-muted); font-size: 11px; }
+.intent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.intent-door .intent-note, .intent-requirements .intent-note { margin: 0 0 12px; color: var(--intent-muted); font-size: 12px; }
+.intent-door .intent-problem { margin: 10px 0 0; padding-left: 8px; border-left: 3px solid var(--intent-warn); color: var(--intent-warn); font-size: 13px; }
+
+.intent-requirements h2 { margin: 0 0 4px; color: var(--intent-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.intent-requirements .intent-statement { margin: 0 0 8px; font-size: 12px; overflow-wrap: anywhere; }
+.intent-requirements ul { margin: 0; padding: 0; list-style: none; }
+.intent-requirements li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; padding: 5px 0; border-top: 1px solid var(--intent-line); }
+.intent-requirement-label { color: var(--intent-muted); font-size: 11px; }
+.intent-requirement-value { grid-column: 1 / -1; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* The words carry the meaning; the border style only helps scanning. */
+.intent-source { padding: 0 6px; border: 1px solid var(--intent-accent); border-radius: 999px; font-size: 10px; white-space: nowrap; }
+.intent-source.is-inferred { border-style: dashed; }
+.intent-source.is-defaulted { border-style: dotted; border-color: var(--intent-muted); color: var(--intent-muted); }
+
+@keyframes intent-reveal { from { opacity: 0; transform: translateY(-4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .intent-questions { animation: none; }
+}

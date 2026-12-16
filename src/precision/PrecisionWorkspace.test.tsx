@@ -67,10 +67,41 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
 
   it('starts with no document and honest, disabled tools', async () => {
     await project().mount();
-    expect(screen.getByRole('heading', { name: 'No document open' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible();
     for (const name of ['Save', 'Download', 'Fit', 'New sketch', 'Edit sketch', 'Extrude', 'Cut']) unavailable(name);
     expect(tree().getByText('Open or create a document to see its tree.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Classic cockpit' })).toHaveAttribute('href', '/?workspace=cockpit');
+  });
+
+  it('starts a blank design from what you are building and keeps its requirements', async () => {
+    const store = project();
+    const view = await store.mount();
+    const say = (scope: HTMLElement, sentence: string) => {
+      fireEvent.change(within(scope).getByRole('textbox', { name: 'What are you building?' }), { target: { value: sentence } });
+      fireEvent.click(within(scope).getByRole('button', { name: 'Continue' }));
+    };
+    say(screen.getByRole('region', { name: 'Start a design' }), 'A three-finger gripper with 60 N grip');
+    fireEvent.click(screen.getByRole('button', { name: 'Create blank design' }));
+    expect(card()).toHaveTextContent('Assembly');
+    expect(screen.getByLabelText('Document name')).toHaveValue('Robot gripper');
+    const requirements = () => screen.getByRole('region', { name: 'Requirements' });
+    expect(requirements()).toHaveTextContent(/Fingers.*You said\s*3/);
+    expect(requirements()).toHaveTextContent(/Grip force.*You said.*60 N/);
+    click('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    view.unmount();
+    await store.mount();
+    expect(requirements()).toHaveTextContent(/Grip force.*60 N/);
+
+    // A second design comes from the ribbon; Escape steps back without creating it.
+    ribbon('New design…');
+    const dialog = screen.getByRole('dialog', { name: 'New design' });
+    say(dialog, 'A robot gripper');
+    fireEvent.keyDown(within(dialog).getByRole('group', { name: 'What kind of hand?' }), { key: 'Escape' });
+    expect(within(dialog).queryByRole('group', { name: 'What kind of hand?' })).not.toBeInTheDocument();
+    say(dialog, 'A robot gripper');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create blank design' }));
+    expect(screen.getByLabelText('Document name')).toHaveValue('Robot gripper 1');
   });
 
   it('creates a part, saves it and restores it in a new workspace', async () => {
@@ -186,7 +217,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     click('Save');
     await waitFor(() => expect(card()).toHaveTextContent('Saved'));
     click('Close Part 1');
-    expect(screen.getByRole('heading', { name: 'No document open' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible();
 
     ribbon('Open…');
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Open a document' })).getByRole('button', { name: /Part 1/ }));
@@ -232,7 +263,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     await act(async () => {});
     expect(screen.getByRole('alert')).toHaveTextContent('could not start WebGL');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
-    expect(view.queryByRole('heading', { name: 'No document open' })).not.toBeInTheDocument();
+    expect(view.queryByRole('region', { name: 'Start a design' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iso' })).toBeDisabled();
     expect(screen.getByLabelText('3D viewport')).toHaveAttribute('tabindex', '-1');
     expect(screen.queryByText(/Drag to orbit/)).not.toBeInTheDocument();
