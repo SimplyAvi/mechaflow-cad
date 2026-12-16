@@ -135,26 +135,28 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
 
     {current && <form ref={questions} className="intent-questions" onSubmit={create} noValidate
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); } }}>
-      <fieldset className="intent-domain">
-        <legend>{domain ? 'Design type' : 'What are you designing?'}</legend>
-        {[...domains, { id: otherDomain, label: 'Something else' }].map(option => <label key={option.id}>
-          <input type="radio" name={`${id}-domain`} checked={current.domain.id === option.id} onChange={() => chooseDomain(option.id)} />
-          <span>{option.label}</span>
-        </label>)}
-      </fieldset>
+      <div className="intent-choices">
+        <fieldset className="intent-domain">
+          <legend>{domain ? 'Design type' : 'What are you designing?'}</legend>
+          {[...domains, { id: otherDomain, label: 'Something else' }].map(option => <label key={option.id}>
+            <input type="radio" name={`${id}-domain`} checked={current.domain.id === option.id} onChange={() => chooseDomain(option.id)} />
+            <span>{option.label}</span>
+          </label>)}
+        </fieldset>
 
-      {domain && <fieldset className="intent-kinds" data-question="kind">
-        <legend>{domain.question}</legend>
-        {domain.kinds.map(option => <label key={option.id}>
-          <input type="radio" name={`${id}-kind`} checked={current.kind.id === option.id}
-            aria-labelledby={`${id}-${option.id}-label`} aria-describedby={`${id}-${option.id}-hint`}
-            onChange={() => { setProblem(''); setAsked({ ...current, kind: { id: option.id, chosen: true } }); }} />
-          <span id={`${id}-${option.id}-label`} className="intent-kind-label">{option.label}</span>
-          <span id={`${id}-${option.id}-hint`} className="intent-kind-hint">{option.hint}</span>
-        </label>)}
-      </fieldset>}
+        {domain && <fieldset className="intent-kinds" data-question="kind">
+          <legend>{domain.question}</legend>
+          {domain.kinds.map(option => <label key={option.id}>
+            <input type="radio" name={`${id}-kind`} checked={current.kind.id === option.id}
+              aria-labelledby={`${id}-${option.id}-label`} aria-describedby={`${id}-${option.id}-hint`}
+              onChange={() => { setProblem(''); setAsked({ ...current, kind: { id: option.id, chosen: true } }); }} />
+            <span id={`${id}-${option.id}-label`} className="intent-kind-label">{option.label}</span>
+            <span id={`${id}-${option.id}-hint`} className="intent-kind-hint">{option.hint}</span>
+          </label>)}
+        </fieldset>}
 
-      {current.domain.id === otherDomain && <p className="intent-note">There is no template for this yet. Your words and any numbers in them are recorded.</p>}
+        {current.domain.id === otherDomain && <p className="intent-note">There is no template for this yet. Your words and any numbers in them are recorded.</p>}
+      </div>
 
       {shownFields.length > 0 && <fieldset className="intent-fields">
         <legend>Requirements</legend>

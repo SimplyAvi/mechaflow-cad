@@ -50,6 +50,8 @@ export const robotArm: Journey = {
     shared.buildParts('arm', parts),
     shared.solidsRender('arm', parts),
     shared.editDimension('arm', 'Elbow', 0.3),
+    // Before any workspace document exists, so the start card is showing.
+    shared.intentCardFits('arm', 'A robot arm, 5 lb payload, 0.5 m reach, 2 fingers, 20 N grip force', industrial),
     shared.workspaceSolids('arm'),
     shared.decompose('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder',
       ['Base', 'Shoulder', 'Elbow', 'Wrist', 'Gripper']),

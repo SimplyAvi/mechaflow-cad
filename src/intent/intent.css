@@ -105,6 +105,34 @@
 .intent-source.is-inferred { border-style: dashed; }
 .intent-source.is-defaulted { border-style: dotted; border-color: var(--intent-muted); color: var(--intent-muted); }
 
+/* The 3D workspace's start card and New design dialog put the choices and the requirements
+ * side by side when they have the width, so the questions fit without scrolling. */
+:is(.precision-empty.is-front-door, .precision-dialog) .intent-door { container: intent-door / inline-size; }
+@container intent-door (min-width: 600px) {
+  /* Tight spacing: the canvas behind the start card is short in a small window. */
+  .intent-questions { max-width: none; margin-top: 10px; }
+  .intent-questions fieldset { margin-bottom: 8px; }
+  .intent-questions .intent-kinds label { margin-bottom: 4px; padding-block: 5px; }
+  .intent-door .intent-scope { flex-wrap: nowrap; }
+  .intent-scope > span { min-width: 0; }
+  .intent-scope > button { flex: none; }
+  .intent-questions:has(.intent-fields) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 24px; }
+  /* The buttons take the room under the choices, so a long list of requirements costs no extra row. */
+  .intent-questions:has(.intent-fields) { grid-template-rows: auto 1fr; }
+  .intent-questions:has(.intent-fields) .intent-choices { grid-area: 1 / 1; }
+  .intent-questions:has(.intent-fields) .intent-fields { grid-area: 1 / 2 / span 2; }
+  .intent-questions:has(.intent-fields) .intent-actions { grid-area: 2 / 1; }
+  /* The source sits under its label, beside the input, so a requirement is one row high. */
+  .intent-field { grid-template-areas: "label input unit" "source input unit"; }
+  /* A narrower figure leaves the source room to stay on one line. */
+  .intent-field { grid-template-columns: minmax(0, 1fr) 72px 72px; margin-bottom: 4px; }
+  .intent-fields:has(.is-phrase) .intent-field { grid-template-columns: minmax(0, 1fr) 64px 10em; }
+  .intent-field label { grid-area: label; align-self: end; }
+  .intent-field > input { grid-area: input; }
+  .intent-field > :is(select, .intent-unit) { grid-area: unit; }
+  .intent-field-source { grid-area: source; align-self: start; }
+}
+
 @keyframes intent-reveal { from { opacity: 0; transform: translateY(-4px); } }
 
 @media (prefers-reduced-motion: reduce) {

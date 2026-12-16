@@ -14,7 +14,7 @@ import {
   previewAssembly, previewDuration, previewSlowed, roleNames, setMateDrive, setMateMotion, setMotionRole, type MotionRole,
 } from './motion';
 import type { Vec3 } from './model';
-import { followPart } from './nodeParts';
+import { followPart, newerParts } from './nodeParts';
 import { baseFeature, solidExtent, solidFeature, type Rebuilt } from './partSolid';
 import type { Documents } from './useDocuments';
 import { pruneWiring } from './wiring';
@@ -103,6 +103,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     return () => cancelAnimationFrame(frame);
   }, [playing]);
   const stopMotion = () => setRun(null);
+  const newer = useMemo(() => assembly ? newerParts(assembly, documents.savedDocuments.map(item => item.file.document)) : new Map<string, PartDocument>(),
+    [assembly, documents.savedDocuments]);
   const [owner, setOwner] = useState(document?.id);
   if (owner !== document?.id) {
     setOwner(document?.id);
@@ -137,6 +139,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   return {
     library,
     assembly,
+    /** Components whose part has a newer saved version, by instance id. */
+    newer,
     /** What to display: the assembly, or the drag in progress. */
     shown: preview?.next ?? posed ?? assembly,
     /** A joint is being dragged and not yet recorded. */
