@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { component, documentCommand, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
+import { component, documentCommand, nodePanel, ribbonTab, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { assembly } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
@@ -89,6 +89,7 @@ export const prove: Actions = {
       await expect(print.getByRole('region', { name: 'Printer size' })).toContainText(/Fits.*assumed common size/s);
       await expect(print.getByRole('list', { name: 'Printability checks' }).getByRole('listitem').first()).toBeVisible();
       await expect(print.getByRole('region', { name: 'Print estimate' })).toContainText('Estimate, not a quote');
+      await ribbonTab(page, 'Analyze');
       await page.getByRole('button', { name: /^Problems/ }).click();
       await expect(page.getByRole('region', { name: 'Problems', exact: true })).toContainText(/nothing to fix/i);
       await beat(page, 2000);
@@ -134,7 +135,10 @@ export const prove: Actions = {
   S15c: {
     actions: async ({ page }) => {
       const study = page.getByRole('region', { name: 'Study of Base plate' });
-      if (!await study.isVisible()) await documentCommand(page, 'Study').click();
+      if (!await study.isVisible()) {
+        await ribbonTab(page, 'Analyze');
+        await documentCommand(page, 'Study').click();
+      }
       await study.getByRole('button', { name: 'Solve again' }).click();
     },
     check: async (context) => {
@@ -178,10 +182,12 @@ export const prove: Actions = {
   },
   S14: {
     actions: async ({ page, expect }) => {
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Study').click();
       const study = page.getByRole('region', { name: 'Study of Base plate' });
       await study.getByRole('button', { name: 'Propose loads and fixtures' }).click();
       await acceptAll(page);
+      await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Study').click();
       if (!await study.isVisible()) await documentCommand(page, 'Study').click();
       await expect(study).toBeVisible();

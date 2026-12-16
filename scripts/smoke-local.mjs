@@ -472,9 +472,17 @@ try {
     () => [...workspace.window.document.querySelectorAll('.precision-app a')].find((node) => node.textContent === 'Classic cockpit'),
     'Built frontend did not open the 3D workspace by default.',
   );
-  const commands = [...workspace.window.document.querySelectorAll('[role="toolbar"] button')].map((node) => node.textContent);
-  for (const command of ['New part', 'New sketch', 'Extrude', 'Save']) {
-    if (!commands.includes(command)) throw new Error(`3D workspace ribbon is missing "${command}".`);
+  // Modeling commands are on the ribbon's tabs, so pick each tab and check what it holds.
+  for (const [tabName, wanted] of [['Features', ['New part', 'Extrude', 'Save']], ['Sketch', ['New sketch']]]) {
+    const tab = [...workspace.window.document.querySelectorAll('[role="toolbar"] [role="tab"]')]
+      .find((node) => node.textContent === tabName);
+    if (!tab) throw new Error(`3D workspace ribbon is missing the "${tabName}" tab.`);
+    tab.click();
+    await waitFor(() => tab.getAttribute('aria-selected') === 'true', `3D workspace ribbon did not open the "${tabName}" tab.`);
+    const commands = [...workspace.window.document.querySelectorAll('[role="toolbar"] button')].map((node) => node.textContent);
+    for (const command of wanted) {
+      if (!commands.includes(command)) throw new Error(`3D workspace ribbon is missing "${command}".`);
+    }
   }
   const cockpitUrl = new URL(cockpitLink.getAttribute('href'), frontendUrl).href;
   workspace.window.close();

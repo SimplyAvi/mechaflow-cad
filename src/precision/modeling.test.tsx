@@ -44,6 +44,7 @@ const pick = (name: string) => fireEvent.click(browser().getByRole('button', { n
 const definition = () => within(screen.getByRole('region', { name: 'Sketch' })).getAllByRole('status')[0];
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const command = (name: string) => fireEvent.click(commands().getByRole('button', { name }));
+const ribbonTab = (name: string) => fireEvent.click(commands().getByRole('tab', { name }));
 const click = (name: string, region?: string) => fireEvent.click(
   (region ? within(screen.getByRole('region', { name: region })) : screen).getByRole('button', { name }),
 );
@@ -239,6 +240,7 @@ describe('sketch and extrude a part', () => {
     enterLength('Extrusion depth (mm)', '30', 'Apply depth');
     expect(row(/Extrude, ?30 mm/)).toBeVisible();
 
+    ribbonTab('Sketch');
     command('Edit sketch');
     command('Horizontal');
     pick('Line 1');
@@ -268,6 +270,7 @@ describe('sketch and extrude a part', () => {
   it('edits the sketch of a solid, and cancel keeps the original', async () => {
     await workspace();
     extrudedPart();
+    ribbonTab('Sketch');
     command('Edit sketch');
     // The solid steps aside so the profile is not covered, and returns afterwards.
     expect(spies.setParts.mock.lastCall![0]).toEqual([]);
@@ -277,6 +280,9 @@ describe('sketch and extrude a part', () => {
     expect(spies.setParts.mock.lastCall![0]).toHaveLength(1);
     expect(row(/^Sketch/)).toBeVisible();
 
+    // Leaving the sketch returns the ribbon to the features of the solid.
+    expect(commands().getByRole('tab', { name: 'Features' })).toHaveAttribute('aria-selected', 'true');
+    ribbonTab('Sketch');
     command('Edit sketch');
     pick('Line 4');
     command('Delete');
@@ -350,6 +356,9 @@ describe('sketch and extrude a part', () => {
   it('says why an unimplemented command cannot run, and moves along the ribbon with arrows', async () => {
     await workspace();
     command('New part');
+    // A part with nothing in it opens on the Sketch tab.
+    expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveAttribute('aria-selected', 'true');
+    ribbonTab('Features');
     for (const [name, reason] of [
       ['Cut', 'Extrude a sketch first.'],
       ['Fillet', 'Extrude a sketch first.'],

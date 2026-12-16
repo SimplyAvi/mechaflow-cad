@@ -74,12 +74,22 @@
   .precision-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-.precision-ribbon { position: relative; z-index: 5; justify-content: flex-start; align-items: stretch; flex-wrap: wrap; padding: 4px 8px 2px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
+.precision-ribbon { position: relative; z-index: 5; justify-content: flex-start; align-items: stretch; flex-wrap: wrap; padding: 2px 8px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
+/* The tabbed modeling tools sit between the commands that stay whichever tab is open. */
+.ribbon-side { display: flex; align-items: flex-end; }
+.ribbon-side.is-trailing { margin-left: auto; }
+.ribbon-tabbed { display: flex; flex: 1 0 auto; flex-direction: column; gap: 1px; border-inline: 1px solid var(--pw-line); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 0 5px; border-bottom: 1px solid var(--pw-line); }
+.precision-app .ribbon-tabs button { display: flex; align-items: center; min-height: 22px; padding: 0 10px; border: 0; border-radius: 5px 5px 0 0; color: var(--pw-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.precision-app .ribbon-tabs button[aria-selected="true"] { color: var(--pw-graphite); box-shadow: inset 0 -2px 0 var(--pw-blue); }
+.precision-app .ribbon-tabs button:focus-visible { outline-offset: -2px; }
+.precision-app .ribbon-tabs .ribbon-badge { min-width: 16px; line-height: 16px; }
+.ribbon-panel { display: flex; flex: 1; }
 .ribbon-group { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 0 5px; border-left: 1px solid var(--pw-line); }
 .ribbon-group:first-child { border-left: 0; padding-left: 4px; }
 /* Two stacked rows per group, as in a CAD ribbon, so every command stays on screen. */
 .ribbon-commands { display: grid; grid-template-rows: repeat(2, 30px); grid-auto-flow: column; grid-auto-columns: max-content; align-items: stretch; gap: 1px 2px; }
-.ribbon-caption { align-self: center; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
+.ribbon-caption { align-self: center; padding: 0 3px; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
 .precision-app .ribbon-commands button { width: 100%; min-height: 30px; padding: 3px 7px; text-align: left; white-space: nowrap; }
 .precision-app .ribbon-commands button.is-primary { background: var(--pw-graphite); color: white; }
 .precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
@@ -93,8 +103,9 @@
 .command:has(:focus-visible) .command-tip { display: block; animation: none; }
 /* From the upper row, drop below the lower one so it covers no other command. */
 .ribbon-commands .command:nth-child(odd) .command-tip { top: calc(200% + 7px); }
-.ribbon-group:last-child .command-tip, :is(.header-actions, .header-lookup) .command-tip { left: auto; right: 0; }
+.ribbon-side.is-trailing .ribbon-group:last-child .command-tip, :is(.header-actions, .header-lookup) .command-tip { left: auto; right: 0; }
 .view-bar .command-tip { top: auto; bottom: calc(100% + 8px); }
+.command-group { display: block; color: #c3d0df; font-size: 11px; }
 
 .document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
 .document-tabs ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -810,6 +821,7 @@
 .feature-form .panel-field, .feature-form .panel-choice { display: block; margin-top: 8px; }
 .task-panel .panel-field select { display: block; box-sizing: border-box; width: 100%; margin-top: 2px; border-color: #b9c5d2; background: white; color: var(--pw-graphite); font-size: 13px; }
 .panel-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.panel-pair .panel-wide { grid-column: 1 / -1; }
 .panel-choice { min-width: 0; margin: 0; padding: 0; border: 0; }
 .panel-choice legend { padding: 0; color: var(--pw-muted); font-size: 12px; }
 .task-panel .panel-choice > label { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--pw-graphite); }
@@ -836,7 +848,10 @@
     radial-gradient(farthest-side at 0 50%, #26344440, transparent) left / 16px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, #26344440, transparent) right / 16px 100% no-repeat scroll,
     var(--pw-surface); }
-  .ribbon-group { flex: none; padding: 0 6px; }
+  .ribbon-side, .ribbon-tabbed, .ribbon-group { flex: none; }
+  .ribbon-side.is-trailing { margin-left: 0; }
+  .ribbon-group { padding: 0 6px; }
+  .precision-app .ribbon-tabs button { min-height: 28px; }
   .ribbon-commands { grid-template-rows: 32px; }
   .command-tip { display: none !important; }
   .precision-stage.has-dock, .precision-stage.has-queue, .precision-stage.has-dock.has-queue,

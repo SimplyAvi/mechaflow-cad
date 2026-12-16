@@ -16,6 +16,7 @@ import {
   type VisibilityTarget,
 } from './partAuthoring';
 import type { UV } from './profile';
+import { kernelEdge, kernelFace, preselect, type Preselection } from './preselection';
 import type { DimensionContent } from './ProjectedDimensions';
 import { constraintProblem, measureDimension, sameDimension, withConstraint, withDimension } from './sketchConstraints';
 import {
@@ -131,6 +132,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const [preview, setPreview] = useState<Highlight>(noHighlight);
   const editor = useFeatureEditor(documents, part, units);
   const connector = useConnectorEditor(documents, part, units);
+  /** The face or edge a new hole or blend starts with, until the kernel can name it. */
+  const [preselected, setPreselected] = useState<Preselection | null>(null);
 
   /** Whose study the study panel shows: a component, or the part itself (null). */
   const [studying, setStudying] = useState<{ instanceId: string | null } | null>(null);
@@ -148,6 +151,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setPreview(noHighlight);
     connector.close();
     setStudying(null);
+    setPreselected(null);
   }
 
   // The sketch commands act on: the one picked, else one waiting to be used, else the first.
@@ -182,6 +186,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const solidFrom = (rebuild: ReturnType<typeof kernel.rebuild>) => rebuild.status === 'ready' ? rebuild.evaluation.solid
     : rebuild.status === 'building' ? rebuild.previous?.solid : null;
   const topology = pickRebuild ? solidFrom(pickRebuild) ?? null : null;
+  // Not from the solid of an earlier panel, which is shown while this one builds.
+  const exactTopology = pickRebuild?.status === 'ready' ? topology : null;
   const exactSolids = rebuilds.map(rebuild => solidFrom(rebuild) ?? null);
   const all = [...rebuilds, ...pickRebuild ? [pickRebuild] : []];
   const building = all.some(rebuild => rebuild.status === 'building');
@@ -275,6 +281,20 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return noHighlight;
   }, [editor.draft, connector.draft, places, preview, topology, units]);
   const draft = session?.draft ?? null;
+
+  useEffect(() => {
+    if (!preselected || !exactTopology || !editor.draft) return;
+    setPreselected(null);
+    if (preselected.type === 'face') {
+      const face = kernelFace(exactTopology, preselected.key);
+      if (face?.normal) editor.chooseFace(face);
+    } else {
+      const edge = kernelEdge(exactTopology, preselected.edge);
+      if (edge?.ref) editor.toggleEdge(edge.ref);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once, when the kernel has the solid.
+  }, [preselected, exactTopology]);
+
   const unsavedDrawing = Boolean(draft && (draft.sketch.points.length || draft.pending.length));
   const shownSketch = session ? draft?.sketch : sketch;
   const analysis: SketchAnalysis | null = useMemo(
@@ -320,6 +340,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   /** Open the cut, hole, fillet or chamfer panel, for a new feature or an existing one. */
   const openFeature: typeof editor.open = (kind, featureId) => {
+    const picked = !featureId && extrusion && selected && element ? preselect(selected.feature, element.key, extrusion.id) : null;
+    setPreselected(picked?.type === (kind === 'hole' ? 'face' : 'edge') && kind !== 'cut' ? picked : null);
     setPanel(null);
     setProblem('');
     setPreview(noHighlight);
@@ -383,13 +405,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     editor.close();
   });
 
-  const startSketch = () => {
+  const startSketch = (first: SketchTool = 'line') => {
     editor.close();
     connector.close();
     setPreviewPlane(null);
     setSelection(null);
     resetSketching();
-    setTool('line');
+    setTool(first);
     setSession({ plane: null, draft: null, editing: false, history: emptyStack() });
     documents.announce('Pick a datum plane to sketch on.');
   };

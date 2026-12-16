@@ -10,7 +10,7 @@
       { "id": "S06", "title": "Open the base plate", "narration": "We start at the bottom. Opening the base plate gives it its own part document. We choose a material, PETG plastic. How it will be made stays not decided until the part is analyzed. If you already know you will 3D print everything, you can say so when you create the project.", "expected": "The base plate is open with a material and no process." },
       { "id": "S07", "title": "Draw and dimension a sketch", "narration": "We draw a rectangle on the top plane. The clicks do not need to be exact. We then type the real sizes, one hundred millimetres by eighty, and the sketch reports that it is fully defined.", "expected": "The sketch is fully defined at 100 by 80 millimetres." },
       { "id": "S08", "title": "Extrude it", "narration": "Extruding eight millimetres turns the sketch into a solid. The app now knows its mass. How to make it is still open.", "expected": "A solid of about 81 grams with no process chosen." },
-      { "id": "S09", "title": "Add a hole", "narration": "A five millimetre hole goes through the middle. Cuts, fillets and chamfers are in the same group of commands.", "expected": "Hole 1 is listed on the part." }
+      { "id": "S09", "title": "Add a hole", "narration": "A five millimetre hole goes through the middle. The Features tab groups the tools by what they do: add material, remove material, or finish the edges.", "expected": "Hole 1 is listed on the part." }
     ]
   },
   "prove": {

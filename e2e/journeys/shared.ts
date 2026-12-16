@@ -412,6 +412,7 @@ export const solveStudy = (id: string, part: string): Step => ({
     await result.getByRole('checkbox', { name: 'Color the part by result' }).check();
 
     // The design-rationale report carries the same result, labeled with its run.
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Report').click();
     const report = page.getByRole('article', { name: /design rationale/i });
     await expect(report.getByRole('table', { name: /^Solver results of/ })).toContainText(/Result: CalculiX \d+\.\d+/);
@@ -649,6 +650,7 @@ export const jointSizing = (id: string): Step => ({
     await expect(summary).toContainText(/Mass39\d(\.\d+)? g/);
     await expect(summary).toContainText('Totals leave out 2 of');
 
+    await ribbonTab(page, 'Analyze');
     await page.getByRole('button', { name: 'Size fasteners' }).click();
     const joint = queue.getByRole('article', { name: /Motor mount plate – NEMA 17.*4 × M3 within rating/ });
     // What is still to review is in view, under the decided ones.
@@ -660,6 +662,7 @@ export const jointSizing = (id: string): Step => ({
     await expect(joint).toContainText(/Left out of the load, mass unknown: Output link/);
 
     // Nothing is recorded on a screw until the proposal is accepted.
+    await ribbonTab(page, 'Assembly');
     await page.getByRole('button', { name: 'Standard parts' }).click();
     const parts = page.getByRole('complementary', { name: 'Standard parts' });
     await parts.getByRole('button', { name: 'Materials' }).click();
@@ -862,6 +865,14 @@ export interface LinkSpec {
 
 export const documentCommand = (page: StepContext['page'], name: string) =>
   page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name, exact: true });
+
+/** Opens a tab of the command ribbon, as a user does before using a command on it.
+ * Its accessible name can carry a count after it. */
+export const ribbonTab = async (page: StepContext['page'], name: 'Features' | 'Sketch' | 'Assembly' | 'Analyze') => {
+  // Wait for the document first: one still reopening after a reload brings its own tab with it.
+  await page.getByRole('navigation', { name: 'Open documents' }).getByRole('listitem').first().waitFor();
+  await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+};
 
 export const saveDocumentNamed = async ({ page, expect }: StepContext, name: string): Promise<void> => {
   await documentCommand(page, 'Save').click();
@@ -1528,6 +1539,7 @@ export const printProcess = (id: string, part: string): Step => ({
     await print.getByRole('combobox', { name: 'Build direction' }).selectOption({ label: '+X up' });
     await expect(estimate).toContainText('300 layers');
 
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Study').click();
     const study = page.getByRole('region', { name: `Study of ${name}` });
     const strength = study.getByRole('table', { name: 'Strength by direction' });
@@ -1614,6 +1626,7 @@ export const processLimits = (id: string, part: string): Step => ({
     const process = page.getByRole('combobox', { name: 'Manufacturing process' });
     await process.selectOption({ label: 'FDM 3D printing' });
 
+    await ribbonTab(page, 'Analyze');
     await page.getByRole('button', { name: /^Problems/ }).click();
     const problems = page.getByRole('region', { name: 'Problems', exact: true });
     const toCheck = problems.getByRole('list', { name: `To check in ${name}` }).getByRole('listitem');
@@ -1650,6 +1663,7 @@ export const processLimits = (id: string, part: string): Step => ({
     const milled = page.getByRole('region', { name: `Machining of ${name}` }).getByRole('list', { name: 'Process checks' }).getByRole('listitem');
     await expect(milled.filter({ hasText: 'Wall thickness' })).toContainText(/Check.*Limit\s*at least 1\.5 mm/s);
     await process.selectOption({ label: 'Injection molding' });
+    await ribbonTab(page, 'Analyze');
     await page.getByRole('button', { name: /^Problems/ }).click();
     await expect(toCheck.filter({ hasText: 'Draft' })).toContainText(/Measured\s*0°\s*Limit\s*at least 0\.5°/);
     await expect(toCheck.filter({ hasText: 'Draft' }).getByRole('link', { name: /Protolabs/ })).toBeVisible();
@@ -2164,6 +2178,7 @@ export const fabricationLabels = (id: string, part: string): Step => ({
     await expect(lookup).toContainText('A process is recommended after analysis');
     await lookup.getByRole('button', { name: 'Close lookup' }).click();
 
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Study').click();
     const study = page.getByRole('region', { name: `Study of ${made}` });
     await study.getByRole('combobox', { name: /fixture face/i }).selectOption({ label: 'Left face' });
@@ -2202,6 +2217,7 @@ export const fabricationLabels = (id: string, part: string): Step => ({
     }
     // What was decided stays without the study, which goes so that the report step, later in
     // this project, still reads designs with no solver results.
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Study').click();
     await study.getByRole('button', { name: 'Delete study' }).click();
     await saveDocumentNamed(context, made);
@@ -2218,6 +2234,7 @@ export const fabricationLabels = (id: string, part: string): Step => ({
     await expect(opener).toBeFocused();
 
     // The accepted choices are decision records, and the report tells them.
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Report').click();
     const report = page.getByRole('article', { name: /design rationale/i });
     await expect(report.getByRole('table', { name: 'Process labels of custom parts' })
@@ -2347,6 +2364,7 @@ export const rationaleReport = (id: string, part: string): Step => ({
     await insert.getByRole('button', { name: 'Done' }).click();
     await component(page, blank).click();
 
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Decisions').click();
     const panel = page.getByRole('region', { name: `Decisions for ${blank}` });
     await panel.getByRole('button', { name: 'Compare materials' }).click();
@@ -2370,6 +2388,7 @@ export const rationaleReport = (id: string, part: string): Step => ({
     await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
     await page.reload();
 
+    await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Report').click();
     const report = page.getByRole('article', { name: /design rationale/i });
     await expect(report).toContainText(/options considered/i);
