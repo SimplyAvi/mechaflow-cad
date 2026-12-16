@@ -8,13 +8,14 @@ Open the library with **Standard parts** (`P`) on the 3D workspace ribbon, or **
 
 `data/standard-parts.seed.json` holds ISO metric screws, nuts and washers (M3 to M8), four deep groove ball bearings, and hobby and industrial motors. `src/library/catalog.ts` expands the fastener size tables into items. `scripts/validate_catalog.py` checks the file.
 
-- Only facts are recorded (sizes, ratings, prices), restated in our own words. No datasheet text or drawing is copied.
+- Only facts are recorded (sizes, ratings, masses, prices), restated in our own words. No datasheet text or drawing is copied.
 - Every item names its `sources`, each with a URL and the date it was read. The sources also appear in the [reference index](reference-index.md) as built-in `datasheet` entries.
 - A rating says where it comes from (`basis`), and is marked when it is worked out from published figures (`derived`) or is a stall figure (`stall`).
-- A price is a list price seen on `retrievedOn`. An item with no recorded price has `price: null`; screws and washers have none.
+- A price is a list price seen on `retrievedOn`, linked to its listing. Screws and washers are sold in packs; the price shown is per piece, worked out from the pack. An item with no recorded price shows as not priced: M3 × 25 screws, M4 to M8 nuts, three bearings and one servo.
+- A mass is a published figure and names its source. M5 × 8 and M8 × 12 screws have none, because the sheet used leaves those sizes blank. Washer masses are for DIN 125, whose M6 and M8 are slightly wider than ISO 7089.
 - The solid shown is a simplified envelope, not the maker's model.
 
-An item is pinned by `itemId` and `version`. Change an item's facts only together with its version, so a saved design keeps what it was checked against.
+An item is pinned by `itemId` and `version`. Change an item's sizes or ratings only together with its version, so a saved design keeps what it was checked against. Prices and masses are not copied into a design and can change without one.
 
 ## In a design
 
@@ -24,13 +25,33 @@ Inserting an item (the first component of an assembly is grounded) adds a part w
 
 **Materials** is the bill of materials (`src/library/bom.ts`): quantities, prices where recorded, the check result, how many pieces the total leaves out, and a CSV download.
 
+## Mass
+
+An assembly's mass and center of mass include its standard parts at their published mass (`src/precision/massProperties.ts`). Each acts at the volume center of its simplified envelope, so the center of mass is approximate for them. A part with no published mass is left out and named.
+
 ## Proposals
 
 **Add fasteners** (on a part, **Standard holes**) queues [proposals](document-schema.md#proposals); nothing changes until they are accepted (`src/library/fasteners.ts`).
 
-- In an assembly, clearance holes of M3 to M8 in custom parts get screws and washers, plus nuts where nothing is threaded. No joint is sized for load.
+- In an assembly, clearance holes of M3 to M8 in custom parts get screws and washers, plus nuts where nothing is threaded.
 - Proposed hardware comes with a `fastened` [mate](document-schema.md#mates) to the component it sits on, so it moves with it.
 - On a part, a hole close to a standard clearance size is proposed at that size.
+
+## Sizing a joint
+
+**Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Accepting records the two loads as each screw's `demand`; nothing else changes. Run it again after the design changes, since recorded loads are not updated.
+
+A joint is the screws that hold the same components: the one each is fastened to, those with a hole it passes through, and a standard part, such as a motor, whose thread its tip reaches.
+
+The load is a static estimate:
+
+- It is the weight of everything that comes loose from the grounded component without the joint. A part turning on a motor's shaft hangs on the motor. Where only one component is modeled and it is grounded, the screws hold the whole assembly.
+- The payload of the [design brief](document-schema.md#design-brief), if any, is added to every joint at the farthest point of what the joint carries. This overstates joints that are not between the ground and the tool.
+- Gravity may act in any direction, because the mechanism moves. The whole weight counts as both tension and shear, and each moment is taken at its worst direction about the center of the screws.
+- A motor held by the joint adds its torque: the one stated for it, or its rating.
+- Parts with no known mass are listed and left out, and the title says the load is only partly known. So is bending on screws in a single line.
+
+Preload, friction, fatigue, impact, joint stiffness and the strength of threads and parts are not checked. A joint is not sized when nothing is grounded, when it is also held another way, or when what is behind it is not modeled; the proposal says which.
 
 ## The part tree
 
@@ -44,8 +65,8 @@ The backend and cockpit offer no structural analysis for a part with a `library_
 
 ## Not here
 
-Library tiers and folders (F29), shops and live prices (F25, F26), and process rules (F21).
+Library tiers and folders (F29), shops and live prices (F25, F26), process rules (F21) and per-part studies (F8).
 
 ## Screenshots
 
-[Library](screenshots/standard-parts-library.png), [selection check](screenshots/standard-parts-check.png), [bill of materials](screenshots/standard-parts-materials.png), [choosing for a tree node](screenshots/standard-parts-tree-node.png), [phone width](screenshots/standard-parts-narrow.png), [cockpit readiness](screenshots/standard-parts-cockpit-readiness.png).
+[Library](screenshots/standard-parts-library.png), [selection check](screenshots/standard-parts-check.png), [bill of materials](screenshots/standard-parts-materials.png), [choosing for a tree node](screenshots/standard-parts-tree-node.png), [phone width](screenshots/standard-parts-narrow.png), [cockpit readiness](screenshots/standard-parts-cockpit-readiness.png), [a sized joint](screenshots/standard-parts-sizing.png), [a priced bill of materials](screenshots/standard-parts-priced.png).

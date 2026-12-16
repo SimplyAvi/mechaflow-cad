@@ -53,7 +53,8 @@ export const verdictLabels: Record<Verdict, string> = {
   over: 'Over rating', incomplete: 'No rating for a stated load', within: 'Within rating', 'not-checked': 'Not checked',
 };
 
-const percent = (value: number) => `${Math.round(value * 100).toLocaleString('en-US')}%`;
+// A share too small to round to a percent is not nothing.
+const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
 const number = (value: number) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(value);
 export const amount = (quantity: Quantity, value: number): string => `${number(value)} ${quantities[quantity].unit}`;
 export const limitText = (rating: Rating): string => rating.min === undefined

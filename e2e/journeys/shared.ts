@@ -550,6 +550,51 @@ export const standardFasteners = (id: string): Step => ({
   },
 });
 
+export const jointSizing = (id: string): Step => ({
+  id: `${id}.joint-sizing`,
+  title: 'Standard parts are weighed and priced, and a screwed joint is sized against its screws’ ratings in the review queue',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A joint with a NEMA 17 motor mount');
+    for (const title of ['Motor mount plate', 'NEMA 17 motor from the library']) await proposal(queue, title).press('Accept');
+    await queue.getByRole('article', { name: /motor screws with washers/ }).getByRole('button', { name: 'Accept' }).click();
+    for (const title of ['Output link', 'Revolute joint at the motor shaft']) await proposal(queue, title).press('Accept');
+
+    // The motor, screws and washers count at their published masses; the made plates have no material yet.
+    const summary = page.getByRole('region', { name: 'Assembly properties' });
+    await expect(summary).toContainText('Standard parts count their published mass');
+    await expect(summary).toContainText(/Mass39\d(\.\d+)? g/);
+    await expect(summary).toContainText('Totals leave out 2 of');
+
+    await page.getByRole('button', { name: 'Size fasteners' }).click();
+    const joint = queue.getByRole('article', { name: /Motor mount plate – NEMA 17.*4 × M3 within rating/ });
+    // What is still to review is in view, under the decided ones.
+    await expect(joint).toBeFocused();
+    await expect(joint.getByRole('heading', { level: 3 })).toBeInViewport();
+    await expect(queue).toContainText('Fastener sizing is a static load estimate');
+    await expect(joint).toContainText(/Carried: NEMA 17.*390 g/);
+    await expect(joint).toContainText(/Tension, each screw: .* against 2,920 N.*margin [\d,]+%/);
+    await expect(joint).toContainText(/Left out of the load, mass unknown: Output link/);
+
+    // Nothing is recorded on a screw until the proposal is accepted.
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('button', { name: 'Materials' }).click();
+    const screws = parts.getByRole('row', { name: /socket head cap screw/ });
+    await expect(screws).toContainText('Not checked');
+    await expect(screws).toContainText(/\$0\.0\d+ each/);
+    await expect(parts.getByRole('row', { name: /M3 plain washer/ })).toContainText('$0.0025 each');
+    // The queue and the parts panel share the side of the workspace.
+    await page.getByRole('button', { name: /^Proposals/ }).click();
+    await joint.getByRole('button', { name: 'Accept' }).click();
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    await expect(screws).toContainText('Within rating');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const standardNode = (id: string, sentence: string, kind: RegExp, node: string): Step => ({
   id: `${id}.standard-node`,
   title: 'A standard part in the part tree is filled from the parts library',

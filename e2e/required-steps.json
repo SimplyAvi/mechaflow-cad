@@ -12,6 +12,7 @@
     "arm.gripper-tree",
     "arm.harness",
     "arm.intent",
+    "arm.joint-sizing",
     "arm.joints",
     "arm.keep-modeling",
     "arm.kernel-features",

@@ -415,7 +415,7 @@
 .queue-empty { padding: 4px 12px; color: var(--pw-muted); }
 .precision-app .queue-empty button { margin-top: 10px; border-color: var(--pw-line); color: var(--pw-graphite); }
 .precision-app .queue-note { padding: 4px 12px 14px; color: var(--pw-muted); font-size: 11px; }
-.proposal { padding: 10px 10px 10px 12px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; animation: pw-appear 140ms ease-out; }
+.proposal { scroll-margin: 48px 0 8px; padding: 10px 10px 10px 12px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; animation: pw-appear 140ms ease-out; }
 /* A dashed edge while undecided, as proposed geometry is dashed in the view. */
 .proposal.is-pending { border-style: dashed; border-color: #6c9bd0; }
 .proposal.is-accepted { box-shadow: inset 3px 0 0 #2c7a4b; }

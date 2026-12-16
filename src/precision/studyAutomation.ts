@@ -1,7 +1,7 @@
 /* Works out the loads and fixtures a study is likely to need, from the model and the
  * recorded requirements, and puts each in the review queue with its reasoning. Nothing
- * joins the study until it is accepted. The numbers are statics on modeled volumes at
- * the saved pose: estimates of what is applied, not an analysis of what happens. */
+ * joins the study until it is accepted. The numbers are statics on modeled volumes and
+ * the published masses of standard parts at the saved pose: estimates of what is applied, not an analysis of what happens. */
 
 import { Vector3 } from 'three';
 import type { KernelFace } from '../kernel/types';
@@ -13,11 +13,11 @@ import {
   type AssemblyDocument, type CadDocument, type FaceReference, type PartDocument, type Proposal, type Requirement,
   type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget,
 } from './documents';
-import { densityOf, partMassKg } from './massProperties';
+import { massPending, partCenter, partMassKg } from './massProperties';
 import { anchorsOf, jointFrame, mateDofs, mateTree, partOf, poseMatrix, type Joint } from './mates';
 import type { Vec3 } from './model';
 import { jointMotion } from './motion';
-import { solidExtent, solidFeature, type Rebuilt } from './partSolid';
+import type { Rebuilt } from './partSolid';
 import {
   mateLabel, STANDARD_GRAVITY, studiesOf, subjectOf, targetKey, targetOf, type StudySubject,
 } from './studies';
@@ -119,18 +119,21 @@ interface Outboard {
   massKg: number;
   /** Moment about `originMm` of the members' weight, N·m. */
   moment: Vector3;
-  /** Members left out for want of a material. */
+  /** Members left out because nothing says what they weigh. */
   missing: string[];
+  /** Whether any of the mass is a standard part's published one. */
+  published: boolean;
 }
 function weightBeyond(assembly: AssemblyDocument, members: string[], originMm: Vector3, rebuilt: Rebuilt): Outboard {
-  const result: Outboard = { massKg: 0, moment: new Vector3(), missing: [] };
+  const result: Outboard = { massKg: 0, moment: new Vector3(), missing: [], published: false };
   for (const id of members) {
     const instance = assembly.instances.find(item => item.id === id)!;
-    const part = partOf(assembly, id), feature = solidFeature(part, rebuilt);
-    if (densityOf(part) === null) { result.missing.push(instance.name); continue; }
-    if (!feature) throw Error(`${instance.name} is still being built. Try again in a moment.`);
-    const massKg = partMassKg(part, rebuilt)!;
-    const center = new Vector3(...solidExtent(feature).centroid).applyMatrix4(poseMatrix(instance));
+    const part = partOf(assembly, id);
+    if (massPending(part, rebuilt)) throw Error(`${instance.name} is still being built. Try again in a moment.`);
+    const massKg = part.body ? partMassKg(part, rebuilt) : null;
+    if (massKg === null) { result.missing.push(instance.name); continue; }
+    result.published ||= part.source.kind === 'library';
+    const center = partCenter(part, instance, rebuilt);
     const weight = new Vector3(0, 0, -massKg * STANDARD_GRAVITY);
     result.massKg += massKg;
     result.moment.add(center.sub(originMm).multiplyScalar(0.001).cross(weight));
@@ -227,13 +230,14 @@ function fromMates(assembly: AssemblyDocument, subject: StudySubject, input: Aut
     const names = members.map(member => assembly.instances.find(item => item.id === member)!.name).join(', ');
     const beyond = weightBeyond(assembly, members, at, input.rebuilt);
     const target: StudyTarget = { kind: 'mate', mateId: joint.mate.id };
-    const leftOut = beyond.missing.length ? [`${beyond.missing.join(', ')} ${beyond.missing.length === 1 ? 'has' : 'have'} no material, so ${beyond.missing.length === 1 ? 'its' : 'their'} weight is not included.`] : [];
+    const leftOut = beyond.missing.length ? [`${beyond.missing.join(', ')} ${beyond.missing.length === 1 ? 'has' : 'have'} no known mass, so ${beyond.missing.length === 1 ? 'its' : 'their'} weight is not included.`] : [];
+    const weighed = beyond.published ? 'modeled volume and material and the published masses of standard parts' : 'modeled volume and material';
     const force = beyond.massKg * STANDARD_GRAVITY, held = carried(force);
     if (held.length() > 1e-9) {
       suggestions.push({
         collection: 'studyLoads', title: `Load: weight carried at ${label(joint)}`,
-        record: { kind: 'force', name: `Weight beyond ${joint.mate.name}`, target, forceN: tidyVector(held), provenance: 'estimated', reason: `${tidy(beyond.massKg)} kg of modeled parts hang from this joint.` },
-        why: [`${names} hang from this part at ${label(joint)}: ${tidy(beyond.massKg)} kg from modeled volume and material, ${newtons(force)} downward.`, ...slides(held, force), ...leftOut],
+        record: { kind: 'force', name: `Weight beyond ${joint.mate.name}`, target, forceN: tidyVector(held), provenance: 'estimated', reason: `${tidy(beyond.massKg)} kg of parts hang from this joint.` },
+        why: [`${names} hang from this part at ${label(joint)}: ${tidy(beyond.massKg)} kg from ${weighed}, ${newtons(force)} downward.`, ...slides(held, force), ...leftOut],
       });
     }
     const carries = payload && joint === carrier ? payload : null;
