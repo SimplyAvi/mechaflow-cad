@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
 import { addConnector, component, documentCommand, expectRecorded, nodePanel, saveDocumentNamed, stateSentence, treeNode } from '../journeys/shared';
 import { assembly, project } from './design';
-import { beat, outputDirectory, scrollThrough, type, type Actions } from './film';
+import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 
 const shops = 'tests/fixtures/shops/synthetic-shops.json';
 const rule = 'Prompt for an explicit safety factor target';
@@ -209,16 +209,24 @@ export const make: Actions = {
       await car.getByRole('radio', { name: /combustion/i }).check();
       await car.getByRole('button', { name: 'Create blank design' }).click();
       await page.getByRole('region', { name: /proposed (part|system) tree/i }).getByRole('button', { name: /^Accept all \d+$/ }).click();
-      await documentCommand(page, 'Analyses').click();
     },
     check: async (context) => {
-      const { page, expect } = context;
       await expectRecorded(context, [['Top speed', '240 km/h', 'You said']]);
+    },
+  },
+  K1b: {
+    actions: async ({ page }) => {
+      await documentCommand(page, 'Analyses').click();
+      await rest(page);
+    },
+    check: async ({ page, expect }) => {
       const panel = page.getByRole('region', { name: 'Analyses', exact: true });
       await expect(panel.getByRole('list', { name: 'Screening checks' })).toContainText('Falls short');
-      await beat(page, 3000);
-      await scrollThrough(page, panel, 900);
-      await expect(panel.getByRole('list', { name: 'Not analyzed' })).toContainText('Unsupported');
+      await said(page, 0.6);
+      const unsupported = panel.getByRole('list', { name: 'Not analyzed' });
+      await unsupported.scrollIntoViewIfNeeded();
+      await expect(unsupported).toContainText('Unsupported');
+      await expect(unsupported).toBeInViewport();
     },
   },
 };

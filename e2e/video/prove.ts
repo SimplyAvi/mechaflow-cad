@@ -161,6 +161,7 @@ export const prove: Actions = {
       await documentCommand(page, 'Study').click();
       if (!await study.isVisible()) await documentCommand(page, 'Study').click();
       await expect(study).toBeVisible();
+      await rest(page);
       await study.getByRole('combobox', { name: /load face/i }).selectOption({ label: 'Right face' });
       await type(study.getByRole('textbox', { name: 'Size (N)' }), '20');
       await study.getByRole('button', { name: 'Add load' }).click();
@@ -174,20 +175,24 @@ export const prove: Actions = {
     },
   },
   S15: {
-    actions: async ({ page, expect }) => {
+    actions: async ({ page }) => {
       const study = page.getByRole('region', { name: 'Study of Base plate' });
       await study.getByRole('combobox', { name: 'Mesh' }).selectOption({ label: 'Medium' });
       await study.getByRole('button', { name: /^Solve/ }).click();
-      await expect(study).toContainText('Max von Mises stress', { timeout: 180_000 });
-      await beat(page, 2500);
-      await study.getByText('Max von Mises stress').scrollIntoViewIfNeeded();
+    },
+    check: async ({ page, expect }) => {
+      await expect(page.getByRole('region', { name: 'Study of Base plate' })).toContainText('Max von Mises stress', { timeout: 180_000 });
+    },
+  },
+  S15b: {
+    actions: async ({ page }) => {
+      await page.getByRole('region', { name: 'Study of Base plate' }).getByText('Max von Mises stress').scrollIntoViewIfNeeded();
     },
     check: async ({ page, expect }) => {
       const study = page.getByRole('region', { name: 'Study of Base plate' });
       await expect(study).toContainText('Min safety factor');
       // One hole wall is one held face, so the note must not speak of different sides.
       await expect(study).not.toContainText('different sides of the part');
-      await beat(page, 3000);
     },
   },
   S16: {
@@ -297,7 +302,7 @@ export const prove: Actions = {
   },
   S22: {
     actions: async (context) => {
-      const { page, expect } = context;
+      const { page } = context;
       await openNode(page, 'Base plate');
       await page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^Hole 1/ }).click();
       await page.getByRole('region', { name: 'Selected feature' }).getByRole('button', { name: 'Edit', exact: true }).click();
@@ -305,6 +310,15 @@ export const prove: Actions = {
       await page.getByRole('button', { name: 'Apply', exact: true }).click();
       await beat(page, 1500);
       await saveDocumentNamed(context, 'Base plate');
+      await rest(page);
+    },
+    check: async ({ page, expect }) => {
+      await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('5.5 mm');
+    },
+  },
+  S22b: {
+    actions: async (context) => {
+      const { page, expect } = context;
       await backToDesign(page);
       // The design still holds the older plate, and says so without being asked.
       const newer = page.getByRole('tree', { name: 'System tree' }).getByRole('button', { name: /update/i }).first();
