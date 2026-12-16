@@ -8,7 +8,7 @@ It needs a part with an exact solid: one that has been extruded. Standard parts 
 
 - **Views.** The front view looks along most of the holes and bosses, else along the extrusion, else across the thinnest side. A view from above goes with it, and a side view only when something is dimensioned there. First angle is the default; third angle moves the views and changes the projection symbol.
 - **Section A-A.** One cutting plane through as many hole axes as it can reach, or through the middle of a pocket. A part with nothing inside has no section.
-- **Title block.** Part name, [process label](fabrication.md#the-label) (`X` marks what nobody has decided), material, process, finish, heat treatment, general tolerance class, surface texture, scale (an ISO 5455 step), units, sheet, revision and date. Finish and heat treatment name the [accepted fabrication choices](fabrication.md) unless typed on the drawing, and read `Not specified` when there is neither. Figures are in the document's display units.
+- **Title block.** Part name, [process label](fabrication.md#the-label) (`X` marks what nobody has decided), material, process (`Not decided` until one is), finish, heat treatment, general tolerance class, surface texture, scale (an ISO 5455 step), units, sheet, revision and date. Finish and heat treatment name the [accepted fabrication choices](fabrication.md) unless typed on the drawing, and read `Not specified` when there is neither. Figures are in the document's display units.
 - **Sheet.** A4 landscape, or A3 where A4 would have to shrink the part and A3 shows it larger.
 
 ## How it is dimensioned
@@ -30,7 +30,7 @@ Because each axis is a tree of dimensions from its datum, the sheet is checked d
 - **Under-dimensioned:** a position no chain of dimensions reaches, a size left off, or a curved surface with no rule (send the model with the drawing).
 - **Over-dimensioned:** a dimension between two positions that others already relate.
 
-A dimension can be left off, another added between any two positions of an axis (for example to chain from a functional face instead of the datum), and a tolerance or fit written after any of them. Missing material, process or tolerance is noted.
+A dimension can be left off, another added between any two positions of an axis (for example to chain from a functional face instead of the datum), and a tolerance or fit written after any of them. Missing material, process or tolerance is noted. A part with no process is given no general tolerance class or deburring note by default, since either would assume it is machined.
 
 ## What is stored
 

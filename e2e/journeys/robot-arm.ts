@@ -105,5 +105,6 @@ export const robotArm: Journey = {
     shared.multiProject('arm', 'Elbow'),
     shared.renameAndDeleteProject('arm'),
     shared.sharedLibrary('arm'),
+    shared.processChoice('arm'),
   ],
 };

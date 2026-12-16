@@ -1499,8 +1499,13 @@ export const printProcess = (id: string, part: string): Step => ({
     await documentCommand(page, 'New part').click();
     await nameDocument(context, name);
     await extrudeBlock(context, [60, 20, 0.5]);
-    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+    // Nothing has said how it is made, so nothing is assumed, and nothing recommended before analysis.
+    const process = page.getByRole('combobox', { name: 'Manufacturing process' });
+    await expect(process).toHaveValue('');
     await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await expect(process).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Recommend fabrication' })).toBeDisabled();
+    await process.selectOption({ label: 'FDM 3D printing' });
     await page.getByRole('button', { name: 'Print setup and checks' }).click();
 
     const print = page.getByRole('region', { name: `3D print of ${name}` });
@@ -1648,6 +1653,58 @@ export const processLimits = (id: string, part: string): Step => ({
     await page.getByRole('button', { name: /^Problems/ }).click();
     await expect(toCheck.filter({ hasText: 'Draft' })).toContainText(/Measured\s*0°\s*Limit\s*at least 0\.5°/);
     await expect(toCheck.filter({ hasText: 'Draft' }).getByRole('link', { name: /Protolabs/ })).toBeVisible();
+    await leaveWorkspace(context);
+  },
+});
+
+/** Only the user's own word sets a process: a purpose that says the thing is 3D printed, or
+ * the choice to print every part. Either is shown with where it came from. */
+export const processChoice = (id: string): Step => ({
+  id: `${id}.process-choice`,
+  title: 'A part’s process is not decided unless the user says it will be 3D printed, and says where that came from',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const trigger = page.getByRole('button', { name: /^Switch project/ });
+    await expect(trigger).not.toHaveAccessibleName(/Opening/);
+    const first = (await trigger.getAttribute('aria-label'))!.replace('Switch project, ', '');
+    const menu = page.getByRole('menu', { name: 'Projects' });
+    const process = page.getByRole('combobox', { name: 'Manufacturing process' });
+    const card = page.getByRole('region', { name: 'Active document' });
+    const newProject = async (name: string, purpose: string, printEverything = false) => {
+      await trigger.click();
+      await menu.getByRole('menuitem', { name: 'New project…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New project' });
+      await dialog.getByRole('textbox', { name: 'Project name' }).fill(name);
+      await dialog.getByRole('textbox', { name: 'Project purpose' }).fill(purpose);
+      if (printEverything) await dialog.getByRole('checkbox', { name: 'I will 3D print every part I make' }).check();
+      await dialog.getByRole('button', { name: 'Create project' }).click();
+      await expect(trigger).toContainText(name);
+      await documentCommand(page, 'New part').click();
+      await nameDocument(context, `${name} bracket`);
+    };
+
+    await newProject(`${id} undecided`, 'A desk fixture that holds a 1 kg payload');
+    await expect(process).toHaveValue('');
+    await saveDocumentNamed(context, `${id} undecided bracket`);
+
+    await newProject(`${id} printed`, 'A desk fixture, 3D printed, that holds a 1 kg payload');
+    await expect(process).toHaveValue('fdm');
+    await expect(card).toContainText('Your choice, from the project purpose: “3D printed”.');
+    // Undecided again is the user's word too, and is not overruled.
+    await process.selectOption({ label: 'Not decided' });
+    await saveDocumentNamed(context, `${id} printed bracket`);
+    await page.reload();
+    await expect(process).toHaveValue('');
+
+    await newProject(`${id} all printed`, 'A desk fixture that holds a 1 kg payload', true);
+    await expect(process).toHaveValue('fdm');
+    await expect(card).toContainText('Your choice, from your project setting “3D print every part”.');
+    await saveDocumentNamed(context, `${id} all printed bracket`);
+
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: first }).click();
+    await expect(trigger).toContainText(first);
     await leaveWorkspace(context);
   },
 });
@@ -2099,6 +2156,28 @@ export const fabricationLabels = (id: string, part: string): Step => ({
     await modelLink(context, { name: made, size: [90, 24, 16] });
     await openLookup();
 
+    // Before analysis no process is suggested: every code but the material's is X.
+    await search.fill(made);
+    await expect(table.getByRole('row', { name: new RegExp(`^${made} X-AL6061-X-X-X.*Needs analysis`) })).toBeVisible();
+    await table.getByRole('button', { name: made }).click();
+    await expect(lookup.getByRole('button', { name: 'Recommend fabrication' })).toBeDisabled();
+    await expect(lookup).toContainText('A process is recommended after analysis');
+    await lookup.getByRole('button', { name: 'Close lookup' }).click();
+
+    await documentCommand(page, 'Study').click();
+    const study = page.getByRole('region', { name: `Study of ${made}` });
+    await study.getByRole('combobox', { name: /fixture face/i }).selectOption({ label: 'Left face' });
+    await study.getByRole('button', { name: 'Add fixture' }).click();
+    await study.getByRole('combobox', { name: /load face/i }).selectOption({ label: 'Right face' });
+    await study.getByRole('textbox', { name: 'Size (N)' }).fill('12');
+    await study.getByRole('button', { name: 'Add load' }).click();
+    await study.getByRole('button', { name: 'Solve', exact: true }).click();
+    await expect(study.getByRole('status')).toContainText('Solved.', { timeout: 90_000 });
+    // Once it is analyzed, the study asks how it should be made.
+    await expect(study.getByRole('region', { name: 'How should it be made?' })).toContainText('The process is not decided.');
+    await openLookup();
+    await search.fill('');
+
     // Every listed part has all five codes, X where nothing is known.
     await expect(table.getByRole('row', { name: new RegExp(`${part}.*(FDM|CNC|CAST)-`) }).first()).toBeVisible();
     const labels = await table.locator('tbody code').allTextContents();
@@ -2121,6 +2200,10 @@ export const fabricationLabels = (id: string, part: string): Step => ({
       await accept(title).click();
       await expect(queue.getByRole('article', { name: title })).toContainText('Accepted');
     }
+    // What was decided stays without the study, which goes so that the report step, later in
+    // this project, still reads designs with no solver results.
+    await documentCommand(page, 'Study').click();
+    await study.getByRole('button', { name: 'Delete study' }).click();
     await saveDocumentNamed(context, made);
     await page.reload();
 

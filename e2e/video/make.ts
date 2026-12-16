@@ -156,6 +156,7 @@ export const make: Actions = {
     check: async ({ page, expect }) => {
       const lookup = page.getByRole('dialog', { name: 'Fabrication lookup' });
       await expect(lookup.getByRole('table', { name: /fabrication/i }).getByRole('row', { name: /Base plate.*FDM-PETG-0-0-MI/ }).first()).toBeVisible();
+      await expect(lookup.getByRole('table', { name: /fabrication/i }).getByRole('row', { name: /Upper arm link.*Needs analysis/ }).first()).toBeVisible();
       await beat(page, 3000);
       await lookup.getByRole('button', { name: 'Close lookup' }).click();
     },

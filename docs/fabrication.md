@@ -2,11 +2,30 @@
 
 Every custom part has a **process label**, a short code for how it is made. MechaFlow can recommend the choices behind it, each with its reason and what it rests on. Nothing is applied until you accept it.
 
+## Not decided until you or the analysis say
+
+A new part's process is **Not decided**. Choosing a material does not choose one, even a material that is usually printed. Project creation, the charter, the start card and the part breakdown set none.
+
+It is set only:
+
+| How | What happens |
+| --- | --- |
+| You pick it under **Manufacturing process** | Set on that part. |
+| The project purpose, or a design's own sentence, says the thing is 3D printed | Each part starts as that print process when opened. Where the sentence names only some parts (“with 3D printed fingers”), only parts of that name do. |
+| You tick **I will 3D print every part I make** on the project | Each part starts as printed when opened. |
+| You accept a recommendation | Offered once the part has a solved [study](part-solver.md) of its present shape and material. |
+
+A process applied from your words says where it came from under the part's process, and Undo takes it back. Setting the part to **Not decided** keeps it there. Rejecting or changing the **Process** suggestion in the charter stops the purpose from being applied. A part whose material no printer takes is left alone. Sentences are read by rule, and one that is not clear (“a frame for a 3D printer”) sets nothing.
+
+Until a part is analyzed, **Recommend fabrication** is off and the lookup shows `X` and **Needs analysis**. When a study is solved, the study panel asks how the part should be made. The reason for the recommended process names the study's safety factor. A print is weaker across its layers, so the study reads as out of date once a print process is set, until it is solved again. A [drawing](drawings.md) of an undecided part states no general tolerance class or deburring note.
+
+A circuit board laminate is the exception: FR4 is only made as a board, so its label reads `PCB`.
+
 ## Where to find it
 
 | Where | What it does |
 | --- | --- |
-| **Recommend fabrication** on an open part | Puts recommendations in the part's **Proposals** queue. |
+| **Recommend fabrication** on an open part, or in a solved study | Puts recommendations in the part's **Proposals** queue. |
 | **Fabrication lookup** in the header | Lists every custom part of the project by label. Search names, labels and meanings, filter by process or status, and read what each code means and why it was chosen. A typed label is spelled out even when no part carries it. |
 | **Recommend fabrication** on a node of the system tree | A first word on a part that is not modeled yet, from its name alone. |
 | [Rationale report](design-rationale.md) | A table of labels, and each accepted choice as a decision record. |
@@ -49,7 +68,7 @@ The engine (`src/fabrication/recommend.ts`) reads the part's material, process, 
 
 | Choice | How it is picked |
 | --- | --- |
-| Process | Only for a part with none chosen, from the processes the material catalog lists. A flat extrusion thin enough for the generic sheet profile goes to sheet metal; other metal is milled; polymers are printed. |
+| Process | Only for an analyzed part with none chosen, from the processes the material catalog lists. A flat extrusion thin enough for the generic sheet profile goes to sheet metal; other metal is milled; polymers are printed. |
 | Heat treatment | 4140 that is loaded, moves on a joint or is named like a wearing part is quenched and tempered. Low-carbon steel that rubs is case hardened, never quench hardened. 6061-T6 is left alone. Resin prints are post-cured. |
 | Finish | Aluminium is anodized, hard anodized where it slides or wears. Steel is zinc plated, black oxided where fits matter, or powder coated as sheet. SLS parts and sand castings are blasted. |
 | Marking | Laser on milled and sheet metal, modeled in for printed, molded and cast parts, none where no face is 10 × 5 mm or more. |
@@ -77,7 +96,7 @@ Asking again replaces what is not yet accepted and leaves alone what was decided
 
 ## Parts that are not modeled
 
-A node of the system tree has only a name, so its advice is a route for that kind of part (forged, cast, formed from sheet, or machined or printed), read from the name with the list under `byName` in the data file. A name that says nothing gets no advice. It is not recorded as a decision and sets nothing.
+A node of the system tree has only a name, so its advice is a route for that kind of part (forged, cast, formed from sheet, or machined or printed), read from the name with the list under `byName` in the data file. A name that says nothing gets no advice. It is shown only when asked for, says that it decides nothing, is not recorded as a decision and sets nothing.
 
 ## Limits
 
