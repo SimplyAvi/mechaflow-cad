@@ -1,0 +1,56 @@
+{
+  "standards": [
+    {
+      "kind": "standard",
+      "issuingBody": "ISO",
+      "identifier": "ISO 12100",
+      "edition": "2010",
+      "title": "Safety of machinery: risk assessment and risk reduction",
+      "url": "https://www.iso.org/standard/51528.html",
+      "templates": ["arm-industrial", "hand-robot"],
+      "why": "A powered machine that moves usually starts its safety work with a risk assessment."
+    },
+    {
+      "kind": "standard",
+      "issuingBody": "ISO",
+      "identifier": "ISO 10218-1",
+      "edition": "2025",
+      "title": "Robotics: safety requirements for industrial robots",
+      "url": "https://www.iso.org/standard/73933.html",
+      "templates": ["arm-industrial"],
+      "why": "Covers an industrial robot itself. It does not cover consumer or medical robots."
+    },
+    {
+      "kind": "standard",
+      "issuingBody": "ISO",
+      "identifier": "ISO 10218-2",
+      "edition": "2025",
+      "title": "Robotics: safety requirements for industrial robot applications and cells",
+      "url": "https://www.iso.org/standard/73934.html",
+      "templates": ["arm-industrial"],
+      "why": "Covers a robot once it is put to work in a cell."
+    },
+    {
+      "kind": "standard",
+      "issuingBody": "ISO",
+      "identifier": "ISO 22523",
+      "edition": "2006",
+      "title": "External limb prostheses and external orthoses: requirements and test methods",
+      "url": "https://www.iso.org/standard/37546.html",
+      "templates": ["hand-anatomical", "arm-human"],
+      "purposeMentions": "prosthe",
+      "why": "Applies to a limb prosthesis that a person wears."
+    },
+    {
+      "kind": "regulation",
+      "issuingBody": "European Union",
+      "identifier": "Regulation (EU) 2023/1230",
+      "edition": null,
+      "title": "Regulation on machinery",
+      "url": "https://eur-lex.europa.eu/eli/reg/2023/1230/oj",
+      "templates": ["arm-industrial", "hand-robot"],
+      "regions": ["eu"],
+      "why": "Sets the requirements for machinery placed on the EU market. Check its application date."
+    }
+  ]
+}

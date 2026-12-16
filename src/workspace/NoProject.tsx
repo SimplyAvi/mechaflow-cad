@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useProjectUndoKeys } from './ProjectCharter';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { deletedProjects, recentProjects } from './workspace';
 import type { Projects } from './useWorkspace';
@@ -6,17 +6,7 @@ import type { Projects } from './useWorkspace';
 /** What either route shows when every project is closed. */
 export function NoProject({ projects }: { projects: Projects }) {
   const recent = recentProjects(projects.state), deleted = deletedProjects(projects.state);
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'z') return;
-    if (window.document.querySelector('dialog[open]')) return;
-    event.preventDefault();
-    void (event.shiftKey ? projects.redo() : projects.undo());
-  });
-  useEffect(() => {
-    const listen = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener('keydown', listen);
-    return () => window.removeEventListener('keydown', listen);
-  }, []);
+  useProjectUndoKeys(projects, true);
 
   return <main className="workspace-bootstrap no-project" aria-label="No project open">
     <section>

@@ -2,7 +2,8 @@
  * Every project keeps its own files in its own folder; see docs/workspace.md. */
 import { projectFolder } from '../precision/managedPaths';
 import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, type ProjectDirectory } from '../precision/projectDirectory';
-import { DOCUMENT_INDEX, manifestId, newManifest, REFERENCE_INDEX } from '../precision/projectManifest';
+import { DOCUMENT_INDEX, manifestFields, manifestId, newManifest, REFERENCE_INDEX } from '../precision/projectManifest';
+import { readCharter, type Charter } from './charter';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
 export const WORKSPACE_INDEX = 'workspace.mfworkspace.json';
@@ -110,10 +111,10 @@ function manifestFacts(bytes: Uint8Array | null): { id: string; name: string } |
 }
 
 /** Write a manifest unless the folder already has one, and say who the project is. */
-async function ensureManifest(directory: ProjectDirectory, name: string): Promise<{ id: string; name: string }> {
+async function ensureManifest(directory: ProjectDirectory, name: string, charter?: Charter): Promise<{ id: string; name: string }> {
   const found = manifestFacts(await directory.read(PROJECT_MANIFEST));
   if (found) return found;
-  const manifest = newManifest(name);
+  const manifest = { ...newManifest(name), ...charter && { charter } };
   try { await directory.write(PROJECT_MANIFEST, encode(manifest), null); }
   catch (cause) {
     // Another writer created it first; its identity wins.
@@ -261,8 +262,34 @@ export class Workspace {
     });
   }
 
+  /** The project's charter, or null when nothing says what it is for. */
+  async charter(id: string): Promise<Charter | null> {
+    return readCharter(manifestFields(await this.project(id).read(PROJECT_MANIFEST))?.charter);
+  }
+
+  /** Change the charter as it is on disk now; null removes it. The rest of the
+   * manifest is left as found. Answers what it was and what it became. */
+  async updateCharter(id: string, change: (charter: Charter | null) => Charter | null): Promise<{ before: Charter | null; after: Charter | null }> {
+    const entry = this.entry(this.current, id), directory = this.project(id);
+    for (let attempt = 1; ; attempt++) {
+      const bytes = await directory.read(PROJECT_MANIFEST);
+      const found = manifestFields(bytes);
+      if (found && found.id !== entry.id) throw Error('This folder now holds a different project. Reload to see it.');
+      // Saved documents name the project that owns them, so a lost manifest is not replaced.
+      if (!found && await directory.read(DOCUMENT_INDEX)) throw Error('This project’s identity file is missing. Nothing was written.');
+      const { charter: stored, ...manifest } = found ?? newManifest(entry.name, entry.id) as Record<string, unknown>;
+      const before = readCharter(stored), after = change(before);
+      try {
+        await directory.write(PROJECT_MANIFEST, encode({ ...manifest, ...after && { charter: after } }), bytes);
+        return { before, after };
+      } catch (cause) {
+        if (attempt === 3) throw cause;
+      }
+    }
+  }
+
   /** A new project in its own folder. It becomes the active one unless `open` is false. */
-  create(name: string, { open = true }: { open?: boolean } = {}): Promise<ProjectEntry> {
+  create(name: string, { open = true, charter }: { open?: boolean; charter?: Charter } = {}): Promise<ProjectEntry> {
     // Alone, so no rename in another window is moving into the folder chosen here.
     return folderLock('exclusive', async () => {
       const current = await this.read();
@@ -274,7 +301,7 @@ export class Workspace {
         // A folder that already holds a project is left to that project.
         if (!reserved(next, current) && await this.directory.project(next).read(PROJECT_MANIFEST) === null) { folder = next; break; }
       }
-      const { id } = await ensureManifest(this.directory.project(folder), wanted);
+      const { id } = await ensureManifest(this.directory.project(folder), wanted, charter);
       const entry: ProjectEntry = { id, name: wanted, folder, open, lastOpenedAt: Date.now() };
       await this.update(state => {
         const taken = projectNameProblem(wanted, state);

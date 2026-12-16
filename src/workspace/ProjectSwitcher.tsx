@@ -55,12 +55,22 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
     if (event.key === 'Tab') { leave(); return; }
     moveFocus(event, 'vertical', ITEM);
   };
-  const item = (project: ProjectEntry) => <button key={project.id} type="button" role="menuitem" tabIndex={-1}
-    aria-current={project.id === active?.id ? 'true' : undefined}
-    onClick={() => choose(() => { if (project.id !== active?.id) void projects.activate(project.id); })}>
-    <span className="project-name">{project.name}</span>
-    {unsaved?.has(project.id) && <span className="project-tag">unsaved changes</span>}
-  </button>;
+  const item = (project: ProjectEntry) => {
+    const purpose = projects.charters[project.id]?.purpose;
+    const tagged = unsaved?.has(project.id);
+    const key = `${menuId}-${project.id}`;
+    return <button key={project.id} type="button" role="menuitem" tabIndex={-1}
+      aria-current={project.id === active?.id ? 'true' : undefined}
+      aria-labelledby={`${key}-name${tagged ? ` ${key}-tag` : ''}`} aria-describedby={purpose ? `${key}-purpose` : undefined}
+      title={purpose}
+      onClick={() => choose(() => { if (project.id !== active?.id) void projects.activate(project.id); })}>
+      <span className="project-entry">
+        <span id={`${key}-name`} className="project-name">{project.name}</span>
+        {purpose && <span id={`${key}-purpose`} className="project-purpose">{purpose}</span>}
+      </span>
+      {tagged && <span id={`${key}-tag`} className="project-tag">unsaved changes</span>}
+    </button>;
+  };
   const action = (label: string, run: () => void, disabled: string | false = false) => <button type="button" role="menuitem" tabIndex={-1}
     aria-disabled={disabled ? true : undefined} title={disabled || undefined}
     onClick={() => { if (disabled) onExplain?.(disabled); else choose(run); }}>
@@ -119,7 +129,8 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
     </div>}
     <span className="project-announcement" role="status">{announcement?.text}</span>
     {dialog?.kind === 'new' && <ProjectNameDialog title="New project" submit="Create project" help="It starts empty, with its own documents and designs."
-      problem={projects.nameProblem} onSubmit={name => void projects.create(name)} onClose={closeDialog} />}
+      askPurpose problem={projects.nameProblem}
+      onSubmit={(name, purpose) => void projects.create(name, purpose.text, purpose.source)} onClose={closeDialog} />}
     {dialog?.kind === 'rename' && <ProjectNameDialog title={`Rename ${dialog.project.name}`} submit="Rename project" initial={dialog.project.name}
       help={dialog.project.folder ? 'Its folder is renamed to match.' : 'Its files stay where they are, in the workspace folder itself.'}
       problem={name => projects.nameProblem(name, dialog.project.id)} onSubmit={name => void projects.rename(dialog.project, name)} onClose={closeDialog} />}

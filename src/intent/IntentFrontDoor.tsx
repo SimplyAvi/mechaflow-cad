@@ -4,7 +4,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { DesignBrief } from '../precision/documents';
 import {
-  askedFields, buildBrief, entryProblem, entryText, findDomain, findKind, kindFrom, readStatement, type Choice, type Entry,
+  askedFields, buildBrief, entryProblem, entryText, findDomain, findKind, kindFor, noDefaults, readStatement, scopedReading,
+  type Choice, type Entry, type IntentDefaults,
 } from './brief';
 import { domains, fields, type FieldId } from './templates';
 import './intent.css';
@@ -20,11 +21,25 @@ export interface IntentFrontDoorProps {
   submitLabel: string;
   /** Another way to fill the sentence, such as a speech button. */
   accessory?: ReactNode;
+  /** The project this design belongs to. Intent always runs inside one. */
+  scope?: IntentScope;
+}
+
+export interface IntentScope {
+  project: string;
+  /** Missing when the project has no purpose yet. */
+  purpose?: string;
+  /** What has been accepted from the purpose, used where the sentence is silent. */
+  defaults: IntentDefaults;
+  /** Suggestions from the purpose still to review. */
+  waiting?: number;
+  onReview?: () => void;
 }
 
 interface Asked { statement: string; domain: Choice; kind: Choice; edits: Partial<Record<FieldId, Entry>> }
 
-export function IntentFrontDoor({ statement, onStatementChange, onCreate, submitLabel, accessory }: IntentFrontDoorProps) {
+export function IntentFrontDoor({ statement, onStatementChange, onCreate, submitLabel, accessory, scope }: IntentFrontDoorProps) {
+  const defaults = scope?.defaults ?? noDefaults;
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const questions = useRef<HTMLFormElement>(null);
@@ -33,7 +48,8 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
   // Questions belong to one sentence. Editing it asks again.
   const current = asked && asked.statement === statement.trim() ? asked : null;
 
-  const reading = current ? readStatement(current.statement) : null;
+  const said = current ? readStatement(current.statement) : null;
+  const reading = current ? scopedReading(current.statement, current.domain.id, current.kind.id, defaults) : null;
   const domain = findDomain(current?.domain.id ?? null);
   const kind = findKind(domain, current?.kind.id ?? null);
   const shownFields = reading && (kind || current!.domain.id === otherDomain) ? askedFields(kind, reading) : [];
@@ -65,12 +81,13 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
     }
     setProblem('');
     const read = readStatement(sentence);
-    setAsked({ statement: sentence, domain: { id: read.domainId, chosen: false }, kind: { id: read.kindId, chosen: false }, edits: {} });
+    const domainId = read.domainId ?? defaults.domainId;
+    setAsked({ statement: sentence, domain: { id: domainId, chosen: false }, kind: { id: kindFor(sentence, domainId, defaults), chosen: false }, edits: {} });
   };
 
   const chooseDomain = (next: string) => {
     setProblem('');
-    setAsked(value => value && { ...value, domain: { id: next, chosen: true }, kind: { id: kindFrom(value.statement, findDomain(next)), chosen: false } });
+    setAsked(value => value && { ...value, domain: { id: next, chosen: true }, kind: { id: kindFor(value.statement, next, defaults), chosen: false } });
   };
 
   const create = (event: FormEvent) => {
@@ -86,7 +103,7 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
       domain: current.domain,
       kind: current.kind,
       entries: Object.fromEntries(shownFields.map(field => [field, entryFor(field)])),
-    }));
+    }, defaults));
     setAsked(null);
   };
 
@@ -97,12 +114,19 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
   };
 
   return <div className="intent-door">
+    {scope && <p id={`${id}-scope`} className="intent-scope">
+      <span>For <strong>{scope.project}</strong>{scope.purpose ? `: ${scope.purpose}` : ''}</span>
+      {Boolean(scope.waiting) && scope.onReview && <button type="button" className="intent-review" onClick={scope.onReview}>
+        Review {scope.waiting} from its purpose
+      </button>}
+    </p>}
     <form className="intent-ask" onSubmit={ask} noValidate>
       <label htmlFor={`${id}-statement`}>What are you building?</label>
       <div className="intent-ask-row">
         <input ref={input} id={`${id}-statement`} name="design-intent" type="text" autoComplete="off" maxLength={STATEMENT_LIMIT}
           placeholder="An industrial pick-and-place arm, 5 lb payload" value={statement}
-          aria-invalid={!current && problem ? true : undefined} aria-describedby={!current && problem ? `${id}-problem` : undefined}
+          aria-invalid={!current && problem ? true : undefined}
+          aria-describedby={[!current && problem && `${id}-problem`, scope && `${id}-scope`].filter(Boolean).join(' ') || undefined}
           onChange={event => { onStatementChange(event.target.value); setProblem(''); }} />
         {accessory}
         <button type="submit" className={current ? 'intent-secondary' : 'intent-primary'}>{submitLabel}</button>
@@ -140,7 +164,7 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
           const unchanged = read && entry.text === entryText(read) && entry.unit === read.unit;
           const source = !entry.text.trim()
             ? assumed ? `Blank: ${assumed.value}${assumed.unit ? ` ${assumed.unit}` : ''} assumed` : 'Blank: not recorded'
-            : unchanged ? 'From your sentence' : 'You set this';
+            : unchanged ? said!.values[field] ? 'From your sentence' : 'From the project charter' : 'You set this';
           return <div className="intent-field" key={field}>
             <label htmlFor={`${id}-${field}`}>{spec.label}</label>
             <input id={`${id}-${field}`} type="text" inputMode={spec.count ? 'numeric' : 'decimal'} autoComplete="off"
