@@ -15,11 +15,11 @@ Open the library with **Standard parts** (`P`) on the 3D workspace ribbon, or **
 - A mass is a published figure and names its source. M5 × 8 and M8 × 12 screws have none, because the sheet used leaves those sizes blank. Washer masses are for DIN 125, whose M6 and M8 are slightly wider than ISO 7089.
 - The solid shown is a simplified envelope, not the maker's model.
 
-An item is pinned by `itemId` and `version`. Change an item's sizes or ratings only together with its version, so a saved design keeps what it was checked against. Prices and masses are not copied into a design and can change without one.
+An item is pinned by `itemId` and `version`, and a design keeps a copy of everything that version says: sizes, ratings, mass and price. Change any of them only together with a new version, then record it (see [pinned versions](part-libraries.md#pinned-versions)).
 
 ## In a design
 
-Inserting an item (the first component of an assembly is grounded) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings stay in the library and are not copied into the document.
+Inserting an item (the first component of an assembly is grounded) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings, mass and price are not written into the document; the project keeps them in its pinned copy of that version.
 
 **Check** records an instance's `demand` (axial, shear, radial, torque, speed, temperature, and a safety factor on loads). The margin is worked out when shown (`src/library/selection.ts`) and never stored. A quantity with no published rating is reported as unchecked, never as passing. A check compares numbers; it does not certify a design.
 
@@ -65,7 +65,7 @@ The backend and cockpit offer no structural analysis for a part with a `library_
 
 ## Not here
 
-Library tiers and folders (F29), shops and live prices (F25, F26), process rules (F21) and per-part studies (F8).
+Shops and live prices (F25, F26), and process rules (F21). Your own library, pinned copies and updates are in [part libraries](part-libraries.md).
 
 ## Screenshots
 

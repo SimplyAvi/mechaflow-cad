@@ -1,15 +1,19 @@
 /* The standard-parts dock: find an existing part and insert it, check what the design
  * asks of it against its rating, and read the bill of materials. */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import type { AssemblyDocument, InstanceDemand } from '../precision/documents';
+import { type AssemblyDocument, type InstanceDemand, type PartDocument } from '../precision/documents';
 import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
 import { unfilledNodes } from './breakdown';
 import {
-  categoryLabels, LIBRARY_NOTE, quantities, searchItems, sourceById, usd, type Category, type LibraryItem, type Quantity,
+  categoryLabels, LIBRARY_ID, LIBRARY_NOTE, quantities, searchItems, usd, type Category, type LibraryItem, type Quantity,
 } from './catalog';
 import { removeInstance } from '../precision/mates';
-import { insertItem, isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import type { UserRecord } from './records';
+import type { ProjectLibrary } from './useProjectLibrary';
+import { UserLibraryView } from './UserLibraryView';
+import { sharedView, type LibraryView as PinnedView } from './view';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
 import './library.css';
 
@@ -33,18 +37,24 @@ interface Props {
   choosing: Choosing | null;
   onChoose: (itemId: string) => void;
   onBrowse: () => void;
+  library: ProjectLibrary;
+  /** Show the newer versions there are of what this project uses. */
+  onReview: () => void;
 }
 export interface Choosing { nodeId: string; name: string; itemIds: string[] }
 
-function Source({ id }: { id: string }) {
-  const source = sourceById(id);
-  return <a href={source.url} target="_blank" rel="noreferrer" title={source.title}>
+function Source({ id, library = sharedView }: { id: string; library?: PinnedView }) {
+  const source = library.source(id);
+  return source && <a href={source.url} target="_blank" rel="noreferrer" title={source.title}>
     {source.issuingBody}, {source.identifier}<span className="sr-only">, opens in a new tab</span>
   </a>;
 }
 
-function ItemDetail({ item, assembly, locked, choosing, onInsert }: {
-  item: LibraryItem; assembly: AssemblyDocument | null; locked: boolean; choosing: Choosing | null; onInsert: (count: number) => void;
+function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
+  item: LibraryItem; assembly: AssemblyDocument | null; locked: boolean; choosing: Choosing | null;
+  /** The version of this item the project already builds with. */
+  held: string | undefined;
+  onInsert: (count: number) => void;
 }) {
   const id = useId();
   const [count, setCount] = useState('1');
@@ -61,6 +71,7 @@ function ItemDetail({ item, assembly, locked, choosing, onInsert }: {
   return <section className="parts-detail" aria-labelledby={`${id}-title`}>
     <div className="parts-detail-scroll" tabIndex={0} role="group" aria-label={`Details of ${item.name}`}>
       <h3 id={`${id}-title`}>{item.name}</h3>
+      <p className="parts-basis">Version {item.version}{held && held !== item.version && `. This project builds with version ${held}, and inserting keeps to it.`}</p>
       <dl className="parts-facts">
         {item.facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         {!item.mass && <div><dt>Mass</dt><dd>No published mass</dd></div>}
@@ -93,8 +104,9 @@ function ItemDetail({ item, assembly, locked, choosing, onInsert }: {
   </section>;
 }
 
-function LibraryView({ assembly, request, locked, choosing, onInsert, onBrowse }: {
+function LibraryView({ assembly, request, locked, choosing, heldVersion, onInsert, onBrowse }: {
   assembly: AssemblyDocument | null; request: number; locked: boolean; choosing: Choosing | null;
+  heldVersion: (itemId: string) => string | undefined;
   onInsert: (item: LibraryItem, count: number) => void; onBrowse: () => void;
 }) {
   const id = useId();
@@ -170,7 +182,7 @@ function LibraryView({ assembly, request, locked, choosing, onInsert, onBrowse }
       <p>No standard part matches. The library is a starting set: fasteners M3 to M8, common ball bearings and a few motors and servos.</p>
       <button type="button" onClick={() => { setQuery(''); setCategory('all'); search.current?.focus(); }}>Show all parts</button>
     </div>}
-    {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} onInsert={count => onInsert(item, count)} />
+    {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} held={heldVersion(item.itemId)} onInsert={count => onInsert(item, count)} />
       : results.length > 0 && <p className="parts-hint">Choose a part to see its ratings and insert it. {LIBRARY_NOTE}</p>}
   </>;
 }
@@ -235,7 +247,8 @@ function VerdictTag({ verdict }: { verdict: Verdict }) {
   return <span className={`parts-verdict is-${verdict}`}><span aria-hidden="true" />{verdictLabels[verdict]}</span>;
 }
 
-function CheckView({ placed, selectedId, locked, onSelect, onDemand, onRemove }: {
+function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, onRemove }: {
+  library: PinnedView;
   placed: Placed[]; selectedId: string | null; locked: boolean;
   onSelect: (instanceId: string) => void;
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
@@ -282,7 +295,7 @@ function CheckView({ placed, selectedId, locked, onSelect, onDemand, onRemove }:
           {item.ratings.some(rating => rating.stall) && ' A stall figure cannot be held continuously.'}
         </p>
         {item.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
-          <ul>{item.ratings.map(rating => <li key={rating.quantity}>{rating.label}, {amount(rating.quantity, rating.limit)}: {rating.basis} <Source id={rating.sourceId} /></li>)}</ul>
+          <ul>{item.ratings.map(rating => <li key={rating.quantity}>{rating.label}, {amount(rating.quantity, rating.limit)}: {rating.basis} <Source id={rating.sourceId} library={library} /></li>)}</ul>
         </details>}
       </> : <p className="parts-basis">{isUnchosen(chosen.part)
         ? 'No library part is chosen for this one, so there is no rating to check it against. Choose one from its node in the system tree.'
@@ -292,8 +305,8 @@ function CheckView({ placed, selectedId, locked, onSelect, onDemand, onRemove }:
   </div>;
 }
 
-function MaterialsView({ assembly, onDownload }: { assembly: AssemblyDocument; onDownload: (csv: string) => void }) {
-  const bom = billOfMaterials(assembly);
+function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocument; view: PinnedView; onDownload: (csv: string) => void }) {
+  const bom = billOfMaterials(assembly, view);
   const unfilled = unfilledNodes(assembly).length;
   const price = (line: BomLine) => line.totalUsd === null ? <span className="parts-unpriced">Not priced</span> : usd(line.totalUsd);
   return <div className="parts-scroll">
@@ -321,10 +334,18 @@ function MaterialsView({ assembly, onDownload }: { assembly: AssemblyDocument; o
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse }: Props) {
+export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
-  const placed = assembly ? standardInstances(assembly) : [];
+  const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
+  const placed = assembly ? standardInstances(assembly, library.view) : [];
+  const [tier, setTier] = useState<'standard' | 'user'>('standard');
+  // A part being chosen for the tree comes from the standard library.
+  const shownTier = choosing ? 'standard' : tier;
+  const heldVersion = (itemId: string) => {
+    const source = library.projectPart(LIBRARY_ID, itemId)?.source;
+    return source?.kind === 'library' ? source.version : undefined;
+  };
   const panel = useRef<HTMLElement>(null);
 
   const insert = (item: LibraryItem, count: number) => {
@@ -332,19 +353,22 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
       onChoose(item.itemId);
       return;
     }
-    const many = count === 1 ? item.name : `${count} × ${item.name}`;
+    place(count === 1 ? item.name : `${count} × ${item.name}`, target => insertItem(target, item.itemId, count, library.projectPart(LIBRARY_ID, item.itemId)));
+  };
+  const insertOwn = (record: UserRecord) => place(record.name, target => insertLibraryPart(target, library.partFor(record)));
+  const place = (what: string, build: (target: AssemblyDocument) => AssemblyDocument) => {
     const added = (next: AssemblyDocument) => next.instances[next.instances.length - 1].id;
     if (assembly) {
-      const next = insertItem(assembly, item.itemId, count);
-      documents.apply(next, 'Insert part', `Inserted ${many}.`);
+      const next = build(assembly);
+      documents.apply(next, 'Insert part', `Inserted ${what}.`);
       onSelect(added(next));
     } else {
       let id = '';
       documents.startAssembly(blank => {
-        const next = insertItem(blank, item.itemId, count);
+        const next = build(blank);
         id = added(next);
         return next;
-      }, 'Insert part', `Started an assembly with ${many}. Save to keep it.`);
+      }, 'Insert part', `Started an assembly with ${what}. Save to keep it.`);
       onSelect(id);
     }
   };
@@ -385,15 +409,28 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
     <div className="parts-views" role="group" aria-label="Show">
       {(Object.keys(viewLabels) as PartsView[]).map(key => <button key={key} type="button" aria-pressed={view === key} onClick={() => onView(key)}>{viewLabels[key]}</button>)}
     </div>
+    {library.updates.length > 0 && <div className="parts-updates">
+      <p role="status">{library.updates.length === 1 ? '1 library update is' : `${library.updates.length} library updates are`} available.</p>
+      <button type="button" onClick={onReview}>Review</button>
+    </div>}
+    {library.error && <p className="parts-problem parts-padded" role="alert">{library.error}</p>}
     {/* Kept mounted, so a search survives a look at the other views. */}
     <div className="parts-body" hidden={view !== 'library'}>
-      <LibraryView assembly={assembly} request={request} locked={locked} choosing={choosing} onInsert={insert} onBrowse={onBrowse} />
+      {!choosing && <div className="parts-tier" role="group" aria-label="Library">
+        <button type="button" aria-pressed={tier === 'standard'} onClick={() => setTier('standard')}>Standard library</button>
+        <button type="button" aria-pressed={tier === 'user'} onClick={() => setTier('user')}>My library</button>
+      </div>}
+      <div className="parts-tier-body" hidden={shownTier !== 'standard'}>
+        <p className="parts-shared">Shared by every project · read-only</p>
+        <LibraryView assembly={assembly} request={request} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onBrowse={onBrowse} />
+      </div>
+      {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
     </div>
     {view === 'check' && (placed.length
-      ? <CheckView key={assembly!.id} placed={placed} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onRemove={remove} />
+      ? <CheckView key={assembly!.id} placed={placed} library={library.view} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onRemove={remove} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
-      ? <MaterialsView assembly={assembly} onDownload={download} />
+      ? <MaterialsView assembly={assembly} view={library.view} onDownload={download} />
       : emptyView(assembly ? 'Nothing is in this assembly yet.' : 'A bill of materials lists the parts of an assembly.'))}
   </aside>;
 }

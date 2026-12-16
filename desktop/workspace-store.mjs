@@ -62,6 +62,18 @@ export class DesktopWorkspaceStore {
     const store = await this.#store(folder, true);
     return store.write(relative, value, previous, authorize);
   }
+  async readLayout(folder, relative) {
+    const store = await this.#store(folder, false);
+    return store ? store.readLayout(relative) : null;
+  }
+  async writeLayout(folder, relative, value, previous, authorize) {
+    const store = await this.#store(folder, true);
+    return store.writeLayout(relative, value, previous, authorize);
+  }
+  async removeLayout(folder, relative, previous, authorize) {
+    const store = await this.#store(folder, false);
+    if (store) await store.removeLayout(relative, previous, authorize);
+  }
   /** The path of a folder under `projects/`, checked to be reached without links, and
    * whether it exists. Its store is closed, as the folder is about to leave. */
   async #leaving(folder) {

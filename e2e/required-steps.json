@@ -29,6 +29,7 @@
     "arm.rename-delete-project",
     "arm.save-reopen",
     "arm.selection-check",
+    "arm.shared-library",
     "arm.sketch-circle",
     "arm.sketch-constraints",
     "arm.solids-render",

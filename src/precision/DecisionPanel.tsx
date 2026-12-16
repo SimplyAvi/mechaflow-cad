@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'rea
 import { kernelPart, type KernelSolid } from '../kernel/types';
 import { isLibraryPart } from '../library/part';
 import { editDocument } from './documentFile';
-import { identity, type CadDocument, type Decision, type DecisionOption, type PartDocument } from './documents';
+import { identity, isStandardPart, type CadDocument, type Decision, type DecisionOption, type PartDocument } from './documents';
 import {
   basisLabels, chosenOption, decisionsOf, inputsKey, linkable, materialChoices, methodNotes, metricText, optionMetrics, outdated,
   processLabels, projectDocuments, recordDecision, removeDecision, sweepParameters, withParameter,
@@ -259,7 +259,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
           {parameters.length > 0 && <button type="button" disabled={locked} onClick={() => start('parameter')}>{modeLabels.parameter}</button>}
         </>}
         <button type="button" disabled={locked} onClick={() => start('other')}>{modeLabels.other}</button>
-        {part && isLibraryPart(part) && <p className="study-empty">Standard parts are bought as they are. Record why this one was chosen.</p>}
+        {part && isLibraryPart(part) && <p className="study-empty">{isStandardPart(part) ? 'Standard parts are bought as they are.' : 'A library part is used as it is.'} Record why this one was chosen.</p>}
         {design && <p className="study-empty">About the whole design. Select a component to decide about its material or size.</p>}
       </div>}
 

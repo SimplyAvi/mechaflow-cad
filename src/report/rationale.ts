@@ -4,8 +4,7 @@
  * each decision recorded. */
 import { requirementText } from '../intent/brief';
 import { billOfMaterials } from '../library/bom';
-import { sourceById } from '../library/catalog';
-import { itemFor } from '../library/part';
+import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';
 import { shortName, stateLabels } from '../references/links';
 import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
@@ -38,6 +37,8 @@ export interface ReportInput {
   /** ISO date the report was made. */
   date: string;
   facesOf: (part: PartDocument) => { faces: Labelled<KernelFace>[]; known: KnownFaces };
+  /** The libraries as this project sees them: its pinned versions first. */
+  library?: LibraryView;
 }
 
 const sources: Record<Provenance, string> = { 'user-stated': 'You said', inferred: 'Inferred', defaulted: 'Assumed' };
@@ -64,7 +65,7 @@ function withPinned(documents: CadDocument[]): CadDocument[] {
   return [...documents, ...pinned];
 }
 
-export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf }: ReportInput): Report {
+export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, library = sharedView }: ReportInput): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -212,15 +213,15 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
 
   // Standard parts
   heading(2, 'Standard parts and selection checks');
-  const bought = designs.flatMap(design => billOfMaterials(design).lines.filter(line => line.kind === 'standard').map(line => {
+  const bought = designs.flatMap(design => billOfMaterials(design, library).lines.filter(line => line.kind === 'standard').map(line => {
     const placed = design.instances.filter(instance => {
       const part = resolvePart(design, instance.reference);
-      const item = itemFor(part);
+      const item = itemFor(part, library);
       return item ? `${item.itemId}@${item.version}` === line.key : part.versionId === line.key;
     });
-    const item = itemFor(resolvePart(design, placed[0].reference));
+    const item = itemFor(resolvePart(design, placed[0].reference), library);
     const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(item, instance.demand).checks.map(checkText)))] : [];
-    const source = item?.ratings[0] && sourceById(item.ratings[0].sourceId);
+    const source = item?.ratings[0] && library.source(item.ratings[0].sourceId);
     return [
       design.name, String(line.quantity), line.name, line.designation, line.check || 'Not checked', checks.join(' ') || 'No demand stated',
       source ? { text: `${source.issuingBody}: ${source.title}`, href: source.url } : 'No rating source',

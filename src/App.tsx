@@ -42,6 +42,7 @@ import { NoProject } from './workspace/NoProject';
 import { useSpeechInput } from './intent/useSpeechInput';
 import { ProjectCharter, useProjectUndoKeys } from './workspace/ProjectCharter';
 import { ProjectSwitcher } from './workspace/ProjectSwitcher';
+import { SharedLibraryButton } from './library/SharedLibrary';
 import { intentDefaults, pendingSuggestions } from './workspace/charter';
 import { useWorkspace, type Projects } from './workspace/useWorkspace';
 import { openDefaultWorkspace, type WorkspaceDirectory } from './workspace/workspaceDirectory';
@@ -1077,6 +1078,7 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
             <a className="workspace-link" href={workspaceHref(window.location)}>Back to the 3D workspace</a>
             <ProjectSwitcher projects={projects} focusOnMount={switched} />
             <ProjectCharter projects={projects} reviewHref={workspaceHref(window.location)} ownUndo />
+            <SharedLibraryButton projects={projects} />
             {saveProblem && <p role="alert" className="project-file-message">{saveProblem}</p>}
           </div>
         </div>

@@ -94,6 +94,15 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         case 'write':
           fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
           await store.write(request.project, request.path, request.bytes, request.expected, check); value = null; break;
+        case 'readLayout':
+          fields(request, ['operation', 'context', 'project', 'path']);
+          value = await store.readLayout(request.project, request.path); break;
+        case 'writeLayout':
+          fields(request, ['operation', 'context', 'project', 'path', 'bytes', 'expected']);
+          await store.writeLayout(request.project, request.path, request.bytes, request.expected, check); value = null; break;
+        case 'removeLayout':
+          fields(request, ['operation', 'context', 'project', 'path', 'expected']);
+          await store.removeLayout(request.project, request.path, request.expected, check); value = null; break;
         case 'moveProject':
           fields(request, ['operation', 'context', 'from', 'to']);
           value = await store.move(request.from, request.to); break;

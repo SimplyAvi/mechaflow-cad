@@ -16,6 +16,10 @@ test.afterEach(async () => {
   stopBackend = undefined;
 });
 
+// A journey is many features in one session and grows with each of them. Every step
+// has its own timeout for a hang; this one only bounds the whole run on a slow runner.
+test.describe.configure({ timeout: 8 * 60_000 });
+
 for (const journey of journeys) {
   test(journey.title, async ({ browser, context, page }, testInfo) => {
     await runJourney(journey, { browser, context, page, testInfo });
