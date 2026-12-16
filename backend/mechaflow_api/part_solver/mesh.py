@@ -123,6 +123,22 @@ def measure(mesh: Mesh, triangles: list[tuple[int, ...]]) -> tuple[float, Point]
     return area, tuple(value / area for value in centre) if area else (0.0, 0.0, 0.0)
 
 
+def face_normals(mesh: Mesh, faces: list[list[tuple[int, ...]]]) -> dict[int, list[list[float]]]:
+    """For every node of these faces, the unit normals of the triangles it is on."""
+    normals: dict[int, list[list[float]]] = {}
+    for triangle in (triangle for face in faces for triangle in face):
+        a, b, c = (mesh.nodes[number] for number in triangle[:3])
+        u = [b[i] - a[i] for i in range(3)]
+        v = [c[i] - a[i] for i in range(3)]
+        cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        length = math.hypot(*cross)
+        if length:
+            unit = [value / length for value in cross]
+            for node in triangle:
+                normals.setdefault(node, []).append(unit)
+    return normals
+
+
 def match_faces(mesh: Mesh, geometry: Geometry, keys: set[str]) -> dict[str, list[tuple[int, ...]]]:
     """The triangles of each named face. Gmsh numbers faces its own way, so each is
     recognised by where it is and how large it is."""

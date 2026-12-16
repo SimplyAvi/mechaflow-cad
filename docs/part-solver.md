@@ -46,11 +46,24 @@ The design-rationale report includes the results of studies solved in this sessi
 | Torque | A pure couple on the face about the given axis, with no net force. |
 | Gravity | Body force from the material's density. |
 | Material | The catalog values in `backend/mechaflow_api/catalog.py`, with their confidence and notes. They are representative values, not certified data. |
-| Safety factor | Yield strength over von Mises stress. A material without a yield strength gets none. |
+| Safety factor | Yield strength over von Mises stress. A material without a yield strength gets none. A [3D-printed part](#3d-printed-parts) is checked differently. |
 
 CalculiX runs on one thread. With several, Ubuntu's CalculiX 2.21 package now and then returns wrong displacements and stresses without reporting an error.
 
 A run is stopped after 180 s of meshing or 600 s of solving, and a mesh over 400,000 elements is refused. One run solves at a time, and at most four can be queued or running.
+
+## 3D-printed parts
+
+A part with a [print process](3d-printing.md) is solved as the same in every direction within a layer and softer across layers: CalculiX engineering constants, with the third axis along the build direction. The ratios are the assumed ones in `data/print-processes.seed.json`, the same the study panel shows, and results name them as assumptions.
+
+The safety factor is the lower of two figures:
+
+- strength within a layer (the lower of yield and breaking strength) over von Mises stress;
+- strength across layers over the pull and shear between layers, `sqrt(tension² + 3 · shear²)` on the layer plane. Pressing layers together does not count.
+
+The result says which of the two decides it. On a held face only the stress the face itself transmits counts towards the second figure, because holding a face perfectly still otherwise invents a pull along it. At the edge of a held face the figure still falls as the mesh is refined, and the result warns when the lowest one is there.
+
+Infill is not modeled: the part is solved solid and the result says so. Layer height has no effect.
 
 ## Limits
 
@@ -74,7 +87,7 @@ Kept files follow the retention of the [local artifact store](local-solver-execu
 
 ## Tests
 
-`tests/test_part_solver.py` checks a cantilever under an end force, a pure moment and gravity against beam theory, and solves a holed bracket. Without `gmsh` and `ccx` those tests skip; `MECHAFLOW_REQUIRE_SOLVERS=1`, set in CI, makes a missing solver fail instead. The fixtures in `tests/fixtures/solver/` come from the real geometry kernel:
+`tests/test_part_solver.py` checks a cantilever under an end force, a pure moment and gravity against beam theory, a printed bar and cantilever with layers along and across the load, and solves a holed bracket. Without `gmsh` and `ccx` those tests skip; `MECHAFLOW_REQUIRE_SOLVERS=1`, set in CI, makes a missing solver fail instead. The fixtures in `tests/fixtures/solver/` come from the real geometry kernel:
 
 ```bash
 UPDATE_SOLVER_FIXTURES=1 npx vitest run src/solver/geometry.test.ts

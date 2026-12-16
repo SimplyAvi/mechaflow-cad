@@ -10,8 +10,8 @@ from pathlib import Path
 from threading import Event
 
 from ..catalog import DEFAULT_MATERIALS
-from . import deck, mesh as meshing, results
-from .models import MaterialUsed, MeshUsed, SolveRequest, SolveResult, Summary, Surface
+from . import deck, layers, mesh as meshing, results
+from .models import MaterialUsed, MeshUsed, PrintLayers, SolveRequest, SolveResult, Summary, Surface
 from .process import SolveError, run, tail
 from .tools import solver_status
 
@@ -25,7 +25,7 @@ CCX_THREADS = dict.fromkeys(
 DECK_NAME = "study"
 
 
-def material_for(material_id: str) -> MaterialUsed:
+def material_for(material_id: str, printing: PrintLayers | None = None) -> MaterialUsed:
     """The catalog's values, which are what the result is computed with."""
     material = next((item for item in DEFAULT_MATERIALS if item.id == material_id), None)
     if material is None:
@@ -42,6 +42,7 @@ def material_for(material_id: str) -> MaterialUsed:
         yield_strength_mpa=values.yield_strength_mpa,
         confidence=material.confidence.value,
         notes=list(material.notes),
+        layers=layers.layered(material.id, material.name, values, printing) if printing else None,
     )
 
 
@@ -57,7 +58,7 @@ def require_tools():
 def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[str], None]) -> SolveResult:
     started = time.monotonic()
     tools = require_tools()
-    material = material_for(request.material_id)
+    material = material_for(request.material_id, request.printing)
     held_keys = {fixture.face_key for fixture in request.fixtures}
     wanted = held_keys | {load.face_key for load in request.loads if load.face_key}
 
@@ -95,12 +96,29 @@ def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[
     worst_stress = max(vm, key=vm.get)
     worst_move = max(moved, key=moved.get)
     peak = vm[worst_stress]
-    safety = material.yield_strength_mpa / peak if material.yield_strength_mpa and peak > 0 else None
+    held = meshing.face_normals(mesh, [faces[key] for key in held_keys]) if material.layers else {}
+    checked = {node: layers.safety(stress[node], vm[node], material, held.get(node, ())) for node in mesh.nodes}
+    factors = None if None in checked.values() else {node: factor for node, (factor, _) in checked.items()}
+    weakest = min(factors, key=factors.get) if factors else None
+    safety = factors[weakest] if factors and factors[weakest] < layers.SAFETY_CAP else None
 
     low, high = request.geometry.bounds
     warnings = []
     if safety is not None and safety < 1:
-        warnings.append("Peak stress is above yield. This linear analysis does not model yielding, so the real part deforms more.")
+        warnings.append(
+            "The stress is above the assumed strength of the printed material, so expect the real part to crack or give way there."
+            if material.layers else "Peak stress is above yield. This linear analysis does not model yielding, so the real part deforms more."
+        )
+    if material.layers:
+        infill = material.layers.infill_percent
+        if infill is not None and infill < 100:
+            warnings.append(f"Solved as solid material. At {infill:g}% infill the real part is weaker and less stiff, so it moves and is stressed more than shown.")
+        if safety is not None and checked[weakest][1] and weakest in held:
+            warnings.append(
+                "The lowest safety factor is on a held face. Holding it perfectly still raises the stress there, "
+                "and a finer mesh raises it further, so a real mounting usually does better than this figure."
+            )
+        warnings.append(f"The stiffness and strength across layers are assumed typical values for {material.layers.process} printing, not test data.")
     if moved[worst_move] > 0.05 * math.dist(low, high):
         warnings.append("The deflection is large for this part. A linear analysis is unreliable at this size of movement.")
     warnings.append("Stress at sharp inside corners and at the edges of held faces can keep rising as the mesh is refined. Solve again with a finer mesh to check.")
@@ -128,17 +146,18 @@ def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[
             max_displacement_mm=moved[worst_move],
             max_displacement_at=list(mesh.nodes[worst_move]),
             min_safety_factor=safety,
+            safety_across_layers=safety is not None and checked[weakest][1],
         ),
         applied_force_n=deck.applied_force(mesh, nodal, gravity, material.density_kg_m3),
         reaction_force_n=results.read_total_reaction(workdir / f"{DECK_NAME}.dat"),
         warnings=warnings,
-        surface=_surface(mesh, displacement, vm),
+        surface=_surface(mesh, displacement, vm, factors),
         solved_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         duration_s=round(time.monotonic() - started, 2),
     )
 
 
-def _surface(mesh: meshing.Mesh, displacement: dict[int, list[float]], vm: dict[int, float]) -> Surface:
+def _surface(mesh: meshing.Mesh, displacement: dict[int, list[float]], vm: dict[int, float], factors: dict[int, float] | None) -> Surface:
     index: dict[int, int] = {}
     triangles: list[int] = []
     for face in mesh.surfaces.values():
@@ -151,4 +170,5 @@ def _surface(mesh: meshing.Mesh, displacement: dict[int, list[float]], vm: dict[
         triangles=triangles,
         displacements=[float(f"{value:.5g}") for node in ordered for value in displacement[node]],
         von_mises=[float(f"{vm[node]:.5g}") for node in ordered],
+        safety_factor=None if factors is None else [float(f"{factors[node]:.5g}") for node in ordered],
     )

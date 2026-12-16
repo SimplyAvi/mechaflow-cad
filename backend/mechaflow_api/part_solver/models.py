@@ -65,6 +65,21 @@ class Load(Model):
         return self
 
 
+class PrintLayers(Model):
+    """How a 3D-printed part is built: its layers stack along ``build_direction``,
+    given in the part's own axes."""
+
+    process: Literal["fdm", "sla", "sls"]
+    build_direction: Vector
+    infill_percent: Annotated[float, Field(ge=0, le=100)] | None = None
+
+    @model_validator(mode="after")
+    def validate_direction(self) -> PrintLayers:
+        if not any(self.build_direction):
+            raise ValueError("the build direction has no length")
+        return self
+
+
 class SolveRequest(Model):
     subject: Name
     geometry: Geometry
@@ -72,6 +87,8 @@ class SolveRequest(Model):
     loads: Annotated[list[Load], Field(min_length=1, max_length=200)]
     material_id: Name
     mesh_density: Density = "medium"
+    # Absent for a part that is not 3D printed: it is then the same in every direction.
+    printing: PrintLayers | None = None
 
     @model_validator(mode="after")
     def validate_faces(self) -> SolveRequest:
@@ -104,6 +121,17 @@ class SolverStatus(BaseModel):
     tools: list[Tool]
 
 
+class LayeredMaterial(BaseModel):
+    """What printing changes: across the layers the material is softer and weaker."""
+
+    process: str
+    build_direction: list[float]
+    infill_percent: float | None
+    across_modulus_mpa: float
+    in_layer_strength_mpa: float | None
+    across_strength_mpa: float | None
+
+
 class MaterialUsed(BaseModel):
     id: str
     name: str
@@ -113,6 +141,7 @@ class MaterialUsed(BaseModel):
     yield_strength_mpa: float | None
     confidence: str
     notes: list[str]
+    layers: LayeredMaterial | None = None
 
 
 class MeshUsed(BaseModel):
@@ -129,6 +158,8 @@ class Summary(BaseModel):
     max_displacement_mm: float
     max_displacement_at: list[float]
     min_safety_factor: float | None
+    # The lowest factor is set by the pull or shear between printed layers.
+    safety_across_layers: bool = False
 
 
 class Surface(BaseModel):
@@ -138,6 +169,8 @@ class Surface(BaseModel):
     triangles: list[int]
     displacements: list[float]
     von_mises: list[float]
+    # Null where the material has no strength to divide by.
+    safety_factor: list[float] | None
 
 
 class ResultFile(BaseModel):

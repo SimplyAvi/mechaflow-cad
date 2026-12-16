@@ -22,9 +22,9 @@ from fastapi.testclient import TestClient
 
 from mechaflow_api.catalog import DEFAULT_MATERIALS
 from mechaflow_api.main import create_app
-from mechaflow_api.part_solver import deck, mesh as meshing, results, solve as solving, tools
+from mechaflow_api.part_solver import deck, layers, mesh as meshing, results, solve as solving, tools
 from mechaflow_api.part_solver.jobs import QueueFull, SolveJobs
-from mechaflow_api.part_solver.models import SolveRequest
+from mechaflow_api.part_solver.models import PrintLayers, SolveRequest
 from mechaflow_api.part_solver.process import Cancelled, SolveError, run
 from mechaflow_api.part_solver.solve import material_for
 from mechaflow_api.settings import Settings
@@ -163,6 +163,88 @@ def test_gravity_sags_by_its_own_weight(tmp_path: Path) -> None:
     per_mm = weight / LENGTH
     assert result["summary"]["max_displacement_mm"] == pytest.approx(per_mm * LENGTH**4 / (8 * MODULUS * INERTIA), rel=0.03)
     assert result["reaction_force_n"] == pytest.approx([0, 0, weight], rel=0.01, abs=1e-3)
+
+
+PETG = "mat-petg-generic"
+# PETG printed by FDM: E 2.1 GPa and 40 MPa within a layer, 85% and 60% of those across.
+IN_LAYER_MPA, ACROSS_MPA, IN_LAYER_MODULUS, ACROSS_MODULUS = 40.0, 24.0, 2100.0, 1785.0
+
+
+def printed(build_direction: list[float], **changes) -> dict:
+    return {"material_id": PETG, "printing": {"process": "fdm", "build_direction": build_direction, **changes}}
+
+
+def mid_safety(result: dict) -> float:
+    factors = result["surface"]["safety_factor"]
+    values = [factors[i] for i, ((x, _, _), _, _) in enumerate(surface_points(result)) if abs(x - LENGTH / 2) < 6]
+    return sum(values) / len(values)
+
+
+@needs_solvers
+@pytest.mark.parametrize(
+    "build_direction, strength, modulus",
+    [([0, 0, 1], IN_LAYER_MPA, IN_LAYER_MODULUS), ([1, 0, 0], ACROSS_MPA, ACROSS_MODULUS)],
+    ids=["along the layers", "across the layers"],
+)
+def test_a_printed_bar_is_weaker_and_softer_pulled_across_its_layers(tmp_path: Path, build_direction, strength, modulus) -> None:
+    force = 1000.0
+    result = solved(client(tmp_path), request([load("force", [force, 0, 0], FREE_END)], **printed(build_direction)))
+    stress = force / (WIDTH * THICKNESS)
+    assert mid_safety(result) == pytest.approx(strength / stress, rel=0.02)
+    assert result["summary"]["max_displacement_mm"] == pytest.approx(stress * LENGTH / modulus, rel=0.03)
+    assert result["material"]["layers"]["across_strength_mpa"] == pytest.approx(ACROSS_MPA)
+
+
+@needs_solvers
+def test_the_build_direction_decides_how_a_printed_cantilever_bends_and_fails(tmp_path: Path) -> None:
+    push = [load("force", [0, 0, -50], FREE_END)]
+    flat = solved(client(tmp_path), request(push, **printed([0, 0, 1], infill_percent=20)))
+    upright = solved(client(tmp_path), request(push, **printed([1, 0, 0])))
+    # Printed standing on end, bending stretches the material across its layers.
+    assert upright["summary"]["max_displacement_mm"] == pytest.approx(
+        flat["summary"]["max_displacement_mm"] * IN_LAYER_MODULUS / ACROSS_MODULUS, rel=0.02
+    )
+    assert upright["summary"]["safety_across_layers"] and not flat["summary"]["safety_across_layers"]
+    assert upright["summary"]["min_safety_factor"] < 0.8 * flat["summary"]["min_safety_factor"]
+    # Printed flat, the layers carry nothing here: the clamped face must not invent a weakness.
+    assert flat["summary"]["min_safety_factor"] == pytest.approx(IN_LAYER_MPA / flat["summary"]["max_von_mises_mpa"], rel=0.01)
+    # Mid-span, away from the hold: beam theory gives 7.5 MPa, tension on top across
+    # the layers and compression underneath, which does not pull them apart.
+    for z, strength in ((THICKNESS, ACROSS_MPA), (0, IN_LAYER_MPA)):
+        factors = upright["surface"]["safety_factor"]
+        found = [
+            factors[i]
+            for i, ((px, py, pz), _, _) in enumerate(surface_points(upright))
+            if abs(px - LENGTH / 2) < 3 and abs(pz - z) < 0.01 and 6 < py < 14
+        ]
+        assert sum(found) / len(found) == pytest.approx(strength / 7.5, rel=0.03)
+    assert any("on a held face" in warning for warning in upright["warnings"])
+    assert not any("on a held face" in warning for warning in flat["warnings"])
+    assert any("20% infill" in warning for warning in flat["warnings"])
+    assert not any("infill" in warning for warning in upright["warnings"])
+
+
+def test_across_the_layers_only_pulling_and_sliding_count() -> None:
+    material = solving.material_for(PETG, PrintLayers(process="fdm", build_direction=[0, 0, 2]))
+    assert material.layers.build_direction == [0, 0, 1]
+    pulled, pressed, slid = [0, 0, 10, 0, 0, 0], [0, 0, -10, 0, 0, 0], [0, 0, 0, 0, 10, 0]
+    assert layers.safety(pulled, 10, material) == (pytest.approx(ACROSS_MPA / 10), True)
+    assert layers.safety(pressed, 10, material) == (pytest.approx(IN_LAYER_MPA / 10), False)
+    shear_mises = 10 * math.sqrt(3)
+    assert layers.safety(slid, shear_mises, material) == (pytest.approx(ACROSS_MPA / shear_mises), True)
+    # On a held face, a pull along the face is the hold's doing; a pull through it is real.
+    assert layers.safety(pulled, 10, material, held=[[1, 0, 0]]) == (pytest.approx(IN_LAYER_MPA / 10), False)
+    assert layers.safety(pulled, 10, material, held=[[0, 0, -1]]) == (pytest.approx(ACROSS_MPA / 10), True)
+
+
+def test_printing_never_makes_a_material_stronger_and_refuses_what_it_cannot_print() -> None:
+    pla = solving.material_for("mat-pla-generic", PrintLayers(process="fdm", build_direction=[0, 0, 1]))
+    # PLA yields at 45 MPa and breaks at 60: the lower one is the strength within a layer.
+    assert pla.layers.in_layer_strength_mpa == 45
+    nylon = solving.material_for("mat-pa12-sls", PrintLayers(process="sls", build_direction=[0, 0, 1]))
+    assert nylon.yield_strength_mpa is None and nylon.layers.in_layer_strength_mpa == 48
+    with pytest.raises(SolveError, match="not a material FDM printing uses"):
+        solving.material_for(ALUMINUM, PrintLayers(process="fdm", build_direction=[0, 0, 1]))
 
 
 @needs_solvers

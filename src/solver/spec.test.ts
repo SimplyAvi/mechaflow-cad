@@ -7,6 +7,7 @@ import {
 } from '../precision/documents';
 import { addMate } from '../precision/mates';
 import { extrudeSketch } from '../precision/partAuthoring';
+import { setPrintProcess, setPrintSetup } from '../precision/printing';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { createStudy, putFixture, putLoad, studyFor, type KnownFaces } from '../precision/studies';
 import { faceLabels } from '../precision/topologyLabels';
@@ -67,6 +68,24 @@ describe('solve specification', () => {
     // Anything that changes the answer changes the fingerprint, so the old result is out of date.
     const harder = putLoad(document, id, push(face('Right face'), [0, 0, -24]));
     expect(spec(prepare(harder, null, study)).fingerprint).not.toBe(made.fingerprint);
+  });
+
+  it('sends a printed part’s layers with the request, and notices when they change', async () => {
+    const plain: PartDocument = { ...bar('Bar'), material: { materialId: 'mat-petg-generic', name: 'Generic PETG printed polymer' } };
+    const made = async (part: PartDocument) => {
+      const { study, face } = await facesOf(part);
+      let document: CadDocument = createStudy(part, null).document;
+      const { id } = studyFor(document, null)!;
+      document = putLoad(putFixture(document, id, held({ kind: 'face', face: face('Left face') })), id, push(face('Right face')));
+      return spec(prepare(document, null, study));
+    };
+    const flat = setPrintProcess(plain, 'fdm');
+    const upright = setPrintSetup(flat, { ...flat.manufacturing!, buildDirection: [1, 0, 0] });
+
+    expect((await made(plain)).printing).toBeNull();
+    expect((await made(flat)).printing).toEqual({ process: 'fdm', build_direction: [0, 0, 1], infill_percent: 20 });
+    expect((await made(upright)).printing!.build_direction).toEqual([1, 0, 0]);
+    expect(new Set([await made(plain), await made(flat), await made(upright)].map(item => item.fingerprint)).size).toBe(3);
   });
 
   it('turns load directions into a rotated component’s own axes, and says so', async () => {

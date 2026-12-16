@@ -78,5 +78,6 @@ export const humanHand: Journey = {
     shared.keepModeling('hand', parts, { name: 'Fingertip pad', shape: 'Bracket' }),
     shared.faceStudy('hand', 'Index proximal'),
     shared.solveStudy('hand', 'Index proximal'),
+    shared.printProcess('hand', 'Index proximal'),
   ],
 };

@@ -1462,6 +1462,62 @@ export const faceStudy = (id: string, part: string): Step => ({
   },
 });
 
+/** 3D print a custom part: the process and way up are the part's, the estimate is a range with
+ * its assumptions, and the study takes strength that differs across the layers. */
+export const printProcess = (id: string, part: string): Step => ({
+  id: `${id}.print-process`,
+  title: `Choose FDM 3D printing for ${part}, check it can be printed, and carry its layered strength into its study`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const name = `${part} print`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [60, 20, 0.5]);
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await page.getByRole('button', { name: 'Print setup and checks' }).click();
+
+    const print = page.getByRole('region', { name: `3D print of ${name}` });
+    const checks = print.getByRole('list', { name: 'Printability checks' }).getByRole('listitem');
+    // A sheet thinner than two filament lines is measured on the solid and reported.
+    await expect(checks.filter({ hasText: 'Wall thickness' })).toContainText(/Check.*About 0\.5 mm/s);
+    await documentCommand(page, 'Edit depth').click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('8');
+    await page.getByRole('button', { name: 'Apply depth' }).click();
+    await expect(checks.filter({ hasText: 'Wall thickness' })).toContainText('OK');
+    await expect(checks.filter({ hasText: 'Overhangs' })).toContainText('OK');
+
+    const estimate = print.getByRole('region', { name: 'Print estimate' });
+    await expect(estimate.getByRole('heading', { name: 'Estimate, not a quote' })).toBeVisible();
+    await expect(estimate).toContainText(/Print time\s*[\d.]+ (min|h) to [\d.]+ (min|h)/);
+    await expect(estimate).toContainText(/\$[\d.]+ to \$[\d.]+/);
+    await expect(estimate).toContainText(/Assumes.*40 layers of 0\.2 mm.*20% infill.*Leaves out labor/s);
+
+    // Which way up is the part's own choice, and changes what follows from it.
+    await print.getByRole('combobox', { name: 'Build direction' }).selectOption({ label: '+X up' });
+    await expect(estimate).toContainText('300 layers');
+
+    await documentCommand(page, 'Study').click();
+    const study = page.getByRole('region', { name: `Study of ${name}` });
+    const strength = study.getByRole('table', { name: 'Strength by direction' });
+    await expect(strength).toContainText('Layers stack toward +X');
+    await expect(strength.getByRole('row', { name: /Strength/ })).toContainText(/50 MPa\s*30 MPa/);
+    await study.getByRole('combobox', { name: /load face/i }).selectOption({ label: 'Right face' });
+    await study.getByRole('textbox', { name: 'Size (N)' }).fill('5');
+    await study.getByRole('combobox', { name: 'Direction' }).selectOption({ label: '+X' });
+    await study.getByRole('button', { name: 'Add load' }).click();
+    await expect(study.getByRole('listitem').filter({ hasText: 'Force on Right face' })).toContainText(/across the printed layers/);
+
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('fdm');
+    await page.getByRole('button', { name: 'Print setup and checks' }).click();
+    await expect(print.getByRole('combobox', { name: 'Build direction' }).locator('option:checked')).toHaveText('+X up');
+    await leaveWorkspace(context);
+  },
+});
+
 export const multiProject = (id: string, part: string): Step => ({
   id: `${id}.multi-project`,
   title: 'Switch between several open projects, each with its own designs and documents',

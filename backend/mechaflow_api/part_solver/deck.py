@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+from .layers import elastic_lines, layer_axes
 from .mesh import Mesh, subtriangles, triangle_area
 from .models import Load, MaterialUsed
 
@@ -102,10 +103,18 @@ def write(mesh: Mesh, material: MaterialUsed, held: list[list[tuple[int, ...]]],
         lines.append(str(element[9]))
     fixed = sorted({node for triangles in held for triangle in triangles for node in triangle})
     lines += ["*NSET, NSET=NFIX", *_id_lines(fixed)]
+    section = "*SOLID SECTION, ELSET=EALL, MATERIAL=PART"
+    if material.layers:
+        first, second = layer_axes(material.layers.build_direction)
+        lines += ["*ORIENTATION, NAME=LAYERS, SYSTEM=RECTANGULAR", ",".join(f"{value:.10g}" for value in [*first, *second])]
+        elastic = elastic_lines(material)
+        section += ", ORIENTATION=LAYERS"
+    else:
+        elastic = ["*ELASTIC", f"{material.elastic_modulus_mpa:.10g},{material.poisson_ratio:.10g}"]
     lines += [
-        "*MATERIAL, NAME=PART", "*ELASTIC", f"{material.elastic_modulus_mpa:.10g},{material.poisson_ratio:.10g}",
+        "*MATERIAL, NAME=PART", *elastic,
         "*DENSITY", f"{material.density_kg_m3 * 1e-12:.10g}",
-        "*SOLID SECTION, ELSET=EALL, MATERIAL=PART",
+        section,
         "*BOUNDARY", "NFIX,1,3",
         "*STEP", "*STATIC",
     ]

@@ -1,0 +1,67 @@
+[
+  {
+    "name": "an unknown process",
+    "set": {
+      "/document/manufacturing/process": "casting"
+    }
+  },
+  {
+    "name": "a build direction that is not a unit vector",
+    "set": {
+      "/document/manufacturing/buildDirection": [
+        0,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "no layer height",
+    "set": {
+      "/document/manufacturing/layerHeightMm": 0
+    }
+  },
+  {
+    "name": "a layer thicker than any printer lays",
+    "set": {
+      "/document/manufacturing/layerHeightMm": 1.5
+    }
+  },
+  {
+    "name": "more than full infill",
+    "set": {
+      "/document/manufacturing/infillPercent": 120
+    }
+  },
+  {
+    "name": "infill on a resin print",
+    "set": {
+      "/document/manufacturing/process": "sla"
+    }
+  },
+  {
+    "name": "a stored estimate",
+    "set": {
+      "/document/manufacturing/estimate": {
+        "hours": 1
+      }
+    }
+  },
+  {
+    "name": "a null print setup",
+    "set": {
+      "/document/manufacturing": null
+    }
+  },
+  {
+    "name": "a printed standard part",
+    "set": {
+      "/document/source": {
+        "kind": "library",
+        "libraryId": "lib",
+        "itemId": "item",
+        "version": "1"
+      }
+    }
+  }
+]

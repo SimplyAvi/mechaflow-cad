@@ -23,6 +23,8 @@ export interface SolveLoad {
   face_label: string | null;
   provenance: Provenance;
 }
+/** A 3D-printed part's layers, stacked along `build_direction` in the part's own axes. */
+export interface SolvePrinting { process: 'fdm' | 'sla' | 'sls'; build_direction: Vector; infill_percent: number | null }
 export interface SolveRequest {
   subject: string;
   geometry: SolveGeometry;
@@ -30,6 +32,7 @@ export interface SolveRequest {
   loads: SolveLoad[];
   material_id: string;
   mesh_density: MeshDensity;
+  printing: SolvePrinting | null;
 }
 
 export interface SolverTool { name: string; available: boolean; version: string | null; path: string | null; install: string }
@@ -40,6 +43,8 @@ export interface SolveSurface {
   triangles: number[];
   displacements: number[];
   von_mises: number[];
+  /** Null where the material has no strength to divide by. */
+  safety_factor: number[] | null;
 }
 export interface SolveResult {
   kind: 'solver_result';
@@ -52,6 +57,12 @@ export interface SolveResult {
   material: {
     id: string; name: string; elastic_modulus_mpa: number; poisson_ratio: number; density_kg_m3: number;
     yield_strength_mpa: number | null; confidence: string; notes: string[];
+    /** Set for a 3D-printed part: softer and weaker across its layers. */
+    layers: {
+      /** The process's short name, such as FDM. */
+      process: string; build_direction: Vector; infill_percent: number | null;
+      across_modulus_mpa: number; in_layer_strength_mpa: number | null; across_strength_mpa: number | null;
+    } | null;
   };
   mesh: { density: MeshDensity; element_size_mm: number; element_type: string; nodes: number; elements: number };
   fixtures: SolveFixture[];
@@ -60,6 +71,8 @@ export interface SolveResult {
     max_von_mises_mpa: number; max_von_mises_at: Vector;
     max_displacement_mm: number; max_displacement_at: Vector;
     min_safety_factor: number | null;
+    /** The lowest factor is set by the pull or shear between printed layers. */
+    safety_across_layers: boolean;
   };
   applied_force_n: Vector;
   reaction_force_n: Vector | null;

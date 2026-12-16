@@ -10,7 +10,7 @@ import { createStudy, putFixture, putLoad, studyFor } from '../precision/studies
 import { faceLabels } from '../precision/topologyLabels';
 import { kernelPart } from '../kernel/types';
 import { prepareStudy } from '../solver/spec';
-import { solverResult } from '../solver/testResult';
+import { printedResult, solverResult } from '../solver/testResult';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { buildReport, toMarkdown, type Block, type Report, type ReportInput } from './rationale';
 
@@ -145,6 +145,17 @@ describe('solver results in the report', () => {
     expect(words(studies)).toContain('Some inputs are not your own figures (Push: estimated)');
     expect(words(studies)).toContain('The whole face is held.');
     expect(words(section(report, 'About this report'))).not.toContain('No solver has run');
+  });
+
+  it('says which way a printed part was built and what its safety factor rests on', async () => {
+    const { document, built, fingerprint } = await studiedBar();
+    const report = buildReport(input({ documents: [document], facesOf: () => built, solvedRun: () => ({ fingerprint, result: printedResult(), notes: [] }) }));
+    const studies = section(report, 'Studies');
+    expect(words(studies)).toContain('within a layer and 1.79 GPa across, with FDM layers stacked toward +X');
+    expect(words(studies)).toContain('catalog values and assumed print ratios (Estimate)');
+    const results = tables(studies).find(table => table.caption === 'Solver results of Bar study')!;
+    expect(results.rows[2]).toEqual(['Minimum safety factor', '0.8', expect.stringContaining('40 MPa within a layer and 24 MPa across layers; the lowest is across the layers (Estimate)')]);
+    expect(words(report.blocks)).toContain('above the assumed strength of the printed material');
   });
 
   it('leaves out a result made before the study changed, and says why there is none', async () => {

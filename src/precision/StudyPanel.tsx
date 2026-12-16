@@ -6,9 +6,12 @@ import { densityOf, partMassKg } from './massProperties';
 import { massText } from './AssemblyPanels';
 import type { Vec3 } from './model';
 import {
-  analysisRefusal, checkStudy, directionName, directions, loadKinds, loadVector, mateLabel, matesOf, putFixture, putLoad, removeRecord,
-  removeStudy, STANDARD_GRAVITY, studyFor, studyProvenanceLabels, subjectOf, targetKey, targetOf, vectorSize, vectorText,
+  acrossLayers, analysisRefusal, checkStudy, directionName, directions, loadKinds, loadVector, mateLabel, matesOf,
+  putFixture, putLoad, removeRecord, removeStudy, STANDARD_GRAVITY, studyFor, studyMaterial, studyProvenanceLabels, subjectOf,
+  targetKey, targetOf, vectorSize, vectorText,
 } from './studies';
+import { PrintStrength } from './PrintStrength';
+import { printProcesses } from './printing';
 import { pendingFor, proposeStudy } from './studyAutomation';
 import type { Labelled } from './topologyLabels';
 import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
@@ -103,6 +106,8 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const check = checkStudy(document, study, known);
   const suggestions = pendingFor(document, study.id);
   const massKg = partMassKg(subject.part, modeling.assembling.rebuilt, modeling.assembling.library);
+  const printed = studyMaterial(document, instanceId);
+  const process = subject.part.manufacturing?.process;
   const key = solveKey(document.id, study.id);
   const solveState = solver.states.get(key);
   const prepared = prepareStudy(document, study, built);
@@ -219,6 +224,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
         </div>
         <p className="study-binding">{'kind' in record && <><strong>{vectorText(record)}</strong> · </>}{target ? targetName(target) : 'Whole part'}</p>
         <p className="study-reason">{record.reason}</p>
+        {'kind' in record && printed && acrossLayers(record, printed) && <p className="study-across">Runs mostly across the printed layers. If it pulls, it pulls them apart, the weakest way.</p>}
         <div className="study-record-actions">
           {'kind' in record && <button type="button" data-edit={record.id} disabled={locked} aria-label={`Edit ${record.name}`} onClick={() => edit(record)}>Edit</button>}
           <button type="button" disabled={locked} aria-label={`Remove ${record.name}`} onClick={() => remove(record)}>Remove</button>
@@ -245,7 +251,9 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
       <dl className="study-facts">
         <div><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
         <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
+        {process && <div><dt>Process</dt><dd>{printProcesses[process].shortName}</dd></div>}
       </dl>
+      {printed && <><h3>Printed material</h3><PrintStrength material={printed} /></>}
 
       <SolveSection solver={solver} prepared={prepared} state={solveState} density={density} onDensity={setDensity} locked={locked}
         onSolve={startSolve} onCancel={() => { solver.cancel(key); focusNext.current = panel => panel.querySelector<HTMLElement>('.solve-start button'); }}

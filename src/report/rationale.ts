@@ -13,6 +13,7 @@ import {
 } from '../precision/documents';
 import { faceKey } from '../kernel/references';
 import type { SolveResult } from '../solver/api';
+import { directionText } from '../precision/printing';
 import { caveats, safetyText, valueText } from '../solver/field';
 import { prepareStudy } from '../solver/spec';
 import {
@@ -270,7 +271,9 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   }
   for (const { subject, study, run } of studied) {
     if (run && run.result.summary.min_safety_factor !== null && run.result.summary.min_safety_factor < 1) {
-      open.push(`${study.name} (${subject.name}): the solver’s peak stress is above the material’s yield strength.`);
+      open.push(run.result.material.layers
+        ? `${study.name} (${subject.name}): the solver’s stress is above the assumed strength of the printed material.`
+        : `${study.name} (${subject.name}): the solver’s peak stress is above the material’s yield strength.`);
     }
   }
   for (const { ref, decision, document, instanceId, part } of decisions) {
@@ -291,9 +294,12 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
 
 /** What was run, in a sentence. */
 function solveText({ analysis, solver, solver_version, mesher, mesher_version, mesh, material, solved_at }: SolveResult): string {
+  const { layers } = material;
+  const modulus = `Young’s modulus ${valueText(material.elastic_modulus_mpa / 1000)} GPa`
+    + (layers ? ` within a layer and ${valueText(layers.across_modulus_mpa / 1000)} GPa across, with ${layers.process} layers stacked toward ${directionText(layers.build_direction)}` : '');
   return `${analysis.toLowerCase()} analysis with ${solver} ${solver_version} on ${solved_at.slice(0, 10)}, on a ${mesh.density} ${mesher} ${mesher_version} mesh `
-    + `of ${mesh.elements.toLocaleString('en-US')} elements. Young’s modulus ${valueText(material.elastic_modulus_mpa / 1000)} GPa, Poisson ratio ${material.poisson_ratio}, `
-    + `density ${material.density_kg_m3.toLocaleString('en-US')} kg/m³ are catalog values (Estimate).`;
+    + `of ${mesh.elements.toLocaleString('en-US')} elements. ${modulus}, Poisson ratio ${material.poisson_ratio}, `
+    + `density ${material.density_kg_m3.toLocaleString('en-US')} kg/m³ are ${layers ? 'catalog values and assumed print ratios' : 'catalog values'} (Estimate).`;
 }
 
 function resultRows({ solver, solver_version, summary, material }: SolveResult): Cell[][] {
@@ -301,9 +307,11 @@ function resultRows({ solver, solver_version, summary, material }: SolveResult):
   return [
     ['Maximum von Mises stress', `${valueText(summary.max_von_mises_mpa)} MPa`, label],
     ['Maximum displacement', `${valueText(summary.max_displacement_mm)} mm`, label],
-    summary.min_safety_factor === null || material.yield_strength_mpa === null
+    summary.min_safety_factor === null
       ? ['Minimum safety factor', 'None', 'The material has no yield strength.']
-      : ['Minimum safety factor', safetyText(summary.min_safety_factor), `${label}, against a catalog yield strength of ${valueText(material.yield_strength_mpa)} MPa (Estimate)`],
+      : ['Minimum safety factor', safetyText(summary.min_safety_factor), `${label}, against ${material.layers
+        ? `assumed strengths of ${valueText(material.layers.in_layer_strength_mpa!)} MPa within a layer and ${valueText(material.layers.across_strength_mpa!)} MPa across layers; the lowest is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}`
+        : `a catalog yield strength of ${valueText(material.yield_strength_mpa!)} MPa`} (Estimate)`],
   ];
 }
 

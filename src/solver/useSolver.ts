@@ -64,7 +64,7 @@ export function useSolver(exportSolid: (part: KernelPart) => Promise<KernelEvalu
       if (!current()) return;
       running('queued');
       let run = await api.start({
-        subject: spec.subject, geometry, fixtures: spec.fixtures, loads: spec.loads, material_id: spec.materialId, mesh_density: density,
+        subject: spec.subject, geometry, fixtures: spec.fixtures, loads: spec.loads, material_id: spec.materialId, mesh_density: density, printing: spec.printing,
       });
       attempt.id = run.id;
       // Cancelled while the request was on its way.

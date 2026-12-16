@@ -36,7 +36,7 @@ def solver_router(api_prefix: str, artifact_root: Path) -> tuple[APIRouter, Solv
         except SolveError as error:
             raise HTTPException(status_code=503, detail=f"{error.message}\n{error.detail}") from error
         try:
-            material_for(request.material_id)
+            material_for(request.material_id, request.printing)
         except SolveError as error:
             raise HTTPException(status_code=422, detail=error.message) from error
         try:

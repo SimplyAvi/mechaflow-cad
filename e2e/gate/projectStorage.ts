@@ -6,6 +6,9 @@ import { webUrl } from './environment';
 
 interface Stored { path: string[]; base64: string }
 
+/** A static file of the app's origin: nothing on it reads or writes storage. */
+export const idlePath = '/licenses/planegcs.txt';
+
 export async function readProjectStorage(page: Page): Promise<Stored[]> {
   if (!page.url().startsWith(webUrl)) return [];
   return page.evaluate(async () => {
@@ -29,8 +32,7 @@ export async function readProjectStorage(page: Page): Promise<Stored[]> {
 /** Writes the files before any app page runs, and leaves the page blank again. */
 export async function writeProjectStorage(page: Page, files: Stored[]): Promise<void> {
   if (!files.length) return;
-  // A static file of the app's origin: nothing on it reads or writes storage.
-  await page.goto(`${webUrl}/licenses/planegcs.txt`);
+  await page.goto(`${webUrl}${idlePath}`);
   await page.evaluate(async (stored) => {
     for (const { path, base64 } of stored) {
       let directory = await navigator.storage.getDirectory();

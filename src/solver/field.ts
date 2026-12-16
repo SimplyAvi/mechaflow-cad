@@ -18,16 +18,16 @@ export const SAFETY_BANDS = [
   { below: Infinity, label: '4 or more', color: '#0ca30c' },
 ];
 
-/** The fields this result can show: safety factor needs a yield strength. */
+/** The fields this result can show: safety factor needs a strength to divide by. */
 export const fieldsOf = (result: SolveResult): Field[] =>
-  result.material.yield_strength_mpa ? ['stress', 'displacement', 'safety'] : ['stress', 'displacement'];
+  result.surface.safety_factor && result.summary.min_safety_factor !== null ? ['stress', 'displacement', 'safety'] : ['stress', 'displacement'];
 
-export function fieldValues({ surface, material }: SolveResult, field: Field): Float32Array {
+export function fieldValues({ surface }: SolveResult, field: Field): Float32Array {
   const values = new Float32Array(surface.von_mises.length);
   for (let i = 0; i < values.length; i++) {
     values[i] = field === 'stress' ? surface.von_mises[i]
       : field === 'displacement' ? Math.hypot(surface.displacements[i * 3], surface.displacements[i * 3 + 1], surface.displacements[i * 3 + 2])
-        : (material.yield_strength_mpa ?? NaN) / Math.max(surface.von_mises[i], 1e-9);
+        : surface.safety_factor?.[i] ?? NaN;
   }
   return values;
 }
@@ -69,6 +69,16 @@ export function caveats({ fixtures, loads, warnings }: SolveResult, notes: strin
     ...notes,
     ...warnings,
   ];
+}
+
+/** What the safety factor divides by what, or nothing for a material with no strength. */
+export function safetyBasis({ material, summary }: SolveResult): string | null {
+  if (summary.min_safety_factor === null) return null;
+  const { layers } = material;
+  if (!layers) return `Safety factor is ${material.name} yield, ${valueText(material.yield_strength_mpa!)} MPa, over the von Mises stress.`;
+  return `Safety factor is the lower of two: the assumed strength within a layer, ${valueText(layers.in_layer_strength_mpa!)} MPa, over the von Mises stress, `
+    + `and across layers, ${valueText(layers.across_strength_mpa!)} MPa, over the pull and shear between them. `
+    + `The lowest here is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}.`;
 }
 
 /** How much to exaggerate movement so the deformed shape can be seen: a round number

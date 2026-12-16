@@ -16,7 +16,7 @@ import { screenBlock } from './screening';
 import { matesOf, studyFor, type StudySubject } from './studies';
 
 export const processLabels: Record<string, string> = {
-  additive_fdm: 'FDM 3D printing', additive_sls: 'SLS 3D printing', cnc_machining: 'CNC machining',
+  additive_fdm: 'FDM 3D printing', additive_sla: 'SLA 3D printing', additive_sls: 'SLS 3D printing', cnc_machining: 'CNC machining',
   sheet_metal: 'Sheet metal', pcb_fabrication: 'PCB fabrication',
 };
 

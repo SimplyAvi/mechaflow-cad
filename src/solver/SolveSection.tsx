@@ -4,7 +4,8 @@
 
 import { useEffect, useState } from 'react';
 import type { MeshDensity, SolveLoad } from './api';
-import { caveats, exaggeration, fieldNames, fieldsOf, provenanceWords, safetyText, valueText, type Field } from './field';
+import { directionText } from '../precision/printing';
+import { caveats, exaggeration, fieldNames, fieldsOf, provenanceWords, safetyBasis, safetyText, valueText, type Field } from './field';
 import type { Prepared } from './spec';
 import type { Solver, SolveState } from './useSolver';
 import './solver.css';
@@ -70,6 +71,9 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
 }) {
   const { result } = state;
   const { summary, material, mesh } = result;
+  const { layers } = material;
+  const basis = safetyBasis(result);
+  const mpa = (value: number | null) => value === null ? 'Not recorded' : `${valueText(value)} MPa`;
   const factor = exaggeration(result);
   const vector = (load: SolveLoad) => `(${load.vector.map(valueText).join(', ')}) ${loadUnits[load.kind]}`;
   return <article className={`solve-result${stale ? ' is-stale' : ''}`} aria-label={stale ? 'Out of date solver result' : 'Solver result'}>
@@ -80,9 +84,9 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
     <dl className="solve-summary">
       <div><dt>Max von Mises stress</dt><dd>{valueText(summary.max_von_mises_mpa)} MPa</dd></div>
       <div><dt>Max displacement</dt><dd>{valueText(summary.max_displacement_mm)} mm</dd></div>
-      <div><dt>Min safety factor</dt><dd>{summary.min_safety_factor === null ? 'No yield strength' : safetyText(summary.min_safety_factor)}</dd></div>
+      <div><dt>Min safety factor</dt><dd>{summary.min_safety_factor === null ? 'No strength recorded' : safetyText(summary.min_safety_factor)}</dd></div>
     </dl>
-    {material.yield_strength_mpa !== null && <p className="solve-note">Safety factor is {material.name} yield, {valueText(material.yield_strength_mpa)} MPa, over the von Mises stress.</p>}
+    {basis && <p className="solve-note">{basis}</p>}
 
     {!stale && <fieldset className="solve-display">
       <legend>Show on the part</legend>
@@ -108,10 +112,13 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
         <div><dt>Mesher</dt><dd>{result.mesher} {result.mesher_version}</dd></div>
         <div><dt>Mesh</dt><dd>{mesh.density}, {valueText(mesh.element_size_mm)} mm: {mesh.elements.toLocaleString('en-US')} elements, {mesh.nodes.toLocaleString('en-US')} nodes, {mesh.element_type}</dd></div>
         <div><dt>Material</dt><dd>{material.name} ({material.confidence.replaceAll('_', ' ')} values)</dd></div>
-        <div><dt>Young’s modulus</dt><dd>{valueText(material.elastic_modulus_mpa / 1000)} GPa</dd></div>
+        {layers && <div><dt>Printing</dt><dd>{layers.process}, layers stacked toward {directionText(layers.build_direction)}{layers.infill_percent !== null && `, ${layers.infill_percent}% infill (solved as solid)`}</dd></div>}
+        <div><dt>Young’s modulus</dt><dd>{valueText(material.elastic_modulus_mpa / 1000)} GPa{layers && ` within a layer, ${valueText(layers.across_modulus_mpa / 1000)} GPa across`}</dd></div>
         <div><dt>Poisson ratio</dt><dd>{material.poisson_ratio}</dd></div>
         <div><dt>Density</dt><dd>{material.density_kg_m3.toLocaleString('en-US')} kg/m³</dd></div>
-        <div><dt>Yield strength</dt><dd>{material.yield_strength_mpa === null ? 'Not recorded' : `${valueText(material.yield_strength_mpa)} MPa`}</dd></div>
+        {layers
+          ? <div><dt>Strength</dt><dd>{mpa(layers.in_layer_strength_mpa)} within a layer, {mpa(layers.across_strength_mpa)} across (assumed)</dd></div>
+          : <div><dt>Yield strength</dt><dd>{mpa(material.yield_strength_mpa)}</dd></div>}
         <div><dt>Solved</dt><dd>{new Date(result.solved_at).toLocaleString()} in {valueText(result.duration_s)} s</dd></div>
       </dl>
       <h5>Held still (all directions)</h5>

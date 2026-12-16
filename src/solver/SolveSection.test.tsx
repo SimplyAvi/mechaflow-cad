@@ -7,7 +7,7 @@ import type { KernelEvaluation } from '../kernel/types';
 import { createSolverApi, SolverUnreachable, type Run, type SolverApi, type SolverStatus } from './api';
 import { SolveSection, type ResultDisplay } from './SolveSection';
 import type { SolveSpec } from './spec';
-import { solverResult } from './testResult';
+import { printedResult, solverResult } from './testResult';
 import { useSolver, type Solver, type SolveState } from './useSolver';
 
 vi.mock('./geometry', () => ({ solveGeometry: () => ({ brep: 'CASCADE Topology', faces: [], volume_mm3: 1, area_mm2: 1, bounds: [[0, 0, 0], [1, 1, 1]] }) }));
@@ -70,6 +70,15 @@ describe('solve panel', () => {
     expect(result).toHaveTextContent('Gmsh 4.12.1');
     expect(result).toHaveTextContent('Push: (0, 0, -12) N, spread over the top face (estimated)');
     expect(screen.getByRole('link', { name: 'study.inp' })).toHaveAttribute('href', 'http://solver/api/solver/runs/abc/files/study.inp');
+  });
+
+  it('shows a printed part’s layers, both strengths and which one decides', () => {
+    show({}, { phase: 'solved', fingerprint: 'now', result: printedResult(), notes: [] });
+    const shown = screen.getByRole('article', { name: 'Solver result' });
+    expect(shown.textContent).toContain('The lowest here is across the layers.');
+    expect(shown.textContent).toContain('FDM, layers stacked toward +X, 20% infill (solved as solid)');
+    expect(shown.textContent).toContain('2.1 GPa within a layer, 1.79 GPa across');
+    expect(shown.textContent).toContain('40 MPa within a layer, 24 MPa across (assumed)');
   });
 
   it('marks a result of an earlier study as out of date and stops offering it on the part', () => {

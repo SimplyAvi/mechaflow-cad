@@ -11,7 +11,7 @@ import { mateFrames } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { checkStudy, loadVector, mateLabel, subjectOf, type KnownFaces } from '../precision/studies';
 import type { Labelled } from '../precision/topologyLabels';
-import type { SolveFixture, SolveLoad, Vector } from './api';
+import type { SolveFixture, SolveLoad, SolvePrinting, Vector } from './api';
 
 export interface SolveSpec {
   subject: string;
@@ -20,6 +20,7 @@ export interface SolveSpec {
   faceKeys: string[];
   fixtures: SolveFixture[];
   loads: SolveLoad[];
+  printing: SolvePrinting | null;
   notes: string[];
   /** Everything that decides the result, so a later edit shows it as out of date. */
   fingerprint: string;
@@ -102,11 +103,15 @@ export function solveSpec(document: CadDocument, study: Study, solid: KernelSoli
 
   const part = kernelPart(subject.part);
   const materialId = subject.part.material.materialId;
+  const setup = subject.part.manufacturing;
+  // The build direction is already stated in the part's own axes.
+  const printing: SolvePrinting | null = setup
+    ? { process: setup.process, build_direction: [...setup.buildDirection], infill_percent: setup.process === 'fdm' ? setup.infillPercent : null } : null;
   return {
     spec: {
-      subject: subject.name, part, materialId, fixtures, loads, notes,
+      subject: subject.name, part, materialId, fixtures, loads, printing, notes,
       faceKeys: [...new Set([...fixtures.map(item => item.face_key), ...loads.flatMap(load => load.face_key ?? [])])],
-      fingerprint: JSON.stringify({ part, materialId, fixtures, loads }),
+      fingerprint: JSON.stringify({ part, materialId, fixtures, loads, printing }),
     },
   };
 }

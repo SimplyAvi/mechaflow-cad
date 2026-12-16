@@ -41,7 +41,11 @@ export function ResultLegend({ result, name, field, deform, probes, onClose }: {
       </div>
       <p className="result-legend-source"><strong>Solver result</strong> · {name}</p>
       {field === 'safety' ? <ul className="result-bands">
-        {SAFETY_BANDS.map(band => <li key={band.label}><span style={{ background: band.color }} />{band.label}</li>)}
+        {SAFETY_BANDS.map(band => <li key={band.label}>
+          <span style={{ background: band.color }} />
+          {/* A printed part does not yield first: it can crack between layers. */}
+          {result.material.layers && band.below === 1 ? 'Below 1: over strength' : band.label}
+        </li>)}
       </ul> : <>
         <div className="result-ramp" style={{ background: `linear-gradient(to right, ${RAMP.join(', ')})` }} />
         <div className="result-ticks"><span>0</span><span>{quantity(scaleTop(result, field) / 2, field).split(' ')[0]}</span><span>{quantity(scaleTop(result, field), field).split(' ')[0]}</span></div>

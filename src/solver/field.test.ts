@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { colorAt, exaggeration, fieldsOf, fieldValues, safetyText, valueText } from './field';
-import { solverResult } from './testResult';
+import { colorAt, exaggeration, fieldsOf, fieldValues, safetyBasis, safetyText, valueText } from './field';
+import { printedResult, solverResult } from './testResult';
 
 describe('result fields', () => {
-  it('reads each field from the surface, and offers safety factor only with a yield strength', () => {
+  it('reads each field from the surface, and offers safety factor only where the solver gave one', () => {
     const result = solverResult();
     expect([...fieldValues(result, 'stress')]).toEqual([0, 100, 200]);
     expect([...fieldValues(result, 'displacement')]).toEqual([0, 0.5, 1]);
-    expect(fieldValues(result, 'safety')[2]).toBeCloseTo(276 / 200);
+    expect(fieldValues(result, 'safety')[2]).toBeCloseTo(1.38);
     expect(fieldsOf(result)).toEqual(['stress', 'displacement', 'safety']);
-    expect(fieldsOf({ ...result, material: { ...result.material, yield_strength_mpa: null } })).toEqual(['stress', 'displacement']);
+    expect(fieldsOf({ ...result, surface: { ...result.surface, safety_factor: null }, summary: { ...result.summary, min_safety_factor: null } }))
+      .toEqual(['stress', 'displacement']);
+  });
+
+  it('says what a safety factor divides by what, and for a printed part which way decides it', () => {
+    expect(safetyBasis(solverResult())).toBe('Safety factor is Aluminum 6061-T6 yield, 276 MPa, over the von Mises stress.');
+    expect(safetyBasis(printedResult())).toContain('within a layer, 40 MPa, over the von Mises stress, and across layers, 24 MPa');
+    expect(safetyBasis(printedResult())).toContain('The lowest here is across the layers.');
   });
 
   it('keeps safety values in their band, in order', () => {
