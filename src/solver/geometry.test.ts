@@ -39,6 +39,8 @@ const extruded = (sketch: SketchFeature, depthMm: number): KernelPart => ({
 const parts: Record<string, KernelPart> = {
   /** A flat bar, 100 × 20 × 10 mm, held at one end: a textbook cantilever. */
   cantilever: extruded(rectangle(100, 20), 10),
+  /** Short against its thickness, so a read distance is a good part of its load arm. */
+  'short-block': extruded(rectangle(30, 20), 20),
   /** A bracket plate with two screw holes, so round faces are found in the mesh too. */
   'holed-bracket': extruded(rectangle(80, 40, [[15, 20, 4], [30, 20, 4]]), 6),
   /** An angle with a sharp inside corner, where stress has no finite value. */

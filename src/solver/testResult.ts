@@ -20,6 +20,7 @@ export const solverResult = (): SolveResult => ({
     max_von_mises_mpa: 200, max_von_mises_at: [100, 0, 0],
     max_displacement_mm: 1, max_displacement_at: [100, 0, 0], min_safety_factor: 1.38, safety_across_layers: false,
     min_safety_factor_at: [100, 0, 0], read_distance_mm: 4.69,
+    held_face: { warn_above: 0.1, possibly_optimistic: false, share: 0.047, load_arm_mm: 100, note: null },
     held_edge: { max_von_mises_mpa: 310, max_von_mises_at: [0, 0, 0], min_safety_factor: 0.89, safety_across_layers: false },
   },
   convergence: {

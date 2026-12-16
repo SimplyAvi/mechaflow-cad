@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Event
 
 from ..catalog import DEFAULT_MATERIALS
-from . import deck, layers, mesh as meshing, readout, results
+from . import deck, layers, mesh as meshing, readout, results, support
 from .models import Convergence, HeldEdge, MaterialUsed, MeshUsed, PrintLayers, SolveRequest, SolveResult, Summary, Surface
 from .process import Cancelled, SolveError, run, tail
 from .tools import solver_status
@@ -159,7 +159,7 @@ def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[
         )
     if distance is not None:
         warnings.append(
-            f"Nearer than {distance:.3g} mm to the edges of held faces, holding a face perfectly still makes the computed stress "
+            "Nearer the edges of held faces than the figures are read, holding a face perfectly still makes the computed stress "
             "rise without limit as the mesh is refined, so the figures above leave it out. A real bolt, clamp or glued "
             "joint there needs its own check."
         )
@@ -214,6 +214,10 @@ def solve(request: SolveRequest, workdir: Path, cancel: Event, stage: Callable[[
                 max_von_mises_at=list(edge.max_von_mises_at),
                 min_safety_factor=edge.safety,
                 safety_across_layers=edge.safety_across_layers,
+            ),
+            held_face=None if distance is None else support.estimate(
+                mesh, [finest.faces[key] for key in sorted({fixture.face_key for fixture in request.fixtures})],
+                nodal, gravity, material.density_kg_m3, distance,
             ),
         ),
         convergence=convergence,

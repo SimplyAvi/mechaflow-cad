@@ -186,6 +186,22 @@ class Convergence(BaseModel):
     note: str | None
 
 
+class SupportEstimate(BaseModel):
+    """How much the figures, read away from held edges, may understate what the
+    held face carries. Worked out by statics from the loads, not by CalculiX."""
+
+    # Above this share the result is possibly optimistic.
+    warn_above: float
+    # None where it could not be estimated, and ``note`` says why.
+    possibly_optimistic: bool | None
+    # The bending moment one read distance out is this much less than at the held
+    # faces. None where the load acts too near them for a figure.
+    share: float | None
+    # Null where the moment does not climb toward the held faces.
+    load_arm_mm: float | None
+    note: str | None
+
+
 class Summary(BaseModel):
     """The stress and safety factor are read ``read_distance_mm`` or more from the
     edges of held faces; without a distance they are over the whole part."""
@@ -200,6 +216,8 @@ class Summary(BaseModel):
     min_safety_factor_at: list[float] | None = None
     read_distance_mm: float | None = None
     held_edge: HeldEdge | None = None
+    # Present whenever there is a read distance.
+    held_face: SupportEstimate | None = None
 
 
 class Surface(BaseModel):

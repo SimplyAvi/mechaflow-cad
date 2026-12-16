@@ -11,7 +11,7 @@ from .models import Load, MaterialUsed
 Vector = list[float]
 
 
-def _cross(a: Vector, b: Vector) -> Vector:
+def cross(a: Vector, b: Vector) -> Vector:
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
 
@@ -55,7 +55,7 @@ def moment_on_face(mesh: Mesh, triangles: list[tuple[int, ...]], moment_nmm: Vec
             for j in range(3):
                 inertia[i][j] += weight * ((square if i == j else 0.0) - r[i] * r[j])
     twist = _solve3(inertia, moment_nmm)
-    return {node: [value * weights[node] for value in _cross(twist, arms[node])] for node in weights}
+    return {node: [value * weights[node] for value in cross(twist, arms[node])] for node in weights}
 
 
 def mesh_volume(mesh: Mesh) -> float:
@@ -63,7 +63,7 @@ def mesh_volume(mesh: Mesh) -> float:
     for element in mesh.tetrahedra:
         a, b, c, d = (mesh.nodes[n] for n in element[:4])
         u, v, w = ([p[i] - a[i] for i in range(3)] for p in (b, c, d))
-        total += abs(sum(u[i] * _cross(v, w)[i] for i in range(3))) / 6
+        total += abs(sum(u[i] * cross(v, w)[i] for i in range(3))) / 6
     return total
 
 

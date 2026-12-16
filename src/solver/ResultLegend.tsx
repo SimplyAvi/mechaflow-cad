@@ -58,6 +58,7 @@ export function ResultLegend({ result, name, field, deform, probes, onClose }: {
       <p className="result-peak"><span aria-hidden="true" />{field === 'safety' ? 'Lowest' : 'Highest'} {quantity(peak, field)}{edge && ' away from held edges'}, marked on the part</p>
       {past && <p className="result-peak">Colors at held edges include the singularity: {field === 'safety' ? 'down' : 'up'} to {quantity(atEdge, field)}</p>}
       {field !== 'displacement' && result.convergence.converged !== true && <p className="result-unsettled">{convergenceText(result)}</p>}
+      {field !== 'displacement' && result.summary.held_face?.possibly_optimistic && <p className="result-unsettled">Possibly optimistic at the held face</p>}
       {deform > 0 && <p className="result-peak">Movement drawn ×{deform}</p>}
     </section>
     {probe && <div className="result-probe" style={{ left: probe.x, top: probe.y }} aria-hidden="true">{quantity(probe.value, field)}{probe.nearHeldEdge && field !== 'displacement' && ' · held edge, singular'}</div>}

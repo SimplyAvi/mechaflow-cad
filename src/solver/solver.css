@@ -43,6 +43,9 @@
 .solve-display label { display: flex; align-items: center; gap: 6px; clear: both; min-height: 24px; }
 .solve-fields { padding-left: 19px; }
 .precision-app .solve-display input { margin: 0; }
+.solve-optimistic { margin-top: 6px; padding: 6px 8px; border: 1px solid #d9b98c; border-radius: 6px; background: #fdf6ec; font-size: 11px; font-variant-numeric: tabular-nums; }
+.precision-app .solve-optimistic p { margin: 0; }
+.precision-app .solve-optimistic p:first-child { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .solve-singular { margin-top: 8px; padding: 6px 8px; border: 1px dashed #b9c5d2; border-radius: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .precision-app .solve-singular p { margin: 0; }
 .solve-singular p + p { color: var(--pw-muted); }

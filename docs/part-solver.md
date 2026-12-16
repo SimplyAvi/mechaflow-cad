@@ -85,6 +85,22 @@ The bar above is 100 × 20 × 10 mm PETG, printed standing on end, held at one e
 
 The reported figure is a little above the root value because it is read 4.7 mm along the bar, where the moment is 5% smaller. That is the cost of the method: on a part that is short against its thickness, stress read away from a held edge can be noticeably lower than the stress carried there. The real stress at a bolt, clamp or glued joint needs its own check.
 
+### When a result is marked possibly optimistic
+
+![A short block marked as possibly optimistic at its held face](screenshots/part-solver-optimistic.png)
+
+Each result estimates how much reading the stress away from the held face leaves out, and marks the figures in the panel, the color key and the report when that is over **10%**.
+
+- **What is estimated.** The share by which the bending moment about the held faces has fallen one read distance into the part. For a force at the end of a bar that is the read distance over the load arm; under the part's own weight it is twice that. The load arm shown is the read distance divided by the share.
+- **How.** By statics, from the applied forces, moments and gravity alone. No CalculiX figure goes into it and none is changed by it.
+- **What it means.** With a share `s`, the moment at the held face is `s / (1 - s)` higher than where the stress is read, so expect about that much more stress there and a safety factor about `s` lower. It is about the held face; where the lowest figure is somewhere else on the part, that figure is not affected.
+- **No figure.** From a share of 50% the load acts so near the held face that the result is marked without a number.
+- **Not estimated.** Where the held faces are on different sides of the part, such as both ends of a beam, how they share the load does not follow from statics, and the result says so.
+
+The upright bar above is at 4.7% and is not marked. A 30 × 20 × 20 mm block held at one end and pushed at the other is at 19% and is.
+
+The estimate takes the held faces as one rigid support and the section as unchanging over the read distance. It does not see a hole, step or corner near the face, or how a bolt, clamp or glue line carries the load; an unmarked result is not a checked joint.
+
 ![A part with a sharp inside corner, marked as not converged](screenshots/part-solver-not-converged.png)
 
 ## Limits
@@ -110,7 +126,7 @@ Kept files follow the retention of the [local artifact store](local-solver-execu
 
 ## Tests
 
-`tests/test_part_solver.py` checks a cantilever under an end force, a pure moment and gravity against beam theory, a printed bar and cantilever with layers along and across the load, and solves a holed bracket. It holds the upright bar and the bracket to within 10% of their hand calculations on coarse, medium and fine meshes, and an angle to being reported as not converged. Without `gmsh` and `ccx` those tests skip; `MECHAFLOW_REQUIRE_SOLVERS=1`, set in CI, makes a missing solver fail instead. The fixtures in `tests/fixtures/solver/` come from the real geometry kernel:
+`tests/test_part_solver.py` checks a cantilever under an end force, a pure moment and gravity against beam theory, a printed bar and cantilever with layers along and across the load, and solves a holed bracket. It checks the held-face estimate against the load arms of those shapes. It holds the upright bar and the bracket to within 10% of their hand calculations on coarse, medium and fine meshes, and an angle to being reported as not converged. Without `gmsh` and `ccx` those tests skip; `MECHAFLOW_REQUIRE_SOLVERS=1`, set in CI, makes a missing solver fail instead. The fixtures in `tests/fixtures/solver/` come from the real geometry kernel:
 
 ```bash
 UPDATE_SOLVER_FIXTURES=1 npx vitest run src/solver/geometry.test.ts

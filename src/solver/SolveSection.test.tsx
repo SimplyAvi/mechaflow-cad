@@ -4,6 +4,7 @@ import { render, renderHook, act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { KernelEvaluation } from '../kernel/types';
+import { heldFaceText } from './field';
 import { createSolverApi, SolverUnreachable, type Run, type SolverApi, type SolverStatus } from './api';
 import { SolveSection, type ResultDisplay } from './SolveSection';
 import type { SolveSpec } from './spec';
@@ -151,5 +152,28 @@ describe('solver runs', () => {
     await expect(createSolverApi(() => 'http://mock').status()).rejects.toThrow(SolverUnreachable);
     await expect(createSolverApi(() => undefined).status()).rejects.toThrow('No solver service is configured.');
     fetching.mockRestore();
+  });
+
+  it('marks a result that may be optimistic at the held face, with the size and what to check', () => {
+    const result = solverResult();
+    result.summary.held_face = { warn_above: 0.1, possibly_optimistic: true, share: 0.1875, load_arm_mm: 30, note: null };
+    result.summary.read_distance_mm = 5.63;
+    show({}, { phase: 'solved', fingerprint: 'now', result, notes: [] });
+    expect(screen.getByText('Possibly optimistic at the held face').closest('div')).toHaveTextContent(
+      'The stress is read 5.63 mm from the held face and the load acts about 30 mm from it, so the bending moment at the face is about 23% higher than where it is read. '
+      + 'Expect about that much more stress at the face, so a safety factor about 19% lower. This is estimated from the loads by statics, not solved, and the figures are unchanged. '
+      + 'Check the bolt, clamp or glued joint at the held face.');
+    expect(screen.getByText('1.38', { selector: 'dd' })).toBeInTheDocument();
+  });
+
+  it('gives no figure where the load acts beside the held face, and no mark where the arm is long', () => {
+    const near = solverResult();
+    near.summary.held_face = { warn_above: 0.1, possibly_optimistic: true, share: null, load_arm_mm: 6, note: null };
+    expect(heldFaceText(near)!.text).toContain('cannot be estimated: it may be far more than shown.');
+    expect(heldFaceText(near)!.text).not.toContain('%');
+    expect(heldFaceText(solverResult())).toBeNull();
+    const unknown = solverResult();
+    unknown.summary.held_face = { warn_above: 0.1, possibly_optimistic: null, share: null, load_arm_mm: null, note: 'Two ends are held.' };
+    expect(heldFaceText(unknown)).toEqual({ optimistic: false, text: 'How much more the held face carries than is read was not estimated. Two ends are held.' });
   });
 });
