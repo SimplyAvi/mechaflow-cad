@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import data from '../../data/system-templates.json';
+import { askedFields, buildBrief, entryText, findDomain, findKind, readStatement } from '../intent/brief';
+import { domains } from '../intent/templates';
+import { openDocument, saveDocument } from './documentFile';
+import { newAssembly, type AssemblyDocument, type DesignBrief } from './documents';
+import { acceptProposal, acceptProposals, rejectProposal, reopenProposal } from './proposals';
+import {
+  acceptableIds, builtTree, chooseDigits, proposedTree, proposeSystemTree, setFidelity, systemTreeProblem, systemTreeProposals,
+} from './systemTree';
+import { parseSystemTemplates, systemTemplateFor, systemTemplates } from './systemTemplates';
+
+/** The brief the front door records when the sentence's values are left as read. */
+const brief = (statement: string, domain: string, kind: string): DesignBrief => {
+  const reading = readStatement(statement);
+  const entries = Object.fromEntries(askedFields(findKind(findDomain(domain), kind), reading).map(field =>
+    [field, { text: entryText(reading.values[field]), unit: reading.values[field]?.unit ?? null }]));
+  return buildBrief({ statement, domain: { id: domain, chosen: false }, kind: { id: kind, chosen: true }, entries });
+};
+const industrial = () => brief('Industrial pick and place robot arm, 5 lb payload, 0.5 m reach', 'arm', 'industrial');
+const humanArm = () => brief('A prosthetic arm', 'arm', 'human');
+const hand = () => brief('A human hand with a palm, an index finger and a thumb', 'hand', 'anatomical');
+
+const withDigits = (statement: string, value: number): DesignBrief => ({
+  ...hand(), statement,
+  requirements: hand().requirements.map(item => item.id === 'digits' ? { ...item, value } : item),
+});
+
+const design = (from: DesignBrief): AssemblyDocument => proposeSystemTree({ ...newAssembly('Design'), brief: from });
+const names = (document: AssemblyDocument) => proposedTree(document).map(entry => entry.node.name);
+const under = (document: AssemblyDocument, parent: string) => {
+  const entries = proposedTree(document), id = entries.find(entry => entry.node.name === parent)!.node.id;
+  return entries.filter(entry => entry.node.parentId === id).map(entry => entry.node.name);
+};
+const idOf = (document: AssemblyDocument, name: string) => proposedTree(document).find(entry => entry.node.name === name)!.proposal!.id;
+
+describe('loading the templates', () => {
+  it('reads all three from data, each for a kind the front door can ask for', () => {
+    expect(systemTemplates.templates.map(template => template.id)).toEqual(['arm-industrial', 'arm-human', 'hand']);
+    const asked = domains.flatMap(domain => domain.kinds.map(kind => kind.templateId));
+    for (const template of systemTemplates.templates) {
+      for (const id of template.appliesTo) expect(asked).toContain(id);
+    }
+    expect(systemTemplateFor('hand-anatomical')!.id).toBe('hand');
+    expect(systemTemplateFor('hand-robot')).toBeUndefined();
+    expect(systemTemplateFor(null)).toBeUndefined();
+  });
+
+  type Data = typeof data & Record<string, never>;
+  const broken = (change: (copy: Data) => void) => () => {
+    const copy = structuredClone(data) as Data;
+    change(copy);
+    parseSystemTemplates(copy);
+  };
+  const first = (copy: Data) => copy.templates[0].nodes[0] as unknown as Record<string, unknown> & { children: Record<string, unknown>[] };
+
+  it.each<[string, (copy: Data) => void, RegExp]>([
+    ['an unknown field', copy => { first(copy).colour = 'red'; }, /unknown field colour/],
+    ['an unknown standard item', copy => { first(copy).children[2].item = 'warp-core'; }, /unknown standard item warp-core/],
+    ['an unknown requirement', copy => { first(copy).requirements = ['speed']; }, /unknown requirement speed/],
+    ['an unknown fragment', copy => { first(copy).children = [{ use: 'tail' }]; }, /unknown fragment tail/],
+    ['an unknown fidelity', copy => { first(copy).fidelity = 'perfect'; }, /unknown fidelity/],
+    ['a repeated key', copy => { first(copy).children[1].key = 'plate'; }, /repeats plate/],
+    ['a repeated name', copy => { first(copy).children[1].name = 'Base'; }, /repeats Base/],
+    ['a standard part with children', copy => { first(copy).item = 'bearing'; }, /cannot be a standard part/],
+    ['an unnamed node', copy => { first(copy).name = ' '; }, /name must be text/],
+  ])('refuses %s', (_, change, message) => {
+    expect(broken(change)).toThrow(message);
+  });
+
+  it('refuses a fragment that includes itself', () => {
+    expect(broken(copy => { (copy.fragments.hand as unknown[]).push({ use: 'hand' }); })).toThrow('includes itself');
+  });
+});
+
+describe('generating a tree', () => {
+  it('breaks an industrial arm into its joints and gripper, with standard parts marked', () => {
+    const document = design(industrial());
+    const entries = proposedTree(document);
+    expect(entries.filter(entry => entry.node.parentId === null).map(entry => entry.node.name))
+      .toEqual(['Base', 'Shoulder', 'Elbow', 'Wrist', 'Gripper', 'Electrical']);
+    expect(under(document, 'Gripper')).toEqual(['Gripper body', 'Gripper actuator', 'Left jaw', 'Right jaw']);
+    const motor = entries.find(entry => entry.node.name === 'Shoulder motor')!;
+    expect(motor.item).toBe('joint-motor');
+    expect(motor.node.kind).toBe('part');
+    // Names are unique, so a part is never ambiguous.
+    expect(new Set(names(document)).size).toBe(entries.length);
+  });
+
+  it('labels every finger segment of a human arm', () => {
+    const document = design(humanArm());
+    expect(under(document, 'Hand')).toEqual(['Palm', 'Thumb', 'Index finger', 'Middle finger', 'Ring finger', 'Little finger']);
+    expect(under(document, 'Thumb')).toEqual(['Thumb metacarpal', 'Thumb proximal', 'Thumb distal', 'Thumb tendon']);
+    for (const finger of ['Index', 'Middle', 'Ring', 'Little']) {
+      expect(under(document, `${finger} finger`)).toEqual([`${finger} proximal`, `${finger} middle`, `${finger} distal`, `${finger} tendon`]);
+    }
+    expect(under(document, 'Finger drive')).toHaveLength(5);
+  });
+
+  it('builds a hand with only the fingers that were asked for', () => {
+    const document = design(hand());
+    for (const name of ['Palm', 'Index proximal', 'Index middle', 'Index distal', 'Thumb proximal', 'Thumb distal']) {
+      expect(names(document)).toContain(name);
+    }
+    expect(names(document).filter(name => /^(Middle|Ring|Little)/.test(name))).toEqual([]);
+    expect(under(document, 'Finger drive')).toEqual(['Thumb actuator', 'Index actuator']);
+  });
+
+  it.each<[string, number, string[], number]>([
+    ['A hand with ring and little fingers and a thumb', 3, ['thumb', 'ring', 'little'], 0],
+    ['A hand with three fingers', 3, ['thumb', 'index', 'middle'], 0],
+    ['A hand with four fingers and no thumb', 4, ['index', 'middle', 'ring', 'little'], 0],
+    ['A hand with one finger', 1, ['index'], 0],
+    ['A hand with seven fingers', 7, ['thumb', 'index', 'middle', 'ring', 'little'], 2],
+  ])('chooses digits for “%s”', (statement, count, expected, uncovered) => {
+    const choice = chooseDigits(withDigits(statement, count));
+    expect([...choice.ids]).toEqual(expected);
+    expect(choice.uncovered).toBe(uncovered);
+  });
+
+  it('records which template and requirements produced each node', () => {
+    const document = design(industrial());
+    const entry = proposedTree(document).find(item => item.node.name === 'Upper arm link')!;
+    expect(entry.node.origin).toEqual({ templateId: 'arm-industrial', templateVersion: 1, nodeKey: 'shoulder/upper-link', requirementIds: ['kind', 'reach', 'payload'] });
+    expect(entry.proposal!.rationale.join(' ')).toContain('arm-industrial, version 1');
+    expect(entry.proposal!.rationale.join(' ')).toContain('Reach: 0.5 m (You said)');
+  });
+
+  it('proposes nothing for a design it has no template for', () => {
+    expect(() => systemTreeProposals(brief('A robot gripper', 'hand', 'robot'))).toThrow('no part tree template');
+    expect(systemTreeProblem(newAssembly())).toContain('New design');
+    expect(systemTreeProblem(design(hand()))).toContain('already has its part tree');
+  });
+});
+
+describe('deciding on the tree', () => {
+  it('applies nothing until accepted, then adds empty parts and pinned standard parts', () => {
+    const proposed = design(industrial());
+    expect(proposed.nodes).toEqual([]);
+    expect(proposed.parts).toEqual([]);
+
+    const accepted = acceptProposals(proposed, acceptableIds(proposed));
+    expect(accepted.nodes).toHaveLength(proposed.proposals.length);
+    expect(accepted.instances).toEqual([]);
+    expect(accepted.mates).toEqual([]);
+    for (const part of accepted.parts) {
+      expect(part.features).toEqual([]);
+      expect(part.body).toBeNull();
+    }
+    const source = (name: string) => accepted.parts.find(part => part.name === name)!.source;
+    expect(source('Upper arm link')).toEqual({ kind: 'custom' });
+    expect(source('Shoulder motor')).toEqual({ kind: 'library', libraryId: 'mechaflow.system-templates', itemId: 'joint-motor', version: '1' });
+    expect(accepted.nodes.find(node => node.name === 'Shoulder')).toMatchObject({ kind: 'subassembly', part: null });
+
+    // It is all part of the document.
+    expect(openDocument(JSON.parse(JSON.stringify(saveDocument(accepted)))).document).toEqual(accepted);
+  });
+
+  it('keeps children waiting for their parent, and a rejected branch out of “all”', () => {
+    const proposed = design(hand());
+    const distal = idOf(proposed, 'Index distal');
+    expect(() => acceptProposal(proposed, distal)).toThrow('Accept “Index finger” first.');
+
+    const rejected = rejectProposal(proposed, idOf(proposed, 'Index finger'));
+    const all = acceptableIds(rejected);
+    expect(all).not.toContain(distal);
+    expect(all).toContain(idOf(proposed, 'Thumb distal'));
+    expect(acceptProposals(rejected, all).nodes.map(node => node.name)).not.toContain('Index distal');
+  });
+
+  it('accepts one branch, and undoes it from the bottom up', () => {
+    const proposed = design(hand());
+    const thumb = idOf(proposed, 'Thumb');
+    const branch = acceptableIds(proposed, thumb);
+    const accepted = acceptProposals(proposed, branch);
+    expect(builtTree(accepted).map(entry => entry.node.name)).toEqual(['Thumb', 'Thumb metacarpal', 'Thumb proximal', 'Thumb distal', 'Thumb tendon']);
+    expect(() => reopenProposal(accepted, thumb)).toThrow('Undo “Thumb metacarpal” first.');
+
+    const emptied = [...branch].reverse().reduce(reopenProposal, accepted);
+    expect(emptied.nodes).toEqual([]);
+    expect(emptied.parts).toEqual([]);
+  });
+
+  it('keeps a chosen fidelity through accepting and undoing', () => {
+    const proposed = design(hand());
+    const palm = idOf(proposed, 'Palm');
+    expect(proposedTree(proposed)[0].node).toMatchObject({ fidelity: 'approximate', fidelitySource: 'template' });
+
+    const detailed = setFidelity(proposed, proposedTree(proposed)[0].node.id, 'detailed');
+    expect(detailed.nodes).toEqual([]);
+    const accepted = acceptProposal(detailed, palm);
+    expect(accepted.nodes[0]).toMatchObject({ fidelity: 'detailed', fidelitySource: 'user' });
+
+    const lowered = setFidelity(accepted, accepted.nodes[0].id, 'placeholder');
+    const undone = reopenProposal(lowered, palm);
+    expect(undone.nodes).toEqual([]);
+    expect(acceptProposal(undone, palm).nodes[0].fidelity).toBe('placeholder');
+  });
+});

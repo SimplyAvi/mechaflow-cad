@@ -86,6 +86,10 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
       const at = instance.positionMm.map(value => lengthText(value, units)).join(', ');
       return [{ kind, text: `Place “${instance.name}” at ${at} ${units}${instance.grounded ? ', fixed to ground' : ''}` }];
     }
+    if (change.collection === 'nodes') {
+      const node = (change.after ?? change.before)!;
+      return [{ kind, text: `${node.kind === 'part' ? 'Part' : 'Subassembly'} “${node.name}” in the system tree` }];
+    }
     return [{ kind, text: describeMate((change.after ?? change.before)!, names) }];
   });
 }

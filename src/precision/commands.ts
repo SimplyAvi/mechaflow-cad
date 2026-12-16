@@ -4,6 +4,7 @@ import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
 import { canCloseLoop, type SketchTool } from './sketchDraft';
+import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
 import type { ModifierKind } from './useFeatureEditor';
 import type { Modeling } from './useModeling';
@@ -60,6 +61,7 @@ export interface CommandContext {
   /** Whether the view holds anything, proposed geometry included. */
   hasContent: boolean;
   onPropose: () => void;
+  onProposeTree: () => void;
   onToggleProposals: () => void;
   proposalsOpen: boolean;
   /** Proposals still to review in the active document. */
@@ -68,7 +70,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, sceneError, treeOpen, referencesOpen, exploded, onToggleReferences, onOpen, onNewDesign, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility } = modeling;
 
@@ -140,6 +142,10 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, r
     },
 
     propose: { label: 'Propose…', reason: locked, run: onPropose },
+    partTree: {
+      label: 'Part tree', hint: 'Propose a part tree from the requirements',
+      reason: locked || systemTreeProblem(active?.file.document), run: onProposeTree,
+    },
     proposals: {
       label: 'Proposals', expanded: proposalsOpen, run: onToggleProposals,
       badge: waiting ? { count: waiting, label: `${waiting} to review` } : undefined,

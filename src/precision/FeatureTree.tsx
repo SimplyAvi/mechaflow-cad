@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { isModifier } from './documents';
 import { stateNames } from './SketchBrowser';
+import { SystemTreeView } from './SystemTreeView';
+import { builtTree } from './systemTree';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { useRovingTree } from './useRovingTree';
 
@@ -39,7 +41,12 @@ function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed
 }
 
 /** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading: boolean }) {
+export function FeatureTree({ modeling, loading, nodeId, onSelectNode }: {
+  modeling: Modeling; loading: boolean;
+  /** The selected system tree node of an assembly. */
+  nodeId: string | null;
+  onSelectNode: (id: string) => void;
+}) {
   const { document, part, units, extrusion, visibility, selection, failure, sketching: locked } = modeling;
   const failedAt = failure ? part?.features.findIndex(item => item.id === failure.featureId) ?? -1 : -1;
   // A new selection takes the tab stop with it.
@@ -51,9 +58,16 @@ export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading
     roving.ref.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selection, roving.ref]);
 
+  const built = document?.kind === 'assembly' && document.nodes.length ? builtTree(document) : [];
+
   return <nav {...roving} className="feature-tree" aria-label="Feature tree" aria-describedby="tree-keys">
     <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show or Hide.</span>
-    <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>
+    {built.length > 0 && <>
+      <h2>System tree</h2>
+      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} />
+    </>}
+    {(!built.length || (document?.kind === 'assembly' && document.instances.length > 0))
+      && <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>}
     {!document && <p className="tree-empty">{loading ? 'Loading saved documents…' : 'Open or create a document to see its tree.'}</p>}
 
     {part && <ul>
@@ -107,7 +121,7 @@ export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading
         <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })} />
       </li>)}</ul>
-      : <p className="tree-empty">No components in this assembly.</p>)}
+      : !built.length && <p className="tree-empty">No components in this assembly.</p>)}
 
     {document?.kind === 'assembly' && document.mates.length > 0 && <>
       <h2 id="joints-title">Joints</h2>
