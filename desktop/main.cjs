@@ -40,6 +40,35 @@ const isDesktopOrigin = (url) => {
   }
 };
 
+// The folder the user last chose, kept beside Electron's other settings.
+const settingsPath = () => path.join(app.getPath('userData'), 'workspace.json');
+const rememberedWorkspace = () => {
+  try {
+    const { root } = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    return typeof root === 'string' && path.isAbsolute(root) ? root : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const rememberWorkspace = (root) => {
+  try {
+    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+    fs.writeFileSync(settingsPath(), JSON.stringify({ root }));
+  } catch (error) {
+    console.warn('The chosen workspace folder will not be reopened next launch:', error.message);
+  }
+};
+/** An explicit environment folder wins, then the user's last choice, then the launcher's
+ * default, which is the only folder created here. MECHAFLOW_PROJECT_ROOT, which once
+ * named a single project, still works: that project is listed where it is. */
+const workspaceRoot = () => {
+  const chosen = process.env.MECHAFLOW_WORKSPACE_ROOT || process.env.MECHAFLOW_PROJECT_ROOT || rememberedWorkspace();
+  if (chosen) return chosen;
+  const fallback = process.env.MECHAFLOW_DEFAULT_WORKSPACE_ROOT;
+  if (fallback && path.isAbsolute(fallback)) fs.mkdirSync(fallback, { recursive: true });
+  return fallback;
+};
+
 const createWindow = async () => {
   const window = new BrowserWindow({
     width: 1440,
@@ -60,9 +89,9 @@ const createWindow = async () => {
   });
 
   const { registerProjectIPC } = await import('./project-ipc.mjs');
-  // Smoke validates both workspace routes and the real renderer boundary, but
-  // does not open a user project or run filesystem initialization.
-  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, projectRoot: smokeMode ? undefined : process.env.MECHAFLOW_PROJECT_ROOT, desktopUrl });
+  // Smoke opens only the throwaway workspace its launcher made, never a user's.
+  const root = smokeMode ? process.env.MECHAFLOW_WORKSPACE_ROOT : workspaceRoot();
+  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, workspaceRoot: root, desktopUrl, onWorkspaceChosen: rememberWorkspace });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isDesktopOrigin(url)) return { action: 'allow' };
     shell.openExternal(url);
@@ -80,7 +109,7 @@ const createWindow = async () => {
   if (smokeMode) {
     console.log(`${appName} Electron shell loaded ${desktopUrl}`);
     try {
-      await runSmoke(window);
+      await require('./smoke.cjs')(window, appName);
       projectIPC.dispose();
       window.destroy();
       // The launcher owns the child process in smoke mode. Electron's normal
@@ -93,29 +122,6 @@ const createWindow = async () => {
   }
 };
 
-const waitForSelector = (window, selector) => window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
-  const deadline = Date.now() + 15000;
-  const check = () => {
-    if (document.querySelector(${JSON.stringify(selector)})) resolve(true);
-    else if (Date.now() > deadline) reject(new Error('timed out'));
-    else setTimeout(check, 100);
-  };
-  check();
-})`).catch(() => { throw new Error(`Desktop smoke did not find ${selector}`); });
-
-const runSmoke = async (window) => {
-  await waitForSelector(window, '.precision-app [role="toolbar"]');
-  const viewport = await window.webContents.executeJavaScript(
-    "document.querySelector('.precision-error') ? 'unavailable' : 'ready'",
-  );
-  console.log(`${appName} rendered the 3D workspace (viewport ${viewport})`);
-  const cockpit = await window.webContents.executeJavaScript(
-    "[...document.querySelectorAll('.precision-app a')].find((link) => link.textContent === 'Classic cockpit').href",
-  );
-  await window.loadURL(cockpit);
-  await waitForSelector(window, '.workspace-topbar');
-  console.log(`${appName} rendered the classic cockpit`);
-};
 app.whenReady().then(createWindow).catch(error => {
   console.error('Desktop startup failed:', error.message);
   app.exit(1);

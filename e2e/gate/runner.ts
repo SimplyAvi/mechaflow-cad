@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { readProjectStorage, writeProjectStorage } from './projectStorage';
 import type { Journey, JourneyResult, StepContext, StepResult } from './types';
 
 export const RESULT_ATTACHMENT = 'gate-results';
@@ -42,7 +43,9 @@ export async function runJourney(
     if (step.pending) {
       const probe = await browser.newContext({ storageState: await context.storageState() });
       try {
-        await step.run(stepContext(await probe.newPage(), PENDING_TIMEOUT));
+        const probePage = await probe.newPage();
+        await writeProjectStorage(probePage, await readProjectStorage(page));
+        await step.run(stepContext(probePage, PENDING_TIMEOUT));
         results.push({ ...base, status: 'promotable' });
       } catch (error) {
         results.push({ ...base, status: 'pending', error: summarize(error) });

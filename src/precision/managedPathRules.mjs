@@ -14,3 +14,7 @@ export function digest(value) {
   if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw Error('Invalid SHA-256 digest.');
 }
 
+/** A project's folder in a workspace: its root, or one folder under `projects/`. */
+export function projectFolder(value) {
+  if (value !== '' && !(typeof value === 'string' && /^projects\/[a-z0-9][a-z0-9-]{0,63}$/.test(value))) throw Error('Invalid project folder.');
+}

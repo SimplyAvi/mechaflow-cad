@@ -22,6 +22,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
     <dl>
       <dt>Start a design</dt>
       <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
+      <dt>Projects</dt>
+      <dd>The project menu beside the title switches, creates and closes projects. Each keeps its own documents. Closing one moves it to Recent and deletes nothing; Undo straight afterwards reopens it.</dd>
       <dt>Cross-reference requirements</dt>
       <dd>References searches the standards, regulations, datasheets and library parts you import, plus the built-in advisory rules. Link one to a requirement, record whether it is met and why. The judgement is yours; nothing here certifies compliance.</dd>
       <dt>Model a part</dt>
@@ -40,8 +42,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>Tab moves between areas. Arrows move inside the ribbon, view bars and tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then steps back through a sketch: the unfinished shape, the tool, the selection, then an empty sketch.</dd>
       <dt>Documents</dt>
       <dd>{window.mechaflowProject
-        ? 'Saving keeps the document in the desktop project. Export writes a copy wherever you choose.'
-        : "Saving keeps the document in this browser's private storage, which clearing site data removes. Download keeps a copy as a file."} Undo history lasts until the document is closed or the page reloads.</dd>
+        ? "Saving keeps the document in the project's folder inside your workspace folder. Export writes a copy wherever you choose."
+        : "Saving keeps the document in the project, in this browser's private storage, which clearing site data removes. Download keeps a copy as a file."} Undo history lasts until the document is closed or the page reloads.</dd>
       <dt>What you are seeing</dt>
       <dd>Millimeter geometry. Parts with a cut, hole, fillet or chamfer are exact OpenCascade solids; other shapes are display meshes. The sample is not a solved assembly.</dd>
       <dt>Constraint solver</dt>

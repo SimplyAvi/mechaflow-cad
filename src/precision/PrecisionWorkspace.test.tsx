@@ -49,13 +49,13 @@ const lastParts = () => spies.setParts.mock.lastCall![0];
 /** A project that outlives a workspace, as browser storage outlives a reload. */
 const project = () => {
   const memory = memoryProject();
-  const openProject = async () => memory.directory;
+  const openWorkspace = async () => memory.workspace;
   const mount = async () => {
-    const view = render(<PrecisionWorkspace openProject={openProject} />);
+    const view = render(<PrecisionWorkspace openWorkspace={openWorkspace} />);
     await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
     return view;
   };
-  return { ...memory, openProject, mount, documents: new SavedDocuments(memory.directory) };
+  return { ...memory, openWorkspace, mount, documents: new SavedDocuments(memory.workspace.project('projects/my-project')) };
 };
 
 describe('3D workspace (renderer covered by SceneController tests)', () => {
@@ -123,7 +123,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     await store.mount();
     expect(screen.getByLabelText('Document name')).toHaveValue('Bracket');
     expect(card()).toHaveTextContent('Saved');
-    expect(screen.getByText('Reopened Bracket from this browser.')).toBeVisible();
+    expect(screen.getByText('Reopened Bracket from this project.')).toBeVisible();
   });
 
   it('tracks unsaved changes and advances the revision once per saved edit', async () => {
@@ -246,7 +246,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
   });
 
   it('says so when storage is unavailable, and still lets work be downloaded', async () => {
-    render(<PrecisionWorkspace openProject={async () => { throw Error('This browser has no private project storage.'); }} />);
+    render(<PrecisionWorkspace openWorkspace={async () => { throw Error('This browser has no private project storage.'); }} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('no private project storage');
     ribbon('New part');
     unavailable('Save');
@@ -263,7 +263,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
 
   it('explains an unavailable WebGL context instead of showing a dead canvas', async () => {
     spies.fail = true;
-    const view = render(<PrecisionWorkspace openProject={project().openProject} />);
+    const view = render(<PrecisionWorkspace openWorkspace={project().openWorkspace} />);
     await act(async () => {});
     expect(screen.getByRole('alert')).toHaveTextContent('could not start WebGL');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
@@ -405,7 +405,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     copy.arrayBuffer = async () => new TextEncoder().encode('pdf').buffer;
     fireEvent.change(panel().getByLabelText('File for M-7'), { target: { files: [copy] } });
     await waitFor(() => expect(panel().getByRole('button', { name: 'Download copy' })).toBeVisible());
-    expect([...files.keys()].some(path => path.startsWith('references/files/') && path.endsWith('/motor.pdf'))).toBe(true);
+    expect([...files.keys()].some(path => path.startsWith('projects/my-project/references/files/') && path.endsWith('/motor.pdf'))).toBe(true);
   });
 
   describe('proposals', () => {

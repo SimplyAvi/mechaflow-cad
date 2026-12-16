@@ -670,8 +670,9 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await expect(page.getByRole('button', { name: 'New part' }).first()).toBeEnabled();
-  // The header's two controls, then the whole ribbon as one stop, walked with arrows.
-  for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab');
+  // The header's three controls (project, help, cockpit), then the whole ribbon as one
+  // stop, walked with arrows.
+  for (let stop = 0; stop < 4; stop++) await page.keyboard.press('Tab');
   const ribbon = page.getByRole('toolbar', { name: 'CAD commands' });
   await expect(ribbon.getByRole('button', { name: 'New design…' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -837,6 +838,77 @@ export const keyboardSelection = (id: string): Step => ({
     await expect(page.getByRole('region', { name: 'Selected edge' })).toContainText(/Length\s*40 mm/);
     await page.keyboard.press('Shift+B');
     await leaveForCockpit(context);
+  },
+});
+
+export const multiProject = (id: string, part: string): Step => ({
+  id: `${id}.multi-project`,
+  title: 'Switch between several open projects, each with its own designs and documents',
+  run: async (context) => {
+    const { page, expect } = context;
+    const trigger = page.getByRole('button', { name: /switch project/i });
+    const menu = page.getByRole('menu', { name: /projects/i });
+    const solid = page.getByRole('button', { name: `Select ${part} geometry`, exact: true });
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    const tabs = page.getByRole('navigation', { name: 'Open documents' });
+    const switchTo = async (project: string) => {
+      await trigger.click();
+      await menu.getByRole('menuitem', { name: project }).click();
+      await expect(trigger).toContainText(project);
+    };
+    const saveNewPart = async (name: string) => {
+      await page.getByRole('button', { name: 'New part' }).first().click();
+      await title.fill(name);
+      await title.press('Enter');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: `Saved ${name}` })).toBeVisible();
+    };
+
+    // The first project holds the journey's cockpit design and now a part document.
+    await openAssembly(context);
+    await expect(solid).toBeVisible();
+    const first = await trigger.locator('.project-current').innerText();
+    await page.getByRole('link', { name: /3D workspace/ }).click();
+    await saveNewPart('First project part');
+
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: 'New project…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill('Second project');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(trigger).toContainText('Second project');
+    await expect(tabs).toContainText('No document open');
+    await saveNewPart('Second project part');
+
+    await trigger.click();
+    await expect(menu.getByRole('menuitem').nth(1)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await switchTo(first);
+    await expect(title).toHaveValue('First project part');
+    await expect(tabs.getByText('Second project part')).toHaveCount(0);
+
+    // The cockpit follows the same project, and each has its own design.
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openAssembly(context);
+    await expect(solid).toBeVisible();
+    await switchTo('Second project');
+    await openCockpit(context);
+    await expect(solid).toHaveCount(0);
+    await switchTo(first);
+    await openAssembly(context);
+    await expect(solid).toBeVisible();
+
+    // Both projects are still apart after a reload.
+    await page.reload();
+    await openAssembly(context);
+    await expect(solid).toBeVisible();
+    await page.getByRole('link', { name: /3D workspace/ }).click();
+    await expect(title).toHaveValue('First project part');
+    await switchTo('Second project');
+    await expect(title).toHaveValue('Second project part');
+    await switchTo(first);
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
   },
 });
 
