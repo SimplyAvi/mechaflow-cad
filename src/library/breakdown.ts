@@ -4,6 +4,7 @@
 import data from '../../data/standard-parts.seed.json';
 import { referenceTo, type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type PartDocument, type SystemNode } from '../precision/documents';
 import { systemTemplates, type TemplateNode } from '../precision/systemTemplates';
+import { pruneWiring } from '../precision/wiring';
 import { itemById, LIBRARY_ID, type LibraryItem } from './catalog';
 import { insertItem } from './part';
 
@@ -48,6 +49,8 @@ export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: s
   // The part the node had goes, unless something else still refers to it.
   const used = new Set([...next.instances.map(item => item.reference.versionId), ...next.nodes.flatMap(item => item.part?.versionId ?? [])]);
   next.parts = next.parts.filter(item => item.versionId !== node.part!.versionId || used.has(item.versionId));
+  // A different part does not keep the old one's wires.
+  pruneWiring(next);
   // The proposal that added the node adds the chosen part too, so undoing it takes both away.
   next.proposals = next.proposals.map(proposal => !proposal.changes.some(change => change.collection === 'nodes' && change.after?.id === nodeId) ? proposal : {
     ...proposal,

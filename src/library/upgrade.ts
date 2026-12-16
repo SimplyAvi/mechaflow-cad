@@ -4,12 +4,13 @@
 import { validateDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, referenceTo, resolvePart, sameReference,
-  type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type Mate, type PartDocument, type PartReference, type SystemNode,
+  type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type Mate, type PartDocument, type PartReference, type Port, type SystemNode,
 } from '../precision/documents';
 import { studyFor } from '../precision/studies';
 import { massText } from '../precision/AssemblyPanels';
 import { partMassKg } from '../precision/massProperties';
 import { featureSize } from '../precision/model';
+import { pruneWiring } from '../precision/wiring';
 import { quantities, usd } from './catalog';
 import { partFromRecord, refKey, type LibraryRecord, type LibraryRef } from './records';
 import { amount, checkSelection, verdictLabels } from './selection';
@@ -23,6 +24,10 @@ const size = (part: PartDocument): string => {
   if (feature?.kind === 'extrude') return `extruded ${feature.depthMm} mm`;
   return NONE;
 };
+
+/** A connector is what is wired, so its pins and type are facts of the version too. */
+const portText = (port: Port): string => port.kind === 'electrical'
+  ? `${port.name} (${port.pins.join(', ')}${port.connector ? `; ${port.connector}` : ''})` : port.name;
 
 /** The facts of one version, named so that two versions line up. */
 function facts(record: LibraryRecord): Map<string, string> {
@@ -40,7 +45,7 @@ function facts(record: LibraryRecord): Map<string, string> {
     rows.set('Material', part.material?.name ?? NONE);
     if (mass !== null) rows.set('Mass', massText(mass));
     rows.set('Features', part.features.map(feature => feature.name).join(', ') || NONE);
-    rows.set('Ports', part.ports.map(port => port.name).join(', ') || NONE);
+    rows.set('Ports', part.ports.map(portText).join(', ') || NONE);
     rows.set('Color', part.body?.color ?? NONE);
   }
   return rows;
@@ -57,6 +62,10 @@ export function recordDiff(from: LibraryRecord, to: LibraryRecord): DiffRow[] {
   if (shape(from) !== shape(to) && !rows.some(row => row.label === 'Overall size' || row.label === 'Features')) {
     rows.push({ label: 'Shape', before: `as in version ${from.version}`, after: `changed in version ${to.version}` });
   }
+  const ports = (record: LibraryRecord) => canonicalJson(partFromRecord(record).ports);
+  if (ports(from) !== ports(to) && !rows.some(row => row.label === 'Ports')) {
+    rows.push({ label: 'Port positions', before: `as in version ${from.version}`, after: `changed in version ${to.version}` });
+  }
   return rows;
 }
 
@@ -65,7 +74,9 @@ export const usesVersion = (assembly: AssemblyDocument, ref: LibraryRef): boolea
 
 /** What upgrading would mean for this assembly in particular. */
 export function upgradeEffects(assembly: AssemblyDocument, from: LibraryRef, to: LibraryRecord): string[] {
-  const ports = new Set(partFromRecord(to).ports.map(port => port.id));
+  const next = partFromRecord(to);
+  const ports = new Set(next.ports.map(port => port.id));
+  const pins = new Map(next.ports.filter(port => port.kind === 'electrical').map(port => [port.id, port.pins]));
   const placed = assembly.instances.filter(instance => holds(resolvePart(assembly, instance.reference), from));
   const effects = [`${placed.length} placed ${placed.length === 1 ? 'copy is' : 'copies are'} replaced; positions, mates and stated demands stay.`];
   for (const instance of placed) {
@@ -74,6 +85,8 @@ export function upgradeEffects(assembly: AssemblyDocument, from: LibraryRef, to:
         effects.push(`The mate “${mate.name}” uses a port the new version lacks. It keeps its place but no longer names the port.`);
       }
     }
+    const lost = assembly.nets.flatMap(net => net.pins).filter(end => end.instanceId === instance.id && !pins.get(end.portId)?.includes(end.pin));
+    if (lost.length) effects.push(`${instance.name}: the new version lacks wired ${lost.length === 1 ? 'pin' : 'pins'} ${lost.map(end => end.pin).join(', ')}. ${lost.length === 1 ? 'It is' : 'They are'} disconnected.`);
     if (studyFor(assembly, instance.id)) effects.push(`${instance.name}: its study is kept. Check its fixtures and loads against the new shape.`);
     if (to.tier !== 'standard' || !instance.demand) continue;
     const then = checkSelection(to.item, instance.demand);
@@ -128,6 +141,7 @@ export function upgradeAssembly(assembly: AssemblyDocument, from: LibraryRef, to
     }
   };
   next.proposals = next.proposals.map(proposal => ({ ...proposal, changes: proposal.changes.map(change) }));
+  pruneWiring(next);
   next.revision++;
   next.versionId = identity();
   validateDocument(next);

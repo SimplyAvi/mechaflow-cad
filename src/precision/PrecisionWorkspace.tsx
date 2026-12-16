@@ -14,7 +14,8 @@ import { StandardPartsPanel, type Choosing, type PartsView } from '../library/St
 import { linksFor } from '../references/links';
 import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
 import { useReferences } from '../references/useReferences';
-import { SceneController, type ViewOrientation } from './SceneController';
+import { Vector3 } from 'three';
+import { SceneController, type ViewOrientation, type WiringOverlay } from './SceneController';
 import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
 import { AssemblySummary, InsertDialog } from './AssemblyPanels';
@@ -59,6 +60,11 @@ import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
 import { resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
+import { wireLength, WiringPanel } from './WiringPanel';
+import { portFrame } from './portFrames';
+import { checkHarness, filletPath, routeLines } from './routing';
+import { cableRuns, connectorsOf } from './wiring';
+import { poseMatrix } from './mates';
 import './precision.css';
 import '../library/library.css';
 
@@ -151,8 +157,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const [dock, setDock] = useState<'model' | 'project'>('model');
   const modeling = useModeling(documents, createKernel, library.view);
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
-  const picking = modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
-    ? modeling.editor.draft.kind === 'hole' ? 'face' : 'edge' : null;
+  const picking = modeling.connector.draft && modeling.topology ? 'face'
+    : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
+      ? modeling.editor.draft.kind === 'hole' ? 'face' : 'edge' : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -176,9 +183,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
-  /** Proposals, references, standard parts and a study share the right edge, so one shows at
-   * a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  /** Proposals, references, standard parts, a study and wiring share the right edge, so one shows
+   * at a time. A project made just now opens on what was read from its purpose. */
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -202,6 +209,45 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
    * suggestion where it is known which. */
   const reviewNext = useRef<boolean | string>(false);
   const waiting = (activeDocument ? pendingProposals(activeDocument).length : 0) + suggested;
+  // Wiring belongs to an assembly, so the panel waits while a part is on screen.
+  const wired = activeDocument?.kind === 'assembly' ? activeDocument : null;
+  const wiringOpen = side === 'wiring' && wired !== null;
+  /** The cable run marked in the panel and the view. */
+  const [runKey, setRunKey] = useState<string | null>(null);
+  const runs = useMemo(() => wiringOpen ? cableRuns(wired) : [], [wiringOpen, wired]);
+  // Checked against the recorded joints and their travel, not a drag in progress.
+  const checks = useMemo(() => wiringOpen ? checkHarness(wired, runs, mm => wireLength(mm, units)) : [], [wiringOpen, wired, runs, units]);
+  // Drawn where the components are shown, so wires follow a joint as it is dragged.
+  const markedPort = modeling.selection?.kind === 'port' ? modeling.selection.id : null;
+  const connectorPart = sketching || modeling.connector.draft ? undefined : modeling.part;
+  const wiringOverlay = useMemo((): WiringOverlay => {
+    // A part marks where its connectors are; the one picked in the tree stands out.
+    if (connectorPart) return {
+      wires: [],
+      connectors: connectorPart.ports.flatMap(port => {
+        const frame = port.kind === 'electrical' ? portFrame(connectorPart, port) : null;
+        return frame ? [{ origin: frame.originMm, axis: frame.zAxis, tone: port.id === markedPort ? 'selected' as const : 'rest' as const }] : [];
+      }),
+    };
+    const assembly = assembling.shown;
+    if (!wiringOpen || !assembly || exploded) return { wires: [], connectors: [] };
+    const problem = new Set(checks.filter(check => check.findings.some(item => item.severity === 'problem')).map(check => check.run.key));
+    const tone = (key: string) => key === runKey ? 'selected' as const : problem.has(key) ? 'problem' as const : 'rest' as const;
+    const marked = new Set(runs.find(run => run.key === runKey)?.ends.map(end => JSON.stringify([end.instanceId, end.portId])));
+    return {
+      wires: routeLines(assembly, cableRuns(assembly)).map(line => ({ points: filletPath(line.points, line.bundleMm * 2), tone: tone(line.key) })),
+      connectors: connectorsOf(assembly).flatMap(connector => {
+        const frame = portFrame(connector.part, connector.port);
+        if (!frame) return [];
+        const pose = poseMatrix(assembly.instances.find(item => item.id === connector.instanceId)!);
+        return [{
+          origin: new Vector3(...frame.originMm).applyMatrix4(pose).toArray(),
+          axis: new Vector3(...frame.zAxis).transformDirection(pose).toArray(),
+          tone: marked.has(JSON.stringify([connector.instanceId, connector.portId])) ? 'selected' as const : 'rest' as const,
+        }];
+      }),
+    };
+  }, [wiringOpen, assembling.shown, exploded, checks, runs, runKey, connectorPart, markedPort]);
 
   // What the undecided proposals would add, drawn beside what is built.
   const previewing = queueOpen && preview && !sketching && activeDocument !== undefined && pendingProposals(activeDocument).some(addsGeometry);
@@ -219,6 +265,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
   const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
   const jointKey = JSON.stringify(assembling.marker(modeling.selection));
+  const wiringKey = JSON.stringify(wiringOverlay);
   const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
   const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
@@ -298,7 +345,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const onPickEdge = useEffectEvent(modeling.editor.toggleEdge);
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
     const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
-    if (face) modeling.editor.chooseFace(face, point);
+    if (!face) return;
+    if (modeling.connector.draft) modeling.connector.clickFace(face, point, modeling.places);
+    else modeling.editor.chooseFace(face, point);
   });
   const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
@@ -361,6 +410,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   useEffect(() => {
     scene.current?.setCenterOfMass(JSON.parse(centerKey));
   }, [centerKey]);
+
+  useEffect(() => {
+    scene.current?.setWiring(JSON.parse(wiringKey) as WiringOverlay);
+  }, [wiringKey]);
 
   useEffect(() => {
     scene.current?.setGlyphs(JSON.parse(glyphKey) as MotionGlyph[]);
@@ -567,8 +620,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   const closeStudy = () => { setSide(null); modeling.setStudying(null); focusViewport(); };
   const commands = workspaceCommands({
-    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen,
+    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
+    onToggleWiring: () => {
+      setSide(wiringOpen ? null : 'wiring');
+      // On a small screen the two panels would cover each other.
+      if (!wiringOpen && !roomForTree()) setTreeOpen(false);
+    },
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onInsert: () => insertDialog.current?.showModal(),
@@ -588,7 +646,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   /** Escape backs out one thing at a time, and never throws away drawn geometry. */
   const escape = () => {
-    if (assembling.motion) stopMotion();
+    if (modeling.connector.draft) { modeling.connector.close(); focusViewport(); }
+    else if (assembling.motion) stopMotion();
     else if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
     else if (assembling.mating) { assembling.cancelMate(); focusViewport(); }
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
@@ -637,7 +696,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
-        : picking === 'face' ? 'Click a flat face to place the hole · Drag to orbit'
+        : picking === 'face' ? `Click a flat face to place the ${modeling.connector.draft ? 'connector' : 'hole'} · Drag to orbit`
           : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
             : assembling.shown?.mates.length ? 'Drag a mated part to move its joint · Drag the background to orbit · Scroll to zoom'
               : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
@@ -663,7 +722,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -797,6 +856,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
+      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
+        onUpdate={(instanceId, saved) => assembling.update(instanceId, saved)}
+        onOpenPart={instanceId => void documents.openPart(resolvePart(wired, wired.instances.find(item => item.id === instanceId)!.reference))}
+        onClose={() => { setSide(null); focusViewport(); }} />}
       {studyOpen && <StudyPanel key={`${activeDocument?.id}:${modeling.studying!.instanceId}`} modeling={modeling} documents={documents}
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}

@@ -7,6 +7,8 @@ import {
   newAssembly, newPart, referenceTo, resolvePart, saveRevision, insertPart,
   type AssemblyDocument, type CadDocument, type DocumentFile, type PartDocument,
 } from '../precision/documents';
+import { cableRuns, connectorsOf, connectPins, setRoute } from '../precision/wiring';
+import { plate } from '../test/wiringFixtures';
 import { encode, sha256, PROJECT_MANIFEST, type ProjectDirectory } from '../precision/projectDirectory';
 import { SavedDocuments } from '../precision/savedDocuments';
 import { readEntry } from '../references/entry';
@@ -264,6 +266,55 @@ describe('the user library', () => {
     const upgraded = upgradeAssembly(assembly, earlierScrew(), to);
     expect(upgraded.instances[0].demand).toEqual({ axialN: 4000, safetyFactor: 1.5 });
     expect(resolvePart(upgraded, upgraded.instances[0].reference).source).toMatchObject({ version: '1' });
+  });
+});
+
+describe('wiring library parts', () => {
+  const socket = (pins: string[], connector: string) => plate('Driver', [40, 30, 10], [{ id: 'io', name: 'IO', pins, connector, face: 'end' }]);
+
+  /** Two of your own parts placed and wired, then a newer version that drops a pin. */
+  async function rewired() {
+    const space = await newWorkspace();
+    const library = new UserLibrary(space.workspace.shared());
+    const source = socket(['V+', 'GND', 'PWM'], 'JST XH');
+    const first = (await library.publish(source)).record;
+    let assembly = insertLibraryPart(newAssembly('Arm'), partFromRecord(first), 2);
+    const [a, b] = assembly.instances;
+    assembly = connectPins(assembly, ['V+', 'GND', 'PWM'].map(pin => [{ instanceId: a.id, portId: 'io', pin }, { instanceId: b.id, portId: 'io', pin }]));
+    assembly = setRoute(assembly, cableRuns(assembly)[0].ends, { lengthMm: 400 });
+    const second = (await library.publish({ ...source, ports: socket(['V+', 'GND'], 'JST PH').ports.map(port => ({ ...port, face: source.ports[0].face })) })).record;
+    return { ...space, library, first, second, assembly };
+  }
+
+  it('reads connectors from the pinned version, and disconnects only what an update drops', async () => {
+    const { first, second, assembly } = await rewired();
+    const view = libraryView({ pins: [first], user: [first, second] });
+
+    expect(connectorsOf(assembly).map(item => [item.port.connector, item.port.pins.length])).toEqual([['JST XH', 3], ['JST XH', 3]]);
+    const [update] = updatesFor(assembly, view);
+    expect(recordDiff(first, update.to)).toContainEqual({ label: 'Ports', before: 'IO (V+, GND, PWM; JST XH)', after: 'IO (V+, GND; JST PH)' });
+    expect(upgradeEffects(assembly, update.from, update.to).filter(effect => effect.includes('wired pin')))
+      .toEqual(assembly.instances.map(instance => `${instance.name}: the new version lacks wired pin PWM. It is disconnected.`));
+
+    const upgraded = upgradeAssembly(assembly, update.from, update.to);
+    expect(upgraded.nets.map(net => net.name)).toEqual(['V+', 'GND']);
+    expect(upgraded.routes.map(route => route.lengthMm)).toEqual([400]);
+    expect(connectorsOf(upgraded).map(item => item.port.connector)).toEqual(['JST PH', 'JST PH']);
+  });
+
+  it('keeps wiring in the project folder and in the bundle', async () => {
+    const { workspace, id, directory, first, assembly } = await rewired();
+    const [saved] = await save(directory, assembly);
+    await syncProject(id, directory, libraryView({ user: [first as never] }));
+    const filed = JSON.parse(text(await directory.layout!.read('assemblies/arm/assembly.mfassembly.json'))!) as DocumentFile;
+    expect((filed.document as AssemblyDocument).nets).toEqual(assembly.nets);
+
+    const project = workspace.state.projects.find(item => item.id === id)!;
+    const { bytes } = await exportBundle({ projectId: id, name: project.name, charter: null, directory, shared: libraryView({ user: [first as never] }) });
+    const other = await newWorkspace();
+    const entry = await importBundle(other.workspace, await readBundle(bytes), libraryView());
+    const [opened] = (await new SavedDocuments(other.workspace.project(entry.id)).list()).documents;
+    expect(opened.file.document).toEqual(saved.document);
   });
 });
 

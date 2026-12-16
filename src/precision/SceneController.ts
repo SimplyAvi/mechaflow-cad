@@ -12,7 +12,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
 import { jointDrag, type DragJoint, type Point } from './jointDrag';
-import { centerOfMassMarker, jointMarker } from './markers';
+import { centerOfMassMarker, connectorMarker, jointMarker } from './markers';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
@@ -36,6 +36,15 @@ function edgeLines(solid: KernelSolid): BufferGeometry {
   }
   return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(segments, 3));
 }
+
+/** How a wire or connector is marked: at rest, picked, or with something wrong. */
+export type WiringTone = 'rest' | 'selected' | 'problem';
+/** Cable routes and connector positions, drawn over the solids like a diagram. */
+export interface WiringOverlay {
+  wires: { points: Vec3[]; tone: WiringTone }[];
+  connectors: { origin: Vec3; axis: Vec3; tone: WiringTone }[];
+}
+const WIRE_COLORS: Record<WiringTone, string> = { rest: '#27415e', selected: '#d98a14', problem: '#c32a1b' };
 
 /** Camera basis in world space, for orientation indicators. */
 export interface ViewOrientation {
@@ -96,6 +105,8 @@ export class SceneController {
   private drag: { id: string; start: Point; move: (to: Point) => JointValues; active: boolean } | null = null;
   private joint: ReturnType<typeof jointMarker> | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
+  private wiring: Group | null = null;
+  private connectors: Group[] = [];
   private width = 1;
   private height = 1;
   /** True after Fit until the user navigates; a resize then refits. */
@@ -182,6 +193,7 @@ export class SceneController {
     this.renderer.setSize(width, height, false);
     this.topology.setResolution(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
+    this.wiring?.traverse(object => { if (object instanceof Line2) object.material.resolution.set(width, height); });
     if (aspectChanged && this.fitted) this.fit();
     else resizeCamera(this.camera, width / height);
     this.invalidate();
@@ -208,6 +220,7 @@ export class SceneController {
     const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
     this.joint?.scale.setScalar(millimetresPerPixel * 34);
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
+    for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
     this.glyphs.update(this.centerOnScreen);
@@ -279,6 +292,24 @@ export class SceneController {
 
   setCenterOfMass(point: Vec3 | null): void {
     this.centerOfMass = this.replaceMarker(this.centerOfMass, point && centerOfMassMarker(point));
+  }
+
+  setWiring({ wires, connectors }: WiringOverlay): void {
+    const group = new Group();
+    for (const { points, tone } of wires) {
+      if (points.length < 2) continue;
+      // A white edge under a colored core reads on any part color, as the other overlays do.
+      for (const [width, color, order] of [[tone === 'rest' ? 5.5 : 7, '#ffffff', 8], [tone === 'rest' ? 2.5 : 3.5, WIRE_COLORS[tone], 9]] as const) {
+        const material = new LineMaterial({ color, linewidth: width, depthTest: false, depthWrite: false, transparent: true });
+        material.resolution.set(this.width, this.height);
+        const line = new Line2(new LineGeometry().setPositions(points.flatMap(point => [...point])), material);
+        line.renderOrder = order;
+        group.add(line);
+      }
+    }
+    this.connectors = connectors.map(({ origin, axis, tone }) => connectorMarker(origin, axis, WIRE_COLORS[tone]));
+    if (this.connectors.length) group.add(...this.connectors);
+    this.wiring = this.replaceMarker(this.wiring, group.children.length ? group : null);
   }
 
   private replaceMarker(old: Group | null, next: Group | null): Group | null {

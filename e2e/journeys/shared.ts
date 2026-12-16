@@ -234,14 +234,108 @@ export const wire = (id: string, from: string, to: string): Step => ({
   },
 });
 
-export const nets = (id: string, from: string, expected: RegExp[]): Step => ({
+/** Gives the open part a connector on its top face, from one of the panel's kinds. */
+const addConnector = async (context: StepContext, part: string, kind: string): Promise<void> => {
+  const { page, expect } = context;
+  await documentCommand(page, 'Connector').click();
+  const form = page.getByRole('region', { name: 'New connector' });
+  await form.getByRole('combobox', { name: /^Kind/ }).selectOption({ label: kind });
+  await form.getByRole('combobox', { name: /^Face/ }).selectOption({ label: 'Top face' });
+  await form.getByRole('button', { name: 'Add connector' }).click();
+  await expect(page.getByRole('region', { name: 'Selected connector' })).toBeVisible();
+  await saveDocumentNamed(context, part);
+};
+
+const openWiring = async ({ page, expect }: StepContext): Promise<Locator> => {
+  await documentCommand(page, 'Wiring').click();
+  const panel = page.getByRole('complementary', { name: 'Wiring' });
+  await expect(panel).toBeVisible();
+  return panel;
+};
+
+export const nets = (id: string, from: string, to: string, expected: RegExp[]): Step => ({
   id: `${id}.nets`,
   title: `Wiring names the ports and nets ${from} actually needs`,
-  pending: 'F10',
   run: async (context) => {
-    await selectPart(context, from);
-    const list = context.page.getByRole('table', { name: /nets/i });
-    for (const net of expected) await context.expect(list.getByRole('row', { name: net })).toBeVisible();
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await modelLink(context, { name: to, size: [60, 40, 12] });
+    await addConnector(context, to, 'Controller motor output');
+    await modelLink(context, { name: from, size: [42, 42, 30] });
+    await addConnector(context, from, 'Servo or motor with driver');
+
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, `${from} harness`);
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    for (const name of [to, from]) await dialog.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+
+    const panel = await openWiring(context);
+    // Pins with the same label are already paired.
+    await panel.getByRole('button', { name: 'Connect 3 pins' }).click();
+    const list = panel.getByRole('table', { name: /nets/i });
+    for (const net of expected) await expect(list.getByRole('row', { name: net })).toBeVisible();
+
+    await saveDocumentNamed(context, `${from} harness`);
+    await page.reload();
+    await openWiring(context);
+    for (const net of expected) await expect(list.getByRole('row', { name: net })).toBeVisible();
+    await leaveWorkspace(context);
+  },
+});
+
+export const harness = (id: string, from: string, to: string): Step => ({
+  id: `${id}.harness`,
+  title: 'The cable is routed, checked over the joint travel, and exported as a parts list and WireViz file',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    await openWorkspace(context);
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(`${from} harness`);
+    await documentCommand(page, 'Mate').click();
+    const form = page.getByRole('region', { name: 'New mate' });
+    await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: to });
+    await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+X face' });
+    await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: from });
+    await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−X face' });
+    await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Slider' });
+    await form.getByRole('combobox', { name: 'Axis' }).selectOption({ label: 'X' });
+    await form.getByRole('textbox', { name: 'Travel limit minimum' }).fill('0');
+    await form.getByRole('textbox', { name: 'Travel limit maximum' }).fill('80');
+    await form.getByRole('button', { name: 'Create mate' }).click();
+    await expect(form).toBeHidden();
+
+    const panel = await openWiring(context);
+    const runs = panel.getByRole('list', { name: 'Cable runs' });
+    await runs.getByRole('button', { name: new RegExp(from) }).click();
+    // Moving the joint pulls on the wire, so the route must be longer than it is at rest.
+    const millimetres = async (term: string | RegExp) => Number.parseFloat(await runs.getByRole('term').filter({ hasText: term })
+      .locator('xpath=following-sibling::dd').innerText());
+    await expect(runs.getByRole('term').filter({ hasText: 'Longest over Slider 1' })).toBeVisible();
+    expect(await millimetres('Longest over')).toBeGreaterThan(await millimetres('Path now'));
+
+    const route = runs.getByRole('form', { name: /^Route from/ });
+    const cut = route.getByRole('textbox', { name: 'Cut length (mm)' });
+    await cut.fill('10');
+    await route.getByRole('button', { name: 'Apply route' }).click();
+    await expect(runs).toContainText('Too short');
+    await cut.fill('');
+    await route.getByRole('button', { name: 'Apply route' }).click();
+    await expect(runs).not.toContainText('Too short');
+
+    const exported = async (button: string, file: string): Promise<string> => {
+      const download = page.waitForEvent('download');
+      await panel.getByRole('button', { name: button }).click();
+      await (await download).saveAs(outputPath(file));
+      return readFileSync(outputPath(file), 'utf8');
+    };
+    await expect(panel.getByRole('table', { name: /bill of materials/i }).getByRole('row', { name: /AWG.*wire/ }).first()).toBeVisible();
+    const yaml = await exported('Download WireViz', `${id}.harness.yml`);
+    for (const section of ['connectors:', 'cables:', 'connections:', 'pinlabels:']) expect(yaml).toContain(section);
+    expect(await exported('Download CSV', `${id}.harness-bom.csv`)).toContain('Cut length (mm)');
+
+    await saveDocumentNamed(context, `${from} harness`);
+    await leaveWorkspace(context);
   },
 });
 

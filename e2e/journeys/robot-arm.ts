@@ -87,7 +87,8 @@ export const robotArm: Journey = {
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
     shared.wire('arm', 'Shoulder motor', 'Controller'),
-    shared.nets('arm', 'Shoulder motor', [/power/i, /signal/i]),
+    shared.nets('arm', 'Shoulder motor', 'Controller', [/power/i, /signal/i]),
+    shared.harness('arm', 'Shoulder motor', 'Controller'),
     feature('print-process', 'F12', 'Choose FDM 3D printing for a custom part', async (context) => {
       await selectPart(context, 'Elbow');
       await context.expect(context.page.getByRole('combobox', { name: 'Selected part manufacturing process' })

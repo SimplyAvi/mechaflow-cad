@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.11",
+  "schema_version": "2.12",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -580,6 +580,8 @@
         "metadata": {}
       }
     ],
+    "nets": [],
+    "routes": [],
     "mates": [
       {
         "id": "elbow",

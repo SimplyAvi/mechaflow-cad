@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, Proposal, SketchFeature, Study } from './documents';
+import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -132,6 +132,40 @@ function part(doc: PartDocument): void {
     if (port.face && !featureIds.has(port.face.featureId)) fail('Port face refers to a missing feature.');
   }
 }
+/** Nets and cable routes name electrical ports and pins that exist. */
+function wiring(doc: AssemblyDocument, placed: Map<string, PartDocument>): void {
+  const electricalPort = (end: PortEnd, what: string) => {
+    const target = placed.get(end.instanceId);
+    if (!target) fail(`${what} refers to a missing instance.`);
+    const port = target!.ports.find(item => item.id === end.portId);
+    if (port?.kind !== 'electrical') fail(`${what} needs an electrical port on the instance.`);
+    return port!;
+  };
+  unique(doc.nets);
+  const wired = new Set<string>();
+  for (const net of doc.nets) {
+    json(net.metadata);
+    const connectors = new Set<string>();
+    for (const end of net.pins) {
+      if (!electricalPort(end, 'Net').pins.includes(end.pin)) fail(`Net ${net.name} uses a pin ${end.pin} that its connector does not have.`);
+      const pin = JSON.stringify([end.instanceId, end.portId, end.pin]), connector = JSON.stringify([end.instanceId, end.portId]);
+      if (wired.has(pin)) fail('A pin belongs to one net.');
+      if (connectors.has(connector)) fail('A net takes one pin from each connector.');
+      wired.add(pin);
+      connectors.add(connector);
+    }
+  }
+  unique(doc.routes);
+  const runs = new Set<string>();
+  for (const route of doc.routes) {
+    json(route.metadata);
+    const ends = route.ends.map(end => { electricalPort(end, 'Cable route'); return JSON.stringify([end.instanceId, end.portId]); }).sort();
+    if (ends[0] === ends[1]) fail('A cable route joins two different connectors.');
+    if (runs.has(ends.join())) fail('Two cable routes join the same connectors.');
+    runs.add(ends.join());
+    if (route.via?.some(point => !placed.has(point.instanceId))) fail('Cable route passes a missing instance.');
+  }
+}
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
@@ -180,6 +214,7 @@ function assembly(doc: AssemblyDocument): void {
       if (range && range[0] > range[1]) fail('A drive range must be [minimum, maximum].');
     }
   }
+  wiring(doc, placed);
   unique(doc.nodes);
   const subassemblies = new Set<string>();
   for (const node of doc.nodes) {

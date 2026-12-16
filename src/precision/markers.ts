@@ -53,6 +53,15 @@ export function jointMarker({ dofs, origin, axis, xAxis }: DragJoint): Group {
   return group;
 }
 
+/** Where a wire plugs in, and which way it leaves. */
+export function connectorMarker(origin: Vec3, axis: Vec3, color: string): Group {
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const group = draw([dot(v(0, 0, 0), 0.22), ring(0.55), rod(v(0, 0, 0), v(0, 0, 1.3))], color);
+  group.quaternion.setFromUnitVectors(v(0, 0, 1), v(...axis).normalize());
+  group.position.set(...origin);
+  return group;
+}
+
 export function centerOfMassMarker(at: Vec3): Group {
   const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
   const group = draw([

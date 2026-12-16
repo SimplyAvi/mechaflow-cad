@@ -103,7 +103,7 @@ export function setMateDrive(assembly: AssemblyDocument, mateId: string, drive: 
 }
 
 const speedOf = (mate: Mate, dof: Dof) => (isRotation(dof) ? mate.drive?.rotationRadPerS : mate.drive?.translationMmPerS) ?? null;
-const driveRangeOf = (mate: Mate, dof: Dof) => (isRotation(dof) ? mate.drive?.rotationRad : mate.drive?.translationMm) ?? null;
+export const driveRangeOf = (mate: Mate, dof: Dof) => (isRotation(dof) ? mate.drive?.rotationRad : mate.drive?.translationMm) ?? null;
 
 /** Whether a drive asks to go where the joint's limits do not let it. */
 export function drivePastLimits(mate: Mate): boolean {

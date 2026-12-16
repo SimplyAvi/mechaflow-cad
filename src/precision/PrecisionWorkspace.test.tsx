@@ -18,6 +18,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
     if (spies.fail) throw Error('Error creating WebGL context.');
     spies.events = events;
   }
+  setWiring() {}
   setParts = spies.setParts;
   setView = spies.setView;
   fit = spies.fit;

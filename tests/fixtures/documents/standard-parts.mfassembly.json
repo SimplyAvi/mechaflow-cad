@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.11",
+  "schema_version": "2.12",
   "document": {
     "kind": "assembly",
     "id": "standard-parts",
@@ -208,6 +208,8 @@
     ],
     "mates": [],
     "nodes": [],
+    "nets": [],
+    "routes": [],
     "relationships": [],
     "proposals": []
   },
