@@ -169,6 +169,65 @@ describe('several projects in the 3D workspace', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('renames a project in place, keeping its unsaved work', async () => {
+    await workspace();
+    command('New part');
+    rename('Elbow');
+    pick('Rename My project…');
+    const dialog = within(screen.getByRole('dialog', { name: 'Rename My project' }));
+    const input = dialog.getByRole('textbox', { name: 'Project name' });
+    expect(input).toHaveValue('My project');
+    fireEvent.change(input, { target: { value: 'Arm' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Rename project' }));
+    await current('Arm');
+    expect(trigger()).toHaveFocus();
+    expect(tabNames()).toEqual(['Elbow']);
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Renamed My project to Arm.'));
+  });
+
+  it('deletes only after a confirmation naming the project, and restores it', async () => {
+    await workspace();
+    await newProject('Hand');
+    command('New part');
+    command('Save');
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Part 1'));
+
+    pick('Delete Hand…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete Hand?' })).getByRole('button', { name: 'Cancel' }));
+    expect(trigger()).toHaveAccessibleName('Switch project, Hand');
+
+    pick('Delete Hand…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete Hand?' })).getByRole('button', { name: 'Delete Hand' }));
+    await current('My project');
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Deleted Hand. It is under Recently deleted.');
+
+    pick('Restore Hand');
+    await current('Hand');
+    await waitFor(() => expect(tabNames()).toEqual(['Part 1']));
+  });
+
+  it('will not delete a project holding unsaved work', async () => {
+    await workspace();
+    command('New part');
+    pick('Delete My project…');
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete My project?' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('It has unsaved changes.');
+    const remove = dialog.getByRole('button', { name: 'Delete My project' });
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(remove);
+    expect(screen.getByRole('dialog', { name: 'Delete My project?' })).toBeInTheDocument();
+    expect(tabNames()).toEqual(['Part 1']);
+  });
+
+  it('restores a deleted project from the page shown when none is open', async () => {
+    await workspace();
+    pick('Delete My project…');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete My project' }));
+    const none = await screen.findByRole('main', { name: 'No project open' });
+    fireEvent.click(within(none).getByRole('button', { name: 'Restore My project' }));
+    await current('My project');
+  });
+
   it('moves through the project menu with arrows', async () => {
     await workspace();
     await newProject('Hand');
@@ -178,7 +237,7 @@ describe('several projects in the 3D workspace', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
     expect(item('My project')).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
-    expect(item('Close Hand')).toHaveFocus();
+    expect(item('Delete Hand…')).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });

@@ -114,6 +114,7 @@ export const robotArm: Journey = {
       await context.expect(context.page.getByRole('textbox', { name: /project purpose/i })).toHaveAttribute('required', '');
     }),
     shared.multiProject('arm', 'Elbow'),
+    shared.renameAndDeleteProject('arm'),
     feature('shared-library', 'F29', 'Standard parts come from one library shared by all projects', async (context) => {
       await openCockpit(context);
       await context.page.getByRole('button', { name: /standard parts library/i }).click();

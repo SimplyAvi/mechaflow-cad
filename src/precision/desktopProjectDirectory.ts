@@ -11,6 +11,10 @@ export interface DesktopProjectBridge {
   write(context: string, project: string, path: string, bytes: Uint8Array, expected: Uint8Array | null): Promise<void>;
   /** Let the user pick another workspace folder. False when they cancel. */
   chooseWorkspace(context: string): Promise<boolean>;
+  /** Rename a folder under `projects/`. False, with nothing done, when `to` exists. */
+  moveProject(context: string, from: string, to: string): Promise<boolean>;
+  /** Move a folder under `projects/` to the system Trash. */
+  trashProject(context: string, project: string): Promise<void>;
   importFromDevice(context: string): Promise<DesktopSelection | null>;
   exportToDevice(context: string, filename: string, bytes: Uint8Array): Promise<boolean>;
 }

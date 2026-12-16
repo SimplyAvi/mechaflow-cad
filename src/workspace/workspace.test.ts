@@ -8,7 +8,7 @@ import { ReferenceLibrary } from '../references/library';
 import { memoryProject } from '../test/memoryDirectory';
 import type { ReferenceDesign } from '../types';
 import { COCKPIT_SESSION, cockpitSession, migrateRecentProjects, RECENT_PROJECTS_STORAGE_KEY, type CockpitSnapshot } from './cockpitSession';
-import { openProjects, recentProjects, Workspace, WORKSPACE_INDEX } from './workspace';
+import { deletedProjects, openProjects, recentProjects, Workspace, WORKSPACE_INDEX } from './workspace';
 
 const names = (workspace: Workspace) => workspace.state.projects.map(project => project.name);
 const idOf = (workspace: Workspace, name: string) => workspace.state.projects.find(project => project.name === name)!.id;
@@ -123,6 +123,157 @@ describe('workspace index', () => {
     memory.files.set(WORKSPACE_INDEX, bytes);
     await expect(Workspace.open(memory.workspace)).rejects.toThrow();
     expect(memory.files.get(WORKSPACE_INDEX)).toBe(bytes);
+  });
+});
+
+const pathsUnder = (files: Map<string, Uint8Array>, folder: string) => [...files.keys()].filter(path => path.startsWith(`${folder}/`)).sort();
+const manifestName = (files: Map<string, Uint8Array>, folder: string) =>
+  (JSON.parse(new TextDecoder().decode(files.get(`${folder}/${PROJECT_MANIFEST}`))) as { name: string }).name;
+
+async function withHand() {
+  const memory = memoryProject();
+  const workspace = await Workspace.open(memory.workspace);
+  await workspace.create('Hand');
+  await savePart(workspace, 'Hand', 'Palm');
+  return { memory, workspace, hand: idOf(workspace, 'Hand') };
+}
+
+describe('renaming a project', () => {
+  it('renames it in the index, in its manifest and as a folder, keeping every file', async () => {
+    const { memory, workspace, hand } = await withHand();
+    const before = pathsUnder(memory.files, 'projects/hand').map(path => [path.replace('projects/hand/', ''), memory.files.get(path)]);
+    // Held from before the rename, as an open project page holds it.
+    const directory = workspace.project(hand);
+
+    await workspace.rename(hand, '  Gripper v2 ');
+
+    expect(workspace.state.projects.find(project => project.id === hand)).toMatchObject({ name: 'Gripper v2', folder: 'projects/gripper-v2' });
+    expect(workspace.state.projects.every(project => !('movingTo' in project))).toBe(true);
+    expect(pathsUnder(memory.files, 'projects/hand')).toEqual([]);
+    for (const [path, bytes] of before) {
+      if (path !== PROJECT_MANIFEST) expect(memory.files.get(`projects/gripper-v2/${path as string}`)).toEqual(bytes);
+    }
+    expect(manifestName(memory.files, 'projects/gripper-v2')).toBe('Gripper v2');
+    expect(await documentsOf(workspace, 'Gripper v2')).toEqual(['Palm']);
+    await new SavedDocuments(directory).save(saveDocument(newPart('Thumb')), null);
+    expect(await documentsOf(workspace, 'Gripper v2')).toEqual(['Palm', 'Thumb']);
+    expect(pathsUnder(memory.files, 'projects/hand')).toEqual([]);
+    expect((await Workspace.open(memory.workspace)).state).toEqual(workspace.state);
+  });
+
+  it('refuses an empty or taken name, and allows another spelling of its own', async () => {
+    const { memory, workspace, hand } = await withHand();
+    await expect(workspace.rename(hand, 'my PROJECT')).rejects.toThrow('already exists');
+    await expect(workspace.rename(hand, '  ')).rejects.toThrow('Give the project a name.');
+    await workspace.rename(hand, 'HAND');
+    expect(workspace.state.projects[1]).toMatchObject({ name: 'HAND', folder: 'projects/hand' });
+    expect(manifestName(memory.files, 'projects/hand')).toBe('HAND');
+  });
+
+  it('never moves into a folder that holds something else', async () => {
+    const { memory, workspace, hand } = await withHand();
+    memory.files.set('projects/claw/notes.txt', new Uint8Array([1]));
+    await workspace.rename(hand, 'Claw');
+    expect(workspace.state.projects[1].folder).toBe('projects/claw-2');
+    expect(pathsUnder(memory.files, 'projects/claw')).toEqual(['projects/claw/notes.txt']);
+  });
+
+  it('leaves the folder of the first, single-project workspace where it is', async () => {
+    const memory = memoryProject();
+    await new SavedDocuments(memory.directory).save(saveDocument(newPart('Bracket')), null);
+    const workspace = await Workspace.open(memory.workspace);
+    const before = [...memory.files.keys()].sort();
+    await workspace.rename(workspace.state.activeProjectId!, 'Brackets');
+    expect(workspace.state.projects).toMatchObject([{ name: 'Brackets', folder: '' }]);
+    expect([...memory.files.keys()].sort()).toEqual(before);
+    expect(await documentsOf(workspace, 'Brackets')).toEqual(['Bracket']);
+  });
+
+  it('keeps the old name and folder when the files cannot be moved', async () => {
+    const { memory, workspace, hand } = await withHand();
+    const before = [...memory.files.keys()].sort();
+    vi.spyOn(memory.workspace, 'relocate').mockRejectedValueOnce(Error('Disk full.'));
+    await expect(workspace.rename(hand, 'Gripper')).rejects.toThrow('Disk full.');
+    expect(workspace.state.projects[1]).toEqual(expect.objectContaining({ name: 'Hand', folder: 'projects/hand' }));
+    expect(workspace.state.projects[1].movingTo).toBeUndefined();
+    expect([...memory.files.keys()].sort()).toEqual(before);
+  });
+
+  it.each([
+    ['after its files moved', true, 'projects/gripper'],
+    ['before its files moved', false, 'projects/hand'],
+  ])('finds the files again when a rename stopped %s', async (_case, moved, folder) => {
+    const { memory, workspace } = await withHand();
+    const index = JSON.parse(new TextDecoder().decode(memory.files.get(WORKSPACE_INDEX))) as { projects: { movingTo?: string }[] };
+    index.projects[1].movingTo = 'projects/gripper';
+    memory.files.set(WORKSPACE_INDEX, new TextEncoder().encode(JSON.stringify(index)));
+    if (moved) for (const path of pathsUnder(memory.files, 'projects/hand')) {
+      memory.files.set(path.replace('projects/hand/', 'projects/gripper/'), memory.files.get(path)!);
+      memory.files.delete(path);
+    }
+    const reopened = await Workspace.open(memory.workspace);
+    expect(reopened.state.projects[1]).toMatchObject({ name: 'Hand', folder });
+    expect(reopened.state.projects[1].movingTo).toBeUndefined();
+    expect(await documentsOf(reopened, 'Hand')).toEqual(['Palm']);
+    expect(workspace.state.projects).toHaveLength(2);
+  });
+});
+
+describe('deleting a project', () => {
+  it('takes it off the lists, erases nothing, and restores it', async () => {
+    const { memory, workspace, hand } = await withHand();
+    const files = pathsUnder(memory.files, 'projects/hand').map(path => [path, memory.files.get(path)] as const);
+
+    await workspace.remove(hand);
+
+    expect(names(workspace)).toEqual(['My project']);
+    expect(workspace.state.activeProjectId).toBe(idOf(workspace, 'My project'));
+    expect(deletedProjects(workspace.state)).toMatchObject([{ id: hand, name: 'Hand', folder: 'projects/hand', trashed: false }]);
+    for (const [path, bytes] of files) expect(memory.files.get(path)).toEqual(bytes);
+
+    // After a reload it is still there to restore.
+    const reopened = await Workspace.open(memory.workspace);
+    await reopened.recover(hand);
+    expect(reopened.state.activeProjectId).toBe(hand);
+    expect(reopened.state.deleted).toEqual([]);
+    expect(await documentsOf(reopened, 'Hand')).toEqual(['Palm']);
+  });
+
+  it('refuses writes to it from a page that still holds it', async () => {
+    const { memory, workspace, hand } = await withHand();
+    const other = await Workspace.open(memory.workspace), directory = other.project(hand);
+    await workspace.remove(hand);
+    const before = new Map(memory.files);
+    await expect(new SavedDocuments(directory).save(saveDocument(newPart('Late')), null)).rejects.toThrow('That project was deleted.');
+    expect(memory.files).toEqual(before);
+  });
+
+  it('keeps its folder and name apart from projects made afterwards', async () => {
+    const { workspace, hand } = await withHand();
+    await workspace.remove(hand);
+    await workspace.create('Hand');
+    expect(workspace.state.projects[1].folder).toBe('projects/hand-2');
+    await workspace.recover(hand);
+    expect(names(workspace)).toEqual(['My project', 'Hand', 'Hand 2']);
+    expect(await documentsOf(workspace, 'Hand 2')).toEqual(['Palm']);
+    expect(await documentsOf(workspace, 'Hand')).toEqual([]);
+  });
+
+  it('can leave the workspace with no project at all', async () => {
+    const workspace = await Workspace.open(memoryProject().workspace);
+    const only = workspace.state.activeProjectId!;
+    await workspace.remove(only);
+    expect(workspace.state).toMatchObject({ activeProjectId: null, projects: [] });
+    await workspace.recover(only);
+    expect(names(workspace)).toEqual(['My project']);
+  });
+
+  it('keeps the project when its folder cannot go to the Trash', async () => {
+    const { memory, workspace, hand } = await withHand();
+    const before = workspace.state;
+    const refusing = await Workspace.open({ ...memory.workspace, trash: async () => { throw Error('No Trash here.'); } });
+    await expect(refusing.remove(hand)).rejects.toThrow('Hand was not deleted. No Trash here.');
+    expect(refusing.state).toEqual(before);
   });
 });
 
