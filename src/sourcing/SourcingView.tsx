@@ -193,21 +193,20 @@ export function SourcingView({ documents, activeId, openProject, shared, library
                       <div className="sourcing-shop-head">
                         <strong>{shop.shopName}</strong>
                         <span className="sourcing-facts">
-                          {/* A count over some of the parts would read as the answer. */}
-                          {matching ? 'Matching parts…' : matched.length ? [
+                          {matched.length ? [
                             `Can make ${shop.can.length} of ${count(rows.length, 'part')}`,
                             shop.ask.length && `${shop.ask.length} to ask about`,
                             shop.cannot.length && `cannot make ${shop.cannot.length}`,
-                          ].filter(Boolean).join(' · ') : 'No part to match yet'}
+                          ].filter(Boolean).join(' · ') : matching && ready && rows.length ? 'Matching parts…' : 'No part to match yet'}
                         </span>
                       </div>
                       <dl>
                         <Fact label="Lead time" value={shop.leadTimeDays ? days(shop.leadTimeDays) : 'not stated'} warn={shop.inTime === false && 'Too late'} />
                         <Fact label="Distance" value={shop.distanceKm === null ? 'unknown' : kmText(shop.distanceKm)} />
-                        {!matching && shop.order && <Fact label={`One order of ${count(takes.length, 'part')}`} value={shop.order.totalUsd ? `about ${price(shop.order.totalUsd)}` : 'no estimate'} />}
+                        {shop.order && <Fact label={`One order of ${count(takes.length, 'part')}`} value={shop.order.totalUsd ? `about ${price(shop.order.totalUsd)}` : 'no estimate'} />}
                       </dl>
                       <p className={age.state === 'current' ? 'sourcing-quiet' : 'sourcing-old'}>{age.label}{services(record)}</p>
-                      {!matching && takes.length > 0 && <button type="button" disabled={busy} onClick={() => void download(rows.filter(row => takes.includes(row.key)))}>
+                      {takes.length > 0 && <button type="button" disabled={busy} onClick={() => void download(rows.filter(row => takes.includes(row.key)))}>
                         Quote packet for {count(takes.length, 'part')} <span className="sr-only">for {shop.shopName}</span>
                       </button>}
                     </li>;
