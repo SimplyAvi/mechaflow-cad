@@ -13,10 +13,10 @@ import { massPending, partCenter, partMassKg } from '../precision/massProperties
 import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import { componentBounds } from '../precision/useAssembly';
-import { items, sourceById, type LibraryItem } from './catalog';
+import { items, type LibraryItem } from './catalog';
 import { holesOf } from './fasteners';
-import { itemFor } from './part';
 import { checkSelection, checkText, DEFAULT_SAFETY_FACTOR, type Check } from './selection';
+import { itemFor, sharedView, type LibraryView } from './view';
 
 export const SIZING_RECIPE = 'fastener-sizing';
 const GRAVITY = 9.80665;
@@ -161,7 +161,7 @@ function bendingShare(arms: Vector3[], axis: Vector3): number | null {
 }
 
 /** The loads on one screw of a joint and what went into them. */
-function loadsOf(assembly: AssemblyDocument, joint: Joint, carried: string[], hardware: Map<string, Placed[]>, rebuilt?: Rebuilt) {
+function loadsOf(assembly: AssemblyDocument, joint: Joint, carried: string[], hardware: Map<string, Placed[]>, library: LibraryView, rebuilt?: Rebuilt) {
   const center = joint.screws.reduce((sum, screw) => sum.add(at(screw.instance)), new Vector3()).divideScalar(joint.screws.length);
   const { axis } = joint;
   const weighed: string[] = [], unweighed: string[] = [];
@@ -176,7 +176,7 @@ function loadsOf(assembly: AssemblyDocument, joint: Joint, carried: string[], ha
   for (const instance of loads) {
     const part = resolvePart(assembly, instance.reference);
     if (massPending(part, rebuilt)) throw Error('Parts are still being built. Size the fasteners again when the model has settled.');
-    const value = part.body ? partMassKg(part, rebuilt) : null;
+    const value = part.body ? partMassKg(part, rebuilt, library) : null;
     if (value === null) {
       unweighed.push(instance.name);
       continue;
@@ -199,7 +199,7 @@ function loadsOf(assembly: AssemblyDocument, joint: Joint, carried: string[], ha
   // A motor held by these screws twists them with its torque.
   const motors = joint.members.flatMap(id => {
     const instance = assembly.instances.find(item => item.id === id)!;
-    const item = itemFor(resolvePart(assembly, instance.reference));
+    const item = itemFor(resolvePart(assembly, instance.reference), library);
     if (item?.category !== 'motor' || !parallel(axisOf(instance), axis)) return [];
     const rating = item.ratings.find(entry => entry.quantity === 'torqueNm');
     const stated = instance.demand?.torqueNm;
@@ -241,8 +241,8 @@ const worstOf = (checks: Check[]) => checks.reduce((worst, check) => check.utili
 /** Rounded up: a recorded load must not read lower than what was worked out. */
 const up = (value: number) => Math.ceil(value * 10 - 1e-9) / 10;
 
-function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], hardware: Map<string, Placed[]>, names: Map<string, string>, groupId: string, id: string, rebuilt?: Rebuilt): Proposal | null {
-  const load = loadsOf(assembly, joint, carried, hardware, rebuilt);
+function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], hardware: Map<string, Placed[]>, names: Map<string, string>, groupId: string, id: string, library: LibraryView, rebuilt?: Rebuilt): Proposal | null {
+  const load = loadsOf(assembly, joint, carried, hardware, library, rebuilt);
   if (!load.weighed.length && !load.payload) throw Error(`nothing with a known mass hangs on the joint of ${joint.members.map(member => names.get(member)).join(' and ')}`);
   const axialN = up(load.axialN), shearN = up(load.shearN);
   const results = joint.screws.map(screw => {
@@ -276,8 +276,8 @@ function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], 
         load.payload ? `the ${load.payload.text} payload of the brief, taken to act at the farthest point of what is carried` : ''].filter(Boolean).join('; plus ')}. Weight ${amount(load.force)} N.`,
       `Worst pose, since gravity can act in any direction: ${amount(load.bending / 1000)} N·m bending and ${amount(load.twisting / 1000)} N·m twisting about the center of the screws${
         load.motors.length ? `, including ${load.motors.map(motor => motor.text).join(' and ')}` : ''}.`,
-      `Tension, each screw: ${checkText(tension)} ${sourceById(tension.rating!.sourceId).issuingBody}.`,
-      `Shear, each screw: ${checkText(shear)} ${shear.rating!.derived ? 'Estimate from ' : ''}${sourceById(shear.rating!.sourceId).issuingBody}.`,
+      `Tension, each screw: ${checkText(tension)} ${library.source(tension.rating!.sourceId)?.issuingBody ?? ''}.`,
+      `Shear, each screw: ${checkText(shear)} ${shear.rating!.derived ? 'Estimate from ' : ''}${library.source(shear.rating!.sourceId)?.issuingBody ?? ''}.`,
       ...bigger ? [`With this pattern ${bigger} screws would carry it. The holes would have to change too.`] : [],
       ...over && !bigger ? ['No screw size in the library carries it with this pattern. Add screws or spread them further apart.'] : [],
       ...load.unweighed.length ? [`Left out of the load, mass unknown: ${listed(load.unweighed)}.`] : [],
@@ -289,11 +289,11 @@ function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], 
 }
 
 /** The assembly with one proposal per fastened joint, sizing its screws. */
-export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebuilt): AssemblyDocument {
+export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): AssemblyDocument {
   if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === SIZING_RECIPE)) {
     throw Error('Fastener sizing is already waiting in the review queue. Accept or reject it first.');
   }
-  const placed: Placed[] = assembly.instances.map(instance => ({ instance, item: itemFor(resolvePart(assembly, instance.reference)) }));
+  const placed: Placed[] = assembly.instances.map(instance => ({ instance, item: itemFor(resolvePart(assembly, instance.reference), library) }));
   const screws = placed.filter((entry): entry is Placed & { item: LibraryItem } => entry.item?.category === 'screw');
   if (!screws.length) throw Error('There are no library screws to size. Add fasteners first.');
   const structural = new Map(placed.filter(entry => !isHardware(entry.item)).map(entry => [entry.instance.id, entry]));
@@ -329,7 +329,7 @@ export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebu
   joints.forEach((joint, i) => {
     try {
       const carried = carriedBy(joint, edges, jointEdges, grounded, names);
-      const proposal = sizeJoint(assembly, joint, carried, hardware, names, groupId, `${groupId}:joint-${i + 1}`, rebuilt) as Proposal<AssemblyChange> | null;
+      const proposal = sizeJoint(assembly, joint, carried, hardware, names, groupId, `${groupId}:joint-${i + 1}`, library, rebuilt) as Proposal<AssemblyChange> | null;
       if (proposal) proposals.push(proposal);
       else sized++;
     } catch (cause) {

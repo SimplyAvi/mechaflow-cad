@@ -2,9 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Keybo
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
-import { resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
-import { sourceById } from '../library/catalog';
-import { itemFor } from '../library/part';
+import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partMassKg } from './massProperties';
 import {
   anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
@@ -342,16 +341,16 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
   const part = partOf(assembly, instanceId);
   const bounds = componentBounds(assembly, instanceId, assembling.rebuilt);
   const center = bounds.min.clone().add(bounds.max).multiplyScalar(0.5).toArray();
-  const mass = partMassKg(part, assembling.rebuilt);
+  const mass = partMassKg(part, assembling.rebuilt, assembling.library);
   const role = componentMotions(assembly).get(instanceId)!.role;
-  const published = itemFor(part)?.mass;
+  const published = itemFor(part, assembling.library)?.mass;
   const saved = documents.savedDocuments.map(item => item.file.document)
     .find((item): item is PartDocument => item.kind === 'part' && item.id === part.id && item.revision > part.revision && Boolean(item.body));
   return <>
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
-      <div><dt>Mass</dt><dd title={published ? `Published mass, ${sourceById(published.sourceId).issuingBody}` : part.material?.name}>{
-        mass !== null ? massText(mass) : part.source.kind === 'library' ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+      <div><dt>Mass</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
+        mass !== null ? massText(mass) : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
     </dl>
     <label className="panel-field">Motion role
       <select value={role ?? ''} aria-describedby="motion-role-note" onChange={event => assembling.setRole(instanceId, event.target.value as MotionRole)}>
@@ -380,10 +379,10 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
 }) {
   const assembly = assembling.shown!;
   const { dof, grounded, loops } = mobility(assembly);
-  const mass = massRollUp(assembly, assembling.rebuilt);
+  const mass = massRollUp(assembly, assembling.rebuilt, assembling.library);
   // A total that leaves out a part still being built would read as the answer.
   const waiting = mass.unbuilt.length ? building ? 'Building…' : 'Unknown' : null;
-  const standard = assembly.instances.filter(instance => resolvePart(assembly, instance.reference).source.kind === 'library').length;
+  const standard = assembly.instances.filter(instance => isStandardPart(resolvePart(assembly, instance.reference))).length;
   const weighed = standard - mass.unpublished.length;
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>

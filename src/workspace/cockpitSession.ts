@@ -25,7 +25,8 @@ export interface CockpitSnapshot {
   savedAt: number;
 }
 
-function snapshotFrom(value: unknown): CockpitSnapshot | null {
+/** A stored design, or null when it is not one this cockpit can show. */
+export function snapshotFrom(value: unknown): CockpitSnapshot | null {
   const snapshot = value as Partial<CockpitSnapshot> | null | undefined;
   const design = snapshot?.design as Partial<ReferenceDesign> | undefined;
   if (!design || typeof design !== 'object' || typeof design.id !== 'string'
@@ -49,7 +50,7 @@ export async function writeSnapshot(directory: ProjectDirectory, snapshot: Cockp
   if (bytes.length > MAX_FILE_BYTES) throw Error('This design is larger than 10 MB.');
   await directory.write(COCKPIT_SESSION, bytes, await directory.read(COCKPIT_SESSION));
 }
-async function readSnapshot(directory: ProjectDirectory): Promise<CockpitSnapshot | null> {
+export async function readSnapshot(directory: ProjectDirectory): Promise<CockpitSnapshot | null> {
   const bytes = await directory.read(COCKPIT_SESSION);
   return bytes ? parse(new TextDecoder().decode(bytes)) : null;
 }

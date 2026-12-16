@@ -2,7 +2,7 @@
  * node as a standard part of some kind (a joint motor, a bearing) with no size;
  * choosing a library part fills that node and places it in the assembly. */
 import data from '../../data/standard-parts.seed.json';
-import { referenceTo, type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type SystemNode } from '../precision/documents';
+import { referenceTo, type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type PartDocument, type SystemNode } from '../precision/documents';
 import { systemTemplates, type TemplateNode } from '../precision/systemTemplates';
 import { itemById, LIBRARY_ID, type LibraryItem } from './catalog';
 import { insertItem } from './part';
@@ -30,12 +30,12 @@ export const nodeInstanceId = (nodeId: string) => `${nodeId}:instance`;
 
 /** Fill a node with a library part: the node refers to it, and it is placed once under
  * the node's name. Choosing again swaps the part and keeps the placement and demand. */
-export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: string): AssemblyDocument {
+export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: string, pinned?: PartDocument): AssemblyDocument {
   const node = assembly.nodes.find(item => item.id === nodeId);
   if (!node?.part) throw Error('That node is no longer a part in this design.');
   const instanceId = nodeInstanceId(nodeId);
   const before = assembly.instances.find(item => item.id === instanceId);
-  const next = insertItem({ ...assembly, instances: assembly.instances.filter(item => item.id !== instanceId) }, itemId);
+  const next = insertItem({ ...assembly, instances: assembly.instances.filter(item => item.id !== instanceId) }, itemId, 1, pinned);
   const placed = next.instances[next.instances.length - 1];
   const part = next.parts.find(item => item.versionId === placed.reference.versionId)!;
   const instance: AssemblyInstance = {

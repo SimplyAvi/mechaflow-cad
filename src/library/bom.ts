@@ -1,7 +1,8 @@
 /* The bill of materials of an assembly. Standard parts are priced from the library;
  * custom parts have no price here, and the totals say how much is missing. */
-import { resolvePart, type AssemblyDocument } from '../precision/documents';
-import { isUnchosen, itemFor } from './part';
+import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
+import { isUnchosen } from './part';
+import { itemFor, sharedView, type LibraryView } from './view';
 import type { Price } from './catalog';
 import { checkSelection, verdictLabels } from './selection';
 
@@ -30,18 +31,20 @@ const money = (value: number) => Math.round(value * 1e4) / 1e4;
 const decimal = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false });
 const worst = ['over', 'incomplete', 'not-checked', 'within'] as const;
 
-export function billOfMaterials(assembly: AssemblyDocument): Bom {
+export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView): Bom {
   const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][] }>();
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
-    const item = itemFor(part);
+    const item = itemFor(part, view);
     const key = item ? `${item.itemId}@${item.version}` : part.versionId;
     const group = groups.get(key) ?? {
       line: {
         key, name: item?.name ?? part.name,
-        kind: part.source.kind === 'library' ? 'standard' as const : 'custom' as const,
+        kind: isStandardPart(part) ? 'standard' as const : 'custom' as const,
         designation: item?.designation ?? (part.source.kind !== 'library' ? 'Custom part'
-          : isUnchosen(part) ? 'No library part chosen' : `${part.source.itemId} v${part.source.version}, not in this library`),
+          : isUnchosen(part) ? 'No library part chosen'
+            : isStandardPart(part) ? `${part.source.itemId} v${part.source.version}, not in this library`
+              : `My library, version ${part.source.version}`),
         price: item?.price ?? null,
       },
       quantity: 0, verdicts: [],

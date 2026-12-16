@@ -6,7 +6,8 @@ import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import type { AuthoringUnit } from '../types';
 import { documentSolids, needsKernel } from './documentAdapter';
-import { resolvePart, type ModifierFeature, type PartDocument } from './documents';
+import { sharedView, type LibraryView } from '../library/view';
+import { resolvePart, type ModifierFeature, type PartDocument, isStandardPart } from './documents';
 import { mateTree } from './mates';
 import { featureSize, type SketchPlane, type SolidPart } from './model';
 import {
@@ -93,7 +94,7 @@ function useSolver() {
 }
 
 /** Selection, sketching and feature editing for the active document. No rendering. */
-export function useModeling(documents: Documents, createKernel?: () => GeometryKernel) {
+export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView) {
   const document = documents.active?.file.document;
   const documentId = document?.id ?? '';
   const part = document?.kind === 'part' ? document : undefined;
@@ -156,7 +157,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const jobs = useMemo(() => {
     const list: KernelJob[] = [];
     const exact = (used: PartDocument, instanceId: string | null) => needsKernel(used)
-      || (extrusionOf(used) !== undefined && used.source.kind !== 'library'
+      || (extrusionOf(used) !== undefined && !isStandardPart(used)
         && Boolean(document && (studyFor(document, instanceId) || studied === instanceId)));
     if (part && exact(part, null)) list.push({ id: part.id, part: kernelPart(part) });
     if (document?.kind === 'assembly') {
@@ -214,6 +215,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   });
 
   const assembling = useAssembly(documents, {
+    library,
     attempt,
     rebuilt,
     selectSolid: id => select(id ? { kind: 'solid', id } : null),

@@ -6,8 +6,8 @@ import type {
   SketchFeature, StudyChange, StudyProvenance,
 } from './documents';
 import { quantities } from '../library/catalog';
-import { itemFor } from '../library/part';
 import { amount } from '../library/selection';
+import { itemFor } from '../library/view';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 import { amountText, studiesOf, subjectOf, targetOf } from './studies';

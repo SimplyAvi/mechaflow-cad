@@ -18,3 +18,14 @@ export function digest(value) {
 export function projectFolder(value) {
   if (value !== '' && !(typeof value === 'string' && /^projects\/[a-z0-9][a-z0-9-]{0,63}$/.test(value))) throw Error('Invalid project folder.');
 }
+
+/** The visible files a project's folder is laid out in. Every name is a slug the app
+ * made, so nothing else in the folder can be read, written or removed this way. */
+export function layoutPath(value) {
+  const name = '[a-z0-9][a-z0-9-]{0,63}';
+  const part = `parts/${name}/part\\.mfpart\\.json`;
+  const allowed = new RegExp(`^(?:assemblies/${name}/(?:assembly\\.mfassembly\\.json|${part})|shared-${part}|${part}|library-references\\.json)$`);
+  if (typeof value !== 'string' || !allowed.test(value)) throw Error('Not a project layout file.');
+  // Refuses the names Windows reserves.
+  projectPath(value);
+}

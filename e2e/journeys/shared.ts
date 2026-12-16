@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
-import { workspacePath } from '../gate/environment';
+import { cockpitPath, workspacePath } from '../gate/environment';
 import {
   addPart, canvas, labelSelectedPart, openAssembly, openAuthoringTools, openCockpit, openMode,
   openProjectBrowser, selectPart, startNewSession, type Shape,
@@ -1668,5 +1668,45 @@ export const gripperTree = (id: string): Step => ({
     await treeNode(page, 'Gripper actuator').press('Enter');
     await expect(nodePanel(page)).toContainText('Standard part: Servo actuator');
     await leaveWorkspace(context);
+  },
+});
+
+export const sharedLibrary = (id: string): Step => ({
+  id: `${id}.shared-library`,
+  title: 'Standard parts come from one library shared by all projects',
+  run: async (context) => {
+    const { page, expect } = context;
+    await page.goto(cockpitPath);
+    await expect(canvas(page)).toBeVisible();
+    const open = async () => {
+      await page.getByRole('button', { name: /standard parts library/i }).click();
+      const library = page.getByRole('region', { name: /shared standard library/i });
+      await expect(library).toBeVisible();
+      return library;
+    };
+    const first = await open();
+    await expect(first).toContainText(/read-only/i);
+    await first.getByRole('searchbox', { name: 'Search the shared library' }).fill('M5 × 16 socket');
+    await expect(first.getByRole('list', { name: 'Standard parts' })).toContainText('M5 × 16 socket head cap screw');
+    const total = await first.getByText(/read-only copy of \d+ parts/).innerText();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // Another project draws from the same library, not a copy of its own.
+    const switcher = page.getByRole('button', { name: /^Switch project, / });
+    const before = (await switcher.getAttribute('aria-label'))!.replace('Switch project, ', '');
+    await switcher.click();
+    await page.getByRole('menuitem', { name: 'New project…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill('Library check');
+    await dialog.getByRole('textbox', { name: 'Project purpose' }).fill('A second project that uses the shared library');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('button', { name: 'Switch project, Library check' })).toBeVisible();
+    const second = await open();
+    await expect(second.getByText(/read-only copy of \d+ parts/)).toHaveText(total);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Switch project, Library check' }).click();
+    await page.getByRole('menuitem', { name: before, exact: true }).click();
+    await expect(page.getByRole('button', { name: `Switch project, ${before}` })).toBeVisible();
   },
 });

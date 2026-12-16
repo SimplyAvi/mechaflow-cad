@@ -6,6 +6,15 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export interface ProjectDirectory {
   read(path: string): Promise<Uint8Array | null>;
   write(path: string, bytes: Uint8Array, expected: Uint8Array | null): Promise<void>;
+  /** The project folder's visible files, where the storage has a folder to lay out. */
+  layout?: LayoutDirectory;
+}
+/** The visible files only, named as `layoutPath` allows. The same compare rules apply;
+ * removing a file removes any folder it leaves empty. */
+export interface LayoutDirectory {
+  read(path: string): Promise<Uint8Array | null>;
+  write(path: string, bytes: Uint8Array, expected: Uint8Array | null): Promise<void>;
+  remove(path: string, expected: Uint8Array): Promise<void>;
 }
 export class ProjectError extends Error {
   constructor(public readonly status: 'missing' | 'tampered' | 'identity-mismatch' | 'wrong-project' | 'conflict' | 'invalid', message: string) { super(message); }

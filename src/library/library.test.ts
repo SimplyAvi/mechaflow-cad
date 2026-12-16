@@ -12,7 +12,8 @@ import { choosePart, partsFitting, templateItemOf, unfilledNodes } from './break
 import { itemById, items, quantities, searchItems, sourceById, sources } from './catalog';
 import { proposeStandardParts } from './fasteners';
 import { driveMates, mobility, removeInstance } from '../precision/mates';
-import { insertItem, itemFor, libraryPartDocument, setDemand, standardInstances } from './part';
+import { insertItem, libraryPartDocument, setDemand, standardInstances } from './part';
+import { itemFor } from './view';
 import { checkSelection, checkText } from './selection';
 
 const item = (id: string) => itemById(id)!;
