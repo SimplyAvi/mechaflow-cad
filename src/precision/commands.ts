@@ -1,6 +1,9 @@
 import type { StandardView } from './camera';
+import type { ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
+import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
+import { canCloseLoop, type SketchTool } from './sketchDraft';
 import type { Documents } from './useDocuments';
 import type { Modeling } from './useModeling';
 
@@ -19,6 +22,11 @@ export interface Command {
   expanded?: boolean;
   primary?: boolean;
 }
+
+export const constraintLabels: Record<ConstraintKind, string> = {
+  coincident: 'Coincident', horizontal: 'Horizontal', vertical: 'Vertical', parallel: 'Parallel',
+  perpendicular: 'Perpendicular', equal: 'Equal', tangent: 'Tangent',
+};
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
   { view: 'front', label: 'Front', key: '1' },
@@ -58,7 +66,16 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, e
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
   const drawing = session?.draft ?? null;
   const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a datum plane first.';
-  const noEdges = notDrawing || (!draft!.entities.length && 'Add an edge first.');
+  const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
+  const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
+    : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
+  const drawTool = (name: SketchTool, label: string, key: string): Command => ({
+    label, shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
+    pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
+  });
+  const constraints = Object.fromEntries(constraintKinds.map(kind => [kind, {
+    label: constraintLabels[kind], reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
+  }])) as Record<ConstraintKind, Command>;
   const nothingTo = (verb: string) => sketching ? `Nothing to ${verb} in this sketch.` : `Nothing to ${verb}.`;
   const selectFilter = (next: SelectionFilter, label: string, key: string): Command => ({
     label, pressed: filter === next, shortcuts: [{ key, shift: true }],
@@ -108,20 +125,29 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, e
     editSketch: {
       label: 'Edit sketch', shortcuts: [{ key: 's' }],
       reason: needPart || unready || noScene || (!sketch && 'This part has no sketch yet.'),
-      run: modeling.editSketch,
+      run: () => modeling.editSketch(),
     },
-    line: { label: 'Polyline', shortcuts: [{ key: 'l' }], pressed: Boolean(drawing) && tool === 'line', reason: notDrawing, run: () => modeling.setTool('line') },
-    arc: { label: 'Arc 180°', shortcuts: [{ key: 'a' }], pressed: Boolean(drawing) && tool === 'arc', reason: notDrawing, run: () => modeling.setTool('arc') },
-    rectangle: unavailable('Rectangle', 'Rectangle is not implemented yet. Draw it with Polyline.'),
-    circle: unavailable('Circle', 'Circle is not implemented yet. Two 180° arcs make one.'),
-    trim: unavailable('Trim', 'Trim is not implemented.'),
-    constraints: unavailable('Constraints', 'There is no constraint solver yet. Edges share endpoints; nothing else is held.'),
-    removePoint: {
-      label: 'Remove point', shortcuts: [{ key: 'Backspace' }, { key: 'Delete' }], hint: 'Remove the last point',
-      reason: !sketching ? 'Only sketch points can be removed. Undo takes back a step.' : notDrawing || (!draft!.points.length && 'No point to remove.'),
-      run: modeling.removePoint,
+    select: drawTool('select', 'Select', 'v'),
+    line: drawTool('line', 'Line', 'l'),
+    rectangle: drawTool('rectangle', 'Rectangle', 'r'),
+    circle: drawTool('circle', 'Circle', 'c'),
+    arc: drawTool('arc', 'Arc', 'a'),
+    ...constraints,
+    dimension: {
+      label: 'Dimension', shortcuts: [{ key: 'd' }], expanded: panel === 'dimension',
+      reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown || (!modeling.canDimension && DIMENSION_NEEDS),
+      run: () => modeling.openDimension(),
     },
-    closeProfile: { label: 'Close profile', shortcuts: [{ key: 'c' }], reason: noEdges, run: modeling.closeProfile },
+    delete: {
+      label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }], hint: 'Delete the selected geometry',
+      reason: !sketching ? 'Only sketch geometry can be deleted. Undo takes back a step.' : !modeling.picked.length && 'Select geometry to delete.',
+      run: modeling.deletePicked,
+    },
+    closeProfile: {
+      label: 'Close profile', shortcuts: [{ key: 'c', shift: true }],
+      reason: notDrawing || (!canCloseLoop(session!.draft!) && 'Draw an open run of edges first.'),
+      run: modeling.closeProfile,
+    },
     finishSketch: { label: 'Finish sketch', shortcuts: [{ key: 'Enter', viewport: true }], primary: true, reason: noEdges, run: modeling.finish },
     cancelSketch: { label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
@@ -134,11 +160,6 @@ export function workspaceCommands({ documents, modeling, sceneError, treeOpen, e
       label: 'Edit depth', shortcuts: [{ key: 'e' }], expanded: panel === 'depth' && Boolean(extrusion),
       reason: needPart || locked || (!extrusion && 'Extrude a sketch first.'),
       run: () => modeling.openPanel('depth'),
-    },
-    dimension: {
-      label: 'Dimension', shortcuts: [{ key: 'd' }], expanded: panel === 'dimension',
-      reason: needPart || unready || (!(draft ?? sketch)?.entities.length && 'Draw a closed profile first.'),
-      run: () => modeling.openPanel('dimension'),
     },
     cut: unavailable('Cut', 'Boolean cut is not implemented.'),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),

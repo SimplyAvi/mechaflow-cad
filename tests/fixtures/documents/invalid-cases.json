@@ -130,5 +130,60 @@
     "set": {
       "/schema_version": "3.0"
     }
+  },
+  {
+    "name": "a constraint on a missing element",
+    "set": {
+      "/document/parts/0/features/0/constraints/1/refs/0": "gone"
+    }
+  },
+  {
+    "name": "a constraint its elements cannot take",
+    "set": {
+      "/document/parts/0/features/0/constraints/7/refs": [
+        "ab",
+        "cd"
+      ]
+    }
+  },
+  {
+    "name": "a coincidence note from an earlier version",
+    "set": {
+      "/document/parts/0/features/0/constraints/0": {
+        "id": "note",
+        "kind": "coincident",
+        "pointId": "a"
+      }
+    }
+  },
+  {
+    "name": "a circle without a center point",
+    "set": {
+      "/document/parts/1/features/0/entities/0/center": "gone"
+    }
+  },
+  {
+    "name": "a diameter that disagrees with its circle",
+    "set": {
+      "/document/parts/1/features/0/dimensions/0/valueMm": 7
+    }
+  },
+  {
+    "name": "a diameter on a line",
+    "set": {
+      "/document/parts/1/features/0/dimensions/0/entityId": "reach"
+    }
+  },
+  {
+    "name": "an angle that disagrees with its lines",
+    "set": {
+      "/document/parts/1/features/0/dimensions/1/sign": -1
+    }
+  },
+  {
+    "name": "a point named like the origin",
+    "set": {
+      "/document/parts/1/features/0/points/2/id": "origin"
+    }
   }
 ]

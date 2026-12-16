@@ -56,7 +56,7 @@ export function matchesShortcut(event: globalThis.KeyboardEvent, shortcut: Short
   return (event.key.length === 1 ? event.key.toLowerCase() : event.key) === shortcut.key;
 }
 
-const keyNames: Record<string, string> = { Enter: 'Enter', Backspace: 'Backspace', Escape: 'Esc' };
+const keyNames: Record<string, string> = { Enter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Escape: 'Esc' };
 
 export function shortcutText({ key, mod, shift }: Shortcut, mac = onMac): string {
   const name = keyNames[key] ?? key.toUpperCase();

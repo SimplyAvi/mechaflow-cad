@@ -10,6 +10,7 @@ import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments } from './useDocuments';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
 import { FeatureTree } from './FeatureTree';
+import { SketchBrowser } from './SketchBrowser';
 import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
@@ -67,7 +68,8 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
   }
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
-  const onSketchPoint = useEffectEvent(modeling.clickPoint);
+  const onSketchPoint = useEffectEvent(modeling.click);
+  const onLabel = useEffectEvent(modeling.openDimension);
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
 
   // A ref callback, so the scene exists before the effects below and leaves with its canvas.
@@ -76,7 +78,8 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
     try {
       scene.current = new SceneController(node, {
         onSelect: (id, element) => onPick(id, element), onError: setError, onViewChange: setOrientation,
-        onPlanePick: plane => onPlanePick(plane), onSketchPoint: uv => onSketchPoint(uv),
+        onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
+        onLabel: id => onLabel(id),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -97,6 +100,11 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
   useEffect(() => {
     scene.current?.setSketch(JSON.parse(sketchKey) as SketchPresentation);
   }, [sketchKey]);
+
+  const labelKey = JSON.stringify(modeling.labels);
+  useEffect(() => {
+    scene.current?.setSketchLabels(JSON.parse(labelKey) as typeof modeling.labels);
+  }, [labelKey]);
 
   // After the two effects above, so Fit sees what is now on screen.
   useEffect(() => {
@@ -154,13 +162,11 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
     try { window.localStorage.setItem(SINGLE_KEYS, on ? 'on' : 'off'); } catch { /* kept for this visit */ }
   };
 
-  /** Escape backs out one thing at a time, and never throws away placed points. */
+  /** Escape backs out one thing at a time, and never throws away drawn geometry. */
   const escape = () => {
     if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
-    else if (!sketching) { if (modeling.selection) modeling.select(null); }
-    else if (modeling.draft && modeling.tool) modeling.stopTool();
-    else if (!modeling.draft?.points.length) modeling.cancel();
-    else documents.announce('Points are kept. Finish the sketch, or use Cancel sketch to discard them.');
+    else if (sketching) modeling.escape();
+    else if (modeling.selection) modeling.select(null);
   };
   const saveLatest = useEffectEvent(() => {
     const { save } = commands;
@@ -201,7 +207,7 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
   const instructions = error ? '3D view unavailable'
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
-        ? `${presentation.idle ? 'Drawing tool off' : 'Click to place points'} · Drag to orbit · Scroll to zoom`
+        ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
         : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} onFocus={event => { focused.current = event.target; }}>
@@ -222,8 +228,10 @@ export default function PrecisionWorkspace({ openProject = openBrowserProject }:
 
     <main className={`precision-stage${treeOpen ? ' has-dock' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
-        <DocumentCard documents={documents} />
-        <FeatureTree modeling={modeling} loading={storage === 'opening'} />
+        {sketching ? <SketchBrowser modeling={modeling} /> : <>
+          <DocumentCard documents={documents} />
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} />
+        </>}
       </aside>}
       <div className="precision-viewport">
         <canvas

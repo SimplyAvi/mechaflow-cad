@@ -1,5 +1,6 @@
 import { newPart, resolvePart, type CadDocument, type PartDocument } from './documents';
 import type { SolidPart, Vec3 } from './model';
+import { profileOf } from './sketchGeometry';
 
 export function partFromPrimitive(solid: SolidPart): PartDocument {
   if (solid.feature.kind === 'profile-extrusion') throw Error('A profile is not an imported primitive. Preserve its native feature history.');
@@ -21,8 +22,7 @@ export function documentSolids(document: CadDocument): SolidPart[] {
       if (sketch?.kind !== 'sketch') throw Error('Extrusion has a missing sketch dependency.');
       const plane = part.datumPlanes.find(p => p.id === sketch.planeId);
       if (!plane) throw Error('Sketch has a missing datum plane.');
-      const { points, entities } = structuredClone(sketch);
-      projected = { kind: 'profile-extrusion', plane: plane.plane, profile: { points, entities }, depthMm: feature.depthMm };
+      projected = { kind: 'profile-extrusion', plane: plane.plane, profile: profileOf(sketch), depthMm: feature.depthMm };
     } else throw Error('Missing solid-producing feature. No substitute primitive will be displayed.');
     return { id, name, feature: projected, position: [0, 0, 0], rotation: [0, 0, 0], color: part.body.color, separation: [0, 0, 0] };
   };

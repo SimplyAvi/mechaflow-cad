@@ -47,9 +47,11 @@ Screenshot evidence for the visual CAD authoring MVP is stored at `docs/screensh
 
 The app opens in the WebGL 3D workspace. The classic cockpit described above is at `?workspace=cockpit`, linked from the workspace header as `Classic cockpit`.
 
-The workspace lives in `src/precision/`. A part is modeled by picking a datum plane, drawing one closed loop of lines and 180 degree arcs (by clicking, or by entering U and V), and extruding it. The depth and the first-edge dimension can be edited from the values shown on the model, and the feature tree shares its selection with the viewport. A part holds one sketch and one extrusion. There is no constraint solver, cut, or part insertion yet, and those ribbon commands say why they are unavailable.
+The workspace lives in `src/precision/`. A part is modeled by picking a datum plane, drawing one closed loop of lines and arcs, or a single circle, and extruding it. Geometry is placed with the line, rectangle, circle and arc tools, by clicking or by entering U and V. Constraints and distance, diameter and angle dimensions are applied to selected geometry, and the sketch and each element show whether they are under-defined, fully defined or over-defined; see [sketch constraint solver](sketch-solver.md). The depth and the sketch dimensions can be edited from the values shown on the model, and the feature tree shares its selection with the viewport. A part holds one sketch and one extrusion. There is no cut or part insertion yet, and those ribbon commands say why they are unavailable.
 
 It renders solids from analytic primitives and extruded profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, and an exploded view. The meshes are for display, not exact B-rep solids. It does not talk to the backend.
+
+Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by step inside a sketch; history is kept in memory only. Every command is defined once in `commands.ts`, which drives the ribbon, the tooltips, the hotkeys and the list of shortcuts under Help, where single-key shortcuts can be turned off. A selection filter picks bodies, faces or edges of the display solids.
 
 ### Documents
 

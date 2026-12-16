@@ -4,7 +4,8 @@ import { shortcutText } from './keyboard';
 
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
-  { title: 'Sketch and features', ids: ['newSketch', 'editSketch', 'line', 'arc', 'closeProfile', 'finishSketch', 'removePoint', 'extrude', 'editDepth', 'dimension'] },
+  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
+  { title: 'Features', ids: ['extrude', 'editDepth'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
@@ -12,20 +13,26 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
   commands: Commands; dialog: RefObject<HTMLDialogElement | null>; singleKeys: boolean; onSingleKeys: (on: boolean) => void;
 }) {
   return <dialog ref={dialog} className="precision-help" aria-labelledby="help-title">
+    {/* First in the dialog, so opening it puts focus here and not on a link further down. */}
+    <form method="dialog" className="help-close"><button type="submit">Close</button></form>
     <h2 id="help-title">Using the workspace</h2>
     <dl>
       <dt>Model a part</dt>
-      <dd>New part, New sketch, pick a datum plane, place points until the loop closes, Finish, then Extrude.</dd>
+      <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
+      <dt>Constrain a sketch</dt>
+      <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
       <dt>Pointer</dt>
       <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>
       <dd>Arrows pan, Shift + arrows orbit, + and - zoom, [ and ] step through whatever the selection filter allows.</dd>
       <dt>Keyboard, elsewhere</dt>
-      <dd>Tab moves between areas. Arrows move inside the ribbon, view bars and tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then puts the drawing tool away, then clears the selection.</dd>
+      <dd>Tab moves between areas. Arrows move inside the ribbon, view bars and tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then steps back through a sketch: the unfinished shape, the tool, the selection, then an empty sketch.</dd>
       <dt>Documents</dt>
       <dd>Saving keeps the document in this browser's private storage, which clearing site data removes. Download keeps a copy as a file. Undo history lasts until the document is closed or the page reloads.</dd>
       <dt>What you are seeing</dt>
-      <dd>Display meshes in millimeters, not exact B-rep solids. Sketches have no constraint solver. The sample is not a solved assembly.</dd>
+      <dd>Display meshes in millimeters, not exact B-rep solids. The sample is not a solved assembly.</dd>
+      <dt>Constraint solver</dt>
+      <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
     </dl>
     <h3>Shortcuts</h3>
     <label className="help-toggle">
@@ -47,6 +54,5 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <caption>Standard views</caption>
       <tbody><tr><th scope="row">Front, Back, Left, Right, Top, Bottom, Iso</th><td><kbd>1</kbd> to <kbd>7</kbd></td></tr></tbody>
     </table>}
-    <form method="dialog"><button type="submit">Close</button></form>
   </dialog>;
 }

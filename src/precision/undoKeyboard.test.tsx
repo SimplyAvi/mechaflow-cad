@@ -4,6 +4,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import type { SceneEvents } from './SceneController';
 import type { SketchPresentation } from './SketchScene';
+import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setSketch: vi.fn(), setSelected: vi.fn(), setFilter: vi.fn(), setView: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -14,6 +15,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setDimensions() {}
   setSketch = spies.setSketch;
   setFilter = spies.setFilter;
+  setSketchLabels() {}
   setExploded() {}
   fit() {}
   dispose() {}
@@ -21,7 +23,16 @@ vi.mock('./SceneController', () => ({ SceneController: class {
 
 const events = () => spies.events as Required<SceneEvents>;
 const sketchShown = () => spies.setSketch.mock.lastCall![0] as SketchPresentation;
+const drawn = () => sketchShown().sketches[0].sketch;
 const edges = () => sketchShown().sketches[0]?.sketch.entities.length;
+const browser = () => within(screen.getByRole('navigation', { name: 'Sketch elements' }));
+const pick = (name: string) => fireEvent.click(browser().getByRole('button', { name: new RegExp(`^${name}(,|$)`) }));
+const relations = () => [...drawn().constraints, ...drawn().dimensions].map(item => item.kind).sort();
+const newSketchOnXY = () => {
+  command('New part');
+  command('New sketch');
+  fireEvent.click(screen.getByRole('button', { name: 'XY' }));
+};
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const button = (name: string) => commands().getByRole('button', { name });
 const command = (name: string) => fireEvent.click(button(name));
@@ -42,6 +53,7 @@ const addPoint = (u: number, v: number) => {
 };
 
 async function workspace() {
+  await loadSketchSolver();
   const memory = memoryProject();
   render(<PrecisionWorkspace openProject={async () => memory.directory} />);
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
@@ -54,7 +66,7 @@ function modelBlock() {
   fireEvent.click(screen.getByRole('button', { name: 'XY' }));
   for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) addPoint(u, v);
   act(() => viewport().focus());
-  press('c');
+  press('C', { shiftKey: true });
   press('Enter');
   press('e');
   fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: '12' } });
@@ -125,7 +137,7 @@ describe('undo, redo and the keyboard', () => {
     expect(row(/Extrude, ?12 mm/)).toBeVisible();
     undo();
     expect(tree().queryByRole('button', { name: /Extrude/ })).not.toBeInTheDocument();
-    expect(row(/Sketch, ?4 edges/)).toBeVisible();
+    expect(row(/^Sketch/)).toBeVisible();
     undo();
     expect(tree().getByText('No features yet. Start with a sketch.')).toBeVisible();
     expect(button('Undo')).toHaveAttribute('aria-disabled', 'true');
@@ -174,29 +186,122 @@ describe('undo, redo and the keyboard', () => {
     expect(button('Undo')).toHaveAccessibleDescription(/Undo Extrude/);
   });
 
-  it('Escape closes an editor, then puts the tool away, then discards an empty sketch', async () => {
+  it('takes back every drawing tool one placed point at a time', async () => {
+    await workspace();
+    newSketchOnXY();
+    for (const [key, points, count] of [['r', [[0, 0], [40, 20]], 4], ['c', [[80, 0], [90, 0]], 5], ['a', [[0, 40], [20, 40], [10, 50]], 6], ['l', [[60, 40], [70, 50]], 7]] as const) {
+      press(key);
+      const before = edges();
+      for (const [u, v] of points) addPoint(u, v);
+      expect(edges()).toBe(count);
+      for (let i = 0; i < points.length; i++) undo();
+      expect(edges()).toBe(before);
+      for (let i = 0; i < points.length; i++) redo();
+      expect(edges()).toBe(count);
+      // Leave no run of edges for the next tool to continue.
+      press('v');
+    }
+  });
+
+  it('brings back the tool that was placing a shape when undo restores its clicks', async () => {
+    await workspace();
+    newSketchOnXY();
+    press('r');
+    addPoint(0, 0);
+    addPoint(40, 20);
+    press('c');
+    undo();
+    expect(button('Rectangle')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: 'Sketch' })).toHaveTextContent('Place the opposite corner.');
+  });
+
+  it('undoes and redoes constraints, dimensions and deletions', async () => {
+    await workspace();
+    newSketchOnXY();
+    addPoint(10, 10);
+    addPoint(50, 13);
+    press('v');
+    pick('Line 1');
+    command('Horizontal');
+    const level = () => drawn().points.map(point => point.uv[1]);
+    expect(relations()).toEqual(['horizontal']);
+    expect(level()[0]).toBeCloseTo(level()[1]);
+    undo();
+    expect(status()).toHaveTextContent('Undid Horizontal constraint.');
+    expect(relations()).toEqual([]);
+    expect(level()).toEqual([10, 13]);
+    redo();
+    expect(relations()).toEqual(['horizontal']);
+
+    pick('Line 1');
+    press('d');
+    fireEvent.change(screen.getByLabelText('Distance (mm)'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply dimension' }));
+    expect(relations()).toEqual(['distance', 'horizontal']);
+    undo();
+    expect(relations()).toEqual(['horizontal']);
+    redo();
+    expect(relations()).toEqual(['distance', 'horizontal']);
+
+    fireEvent.click(browser().getByRole('button', { name: /^Remove Horizontal/ }));
+    expect(relations()).toEqual(['distance']);
+    undo();
+    expect(relations()).toEqual(['distance', 'horizontal']);
+
+    pick('Line 1');
+    press('Delete');
+    expect(edges()).toBe(0);
+    expect(relations()).toEqual([]);
+    undo();
+    expect(edges()).toBe(1);
+    expect(relations()).toEqual(['distance', 'horizontal']);
+    redo();
+    expect(edges()).toBe(0);
+  });
+
+  it('gives no two commands on screen the same hotkey', async () => {
+    await workspace();
+    const unique = () => {
+      // New sketch and Edit sketch, Extrude and Edit depth, share a key; only one of each can run.
+      const keys = [...document.querySelectorAll<HTMLElement>('[aria-keyshortcuts]')]
+        .filter(item => item.getAttribute('aria-disabled') !== 'true').map(item => item.getAttribute('aria-keyshortcuts'));
+      expect(keys).toEqual([...new Set(keys)]);
+    };
+    modelBlock();
+    unique();
+    press('s');
+    pick('Line 1');
+    unique();
+    expect(button('Rectangle')).toHaveAttribute('aria-keyshortcuts', 'R');
+    expect(button('Circle')).toHaveAttribute('aria-keyshortcuts', 'C');
+    expect(button('Close profile')).toHaveAttribute('aria-keyshortcuts', 'Shift+C');
+  });
+
+  it('Escape closes an editor, steps back through the sketch, then discards an empty one', async () => {
     await workspace();
     command('New part');
     press('s');
     fireEvent.click(screen.getByRole('button', { name: 'XY' }));
     press('a');
-    expect(button('Arc 180°')).toHaveAttribute('aria-pressed', 'true');
-    press('Escape');
-    expect(button('Arc 180°')).toHaveAttribute('aria-pressed', 'false');
-    expect(sketchShown().idle).toBe(true);
-    act(() => events().onSketchPoint([0, 0]));
-    expect(sketchShown().sketches[0].sketch.points).toHaveLength(0);
+    expect(button('Arc')).toHaveAttribute('aria-pressed', 'true');
     press('l');
-    expect(sketchShown().idle).toBe(false);
-    act(() => events().onSketchPoint([0, 0]));
-    act(() => events().onSketchPoint([40, 0]));
+    act(() => events().onSketchPoint([0, 0], 1));
+    act(() => events().onSketchPoint([40, 0], 1));
+    // The open run ends, then the tool is put away.
+    press('Escape');
+    press('Escape');
+    expect(button('Select')).toHaveAttribute('aria-pressed', 'true');
+    pick('Line 1');
     press('d');
-    expect(screen.getByLabelText('First-edge distance (mm)')).toBeVisible();
+    expect(screen.getByLabelText('Distance (mm)')).toBeVisible();
     press('Escape');
-    expect(screen.queryByLabelText('First-edge distance (mm)')).not.toBeInTheDocument();
-    press('Backspace');
-    press('Backspace');
+    expect(screen.queryByLabelText('Distance (mm)')).not.toBeInTheDocument();
     press('Escape');
+    expect(browser().getByRole('button', { name: /^Line 1/ })).toHaveAttribute('aria-pressed', 'false');
+    press('Escape');
+    expect(status()).toHaveTextContent('The drawing is kept.');
+    pick('Line 1');
+    press('Backspace');
     press('Escape');
     expect(screen.queryByRole('region', { name: 'Sketch' })).not.toBeInTheDocument();
   });
@@ -249,6 +354,23 @@ describe('undo, redo and the keyboard', () => {
     expect(extrude).toHaveFocus();
   });
 
+  it('makes the sketch list one tab stop, walked with arrows', async () => {
+    await workspace();
+    newSketchOnXY();
+    press('r');
+    addPoint(0, 0);
+    addPoint(40, 20);
+    const stops = () => browser().getAllByRole('button').filter(item => item.tabIndex === 0);
+    expect(stops()).toHaveLength(1);
+    act(() => stops()[0].focus());
+    press('ArrowDown');
+    expect(browser().getByRole('button', { name: /^Line 2,/ })).toHaveFocus();
+    press('End');
+    press('ArrowRight');
+    expect(document.activeElement).toHaveAccessibleName(/^Remove /);
+    expect(stops()).toHaveLength(2); // the row and its own Remove
+  });
+
   it('makes each toolbar one tab stop', async () => {
     await workspace();
     modelBlock();
@@ -273,6 +395,7 @@ describe('undo, redo and the keyboard', () => {
     expect(spies.setView).toHaveBeenLastCalledWith('isometric');
     press('?', { shiftKey: true });
     const help = screen.getByRole('dialog');
+    expect(within(help).getAllByRole('button')[0]).toHaveAccessibleName('Close');
     fireEvent.click(within(help).getByRole('checkbox', { name: 'Single-key shortcuts' }));
     fireEvent.click(within(help).getByRole('button', { name: 'Close' }));
     act(() => { (help as HTMLDialogElement).close(); });

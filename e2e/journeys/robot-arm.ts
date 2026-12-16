@@ -44,6 +44,8 @@ export const robotArm: Journey = {
     shared.workspaceSolids('arm'),
     shared.workspaceDocument('arm', 'Elbow'),
     shared.featureHistory('arm', 'Elbow'),
+    shared.sketchConstraints('arm'),
+    shared.sketchCircle('arm'),
     shared.keyboardModel('arm'),
     shared.undoRedo('arm'),
     shared.keyboardSelection('arm'),

@@ -9,7 +9,7 @@ The `Design acceptance gate` CI job builds the app, starts the real FastAPI back
 
 Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
 
-In the 3D workspace, a sample assembly renders, can be selected and measured, and explodes, a named part document can be saved and survives a reload, and a part can be sketched and extruded into a solid. The same part can be modeled with the keyboard alone, edits and sketch points can be undone and redone, the feature tree can be walked with arrows, and faces and edges can be picked through the selection filter.
+In the 3D workspace, a sample assembly renders, can be selected and measured, and explodes, a named part document can be saved and survives a reload, a part can be sketched and extruded into a solid, and a sketch can be constrained from under-defined to fully defined, shows when it is over-defined, and drives the size of its solid. The same part can be modeled with the keyboard alone, edits, sketch geometry and constraints can be undone and redone, the feature tree can be walked with arrows, and faces and edges can be picked through the selection filter.
 
 It does not prove that the model is real CAD. Cockpit parts are still box and cylinder proxies, joint types are labels, and the analysis is screening, not FEA. The steps that would prove more are written already and marked pending.
 
@@ -56,7 +56,7 @@ The pull request that builds a feature:
 
 ## The new workspace
 
-The modeling workspace is the default entry, so its steps open `/`, and cockpit steps open `/?workspace=cockpit`. Both paths are set in `e2e/gate/environment.ts` (`GATE_WORKSPACE_PATH` overrides the first). Required steps cover what the workspace does today: the sample assembly renders, can be measured and explodes, a part document survives a reload, and a sketch extrudes into a solid.
+The modeling workspace is the default entry, so its steps open `/`, and cockpit steps open `/?workspace=cockpit`. Both paths are set in `e2e/gate/environment.ts` (`GATE_WORKSPACE_PATH` overrides the first). Required steps cover what the workspace does today: the sample assembly renders, can be measured and explodes, a part document survives a reload, a sketch extrudes into a solid, and the sketch constraint solver reports each definition state.
 
 When a workspace step replaces a cockpit step, retire the old id in `required-steps.json`: remove it from `required` and add `"retired": { "<old id>": "<new required id>" }`.
 

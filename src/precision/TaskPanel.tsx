@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { stateNames } from './SketchBrowser';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
-import { isClosed, profileDimension, SKETCH_SNAP_TEXT } from './sketchDraft';
+import type { SketchDimension } from './documents';
+import { canCloseLoop, SKETCH_SNAP_TEXT, type Draft, type SketchTool } from './sketchDraft';
+import { elementNames, isProfileClosed } from './sketchGeometry';
+import type { SketchAnalysis } from './sketchSolver';
 import { lengthText, sketchPlanes, type Modeling } from './useModeling';
 
 /* The panel over the bottom-right of the viewport: whatever the current step needs. */
@@ -13,18 +17,19 @@ const sizeNames = (part: SolidPart) => part.feature.kind === 'extrusion' || part
   ? ['Size U', 'Size V', 'Depth']
   : ['Local X', 'Local Y', 'Local Z'];
 
-/** One length, entered in display units and handed on in millimeters. */
-function LengthForm({ label, submit, initialMm, units, onSubmit }: {
-  label: string; submit: string; initialMm: number; units: AuthoringUnit; onSubmit: (valueMm: number) => boolean;
+/** One length, entered in display units and handed on in millimeters; or an angle in degrees. */
+function LengthForm({ label, submit, initial, units, onSubmit }: {
+  label: string; submit: string; initial: number; units: AuthoringUnit | '°'; onSubmit: (value: number) => void;
 }) {
-  const [value, setValue] = useState(() => String(Number(lengthFromMm(initialMm, units).toFixed(4))));
+  const [value, setValue] = useState(() => String(Number((units === '°' ? initial : lengthFromMm(initial, units)).toFixed(4))));
   const send = (event: FormEvent) => {
     event.preventDefault();
-    onSubmit(lengthToMm(value.trim() ? Number(value) : NaN, units));
+    const entered = value.trim() ? Number(value) : NaN;
+    onSubmit(units === '°' ? entered : lengthToMm(entered, units));
   };
   return <form className="length-form" onSubmit={send}>
     <label>{label} ({units})
-      <input name="length" autoFocus inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} />
+      <input name="length" autoFocus inputMode="decimal" value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
     </label>
     <button type="submit" className="is-primary">{submit}</button>
   </form>;
@@ -34,82 +39,119 @@ function Problem({ modeling }: { modeling: Modeling }) {
   return modeling.problem ? <p className="panel-problem" role="alert">{modeling.problem}</p> : null;
 }
 
-/** Depth or profile dimension, whichever the ribbon or an on-model value opened. */
-function FeatureEditor({ modeling, onClose, onDone }: { modeling: Modeling; onClose: () => void; onDone: () => void }) {
-  const { panel, units, extrusion, sketch, draft } = modeling;
-  const profile = draft ?? sketch;
-  // An accepted value closes the editor, so focus has to go somewhere.
-  const submit = (apply: (valueMm: number) => boolean) => (valueMm: number) => {
-    const accepted = apply(valueMm);
-    if (accepted) onDone();
-    return accepted;
-  };
+function Heading({ title, onClose }: { title: string; onClose: () => void }) {
+  return <div className="panel-heading">
+    <h2>{title}</h2>
+    <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
+  </div>;
+}
+
+/** Extrusion depth, whichever the ribbon or the on-model size opened. */
+function DepthEditor({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
+  const { units, extrusion } = modeling;
   return <>
-    <div className="panel-heading">
-      <h2>{panel === 'depth' ? (extrusion ? 'Edit depth' : 'Extrude') : 'Profile dimension'}</h2>
-      <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
-    </div>
-    {panel === 'depth' && <LengthForm key="depth" label="Extrusion depth" submit={extrusion ? 'Apply depth' : 'Create extrusion'}
-      initialMm={extrusion?.depthMm ?? 10} units={units} onSubmit={submit(modeling.extrude)} />}
-    {panel === 'dimension' && profile && <>
-      <LengthForm key="dimension" label="First-edge distance" submit="Scale profile"
-        initialMm={profileDimension(profile)?.valueMm ?? 40} units={units} onSubmit={submit(modeling.resize)} />
-      <p className="panel-note">Scales the whole profile from the first point. Depth does not change. This is not a constraint solver.</p>
-    </>}
+    <Heading title={extrusion ? 'Edit depth' : 'Extrude'} onClose={onClose} />
+    <LengthForm key="depth" label="Extrusion depth" submit={extrusion ? 'Apply depth' : 'Create extrusion'}
+      initial={extrusion?.depthMm ?? 10} units={units} onSubmit={modeling.extrude} />
   </>;
 }
 
-function SketchPanel({ modeling, onClose, onDone }: { modeling: Modeling; onClose: () => void; onDone: () => void }) {
-  const { session, draft, units, tool, clockwise, panel } = modeling;
+const dimensionLabels = { distance: 'Distance', diameter: 'Diameter', angle: 'Angle' } as const;
+
+function DimensionEditor({ modeling, target, onClose }: { modeling: Modeling; target: SketchDimension; onClose: () => void }) {
+  return <>
+    <Heading title="Dimension" onClose={onClose} />
+    <LengthForm key={target.id} label={dimensionLabels[target.kind]} submit="Apply dimension"
+      initial={target.kind === 'angle' ? target.valueDeg : target.valueMm}
+      units={target.kind === 'angle' ? '°' : modeling.units} onSubmit={modeling.applyDimension} />
+  </>;
+}
+
+/** The sketch's definition state, spoken when it changes. */
+function Definition({ analysis }: { analysis: SketchAnalysis }) {
+  const { state, dof, conflicting, problem, sketch } = analysis;
+  if (!sketch.points.length) return null;
+  const detail = state === 'under' ? `${dof} ${dof === 1 ? 'degree' : 'degrees'} of freedom`
+    : state === 'over' ? (problem ?? (conflicting.length ? 'conflicting constraints' : 'a constraint repeats others')) : '';
+  const name = stateNames[state];
+  return <p className={`definition is-${state}`} role="status">
+    <span className="state-mark" aria-hidden="true" />
+    <strong>{name[0].toUpperCase() + name.slice(1)}</strong>{detail && ` · ${detail}`}
+  </p>;
+}
+
+function SolverStatus({ modeling }: { modeling: Modeling }) {
+  if (modeling.solverStatus === 'loading') return <p className="panel-note" role="status">Loading the constraint solver…</p>;
+  if (modeling.solverStatus === 'failed') return <div className="panel-problem" role="alert">
+    <p>The constraint solver could not start. You can still draw; constraints are not being applied.</p>
+    <button type="button" onClick={modeling.retrySolver}>Try again</button>
+  </div>;
+  return null;
+}
+
+/** What the current tool expects next. */
+function nextStep(draft: Draft, tool: SketchTool): string {
+  const { chain, pending, sketch } = draft;
+  if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension.';
+  if (tool === 'rectangle') return pending.length ? 'Place the opposite corner.' : 'Place one corner.';
+  if (tool === 'circle') return pending.length ? 'Place a point on the circle.' : 'Place the center.';
+  if (tool === 'arc') {
+    const step = pending.length + (chain ? 1 : 0);
+    return step === 0 ? 'Place the start of the arc.' : step === 1 ? 'Place the end of the arc.' : 'Place a point the arc passes through.';
+  }
+  if (!chain) return isProfileClosed(sketch) ? 'Loop closed. Finish the sketch.' : 'Click the plane to place the first point, or enter U and V.';
+  return chain.first === chain.last ? 'Start point placed. Add the next point.'
+    : 'Add points, then close the loop: click the start point or use Close profile.';
+}
+
+function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
+  const { session, draft, units, tool, panel, target, picked, analysis } = modeling;
   const [u, setU] = useState('0');
   const [v, setV] = useState('0');
   // While nothing is being typed, undo in these fields means undo the last point.
   const [typing, setTyping] = useState(false);
   const firstPlane = useRef<HTMLButtonElement>(null);
+  const choosingPlane = !session!.editing && !session!.plane;
   // Choosing the plane is the next step, so the keyboard starts there.
-  useEffect(() => { firstPlane.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (choosingPlane) firstPlane.current?.focus({ preventScroll: true }); }, [choosingPlane]);
   const add = (event: FormEvent) => {
     event.preventDefault();
     setTyping(false);
     modeling.point([u, v].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units)) as [number, number]);
   };
-  const closed = draft ? isClosed(draft) : false;
-  const progress = !tool ? 'Drawing tool off. Press L or A to keep drawing.'
-    : !draft?.points.length ? 'Click the plane to place the first point, or enter U and V.'
-    : !draft.entities.length ? 'Start point placed. Add the next point.'
-      : closed ? 'Loop closed. Finish the sketch.'
-        : 'Add points, then close the loop: click the start point or use Close profile.';
-  const canChangePlane = !session!.editing && !draft?.points.length;
+  const canChangePlane = !session!.editing && !draft?.sketch.points.length && !draft?.pending.length;
+  const names = draft && picked.length ? elementNames(draft.sketch) : null;
+  const edges = draft?.sketch.entities.length ?? 0;
 
   return <section className="task-panel" data-workspace-overlay="true" aria-label="Sketch">
-    {panel === 'dimension' ? <FeatureEditor modeling={modeling} onClose={onClose} onDone={onDone} /> : <>
-      <div className="panel-heading">
-        <h2>{session!.plane ? `Sketch on ${session!.plane}` : 'New sketch'}</h2>
-        <button type="button" onClick={modeling.cancel}>Cancel sketch</button>
-      </div>
-      {canChangePlane && <div className="plane-buttons" role="group" aria-label="Sketch plane">
-        {sketchPlanes.map((plane, index) => <button key={plane} ref={index ? undefined : firstPlane} type="button" aria-pressed={session!.plane === plane}
-          onClick={() => modeling.pickPlane(plane)}
-          onPointerEnter={() => modeling.setPreviewPlane(plane)} onPointerLeave={() => modeling.setPreviewPlane(null)}
-          onFocus={() => modeling.setPreviewPlane(plane)} onBlur={() => modeling.setPreviewPlane(null)}>{plane}</button>)}
-      </div>}
-      {!session!.plane ? <p>Click a plane in the viewport, or use a button above.</p> : <>
-        <p className="panel-progress" role="status">{progress}</p>
-        <form className="point-form" onSubmit={add}>
-          <label>U ({units})<input name="point-u" aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
-          <label>V ({units})<input name="point-v" aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
-          <button type="submit" disabled={closed}>Add point</button>
-        </form>
-        {tool === 'arc' && <label className="panel-check">
-          <input name="clockwise" type="checkbox" checked={clockwise} onChange={event => modeling.setClockwise(event.target.checked)} />Clockwise arc
-        </label>}
-        <p className="panel-note">
-          {tool === 'arc' ? 'Semicircle: the next point is the other end of its diameter. ' : ''}
-          {draft!.entities.length} {draft!.entities.length === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}
-        </p>
+    <div className="panel-heading">
+      <h2>{session!.plane ? `Sketch on ${session!.plane}` : 'New sketch'}</h2>
+      <button type="button" onClick={modeling.cancel}>Cancel sketch</button>
+    </div>
+    {canChangePlane && <div className="plane-buttons" role="group" aria-label="Sketch plane">
+      {sketchPlanes.map((plane, index) => <button key={plane} ref={index ? undefined : firstPlane} type="button" aria-pressed={session!.plane === plane}
+        onClick={() => modeling.pickPlane(plane)}
+        onPointerEnter={() => modeling.setPreviewPlane(plane)} onPointerLeave={() => modeling.setPreviewPlane(null)}
+        onFocus={() => modeling.setPreviewPlane(plane)} onBlur={() => modeling.setPreviewPlane(null)}>{plane}</button>)}
+    </div>}
+    {!draft ? <p>Click a plane in the viewport, or use a button above.</p> : <>
+      {analysis && <Definition analysis={analysis} />}
+      <SolverStatus modeling={modeling} />
+      {panel === 'dimension' && target ? <DimensionEditor modeling={modeling} target={target} onClose={onClose} /> : <>
+        <p className="panel-progress">{nextStep(draft, tool)}</p>
+        {tool === 'select'
+          ? <p className="panel-note">{names ? `Selected: ${picked.map(id => names.get(id)).join(', ')}` : 'Nothing selected. The sketch list offers the same choices.'}</p>
+          : <>
+            <form className="point-form" onSubmit={add}>
+              <label>U ({units})<input name="point-u" aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
+              <label>V ({units})<input name="point-v" aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
+              <button type="submit">Add point</button>
+            </form>
+            <p className="panel-note">{edges} {edges === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}</p>
+          </>}
         <div className="panel-actions">
-          <button type="button" disabled={!draft!.entities.length || closed} onClick={modeling.closeProfile}>Close profile</button>
-          <button type="button" className="is-primary" disabled={!draft!.entities.length} onClick={modeling.finish}>Finish sketch</button>
+          <button type="button" disabled={!canCloseLoop(draft)} onClick={modeling.closeProfile}>Close profile</button>
+          <button type="button" className="is-primary" disabled={!edges} onClick={modeling.finish}>Finish sketch</button>
         </div>
       </>}
     </>}
@@ -120,10 +162,10 @@ function SketchPanel({ modeling, onClose, onDone }: { modeling: Modeling; onClos
 export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
   const { sketching, panel, selected, element, units, part, sketch, selection, select } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
-  if (sketching) return <SketchPanel modeling={modeling} onClose={close} onDone={onDone} />;
+  if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
 
-  if (panel) return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
-    <FeatureEditor modeling={modeling} onClose={close} onDone={onDone} />
+  if (panel === 'depth') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
+    <DepthEditor modeling={modeling} onClose={close} />
     <Problem modeling={modeling} />
   </section>;
 
@@ -155,9 +197,10 @@ export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: ()
   // The next step, when a finished sketch has not been turned into a solid.
   if (part && sketch && !part.body && selection?.kind !== 'plane') return <section className="task-panel" data-workspace-overlay="true" aria-label="Next step">
     <div className="panel-heading"><h2>Sketch ready</h2></div>
+    {modeling.analysis && <Definition analysis={modeling.analysis} />}
     <p>Extrude the closed profile to make a solid.</p>
     <div className="panel-actions">
-      <button type="button" onClick={modeling.editSketch}>Edit sketch</button>
+      <button type="button" onClick={() => modeling.editSketch()}>Edit sketch</button>
       <button type="button" className="is-primary" onClick={() => modeling.openPanel('depth')}>Extrude…</button>
     </div>
     <Problem modeling={modeling} />

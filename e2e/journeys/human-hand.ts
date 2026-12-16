@@ -35,6 +35,7 @@ export const humanHand: Journey = {
     shared.editDimension('hand', 'Index proximal', 0.045),
     shared.workspaceDocument('hand', 'Index proximal'),
     shared.featureHistory('hand', 'Index proximal'),
+    shared.sketchConstraints('hand'),
     shared.joinParts('hand', joints),
     shared.mateMovesChain('hand', 'Index proximal', 'Index distal'),
     shared.motionSemantics('hand', 'Palm', 'Index distal', 'Free'),

@@ -6,10 +6,12 @@ import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
 import type { SketchPresentation } from './SketchScene';
 import type { DimensionContent } from './ProjectedDimensions';
+import type { SketchLabel } from './sketchLabels';
+import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -19,6 +21,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setDimensions = spies.setDimensions;
   setSketch = spies.setSketch;
   setFilter() {}
+  setSketchLabels = spies.setSketchLabels;
   fit() {}
   setExploded() {}
   dispose() {}
@@ -27,6 +30,10 @@ vi.mock('./SceneController', () => ({ SceneController: class {
 const events = () => spies.events as Required<SceneEvents>;
 const sketchShown = () => spies.setSketch.mock.lastCall![0] as SketchPresentation;
 const callout = () => spies.setDimensions.mock.lastCall![0] as DimensionContent | null;
+const labels = () => (spies.setSketchLabels.mock.lastCall![0] as SketchLabel[]).map(label => label.text);
+const browser = () => within(screen.getByRole('navigation', { name: 'Sketch elements' }));
+const pick = (name: string) => fireEvent.click(browser().getByRole('button', { name: new RegExp(`^${name}(,|$)`) }));
+const definition = () => within(screen.getByRole('region', { name: 'Sketch' })).getAllByRole('status')[0];
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const command = (name: string) => fireEvent.click(commands().getByRole('button', { name }));
 const click = (name: string, region?: string) => fireEvent.click(
@@ -47,6 +54,7 @@ const enterLength = (label: string, value: string, submit: string) => {
 };
 
 async function workspace() {
+  await loadSketchSolver();
   const memory = memoryProject();
   const openProject = async () => memory.directory;
   const mount = async () => {
@@ -92,12 +100,12 @@ describe('sketch and extrude a part', () => {
     // The camera turns to face the plane, so U is right and V is up.
     expect(spies.setView).toHaveBeenLastCalledWith('front');
 
-    for (const uv of [[0, 0], [40, 0], [40, 20], [0, 20]] as [number, number][]) act(() => events().onSketchPoint(uv));
-    expect(callout()).toMatchObject({ text: '40 mm', anchor: [20, 0, 0] });
-    act(() => events().onSketchPoint([0, 0]));
+    for (const uv of [[0, 0], [40.3, 0.2], [39.8, 20.1], [0, 20]] as [number, number][]) act(() => events().onSketchPoint(uv, 2));
+    // A click near the start point closes onto it.
+    act(() => events().onSketchPoint([0.4, 0.3], 2));
     expect(screen.getByText('Loop closed. Finish the sketch.')).toBeVisible();
     command('Finish sketch');
-    expect(row(/Sketch, ?4 edges/)).toHaveAttribute('aria-current', 'true');
+    expect(row(/^Sketch/)).toHaveAttribute('aria-current', 'true');
     expect(spies.setView).toHaveBeenLastCalledWith('isometric');
     expect(screen.getByRole('region', { name: 'Next step' })).toBeVisible();
 
@@ -119,7 +127,7 @@ describe('sketch and extrude a part', () => {
     expect((await store.documents.open())!.file.document).toMatchObject({ features: [{ kind: 'sketch' }, { kind: 'extrude', depthMm: 12 }] });
     store.view.unmount();
     await store.mount();
-    expect(row(/Sketch, ?4 edges/)).toBeVisible();
+    expect(row(/^Sketch/)).toBeVisible();
     fireEvent.click(row(/Extrude, ?12 mm/));
     expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('Depth12 mm');
   });
@@ -147,7 +155,74 @@ describe('sketch and extrude a part', () => {
     expect(row(/Extrude/)).toHaveFocus();
   });
 
-  it('edits the depth and scales the profile from the model values', async () => {
+  it('constrains a rectangle to fully defined, over-defines it and recovers', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    command('Rectangle');
+    addPoint(0, 0);
+    addPoint(60, 20);
+    expect(definition()).toHaveTextContent('Under-defined · 2 degrees of freedom');
+    command('Select');
+    pick('Line 1');
+    expect(browser().getByRole('button', { name: /^Line 1/ })).toHaveAttribute('aria-pressed', 'true');
+    command('Dimension');
+    enterLength('Distance (mm)', '80', 'Apply dimension');
+    expect(definition()).toHaveTextContent('1 degree of freedom');
+    expect(browser().getByRole('button', { name: /^Line 1, ?fully defined$/ })).toBeVisible();
+    expect(browser().getByRole('button', { name: /^Line 2, ?under-defined$/ })).toBeVisible();
+    pick('Line 2');
+    command('Dimension');
+    enterLength('Distance (mm)', '30', 'Apply dimension');
+    expect(definition()).toHaveTextContent('Fully defined');
+    expect(labels()).toEqual(['80 mm', '30 mm']);
+
+    pick('Line 3');
+    command('Dimension');
+    enterLength('Distance (mm)', '50', 'Apply dimension');
+    expect(definition()).toHaveTextContent('Over-defined · conflicting constraints');
+    expect(browser().getByRole('button', { name: /^Line 3, ?over-defined$/ })).toBeVisible();
+    fireEvent.click(browser().getByRole('button', { name: 'Remove Distance 50 mm · Line 3' }));
+    expect(definition()).toHaveTextContent('Fully defined');
+
+    // Undo brings the conflict back; redoing the removal clears it again.
+    command('Undo');
+    expect(definition()).toHaveTextContent('Over-defined');
+    command('Finish sketch');
+    expect(screen.getByRole('alert')).toHaveTextContent('over-defined');
+    fireEvent.click(browser().getByRole('button', { name: 'Remove Distance 50 mm · Line 3' }));
+    command('Finish sketch');
+    expect(row(/Sketch, ?fully defined/)).toBeVisible();
+    command('Extrude');
+    enterLength('Extrusion depth (mm)', '10', 'Create extrusion');
+    expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('24,000 mm³');
+  });
+
+  it('explains why a constraint is unavailable and refuses one that would collapse a line', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    addPoint(0, 0);
+    addPoint(40, 10);
+    command('Select');
+    expect(commands().getByRole('button', { name: 'Parallel' })).toHaveAccessibleDescription('Select two lines.');
+    pick('Line 1');
+    command('Horizontal');
+    expect(definition()).toHaveTextContent('1 degree of freedom');
+    pick('Line 1');
+    command('Vertical');
+    expect(screen.getByRole('alert')).toHaveTextContent('collapse Line 1');
+    expect(browser().queryByRole('button', { name: /^Remove Vertical/ })).not.toBeInTheDocument();
+    // Delete removes the selection; Ctrl+Z brings it back.
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(browser().queryByRole('button', { name: /^Line 1/ })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(browser().getByRole('button', { name: /^Line 1/ })).toBeVisible();
+  });
+
+  it('edits the depth, and a sketch dimension from the model rebuilds the solid', async () => {
     await workspace();
     extrudedPart();
     act(() => callout()!.onActivate!());
@@ -155,11 +230,24 @@ describe('sketch and extrude a part', () => {
     enterLength('Extrusion depth (mm)', '30', 'Apply depth');
     expect(row(/Extrude, ?30 mm/)).toBeVisible();
 
+    command('Edit sketch');
+    command('Horizontal');
+    pick('Line 1');
+    command('Horizontal');
+    pick('Line 2');
+    command('Vertical');
+    pick('Line 3');
+    command('Horizontal');
+    pick('Line 4');
+    command('Vertical');
+    pick('Line 1');
     command('Dimension');
-    enterLength('First-edge distance (mm)', '80', 'Scale profile');
+    enterLength('Distance (mm)', '80', 'Apply dimension');
+    command('Finish sketch');
+    fireEvent.click(row(/Extrude/));
     const solid = screen.getByRole('region', { name: 'Selected solid' });
     expect(solid).toHaveTextContent('Size U80 mm');
-    expect(solid).toHaveTextContent('Size V40 mm');
+    expect(solid).toHaveTextContent('Size V20 mm');
     expect(solid).toHaveTextContent('Depth30 mm');
 
     command('Edit depth');
@@ -174,19 +262,20 @@ describe('sketch and extrude a part', () => {
     command('Edit sketch');
     // The solid steps aside so the profile is not covered, and returns afterwards.
     expect(spies.setParts.mock.lastCall![0]).toEqual([]);
-    command('Remove point');
-    command('Remove point');
+    pick('Line 4');
+    command('Delete');
     click('Cancel sketch');
     expect(spies.setParts.mock.lastCall![0]).toHaveLength(1);
-    expect(row(/Sketch, ?4 edges/)).toBeVisible();
+    expect(row(/^Sketch/)).toBeVisible();
 
     command('Edit sketch');
-    command('Remove point');
-    command('Remove point');
+    pick('Line 4');
+    command('Delete');
+    command('Line');
     addPoint(0, 20);
-    click('Close profile', 'Sketch');
+    addPoint(0, 0);
     command('Finish sketch');
-    expect(row(/Sketch, ?4 edges/)).toBeVisible();
+    expect(row(/^Sketch/)).toBeVisible();
     fireEvent.click(row(/Extrude, ?12 mm/));
     expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('9,600 mm³');
   });
@@ -196,10 +285,13 @@ describe('sketch and extrude a part', () => {
     command('New part');
     command('New sketch');
     click('XY');
-    command('Arc 180°');
+    command('Arc');
     addPoint(-10, 0);
     addPoint(10, 0);
+    addPoint(0, 10);
+    // The second half runs back to the start of the first.
     addPoint(-10, 0);
+    addPoint(0, -10);
     command('Finish sketch');
     command('Extrude');
     enterLength('Extrusion depth (mm)', '5', 'Create extrusion');
@@ -226,21 +318,18 @@ describe('sketch and extrude a part', () => {
     command('Finish sketch');
     expect(screen.getByRole('alert')).toHaveTextContent('Open profile');
 
-    for (const name of ['New part', 'Save', 'Open…', 'Download']) unavailable(name);
-    command('Save');
-    expect(status()).toHaveTextContent('Finish or cancel the sketch before saving.');
-    command('New part');
+    // The ribbon turns contextual: document commands leave until the sketch ends.
+    expect(commands().queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     await waitFor(() => expect(status()).toHaveTextContent('Finish or cancel the sketch before saving.'));
     expect(screen.getByRole('button', { name: /^Close Part 1/ })).toBeDisabled();
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
-    // Escape puts the tool away but leaves placed points alone; only the button discards them.
-    fireEvent.keyDown(window, { key: 'Escape' });
-    fireEvent.keyDown(window, { key: 'Escape' });
+    // Escape ends the run, then puts the tool away, and leaves placed points alone; only the button discards them.
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('region', { name: 'Sketch' })).toBeVisible();
-    expect(status()).toHaveTextContent('Points are kept.');
+    expect(status()).toHaveTextContent('The drawing is kept.');
     click('Cancel sketch');
     expect(status()).toHaveTextContent('The part is unchanged');
     expect(tree().getByText('No features yet. Start with a sketch.')).toBeVisible();
@@ -255,7 +344,6 @@ describe('sketch and extrude a part', () => {
     for (const [name, reason] of [
       ['Cut', 'Boolean cut is not implemented.'],
       ['Datum plane', 'Only the three default datum planes are available.'],
-      ['Circle', 'Two 180° arcs make one.'],
       ['Extrude', 'Finish a closed sketch first.'],
     ]) {
       const button = commands().getByRole('button', { name });

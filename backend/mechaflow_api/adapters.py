@@ -188,6 +188,22 @@ ADAPTERS: tuple[StubAdapter, ...] = (
     ),
     StubAdapter(
         AdapterStatus(
+            name="capability-heuristic-worker",
+            capability="Rule-of-thumb payload capability screening with explicit review-required estimates",
+            open_source_candidate="Python standard library",
+            status="local_prototype",
+            queue_name="capability-heuristic-local",
+            supported_job_types=[AnalysisJobType.rerate_payload_capability],
+            expected_artifacts=[AnalysisArtifactKind.payload_rerating],
+            notes=[
+                "Produces heuristic estimates only; it does not run FEA or claim solver-derived payload capacity.",
+                "Results remain review-required until replaced by validated analysis artifacts.",
+            ],
+        ),
+        command_hint="Run the local capability heuristic boundary and label all outputs as estimates requiring engineering review.",
+    ),
+    StubAdapter(
+        AdapterStatus(
             name="calculix-fea-worker",
             capability="Static structural solve, result extraction, and review-required report packaging",
             open_source_candidate="CalculiX",

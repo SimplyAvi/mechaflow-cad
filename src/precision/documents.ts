@@ -5,21 +5,30 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.0';
+export const DOCUMENT_SCHEMA_VERSION = '2.1';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
 export type SketchEntity =
   | { id: string; kind: 'line'; start: string; end: string }
-  | { id: string; kind: 'arc'; start: string; end: string; center: string; clockwise: boolean };
-export interface SketchDimension {
-  id: string; kind: 'distance'; start: string; end: string; valueMm: number;
-}
+  | { id: string; kind: 'arc'; start: string; end: string; center: string; clockwise: boolean }
+  | { id: string; kind: 'circle'; center: string; radius: number };
+/** The sketch plane's origin: a fixed point every sketch has and none stores. */
+export const ORIGIN = 'origin';
+export type ConstraintKind = 'coincident' | 'horizontal' | 'vertical' | 'parallel' | 'perpendicular' | 'equal' | 'tangent';
+/** `refs` name points and entities in the order the kind reads them. */
+export interface SketchConstraint { id: string; kind: ConstraintKind; refs: string[] }
+/** Driving dimensions: the solver moves geometry to honour them. */
+export type SketchDimension =
+  | { id: string; kind: 'distance'; start: string; end: string; valueMm: number }
+  | { id: string; kind: 'diameter'; entityId: string; valueMm: number }
+  // From line a to line b, each read start to end unless flipped. `sign` is the turn direction.
+  | { id: string; kind: 'angle'; a: string; b: string; flipA: boolean; flipB: boolean; sign: 1 | -1; valueDeg: number };
 export interface SketchFeature {
   id: string; kind: 'sketch'; name: string; planeId: string;
   points: SketchPoint[]; entities: SketchEntity[]; dimensions: SketchDimension[];
-  // Coincidence is structural: adjacent entities refer to the same point identity.
-  constraints: { id: string; kind: 'coincident'; pointId: string }[];
+  // Connected edges share point identities; constraints join or relate what is separate.
+  constraints: SketchConstraint[];
   metadata: Metadata;
 }
 export type PartFeature = SketchFeature

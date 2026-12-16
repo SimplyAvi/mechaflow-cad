@@ -5,21 +5,23 @@ import { openDocument, saveDocument } from './documentFile';
 import { newPart, type PartDocument } from './documents';
 import { createGeometry, volumeMm3, type SketchPlane } from './model';
 import { extrudeSketch, partVisibility, replaceSketch, setPartVisibility, sketchOf } from './partAuthoring';
-import { PROFILE_CHORD_TOLERANCE_MM } from './profile';
-import { addPoint, closeLoop, finishSketch, isClosed, newSketch, profileDimension, resizeSketch, undoPoint } from './sketchDraft';
+import { closedProfile, PROFILE_CHORD_TOLERANCE_MM } from './profile';
+import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch } from './sketchDraft';
+import { isProfileClosed, profileOf } from './sketchGeometry';
 
 type Points = [number, number][];
 function draw(part: PartDocument, points: Points, plane: SketchPlane = 'XY') {
-  return points.reduce((sketch, point) => addPoint(sketch, point, 'line'), newSketch(part.datumPlanes.find(item => item.plane === plane)!.id));
+  return points.reduce((draft, point) => addPoint(draft, point, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === plane)!.id)));
 }
 const rectangle: Points = [[0, 0], [40, 0], [40, 20], [0, 20]];
 
 /** A "D": three sides and a half circle. */
 function dShape(part: PartDocument, plane: SketchPlane) {
-  let sketch = draw(part, [[0, -10], [20, -10]], plane);
-  sketch = addPoint(sketch, [20, 10], 'arc');
-  sketch = addPoint(sketch, [0, 10], 'line');
-  return closeLoop(sketch);
+  let draft = draw(part, [[0, -10], [20, -10]], plane);
+  draft = addPoint(draft, [20, 10], 'arc');
+  draft = addPoint(draft, [30, 0], 'arc');
+  draft = addPoint(draft, [0, 10], 'line');
+  return closeLoop(draft);
 }
 
 /** Independent check of the display mesh: closed, consistently wound, and its volume. */
@@ -43,45 +45,70 @@ function measure(geometry: BufferGeometry) {
 
 describe('drawing a sketch', () => {
   it('closes on the first point, with shared endpoints and no duplicates', () => {
-    let sketch = draw(newPart(), rectangle);
-    expect(isClosed(sketch)).toBe(false);
-    sketch = addPoint(sketch, [0, 0], 'line');
-    expect(isClosed(sketch)).toBe(true);
-    expect(sketch.points).toHaveLength(4);
-    expect(sketch.entities).toHaveLength(4);
-    expect(() => addPoint(sketch, [5, 5], 'line')).toThrow(/closed/);
-    expect(closeLoop(sketch)).toBe(sketch);
+    let draft = draw(newPart(), rectangle);
+    expect(isProfileClosed(draft.sketch)).toBe(false);
+    draft = addPoint(draft, [0, 0], 'line');
+    expect(isProfileClosed(draft.sketch)).toBe(true);
+    expect(draft.chain).toBeNull();
+    expect(draft.sketch.points).toHaveLength(4);
+    expect(draft.sketch.entities).toHaveLength(4);
+    // A point drawn on the origin is held there.
+    expect(draft.sketch.constraints).toMatchObject([{ kind: 'coincident', refs: [draft.sketch.points[0].id, 'origin'] }]);
   });
 
   it('refuses points that cannot make a profile, leaving the draft as it was', () => {
-    const sketch = draw(newPart(), [[0, 0], [40, 0]]);
-    const before = structuredClone(sketch);
-    expect(() => addPoint(sketch, [40, 0], 'line')).toThrow(/away from the previous/);
-    expect(() => addPoint(sketch, [NaN, 0], 'line')).toThrow(/100,000/);
-    expect(() => addPoint(sketch, [0, 0], 'line')).toThrow();
-    expect(() => addPoint(draw(newPart(), [[0, 0], [40, 0], [40, 20]]), [0, 0], 'arc')).not.toThrow();
-    // The same arc the other way round would cut through the first edge.
-    expect(() => addPoint(draw(newPart(), [[0, 0], [40, 0], [40, 20]]), [0, 0], 'arc', true)).toThrow(/Self-crossing/);
+    const draft = draw(newPart(), [[0, 0], [40, 0]]);
+    const before = structuredClone(draft);
+    expect(() => addPoint(draft, [40, 0], 'line')).toThrow(/away from the previous/);
+    expect(() => addPoint(draft, [NaN, 0], 'line')).toThrow(/100,000/);
+    expect(() => addPoint(draft, [0, 0], 'line')).toThrow();
+    const corner = draw(newPart(), [[0, 0], [40, 0], [40, 20]]);
+    expect(() => addPoint(addPoint(corner, [0, 0], 'arc'), [-5, 25], 'arc')).not.toThrow();
+    // Bulging the other way would cut through the first edge.
+    expect(() => addPoint(addPoint(corner, [0, 0], 'arc'), [30, -5], 'arc')).toThrow(/Self-crossing/);
+    expect(() => addPoint(addPoint(draft, [80, 0], 'arc'), [60, 0], 'arc')).toThrow(/off the straight line/);
+    expect(() => addPoint(draw(newPart(), [...rectangle, [0, 0]]), [40, 0], 'line')).not.toThrow();
     expect(() => addPoint(draw(newPart(), rectangle), [40, 0], 'line')).toThrow(/same point twice/);
-    expect(() => closeLoop(newSketch('plane'))).toThrow(/at least one edge/);
-    expect(sketch).toEqual(before);
+    expect(() => closeLoop(newDraft(newSketch('plane')))).toThrow(/at least one edge/);
+    expect(draft).toEqual(before);
   });
 
-  it('undoes one edge at a time, down to nothing', () => {
-    let sketch = dShape(newPart(), 'XY');
-    expect(sketch.points).toHaveLength(5); // four corners and the arc centre
-    for (const [edges, points] of [[3, 5], [2, 4], [1, 2], [0, 1], [0, 0]]) {
-      sketch = undoPoint(sketch);
-      expect([sketch.entities.length, sketch.points.length]).toEqual([edges, points]);
-      expect(sketch.constraints).toHaveLength(edges);
-    }
+  it('draws a rectangle and a circle from two points each', () => {
+    const plane = newPart().datumPlanes[0].id;
+    let draft = addPoint(newDraft(newSketch(plane)), [5, 5], 'rectangle');
+    expect(draft.sketch.entities).toHaveLength(0);
+    draft = addPoint(draft, [45, 25], 'rectangle');
+    expect(draft.sketch.entities.map(entity => entity.kind)).toEqual(['line', 'line', 'line', 'line']);
+    expect(draft.sketch.constraints.map(constraint => constraint.kind)).toEqual(['horizontal', 'vertical', 'horizontal', 'vertical']);
+    expect(() => addPoint(addPoint(draft, [0, 0], 'rectangle'), [0, 9], 'rectangle')).toThrow(/differ in both/);
+
+    const round = addPoint(addPoint(newDraft(newSketch(plane)), [0, 0], 'circle'), [3, 4], 'circle');
+    expect(round.sketch.entities).toMatchObject([{ kind: 'circle', radius: 5 }]);
+    expect(isProfileClosed(round.sketch)).toBe(true);
+  });
+
+  it('drops a start point that no edge uses when the shape is abandoned', () => {
+    const draft = draw(newPart(), [[0, 0]]);
+    expect(endShape(draft).sketch).toMatchObject({ points: [], constraints: [] });
+  });
+
+  it('orders separately drawn edges joined by coincidence into one outline', () => {
+    let draft = draw(newPart(), [[0, 0], [40, 0]]);
+    draft = addPoint({ ...draft, chain: null }, [0, 30], 'line');
+    draft = addPoint(draft, [0, 1], 'line');
+    draft = addPoint({ ...draft, chain: null }, [40, 1], 'line');
+    draft = addPoint(draft, [1, 30], 'line');
+    const [a, , c, d, e, f] = draft.sketch.points.map(point => point.id);
+    expect(() => closedProfile(profileOf(draft.sketch))).toThrow(/Open profile/);
+    for (const refs of [[a, d], [c, f], [e, draft.sketch.points[1].id]]) draft.sketch.constraints.push({ id: refs.join(), kind: 'coincident', refs });
+    expect(closedProfile(profileOf(draft.sketch)).areaMm2).toBeGreaterThan(500);
   });
 });
 
 describe('from sketch to solid', () => {
   it.each(['XY', 'XZ', 'YZ'] as const)('extrudes a line and arc profile on %s into a closed mesh', plane => {
     let part = newPart();
-    const sketch = dShape(part, plane);
+    const { sketch } = dShape(part, plane);
     part = finishSketch(part, sketch);
     part = extrudeSketch(part, sketch.id, 7);
     const [solid] = documentSolids(part);
@@ -97,25 +124,36 @@ describe('from sketch to solid', () => {
     expect(openDocument(saveDocument(part)).document).toEqual(part);
   });
 
-  it('dimensions the first edge, and scaling to it rebuilds the dependent solid', () => {
+  it('extrudes a circle into a cylinder', () => {
     let part = newPart();
-    const sketch = closeLoop(draw(part, rectangle));
-    expect(profileDimension(sketch)!.valueMm).toBe(40);
+    const { sketch } = addPoint(addPoint(newDraft(newSketch(part.datumPlanes[0].id)), [0, 0], 'circle'), [10, 0], 'circle');
+    part = extrudeSketch(finishSketch(part, sketch), sketch.id, 5);
+    const [solid] = documentSolids(part);
+    expect(volumeMm3(solid.feature)).toBeCloseTo(Math.PI * 100 * 5, 9);
+    const geometry = createGeometry(solid.feature);
+    expect(measure(geometry).open).toBe(0);
+    geometry.dispose();
+    expect(openDocument(saveDocument(part)).document).toEqual(part);
+  });
+
+  it('rebuilds the dependent solid when the sketch is replaced', () => {
+    let part = newPart();
+    const { sketch } = closeLoop(draw(part, rectangle));
     part = extrudeSketch(finishSketch(part, sketch), sketch.id, 10);
     const before = structuredClone(part);
-    const next = resizeSketch(part, sketchOf(part)!, 80);
-    expect(profileDimension(sketchOf(next)!)!.valueMm).toBe(80);
-    expect(volumeMm3(documentSolids(next)[0].feature)).toBe(80 * 40 * 10);
+    const wider = structuredClone(sketchOf(part)!);
+    for (const point of wider.points) point.uv = [point.uv[0] * 2, point.uv[1]];
+    const next = finishSketch(part, wider);
+    expect(volumeMm3(documentSolids(next)[0].feature)).toBe(80 * 20 * 10);
     expect(next.features.map(feature => feature.id)).toEqual(part.features.map(feature => feature.id));
     expect(part).toEqual(before);
-    expect(() => resizeSketch(part, sketchOf(part)!, 0)).toThrow(/greater than zero/);
     expect(() => extrudeSketch(part, sketch.id, 3)).toThrow(/already has a solid/);
     expect(() => replaceSketch(part, { ...sketch, id: 'other' })).toThrow(/existing sketch/);
   });
 
   it('saves show and hide choices beside the geometry', () => {
     let part = newPart();
-    const sketch = closeLoop(draw(part, rectangle));
+    const { sketch } = closeLoop(draw(part, rectangle));
     part = finishSketch(part, sketch);
     expect(partVisibility(part).sketch(sketch.id)).toBe(true);
     part = extrudeSketch(part, sketch.id, 4);

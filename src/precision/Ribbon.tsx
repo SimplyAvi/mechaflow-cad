@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { CommandButton } from './CommandButton';
 import type { CommandId, Commands } from './commands';
 import { useToolbar } from './keyboard';
+import { constraintKinds } from './sketchConstraints';
 import type { AuthoringUnit } from '../types';
 import type { Modeling } from './useModeling';
 
@@ -24,16 +25,18 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   </div>;
 
   return <div {...toolbar} className="precision-ribbon" role="toolbar" aria-label="CAD commands">
-    {group('Document', buttons('newPart', 'newAssembly', 'open', 'save', 'download'))}
-    {group('Edit', buttons('undo', 'redo'))}
-
-    {document?.kind !== 'assembly' && group('Sketch', sketching
-      ? buttons('line', 'arc', 'rectangle', 'circle', 'trim', 'constraints', 'removePoint', 'closeProfile', 'finishSketch', 'cancelSketch')
-      : buttons('newSketch', 'editSketch', 'rectangle', 'circle', 'trim', 'constraints'))}
-
-    {document?.kind !== 'assembly' && group('Features', buttons('extrude', 'editDepth', 'dimension', 'cut', 'datumPlane'))}
-
-    {document?.kind === 'assembly' && group('Assembly', buttons('insert', 'openPart', 'explode', 'editInContext'))}
+    {sketching ? <>
+      {group('Draw', buttons('select', 'line', 'rectangle', 'circle', 'arc'))}
+      {group('Constrain', buttons(...constraintKinds, 'dimension'))}
+      {group('Edit', buttons('undo', 'redo', 'delete'))}
+      {group('Sketch', buttons('closeProfile', 'finishSketch', 'cancelSketch'))}
+    </> : <>
+      {group('Document', buttons('newPart', 'newAssembly', 'open', 'save', 'download'))}
+      {group('Edit', buttons('undo', 'redo'))}
+      {document?.kind !== 'assembly' && group('Sketch', buttons('newSketch', 'editSketch'))}
+      {document?.kind !== 'assembly' && group('Features', buttons('extrude', 'editDepth', 'cut', 'datumPlane'))}
+      {document?.kind === 'assembly' && group('Assembly', buttons('insert', 'openPart', 'explode', 'editInContext'))}
+    </>}
 
     {group('View', <>
       {buttons('tree', 'fit')}

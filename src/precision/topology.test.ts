@@ -22,6 +22,7 @@ const features: [string, SolidFeature, number][] = [
   ['extrusion on XZ', { kind: 'extrusion', plane: 'XZ', size: [40, 20, 10] }, 6],
   ['cylinder', { kind: 'cylinder', radius: 5, length: 30 }, 3],
   ['slot on YZ', { kind: 'profile-extrusion', plane: 'YZ', profile: slot, depthMm: 6 }, 6],
+  ['circle on XY', { kind: 'profile-extrusion', plane: 'XY', profile: { points: [{ id: 'o', uv: [5, 5] }], entities: [{ id: '1', kind: 'circle', center: 'o', radius: 10 }] }, depthMm: 8 }, 3],
 ];
 
 /** The area of each face as the display mesh draws it. */

@@ -11,7 +11,7 @@ const profile = (): SketchFeature => ({
   id: 'sketch', kind: 'sketch', name: 'D profile', planeId: 'plane', metadata: {},
   points: [{ id: 'a', uv: [0, -10] }, { id: 'b', uv: [20, -10] }, { id: 'c', uv: [20, 10] }, { id: 'd', uv: [0, 10] }, { id: 'o', uv: [20, 0] }],
   entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }, { id: 'bc', kind: 'arc', start: 'b', end: 'c', center: 'o', clockwise: false }, { id: 'cd', kind: 'line', start: 'c', end: 'd' }, { id: 'da', kind: 'line', start: 'd', end: 'a' }],
-  dimensions: [{ id: 'width', kind: 'distance', start: 'a', end: 'b', valueMm: 20 }], constraints: [{ id: 'shared-a', kind: 'coincident', pointId: 'a' }],
+  dimensions: [{ id: 'width', kind: 'distance', start: 'a', end: 'b', valueMm: 20 }], constraints: [{ id: 'anchored', kind: 'horizontal', refs: ['ab'] }],
 });
 
 describe('independent native documents and pinned instances', () => {
@@ -124,8 +124,18 @@ describe('composable profile canonical foundation', () => {
     const invalidArc = profile(); invalidArc.points[2].uv = [20, 12]; expect(() => closedProfile(invalidArc)).toThrow('same nonzero radius');
     const crossed = profile(); crossed.entities = [{ id: 'a', kind: 'line', start: 'a', end: 'c' }, { id: 'b', kind: 'line', start: 'c', end: 'b' }, { id: 'c', kind: 'line', start: 'b', end: 'd' }, { id: 'd', kind: 'line', start: 'd', end: 'a' }];
     expect(() => closedProfile(crossed)).toThrow();
-    const invalidDim = newPart(), sketch = profile(); sketch.planeId = invalidDim.datumPlanes[0].id; sketch.dimensions[0].valueMm = 21; invalidDim.features = [sketch];
-    expect(() => saveDocument(invalidDim)).toThrow('Dimension disagrees');
+    const part = newPart(), sketch = profile(); sketch.planeId = part.datumPlanes[0].id; part.features = [sketch];
+    const unmet = structuredClone(part); (unmet.features[0] as typeof sketch).dimensions = [{ id: 'd', kind: 'distance', start: 'a', end: 'b', valueMm: 21 }];
+    expect(() => saveDocument(unmet)).toThrow('Dimension disagrees');
+    for (const broken of [
+      (s: typeof sketch) => { s.dimensions = [{ id: 'd', kind: 'distance', start: 'a', end: 'gone', valueMm: 1 }]; },
+      (s: typeof sketch) => { s.dimensions = [{ id: 'd', kind: 'diameter', entityId: 'ab', valueMm: 1 }]; },
+      (s: typeof sketch) => { s.constraints = [{ id: 'c', kind: 'parallel', refs: ['ab', 'gone'] }]; },
+      (s: typeof sketch) => { s.constraints = [{ id: 'c', kind: 'tangent', refs: ['ab', 'cd'] }]; },
+    ]) {
+      const next = structuredClone(part); broken(next.features[0] as typeof sketch);
+      expect(() => saveDocument(next)).toThrow(/dangling/);
+    }
   });
   it('uses pinned reference identity rather than name matching', () => {
     const a = solidPart(), b = solidPart(); expect(a.name).toBe(b.name);

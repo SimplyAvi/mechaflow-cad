@@ -7,6 +7,10 @@
   --pw-line: #d4dce4;
   --pw-blue: #225f9f;
   --pw-amber: #a65d09;
+  /* Sketch definition states; the viewport strokes use the same three. */
+  --pw-under: #1c6dd0;
+  --pw-full: #16202c;
+  --pw-over: #c32a1b;
   height: 100vh;
   height: 100dvh;
   min-height: 360px;
@@ -195,6 +199,30 @@
 .precision-app .task-panel .panel-note { color: var(--pw-muted); font-size: 11px; }
 .precision-app .task-panel .panel-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
 
+.state-mark { width: 8px; height: 8px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--pw-muted); }
+/* Shape differs as well as color: ring for free, disc for defined, square for conflict. */
+.is-under .state-mark { border-color: var(--pw-under); }
+.is-full .state-mark { border-color: var(--pw-full); background: var(--pw-full); }
+.is-over .state-mark { border-color: var(--pw-over); background: var(--pw-over); border-radius: 0; }
+.precision-app .task-panel .definition { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; padding: 5px 8px; border-radius: 5px; background: #eaf2fc; font-size: 12px; }
+.precision-app .task-panel .definition.is-full { background: #e6e9ed; }
+.precision-app .task-panel .definition.is-over { background: #fbe9e7; color: #8f1d12; }
+
+.sketch-browser .tree-row.is-picked { background: #fdf0db; box-shadow: inset 3px 0 0 var(--pw-amber); }
+/* Picked geometry is amber here as on the canvas, so the row carries the color. */
+.precision-app .sketch-browser .tree-item[aria-pressed="true"]:not(:hover) { background: transparent; color: inherit; }
+.precision-app .sketch-browser ul + h2 { margin-top: 14px; }
+.sketch-browser .tree-row.is-relation .tree-item { gap: 6px; }
+/* A constraint names what it relates, so it wraps rather than clips. */
+.sketch-browser .tree-row.is-relation .tree-label { white-space: normal; }
+.sketch-browser .tree-row.is-over .tree-label, .sketch-browser .tree-row.is-over .tree-detail { color: var(--pw-over); }
+.precision-app .sketch-browser .tree-row .tree-toggle { min-width: 28px; padding: 0; font-size: 16px; }
+
+.sketch-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sketch-label { position: absolute; top: 0; left: 0; width: max-content; padding: 1px 6px; border: 1px solid var(--pw-line); border-radius: 4px; background: var(--pw-surface); color: var(--pw-full); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: auto; cursor: pointer; }
+.sketch-label:hover { background: #dce8f4; }
+.sketch-label.is-over { border-color: var(--pw-over); color: var(--pw-over); }
+
 .projected-dimensions { position: absolute; inset: 0; pointer-events: none; }
 .projected-dimensions[hidden] { display: none; }
 .projected-dimensions svg { position: absolute; width: 100%; height: 100%; overflow: hidden; }
@@ -211,7 +239,9 @@
 .precision-help::backdrop, .precision-dialog::backdrop { background: #26344450; }
 .precision-help dt { font-weight: 600; margin-top: 12px; }
 .precision-help dd { margin: 4px 0; color: var(--pw-muted); }
-.precision-help form { margin-top: 18px; }
+/* Stays in view while the text scrolls under it, and takes no height of its own. */
+.precision-help .help-close { position: sticky; top: -8px; z-index: 1; display: flex; justify-content: flex-end; height: 0; }
+.precision-help .help-close button { height: 30px; margin-top: -4px; }
 .precision-app .precision-help h3 { margin: 18px 0 6px; font-size: 14px; }
 .help-toggle { display: flex; align-items: center; gap: 7px; }
 .precision-app .help-note { color: var(--pw-muted); font-size: 12px; }

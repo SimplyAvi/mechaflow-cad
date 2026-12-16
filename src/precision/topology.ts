@@ -77,6 +77,14 @@ function curves(profile: ProfileOutline): Curve[] {
   const points = new Map(profile.points.map(point => [point.id, point.uv]));
   const gap = (a: UV, b: UV) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   return profile.entities.map(edge => {
+    if (edge.kind === 'circle') {
+      const [u, v] = points.get(edge.center)!, { radius } = edge;
+      return {
+        length: 2 * Math.PI * radius,
+        at: t => [u + radius * Math.cos(t * 2 * Math.PI), v + radius * Math.sin(t * 2 * Math.PI)] as UV,
+        distance: p => Math.abs(gap(p, [u, v]) - radius),
+      };
+    }
     const a = points.get(edge.start)!, b = points.get(edge.end)!;
     if (edge.kind === 'line') {
       const delta: UV = [b[0] - a[0], b[1] - a[1]], length = gap(a, b);
@@ -108,7 +116,8 @@ function profileTopology(feature: Extract<SolidFeature, { kind: 'profile-extrusi
   const edges: EdgeInfo[] = [];
   const edge = (lengthMm: number, points: Vec3[]) => edges.push({ key: `edge-${edges.length}`, label: `Edge ${edges.length + 1}`, lengthMm, points });
   for (const w of [0, depth]) sides.forEach((side, i) => edge(side.length, along(lines[i] ? 1 : CIRCLE_SEGMENTS, t => local(side.at(t), w))));
-  sides.forEach(side => edge(depth, [local(side.at(0), 0), local(side.at(0), depth)]));
+  // A circle has no corner, so no edge runs between its two rims.
+  sides.forEach((side, i) => { if (feature.profile.entities[i].kind !== 'circle') edge(depth, [local(side.at(0), 0), local(side.at(0), depth)]); });
   return {
     faces: [
       { key: 'face-start', label: 'Sketch face', areaMm2: area },

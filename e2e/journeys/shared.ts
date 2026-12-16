@@ -355,6 +355,98 @@ export const featureHistory = (id: string, part: string): Step => ({
   },
 });
 
+/** A new sketch on XY in the new workspace, with one drawing tool chosen. */
+const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') => {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  await page.getByRole('button', { name: 'New part' }).first().click();
+  await page.getByRole('button', { name: 'New sketch' }).first().click();
+  await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
+  await page.getByRole('button', { name: tool, exact: true }).click();
+
+  const elements = page.getByRole('navigation', { name: 'Sketch elements' });
+  return {
+    elements,
+    /** The sketch's definition state, as the sketch panel announces it. */
+    state: page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status'),
+    entity: (name: string, definition: string) => expect(elements.getByRole('button', { name: new RegExp(`^${name} ?, ?${definition}$`) })).toBeVisible(),
+    addPoint: async (u: number, v: number) => {
+      await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
+      await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
+      await page.getByRole('button', { name: 'Add point' }).click();
+    },
+    dimension: async (element: string, field: RegExp, value: number) => {
+      await page.getByRole('button', { name: 'Select', exact: true }).click();
+      await elements.getByRole('button', { name: new RegExp(`^${element}\\b`) }).click();
+      await page.getByRole('button', { name: 'Dimension', exact: true }).click();
+      await page.getByRole('textbox', { name: field }).fill(String(value));
+      await page.getByRole('button', { name: 'Apply dimension' }).click();
+    },
+  };
+};
+
+const leaveForCockpit = async (context: StepContext) => {
+  await context.page.getByRole('link', { name: 'Classic cockpit' }).click();
+  await openCockpit(context);
+};
+
+export const sketchConstraints = (id: string): Step => ({
+  id: `${id}.sketch-constraints`,
+  title: 'Constrain a sketch until it is fully defined, seeing under, fully and over-defined states',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Rectangle');
+    await sketch.addPoint(0, 0);
+    await sketch.addPoint(60, 20);
+    await expect(sketch.state).toContainText('Under-defined · 2 degrees of freedom');
+
+    await sketch.dimension('Line 1', /Distance/, 80);
+    await expect(sketch.state).toContainText('Under-defined · 1 degree of freedom');
+    await sketch.entity('Line 1', 'fully defined');
+    await sketch.entity('Line 2', 'under-defined');
+    await sketch.dimension('Line 2', /Distance/, 30);
+    await expect(sketch.state).toContainText('Fully defined');
+    await sketch.entity('Line 2', 'fully defined');
+
+    await sketch.dimension('Line 3', /Distance/, 50);
+    await expect(sketch.state).toContainText('Over-defined · conflicting constraints');
+    await sketch.entity('Line 3', 'over-defined');
+    await sketch.elements.getByRole('button', { name: /^Remove Distance 50 mm/ }).click();
+    await expect(sketch.state).toContainText('Fully defined');
+
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+    await page.getByRole('button', { name: 'Extrude' }).first().click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+    // The dimensions, not the clicked corners, decide the solid.
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*24,000 mm³/);
+
+    await leaveForCockpit(context);
+  },
+});
+
+export const sketchCircle = (id: string): Step => ({
+  id: `${id}.sketch-circle`,
+  title: 'Draw a circle and define it with a diameter',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Circle');
+    // A center on the origin is held there, so only the radius is left free.
+    await sketch.addPoint(0, 0);
+    await sketch.addPoint(10, 0);
+    await expect(sketch.state).toContainText('Under-defined · 1 degree of freedom');
+    await sketch.entity('Circle 1', 'under-defined');
+    await sketch.dimension('Circle 1', /Diameter/, 25);
+    await expect(sketch.state).toContainText('Fully defined');
+    await sketch.entity('Circle 1', 'fully defined');
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+
+    await leaveForCockpit(context);
+  },
+});
+
 /** A 40 x 20 x 12 mm block in a new part, built without touching the pointer. */
 const blockByKeyboard = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
@@ -387,7 +479,7 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   // Out of the fields, the letter is a tool again.
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('c');
+  await page.keyboard.press('Shift+C');
   const viewport = page.getByRole('application', { name: '3D viewport' });
   await expect(page.getByText('Loop closed. Finish the sketch.')).toBeVisible();
   await viewport.focus();
@@ -403,11 +495,6 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   await expect(viewport).toBeFocused();
 };
 
-const backToCockpit = async (context: StepContext): Promise<void> => {
-  await context.page.getByRole('link', { name: 'Classic cockpit' }).click();
-  await openCockpit(context);
-};
-
 export const keyboardModel = (id: string): Step => ({
   id: `${id}.keyboard-model`,
   title: 'Sketch and extrude a part with the keyboard alone, with hotkeys named in tooltips',
@@ -418,13 +505,13 @@ export const keyboardModel = (id: string): Step => ({
     await expect(edit).toHaveAccessibleDescription(/Edit depth E$/);
     await edit.hover();
     await expect(page.getByRole('tooltip').filter({ hasText: 'Edit depth' })).toBeVisible();
-    await backToCockpit(context);
+    await leaveForCockpit(context);
   },
 });
 
 export const undoRedo = (id: string): Step => ({
   id: `${id}.undo-redo`,
-  title: 'Undo and redo document edits and sketch points with Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z',
+  title: 'Undo and redo document edits, sketch geometry and constraints with Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z',
   run: async (context) => {
     const { page, expect } = context;
     await blockByKeyboard(context);
@@ -439,22 +526,54 @@ export const undoRedo = (id: string): Step => ({
     await page.keyboard.press('Shift+ControlOrMeta+z');
     await expect(extrude).toContainText('12 mm');
 
-    // Inside a sketch the same keys walk its points, not the document.
+    // Inside a sketch the same keys walk its own edits, not the document.
     await page.keyboard.press('s');
-    const panel = page.getByRole('region', { name: 'Sketch' });
-    await expect(panel).toContainText('4 edges');
-    await page.keyboard.press('Backspace');
-    await expect(panel).toContainText('3 edges');
+    const panel = page.getByRole('region', { name: 'Sketch', exact: true });
+    const elements = page.getByRole('navigation', { name: 'Sketch elements' });
+    const lines = elements.getByRole('button', { name: /^Line \d/ });
+    await expect(lines).toHaveCount(4);
+
+    // A dimension is one step.
+    const distance = elements.getByRole('button', { name: /^Distance 60 mm/ });
+    await elements.getByRole('button', { name: /^Line 1\b/ }).press('Enter');
+    await page.keyboard.press('d');
+    await page.getByRole('textbox', { name: /Distance/ }).fill('60');
+    await page.keyboard.press('Enter');
+    await expect(distance).toBeVisible();
     await page.keyboard.press('ControlOrMeta+z');
-    await expect(panel).toContainText('4 edges');
+    await expect(distance).toHaveCount(0);
     await page.keyboard.press('Shift+ControlOrMeta+z');
-    await expect(panel).toContainText('3 edges');
-    // Escape puts the drawing tool away and keeps the points.
+    await expect(distance).toBeVisible();
+
+    // So is deleting geometry: a point takes its two lines and the dimension with it.
+    await elements.getByRole('button', { name: /^Point 2\b/ }).press('Enter');
+    await page.keyboard.press('Delete');
+    await expect(lines).toHaveCount(2);
+    await expect(distance).toHaveCount(0);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(lines).toHaveCount(4);
+    await expect(distance).toBeVisible();
+
+    // And a shape drawn with a tool, one placed point at a time.
+    await page.keyboard.press('r');
+    for (const [first, second] of [[50, 30], [70, 40]]) {
+      await page.getByRole('textbox', { name: /Point U/ }).fill(String(first));
+      await page.getByRole('textbox', { name: /Point V/ }).fill(String(second));
+      await page.getByRole('button', { name: 'Add point' }).press('Enter');
+    }
+    await expect(lines).toHaveCount(8);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(lines).toHaveCount(4);
+    await expect(panel).toContainText('Place the opposite corner.');
+    await page.keyboard.press('Shift+ControlOrMeta+z');
+    await expect(lines).toHaveCount(8);
+
+    // Escape steps back to Select and keeps the drawing.
     await page.keyboard.press('Escape');
-    await expect(panel).toContainText('Drawing tool off');
+    await expect(panel).toContainText('Click geometry to select it');
     await panel.getByRole('button', { name: 'Cancel sketch' }).press('Enter');
     await expect(extrude).toContainText('12 mm');
-    await backToCockpit(context);
+    await leaveForCockpit(context);
   },
 });
 
@@ -497,6 +616,6 @@ export const keyboardSelection = (id: string): Step => ({
     await page.keyboard.press(']');
     await expect(page.getByRole('region', { name: 'Selected edge' })).toContainText(/Length\s*40 mm/);
     await page.keyboard.press('Shift+B');
-    await backToCockpit(context);
+    await leaveForCockpit(context);
   },
 });

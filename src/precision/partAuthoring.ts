@@ -1,6 +1,7 @@
 import { editDocument } from './documentFile';
 import { identity, type PartDocument, type SketchFeature } from './documents';
 import { closedProfile } from './profile';
+import { profileOf } from './sketchGeometry';
 
 /* Part authoring commands. Each returns a validated, detached copy of the part;
  * saving and versioning are separate. */
@@ -32,7 +33,7 @@ export function replaceSketch(part: PartDocument, sketch: SketchFeature): PartDo
 export function extrudeSketch(part: PartDocument, sketchId: string, depthMm: number): PartDocument {
   return editDocument(part, draft => {
     if (draft.body) throw Error('This part already has a solid. Additional unions and cuts are not supported.');
-    closedProfile(sketchIn(draft, sketchId));
+    closedProfile(profileOf(sketchIn(draft, sketchId)));
     const featureId = identity();
     draft.features.push({ id: featureId, kind: 'extrude', name: 'Extrude', sketchId, depthMm, metadata: {} });
     draft.body = { id: identity(), featureId, color: '#356caa' };
@@ -44,37 +45,6 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
     const feature = draft.features.find(item => item.id === featureId);
     if (feature?.kind !== 'extrude') throw Error('Choose an existing extrusion feature.');
     feature.depthMm = depthMm;
-  });
-}
-
-export function addDistanceDimension(part: PartDocument, sketchId: string, start: string, end: string): PartDocument {
-  return editDocument(part, draft => {
-    const sketch = sketchIn(draft, sketchId);
-    const a = sketch.points.find(point => point.id === start), b = sketch.points.find(point => point.id === end);
-    if (!a || !b || start === end) throw Error('Choose two distinct sketch points.');
-    sketch.dimensions.push({ id: identity(), kind: 'distance', start, end, valueMm: Math.hypot(b.uv[0] - a.uv[0], b.uv[1] - a.uv[1]) });
-  });
-}
-
-/** Uniform profile resize, NOT a constraint solver. The dimension's start point
- * stays put, every point scales about it and measured distances are refreshed.
- * Extrusion depth does not change. */
-export function scaleProfileToDimension(part: PartDocument, sketchId: string, dimensionId: string, valueMm: number): PartDocument {
-  return editDocument(part, draft => {
-    const sketch = sketchIn(draft, sketchId);
-    const dimension = sketch.dimensions.find(item => item.id === dimensionId);
-    if (!dimension) throw Error('Choose an existing sketch dimension.');
-    if (!Number.isFinite(valueMm) || valueMm <= 0 || valueMm > 100000) throw Error('Dimension must be greater than zero and at most 100,000 mm.');
-    const anchor = sketch.points.find(point => point.id === dimension.start)?.uv;
-    if (!anchor) throw Error('Dimension has a missing endpoint.');
-    const scale = valueMm / dimension.valueMm;
-    for (const point of sketch.points) point.uv = [anchor[0] + (point.uv[0] - anchor[0]) * scale, anchor[1] + (point.uv[1] - anchor[1]) * scale];
-    for (const measured of sketch.dimensions) {
-      const a = sketch.points.find(point => point.id === measured.start), b = sketch.points.find(point => point.id === measured.end);
-      if (!a || !b) throw Error('Dimension has a missing endpoint.');
-      measured.valueMm = Math.hypot(b.uv[0] - a.uv[0], b.uv[1] - a.uv[1]);
-    }
-    dimension.valueMm = valueMm; // keep the entered value exactly
   });
 }
 

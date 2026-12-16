@@ -19,6 +19,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     build: {
       rolldownOptions: {
+        // The sketch solver imports node:module only when it finds itself running under Node.
+        onLog(level, log, handler) {
+          if (!(log.message.includes('node:module') && log.message.includes('planegcs'))) handler(level, log);
+        },
         output: {
           // The 3D workspace is the only importer of Three.js; keep its core in a
           // separate, cacheable chunk under the default size advisory.
