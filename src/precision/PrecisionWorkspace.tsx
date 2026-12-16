@@ -44,6 +44,9 @@ import type { DragJoint } from './jointDrag';
 import { ProposalPanel } from './ProposalPanel';
 import { FabricationView } from '../fabrication/FabricationView';
 import { proposeFabrication } from '../fabrication/propose';
+import { awaitsAnalysis } from '../fabrication/recommend';
+import { processes } from './processRules';
+import { chosenFor, takesChoice, withChoice } from '../fabrication/userChoice';
 import { StudyPanel } from './StudyPanel';
 import { studiesOf, subjectOf } from './studies';
 import type { SolverApi } from '../solver/api';
@@ -763,6 +766,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       documents.announce(cause instanceof Error ? cause.message : String(cause));
     }
   };
+  // A part the user has already said they will 3D print gets that process when it is opened,
+  // as a step of its own that Undo takes back. Nothing else sets a process by itself.
+  const openPartNow = activeDocument?.kind === 'part' ? activeDocument : null;
+  const chosen = openPartNow && takesChoice(openPartNow) ? chosenFor(openPartNow, charter, projectWide()) : null;
+  const applied = useRef(new Set<string>());
+  const applyChosen = useEffectEvent(() => {
+    if (!openPartNow || !chosen || applied.current.has(openPartNow.id)) return;
+    applied.current.add(openPartNow.id);
+    documents.apply(withChoice(openPartNow, chosen), 'Use your 3D printing choice',
+      `${openPartNow.name} is set to ${processes[chosen.process].name}, your choice from ${chosen.from}.`);
+  });
+  const chosenKey = chosen && !sketching && !documents.busy ? `${openPartNow!.id}:${chosen.process}` : null;
+  useEffect(() => { if (chosenKey) applyChosen(); }, [chosenKey]);
   // Focus goes back once the workspace can take it again.
   useEffect(() => {
     if (covered || !overlayOpener.current) return;
@@ -922,7 +938,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           onReview={reviewUpdates} /> : <>
           <DocumentCard documents={documents} home={backToDesign} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
-            onRecommend={sketching ? undefined : recommendFabrication} />
+            onRecommend={sketching ? undefined : recommendFabrication}
+            awaitingAnalysis={openPartNow !== null && awaitsAnalysis(openPartNow, projectWide())} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
@@ -1055,7 +1072,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onClose={() => { setSide(null); focusViewport(); }} />}
       {studyOpen && <StudyPanel key={`${activeDocument?.id}:${modeling.studying!.instanceId}`} modeling={modeling} documents={documents}
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
-        solver={solver} display={displayOf} onDisplay={setDisplay}
+        solver={solver} display={displayOf} onDisplay={setDisplay} onRecommend={sketching ? undefined : recommendFabrication}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
       {setupPart && <ProcessPanel key={setupPart.id} modeling={modeling} documents={documents} part={setupPart} profiles={machineProfiles} locked={sketching}
         onEditProfiles={() => setEditingProfile(setupPart.manufacturing && 'machine' in setupPart.manufacturing ? setupPart.manufacturing.machine?.id ?? '' : '')}

@@ -93,7 +93,7 @@ function Detail({ row, check, locked, onRecommend, onOpen }: {
       </ul>
     </>}
     <div className="fabrication-actions">
-      <button type="button" className="is-primary" disabled={locked || !row.part.material} onClick={() => onRecommend(row.part)}>
+      <button type="button" className="is-primary" disabled={locked || !row.part.material || row.needsAnalysis} onClick={() => onRecommend(row.part)}>
         {row.status === 'waiting' ? 'Recommend again' : 'Recommend fabrication'}
       </button>
       <button type="button" onClick={() => onOpen(row.part)}>Open part</button>

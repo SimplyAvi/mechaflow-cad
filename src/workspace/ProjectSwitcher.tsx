@@ -140,7 +140,7 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       }} />
     {dialog?.kind === 'new' && <ProjectNameDialog title="New project" submit="Create project" help="It starts empty, with its own documents and designs."
       askPurpose problem={projects.nameProblem}
-      onSubmit={(name, purpose) => void projects.create(name, purpose.text, purpose.source)} onClose={closeDialog} />}
+      onSubmit={(name, purpose) => void projects.create(name, purpose.text, purpose.source, purpose.printEverything)} onClose={closeDialog} />}
     {dialog?.kind === 'rename' && <ProjectNameDialog title={`Rename ${dialog.project.name}`} submit="Rename project" initial={dialog.project.name}
       help={dialog.project.folder ? 'Its folder is renamed to match.' : 'Its files stay where they are, in the workspace folder itself.'}
       problem={name => projects.nameProblem(name, dialog.project.id)} onSubmit={name => void projects.rename(dialog.project, name)} onClose={closeDialog} />}

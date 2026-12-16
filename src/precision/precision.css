@@ -874,5 +874,9 @@
 
 /* A part's process label, and the way to fabrication recommendations. */
 /* Spaced like the buttons it sits between. */
+.document-material .document-process-note { margin-top: 4px; line-height: 1.4; }
 .document-material .document-label { margin-top: 6px; }
+.study-next { margin: 10px 0; padding: 10px; border: 1px solid var(--pw-line); border-radius: 6px; }
+.study-next h3 { margin: 0 0 4px; }
+.study-next p { margin: 0 0 8px; line-height: 1.4; }
 .document-material .document-label code { color: var(--pw-graphite); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }

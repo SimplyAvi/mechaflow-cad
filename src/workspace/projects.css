@@ -140,6 +140,8 @@
 .purpose-field { margin-top: 14px; }
 .project-dialog textarea { display: block; resize: vertical; line-height: 1.45; }
 .purpose-help { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 6px; }
+:is(.project-switcher, .project-charter) .project-dialog .purpose-print { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-weight: 400; }
+.purpose-print input { width: auto; margin: 0; }
 :is(.project-switcher, .project-charter) .project-dialog .purpose-help .project-help { margin: 0; }
 :is(.project-switcher, .project-charter) .project-dialog button.purpose-speak { flex: none; padding: 3px 12px; border-color: var(--pj-line); }
 :is(.project-switcher, .project-charter) .project-dialog button.purpose-speak[aria-pressed="true"] { border-color: var(--pj-focus); background: var(--pj-current); }

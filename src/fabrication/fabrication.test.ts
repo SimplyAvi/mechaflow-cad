@@ -8,6 +8,7 @@ import { buildReport, toMarkdown } from '../report/rationale';
 import { decisionsOf, outdated } from '../precision/decisions';
 import { editDocument, openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
+import { analyzed } from '../test/analyzedPart';
 import { extrudeSketch } from '../precision/partAuthoring';
 import { setProcess } from '../precision/printing';
 import { defaultProfile, isMetal } from '../precision/processRules';
@@ -32,7 +33,8 @@ function block(name: string, [length, width, depth]: [number, number, number], m
   });
 }
 
-const advise = (part: PartDocument, facts: Partial<FabricationFacts> = {}) => recommend(part, { ...noFacts, ...facts });
+const solved = { study: 'Bar study', safetyFactor: 3.2 };
+const advise = (part: PartDocument, facts: Partial<FabricationFacts> = {}) => recommend(part, { ...noFacts, analysis: solved, ...facts });
 const chosen = (part: PartDocument, facts: Partial<FabricationFacts> = {}) => {
   const advice = advise(part, facts);
   return Object.fromEntries([...advice.processAdvice ? [advice.processAdvice] : [], ...advice.steps].map(item => [item.aspect, item.chosen]));
@@ -139,7 +141,7 @@ describe('what is recommended', () => {
   it('reads how a part is used from the designs that place it', () => {
     const design = openDocument(full).document as AssemblyDocument;
     const link = design.parts.find(item => item.name === 'Link')!;
-    expect(factsFor(link, [design])).toEqual({ turning: true, sliding: false, loaded: false, outdoor: false });
+    expect(factsFor(link, [design])).toEqual({ turning: true, sliding: false, loaded: false, outdoor: false, analysis: null });
     const outdoors = editDocument(design, draft => { draft.brief!.statement = 'An arm that works outside'; });
     expect(factsFor(link, [outdoors]).outdoor).toBe(true);
     expect(factsFor(newPart('Elsewhere'), [design])).toEqual(noFacts);
@@ -147,7 +149,7 @@ describe('what is recommended', () => {
 });
 
 describe('proposals and their records', () => {
-  const start = () => proposeFabrication(block('Arm bar', [90, 24, 16]), [], AT).document;
+  const start = () => proposeFabrication(analyzed(block('Arm bar', [90, 24, 16])), [], AT).document;
 
   it('proposes the process first and makes the rest wait for it', () => {
     const part = start();
@@ -247,6 +249,9 @@ describe('proposals and their records', () => {
 
 describe('the lookup', () => {
   const design = () => openDocument(full).document as AssemblyDocument;
+  const studied = () => editDocument(design(), draft => {
+    draft.parts = draft.parts.map(item => item.name === 'Link' ? { ...analyzed(item), proposals: item.proposals } : item);
+  });
 
   it('lists each custom part once, from its own document where there is one, and no bought part', () => {
     const assembly = design();
@@ -255,14 +260,20 @@ describe('the lookup', () => {
     expect(customParts([assembly, own]).map(item => item.name)).toEqual(['Link, edited']);
   });
 
-  it('marks what is only suggested, and fills the decided label with nothing else', () => {
+  it('suggests no process for a part that has not been analyzed', () => {
     const [row] = lookupRows([design()]);
+    expect(row).toMatchObject({ code: 'X-AL6061-X-X-X', shown: 'X-AL6061-X-X-X', status: 'analysis', needsAnalysis: true });
+    expect(row!.problem).toMatch(/recommended after analysis/);
+  });
+
+  it('marks what is only suggested, and fills the decided label with nothing else', () => {
+    const [row] = lookupRows([studied()]);
     expect(row).toMatchObject({ code: 'X-AL6061-X-X-X', shown: 'CNC-AL6061-0-AN2-LM', status: 'suggested', designs: ['Elbow joint'] });
     expect(row!.segments.map(item => item.state)).toEqual(['suggested', 'decided', 'suggested', 'suggested', 'suggested']);
   });
 
   it('follows a part through review to decided, and flags a record that stops matching', () => {
-    const proposed = proposeFabrication(block('Arm bar', [90, 24, 16]), [], AT).document;
+    const proposed = proposeFabrication(analyzed(block('Arm bar', [90, 24, 16])), [], AT).document;
     expect(lookupRow(proposed, [proposed]).status).toBe('waiting');
     const accepted = acceptEvery(proposed);
     const row = lookupRow(accepted, [accepted]);
@@ -274,7 +285,7 @@ describe('the lookup', () => {
   });
 
   it('searches names, labels and meanings, and reads a typed label', () => {
-    const [row] = lookupRows([design()]);
+    const [row] = lookupRows([studied()]);
     const found = (query: string, process = '', status: '' | 'decided' | 'suggested' = '') => matches(row!, { query, process, status });
     for (const query of ['link', 'al6061', 'cnc-al6061-0-an2-lm', 'anodize', 'elbow laser']) expect(found(query), query).toBe(true);
     expect(found('titanium')).toBe(false);
@@ -288,7 +299,7 @@ describe('the lookup', () => {
 
 describe('the report', () => {
   it('gives each custom part’s label, its records and what they rest on', () => {
-    const accepted = acceptEvery(proposeFabrication(block('Arm bar', [90, 24, 16]), [], AT).document);
+    const accepted = acceptEvery(proposeFabrication(analyzed(block('Arm bar', [90, 24, 16])), [], AT).document);
     const markdown = toMarkdown(buildReport({
       project: 'Arm', purpose: '', accepted: [], standards: [], documents: [accepted, block('Spare', [40, 30, 12])], date: '2026-12-16',
       facesOf: () => ({ faces: [], known: { building: true } }),
