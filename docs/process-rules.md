@@ -14,6 +14,22 @@ Your profiles are kept for the whole workspace in `profiles/machines.json`. A pa
 
 Casting and molding have no machine profile: their limits follow the alloy or plastic chosen.
 
+## Printer size
+
+Your own profiles for a printing process are the printers you have; built-in ones are not assumed to be. **Add a printer you have**, also reached from a part's print setup, takes its type, a name and its build volume in millimetres or inches, optionally starting from a built-in model. They apply to every project of the workspace.
+
+A part set up for printing is checked against all of them, shown in its print setup, under its process and in the rationale report:
+
+| Result | Meaning |
+| --- | --- |
+| Fits | As the print setup has it |
+| Fits only rotated | Turned on the bed, which the print file does, or stood another way up, which you choose under setup |
+| Does not fit | In none of those; each side that exceeds the printer is listed |
+
+With no printer chosen on the part, it is checked against whichever printer of its process takes it best, using the generic profile's limits for what that printer does not state. With no printer of your own it is checked against the generic size, and says so.
+
+A part that does not fit is not changed or assigned another process. The setup and the report list what can be done: split it into pieces (with the fewest pieces that would fit), another process or an outside shop (with the shops in your [directory](shop-directory.md) whose stated sizes take it), or a larger printer. Splitting is reported as not suitable when you mark the part **Must be made in one piece**, or when a current solve of it shows a lowest safety factor under 2. That figure is MechaFlow's own margin before proposing a seam, not a standard. No deflection limit is recorded, so stiffness has to be stated by marking the part. A load that has not been solved, or has changed since, is reported as deciding nothing yet. `src/print/printerFit.ts` and `src/print/oversize.ts` hold the logic.
+
 ## Rules
 
 `src/precision/findings.ts` applies them to the solid's triangle mesh and the part's features.
@@ -33,7 +49,7 @@ Draft features cannot be modeled yet, so a molded part's straight walls are repo
 
 | Check | How | Limits |
 | --- | --- | --- |
-| Fits | The part's size with the chosen direction up, turned about it only if it does not fit as modeled | One piece, no margin for supports, clamps or runners |
+| Fits | The part's size with the chosen direction up, turned about it only if it does not fit as modeled; for printing, each axis of the part is also tried as up | One piece, no margin for supports, clamps or runners; tilting across a corner of the volume is not tried |
 | Wall thickness | A ray goes straight into the material from points all over the surface; the shortest way out through a face turned nearly back the other way is the thinnest wall | Sampled, so a very small thin spot can be missed; wedges sharper than about 37° read as thin |
 | Thickest section | The largest ball inside, touching the surface at sampled points | Sampled |
 | Overhangs | Surfaces leaning further from vertical than the process holds, other than what rests on the bed | Bridges count as overhangs. SLS needs no support |

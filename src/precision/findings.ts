@@ -5,6 +5,7 @@
 
 import type { KernelFace } from '../kernel/types';
 import { faceKey } from '../kernel/references';
+import { excessText, sizeCheck } from '../print/printerFit';
 import { isMoldSetup, isPrintSetup, type LimitSource, type MachineProfile, type ManufacturingSetup, type PartDocument } from './documents';
 import { createGeometry, type Vec3 } from './model';
 import { needsKernel, solidFeature, type Rebuilt } from './partSolid';
@@ -110,6 +111,20 @@ function fitFinding({ solid, setup }: Subject, title: string, limit: Cited & { v
 }
 
 /** `remedy` follows only a wall that is too thin; `context` follows either verdict. */
+/** A printer is also asked whether the part fits turned or stood another way. */
+function printFitFinding({ solid, setup }: Subject, machine: MachineProfile, limit: Cited & { value: Vec3 }): Finding {
+  const { status, restand, how, sizeMm, excess } = sizeCheck(solid.mesh, setup.buildDirection, limit.value);
+  // A printer of the user's own is named, since it may have been picked for them.
+  const within = isBuiltInProfile(machine.id) ? box(limit.value) : `${box(limit.value)} of ${machine.name}`;
+  return against('fit', 'Fits the printer', limit, `within ${box(limit.value)}`, {
+    state: status === 'no' || restand ? 'warning' : 'ok', measured: box(sizeMm),
+    detail: status === 'fits' ? `${box(sizeMm)} this way up, inside ${within}.`
+      : status === 'no' ? `${box(sizeMm)} does not fit ${within} any way up checked: ${excess.map(excessText).join('; ')}. Print setup lists what can be done.`
+        : restand ? `This way up does not fit ${within}. It fits only rotated: ${how}. Change the build direction to that.`
+          : `Fits only rotated: ${how}, inside ${within}. The print file is turned that way.`,
+  });
+}
+
 function wallFinding({ solid, name }: Subject, limit: Cited & { value: number }, context = '', remedy = ''): Finding {
   const thin = thinnestWall(solid.mesh);
   const tooThin = thin !== null && thin.thicknessMm < limit.value - MESH_MM;
@@ -150,7 +165,7 @@ function materialFinding({ part }: Subject, machine: MachineProfile): Finding[] 
 
 function printRules(subject: Subject, machine: MachineProfile): Finding[] {
   const { part, solid, setup, name } = subject, { limits } = machine, found: Finding[] = [];
-  if (limits.buildVolumeMm) found.push(fitFinding(subject, 'Fits the printer', limits.buildVolumeMm, 'Turn it, split it or use a larger printer.'));
+  if (limits.buildVolumeMm) found.push(printFitFinding(subject, machine, limits.buildVolumeMm));
   if (limits.minWallMm) {
     const wall = limits.minWallMm.value, nozzle = limits.nozzleMm?.value;
     // A filament wall is laid as lines side by side, so its width comes in line widths.

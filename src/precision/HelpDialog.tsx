@@ -31,7 +31,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Model a part</dt>
       <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
       <dt>3D print a part</dt>
-      <dd>On a part, choose a Manufacturing process, then Print setup and checks: the printer, which way up, whether it fits, thin walls and overhangs, and time and cost as ranges with what they assume, and the ways up compared. An estimate is not a quote, and a clean check does not promise a good print.</dd>
+      <dd>On a part, choose a Manufacturing process, then Print setup and checks: the printer, which way up, whether it fits (add the printers you have with their build volumes, and a part too large is shown with what you can do), thin walls and overhangs, and time and cost as ranges with what they assume, and the ways up compared. An estimate is not a quote, and a clean check does not promise a good print.</dd>
       <dt>Send it to a printer</dt>
       <dd>Export STL or 3MF checks that the mesh is a closed solid and saves it, standing as set for printing. Where PrusaSlicer is installed beside the local service, it can open the file there, or slice it for a time and filament estimate.</dd>
       <dt>Check how a part is made</dt>

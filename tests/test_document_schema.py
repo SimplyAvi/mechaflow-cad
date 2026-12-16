@@ -520,3 +520,15 @@ def test_an_extruded_sketch_may_be_a_circle_or_edges_joined_by_coincidence() -> 
         read_document(sketch_part([*edges, hole], {**points, "h": [10, 8]}, []))
     with pytest.raises(ValueError, match="degenerate"):
         read_document(sketch_part([*edges, {**hole, "radius": 0.001}], {**points, "h": [10, 8]}, joined))
+
+
+def test_a_part_may_require_one_piece_and_a_2_19_document_opens_without_it() -> None:
+    saved = load("printed.mfpart.json")
+    required = patched(saved, {"/document/onePiece": {"reason": "Must stay rigid"}})
+    schema_validator().validate(required)
+    assert dump_document(read_document(required)) == required
+
+    before = {**saved, "schema_version": "2.19"}
+    assert dump_document(read_document(before)) == saved
+    with pytest.raises(ValueError):
+        read_document(patched(saved, {"/document/onePiece": {"why": "x"}}))

@@ -24,7 +24,7 @@ Mass is the modeled volume times catalog density. Deflection, stress and margin 
 
 ## The report
 
-**Report** on the ribbon builds one report for the active project: requirement coverage, the [screening checks and unsupported analyses](analyses.md) of a car design with their trust levels and assumptions, each decision with its options, rejected alternatives, the [process label](fabrication.md) of every custom part, a standards-compliance matrix, studies, standard parts with their selection checks, open items and reviewed automation proposals.
+**Report** on the ribbon builds one report for the active project: requirement coverage, the [screening checks and unsupported analyses](analyses.md) of a car design with their trust levels and assumptions, each decision with its options, rejected alternatives, the [process label](fabrication.md) of every custom part, each printed part's [size against your printers](process-rules.md#printer-size), a standards-compliance matrix, studies, standard parts with their selection checks, open items and reviewed automation proposals.
 
 - **Download Markdown** saves it as a `.md` file.
 - **Print or save as PDF** uses the browser's print dialog.

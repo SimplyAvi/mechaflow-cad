@@ -84,7 +84,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import { isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
+import { isPrintSetup, type ProfileProcess, type Study, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
 import { portFrame } from './portFrames';
 import { checkHarness, filletPath, routeLines } from './routing';
@@ -702,11 +702,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const distinct = onScreen.filter((item, index) => onScreen.findIndex(other => other.part.versionId === item.part.versionId) === index);
   const checkable = distinct.filter(item => item.part.manufacturing);
-  const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt);
-  const problemsOpen = side === 'problems' && activeDocument !== undefined;
   const machineProfiles = useMachineProfiles(sharedDirectory);
-  /** The profile the editor opens on, while it is open. */
-  const [editingProfile, setEditingProfile] = useState<string | null>(null);
+  const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt, machineProfiles.own);
+  const problemsOpen = side === 'problems' && activeDocument !== undefined;
+  /** How the open part, or a part about to be exported, was checked. */
+  const checkedPart = part ? processChecks.get(part.versionId) : undefined;
+  /** The profile the editor opens on, or the printer it is to add, while it is open. */
+  const [editingProfile, setEditingProfile] = useState<{ id: string; add?: ProfileProcess } | null>(null);
   const showView = (next: StandardView) => scene.current?.setView(next);
   const emptyPart = part && !part.features.length && !sketching;
   // A part with a solid and nothing on screen would look like a failure.
@@ -742,6 +744,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setOverlay(next);
   };
   const closeOverlay = () => setOverlay(null);
+  /** The solve made of a study this session, else the one saved with it. */
+  const solvedRun = (documentId: string, study: Study) => {
+    const state = solver.states.get(solveKey(documentId, study.id));
+    return state?.phase === 'solved' ? state : study.solvedResult;
+  };
   const projectWide = () => projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document));
   /** Put fabrication recommendations in the part's own queue, opening the part if need be. */
   const recommendFabrication = (target: PartDocument) => {
@@ -920,7 +927,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
           onReview={reviewUpdates} /> : <>
-          <DocumentCard documents={documents} home={backToDesign} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
+          <DocumentCard documents={documents} home={backToDesign} size={checkedPart?.state === 'checked' ? checkedPart.size : null} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
             onRecommend={sketching ? undefined : recommendFabrication} />
           {design?.brief && <RequirementList brief={design.brief} references={{
@@ -1058,9 +1065,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         solver={solver} display={displayOf} onDisplay={setDisplay}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
       {setupPart && <ProcessPanel key={setupPart.id} modeling={modeling} documents={documents} part={setupPart} profiles={machineProfiles} locked={sketching}
-        onEditProfiles={() => setEditingProfile(setupPart.manufacturing && 'machine' in setupPart.manufacturing ? setupPart.manufacturing.machine?.id ?? '' : '')}
+        context={{ documents: projectWide, facesOf: modeling.facesOf, solved: solvedRun, shared: sharedDirectory }}
+        onEditProfiles={() => setEditingProfile({ id: setupPart.manufacturing && 'machine' in setupPart.manufacturing ? setupPart.manufacturing.machine?.id ?? '' : '' })}
+        onAddPrinter={() => setEditingProfile({ id: '', add: isPrintSetup(setupPart.manufacturing) ? setupPart.manufacturing.process : 'fdm' })}
+        onSourcing={() => openOverlay('sourcing')}
         onPrintFile={openPrintFile} onClose={closeSetup} />}
-      {exported && <PrintFilePanel key={exported.id} part={exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
+      {exported && <PrintFilePanel key={exported.id} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
         announce={documents.announce} onSetup={openSetup} onClose={closeSetup} />}
       {problemsOpen && <ProblemsPanel parts={checkable} unchosen={distinct.filter(item => !item.part.manufacturing && item.part.body).length}
         assembly={activeDocument.kind === 'assembly'} checks={processChecks}
@@ -1103,22 +1113,22 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <InsertDialog documents={documents} assembling={assembling} dialog={insertDialog} onStandard={() => openParts('library')} />
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
-    {editingProfile !== null && <ProfilesDialog initialId={editingProfile} profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
+    {editingProfile !== null && <ProfilesDialog initialId={editingProfile.id} add={editingProfile.add} boxUnit={units === 'in' ? 'in' : 'mm'}
+      profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
     {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
       undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}
       onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)} />}
     {overlay === 'fabrication' && <FabricationView documents={projectWide()} evaluate={modeling.evaluate} locked={sketching} onClose={closeOverlay}
-      onRecommend={recommendFabrication} onOpen={target => { closeOverlay(); void documents.openPart(target); }} />}
-    {overlay === 'report' && <ReportView evaluate={modeling.evaluate} onClose={closeOverlay} input={{
+      onRecommend={recommendFabrication} printers={machineProfiles.own} onOpen={target => { closeOverlay(); void documents.openPart(target); }} />}
+    {overlay === 'report' && <ReportView evaluate={modeling.evaluate} onClose={closeOverlay} shared={sharedDirectory} input={{
       solvedRun: (documentId, studyId) => {
-        const state = solver.states.get(solveKey(documentId, studyId));
-        if (state?.phase === 'solved') return state;
         const document = projectWide().find(item => item.id === documentId);
-        const saved = document && studiesOf(document).find(study => study.id === studyId)?.solvedResult;
-        return saved;
+        const study = document && studiesOf(document).find(item => item.id === studyId);
+        return study && solvedRun(documentId, study);
       },
+      printers: machineProfiles.own,
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectWide(), date: new Date().toISOString().slice(0, 10),
     }} />}

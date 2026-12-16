@@ -16,7 +16,7 @@
   "prove": {
     "title": "Prove",
     "steps": [
-      { "id": "S10", "title": "Run the print checks", "narration": "Before making anything, we check that it can be printed. Each rule shows what was measured, the limit, and where the limit comes from. Time and cost are estimates, not a quote.", "expected": "Printability checks and a print estimate are shown." },
+      { "id": "S10", "title": "Run the print checks", "narration": "Before making anything, we check that it can be printed. Each rule shows what was measured, the limit, and where the limit comes from. Time and cost are estimates, not a quote.", "expected": "The printer size result, printability checks and a print estimate are shown." },
       { "id": "S11", "title": "Export and slice", "narration": "We export the part as a 3MF file, after a check that the mesh is watertight. PrusaSlicer, a free slicer on this computer, then works out the print time and the filament used.", "expected": "A watertight 3MF is downloaded and PrusaSlicer reports its figures." },
       { "id": "S12", "title": "Accept how it is made", "narration": "There are no problems to fix. MechaFlow then suggests how to finish the part, with a reason for each suggestion. We accept them, and the label updates.", "expected": "The label records no heat treatment, as made, marking modeled in." },
       { "id": "S13", "title": "Make the 2D drawing", "narration": "The same model produces a dimensioned drawing with a section view and a title block, carrying the finish we just accepted. We set a general tolerance and download it.", "expected": "The drawing shows the accepted finish and downloads as PDF." },

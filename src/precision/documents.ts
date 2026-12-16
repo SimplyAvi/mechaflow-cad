@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.19';
+export const DOCUMENT_SCHEMA_VERSION = '2.20';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -258,6 +258,9 @@ export interface PartDocument extends DocumentBase {
   decisions?: Decision[];
   /** Absent until the user changes something about the drawing. */
   drawing?: DrawingSetup;
+  /** Present when the user requires the part to be made in one piece, so it is never to
+   * be split to fit a machine. The reason may be empty. */
+  onePiece?: { reason: string };
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;
