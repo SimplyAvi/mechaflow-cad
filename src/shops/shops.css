@@ -1,0 +1,83 @@
+/* The shop directory, in the workspace's dialog and tokens. */
+.precision-dialog.shops-dialog { box-sizing: border-box; width: min(940px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); padding: 0; overflow: hidden; font-variant-numeric: tabular-nums; }
+.precision-dialog.shops-dialog[open] { display: flex; flex-direction: column; }
+.shops-head { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 10px 20px; }
+.precision-app .shops-head h2 { margin: 0 0 2px; font-size: 17px; }
+.precision-app .shops-head p { font-size: 12px; }
+.precision-app .shops-head .panel-close { flex: none; min-width: 32px; min-height: 32px; padding: 0; font-size: 20px; }
+.precision-app .shops-state { padding: 0 20px; }
+.precision-app .shops-dialog button { border-color: var(--pw-line); min-height: 30px; padding: 3px 11px; }
+.precision-app .shops-dialog button.primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .shops-dialog button.primary:hover:not(:disabled) { background: #3a4b60; }
+.precision-app .shops-head .panel-close { border-color: transparent; }
+.precision-app .shops-dialog :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; min-width: 0; min-height: 30px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; }
+.precision-app .shops-dialog textarea { resize: vertical; }
+.precision-app .shops-dialog input:disabled { opacity: 0.45; }
+.precision-app .shops-dialog input[aria-invalid="true"] { border-color: var(--pw-amber); }
+.precision-app .shops-hint { color: var(--pw-muted); font-size: 11px; }
+.precision-app .shops-problem { padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; overflow-wrap: anywhere; }
+
+.shops-bar { display: flex; flex: none; flex-wrap: wrap; gap: 6px; padding: 0 20px 8px; }
+.shops-notes { flex: none; padding: 0 20px; }
+.precision-app .shops-notes [role="status"] { margin: 0; font-size: 12px; }
+.shops-notes > p:not(:empty) { margin-bottom: 8px !important; }
+.shops-guard { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; order: 1; padding: 10px 20px; border-top: 2px solid var(--pw-amber); background: #fdf6ec; }
+.precision-app .shops-guard p { flex: 1 1 100%; color: var(--pw-graphite); overflow-wrap: anywhere; }
+
+.shops-where { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 20px; border-top: 1px solid var(--pw-line); }
+.precision-app .shops-dialog .shops-where input { width: 200px; }
+.precision-app .shops-dialog .shops-where input.shops-km { width: 76px; }
+.shops-where label:not(:first-child) { margin-left: 10px; }
+.precision-app .shops-where p { flex: 1 1 100%; }
+
+.shops-body { display: grid; flex: 1; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--pw-line); }
+.shops-body.is-empty { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.shops-list { min-height: 0; overflow: auto; border-right: 1px solid var(--pw-line); }
+.precision-app .shops-count { padding: 8px 14px 6px; font-size: 11px; }
+.precision-app .shops-list [role="status"] { margin: 0; }
+.shops-list ul { margin: 0; padding: 0; list-style: none; }
+.precision-app .shops-dialog .shops-list button { display: block; width: 100%; padding: 7px 14px; border: 0; border-bottom: 1px solid #e6ebf0; border-radius: 0; text-align: left; }
+.precision-app .shops-dialog .shops-list button[aria-current="true"] { background: #dce8f4; box-shadow: inset 3px 0 0 var(--pw-blue); }
+.precision-app .shops-dialog .shops-list button:focus-visible { outline-offset: -2px; }
+.shops-name, .shops-meta { display: block; overflow-wrap: anywhere; }
+.shops-name { font-weight: 600; line-height: 1.35; }
+.shops-meta { color: var(--pw-muted); font-size: 11px; }
+.shops-age { display: inline-block; margin-top: 3px; padding: 0 5px; border: 1px solid var(--pw-amber); border-radius: 4px; color: #8a4c06; font-size: 10px; }
+.shops-empty { align-self: start; padding: 20px; }
+.precision-app .shops-dialog .shops-empty h3 { margin: 0 0 4px; color: var(--pw-graphite); font-size: 14px; }
+
+.shops-form { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: white; }
+.shops-fields { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px 16px; }
+.precision-app .shops-dialog .shops-fields h3 { margin: 0 0 2px; color: var(--pw-graphite); font-size: 15px; overflow-wrap: anywhere; }
+.precision-app .shops-fields h4 { margin: 14px 0 0; font-size: 12px; }
+.shops-group { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.shops-group > legend { width: 100%; padding: 0 0 4px; border-bottom: 1px solid var(--pw-line); font-size: 12px; font-weight: 600; }
+.shops-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; align-items: end; margin-top: 8px; }
+.shops-fields label { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--pw-muted); font-size: 12px; }
+.precision-app .shops-fields label :is(input:not([type="checkbox"]), select, textarea) { width: 100%; font-size: 13px; }
+.shops-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 6px; }
+.shops-pair > span, .shops-size > span, .shops-materials > span { grid-column: 1 / -1; color: var(--pw-muted); font-size: 12px; }
+.precision-app .shops-dialog :is(.shops-pair, .shops-size) input { width: 100%; }
+.shops-size { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; }
+.shops-materials { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; }
+.shops-fields .shops-materials label { flex-direction: row; align-items: center; gap: 7px; min-height: 24px; color: var(--pw-graphite); }
+.shops-materials input { flex: none; margin: 0; accent-color: var(--pw-blue); }
+.shops-machines .shops-machine > legend { font-weight: 500; }
+.shops-group .shops-long { grid-column: span 2; }
+.shops-remove { justify-self: end; grid-column: -2 / -1; }
+.shops-add { margin-top: 10px; }
+.shops-wide { margin-top: 14px; }
+.shops-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--pw-line); background: var(--pw-surface); }
+.precision-app .shops-actions p { flex: 1 1 100%; }
+.shops-actions .shops-delete { margin-left: auto; }
+
+@media (max-width: 760px) {
+  .precision-dialog.shops-dialog { height: calc(100dvh - 32px); }
+  .shops-where label:not(:first-child) { margin-left: 0; }
+  .shops-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: fit-content(30%) minmax(0, 1fr); }
+  .shops-list { border-right: 0; border-bottom: 1px solid var(--pw-line); }
+  .precision-app .shops-dialog .shops-where input { width: 150px; }
+  .shops-where p { display: none; }
+  .shops-group .shops-long { grid-column: auto; }
+  .shops-where p[role="alert"] { display: block; }
+}

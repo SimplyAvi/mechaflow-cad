@@ -23,7 +23,7 @@ Inserting an item (the first component of an assembly is grounded) adds a part w
 
 **Check** records an instance's `demand` (axial, shear, radial, torque, speed, temperature, and a safety factor on loads). The margin is worked out when shown (`src/library/selection.ts`) and never stored. A quantity with no published rating is reported as unchecked, never as passing. A check compares numbers; it does not certify a design.
 
-**Materials** is the bill of materials (`src/library/bom.ts`): quantities, prices where recorded, the check result, how many pieces the total leaves out, and a CSV download.
+**Materials** is the bill of materials (`src/library/bom.ts`), with bought parts apart from made ones: quantities, prices where recorded, the check result, how many pieces the total leaves out, and a CSV download.
 
 ## Mass
 
@@ -65,7 +65,7 @@ The backend and cockpit offer no structural analysis for a part with a `library_
 
 ## Not here
 
-Shops and live prices (F25, F26), and process rules (F21). Your own library, pinned copies and updates are in [part libraries](part-libraries.md).
+Shops, kept in the [shop directory](shop-directory.md); live prices; and [process rules](process-rules.md). Your own library, pinned copies and updates are in [part libraries](part-libraries.md).
 
 ## Screenshots
 

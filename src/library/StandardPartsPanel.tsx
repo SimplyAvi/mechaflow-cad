@@ -308,19 +308,28 @@ function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, on
 function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocument; view: PinnedView; onDownload: (csv: string) => void }) {
   const bom = billOfMaterials(assembly, view);
   const unfilled = unfilledNodes(assembly).length;
+  const sections = [
+    { title: 'Buy', note: 'Standard parts', lines: bom.lines.filter(line => !line.made) },
+    { title: 'Make', note: 'Your own parts', lines: bom.lines.filter(line => line.made) },
+  ].filter(section => section.lines.length);
   const price = (line: BomLine) => line.totalUsd === null ? <span className="parts-unpriced">Not priced</span> : usd(line.totalUsd);
   return <div className="parts-scroll">
     <table className="parts-bom">
       <caption className="sr-only">Bill of materials of {assembly.name}</caption>
       <thead><tr><th scope="col">Qty</th><th scope="col">Part</th><th scope="col">Total</th></tr></thead>
-      <tbody>{bom.lines.map(line => <tr key={line.key}>
-        <td>{line.quantity}</td>
-        <th scope="row">
-          <span className="parts-name">{line.name}</span>
-          <span className="parts-meta">{line.designation}{line.price ? ` · ${usd(line.price.amountUsd)} each` : ''}{line.check ? ` · ${line.check}` : ''}</span>
-        </th>
-        <td>{price(line)}</td>
-      </tr>)}</tbody>
+      {sections.map(section => <tbody key={section.title}>
+        <tr className="parts-section"><th scope="rowgroup" colSpan={3}>{section.title}<span>{section.note}</span></th></tr>
+        {section.lines.map(line => <tr key={line.key}>
+          <td>{line.quantity}</td>
+          <th scope="row">
+            <span className="parts-name">{line.name}</span>
+            <span className="parts-meta">{line.made
+              ? [line.designation, line.made.process ?? 'No process chosen', line.made.material ?? 'No material'].join(' · ')
+              : `${line.designation}${line.price ? ` · ${usd(line.price.amountUsd)} each` : ''}${line.check ? ` · ${line.check}` : ''}`}</span>
+          </th>
+          <td>{price(line)}</td>
+        </tr>)}
+      </tbody>)}
       <tfoot><tr><td>{bom.quantity}</td><th scope="row">Priced total</th><td>{usd(bom.pricedUsd)}</td></tr></tfoot>
     </table>
     {bom.unpricedLines > 0 && <p className="parts-hint">

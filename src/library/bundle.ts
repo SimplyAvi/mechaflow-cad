@@ -1,6 +1,6 @@
 /* A project as one file that opens anywhere: its saved documents, the pinned copies of the
- * library parts they use, its references and attached files, its purpose and its classic
- * cockpit design. Nothing in it points back at the computer that wrote it.
+ * library parts they use, its references and attached files, its purpose, its sourcing
+ * choices and its classic cockpit design. Nothing in it points back at the computer that wrote it.
  *
  * A bundle is untrusted input. Everything is checked before a project is made from it, and
  * no path in it decides where anything is written. */
@@ -10,6 +10,8 @@ import { encode, sha256, type ProjectDirectory } from '../precision/projectDirec
 import { SavedDocuments } from '../precision/savedDocuments';
 import { readAttachedFile, readEntry, type ReferenceEntry } from '../references/entry';
 import { ReferenceLibrary } from '../references/library';
+import { readPartSourcing, type PartSourcing } from '../shops/schema';
+import { sourcingStore } from '../shops/store';
 import { readCharter, type Charter } from '../workspace/charter';
 import { readSnapshot, snapshotFrom, writeSnapshot, type CockpitSnapshot } from '../workspace/cockpitSession';
 import { freeName, type ProjectEntry, type Workspace } from '../workspace/workspace';
@@ -31,6 +33,8 @@ export interface Bundle {
   references: ReferenceEntry[];
   attachments: Map<string, Uint8Array>;
   cockpit: CockpitSnapshot | null;
+  /** What the project needs of the user's shops. The shops themselves stay behind. */
+  sourcing: PartSourcing[];
 }
 
 const hashOf = (value: unknown) => sha256(new TextEncoder().encode(canonicalJson(value)));
@@ -82,6 +86,7 @@ export async function exportBundle({ projectId, name, charter, directory, shared
     library,
     references: { entries, attachments },
     cockpit: await readSnapshot(directory),
+    sourcing: (await sourcingStore(directory).load()).parts,
   });
   if (bytes.length > MAX_BUNDLE_BYTES) throw Error('This project is too large for one bundle.');
   return { bytes, missing, documents: files.length, parts: library.length };
@@ -144,7 +149,8 @@ export async function readBundle(bytes: Uint8Array): Promise<Bundle> {
 
   const cockpit = value.cockpit === null || value.cockpit === undefined ? null : snapshotFrom(value.cockpit) ?? fail('The cockpit design in this bundle cannot be read.');
   const active = typeof value.activeDocumentId === 'string' && ids.has(value.activeDocumentId) ? value.activeDocumentId : null;
-  return { name, charter: readCharter(project.charter), activeDocumentId: active, documents, library: await libraryRecords(value.library), references: entries, attachments, cockpit };
+  const sourcing = value.sourcing === undefined ? [] : list(value.sourcing).map(readPartSourcing);
+  return { name, charter: readCharter(project.charter), activeDocumentId: active, documents, library: await libraryRecords(value.library), references: entries, attachments, cockpit, sourcing };
 }
 
 /** A new project holding what the bundle holds. A failure leaves no project behind. */
@@ -165,6 +171,7 @@ export async function importBundle(workspace: Workspace, bundle: Bundle, shared:
       for (const { id, file } of bundle.references) if (file) await store.attach(id, file.name, bundle.attachments.get(file.sha256)!);
     }
     if (bundle.cockpit) await writeSnapshot(directory, bundle.cockpit);
+    if (bundle.sourcing.length) await sourcingStore(directory).change(() => ({ parts: bundle.sourcing }));
     await syncProject(entry.id, directory, shared);
     return entry;
   } catch (cause) {

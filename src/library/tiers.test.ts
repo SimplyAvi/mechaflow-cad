@@ -13,6 +13,8 @@ import { encode, sha256, PROJECT_MANIFEST, type ProjectDirectory } from '../prec
 import { SavedDocuments } from '../precision/savedDocuments';
 import { readEntry } from '../references/entry';
 import { ReferenceLibrary } from '../references/library';
+import { newSourcing } from '../shops/schema';
+import { sourcingStore } from '../shops/store';
 import { memoryProject } from '../test/memoryDirectory';
 import { newCharter } from '../workspace/charter';
 import { writeSnapshot } from '../workspace/cockpitSession';
@@ -421,6 +423,7 @@ describe('the export bundle', () => {
     const sheet = readEntry({ kind: 'datasheet', issuingBody: 'Maker', identifier: 'DS-1', title: 'Hinge datasheet', summary: 'Notes on the hinge.', license: 'Own notes' });
     await references.import([sheet]);
     await references.attach(sheet.id, 'hinge.txt', new TextEncoder().encode('rated 3 N·m'));
+    await sourcingStore(directory).change(() => ({ parts: [{ ...newSourcing('hinge-part'), quantity: 3, pinnedShopId: 'shop-a' }] }));
     await writeSnapshot(directory, { design: { id: 'd', name: 'Cockpit arm', assemblies: [], backend: {} } as never, intentText: 'an arm', referenceImages: [], savedAt: 1 });
     const view = libraryView({ user: [own as never] });
     const result = await exportBundle({ projectId: project.id, name: project.name, charter: await workspace.charter(project.id), directory, shared: view });
@@ -451,6 +454,7 @@ describe('the export bundle', () => {
     const [reference] = await new ReferenceLibrary(directory).list();
     expect(text(await new ReferenceLibrary(directory).readFile(reference.file!))).toBe('rated 3 N·m');
     expect(text(await directory.read('cockpit/session.json'))).toContain('Cockpit arm');
+    expect((await sourcingStore(directory).load()).parts).toEqual([{ ...newSourcing('hinge-part'), quantity: 3, pinnedShopId: 'shop-a' }]);
     expect(await directory.layout!.read('assemblies/arm/parts/bracket/part.mfpart.json')).not.toBeNull();
   });
 

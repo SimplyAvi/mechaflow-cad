@@ -55,6 +55,8 @@ export interface CommandContext {
   treeOpen: boolean;
   referencesOpen: boolean;
   partsOpen: boolean;
+  shopsOpen: boolean;
+  onOpenShops: () => void;
   exploded: boolean;
   /** Whether any joint of the assembly can move. */
   canMove: boolean;
@@ -101,7 +103,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, shopsOpen, onOpenShops, exploded, studyOpen, decisionsOpen, onToggleDecisions, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -300,6 +302,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     parts: {
       label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
       expanded: partsOpen, run: onToggleParts,
+    },
+    shops: {
+      label: 'Shops', hint: 'Shop directory: the fabrication shops and services you know, with their estimates',
+      expanded: shopsOpen, reason: unready, run: onOpenShops,
     },
     fasteners: {
       // On a part this standardizes hole sizes; on an assembly it fastens the holes.
