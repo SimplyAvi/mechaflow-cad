@@ -6,7 +6,7 @@ import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
 import { unfilledNodes } from './breakdown';
 import {
-  categoryLabels, LIBRARY_NOTE, quantities, searchItems, sourceById, type Category, type LibraryItem, type Quantity,
+  categoryLabels, LIBRARY_NOTE, quantities, searchItems, sourceById, usd, type Category, type LibraryItem, type Quantity,
 } from './catalog';
 import { removeInstance } from '../precision/mates';
 import { insertItem, isUnchosen, setDemand, standardInstances, type Placed } from './part';
@@ -36,8 +36,6 @@ interface Props {
 }
 export interface Choosing { nodeId: string; name: string; itemIds: string[] }
 
-const usd = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
-
 function Source({ id }: { id: string }) {
   const source = sourceById(id);
   return <a href={source.url} target="_blank" rel="noreferrer" title={source.title}>
@@ -65,7 +63,9 @@ function ItemDetail({ item, assembly, locked, choosing, onInsert }: {
       <h3 id={`${id}-title`}>{item.name}</h3>
       <dl className="parts-facts">
         {item.facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {!item.mass && <div><dt>Mass</dt><dd>No published mass</dd></div>}
       </dl>
+      {item.mass && <p className="parts-basis">Mass from <Source id={item.mass.sourceId} />. {item.mass.note}</p>}
       <h4>Rated limits</h4>
       {item.ratings.length ? <ul className="parts-ratings">
         {item.ratings.map(rating => <li key={rating.quantity}>

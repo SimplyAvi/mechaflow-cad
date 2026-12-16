@@ -5,7 +5,9 @@ import type {
   AssemblyDocument, CadDocument, DatumPlane, Mate, PartChange, PartDocument, PartFeature, Port, Proposal,
   SketchFeature,
 } from './documents';
+import { quantities } from '../library/catalog';
 import { itemFor } from '../library/part';
+import { amount } from '../library/selection';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 import { lengthText } from './useModeling';
@@ -96,6 +98,12 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
     }
     if (change.collection === 'instances') {
       const instance = (change.after ?? change.before)!;
+      // Sizing changes only what is asked of a part that is already placed.
+      const demand = change.before && change.after && change.after.demand;
+      if (demand) {
+        const loads = (['axialN', 'shearN'] as const).flatMap(key => demand[key] === undefined ? [] : [`${quantities[key].label.toLowerCase()} ${amount(key, demand[key])}`]);
+        return [{ kind, text: `“${instance.name}”: record ${loads.join(' and ')}` }];
+      }
       const at = instance.positionMm.map(value => lengthText(value, units)).join(', ');
       return [{ kind, text: `Place “${instance.name}” at ${at} ${units}${instance.grounded ? ', fixed to ground' : ''}` }];
     }

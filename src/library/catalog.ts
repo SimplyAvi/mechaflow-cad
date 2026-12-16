@@ -33,6 +33,12 @@ export interface Rating {
   stall?: boolean;
 }
 export interface Price { amountUsd: number; note: string; retrievedOn: string; url: string }
+/** A published mass of one piece. `note` says where the figure is for a slightly different part. */
+export interface Mass { g: number; sourceId: string; note?: string }
+/** US dollars. A fastener bought in a pack costs well under a cent, which must not read as free. */
+export const usd = (value: number): string => new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 1 ? 4 : 2,
+}).format(value);
 export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
@@ -57,6 +63,7 @@ export interface LibraryItem {
   color: string;
   ratings: Rating[];
   price: Price | null;
+  mass: Mass | null;
   sourceIds: string[];
 }
 
@@ -74,6 +81,26 @@ const price = (value: PriceData | null): Price | null => value && {
   url: value.sourceId ? sourceById(value.sourceId).url : value.url!,
 };
 
+/** A size table keyed by length; a length with no published figure has no key. */
+const bySize = <T,>(table: object): Partial<Record<string, T>> => table as Partial<Record<string, T>>;
+
+/** A pack listing, priced per piece. */
+const packPrice = (pack: { packUsd: number; url: string } | undefined, packQuantity: number, { note, retrievedOn }: { note: string; retrievedOn: string }): Price | null => pack ? {
+  amountUsd: Math.round(pack.packUsd / packQuantity * 1e6) / 1e6,
+  note: `Pack of ${packQuantity.toLocaleString('en-US')} at ${usd(pack.packUsd)}. ${note}`,
+  retrievedOn, url: pack.url,
+} : null;
+
+const massOf = (g: number | undefined, sourceId: string, note?: string): Mass | null =>
+  g === undefined ? null : { g, sourceId, ...note ? { note } : {} };
+
+/** The sources an item's figures come from, its mass and price included. */
+const withSources = (item: Omit<LibraryItem, 'facts'> & { facts: [string, string][] }, priceSourceId?: string): LibraryItem => ({
+  ...item,
+  facts: item.mass ? [...item.facts, ['Mass', `${item.mass.g.toLocaleString('en-US', { maximumFractionDigits: 2 })} g`]] : item.facts,
+  sourceIds: [...new Set([...item.sourceIds, ...item.mass ? [item.mass.sourceId] : [], ...item.price && priceSourceId ? [priceSourceId] : []])],
+});
+
 const STEEL = '#9aa7b5', BEARING = '#7d8a9b', MOTOR = '#465365';
 const stack = (baseMm: number, ...sections: [shape: 'circle' | 'hexagon' | 'square', sizeMm: number, lengthMm: number, boreMm?: number][]): PrimitiveFeature =>
   ({ kind: 'stack', baseMm, sections: sections.map(([shape, sizeMm, lengthMm, boreMm]) => ({ shape, sizeMm, boreMm: boreMm ?? null, lengthMm })) });
@@ -81,8 +108,8 @@ const diameterOf = (thread: string) => Number(thread.slice(1));
 const newtons = (value: number) => Math.round(value);
 
 function screws(): LibraryItem[] {
-  const { version, standard, propertyClass, tensileStrengthMpa, shearFactor, sourceIds, sizes } = data.screws;
-  return sizes.flatMap(size => size.lengthsMm.map((lengthMm): LibraryItem => ({
+  const { version, standard, propertyClass, tensileStrengthMpa, shearFactor, sourceIds, massSourceId, priceSource, sizes } = data.screws;
+  return sizes.flatMap(size => size.lengthsMm.map((lengthMm): LibraryItem => withSources({
     itemId: `iso4762-${size.thread.toLowerCase()}x${lengthMm}-${propertyClass}`,
     version, category: 'screw',
     name: `${size.thread} × ${lengthMm} socket head cap screw, class ${propertyClass}`,
@@ -100,14 +127,15 @@ function screws(): LibraryItem[] {
       { quantity: 'axialN', limit: size.proofLoadN, label: 'Proof load (tension)', basis: `Published proof load for property class ${propertyClass}: the load the screw carries without permanent stretch.`, sourceId: 'optimas-proof-load' },
       { quantity: 'shearN', limit: newtons(shearFactor * tensileStrengthMpa * size.stressAreaMm2), label: 'Shear, estimated', basis: `Estimate worked out here: ${shearFactor} × ${tensileStrengthMpa} MPa tensile strength × stress area, with the threads in the shear plane.`, sourceId: 'fastenal-mechanical', derived: true },
     ],
-    price: null,
+    price: packPrice(bySize<{ packUsd: number; url: string }>(size.price)[lengthMm], priceSource.packQuantity, priceSource),
+    mass: massOf(bySize<number>(size.massG)[lengthMm], massSourceId),
     sourceIds,
-  })));
+  }, priceSource.sourceId)));
 }
 
 function nuts(): LibraryItem[] {
-  const { version, standard, propertyClass, sourceIds, proofLoadSourceId, sizes } = data.nuts;
-  return sizes.map((size): LibraryItem => ({
+  const { version, standard, propertyClass, sourceIds, proofLoadSourceId, massSourceId, sizes } = data.nuts;
+  return sizes.map((size): LibraryItem => withSources({
     itemId: `iso4032-${size.thread.toLowerCase()}-${propertyClass}`,
     version, category: 'nut',
     name: `${size.thread} hex nut, class ${propertyClass}`,
@@ -120,13 +148,14 @@ function nuts(): LibraryItem[] {
       { quantity: 'axialN', limit: size.proofLoadN, label: 'Proof load', basis: `Published proof load of a class ${propertyClass} coarse thread nut.`, sourceId: proofLoadSourceId },
     ],
     price: price(size.price),
+    mass: massOf(size.massG, massSourceId),
     sourceIds: size.proofLoadN === null ? sourceIds : [...sourceIds, proofLoadSourceId],
   }));
 }
 
 function washers(): LibraryItem[] {
-  const { version, standard, sourceIds, sizes } = data.washers;
-  return sizes.map((size): LibraryItem => ({
+  const { version, standard, sourceIds, massSourceId, massNote, priceSource, sizes } = data.washers;
+  return sizes.map((size): LibraryItem => withSources({
     itemId: `iso7089-${size.thread.toLowerCase()}`,
     version, category: 'washer',
     name: `${size.thread} plain washer`,
@@ -136,13 +165,14 @@ function washers(): LibraryItem[] {
     geometry: stack(0, ['circle', size.outerMm, size.thicknessMm, size.holeMm]),
     color: STEEL,
     ratings: [],
-    price: null,
+    price: packPrice(size.price, size.price.packQuantity, priceSource),
+    mass: massOf(size.massG, massSourceId, massNote),
     sourceIds,
-  }));
+  }, priceSource.sourceId));
 }
 
 function bearings(): LibraryItem[] {
-  return data.bearings.map((bearing): LibraryItem => ({
+  return data.bearings.map((bearing): LibraryItem => withSources({
     itemId: bearing.itemId, version: bearing.version, category: 'bearing',
     name: `${bearing.designation} deep groove ball bearing`,
     designation: bearing.designation,
@@ -157,6 +187,7 @@ function bearings(): LibraryItem[] {
       { quantity: 'speedRpm', limit: bearing.limitingSpeedRpm, label: 'Limiting speed', basis: 'Catalog limiting speed with grease.', sourceId: bearing.sourceId },
     ],
     price: price(bearing.price),
+    mass: massOf(bearing.massG, bearing.massSourceId),
     sourceIds: [bearing.sourceId],
   }));
 }
@@ -174,7 +205,7 @@ function motorGeometry({ kind, body, faceMm, lengthMm, sizeMm, shaftMm, shaftLen
 function motors(): LibraryItem[] {
   return data.motors.map((motor): LibraryItem => {
     const envelope = motor.envelope as EnvelopeData;
-    return {
+    return withSources({
       itemId: motor.itemId, version: motor.version, category: 'motor',
       name: motor.name, designation: motor.designation, frame: motor.frame,
       facts: [
@@ -185,8 +216,9 @@ function motors(): LibraryItem[] {
       color: MOTOR,
       ratings: motor.ratings as Rating[],
       price: price(motor.price),
+      mass: massOf(motor.massG, motor.massSourceId),
       sourceIds: motor.sourceIds,
-    };
+    });
   });
 }
 

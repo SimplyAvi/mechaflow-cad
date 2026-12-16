@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
+import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
 import { itemById } from '../library/catalog';
 import { isLibraryPart } from '../library/part';
@@ -52,7 +53,7 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
-import { resolvePart, type AssemblyDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
+import { resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
 import './precision.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
@@ -469,12 +470,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     if (opener?.isConnected) opener.focus();
     else focusViewport();
   };
-  const proposeFasteners = () => {
+  const queueStandard = (label: string, propose: (document: CadDocument) => CadDocument) => {
     if (!activeDocument) return;
     try {
-      const next = proposeStandardParts(activeDocument);
+      const next = propose(activeDocument);
       const count = pendingProposals(next).length - waiting;
-      documents.apply(next, 'Propose standard parts', `${count} ${count === 1 ? 'proposal' : 'proposals'} added. Nothing is applied until you accept.`);
+      documents.apply(next, label, `${count} ${count === 1 ? 'proposal' : 'proposals'} added. Nothing is applied until you accept.`);
       reviewNext.current = true;
       setPreview(true);
       setQueueOpen(true);
@@ -482,6 +483,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       documents.announce(cause instanceof Error ? cause.message : String(cause));
     }
   };
+  const proposeFasteners = () => queueStandard('Propose standard parts', proposeStandardParts);
+  const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   // Mounted only while open, like the design dialog, so it starts empty and focused.
   useEffect(() => {
@@ -532,7 +535,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded,
-    onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners,
+    onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onInsert: () => insertDialog.current?.showModal(),
