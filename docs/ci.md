@@ -21,6 +21,14 @@ GitHub shows both a time limit and a replaced run as "cancelled" in the run list
 | Cancelled … no time limit and no newer push | A person cancelled it, or GitHub lost the runner. | Re-run. |
 | System package install failed | Both Ubuntu mirrors were unreachable or too slow. | Re-run. Nothing in the repository was tested. |
 
+## The one automatic retry
+
+If everything that did not pass was a time limit or an infrastructure fault (a setup or install step that could not download, a lost runner), CI re-runs the failed jobs once, with fresh time limits. The summary page lists why under "Automatic retry", and the retried attempt's summary says what stopped attempt 1. The run shows as failed until the new attempt starts, a few seconds later.
+
+It is never retried when a test or build failed, when a newer push replaced the run, when a person cancelled it, or on a second attempt: out of time twice is a real problem. Runs from forks get a read-only token and are not retried.
+
+The retry is started by the explain job through `.github/workflows/ci-retry.yml`, because a run cannot re-run itself. Re-running by hand never starts another automatic retry.
+
 ## Logs and outputs
 
 A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-validation-logs` (test and smoke logs) or `design-acceptance-failures` (gate log, screenshots and Playwright traces).
@@ -35,4 +43,5 @@ gh run download <run-id> -n python-validation-logs
 - System packages are installed through `.github/actions/apt-install`. It caches the downloaded files, limits each download attempt and falls back to a second mirror, because a slow Ubuntu mirror has taken over 11 minutes for under 100 MB.
 - `pytest` runs with `-v`, so each test is named before it runs, lists the 15 slowest, and fails any single test after 120 s with its stack (`PYTEST_TIMEOUT`).
 - Smoke scripts print `[stage]` lines (`scripts/ci-stage.mjs`), and the design gate prints each journey as it starts and ends itself before its step limit, so that traces are kept.
+- After a job-level time limit GitHub still runs that job's `if: always()` and `if: ${{ !success() }}` steps, so logs are uploaded then too.
 - A `run:` step that pipes into `ci-logs/` keeps its exit code, because the workflow's shell is `bash` with `pipefail`.

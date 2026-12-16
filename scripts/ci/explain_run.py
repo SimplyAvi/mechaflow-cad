@@ -4,7 +4,11 @@
 Runs as the last job of the workflow, after the others have ended however they
 ended, and reads GitHub's own records of them: step results and times, the
 annotations that tell a time limit from a newer push, and the job logs. The
-report goes to this job's log and to the run's summary page. See docs/ci.md.
+report goes to this job's log and to the run's summary page.
+
+When everything that did not pass was a time limit or an infrastructure fault,
+and this is the run's first attempt, it also starts one automatic retry. A test
+or build that failed is never retried. See docs/ci.md.
 """
 
 from __future__ import annotations
@@ -28,6 +32,26 @@ STEP_TIMEOUT = re.compile(r"The action '(?P<step>.*)' has timed out after (?P<li
 JOB_TIMEOUT = re.compile(r"exceeded the maximum execution time of (?P<limit>\w+)")
 SUPERSEDED = "higher priority waiting request"
 STAGE = re.compile(r"\[stage\] (?P<name>.+)")
+# Playwright ending itself at `globalTimeout`, under the step's own limit.
+SUITE_TIMEOUT = re.compile(r"Timed out waiting [\d.]+s for the ")
+# The last line GitHub writes for a step that did not pass.
+STEP_END = re.compile(r"^##\[error\](The action |The operation was canceled|Process completed with exit code)")
+# A test that ran and failed, as each runner prints it. These are never retried.
+TEST_FAILED = (
+    re.compile(r"^(FAILED|ERROR) tests/"),
+    re.compile(r"^tests/\S+::.*\b(FAILED|ERROR)\b"),
+    re.compile(r"^(FAILED|ERROR)( +\[ *\d+%\])?$"),
+    re.compile(r"^\s*(FAIL|×)\s+\S"),
+)
+RUNNER_LOST = re.compile(r"lost communication with the server|received a shutdown signal|not acquired by Runner")
+# Steps that fetch things and run none of the repository's code.
+SETUP_STEP = re.compile(r"^(Set up|Install|Check out|Post )")
+NETWORK_FAULT = re.compile(
+    r"System package install failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|Could not resolve|Connection (timed out|reset)"
+    r"|Failed to fetch|Read timed out|ReadTimeoutError|HTTP (Error )?(429|502|503|504)\b"
+)
+AUTOMATIC_ACTOR = "github-actions[bot]"
+RETRY_WORKFLOW = "ci-retry.yml"
 # `pytest -v` prints a test's name when it starts and its result when it ends.
 PYTEST_TEST = re.compile(r"^(?P<test>tests/\S+\.py::\S+(?: ?\[[^\]]*\])?)(?P<rest>.*)$")
 PYTEST_RESULT = re.compile(r"\b(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b")
@@ -58,6 +82,8 @@ class Verdict:
     steps: list[Step] = field(default_factory=list)
     log_tail: list[str] = field(default_factory=list)
     url: str = ""
+    # Why running this job again could help; None when it could not.
+    retry_reason: str | None = None
 
     @property
     def passed(self) -> bool:
@@ -91,12 +117,16 @@ def step_log(log: str, step: Step) -> list[str]:
     if not step.started_at or not step.completed_at:
         return []
     start = parse_time(step.started_at)
+    # A step that ends within the same second as the next one starts shares its
+    # timestamps, so GitHub's closing error line marks where this one stopped.
     end = parse_time(step.completed_at) + timedelta(seconds=1)
     lines = []
     for raw in log.splitlines():
         match = LOG_LINE.match(raw)
         if match and start <= parse_time(match[1]) <= end:
             lines.append(ANSI.sub("", match[2]))
+            if STEP_END.match(lines[-1]):
+                break
     return lines
 
 
@@ -121,9 +151,24 @@ def running_when_stopped(lines: list[str]) -> str | None:
 def failure_lines(lines: list[str], limit: int = 12) -> list[str]:
     found: list[str] = []
     for line in lines:
-        if line not in found and any(p.match(line) for p in FAILURE_LINES) and "operation was canceled" not in line:
+        generic = "operation was canceled" in line or "Process completed with exit code" in line
+        if line not in found and not generic and any(p.match(line) for p in FAILURE_LINES):
             found.append(line)
     return found[:limit]
+
+
+def retry_reason(headline: str, stopped: Step | None, lines: list[str], messages: str) -> str | None:
+    if any(pattern.match(line) for line in lines for pattern in TEST_FAILED):
+        return None  # A real failure, whatever else went wrong around it.
+    if STEP_TIMEOUT.search(messages) or JOB_TIMEOUT.search(messages):
+        return headline
+    if any(SUITE_TIMEOUT.search(line) for line in lines):
+        return f'Step "{stopped.name}" ran out of its test-suite time limit.' if stopped else headline
+    if RUNNER_LOST.search(messages):
+        return "GitHub lost the runner."
+    if stopped and SETUP_STEP.match(stopped.name) and NETWORK_FAULT.search("\n".join([messages, *lines])):
+        return f'Step "{stopped.name}" could not fetch what it needed (network or package mirror).'
+    return None
 
 
 def explain(job: dict, annotations: list[str], log: str) -> Verdict:
@@ -162,11 +207,11 @@ def explain(job: dict, annotations: list[str], log: str) -> Verdict:
         verdict.headline = "Failed before any step ran. The annotations below are all GitHub recorded."
 
     ran = [step for step in steps if step.seconds is not None]
+    lines = step_log(log, stopped) if stopped else []
     if job_timeout and ran:
         longest = max(ran, key=lambda step: step.seconds or 0)
         verdict.detail.append(f'The longest step was "{longest.name}" at {duration(longest.seconds)}.')
     if stopped:
-        lines = step_log(log, stopped)
         running = running_when_stopped(lines)
         if running:
             verdict.detail.append(running)
@@ -174,7 +219,22 @@ def explain(job: dict, annotations: list[str], log: str) -> Verdict:
         verdict.log_tail = lines[-LOG_TAIL_LINES:]
     if not stopped or not verdict.log_tail:
         verdict.detail.extend(annotations)
+    verdict.retry_reason = retry_reason(verdict.headline, stopped, lines, messages)
     return verdict
+
+
+def retry_decision(verdicts: list[Verdict], attempt: int) -> tuple[bool, list[str]]:
+    """Whether to retry automatically, and what the report says about it."""
+    broken = [verdict for verdict in verdicts if not verdict.passed]
+    retryable = [verdict for verdict in broken if verdict.retry_reason]
+    if not retryable:
+        return False, []
+    reasons = [f"{verdict.job}: {verdict.retry_reason}" for verdict in retryable]
+    if attempt > 1:
+        return False, [f"Not retried again: this was attempt {attempt}. Out of time or infrastructure twice is a real problem."]
+    if len(retryable) < len(broken):
+        return False, ["Not retried automatically: another job has a genuine failure, so the run fails now."]
+    return True, ["Retrying automatically, once, with fresh time limits, because:", *reasons]
 
 
 def step_table(steps: list[Step]) -> list[str]:
@@ -183,10 +243,12 @@ def step_table(steps: list[Step]) -> list[str]:
     return table
 
 
-def markdown(verdicts: list[Verdict]) -> str:
+def markdown(verdicts: list[Verdict], notes: list[str] | None = None) -> str:
     broken = [verdict for verdict in verdicts if not verdict.passed]
     out = ["## CI did not pass" if broken else "## CI passed", ""]
     out.extend(f"- {'✅' if v.passed else '❌'} **{v.job}**: {v.headline}" for v in verdicts)
+    if notes:
+        out.extend(["", "### Automatic retry", "", *(f"{note}  " for note in notes)])
     for verdict in broken:
         out.extend(["", f"### {verdict.job}", "", verdict.headline, ""])
         out.extend(f"- {line}" for line in verdict.detail)
@@ -229,13 +291,29 @@ class _DropAuthOnRedirect(urllib.request.HTTPRedirectHandler):
         return redirected
 
 
-def github(path: str) -> bytes:
+def github(path: str, body: bytes | None = None) -> bytes:
     request = urllib.request.Request(
         f"{os.environ.get('GITHUB_API_URL', 'https://api.github.com')}/repos/{os.environ['GITHUB_REPOSITORY']}{path}",
+        data=body,
         headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}", "Accept": "application/vnd.github+json"},
     )
     with urllib.request.build_opener(_DropAuthOnRedirect).open(request, timeout=30) as response:
         return response.read()
+
+
+def start_retry() -> str:
+    """Start ci-retry.yml for this run. Returns what happened, for the report."""
+    error = None
+    # The default branch holds the workflow once merged; before that, this branch.
+    own_branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+    for ref in (os.environ.get("DEFAULT_BRANCH") or "main", own_branch):
+        body = json.dumps({"ref": ref, "inputs": {"run_id": os.environ["GITHUB_RUN_ID"]}}).encode()
+        try:
+            github(f"/actions/workflows/{RETRY_WORKFLOW}/dispatches", body)
+            return "The retry is started; it appears as a new attempt of this run."
+        except (urllib.error.URLError, TimeoutError) as failure:
+            error = failure
+    return f"The retry could not be started ({error}). Use \"Re-run failed jobs\"."
 
 
 def try_github(path: str, fallback: bytes, attempts: int = 3) -> bytes:
@@ -248,8 +326,8 @@ def try_github(path: str, fallback: bytes, attempts: int = 3) -> bytes:
     return fallback
 
 
-def finished_jobs() -> list[dict]:
-    run = f"/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{os.environ['GITHUB_RUN_ATTEMPT']}/jobs?per_page=100"
+def finished_jobs(attempt: int) -> list[dict]:
+    run = f"/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{attempt}/jobs?per_page=100"
     jobs: list[dict] = []
     # GitHub can lag a few seconds in recording a job that just ended.
     for _ in range(10):
@@ -260,9 +338,9 @@ def finished_jobs() -> list[dict]:
     return jobs
 
 
-def main() -> int:
+def explain_attempt(attempt: int) -> list[Verdict]:
     verdicts = []
-    for job in finished_jobs():
+    for job in finished_jobs(attempt):
         annotations: list[str] = []
         log = ""
         if job.get("conclusion") not in ("success", "skipped"):
@@ -270,8 +348,23 @@ def main() -> int:
             annotations = [item["message"] for item in json.loads(raw) if item["annotation_level"] == "failure"]
             log = try_github(f"/actions/jobs/{job['id']}/logs", b"").decode("utf-8", errors="replace")
         verdicts.append(explain(job, annotations, log))
+    return verdicts
+
+
+def main() -> int:
+    attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    verdicts = explain_attempt(attempt)
+    retry, notes = retry_decision(verdicts, attempt)
+    if retry:
+        notes.append(start_retry())
+    if attempt > 1 and os.environ.get("GITHUB_TRIGGERING_ACTOR") == AUTOMATIC_ACTOR:
+        first = [f"{v.job}: {v.headline}" for v in explain_attempt(attempt - 1) if not v.passed]
+        passed = all(v.passed for v in verdicts)
+        outcome = "and it passed" if passed else "and it did not pass"
+        notes = [f"This was the automatic retry, {outcome}. Attempt {attempt - 1} stopped because:", *first, *notes]
 
     print(plain_text(verdicts))
+    print("\n".join(["", *notes]))
     for verdict in verdicts:
         if not verdict.passed:
             level = "notice" if verdict.headline.startswith("Replaced") else "error"
@@ -279,7 +372,7 @@ def main() -> int:
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:
-            handle.write(markdown(verdicts))
+            handle.write(markdown(verdicts, notes))
     return 0
 
 

@@ -1,0 +1,49 @@
+name: CI automatic retry
+
+# Started by CI's last job when everything that failed was a time limit or an
+# infrastructure fault. A run cannot re-run itself while it is still running, so
+# this waits for it to end and re-runs its failed jobs, once. See docs/ci.md.
+# (`workflow_run` would do the same but only works once the file is on main.)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The CI run whose failed jobs to run again.
+        required: true
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Re-run the failed jobs once
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Wait for the run to end, then re-run what failed
+        timeout-minutes: 12
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+
+          until [ "$(gh api "$run" --jq .status)" = completed ]; do sleep 5; done
+          read -r attempt workflow event branch < <(gh api "$run" --jq '"\(.run_attempt) \(.workflow_id) \(.event) \(.head_branch)"')
+          if [ "$attempt" != 1 ]; then
+            say "Run $RUN_ID is already on attempt $attempt; only one automatic retry is allowed."
+            exit 0
+          fi
+          # Re-running an older run would cancel the newer one in the same concurrency group.
+          newest=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+            -f branch="$branch" -f event="$event" -f per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            say "Run $RUN_ID was not retried: a newer push started run $newest."
+            exit 0
+          fi
+          gh api -X POST "$run/rerun-failed-jobs"
+          say "Re-running the failed jobs of run $RUN_ID: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"

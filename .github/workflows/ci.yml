@@ -249,7 +249,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
+      # To start the one automatic retry (.github/workflows/ci-retry.yml).
+      actions: write
       checks: read
       contents: read
 
@@ -262,4 +263,5 @@ jobs:
         timeout-minutes: 3
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: python3 scripts/ci/explain_run.py
