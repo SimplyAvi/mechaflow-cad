@@ -1077,6 +1077,7 @@ function Cockpit({ projects, switched }: { projects: Projects; switched: boolean
             </p>
             <a className="workspace-link" href={workspaceHref(window.location)}>Back to the 3D workspace</a>
             <ProjectSwitcher projects={projects} focusOnMount={switched} />
+            {projects.folder && projects.unavailable && <p role="alert" className="project-file-message">{projects.unavailable}</p>}
             <ProjectCharter projects={projects} reviewHref={workspaceHref(window.location)} ownUndo />
             <SharedLibraryButton projects={projects} />
             {saveProblem && <p role="alert" className="project-file-message">{saveProblem}</p>}
