@@ -47,11 +47,17 @@ Screenshot evidence for the visual CAD authoring MVP is stored at `docs/screensh
 
 The app opens in the WebGL 3D workspace. The classic cockpit described above is at `?workspace=cockpit`, linked from the workspace header as `Classic cockpit`.
 
-The workspace lives in `src/precision/`. A part is modeled by picking a datum plane, drawing one closed loop of lines and arcs, or a single circle, and extruding it. Geometry is placed with the line, rectangle, circle and arc tools, by clicking or by entering U and V. Constraints and distance, diameter and angle dimensions are applied to selected geometry, and the sketch and each element show whether they are under-defined, fully defined or over-defined; see [sketch constraint solver](sketch-solver.md). The depth and the sketch dimensions can be edited from the values shown on the model, and the feature tree shares its selection with the viewport. A part holds one sketch and one extrusion. There is no cut or part insertion yet, and those ribbon commands say why they are unavailable.
+The workspace lives in `src/precision/`. A part is modeled by picking a datum plane, drawing one closed loop of lines and arcs, or a circle, and extruding it. Circles inside the outline become holes. Geometry is placed with the line, rectangle, circle and arc tools, by clicking or by entering U and V. Constraints and distance, diameter and angle dimensions are applied to selected geometry, and the sketch and each element show whether they are under-defined, fully defined or over-defined; see [sketch constraint solver](sketch-solver.md). The depth and the sketch dimensions can be edited from the values shown on the model, and the feature tree shares its selection with the viewport. A part holds one sketch and one extrusion. There is no cut or part insertion yet, and those ribbon commands say why they are unavailable.
 
 It renders solids from analytic primitives and extruded profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, and an exploded view. The meshes are for display, not exact B-rep solids. It does not talk to the backend.
 
 Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by step inside a sketch; history is kept in memory only. Every command is defined once in `commands.ts`, which drives the ribbon, the tooltips, the hotkeys and the list of shortcuts under Help, where single-key shortcuts can be turned off. A selection filter picks bodies, faces or edges of the display solids.
+
+### Proposals
+
+`Propose…` takes a sentence and starts a blank part or assembly holding proposed changes; nothing is applied until you accept it. The review queue shows each proposal's changes, its reason and its inputs, marked as said by you, default or set by you. `Accept`, `Edit` and `Reject` decide it. A decided card offers `Undo accept` or `Undo reject`, and Ctrl/Cmd+Z steps back through decisions like any other edit. Undecided geometry is drawn dashed and translucent, and cannot be selected.
+
+Two recipes exist: a mounting plate with four ISO 273 clearance holes (M3 to M6), and a revolute joint with a NEMA 17 or NEMA 23 motor mount and a link. They read sizes from the sentence by simple rules, not a language model. Proposed sizes are starting values that no analysis has checked, and the joint is recorded but not solved. See [proposals](document-schema.md#proposals).
 
 ### Documents
 

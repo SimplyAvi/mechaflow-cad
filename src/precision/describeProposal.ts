@@ -1,0 +1,91 @@
+/* A proposal's diff in words, read from the changes themselves and never from
+ * the recipe, so the queue shows what accepting would actually do. */
+
+import type {
+  AssemblyDocument, CadDocument, DatumPlane, Mate, PartChange, PartDocument, PartFeature, Port, Proposal,
+  SketchFeature,
+} from './documents';
+import { closedProfile } from './profile';
+import { profileOf } from './sketchGeometry';
+import { lengthText } from './useModeling';
+import type { AuthoringUnit } from '../types';
+
+export interface DiffLine { kind: 'add' | 'change' | 'remove'; text: string; detail?: DiffLine[] }
+
+const verb = (before: unknown, after: unknown): DiffLine['kind'] => !before ? 'add' : !after ? 'remove' : 'change';
+
+function describeSketch(sketch: SketchFeature, planes: DatumPlane[], units: AuthoringUnit): string {
+  const plane = planes.find(item => item.id === sketch.planeId)?.name;
+  const name = `Sketch “${sketch.name}”${plane ? ` on ${plane}` : ''}`;
+  try {
+    const outline = profileOf(sketch);
+    const { bounds: [min, max], holes } = closedProfile(outline);
+    const size = `${lengthText(max[0] - min[0], units)} × ${lengthText(max[1] - min[1], units)} ${units}`;
+    if (!holes.length) return `${name}: ${size}`;
+    // Holes are the circles of the outline, less the rim when the outline is itself a circle.
+    const circles = outline.entities.flatMap(entity => entity.kind === 'circle' ? [2 * entity.radius] : []);
+    if (circles.length > holes.length) circles.splice(circles.indexOf(Math.max(...circles)), 1);
+    const counts = new Map<number, number>();
+    for (const diameter of circles) counts.set(diameter, (counts.get(diameter) ?? 0) + 1);
+    const listed = [...counts].map(([diameter, count]) => `${count} × Ø${lengthText(diameter, units)}`).join(', ');
+    return `${name}: ${size}, holes ${listed} ${units}`;
+  } catch {
+    return name;
+  }
+}
+
+function describeFeature(feature: PartFeature, planes: DatumPlane[], units: AuthoringUnit): string {
+  if (feature.kind === 'sketch') return describeSketch(feature, planes, units);
+  if (feature.kind === 'extrude') return `Extrude ${lengthText(feature.depthMm, units)} ${units}`;
+  return feature.name;
+}
+
+const portLine = (ports: Port[], kind: DiffLine['kind']): DiffLine[] =>
+  ports.length ? [{ kind, text: `Connection points: ${ports.map(port => port.name).join(', ')}` }] : [];
+
+/** The sketch, solid and connection points of a part being added. */
+const partDetail = (part: PartDocument, units: AuthoringUnit): DiffLine[] => [
+  ...part.features.map(feature => ({ kind: 'add' as const, text: describeFeature(feature, part.datumPlanes, units) })),
+  ...portLine(part.ports, 'add'),
+];
+
+function describeMate(mate: Mate, names: Map<string, string>): string {
+  const [first, second] = mate.ends.map(end => names.get(end.instanceId) ?? 'a missing component');
+  const kind = mate.kind[0].toUpperCase() + mate.kind.slice(1);
+  return `${mate.kind === 'unspecified' ? 'Joint' : `${kind} joint`} “${mate.name}” between ${first} and ${second}, motion not solved`;
+}
+
+export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {
+  if (document.kind === 'part') {
+    const changes = proposal.changes as PartChange[];
+    const lines: DiffLine[] = changes.flatMap(change => change.collection === 'features'
+      ? [{ kind: verb(change.before, change.after), text: describeFeature((change.after ?? change.before)!, document.datumPlanes, units) }]
+      : []);
+    const ports = changes.flatMap(change => change.collection === 'ports' ? [change] : []);
+    return [
+      ...lines,
+      ...portLine(ports.flatMap(change => change.after && !change.before ? [change.after] : []), 'add'),
+      ...portLine(ports.flatMap(change => change.before && !change.after ? [change.before] : []), 'remove'),
+    ];
+  }
+  const assembly = document as AssemblyDocument;
+  const changes = (proposal as Proposal<AssemblyDocument['proposals'][number]['changes'][number]>).changes;
+  // A joint may name components that are still proposals themselves.
+  const names = new Map([
+    ...assembly.proposals.flatMap(item => item.changes).flatMap(change => change.collection === 'instances' && change.after ? [[change.after.id, change.after.name] as const] : []),
+    ...assembly.instances.map(instance => [instance.id, instance.name] as const),
+  ]);
+  return changes.flatMap((change): DiffLine[] => {
+    const kind = verb(change.before, change.after);
+    if (change.collection === 'parts') {
+      const part = (change.after ?? change.before)!;
+      return [{ kind, text: `Part “${part.name}”`, detail: change.after ? partDetail(change.after, units) : undefined }];
+    }
+    if (change.collection === 'instances') {
+      const instance = (change.after ?? change.before)!;
+      const at = instance.positionMm.map(value => lengthText(value, units)).join(', ');
+      return [{ kind, text: `Place “${instance.name}” at ${at} ${units}${instance.grounded ? ', fixed to ground' : ''}` }];
+    }
+    return [{ kind, text: describeMate((change.after ?? change.before)!, names) }];
+  });
+}

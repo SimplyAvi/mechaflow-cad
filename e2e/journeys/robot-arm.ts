@@ -54,6 +54,7 @@ export const robotArm: Journey = {
     shared.editDimension('arm', 'Elbow', 0.3),
     shared.workspaceSolids('arm'),
     shared.workspaceIntent('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, recorded),
+    shared.proposedJoint('arm'),
     shared.workspaceDocument('arm', 'Elbow'),
     shared.featureHistory('arm', 'Elbow'),
     shared.sketchConstraints('arm'),

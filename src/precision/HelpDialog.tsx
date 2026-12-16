@@ -20,7 +20,9 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Start a design</dt>
       <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
       <dt>Model a part</dt>
-      <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
+      <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
+      <dt>Proposals</dt>
+      <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
       <dt>Constrain a sketch</dt>
       <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
       <dt>Pointer</dt>

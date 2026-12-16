@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Shape, Vector3, type BufferGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Path, Shape, Vector3, type BufferGeometry } from 'three';
 import { closedProfile, type ProfileOutline } from './profile';
 
 export type SketchPlane = 'XY' | 'XZ' | 'YZ';
@@ -34,6 +34,8 @@ export interface SolidPart {
   rotation: Vec3; // XYZ Euler radians, applied in XYZ order
   color: string;
   separation: Vec3; // presentation-only exploded displacement
+  /** A preview of something proposed: drawn see-through and dashed, never picked. */
+  proposed?: boolean;
 }
 
 /** What the display meshes can honestly claim. */
@@ -56,8 +58,13 @@ export function createGeometry(feature: SolidFeature): BufferGeometry {
   if (feature.kind === 'profile-extrusion') {
     assertPositive(feature.depthMm);
     const profile = closedProfile(feature.profile), shape = new Shape();
-    profile.points.forEach(([u, v], i) => i === 0 ? shape.moveTo(u, v) : shape.lineTo(u, v));
-    shape.closePath();
+    const trace = (path: Path, points: readonly (readonly [number, number])[]) => {
+      points.forEach(([u, v], i) => i === 0 ? path.moveTo(u, v) : path.lineTo(u, v));
+      path.closePath();
+      return path;
+    };
+    trace(shape, profile.points);
+    shape.holes = profile.holes.map(hole => trace(new Path(), hole));
     // One closed, capped prism. Arcs use bounded chord samples, not a box surrogate.
     return new ExtrudeGeometry(shape, { depth: feature.depthMm, steps: 1, bevelEnabled: false }).applyMatrix4(planeMatrix(feature.plane));
   }

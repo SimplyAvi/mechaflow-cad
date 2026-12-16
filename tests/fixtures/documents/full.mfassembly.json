@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.2",
+  "schema_version": "2.4",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -252,7 +252,65 @@
         },
         "source": {
           "kind": "custom"
-        }
+        },
+        "proposals": [
+          {
+            "id": "cable-guide",
+            "title": "Cable guide sketch",
+            "status": "rejected",
+            "source": {
+              "recipeId": "fixture-guide",
+              "recipeVersion": 1,
+              "groupId": "request-1",
+              "prompt": null,
+              "parameters": [
+                {
+                  "name": "width",
+                  "label": "Width",
+                  "value": 8,
+                  "unit": "mm",
+                  "basis": "defaulted"
+                }
+              ]
+            },
+            "rationale": [
+              "Holds the servo lead against the link."
+            ],
+            "requires": [],
+            "changes": [
+              {
+                "collection": "features",
+                "before": null,
+                "after": {
+                  "id": "guide-sketch",
+                  "kind": "sketch",
+                  "name": "Guide",
+                  "planeId": "link-XZ",
+                  "points": [
+                    {
+                      "id": "g",
+                      "uv": [
+                        0,
+                        0
+                      ]
+                    }
+                  ],
+                  "entities": [
+                    {
+                      "id": "guide-circle",
+                      "kind": "circle",
+                      "center": "g",
+                      "radius": 4
+                    }
+                  ],
+                  "dimensions": [],
+                  "constraints": [],
+                  "metadata": {}
+                }
+              }
+            ]
+          }
+        ]
       },
       {
         "kind": "part",
@@ -422,7 +480,8 @@
           "libraryId": "standard-servos",
           "itemId": "micro-9g",
           "version": "1"
-        }
+        },
+        "proposals": []
       }
     ],
     "instances": [
@@ -506,6 +565,106 @@
           "link-1"
         ],
         "metadata": {}
+      }
+    ],
+    "proposals": [
+      {
+        "id": "propose-elbow",
+        "title": "Revolute elbow",
+        "status": "accepted",
+        "source": {
+          "recipeId": "fixture-elbow",
+          "recipeVersion": 1,
+          "groupId": "request-1",
+          "prompt": "an elbow that rotates",
+          "parameters": [
+            {
+              "name": "joint",
+              "label": "Joint type",
+              "value": "revolute",
+              "unit": null,
+              "basis": "stated"
+            }
+          ]
+        },
+        "rationale": [
+          "The link turns about the servo output."
+        ],
+        "requires": [],
+        "changes": [
+          {
+            "collection": "mates",
+            "before": null,
+            "after": {
+              "id": "elbow",
+              "name": "Elbow",
+              "kind": "revolute",
+              "ends": [
+                {
+                  "instanceId": "servo-1",
+                  "portId": "output"
+                },
+                {
+                  "instanceId": "link-1",
+                  "portId": "pivot"
+                }
+              ],
+              "motion": "driven",
+              "limits": {
+                "translationMm": null,
+                "rotationRad": [
+                  -1.5,
+                  1.5
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "propose-second-link",
+        "title": "Second link",
+        "status": "pending",
+        "source": {
+          "recipeId": "fixture-link",
+          "recipeVersion": 1,
+          "groupId": "request-1",
+          "prompt": null,
+          "parameters": []
+        },
+        "rationale": [],
+        "requires": [
+          "propose-elbow"
+        ],
+        "changes": [
+          {
+            "collection": "instances",
+            "before": null,
+            "after": {
+              "id": "link-2",
+              "name": "Second link",
+              "reference": {
+                "documentId": "link",
+                "definitionId": "link-def",
+                "revision": 1,
+                "versionId": "link-v1"
+              },
+              "positionMm": [
+                20,
+                0,
+                60
+              ],
+              "rotationRad": [
+                0,
+                0,
+                1.5707963267948966
+              ],
+              "grounded": false,
+              "metadata": {}
+            }
+          }
+        ]
       }
     ]
   },

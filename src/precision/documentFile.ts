@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, DocumentFile, PartDocument, SketchFeature } from './documents';
+import type { AssemblyDocument, CadDocument, DocumentFile, PartDocument, Proposal, SketchFeature } from './documents';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -54,6 +54,20 @@ function sketch(value: SketchFeature, planeIds: Set<string>): void {
     if (!accepts(value, c.kind, c.refs)) fail('Unsupported or dangling sketch constraint.');
   }
 }
+/** The same rules as the backend: unique ids, only earlier requirements, well-formed changes. */
+function proposals(items: Proposal[]): void {
+  unique(items);
+  const earlier = new Set<string>();
+  for (const proposal of items) {
+    if (proposal.requires.some(id => !earlier.has(id))) fail('A proposal may only require an earlier proposal.');
+    earlier.add(proposal.id);
+    for (const { before, after } of proposal.changes) {
+      if (!before && !after) fail('A proposed change needs a before or an after.');
+      if (before && after && before.id !== after.id) fail('A proposed change cannot rename a record identity.');
+      json(before); json(after);
+    }
+  }
+}
 function frameAxes(port: PartDocument['ports'][number]): void {
   if (!port.frame) return;
   const { zAxis, xAxis } = port.frame;
@@ -79,6 +93,11 @@ function part(doc: PartDocument): void {
     }
     if (solid) fail('One solid-producing feature per part is supported, not implicit Boolean unions.');
     solid = f.id;
+  }
+  proposals(doc.proposals);
+  for (const change of doc.proposals.flatMap(item => item.changes)) {
+    if (change.collection === 'features' && change.after?.kind === 'sketch') sketch(change.after, planeIds);
+    if (change.collection === 'ports' && change.after) frameAxes(change.after);
   }
   if (doc.body === null) { if (solid) fail('Solid feature is missing its body identity.'); }
   else if (doc.body.featureId !== solid) fail('Invalid solid body or feature dependency.');
@@ -120,6 +139,10 @@ function assembly(doc: AssemblyDocument): void {
     for (const range of [mate.limits?.translationMm, mate.limits?.rotationRad]) {
       if (range && range[0] > range[1]) fail('Mate limits must be [minimum, maximum].');
     }
+  }
+  proposals(doc.proposals);
+  for (const change of doc.proposals.flatMap(item => item.changes)) {
+    if (change.collection === 'parts' && change.after) part(change.after);
   }
   unique(doc.relationships);
   for (const r of doc.relationships) {

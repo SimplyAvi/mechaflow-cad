@@ -1,0 +1,191 @@
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import type { AuthoringUnit } from '../types';
+import { describeProposal, type DiffLine } from './describeProposal';
+import type { CadDocument, Proposal, ProposalParameter } from './documents';
+import {
+  acceptProposal, blockedReason, canEdit, editProposal, pendingProposals, proposalsOf, rejectProposal, reopenProposal,
+} from './proposals';
+import { choicesFor } from './recipes';
+import type { Documents } from './useDocuments';
+import { lengthText } from './useModeling';
+
+const statusNames = { pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' } as const;
+const basisNames = { stated: 'You said', defaulted: 'Default', edited: 'You set' } as const;
+const lineMarks = { add: ['+', 'Adds'], change: ['~', 'Changes'], remove: ['−', 'Removes'] } as const;
+
+function Diff({ lines, label }: { lines: DiffLine[]; label?: string }) {
+  return <ul className="proposal-diff" aria-label={label}>
+    {lines.map((line, i) => <li key={i} className={`diff-${line.kind}`}>
+      <span className="diff-mark" aria-hidden="true">{lineMarks[line.kind][0]}</span>
+      <span className="sr-only">{lineMarks[line.kind][1]}: </span>
+      <span>{line.text}</span>
+      {line.detail && <Diff lines={line.detail} />}
+    </li>)}
+  </ul>;
+}
+
+const valueText = ({ value, unit }: ProposalParameter, units: AuthoringUnit) =>
+  unit === 'mm' && typeof value === 'number' ? `${lengthText(value, units)} ${units}` : String(value);
+
+/** Where each value came from, and why the proposal is what it is. */
+function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit }) {
+  const { rationale, source } = proposal;
+  return <>
+    {rationale.length > 0 && <>
+      <h4>Why</h4>
+      <ul className="proposal-why">{rationale.map((line, i) => <li key={i}>{line}</li>)}</ul>
+    </>}
+    {source.parameters.length > 0 && <>
+      <h4>Values</h4>
+      <dl className="proposal-values">
+        {source.parameters.map(parameter => <div key={parameter.name}>
+          <dt>{parameter.label}</dt>
+          <dd>{valueText(parameter, units)}<span className={`basis basis-${parameter.basis}`}>{basisNames[parameter.basis]}</span></dd>
+        </div>)}
+      </dl>
+    </>}
+    {source.prompt && <p className="proposal-request">From your request: “{source.prompt}”</p>}
+  </>;
+}
+
+/** One field per value, in display units; lengths are handed on in millimeters. */
+function EditForm({ proposal, units, onSubmit, onCancel }: {
+  proposal: Proposal; units: AuthoringUnit;
+  onSubmit: (values: Record<string, number | string>) => boolean; onCancel: () => void;
+}) {
+  const shown = (parameter: ProposalParameter) => parameter.unit === 'mm' && typeof parameter.value === 'number'
+    ? String(Number(lengthFromMm(parameter.value, units).toFixed(4))) : String(parameter.value);
+  const [fields, setFields] = useState(() => Object.fromEntries(proposal.source.parameters.map(item => [item.name, shown(item)])));
+  const set = (name: string, value: string) => setFields(current => ({ ...current, [name]: value }));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    // Only what was retyped is an edit; rounding for display must not count.
+    onSubmit(Object.fromEntries(proposal.source.parameters.flatMap(parameter => {
+      const text = fields[parameter.name];
+      if (text === shown(parameter)) return [];
+      return [[parameter.name, parameter.unit === 'mm' ? lengthToMm(text.trim() ? Number(text) : NaN, units) : text]];
+    })));
+  };
+  return <form className="proposal-edit" onSubmit={submit} onKeyDown={event => {
+    if (event.key === 'Escape') { event.stopPropagation(); onCancel(); }
+  }}>
+    {proposal.source.parameters.map((parameter, i) => <label key={parameter.name}>
+      {parameter.label}{parameter.unit ? ` (${units})` : ''}
+      {choicesFor(parameter.name)
+        ? <select autoFocus={i === 0} value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)}>
+          {choicesFor(parameter.name)!.map(choice => <option key={choice}>{choice}</option>)}
+        </select>
+        : <input autoFocus={i === 0} inputMode="decimal" value={fields[parameter.name]} onChange={event => set(parameter.name, event.target.value)} />}
+    </label>)}
+    <div className="proposal-actions">
+      <button type="submit" className="is-primary">Update proposal</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
+    </div>
+  </form>;
+}
+
+function Card({ documents, document, proposal, units, locked }: {
+  documents: Documents; document: CadDocument; proposal: Proposal; units: AuthoringUnit; locked: boolean;
+}) {
+  const id = useId();
+  const card = useRef<HTMLElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState('');
+  const pending = proposal.status === 'pending';
+  const blocked = locked ? 'Finish or cancel the sketch first.' : blockedReason(document, proposal);
+  const lines = describeProposal(document, proposal, units);
+
+  /** Each decision is one step Undo can take back. Buttons come and go with the
+   * status, so focus stays on the card itself. */
+  const run = (step: () => CadDocument, label: string, message: string): boolean => {
+    try {
+      documents.apply(step(), label, message);
+      setProblem('');
+      card.current?.focus({ preventScroll: true });
+      return true;
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+      return false;
+    }
+  };
+  const stopEditing = () => { setEditing(false); setProblem(''); card.current?.focus({ preventScroll: true }); };
+
+  return <li>
+    <article ref={card} className={`proposal is-${proposal.status}`} tabIndex={-1} aria-labelledby={`${id}-title`}>
+      <header>
+        <h3 id={`${id}-title`}>{proposal.title}</h3>
+        <span className="proposal-status">{statusNames[proposal.status]}</span>
+      </header>
+      {editing && pending
+        ? <EditForm proposal={proposal} units={units} onCancel={stopEditing} onSubmit={values => {
+          const done = run(() => editProposal(document, proposal.id, values), 'Edit proposal', `Updated ${proposal.title}. It is still to review.`);
+          if (done) setEditing(false);
+          return done;
+        }} />
+        : <>
+          {pending ? <>
+            <Diff lines={lines} label="Changes" />
+            <Reasons proposal={proposal} units={units} />
+          </> : <details>
+            <summary>Details</summary>
+            <Diff lines={lines} label="Changes" />
+            <Reasons proposal={proposal} units={units} />
+          </details>}
+          <div className="proposal-actions">
+            {pending ? <>
+              <button type="button" className={blocked ? undefined : 'is-primary'} aria-disabled={blocked ? true : undefined}
+                aria-describedby={blocked ? `${id}-blocked` : undefined}
+                onClick={() => { if (!blocked) run(() => acceptProposal(document, proposal.id), `Accept ${proposal.title}`, `Accepted ${proposal.title}.`); }}>Accept</button>
+              {canEdit(proposal) && <button type="button" disabled={locked} onClick={() => { setEditing(true); setProblem(''); }}>Edit</button>}
+              <button type="button" disabled={locked} onClick={() => run(() => rejectProposal(document, proposal.id), `Reject ${proposal.title}`, `Rejected ${proposal.title}. The model is unchanged.`)}>Reject</button>
+            </> : <button type="button" aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? `${id}-blocked` : undefined}
+              onClick={() => { if (!blocked) run(() => reopenProposal(document, proposal.id), `Reopen ${proposal.title}`, `${proposal.title} is to review again.`); }}>
+              {proposal.status === 'accepted' ? 'Undo accept' : 'Undo reject'}</button>}
+          </div>
+          {blocked && <p id={`${id}-blocked`} className="proposal-blocked">{blocked}</p>}
+        </>}
+      {problem && <p className="proposal-problem" role="alert">{problem}</p>}
+    </article>
+  </li>;
+}
+
+export function ProposalPanel({ documents, units, locked, preview, onPreview, onPropose, onClose }: {
+  documents: Documents;
+  units: AuthoringUnit;
+  /** A sketch is in progress, so nothing can be decided. */
+  locked: boolean;
+  preview: boolean;
+  onPreview: (preview: boolean) => void;
+  onPropose: () => void;
+  onClose: () => void;
+}) {
+  const document = documents.active?.file.document;
+  const proposals = document ? proposalsOf(document) : [];
+  const pending = document ? pendingProposals(document) : [];
+  const waiting = pending.length;
+  // A joint alone adds nothing to look at.
+  const viewable = pending.some(proposal => proposal.changes.some(change => change.collection !== 'mates'));
+
+  return <aside className="precision-queue" aria-label="Proposals">
+    <div className="queue-heading">
+      <h2>Proposals</h2>
+      {proposals.length > 0 && <span>{waiting ? `${waiting} to review` : 'All reviewed'}</span>}
+      <button type="button" className="panel-close" aria-label="Close proposals" onClick={onClose}>×</button>
+    </div>
+    {viewable && <label className="queue-preview">
+      <input type="checkbox" checked={preview} disabled={locked} onChange={event => onPreview(event.target.checked)} />
+      Show proposed geometry
+    </label>}
+    {!proposals.length ? <div className="queue-empty">
+      <p>No proposals for this document. Describe a part or joint to get some.</p>
+      <button type="button" disabled={locked} onClick={onPropose}>Propose…</button>
+    </div> : <>
+      <ol>
+        {proposals.map(proposal => <Card key={`${document!.id}:${proposal.id}`} documents={documents} document={document!}
+          proposal={proposal} units={units} locked={locked} />)}
+      </ol>
+      <p className="queue-note">Proposed sizes are starting values. No load, strength or fit has been analyzed.</p>
+    </>}
+  </aside>;
+}
