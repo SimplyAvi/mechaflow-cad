@@ -131,10 +131,6 @@ export const robotArm: Journey = {
     }),
     shared.multiProject('arm', 'Elbow'),
     shared.renameAndDeleteProject('arm'),
-    feature('shared-library', 'F29', 'Standard parts come from one library shared by all projects', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /standard parts library/i }).click();
-      await context.expect(context.page.getByRole('region', { name: /shared standard library/i })).toBeVisible();
-    }),
+    shared.sharedLibrary('arm'),
   ],
 };

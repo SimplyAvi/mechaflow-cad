@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { BUNDLE_EXTENSION } from '../library/bundleName';
+import { downloadBundle } from '../library/bundleFiles';
 import { moveFocus } from '../precision/keyboard';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ProjectNameDialog } from './ProjectNameDialog';
@@ -27,6 +29,7 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const bundle = useRef<HTMLInputElement>(null);
   const menuId = useId(), reasonId = useId();
 
   const name = status === 'opening' ? 'Opening…' : status === 'unavailable' ? 'Not saving' : active?.name ?? 'No project';
@@ -114,9 +117,13 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       </div>}
       <div role="separator" />
       {status === 'ready' && action('New project…', () => setDialog({ kind: 'new' }))}
+      {status === 'ready' && <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose(() => bundle.current?.click())}>
+        <span className="project-name">Import project bundle…</span>
+      </button>}
       {folder && action('Open workspace folder…', chooseFolder, Boolean(unsaved?.size) && 'Save or close your unsaved documents first.')}
       {active && <div role="group" aria-label={`Project ${active.name}`}>
         <div role="separator" />
+        {action(`Export ${active.name} bundle…`, () => void projects.exportBundle(active, downloadBundle), Boolean(unsaved?.has(active.id)) && 'Save your documents before exporting.')}
         {action(`Rename ${active.name}…`, () => setDialog({ kind: 'rename', project: active }))}
         {action(`Close ${active.name}`, () => void projects.close(active))}
         {action(`Delete ${active.name}…`, () => setDialog({ kind: 'delete', project: active }))}
@@ -128,6 +135,12 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       <button type="button" onClick={projects.dismissError}>Dismiss</button>
     </div>}
     <span className="project-announcement" role="status">{announcement?.text}</span>
+    <input ref={bundle} type="file" hidden accept={`${BUNDLE_EXTENSION},.json`} aria-label="Import project bundle file"
+      onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void projects.importBundle(file);
+      }} />
     {dialog?.kind === 'new' && <ProjectNameDialog title="New project" submit="Create project" help="It starts empty, with its own documents and designs."
       askPurpose problem={projects.nameProblem}
       onSubmit={(name, purpose) => void projects.create(name, purpose.text, purpose.source)} onClose={closeDialog} />}

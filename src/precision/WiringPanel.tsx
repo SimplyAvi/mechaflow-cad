@@ -7,6 +7,7 @@ import { billOfMaterials, bomCsv, harnessOf, netColors, wireVizYaml, colorName }
 import { poseMatrix } from './mates';
 import type { RunCheck } from './routing';
 import type { Documents } from './useDocuments';
+import { isLibraryPart } from '../library/part';
 import {
   connectorName, connectorsOf, connectPins, netOf, pairPins, pinName, removeNet, setRoute, signalNames, updateNet, type Connector,
 } from './wiring';
@@ -283,6 +284,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
     return { instance, part, newer, ports: connectors.filter(item => item.instanceId === instance.id) };
   });
   const outdated = components.filter(item => item.newer);
+  const bought = components.some(item => isLibraryPart(item.part));
   const wired = connectors.reduce((sum, item) => sum + item.port.pins.filter(pin => netOf(assembly, { instanceId: item.instanceId, portId: item.portId, pin })).length, 0);
   const pins = connectors.reduce((sum, item) => sum + item.port.pins.length, 0);
 
@@ -301,6 +303,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
       {!assembly.instances.length ? <p className="wiring-empty">Insert components first. Wires run between their connectors.</p>
         : connectors.length < 2 ? <p className="wiring-empty">
           {connectors.length ? 'Only one connector so far. A wire needs two.' : 'No component has a connector yet.'} Open a part, add one with Connector, save it, then use the new revision here.
+          {bought && ' A library part is used as it is: standard parts list no connectors, and your own needs them before you save it to My library.'}
         </p>
           : <section aria-labelledby={`${id}-connect`}>
             <h3 id={`${id}-connect`}>Connect</h3>
@@ -320,12 +323,13 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
       </>}
       {components.length > 0 && <section aria-labelledby={`${id}-components`}>
         <h3 id={`${id}-components`}>Components{pins > 0 && <span>{wired} of {count(pins, 'pin')} wired</span>}</h3>
-        <ul className="wiring-components">{components.map(({ instance, ports }) => <li key={instance.id}>
+        <ul className="wiring-components">{components.map(({ instance, part, ports }) => <li key={instance.id}>
           <div>
             <strong>{instance.name}</strong>
             <span>{ports.length ? ports.map(item => `${item.port.name}: ${item.port.pins.join(', ')}`).join(' · ') : 'No connectors'}</span>
           </div>
-          <button type="button" aria-label={`Open part of ${instance.name}`} onClick={() => onOpenPart(instance.id)}>Open part</button>
+          {isLibraryPart(part) ? <span className="wiring-library">Library part</span>
+            : <button type="button" aria-label={`Open part of ${instance.name}`} onClick={() => onOpenPart(instance.id)}>Open part</button>}
         </li>)}</ul>
       </section>}
     </div>

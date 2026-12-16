@@ -1,7 +1,7 @@
 /* The workspace index: which projects there are, which are open and which is active.
  * Every project keeps its own files in its own folder; see docs/workspace.md. */
 import { projectFolder } from '../precision/managedPaths';
-import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, type ProjectDirectory } from '../precision/projectDirectory';
+import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, type LayoutDirectory, type ProjectDirectory } from '../precision/projectDirectory';
 import { DOCUMENT_INDEX, manifestFields, manifestId, newManifest, REFERENCE_INDEX } from '../precision/projectManifest';
 import { readCharter, type Charter } from './charter';
 import type { WorkspaceDirectory } from './workspaceDirectory';
@@ -54,7 +54,7 @@ export function freeName(base: string, state: WorkspaceState): string {
   return name;
 }
 
-function slug(name: string): string {
+export function slug(name: string): string {
   const plain = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, '');
   if (!plain) return 'project';
@@ -204,10 +204,24 @@ export class Workspace {
       if (!found) throw Error('That project was deleted. Nothing was written to it.');
       return use(this.directory.project(found.folder));
     });
+    const layout = <T>(use: (layout: LayoutDirectory) => Promise<T>) => inFolder(directory => {
+      if (!directory.layout) throw Error('This storage has no folder to lay out.');
+      return use(directory.layout);
+    });
     return {
       read: path => inFolder(directory => directory.read(path)),
       write: (path, bytes, expected) => inFolder(directory => directory.write(path, bytes, expected)),
+      layout: {
+        read: path => layout(files => files.read(path)),
+        write: (path, bytes, expected) => layout(files => files.write(path, bytes, expected)),
+        remove: (path, expected) => layout(files => files.remove(path, expected)),
+      },
     };
+  }
+
+  /** The workspace's own folder, where what every project shares is kept. It never moves. */
+  shared(): ProjectDirectory {
+    return this.directory.project('');
   }
 
   private entry(state: WorkspaceState, id: string): ProjectEntry {

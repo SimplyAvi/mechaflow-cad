@@ -1,5 +1,5 @@
-import { MAX_FILE_BYTES, type ProjectDirectory } from './projectDirectory';
-import { projectPath } from './managedPaths';
+import { MAX_FILE_BYTES, type LayoutDirectory, type ProjectDirectory } from './projectDirectory';
+import { layoutPath, projectPath } from './managedPaths';
 
 /** Confined to one directory handle. No absolute path API or server endpoint. */
 export class BrowserProjectDirectory implements ProjectDirectory {
@@ -44,4 +44,25 @@ export class BrowserProjectDirectory implements ProjectDirectory {
       catch (error) { await writer.abort().catch(() => {}); throw error; }
     });
   }
+  private async remove(path: string, expected: Uint8Array): Promise<void> {
+    await navigator.locks.request(`mechaflow-project:${this.scope}:${path}`, async () => {
+      const current = await this.read(path);
+      if (!current || expected.length !== current.length || expected.some((v, i) => v !== current[i])) throw Error('Project changed on disk. Reopen before retrying; nothing removed.');
+      const components = path.split('/');
+      const folders = [this.root];
+      for (const component of components.slice(0, -1)) folders.push(await folders.at(-1)!.getDirectoryHandle(component));
+      await folders.at(-1)!.removeEntry(components.at(-1)!);
+      // Only empty folders go; one holding anything else refuses.
+      for (let depth = folders.length - 1; depth > 0; depth--) {
+        try { await folders[depth - 1].removeEntry(components[depth - 1]); }
+        catch { break; }
+      }
+    });
+  }
+  /** The browser keeps the layout in the same directory, under its own names. */
+  readonly layout: LayoutDirectory = {
+    read: async path => { layoutPath(path); return this.read(path); },
+    write: async (path, bytes, expected) => { layoutPath(path); await this.write(path, bytes, expected); },
+    remove: async (path, expected) => { layoutPath(path); await this.remove(path, expected); },
+  };
 }

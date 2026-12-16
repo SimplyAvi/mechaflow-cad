@@ -145,6 +145,25 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       }
       setNotice(message);
     },
+    /** Take edited copies of documents that need not be on screen, each as one undoable
+     * step named `label` in its own history. Saved ones are opened; nothing is saved. */
+    revise(edits: CadDocument[], label: string, message: string) {
+      const next = [...tabs];
+      for (const edit of edits) {
+        let at = next.findIndex(tab => idOf(tab) === edit.id);
+        if (at < 0) {
+          const stored = savedDocuments.find(item => item.file.document.id === edit.id);
+          if (!stored) continue;
+          at = next.push(savedTab(stored)) - 1;
+        }
+        const tab = next[at], file = fileWith(tab, edit);
+        if (file !== tab.file) next[at] = { ...tab, file, history: record(tab.history, label, tab.file.document) };
+      }
+      changed();
+      setTabs(next);
+      setActiveId(current => current ?? (next[0] ? idOf(next[0]) : null));
+      setNotice(message);
+    },
     undoLabel: active?.history.past.at(-1)?.label,
     redoLabel: active?.history.future.at(-1)?.label,
     undo: () => travel(undoStep, 'Undid'),

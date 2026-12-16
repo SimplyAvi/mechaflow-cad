@@ -4,8 +4,12 @@ import { RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
-import { itemById } from '../library/catalog';
+import { itemById, LIBRARY_ID } from '../library/catalog';
+import { downloadBundle } from '../library/bundleFiles';
 import { isLibraryPart } from '../library/part';
+import { ProjectBrowser } from '../library/ProjectBrowser';
+import { UpgradeDialog } from '../library/UpgradeDialog';
+import { useProjectLibrary } from '../library/useProjectLibrary';
 import { StandardPartsPanel, type Choosing, type PartsView } from '../library/StandardPartsPanel';
 import { linksFor } from '../references/links';
 import { indexView, ReferencesPanel, type ReferencesView } from '../references/ReferencesPanel';
@@ -62,6 +66,7 @@ import { checkHarness, filletPath, routeLines } from './routing';
 import { cableRuns, connectorsOf } from './wiring';
 import { poseMatrix } from './mates';
 import './precision.css';
+import '../library/library.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
 const planeViews: Record<SketchPlane, StandardView> = { XY: 'top', XZ: 'front', YZ: 'right' };
@@ -144,7 +149,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   });
   const references = useReferences(openProject);
   const { active, storage } = documents;
-  const modeling = useModeling(documents, createKernel);
+  const [sharedDirectory] = useState(() => projects.status === 'ready' ? projects.shared : null);
+  const library = useProjectLibrary({ projectId: id, openProject, shared: sharedDirectory, documents });
+  const upgradeDialog = useRef<HTMLDialogElement>(null);
+  const reviewUpdates = () => upgradeDialog.current?.showModal();
+  /** The left dock shows the open document's model or the whole project's files. */
+  const [dock, setDock] = useState<'model' | 'project'>('model');
+  const modeling = useModeling(documents, createKernel, library.view);
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
     : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
@@ -255,7 +266,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
   const jointKey = JSON.stringify(assembling.marker(modeling.selection));
   const wiringKey = JSON.stringify(wiringOverlay);
-  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt).centerMm : null);
+  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
   const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
@@ -520,7 +531,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   });
   const applyChoice = (itemId: string) => {
     if (activeDocument?.kind !== 'assembly' || !choice) return;
-    documents.apply(choosePart(activeDocument, choice.nodeId, itemId), 'Choose standard part', `${itemById(itemId)!.name} is now the part for ${choice.name}.`);
+    documents.apply(choosePart(activeDocument, choice.nodeId, itemId, library.projectPart(LIBRARY_ID, itemId)), 'Choose standard part', `${itemById(itemId)!.name} is now the part for ${choice.name}.`);
     setChoosing(null);
     closeParts();
   };
@@ -547,7 +558,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     }
   };
   const proposeFasteners = () => queueStandard('Propose standard parts', proposeStandardParts);
-  const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt));
+  const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   // Mounted only while open, like the design dialog, so it starts empty and focused.
   useEffect(() => {
@@ -713,7 +724,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
     <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
-        {sketching ? <SketchBrowser modeling={modeling} /> : <>
+        {!sketching && <div className="dock-views" role="group" aria-label="Browse">
+          <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
+          <button type="button" aria-pressed={dock === 'project'} onClick={() => setDock('project')}>Files</button>
+        </div>}
+        {sketching ? <SketchBrowser modeling={modeling} /> : dock === 'project' ? <ProjectBrowser library={library} documents={documents}
+          project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
+          onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
+          onReview={reviewUpdates} /> : <>
           <DocumentCard documents={documents} home={backToDesign} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
@@ -834,7 +852,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
-        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} />
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
@@ -858,6 +876,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     <p className="sr-only" role="status">{selected ? `Selected ${selected.name}, ${sizeText(selected, units)}` : ''}</p>
 
     <OpenDialog documents={documents} dialog={openDialog} />
+    <UpgradeDialog dialog={upgradeDialog} updates={library.updates} onUpgrade={library.upgrade} />
     <dialog ref={designDialog} className="precision-dialog" aria-labelledby="design-title" onClose={() => setDesigning(false)}>
       <h2 id="design-title">New design</h2>
       {designing && frontDoor}

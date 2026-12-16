@@ -1,0 +1,19 @@
+/* The classic cockpit's dark surface; the 3D workspace has its own panel. */
+.shared-library-open { min-height: 34px; margin-top: 8px; padding: 4px 10px; border: 1px solid #2b3d57; border-radius: 5px; background: transparent; color: #dbeafe; font-size: 13px; cursor: pointer; }
+.shared-library-open:hover { background: #1a2a44; }
+.shared-library-open:focus-visible, .shared-library-dialog :focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.shared-library-dialog { box-sizing: border-box; width: min(560px, calc(100vw - 24px)); max-height: min(720px, calc(100dvh - 32px)); padding: 16px; border: 1px solid #2b3d57; border-radius: 10px; background: #101c30; color: #dbeafe; font-size: 13px; line-height: 1.45; overflow: auto; }
+.shared-library-dialog::backdrop { background: #020617b3; }
+.shared-library-dialog h2 { margin: 0 0 8px; color: inherit; font-size: 16px; }
+.shared-library-dialog h3 { margin: 12px 0 4px; color: inherit; font-size: 13px; }
+.shared-library-dialog p { margin: 4px 0; color: #9fb4cc; }
+.shared-library-find { display: flex; gap: 6px; margin: 8px 0 4px; }
+.shared-library-find input { flex: 1; min-width: 0; }
+.shared-library-dialog :is(input, select) { min-height: 32px; padding: 3px 8px; border: 1px solid #2b3d57; border-radius: 5px; background: #0b1424; color: inherit; font: inherit; }
+.shared-library-list { max-height: 260px; margin: 4px 0; padding: 0; border: 1px solid #2b3d57; border-radius: 6px; list-style: none; overflow: auto; }
+.shared-library-list li { display: block; padding: 5px 10px; border-bottom: 1px solid #1e2c44; overflow-wrap: anywhere; }
+.shared-library-list li:last-child { border-bottom: 0; }
+.shared-library-list span, .shared-library-list small { display: block; }
+.shared-library-list small { color: #9fb4cc; }
+.shared-library-close { min-height: 34px; margin-top: 12px; padding: 4px 14px; border: 1px solid #2b3d57; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.shared-library-close:hover { background: #1a2a44; }
