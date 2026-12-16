@@ -79,5 +79,6 @@ export const humanHand: Journey = {
     shared.faceStudy('hand', 'Index proximal'),
     shared.solveStudy('hand', 'Index proximal'),
     shared.printProcess('hand', 'Index proximal'),
+    shared.printFile('hand', 'Index proximal'),
   ],
 };

@@ -51,8 +51,17 @@ export interface KernelEvaluation {
   /** Projected views and surfaces, only when asked for, for a 2D drawing. */
   drawing?: DrawingGeometry;
 }
-/** What to return besides the solid. */
-export interface EvaluateOptions { brep?: boolean; drawing?: boolean }
+
+/** How far a mesh's flat triangles may sit from the curved surface they stand for. */
+export interface MeshTolerance { linearMm: number; angularRad: number }
+export interface EvaluateOptions {
+  /** Also return the solid as BREP text. */
+  brep?: boolean;
+  /** Also return its projected views and surfaces. */
+  drawing?: boolean;
+  /** Mesh to these limits instead of the display's. */
+  tolerance?: MeshTolerance;
+}
 
 export type KernelRequest = ({ id: number; part: KernelPart } & EvaluateOptions) | { id: number; part: null };
 export type KernelResponse =

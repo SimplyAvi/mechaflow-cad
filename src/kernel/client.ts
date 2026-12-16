@@ -5,7 +5,8 @@ import type { EvaluateOptions, KernelEvaluation, KernelPart, KernelRequest, Kern
 export interface GeometryKernel {
   /** Download and start the kernel. Safe to call again; rejects if it cannot run. */
   load(): Promise<void>;
-  /** `brep` also returns the solid as BREP text, `drawing` its projected views. */
+  /** `brep` also returns the solid as BREP text, `drawing` its projected views, and
+   * `tolerance` meshes it finer than for display. */
   evaluate(part: KernelPart, options?: EvaluateOptions): Promise<KernelEvaluation>;
   dispose(): void;
 }

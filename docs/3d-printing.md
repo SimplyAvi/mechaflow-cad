@@ -2,6 +2,8 @@
 
 A custom part can be given a print process: FDM, SLA or SLS. Set it under **Manufacturing process** on the open part, then use **Print setup and checks**. The printer the part is checked against, and every rule, is in [process rules](process-rules.md).
 
+The setup also compares which way up to print, and **Export STL or 3MF** takes the part on to [a file and a slicer](slicing.md).
+
 ## What is stored
 
 Only the choice, as the part's [`manufacturing`](document-schema.md#process-setup) record: the process, the part's direction that points up from the print bed, the layer height, for FDM the infill, and a copy of the printer profile when it is not the generic one. Findings, estimates and directional properties are worked out from the document each time and never saved. A part saved to [your own library](part-libraries.md) keeps its choice; a bought standard part has none.

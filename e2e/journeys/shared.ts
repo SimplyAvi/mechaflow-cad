@@ -1518,6 +1518,57 @@ export const printProcess = (id: string, part: string): Step => ({
   },
 });
 
+/** From the model to a printer: stand the part a better way up, check its mesh, take away a
+ * 3MF and an STL that measure what was modeled, and hear from the slicer service. */
+export const printFile = (id: string, part: string): Step => ({
+  id: `${id}.print-file`,
+  title: `Turn ${part} the better way up and export it as a checked 3MF and STL, with the slicer said to be there or not`,
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const name = `${part} export`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [60, 8, 40]);
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+
+    await page.getByRole('button', { name: 'Print setup and checks' }).click();
+    const setup = page.getByRole('region', { name: `3D print of ${name}` });
+    await expect(setup).toContainText(/Try [+−]Y up/);
+    await setup.getByRole('button', { name: 'Print +Y up', exact: true }).click();
+    await expect(setup).toContainText('+Y up is as good as any way up checked.');
+    await setup.getByRole('button', { name: 'Export and slice' }).click();
+
+    const file = page.getByRole('region', { name: `Print file of ${name}` });
+    await expect(file).toContainText('Watertight and manifold');
+    await expect(file).toContainText(/\+Y up:\s*60 × 40 × 8 mm/);
+    const take = async (button: string) => {
+      const download = page.waitForEvent('download');
+      await file.getByRole('button', { name: button }).click();
+      const started = await download;
+      const saved = outputPath(`${id}-${started.suggestedFilename()}`);
+      await started.saveAs(saved);
+      return { name: started.suggestedFilename(), bytes: readFileSync(saved) };
+    };
+    const model = await take('Download 3MF');
+    expect(model.name).toBe(`${name}.3mf`);
+    // Stored entries, so the model part reads as it is written.
+    expect(model.bytes.toString('utf8')).toContain('<model unit="millimeter"');
+    const stl = await take('Download STL');
+    expect(stl.name).toBe(`${name}.stl`);
+    // Twelve triangles, measuring the block as it stands on the bed.
+    expect(stl.bytes.readUInt32LE(80)).toBe(12);
+    const size = [0, 1, 2].map(axis => {
+      const values = Array.from({ length: 36 }, (_, i) => stl.bytes.readFloatLE(84 + 50 * Math.floor(i / 3) + 12 + 12 * (i % 3) + 4 * axis));
+      return Math.round((Math.max(...values) - Math.min(...values)) * 1000) / 1000;
+    });
+    expect(size).toEqual([60, 40, 8]);
+    // The running service answers, whether or not this machine has the slicer.
+    await expect(file).toContainText(/PrusaSlicer is not installed\.|PrusaSlicer [\d.]* on this computer/);
+    await leaveWorkspace(context);
+  },
+});
+
 /** The limits of a printer, a mill and a mold, each finding with the value measured, the
  * limit and where the limit is from, and a printer of the user's own in place of the generic one. */
 export const processLimits = (id: string, part: string): Step => ({

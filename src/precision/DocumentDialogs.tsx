@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { editDocument } from './documentFile';
 import { massText } from './AssemblyPanels';
 import { materialOptions, partMassKg } from './massProperties';
-import { isPrintSetup, type PartDocument, type ProcessId } from './documents';
+import { isPrintSetup, type PartDocument, type ProcessId, isStandardPart } from './documents';
 import { printMaterialProblem, printProcesses, printsWith, setProcess } from './printing';
 import { processes, processIds } from './processRules';
 import type { Documents } from './useDocuments';
@@ -81,8 +81,8 @@ export function DiscardDialog({ name, dialog, onDiscard }: { name: string; dialo
   </dialog>;
 }
 
-function PartMaterial({ part, documents, setupOpen, onProcessSetup }: {
-  part: PartDocument; documents: Documents; setupOpen: boolean; onProcessSetup: () => void;
+function PartMaterial({ part, documents, setupOpen, onProcessSetup, printOpen, onPrintFile }: {
+  part: PartDocument; documents: Documents; setupOpen: boolean; onProcessSetup: () => void; printOpen: boolean; onPrintFile: () => void;
 }) {
   const current = part.material?.materialId ?? '';
   const known = materialOptions.some(item => item.materialId === current);
@@ -118,15 +118,19 @@ function PartMaterial({ part, documents, setupOpen, onProcessSetup }: {
       </select>
     </label>}
     {process && <button type="button" className="document-print" aria-expanded={setupOpen} onClick={onProcessSetup}>{printed ? 'Print setup and checks' : 'Process setup and checks'}</button>}
+    {part.body && !isStandardPart(part) && <button type="button" className="document-print" aria-expanded={printOpen} onClick={onPrintFile}>Export STL or 3MF</button>}
   </div>;
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, setupOpen, onProcessSetup }: {
+export function DocumentCard({ documents, home, setupOpen, onProcessSetup, printOpen, onPrintFile }: {
   documents: Documents;
   setupOpen: boolean;
   /** Show or hide the process setup of the open part. */
   onProcessSetup: () => void;
+  printOpen: boolean;
+  /** Show or hide the files made of the open part for printing. */
+  onPrintFile: () => void;
   /** The design whose tree holds the active part. */
   home?: { design: string; onBack: () => void };
 }) {
@@ -144,7 +148,7 @@ export function DocumentCard({ documents, home, setupOpen, onProcessSetup }: {
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
-    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} setupOpen={setupOpen} onProcessSetup={onProcessSetup} />}
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>

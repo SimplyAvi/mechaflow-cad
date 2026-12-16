@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createWorkerKernel, type GeometryKernel } from '../kernel/client';
-import type { KernelEvaluation, KernelPart } from '../kernel/types';
+import type { KernelEvaluation, KernelPart, MeshTolerance } from '../kernel/types';
 
 /** A part to rebuild, and whose picture it replaces while it is being rebuilt. */
 export interface KernelJob { id: string; part: KernelPart }
@@ -71,6 +71,8 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
     rebuild,
     /** The solid with its BREP text, built fresh for a solver. Not cached: the text is large. */
     exportSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { brep: true }),
+    /** The solid meshed to a printer's tolerance, built fresh and not cached. */
+    meshSolid: (part: KernelPart, tolerance: MeshTolerance): Promise<KernelEvaluation> => get().evaluate(part, { tolerance }),
     /** The solid with its projected views, built fresh for a drawing. */
     drawSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { drawing: true }),
     /** Check a candidate before it is applied to a document. */

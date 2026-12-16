@@ -9,6 +9,7 @@ import { registerProjectIPC } from '../desktop/project-ipc.mjs';
 import { insertItem } from '../src/library/part';
 import { syncProject } from '../src/library/projectFiles';
 import { saveDocument } from '../src/precision/documentFile';
+import { fileStem } from '../src/print/printFile';
 import { insertPart, newAssembly, newPart } from '../src/precision/documents';
 import { SavedDocuments } from '../src/precision/savedDocuments';
 import { Workspace } from '../src/workspace/workspace';
@@ -31,7 +32,7 @@ afterEach(async () => {
 });
 
 /** What `desktop/preload.cjs` puts on the page, calling the real handler. */
-function bridge() {
+function bridge(dialog = {}) {
   let handler;
   const window = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
@@ -39,7 +40,7 @@ function bridge() {
   });
   registerProjectIPC({
     ipcMain: { handle: (_channel, next) => { handler = next; }, removeHandler: () => {} },
-    window, desktopUrl: url, workspaceRoot: root, dialog: {},
+    window, desktopUrl: url, workspaceRoot: root, dialog,
     trashItem: target => fs.rename(target, path.join(trash, path.basename(target))),
   });
   const invoke = async request => {
@@ -131,3 +132,25 @@ function box(name) {
   part.body = { id: `${part.id}:body`, featureId: `${part.id}:box`, color: '#8899aa' };
   return part;
 }
+
+it('saves a printable mesh where the user says, under a name any part can have, and never over a file', async () => {
+  const asked = [];
+  const desktop = bridge({ showSaveDialog: async (_window, options) => {
+    asked.push(options);
+    return { canceled: false, filePath: path.join(temporary, options.defaultPath) };
+  } });
+  const { context } = await desktop.currentProject();
+  const bytes = new Uint8Array([80, 75, 3, 4]);
+  const names = ['Palm / left (v2) .', 'con', 'Ünï·cödé ✓', 'x'.repeat(300)];
+  for (const [index, name] of names.entries()) {
+    const file = `${fileStem(name)}.${index % 2 ? 'stl' : '3mf'}`;
+    expect(await desktop.exportToDevice(context, file, bytes)).toBe(true);
+    expect(new Uint8Array(await fs.readFile(path.join(temporary, file)))).toEqual(bytes);
+  }
+  expect(asked.map(options => options.filters[0])).toEqual([
+    { name: '3MF model', extensions: ['3mf'] }, { name: 'STL mesh', extensions: ['stl'] },
+    { name: '3MF model', extensions: ['3mf'] }, { name: 'STL mesh', extensions: ['stl'] },
+  ]);
+  await expect(desktop.exportToDevice(context, asked[0].defaultPath, bytes)).rejects.toThrow();
+  await expect(desktop.exportToDevice(context, '../outside.stl', bytes)).rejects.toThrow();
+});

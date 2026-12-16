@@ -109,14 +109,15 @@ function fitFinding({ solid, setup }: Subject, title: string, limit: Cited & { v
   });
 }
 
-function wallFinding({ solid, name }: Subject, limit: Cited & { value: number }, context = ''): Finding {
+/** `remedy` follows only a wall that is too thin; `context` follows either verdict. */
+function wallFinding({ solid, name }: Subject, limit: Cited & { value: number }, context = '', remedy = ''): Finding {
   const thin = thinnestWall(solid.mesh);
   const tooThin = thin !== null && thin.thicknessMm < limit.value - MESH_MM;
   return against('wall', 'Wall thickness', limit, `at least ${mm(limit.value)}`, {
     state: tooThin ? 'warning' : 'ok', measured: thin ? mm(thin.thicknessMm) : null,
     faces: tooThin ? facesAt(solid, [thin.triangle]) : [],
     detail: tooThin
-      ? `About ${mm(thin.thicknessMm)} at the thinnest, under the ${mm(limit.value)} limit for ${name}. It may not be made, or may break.${context}`
+      ? `About ${mm(thin.thicknessMm)} at the thinnest, under the ${mm(limit.value)} limit for ${name}. It may not be made, or may break.${remedy}${context}`
       : `No wall under ${mm(limit.value)} found${thin ? `; the thinnest sampled is ${mm(thin.thicknessMm)}` : ''}.${context}`,
   });
 }
@@ -150,7 +151,15 @@ function materialFinding({ part }: Subject, machine: MachineProfile): Finding[] 
 function printRules(subject: Subject, machine: MachineProfile): Finding[] {
   const { part, solid, setup, name } = subject, { limits } = machine, found: Finding[] = [];
   if (limits.buildVolumeMm) found.push(fitFinding(subject, 'Fits the printer', limits.buildVolumeMm, 'Turn it, split it or use a larger printer.'));
-  if (limits.minWallMm) found.push(wallFinding(subject, limits.minWallMm));
+  if (limits.minWallMm) {
+    const wall = limits.minWallMm.value, nozzle = limits.nozzleMm?.value;
+    // A filament wall is laid as lines side by side, so its width comes in line widths.
+    const lines = nozzle ? Math.ceil(wall / nozzle - 1e-6) : 0;
+    const thicken = nozzle && lines > 1
+      ? ` Thicken it to ${mm(lines * nozzle)} or more: ${lines} lines of the ${mm(nozzle)} nozzle.`
+      : ` Thicken it to ${mm(wall)} or more.`;
+    found.push(wallFinding(subject, limits.minWallMm, '', thicken));
+  }
   const lean = limits.maxOverhangDeg;
   if (lean && lean.value === null) {
     found.push(against('overhang', 'Overhangs', lean, 'no support needed', { state: 'not-needed', detail: `${name} prints in a bed of powder, which holds overhangs without supports.` }));
@@ -174,8 +183,22 @@ function printRules(subject: Subject, machine: MachineProfile): Finding[] {
       detail: outside ? `${mm(height)} layers are outside what ${machine.name} prints.` : `${mm(height)} layers are within what ${machine.name} prints.`,
     }));
   }
+  if ('layerHeightMm' in setup) found.push(wholeLayers(solid, setup.buildDirection, setup.layerHeightMm));
   if (limits.minHoleMm) found.push(holeFinding(roundHoles(part), limits.minHoleMm, name));
   return [...found, ...materialFinding(subject, machine)];
+}
+
+/** A print's height comes in whole layers, so any other height is rounded to one. */
+function wholeLayers(solid: CheckedSolid, up: Vec3, layer: number): Finding {
+  const height = buildFit(solid.mesh, up, [1e9, 1e9, 1e9]).sizeMm[2];
+  const count = height / layer, whole = Math.abs(count - Math.round(count)) * layer < MESH_MM;
+  const at = (layers: number) => mm(Number((layers * layer).toFixed(3)));
+  return {
+    id: 'layers', title: 'Whole layers', faces: [], limit: null,
+    state: whole ? 'ok' : 'info', measured: `${mm(height)} tall`,
+    detail: whole ? `${mm(height)} is ${Math.round(count)} layers of ${mm(layer)}.`
+      : `${mm(height)} is not a whole number of ${mm(layer)} layers, so the top prints at ${at(Math.floor(count))} or ${at(Math.ceil(count))}. Round the height if it matters.`,
+  };
 }
 
 function machiningRules(subject: Subject, machine: MachineProfile): Finding[] {

@@ -7,6 +7,9 @@ import { DesktopWorkspaceStore } from './workspace-store.mjs';
 import { assetFilename, digest } from '../src/precision/managedPathRules.mjs';
 
 export const PROJECT_CHANNEL = 'mechaflow:project';
+/** A copy saved outside the workspace can be a mesh or a sliced file, which run larger than a document. */
+const MAX_EXPORT_BYTES = 256 * 1024 * 1024;
+const exportKinds = { json: 'Native CAD document', stl: 'STL mesh', '3mf': '3MF model', gcode: 'G-code' };
 const messages = {
   unavailable: 'Local library unavailable: configure a desktop workspace folder.',
   unauthorized: 'Desktop project request was not authorized.',
@@ -141,8 +144,12 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         }
         case 'export': {
           fields(request, ['operation', 'context', 'filename', 'bytes']);
-          assetFilename(request.filename); const bytes = boundedBytes(request.bytes);
-          const selected = await dialog.showSaveDialog(window, { title: 'Export copy to device', defaultPath: request.filename, filters: [{ name: 'Native CAD document', extensions: ['json'] }] });
+          assetFilename(request.filename);
+          if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength > MAX_EXPORT_BYTES) deny('invalid');
+          const bytes = Buffer.from(request.bytes);
+          const extension = path.extname(request.filename).slice(1).toLowerCase();
+          const kind = Object.hasOwn(exportKinds, extension) ? extension : 'json';
+          const selected = await dialog.showSaveDialog(window, { title: 'Export copy to device', defaultPath: request.filename, filters: [{ name: exportKinds[kind], extensions: [kind] }] });
           check();
           if (selected.canceled || !selected.filePath) { value = false; break; }
           // External export is deliberately create-only, never a silent overwrite.

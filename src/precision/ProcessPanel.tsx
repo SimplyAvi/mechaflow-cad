@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { canonicalJson, isMoldSetup, isPrintSetup, type ManufacturingSetup, type PartDocument } from './documents';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { orientationsFor } from '../print/orientation';
+import { OrientationList } from '../print/OrientationList';
+import { canonicalJson, isMoldSetup, isPrintSetup, isStandardPart, type ManufacturingSetup, type PartDocument } from './documents';
 import { FindingList } from './FindingList';
 import type { Finding } from './findings';
 import type { Vec3 } from './model';
@@ -8,7 +10,7 @@ import {
   printProcesses, sameDirection, setMachine, setSetup, usdText,
 } from './printing';
 import { PrintStrength } from './PrintStrength';
-import { defaultProfile, moldRules, processes } from './processRules';
+import { defaultProfile, machineFor, moldRules, processes } from './processRules';
 import { useChecks } from './useChecks';
 import type { Documents } from './useDocuments';
 import type { MachineProfiles } from './useMachineProfiles';
@@ -27,7 +29,7 @@ const wording: Record<Family, { title: string; direction: string; along: string;
 };
 export const setupTitle = (part: PartDocument): string => `${wording[familyOf(part.manufacturing!)].title} of ${part.name}`;
 
-export function ProcessPanel({ modeling, documents, part, profiles, locked, onEditProfiles, onClose }: {
+export function ProcessPanel({ modeling, documents, part, profiles, locked, onEditProfiles, onPrintFile, onClose }: {
   modeling: Modeling;
   documents: Documents;
   part: PartDocument;
@@ -35,6 +37,7 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
   /** A sketch is in progress, so the document cannot change. */
   locked: boolean;
   onEditProfiles: () => void;
+  onPrintFile: () => void;
   onClose: () => void;
 }) {
   const setup = part.manufacturing!, family = familyOf(setup), words = wording[family];
@@ -67,6 +70,13 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
   });
   const ways = [...axisDirections.map(axis => ({ name: `${axis.name}${words.along}${axis.name === '+Z' ? ' (as modeled)' : ''}`, unit: axis.unit })), ...angled];
   const way = ways.findIndex(item => sameDirection(item.unit, setup.buildDirection));
+  // Comparing ways casts over the whole mesh, so only when the solid or the setup changes.
+  const solid = checked.state === 'checked' ? checked.solid : null;
+  const compared = useMemo(
+    () => solid ? orientationsFor(part, solid, ways.map(item => ({ name: item.name, unit: item.unit }))) : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ways follow from the solid.
+    [solid, part.versionId, faces.length],
+  );
 
   const show = (finding: Finding) => {
     const solid = part.body?.id;
@@ -149,6 +159,14 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, onEd
           </>}
 
       {isPrintSetup(setup) && <>
+        {compared.length > 0 && <>
+          <h3>Which way up</h3>
+          <OrientationList options={compared} needsSupport={machineFor(setup).limits.maxOverhangDeg?.value !== null} locked={locked}
+            onUse={buildDirection => change({ ...setup, buildDirection }, 'Turn print')} />
+        </>}
+        {!isStandardPart(part) && <div className="print-actions">
+          <button type="button" onClick={onPrintFile}>Export and slice</button>
+        </div>}
         {checked.state === 'checked' && <section aria-label="Print estimate">
           <h3>Estimate, not a quote</h3>
           {!estimate ? <p className="study-empty">No estimate: it does not fit the printer this way up.</p> : <>

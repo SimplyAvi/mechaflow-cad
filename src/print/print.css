@@ -1,0 +1,33 @@
+/* The print file panel and the ways up in a print setup. Built on the study panel's parts. */
+
+.precision-app .print-stands { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.precision-app .print-link { min-height: 24px; margin-top: 4px; padding: 0 8px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.print-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.precision-app .print-actions button { flex: 1 1 0; min-height: 32px; padding: 0 10px; border-color: var(--pw-line); background: white; white-space: nowrap; }
+.precision-app .print-actions button.is-primary { border-color: var(--pw-blue); background: var(--pw-blue); color: white; font-weight: 600; }
+.precision-app .print-actions button:disabled { opacity: 0.6; }
+.precision-app .print-program { margin: 0; font-weight: 600; }
+.precision-app .print-working { margin: 6px 0 0; color: var(--pw-muted); }
+
+.print-unavailable { padding: 8px 10px; border: 1px solid #d9b98c; border-radius: 8px; background: #fdf6ec; overflow-wrap: anywhere; }
+.precision-app .print-unavailable p { margin: 0 0 6px; }
+.precision-app .print-unavailable code, .precision-app .print-result code { color: inherit; font-size: 11px; }
+.precision-app .print-unavailable button { min-height: 28px; padding: 0 10px; border-color: var(--pw-line); background: white; }
+
+.print-result { margin-top: 10px; padding: 8px 10px; border: 1px solid #6c9bd0; border-radius: 8px; background: white; animation: pw-appear 140ms ease-out; }
+.precision-app .print-result h4 { margin: 0; font-size: 12px; }
+.precision-app .print-result h5 { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; font-weight: 600; }
+.precision-app .print-result .study-facts { margin-top: 4px; }
+
+.precision-app .print-advice { margin: 0 0 6px; }
+.print-ways { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.print-ways li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px 8px; padding: 6px 9px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }
+.print-ways li.is-current { border-color: var(--pw-blue); }
+.precision-app .print-ways h4 { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .print-ways p { grid-column: 1; margin: 0; color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.precision-app .print-ways button { grid-column: 2; grid-row: 1 / span 3; align-self: center; min-height: 28px; padding: 0 10px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.precision-app .print-more { min-height: 24px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--pw-muted); font-size: 11px; text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) {
+  .print-result { animation: none; }
+}
