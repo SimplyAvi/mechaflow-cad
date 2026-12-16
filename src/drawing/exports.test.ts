@@ -58,6 +58,24 @@ describe('the sheet', () => {
     expect(clip(longest, 2.5, LABEL_CELL - 2.4)).toBe(longest);
   });
 
+  it('notes the accepted finish and heat treatment on the sheet and in every export', () => {
+    const accepted: PartDocument = { ...link.part, fabrication: [{ id: 'heat-treatment', choice: 'none' }, { id: 'finish', choice: 'as-made' }] };
+    const { sheet } = draw(accepted, link.geometry);
+    const words = texts(sheet).map(mark => mark.text);
+    expect(words).toEqual(expect.arrayContaining(['As made', 'No heat treatment']));
+    // Surface texture is the only note left unstated.
+    expect(words.filter(word => word === 'Not specified')).toHaveLength(1);
+    for (const file of [toSvg(sheet, accepted.name), toPdf(sheet, accepted.name), toDxf(sheet)]) {
+      expect(file).toContain('As made');
+      expect(file).toContain('No heat treatment');
+    }
+
+    const typed = texts(draw(withSetup(accepted, { finish: 'Clear anodize' }), link.geometry).sheet).map(mark => mark.text);
+    expect(typed).toContain('Clear anodize');
+    expect(typed).not.toContain('As made');
+    expect(texts(draw(link.part, link.geometry).sheet).filter(mark => mark.text === 'Not specified')).toHaveLength(3);
+  });
+
   it('keeps everything on the paper, in either projection', () => {
     for (const part of [link.part, flange(kernel), drawnFile.document as unknown as PartDocument]) {
       for (const projection of ['first-angle', 'third-angle'] as const) {

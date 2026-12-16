@@ -31,7 +31,7 @@ is a CNC milled 6061 aluminium part, not heat treated, Type II anodized and lase
 | Finish | `0` as made, `AN2` anodize, `AN3` hard anodize, `BOX` black oxide, `ZN` zinc plate, `PC` powder coat, `BB` media blast |
 | Marking | `0` none, `LM` laser, `EN` engraved, `MI` modeled in |
 
-`X` in any position means nobody has decided it. The codes are in `data/fabrication.seed.json`; `src/fabrication/label.ts` encodes and decodes them. A [2D drawing](drawings.md) carries the label in its title block; its finish and heat treatment notes are the ones typed on the drawing, which the label does not fill in.
+`X` in any position means nobody has decided it. The codes are in `data/fabrication.seed.json`; `src/fabrication/label.ts` encodes and decodes them. A [2D drawing](drawings.md) carries the label in its title block; its finish and heat treatment notes name the accepted choices, unless something else is typed on the drawing.
 
 ### Why it is built this way
 

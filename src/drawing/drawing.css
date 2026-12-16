@@ -38,7 +38,7 @@
 .drawing-findings strong { display: block; font-size: 12px; }
 .drawing-findings + button { margin-top: 8px; }
 .drawing-field { display: grid; gap: 3px; margin-bottom: 8px; }
-.drawing-field label { color: #596a7c; font-size: 12px; }
+.drawing-field label, .drawing-field small { color: #596a7c; font-size: 12px; }
 .drawing-view .drawing-field input, .drawing-view .drawing-field select, .drawing-view .drawing-field textarea { width: 100%; padding: 4px 8px; }
 .drawing-view .drawing-field textarea { resize: vertical; }
 .drawing-dimensions { margin: 0 0 12px; padding: 0; list-style: none; }
