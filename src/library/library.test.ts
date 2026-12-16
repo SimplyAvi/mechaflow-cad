@@ -175,6 +175,12 @@ describe('bill of materials', () => {
       [4, 'standard', 6.96], [2, 'standard', 0.0112], [1, 'standard', 9.62], [1, 'custom', null],
     ]);
     expect(bom).toMatchObject({ quantity: 8, pricedUsd: 16.5912, unpricedLines: 1, unpricedQuantity: 1 });
+    // What is bought is told apart from what has to be made.
+    expect(bom.lines.map(line => line.made)).toEqual([null, null, null, { process: null, material: null }]);
+    expect(bomCsv(bom)).toContain(',buy,,\r\n');
+    assembly.parts[assembly.parts.length - 1] = { ...custom, material: { materialId: 'mat-petg-generic', name: 'PETG' }, manufacturing: { process: 'sla', buildDirection: [0, 0, 1], layerHeightMm: 0.05 } };
+    expect(billOfMaterials(assembly).lines[3].made).toEqual({ process: 'SLA 3D printing', material: 'PETG' });
+    expect(bomCsv(billOfMaterials(assembly))).toContain(',make,SLA 3D printing,PETG\r\n');
     // A washer at a fraction of a cent is priced, not rounded to nothing.
     expect(bomCsv(bom)).toContain('ISO 7089 M5,standard,0.0056,0.0112,2026-12-16,https://www.aftfasteners.com/m5-flat-washer');
   });
