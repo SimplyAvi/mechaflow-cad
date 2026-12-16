@@ -2,31 +2,65 @@
   {
     "materialId": "mat-aluminum-6061-t6",
     "name": "Aluminum 6061-T6",
-    "densityKgM3": 2700.0
+    "densityKgM3": 2700.0,
+    "elasticModulusGpa": 68.9,
+    "tensileStrengthMpa": 310.0,
+    "poissonRatio": 0.33
   },
   {
     "materialId": "mat-carbon-fiber-nylon",
     "name": "Carbon-fiber reinforced nylon",
-    "densityKgM3": 1150.0
+    "densityKgM3": 1150.0,
+    "elasticModulusGpa": 7.5,
+    "tensileStrengthMpa": 90.0,
+    "poissonRatio": 0.35
   },
   {
     "materialId": "mat-low-carbon-steel",
     "name": "Low-carbon steel",
-    "densityKgM3": 7850.0
+    "densityKgM3": 7850.0,
+    "elasticModulusGpa": 200.0,
+    "tensileStrengthMpa": 250.0,
+    "poissonRatio": null
   },
   {
     "materialId": "mat-pla-generic",
     "name": "Generic PLA printed polymer",
-    "densityKgM3": 1240.0
+    "densityKgM3": 1240.0,
+    "elasticModulusGpa": 2.0,
+    "tensileStrengthMpa": 60.0,
+    "poissonRatio": 0.36
   },
   {
     "materialId": "mat-petg-generic",
     "name": "Generic PETG printed polymer",
-    "densityKgM3": 1270.0
+    "densityKgM3": 1270.0,
+    "elasticModulusGpa": 2.1,
+    "tensileStrengthMpa": 50.0,
+    "poissonRatio": 0.38
+  },
+  {
+    "materialId": "mat-sla-resin-generic",
+    "name": "Generic standard SLA resin",
+    "densityKgM3": 1180.0,
+    "elasticModulusGpa": 2.5,
+    "tensileStrengthMpa": 55.0,
+    "poissonRatio": 0.38
+  },
+  {
+    "materialId": "mat-pa12-sls",
+    "name": "Nylon PA12 (SLS powder)",
+    "densityKgM3": 1010.0,
+    "elasticModulusGpa": 1.7,
+    "tensileStrengthMpa": 48.0,
+    "poissonRatio": 0.39
   },
   {
     "materialId": "mat-fr4-generic",
     "name": "Generic FR-4 PCB laminate",
-    "densityKgM3": 1850.0
+    "densityKgM3": 1850.0,
+    "elasticModulusGpa": 22.0,
+    "tensileStrengthMpa": null,
+    "poissonRatio": 0.13
   }
 ]

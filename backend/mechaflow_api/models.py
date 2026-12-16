@@ -48,6 +48,7 @@ class RecommendationConfidence(str, Enum):
 class ManufacturingProcess(str, Enum):
     off_the_shelf = "off_the_shelf"
     additive_fdm = "additive_fdm"
+    additive_sla = "additive_sla"
     additive_sls = "additive_sls"
     cnc_machining = "cnc_machining"
     sheet_metal = "sheet_metal"

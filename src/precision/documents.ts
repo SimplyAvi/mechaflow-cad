@@ -5,7 +5,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.12';
+export const DOCUMENT_SCHEMA_VERSION = '2.14';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -118,12 +118,19 @@ export const USER_LIBRARY_ID = 'mechaflow-user';
 /** Bought off the shelf: a standard library part, or one a template still wants chosen. */
 export const isStandardPart = (part: { source: PartSource }): boolean =>
   part.source.kind === 'library' && part.source.libraryId !== USER_LIBRARY_ID;
+export type PrintProcess = 'fdm' | 'sla' | 'sls';
+/** How a custom part is to be 3D printed. `buildDirection` is the part's own direction
+ * that points up, away from the bed. Findings and estimates are computed, never stored. */
+export type PrintSetup = { buildDirection: Vec3; layerHeightMm: number }
+  & ({ process: 'fdm'; infillPercent: number } | { process: 'sla' } | { process: 'sls' });
 export interface PartDocument extends DocumentBase {
   kind: 'part'; definitionId: string; origin: Vec3; datumPlanes: DatumPlane[];
   features: PartFeature[]; body: { id: string; featureId: string; color: string } | null;
   ports: Port[]; material: MaterialReference | null; source: PartSource;
   proposals: Proposal<PartChange>[];
   studies?: Study[];
+  /** Absent while no process has been chosen. */
+  manufacturing?: PrintSetup;
 }
 export interface PartReference {
   documentId: string; definitionId: string; revision: number; versionId: string;

@@ -156,6 +156,10 @@
 .assembly-summary .panel-check + .panel-check { margin-top: 2px; }
 .document-material { margin: 4px 0; color: var(--pw-muted); font-size: 11px; }
 .document-material p { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.document-material label { display: block; margin-top: 4px; }
+.precision-app .document-material-problem { padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
+.precision-app .document-print { width: 100%; min-height: 28px; margin-top: 6px; padding: 2px 8px; border-color: var(--pw-line); background: white; font-size: 12px; }
+.precision-app .document-print[aria-expanded="true"] { border-color: var(--pw-blue); background: #dce8f4; color: #174f8a; }
 .precision-app .document-material select { display: block; width: 100%; margin-top: 2px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); font-size: 12px; }
 
 .task-panel.is-tall { max-height: calc(100% - 24px); }
@@ -515,6 +519,20 @@
 .precision-app .study-form button { flex: 1; width: 100%; min-height: 32px; margin-top: 8px; border-color: var(--pw-line); background: white; }
 .precision-app .study-editing { margin: 6px 0 0; font-weight: 600; }
 .precision-app .study-problem { margin: 10px 0 0; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
+.precision-app .study-across { margin: 3px 0 0; color: #8a4c06; font-size: 11px; }
+.precision-app .print-process { margin: 0; font-weight: 600; }
+.print-state.is-ok { border-color: #2c7a63; color: #1d5a48; }
+.print-state.is-warning { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
+.print-state.is-not-needed { border-style: dotted; border-color: var(--pw-muted); color: var(--pw-muted); }
+.print-ranges dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.precision-app .print-assumptions-title { margin: 8px 0 2px; color: var(--pw-muted); font-size: 11px; font-weight: 600; }
+.print-assumptions { margin: 0; padding-left: 16px; color: var(--pw-muted); font-size: 11px; }
+.print-assumptions li + li { margin-top: 3px; }
+.print-strength { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.print-strength caption { margin-bottom: 4px; text-align: left; }
+.print-strength th, .print-strength td { padding: 3px 0 3px 6px; border-bottom: 1px solid var(--pw-line); text-align: right; font-weight: 400; }
+.print-strength th[scope="row"] { padding-left: 0; text-align: left; color: var(--pw-muted); }
+.print-strength thead th { color: var(--pw-muted); font-size: 11px; }
 .precision-app .study-delete { margin-top: 18px; padding: 3px 0; color: var(--pw-muted); text-decoration: underline; }
 
 /* The system tree: in the model dock as built, and in the review queue as proposed. */

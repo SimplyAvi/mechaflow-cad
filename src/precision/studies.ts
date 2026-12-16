@@ -3,6 +3,7 @@
  * Whether it is complete is worked out here from the document, never stored, and a
  * complete study is still unsolved. */
 
+import { Vector3 } from 'three';
 import { faceKey } from '../kernel/references';
 import { editDocument } from './documentFile';
 import {
@@ -10,7 +11,9 @@ import {
   type CadDocument, type Mate, type PartDocument, type Study, type StudyFixture, type StudyLoad, type StudyProvenance,
   type StudyTarget, isStandardPart
 } from './documents';
+import { poseMatrix } from './mates';
 import type { Vec3 } from './model';
+import { printMaterial, printMaterialProblem, type PrintedMaterial } from './printing';
 
 /** Standard gravity, m/s². */
 export const STANDARD_GRAVITY = 9.80665;
@@ -137,6 +140,10 @@ export function checkStudy(document: CadDocument, study: Study, faces: KnownFace
   if (!subject.part.material) issues.push(subject.part.source.kind === 'library'
     ? `${subject.name} has no material. Set it on your part, save it to your library again, then update.`
     : `Assign a material to ${subject.name}.`);
+  const unprintable = printMaterialProblem(subject.part);
+  if (unprintable) issues.push(subject.part.source.kind === 'library'
+    ? `${unprintable} Do that on your part, save it to your library again, then update.`
+    : unprintable);
   if ('problem' in faces) issues.push(faces.problem);
   if (!study.fixtures.length) issues.push('Add a fixture: what holds this part.');
   if (!study.loads.length) issues.push('Add a load: what pushes or pulls on it.');
@@ -168,6 +175,25 @@ export function checkStudy(document: CadDocument, study: Study, faces: KnownFace
 
   return { state: issues.length ? 'unresolved' : building || 'building' in faces ? 'checking' : 'defined', issues, broken };
 }
+
+/** The printed material of what a study analyzes, with its build direction turned into the
+ * study's own coordinates: the part's, or the assembly's at its saved pose. */
+export function studyMaterial(document: CadDocument, instanceId: string | null): PrintedMaterial | null {
+  const subject = subjectOf(document, instanceId);
+  const material = subject && printMaterial(subject.part);
+  if (!material || document.kind !== 'assembly') return material;
+  const { rotationRad } = document.instances.find(item => item.id === instanceId)!;
+  const turned = new Vector3(...material.buildDirection).applyMatrix4(poseMatrix({ positionMm: [0, 0, 0], rotationRad }));
+  return { ...material, buildDirection: turned.toArray().map(value => Math.abs(value) < 1e-9 ? 0 : value) as unknown as Vec3 };
+}
+
+/** Whether a force runs more across the layers than along them: within 45° of the build
+ * direction. Nothing is solved, so this says which way it pulls, not what breaks. */
+export const acrossLayers = (load: StudyLoad, material: PrintedMaterial): boolean => {
+  if (load.kind !== 'force' || !load.forceN) return false;
+  const size = Math.hypot(...load.forceN);
+  return size > 0 && Math.abs(load.forceN.reduce((sum, value, i) => sum + value * material.buildDirection[i], 0)) / size > Math.SQRT1_2;
+};
 
 /** A component's study in the fewest words, for the tree. Never "ready": nothing has been solved. */
 export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces): string {

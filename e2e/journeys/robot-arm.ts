@@ -89,11 +89,7 @@ export const robotArm: Journey = {
     shared.wire('arm', 'Shoulder motor', 'Controller'),
     shared.nets('arm', 'Shoulder motor', 'Controller', [/power/i, /signal/i]),
     shared.harness('arm', 'Shoulder motor', 'Controller'),
-    feature('print-process', 'F12', 'Choose FDM 3D printing for a custom part', async (context) => {
-      await selectPart(context, 'Elbow');
-      await context.expect(context.page.getByRole('combobox', { name: 'Selected part manufacturing process' })
-        .getByRole('option', { name: /fdm|3d print/i })).toBeAttached();
-    }),
+    shared.printProcess('arm', 'Elbow'),
     shared.saveAndReopen('arm', parts),
     shared.analyzePart('arm', 'Shoulder'),
     shared.keepModeling('arm', parts, { name: 'Cable bracket', shape: 'Bracket' }),

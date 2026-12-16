@@ -4,7 +4,7 @@
     python scripts/generate_document_schema.py
 
 Writes schema/document.schema.json (the frontend validates against it),
-schema/materials.json (the densities the frontend rolls mass up from) and the seed
+schema/materials.json (the densities and stiffnesses the frontend works from) and the seed
 project read as documents (a fixture both test suites share).
 """
 
@@ -30,7 +30,15 @@ SEED_FIXTURE_PATH = ROOT / "tests" / "fixtures" / "documents" / "seed-project.do
 def generated_files() -> dict[Path, str]:
     seed = [dump_document(file) for file in documents_from_project(build_sample_project())]
     materials = [
-        {"materialId": material.id, "name": material.name, "densityKgM3": material.properties.density_kg_m3}
+        {
+            "materialId": material.id,
+            "name": material.name,
+            "densityKgM3": material.properties.density_kg_m3,
+            "elasticModulusGpa": material.properties.elastic_modulus_gpa,
+            "tensileStrengthMpa": material.properties.ultimate_strength_mpa
+            or material.properties.yield_strength_mpa,
+            "poissonRatio": material.properties.poisson_ratio,
+        }
         for material in DEFAULT_MATERIALS
         if material.properties.density_kg_m3
     ]

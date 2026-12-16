@@ -30,6 +30,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dd>Standard parts holds screws, nuts, washers, bearings and motors with their published ratings. Insert one, state what the design asks of it under Check, and read the bill of materials. Add fasteners proposes screws for the clearance holes you have, and Size fasteners compares the load on each screwed joint with the screws’ ratings. A check compares numbers; it does not certify a design.</dd>
       <dt>Model a part</dt>
       <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude. Circles inside the outline cut holes.</dd>
+      <dt>3D print a part</dt>
+      <dd>On a part, choose a Manufacturing process, then Print setup and checks: which way up, whether it fits, thin walls and overhangs, and time and cost as ranges with what they assume. An estimate is not a quote, and a clean check does not promise a good print.</dd>
       <dt>Proposals</dt>
       <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
       <dt>Constrain a sketch</dt>

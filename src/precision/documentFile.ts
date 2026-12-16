@@ -1,5 +1,5 @@
 import type { AssemblyDocument, CadDocument, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, resolvePart } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, isStandardPart, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -126,6 +126,10 @@ function part(doc: PartDocument): void {
   studies(doc.studies ?? [], new Set([null]), 'this part');
   const targets = (doc.studies ?? []).flatMap(study => [...study.fixtures, ...study.loads]).flatMap(record => 'target' in record ? [record.target] : []);
   if (targets.some(target => target.kind === 'mate')) fail('A part study has no mates to bind to.');
+  if (doc.manufacturing) {
+    if (isStandardPart(doc)) fail('A standard part is bought, not printed.');
+    if (Math.abs(Math.hypot(...doc.manufacturing.buildDirection) - 1) > 1e-6) fail('A build direction is a unit vector.');
+  }
   unique(doc.ports);
   for (const port of doc.ports) {
     json(port.metadata); frameAxes(port.frame);

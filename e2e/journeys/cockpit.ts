@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { cockpitPath } from '../gate/environment';
+import { idlePath } from '../gate/projectStorage';
 import type { StepContext } from '../gate/types';
 
 /*
@@ -74,6 +75,8 @@ export async function labelSelectedPart({ page }: StepContext, name: string): Pr
 export async function startNewSession(context: StepContext): Promise<void> {
   const { page } = context;
   // Nothing of the old session may answer for the new one: not settings, not projects.
+  // The app is left first: storage it is still saving to cannot be removed.
+  await page.goto(idlePath);
   await page.evaluate(async () => {
     window.localStorage.clear();
     const origin = await navigator.storage.getDirectory() as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
@@ -81,7 +84,7 @@ export async function startNewSession(context: StepContext): Promise<void> {
     for await (const name of origin.keys()) names.push(name);
     for (const name of names) await origin.removeEntry(name, { recursive: true });
   });
-  await page.reload();
+  await page.goto(cockpitPath);
   await openCockpit(context);
 }
 

@@ -177,6 +177,53 @@ def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None
         assert "studies" not in opened["document"]
 
 
+@pytest.mark.parametrize(
+    ("saved_name", "current_name"),
+    [
+        ("v212-part.mfpart.json", "featured.mfpart.json"),
+        ("v212-assembly.mfassembly.json", "full.mfassembly.json"),
+        ("v212-standard-parts.mfassembly.json", "standard-parts.mfassembly.json"),
+        ("v212-studied.mfassembly.json", "studied.mfassembly.json"),
+    ],
+)
+def test_a_2_12_document_opens_with_its_content(saved_name: str, current_name: str) -> None:
+    saved = load(saved_name)
+    assert saved["schema_version"] == "2.12"
+    upgraded = dump_document(read_document(saved))
+    assert upgraded == load(current_name)
+    assert "manufacturing" not in json.dumps(upgraded)
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        {"process": "fdm", "buildDirection": [0, 0, 1], "layerHeightMm": 0.2, "infillPercent": 20},
+        {"process": "sla", "buildDirection": [1, 0, 0], "layerHeightMm": 0.05},
+        {"process": "sls", "buildDirection": [0, -0.6, 0.8], "layerHeightMm": 0.1},
+    ],
+    ids=lambda setup: setup["process"],
+)
+def test_print_setups_round_trip(setup: dict[str, Any]) -> None:
+    saved = load("printed.mfpart.json")
+    saved["document"]["manufacturing"] = setup
+    schema_validator().validate(saved)
+    assert dump_document(read_document(json.dumps(saved))) == saved
+
+
+def test_a_part_of_your_own_library_keeps_its_print_setup() -> None:
+    saved = load("printed.mfpart.json")
+    saved["document"]["source"] = {
+        "kind": "library", "libraryId": "mechaflow-user", "itemId": "plate", "version": "1",
+    }
+    assert dump_document(read_document(json.dumps(saved))) == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-print-cases.json"), ids=lambda case: case["name"])
+def test_invalid_print_setups_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("printed.mfpart.json"), case["set"]))
+
+
 def test_studies_round_trip_with_their_bindings_and_suggestions() -> None:
     saved = load("studied.mfassembly.json")
     schema_validator().validate(saved)

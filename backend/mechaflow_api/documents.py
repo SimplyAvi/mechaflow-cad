@@ -21,9 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.12"
+DOCUMENT_SCHEMA_VERSION = "2.14"
+# The library holding the user's own reusable custom parts, unlike the standard ones.
+USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -493,6 +495,40 @@ class ManagedReference(DocumentModel):
         return self
 
 
+# Manufacturing: how a custom part is to be 3D printed. Printability findings and
+# time and cost estimates are worked out from this and the geometry, never stored.
+
+LayerHeight = Annotated[float, Field(gt=0, le=1)]
+
+
+class PrintModel(DocumentModel):
+    # The part's own direction that points up, away from the print bed.
+    build_direction: Vec3
+    layer_height_mm: LayerHeight
+
+    @model_validator(mode="after")
+    def check_direction(self) -> PrintModel:
+        if abs(math.hypot(*self.build_direction) - 1) > 1e-6:
+            raise ValueError("a build direction is a unit vector")
+        return self
+
+
+class FdmPrint(PrintModel):
+    process: Literal["fdm"]
+    infill_percent: Annotated[float, Field(ge=0, le=100)]
+
+
+class SlaPrint(PrintModel):
+    process: Literal["sla"]
+
+
+class SlsPrint(PrintModel):
+    process: Literal["sls"]
+
+
+PrintSetup = Annotated[FdmPrint | SlaPrint | SlsPrint, Field(discriminator="process")]
+
+
 # Design brief
 
 
@@ -772,6 +808,8 @@ class PartDocument(DocumentModel):
     proposals: list[PartProposal] = Records
     # Optional, like the dependencies above: only a studied part has one.
     studies: list[Study] = Field(default=None, max_length=1000)
+    # Optional in the same way: absent while no process has been chosen.
+    manufacturing: PrintSetup = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -827,6 +865,9 @@ class PartDocument(DocumentModel):
                 proposed = change.after if isinstance(change, FeatureChange) else None
                 if isinstance(proposed, SketchFeature) and proposed.plane_id not in plane_ids:
                     raise ValueError("sketch has a missing datum plane")
+        if (self.manufacturing is not None and self.source.kind == "library"
+                and self.source.library_id != USER_LIBRARY_ID):
+            raise ValueError("a standard part is bought, not printed")
         _unique(self.ports, "port")
         _check_studies(self.studies or [], {None}, "this part")
         if any(target.kind == "mate" for target in _targets(self.studies or [])):
@@ -1212,7 +1253,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.12"] = Field(alias="schema_version")
+    schema_version: Literal["2.14"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1283,8 +1324,9 @@ def upgrade_document(data: Any) -> Any:
     feature kinds and face names (2.6), an assembly's system tree (2.7), the connector frame
     on mate ends (2.8), the stack primitive and optional instance demand (2.9), the optional
     drive on a mate (2.10), the optional per-part studies (2.11) and an assembly's nets and cable
-    routes, with the optional connector type on ports (2.12). Every change is deterministic, so a
-    part and the copy pinned inside an assembly stay identical.
+    routes, with the optional connector type on ports (2.12), and the optional print setup on a
+    part (2.14). Every change is deterministic, so a part and the copy pinned inside an assembly
+    stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

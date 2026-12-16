@@ -1141,6 +1141,47 @@
       "title": "FaceTarget",
       "type": "object"
     },
+    "FdmPrint": {
+      "additionalProperties": false,
+      "properties": {
+        "buildDirection": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Builddirection",
+          "type": "array"
+        },
+        "layerHeightMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Layerheightmm",
+          "type": "number"
+        },
+        "process": {
+          "const": "fdm",
+          "title": "Process",
+          "type": "string"
+        },
+        "infillPercent": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Infillpercent",
+          "type": "number"
+        }
+      },
+      "required": [
+        "buildDirection",
+        "layerHeightMm",
+        "process",
+        "infillPercent"
+      ],
+      "title": "FdmPrint",
+      "type": "object"
+    },
     "FeatureChange": {
       "additionalProperties": false,
       "properties": {
@@ -2622,6 +2663,29 @@
           "maxItems": 1000,
           "title": "Studies",
           "type": "array"
+        },
+        "manufacturing": {
+          "default": null,
+          "discriminator": {
+            "mapping": {
+              "fdm": "#/$defs/FdmPrint",
+              "sla": "#/$defs/SlaPrint",
+              "sls": "#/$defs/SlsPrint"
+            },
+            "propertyName": "process"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FdmPrint"
+            },
+            {
+              "$ref": "#/$defs/SlaPrint"
+            },
+            {
+              "$ref": "#/$defs/SlsPrint"
+            }
+          ],
+          "title": "Manufacturing"
         }
       },
       "required": [
@@ -3559,6 +3623,74 @@
       "title": "SketchPoint",
       "type": "object"
     },
+    "SlaPrint": {
+      "additionalProperties": false,
+      "properties": {
+        "buildDirection": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Builddirection",
+          "type": "array"
+        },
+        "layerHeightMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Layerheightmm",
+          "type": "number"
+        },
+        "process": {
+          "const": "sla",
+          "title": "Process",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buildDirection",
+        "layerHeightMm",
+        "process"
+      ],
+      "title": "SlaPrint",
+      "type": "object"
+    },
+    "SlsPrint": {
+      "additionalProperties": false,
+      "properties": {
+        "buildDirection": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Builddirection",
+          "type": "array"
+        },
+        "layerHeightMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Layerheightmm",
+          "type": "number"
+        },
+        "process": {
+          "const": "sls",
+          "title": "Process",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buildDirection",
+        "layerHeightMm",
+        "process"
+      ],
+      "title": "SlsPrint",
+      "type": "object"
+    },
     "StackPrimitive": {
       "additionalProperties": false,
       "description": "Prisms stacked on one axis, from ``base_mm`` along +Z: screws, nuts, washers and motors.",
@@ -4029,7 +4161,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.12",
+      "const": "2.14",
       "title": "Schema Version",
       "type": "string"
     },

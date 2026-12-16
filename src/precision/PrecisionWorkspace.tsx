@@ -41,6 +41,7 @@ import { documentSolids } from './documentAdapter';
 import type { DragJoint } from './jointDrag';
 import { ProposalPanel } from './ProposalPanel';
 import { StudyPanel } from './StudyPanel';
+import { PrintPanel } from './PrintPanel';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
@@ -183,9 +184,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
   const suggested = pendingSuggestions(charter).length;
-  /** Proposals, references, standard parts, a study and wiring share the right edge, so one shows
-   * at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  /** Proposals, references, standard parts, a study, wiring and a print setup share the right
+   * edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'print' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -332,8 +333,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    // A study belongs to the document being left; references and parts do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' ? null : current);
+    // A study or print setup belongs to the document being left; references and parts do not.
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'print' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -603,6 +604,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     scene.current?.setExploded(!exploded);
     setExploded(!exploded);
   };
+  // Only while the open part still has a process; clearing it or undoing it closes the panel.
+  const printing = side === 'print' && part?.manufacturing ? part : undefined;
+  const closePrint = () => { setSide(null); focusViewport(); };
   const showView = (next: StandardView) => scene.current?.setView(next);
   const emptyPart = part && !part.features.length && !sketching;
   // A part with a solid and nothing on screen would look like a failure.
@@ -722,7 +726,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || printing ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -732,7 +736,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
           project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
           onReview={reviewUpdates} /> : <>
-          <DocumentCard documents={documents} home={backToDesign} />
+          <DocumentCard documents={documents} home={backToDesign} printOpen={Boolean(printing)} onPrintSetup={() => {
+            if (printing) { closePrint(); return; }
+            setSide('print');
+            if (!roomForTree()) setTreeOpen(false);
+          }} />
           {design?.brief && <RequirementList brief={design.brief} references={{
             links: requirementId => linksFor(design, requirementId),
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
@@ -863,6 +871,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       {studyOpen && <StudyPanel key={`${activeDocument?.id}:${modeling.studying!.instanceId}`} modeling={modeling} documents={documents}
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
+      {printing && <PrintPanel key={printing.id} modeling={modeling} documents={documents} part={printing} locked={sketching} onClose={closePrint} />}
     </main>
 
     <footer className="precision-status">
