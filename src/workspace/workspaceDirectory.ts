@@ -1,5 +1,5 @@
 import { BrowserProjectDirectory } from '../precision/browserProjectDirectory';
-import { DesktopProjectDirectory, type DesktopProjectBridge } from '../precision/desktopProjectDirectory';
+import { DesktopProjectDirectory, type DesktopProjectBridge, type MovedWorkspace } from '../precision/desktopProjectDirectory';
 import { projectFolder } from '../precision/managedPaths';
 import { PROJECT_MANIFEST, type LayoutDirectory, type ProjectDirectory } from '../precision/projectDirectory';
 
@@ -14,7 +14,14 @@ export interface WorkspaceDirectory {
   /** Present where there is a system Trash: move a project's folder under `projects/` into it. */
   trash?(folder: string): Promise<void>;
   /** Present where the user can point the app at another folder. */
-  folder?: { name: string; readOnly?: string; choose(): Promise<boolean> };
+  folder?: {
+    name: string;
+    /** Why this is not the folder the user asked for. */
+    notice?: string;
+    /** Told when the work moves to another folder. Answers how to stop. */
+    watch?(listener: (moved: MovedWorkspace) => void): () => void;
+    choose(): Promise<boolean>;
+  };
 }
 
 /** A project directory whose handle is looked up on first use and, when a write
@@ -99,6 +106,18 @@ export async function openBrowserWorkspace(): Promise<WorkspaceDirectory> {
 
 export async function openDesktopWorkspace(bridge: DesktopProjectBridge | undefined = window.mechaflowProject): Promise<WorkspaceDirectory> {
   if (!bridge) throw Error('Desktop project bridge is unavailable.');
+  // Heard from the start: opening can itself be the first save that has to move.
+  let moved: MovedWorkspace | undefined;
+  const listeners = new Set<(moved: MovedWorkspace) => void>();
+  bridge.onWorkspaceMoved?.(next => {
+    moved = next;
+    listeners.forEach(listener => listener(next));
+  });
+  const watch = (listener: (moved: MovedWorkspace) => void) => {
+    if (moved) listener(moved);
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  };
   const info = await bridge.currentProject();
   if (info.available) return {
     project: folder => new DesktopProjectDirectory(bridge, info.context, folder),
@@ -112,7 +131,7 @@ export async function openDesktopWorkspace(bridge: DesktopProjectBridge | undefi
       return true;
     },
     trash: folder => bridge.trashProject(info.context, folder),
-    folder: { name: info.name, readOnly: info.readOnly, choose: () => bridge.chooseWorkspace(info.context) },
+    folder: { name: info.name, notice: info.notice, watch, choose: () => bridge.chooseWorkspace(info.context) },
   };
   const { context, name } = info;
   if (!context || !name) throw Error(info.reason);

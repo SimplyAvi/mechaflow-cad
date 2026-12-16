@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import { memoryProject } from '../test/memoryDirectory';
@@ -281,23 +281,28 @@ describe('the desktop workspace folder', () => {
     expect(window.sessionStorage.getItem(FOLDER_ARRIVAL)).toBeNull();
   });
 
-  it('warns before any save that the folder is read-only, with the project still shown', async () => {
+  it('says why the work is in another folder, and again when it moves while open', async () => {
     const { memory, view } = await workspace();
     command('New part');
     command('Save');
     await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Part 1'));
     view.unmount();
 
-    const readOnly = 'MechaFlow cannot write to the workspace folder “arm”, so changes may not be saved.';
-    render(<PrecisionWorkspace openWorkspace={async () => ({ ...memory.workspace, folder: { ...folder(async () => false), readOnly } })} />);
+    const notice = 'MechaFlow cannot write to “arm”, so your work was copied to “arm copy” inside your “MechaFlow” folder.';
+    let move: (moved: { name: string; notice: string }) => void = () => {};
+    const watch = (listener: typeof move) => { move = listener; return () => {}; };
+    render(<PrecisionWorkspace openWorkspace={async () => ({ ...memory.workspace, folder: { ...folder(async () => false), name: 'arm copy', notice, watch } })} />);
     await current('My project');
     await waitFor(() => expect(tabNames()).toEqual(['Part 1']));
-    expect(screen.getByRole('alert')).toHaveTextContent(readOnly);
+    expect(screen.getByRole('alert')).toHaveTextContent(notice);
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('contentinfo')).toHaveTextContent('Folder is read-only');
+    expect(screen.getByRole('contentinfo')).not.toHaveTextContent('read-only');
+
+    act(() => move({ name: 'arm copy 2', notice: 'MechaFlow cannot write to “arm copy”, so your work was copied to “arm copy 2”.' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('copied to “arm copy 2”');
     fireEvent.click(trigger());
-    expect(screen.getByText('Workspace folder: arm (read-only)')).toBeInTheDocument();
+    expect(screen.getByText('Workspace folder: arm copy 2')).toBeInTheDocument();
   });
 
   it('says why a chosen folder was refused, even when the current one cannot be opened', async () => {

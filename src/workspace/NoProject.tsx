@@ -13,6 +13,10 @@ export function NoProject({ projects }: { projects: Projects }) {
       <h1>No project is open</h1>
       <p>Each project keeps its own documents and designs. Closing one deletes nothing.</p>
       <ProjectSwitcher projects={projects} focusOnMount />
+      {projects.folderNotice && <div role="alert">
+        <p>{projects.folderNotice}</p>
+        <button type="button" onClick={projects.dismissFolderNotice}>Dismiss</button>
+      </div>}
       {projects.undoLabel && <p><button type="button" onClick={() => void projects.undo()}>Undo {projects.undoLabel}</button></p>}
       {recent.length > 0 && <>
         <h2>Recent projects</h2>

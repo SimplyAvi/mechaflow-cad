@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -803,6 +803,30 @@ describe('MechaFlow input-first cockpit', () => {
 
     expect(screen.getByRole('heading', { name: /^Controller PCB placeholder$/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Controller assembly$/i })).toBeInTheDocument();
+  });
+
+  it('says where the work went when its folder could not be written to, as the 3D workspace does', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    const user = userEvent.setup();
+    const notice = 'MechaFlow cannot write to “arm”, so your work was copied to “arm copy” inside your “MechaFlow” folder.';
+    const files = new Map<string, Uint8Array>();
+    let move: (moved: { name: string; notice: string }) => void = () => {};
+    const bridge = {
+      currentProject: async () => ({ available: true, context: 'grant', name: 'arm copy', notice }),
+      read: async (_context: string, folder: string, path: string) => files.get(`${folder}/${path}`) ?? null,
+      write: async (_context: string, folder: string, path: string, bytes: Uint8Array) => { files.set(`${folder}/${path}`, bytes); },
+      onWorkspaceMoved: (listener: typeof move) => { move = listener; return () => {}; },
+    } as unknown as DesktopProjectBridge;
+    const openWorkspace = () => openDesktopWorkspace(bridge);
+
+    render(<App openWorkspace={openWorkspace} />);
+
+    const alert = (await screen.findByText(notice)).closest<HTMLElement>('[role="alert"]')!;
+    await user.click(within(alert).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+
+    act(() => move({ name: 'arm copy 2', notice: 'MechaFlow cannot write to “arm copy”, so your work was copied to “arm copy 2”.' }));
+    expect(screen.getByText(/copied to “arm copy 2”/).closest('[role="alert"]')).not.toBeNull();
   });
 
   it('says why it is not saving when the workspace folder cannot be opened', async () => {

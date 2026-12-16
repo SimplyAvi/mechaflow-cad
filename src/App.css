@@ -422,6 +422,44 @@ small,
   margin-top: 8px;
 }
 
+/* Held in view: a save can move the work while the page is scrolled far down. */
+.brand-block .folder-notice {
+  align-items: center;
+  background: #0b2236;
+  border-color: #38bdf8;
+  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.6);
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  left: 50%;
+  margin: 0;
+  position: fixed;
+  top: 12px;
+  translate: -50% 0;
+  width: min(720px, calc(100vw - 24px));
+  z-index: 50;
+}
+
+.folder-notice p {
+  margin: 0;
+}
+
+.folder-notice button {
+  background: transparent;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  flex: none;
+  padding: 6px 10px;
+}
+
+.folder-notice button:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
 .assembly-selector {
   color: var(--muted);
   display: grid;

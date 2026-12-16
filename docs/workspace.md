@@ -78,14 +78,30 @@ The first load without an index builds one, and moves nothing it does not have t
 
 ## Desktop workspace folder
 
-`Open workspace folder…` in the switcher chooses another folder with the system dialog, which starts in the current one. A folder reached through a link is resolved to its real path; links inside a workspace are refused. A folder that cannot be used, including one that can be read but not written to, leaves the current one open. A folder that turned read-only after it was chosen still opens, and the app says at startup that changes may not be saved. The app remembers the choice. At startup it uses the first of:
+The desktop app has its own folder, `MechaFlow` in the user's Documents. It is made at launch if it is missing and used whenever no other folder is chosen. It is in Documents so that it does not depend on where the app is installed and the user can find and back up their work. `MECHAFLOW_DEFAULT_WORKSPACE_ROOT` puts it elsewhere. If it cannot be made or written to, the app says so at launch, naming it, and does not start.
+
+`Open workspace folder…` in the switcher chooses another folder with the system dialog, which starts in the current one. A folder reached through a link is resolved to its real path; links inside a workspace are refused. The app remembers the choice. At startup it uses the first of:
 
 1. `MECHAFLOW_WORKSPACE_ROOT`
 2. `MECHAFLOW_PROJECT_ROOT`, the earlier single-folder setting
 3. the remembered folder
-4. `MECHAFLOW_DEFAULT_WORKSPACE_ROOT`, which `npm start` points at `.mechaflow-project/` in the repository
+4. `MECHAFLOW_EARLIER_WORKSPACE_ROOT`, if it holds a workspace. `npm start` points this at `.mechaflow-project/` in the repository, where earlier versions kept projects.
+5. the app's own folder
 
-Only the default is created if missing. The renderer never names a native path: it names a project by its folder inside the workspace, and the main process refuses links and anything outside (`desktop/workspace-store.mjs`, `desktop/project-ipc.mjs`).
+### A folder that cannot be written to
+
+Nothing is ever left view-only. When the chosen or remembered folder, or one project folder in it, cannot be written to, the work moves to the app's own folder and the app says what happened and where it is now:
+
+| When | What happens |
+| --- | --- |
+| At launch, on choosing it, or when a save finds that permission was lost | The workspace is copied to `<name> copy` inside the app's folder, opened there and remembered. A save that found out is made in the copy. |
+| It holds no MechaFlow work | The app's own folder is opened instead. |
+| It is chosen again and has not changed since it was copied | The same copy is opened, with the work done there. If it has changed, a new copy is made: `<name> copy 2`. |
+| It cannot be read, or is not there, at launch | The app's own folder is opened. The choice is kept, so the folder is used again when it is back. |
+
+The whole workspace is copied, also when only one project folder is read-only, so that all of it stays in one place. The copy holds what MechaFlow keeps there (`.mechaflow/`, the organized folders and each project's share of them), not the user's other files. The original is not changed. If the app's folder cannot take the copy either, the save fails, the document stays open and the message says to download it.
+
+The renderer never names a native path: it names a project by its folder inside the workspace, and the main process refuses links and anything outside (`desktop/workspace-store.mjs`, `desktop/workspace-folder.mjs`, `desktop/project-ipc.mjs`).
 
 ## Code
 

@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('mechaflowProject', Object.freeze({
   writeLayout: (context, project, path, bytes, expected) => invoke({ operation: 'writeLayout', context, project, path, bytes, expected }),
   removeLayout: (context, project, path, expected) => invoke({ operation: 'removeLayout', context, project, path, expected }),
   chooseWorkspace: (context) => invoke({ operation: 'chooseWorkspace', context }),
+  onWorkspaceMoved: (listener) => {
+    const heard = (_event, moved) => listener(moved);
+    ipcRenderer.on('mechaflow:workspace-moved', heard);
+    return () => ipcRenderer.removeListener('mechaflow:workspace-moved', heard);
+  },
   moveProject: (context, from, to) => invoke({ operation: 'moveProject', context, from, to }),
   trashProject: (context, project) => invoke({ operation: 'trashProject', context, project }),
   importFromDevice: (context) => invoke({ operation: 'import', context }),

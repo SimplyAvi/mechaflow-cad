@@ -58,18 +58,24 @@ const rememberWorkspace = (root) => {
     console.warn('The chosen workspace folder will not be reopened next launch:', error.message);
   }
 };
-/** An explicit environment folder wins, then the user's last choice, then the launcher's
- * default, which is the only folder created here. MECHAFLOW_PROJECT_ROOT, which once
- * named a single project, still works: that project is listed where it is. */
-const workspaceRoot = () => {
-  const chosen = process.env.MECHAFLOW_WORKSPACE_ROOT || process.env.MECHAFLOW_PROJECT_ROOT || rememberedWorkspace();
-  if (chosen) return chosen;
-  const fallback = process.env.MECHAFLOW_DEFAULT_WORKSPACE_ROOT;
-  if (fallback && path.isAbsolute(fallback)) fs.mkdirSync(fallback, { recursive: true });
-  return fallback;
-};
+/** The app's own folder, used whenever no other is chosen and whenever the chosen one
+ * cannot be written to. It is in Documents: independent of where the app is installed,
+ * and where the user can find, open and back up their work. A launcher or a test can
+ * put it elsewhere with MECHAFLOW_DEFAULT_WORKSPACE_ROOT. */
+const dedicatedFolder = () => process.env.MECHAFLOW_DEFAULT_WORKSPACE_ROOT
+  || (smokeMode && process.env.MECHAFLOW_WORKSPACE_ROOT)
+  || path.join(app.getPath('documents'), 'MechaFlow');
 
 const createWindow = async () => {
+  const { prepareDedicatedFolder, startingFolder } = await import('./workspace-folder.mjs');
+  let dedicatedRoot;
+  try {
+    dedicatedRoot = await prepareDedicatedFolder(dedicatedFolder());
+  } catch (error) {
+    console.error(error.message, error.cause?.code ?? '');
+    if (!smokeMode) dialog.showErrorBox(`${appName} cannot start`, error.message);
+    return app.exit(1);
+  }
   const window = new BrowserWindow({
     width: 1440,
     height: 980,
@@ -90,8 +96,8 @@ const createWindow = async () => {
 
   const { registerProjectIPC } = await import('./project-ipc.mjs');
   // Smoke opens only the throwaway workspace its launcher made, never a user's.
-  const root = smokeMode ? process.env.MECHAFLOW_WORKSPACE_ROOT : workspaceRoot();
-  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, workspaceRoot: root, desktopUrl, onWorkspaceChosen: rememberWorkspace, trashItem: target => shell.trashItem(target) });
+  const root = smokeMode ? process.env.MECHAFLOW_WORKSPACE_ROOT : startingFolder(process.env, rememberedWorkspace());
+  const projectIPC = registerProjectIPC({ ipcMain, dialog, window, workspaceRoot: root, dedicatedRoot, desktopUrl, onWorkspaceChosen: rememberWorkspace, trashItem: target => shell.trashItem(target) });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isDesktopOrigin(url)) return { action: 'allow' };
     shell.openExternal(url);
