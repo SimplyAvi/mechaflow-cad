@@ -404,7 +404,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     copy.arrayBuffer = async () => new TextEncoder().encode('pdf').buffer;
     fireEvent.change(panel().getByLabelText('File for M-7'), { target: { files: [copy] } });
     await waitFor(() => expect(panel().getByRole('button', { name: 'Download copy' })).toBeVisible());
-    expect([...files.keys()].some(path => path.startsWith('references/files/') && path.endsWith('/motor.pdf'))).toBe(true);
+    expect([...files.keys()].some(path => path.startsWith('projects/my-project/references/files/') && path.endsWith('/motor.pdf'))).toBe(true);
   });
 
   describe('proposals', () => {

@@ -63,7 +63,8 @@ Two recipes exist: a mounting plate with four ISO 273 clearance holes (M3 to M6)
 
 Work is organized as isolated Part and Assembly documents, each in its own tab; the viewport shows only the active one. You can create, rename, save, open and download documents, or open the built-in sample assembly.
 
-- **Save** (Ctrl/Cmd+S) writes to the browser's private storage for this origin (OPFS). It survives reload, is separate per origin and port, and is removed when site data is cleared. The last saved document reopens on load. A save never overwrites a version that another window saved in the meantime.
+- Documents belong to the current [project](workspace.md); the header's project switcher changes it.
+- **Save** (Ctrl/Cmd+S) writes to the project in the browser's private storage for this origin (OPFS). It survives reload, is separate per origin and port, and is removed when site data is cleared. The last saved document reopens on load. A save never overwrites a version that another window saved in the meantime.
 - **Download** writes the active document as a native `.mfpart.json` or `.mfassembly.json` file, and **Open** reads one back.
 - An assembly embeds the exact part versions its instances pin. `documents.ts` holds the model, `documentFile.ts` its validation ([document schema](document-schema.md), shared with the backend), and `savedDocuments.ts` the content-addressed layout (`project.mfproject.json`, `documents/index.json`, `versions/<id hash>/<content hash>`).
 

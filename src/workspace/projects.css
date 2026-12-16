@@ -99,7 +99,21 @@
 .no-project h2 { margin: 0 0 8px; font-size: 13px; }
 .no-project ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 
+/* The menu arrives, and a newly shown project's name settles in. */
+.project-menu, .project-switcher .project-dialog, .project-current { animation: pj-appear 140ms ease-out; }
+@keyframes pj-appear { from { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) {
+  .project-menu, .project-switcher .project-dialog, .project-current { animation: none; }
+}
+
 @media (max-width: 760px) {
   .project-caption { display: none; }
   .project-current { max-width: 108px; }
+}
+
+/* A phone has no room beside the trigger: the menu takes the screen's width, and keeps
+ * its static position below the trigger. */
+@media (max-width: 480px) {
+  .project-current { max-width: 128px; }
+  .project-menu, .project-error { position: fixed; top: auto; left: 12px; right: 12px; width: auto; max-width: none; margin-top: 4px; }
 }

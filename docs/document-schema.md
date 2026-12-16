@@ -93,5 +93,5 @@ Nothing here is implemented yet. It records where each later step attaches.
 | Ports and nets (F10) | Ports are on the part, with `frame`, `face` and `pins`. A `nets` list on Assembly joins `(instanceId, portId, pin)`, like a mate end. |
 | Library parts (F20) | `source: {kind: "library", libraryId, itemId, version}` pins one item version. Rated limits belong to the library item, not to the part document. |
 | Part tree from requirements (F15) | `brief.templateId` picks the tree and `brief.requirements` are what its nodes link to. |
-| Multi-project and library tiers (F27, F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
+| Library tiers (F29) | `libraryId` names the tier's library. `reference.managed` and `managedDependencies` already point at project-local content by project id and hash. |
 | Subassemblies and empty tree nodes (F15) | Instances currently reference parts with a solid body only. Allowing assembly references or empty parts widens `PartReference`. |

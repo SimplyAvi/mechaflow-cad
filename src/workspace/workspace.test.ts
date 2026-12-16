@@ -3,6 +3,8 @@ import { saveDocument } from '../precision/documentFile';
 import { newPart } from '../precision/documents';
 import { PROJECT_MANIFEST } from '../precision/projectDirectory';
 import { SavedDocuments } from '../precision/savedDocuments';
+import { parseImport } from '../references/importer';
+import { ReferenceLibrary } from '../references/library';
 import { memoryProject } from '../test/memoryDirectory';
 import type { ReferenceDesign } from '../types';
 import { COCKPIT_SESSION, cockpitSession, migrateRecentProjects, RECENT_PROJECTS_STORAGE_KEY, type CockpitSnapshot } from './cockpitSession';
@@ -48,6 +50,18 @@ describe('workspace index', () => {
     expect(workspace.state.projects).toMatchObject([{ id: manifest.id, name: 'My project', folder: '' }]);
     expect(await documentsOf(workspace, 'My project')).toEqual(['Bracket']);
     for (const [path, bytes] of before) expect(memory.files.get(path)).toEqual(bytes);
+  });
+
+  it('keeps references imported before any document was saved, in that project only', async () => {
+    const memory = memoryProject();
+    await new ReferenceLibrary(memory.directory).import(parseImport('refs.csv', 'kind,issuing_body,identifier,title,summary\ndatasheet,A,M-7,Gear motor,Torque curves.\n'));
+
+    const workspace = await Workspace.open(memory.workspace);
+    expect(workspace.state.projects).toMatchObject([{ name: 'My project', folder: '' }]);
+    await workspace.create('Hand');
+    const titles = async (name: string) => (await new ReferenceLibrary(workspace.project(idOf(workspace, name))).list()).map(item => item.title);
+    expect(await titles('My project')).toEqual(['Gear motor']);
+    expect(await titles('Hand')).toEqual([]);
   });
 
   it('gives every project its own folder and refuses names that would be ambiguous', async () => {

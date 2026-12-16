@@ -11,6 +11,7 @@
     "arm.keep-modeling",
     "arm.keyboard-model",
     "arm.keyboard-selection",
+    "arm.multi-project",
     "arm.parts",
     "arm.proposals",
     "arm.save-reopen",

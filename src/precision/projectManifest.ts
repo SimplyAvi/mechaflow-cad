@@ -3,6 +3,7 @@
 import { MAX_FILE_BYTES } from './projectDirectory';
 
 export const DOCUMENT_INDEX = 'documents/index.json';
+export const REFERENCE_INDEX = 'references/index.json';
 
 /** What a new `project.mfproject.json` holds. */
 export const newManifest = (name: string, id: string = crypto.randomUUID()) =>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
@@ -94,7 +94,8 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
   }, [openProject, show, restored]);
 
   const keep = useEffectEvent((next: DocumentSession) => onSessionChange?.(next));
-  useEffect(() => {
+  // A layout effect, so whoever asks about unsaved work never lags what is on screen.
+  useLayoutEffect(() => {
     // Until storage has been read there may still be a document to reopen.
     if (storage !== 'opening' || restored) keep({ tabs, activeId });
   }, [tabs, activeId, storage, restored]);

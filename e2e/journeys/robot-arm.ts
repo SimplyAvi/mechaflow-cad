@@ -111,11 +111,7 @@ export const robotArm: Journey = {
       await context.page.getByRole('button', { name: /new project/i }).click();
       await context.expect(context.page.getByRole('textbox', { name: /project purpose/i })).toHaveAttribute('required', '');
     }),
-    feature('multi-project', 'F27', 'Switch between several open projects', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /switch project/i }).click();
-      await context.expect(context.page.getByRole('menu', { name: /projects/i }).getByRole('menuitem').nth(1)).toBeVisible();
-    }),
+    shared.multiProject('arm', 'Elbow'),
     feature('shared-library', 'F29', 'Standard parts come from one library shared by all projects', async (context) => {
       await openCockpit(context);
       await context.page.getByRole('button', { name: /standard parts library/i }).click();

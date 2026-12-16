@@ -2,7 +2,7 @@
  * Every project keeps its own files in its own folder; see docs/workspace.md. */
 import { projectFolder } from '../precision/managedPaths';
 import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, type ProjectDirectory } from '../precision/projectDirectory';
-import { DOCUMENT_INDEX, manifestId, newManifest } from '../precision/projectManifest';
+import { DOCUMENT_INDEX, manifestId, newManifest, REFERENCE_INDEX } from '../precision/projectManifest';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
 export const WORKSPACE_INDEX = 'workspace.mfworkspace.json';
@@ -107,7 +107,8 @@ async function ensureManifest(directory: ProjectDirectory, name: string): Promis
 async function firstIndex(directory: WorkspaceDirectory): Promise<WorkspaceState> {
   const root = directory.project('');
   const manifest = await root.read(PROJECT_MANIFEST);
-  const existing = manifest !== null || await root.read(DOCUMENT_INDEX) !== null;
+  // Imported references are saved without a manifest, so they count on their own.
+  const existing = manifest !== null || await root.read(DOCUMENT_INDEX) !== null || await root.read(REFERENCE_INDEX) !== null;
   const folder = existing ? '' : `projects/${slug(DEFAULT_PROJECT_NAME)}`;
   const facts = existing
     ? manifestFacts(manifest) ?? { id: crypto.randomUUID(), name: DEFAULT_PROJECT_NAME }
