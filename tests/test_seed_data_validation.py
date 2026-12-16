@@ -41,6 +41,11 @@ class SeedDataValidationTest(unittest.TestCase):
             "names a missing source": lambda data: data["motors"][0]["ratings"][0].update(sourceId="nowhere"),
             "needs a retrievedOn date": lambda data: data["sources"][0].pop("retrievedOn"),
             "price must be positive": lambda data: data["bearings"][1]["price"].update(amountUsd=0),
+            "mass must be positive": lambda data: data["washers"]["sizes"][0].update(massG=0),
+            "mass names a missing source": lambda data: data["motors"][0].update(massSourceId="nowhere"),
+            "pack price must be positive": lambda data: data["screws"]["sizes"][0]["price"]["6"].update(packUsd=0),
+            "weighs a length it does not list": lambda data: data["screws"]["sizes"][0]["massG"].update({"7": 1}),
+            "needs a pack quantity": lambda data: data["washers"]["sizes"][0]["price"].pop("packQuantity"),
             "names a missing part": lambda data: data["templateItems"]["bearing"].append("bearing-none"),
             "unknown template item": lambda data: data["templateItems"].update(sprocket=[]),
         }

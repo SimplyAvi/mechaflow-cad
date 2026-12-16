@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { DesignBrief, FaceReference, PartDocument, Study, StudyFixture, StudyLoad } from './documents';
 import { type MateMotion, newAssembly, newPart, resolvePart } from './documents';
 import { openDocument, saveDocument } from './documentFile';
-import { addMate, removeInstance, removeMate } from './mates';
+import { addMate, anchorsOf, removeInstance, removeMate } from './mates';
 import type { Rebuilt } from './partSolid';
 import { extrudeSketch, extrusionOf, putModifier, removeModifier, setExtrusionDepth } from './partAuthoring';
 import { acceptProposal, acceptProposals, pendingProposals, reopenProposal } from './proposals';
@@ -15,6 +15,7 @@ import {
 import { proposeStudy, studyProposals } from './studyAutomation';
 import { faceLabels } from './topologyLabels';
 import { insertComponent } from './useAssembly';
+import { insertItem } from '../library/part';
 import { faceKey } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { inProcessKernel } from '../test/inProcessKernel';
@@ -193,6 +194,25 @@ describe('proposed loads and fixtures', () => {
     // Every suggestion says why, and nothing has joined the study.
     expect(document.proposals.every(proposal => proposal.status === 'pending' && proposal.rationale.length > 0)).toBe(true);
     expect(document.studies![0]).toMatchObject({ fixtures: [], loads: [] });
+  });
+
+  it('counts standard parts beyond a joint at their published mass, and names one without', async () => {
+    let { assembly, ids } = arm(null);
+    // A motor and a screw with no published mass, both fastened to the tip.
+    for (const itemId of ['motor-nema17-17hs19-2004s1', 'iso4762-m5x8-8.8']) {
+      assembly = insertItem(assembly, itemId);
+      const added = assembly.instances[assembly.instances.length - 1].id;
+      assembly = addMate(assembly, {
+        kind: 'fastened', axis: 'Z', limits: null,
+        base: { instanceId: ids[2], anchorId: '+X' }, moving: { instanceId: added, anchorId: anchorsOf(assembly, added, rebuilt)[0].id },
+      }).assembly;
+    }
+    const { document } = await proposed(assembly, ids[1]);
+    const weight = records(document).find(record => record.name === 'Weight beyond Revolute 2')!;
+    expect((weight as unknown as { forceN: number[] }).forceN[2]).toBeCloseTo(-(blockKg + 0.39) * 9.80665, 2);
+    const why = document.proposals.find(proposal => proposal.title.startsWith('Load: weight carried'))!.rationale.join(' ');
+    expect(why).toContain('published masses of standard parts');
+    expect(why).toContain('M5 × 8 socket head cap screw, class 8.8 has no known mass, so its weight is not included.');
   });
 
   it('reacts a motor only at a driven joint: a free one passes nothing on about its axis', async () => {

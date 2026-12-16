@@ -121,7 +121,7 @@ Every record has a `target` (gravity has none), a `provenance` (`user-stated`, `
 
 A study is a definition, not a result, and no verdict is stored. `src/precision/studies.ts` works out from the document whether it is unresolved (and what is missing) or defined; a defined study is still unsolved, because no solver runs yet. Library parts get [rated-limit checks](standard-parts.md) and no study.
 
-`src/precision/studyAutomation.ts` proposes gravity, payload, carried weight and joint moment loads, and mate and fastener-hole fixtures, one proposal each. It follows each mate's [motion](#mates): a moment is a motor reaction only at a driven joint, and a free joint passes on no moment about its axis and no force along its travel. Their values are static, at the saved pose, and labeled as estimates where computed; nothing is in a study until accepted.
+`src/precision/studyAutomation.ts` proposes gravity, payload, carried weight and joint moment loads, and mate and fastener-hole fixtures, one proposal each. Carried weight counts what the assembly's mass roll-up counts, [standard parts](standard-parts.md#mass) at their published mass included. It follows each mate's [motion](#mates): a moment is a motor reaction only at a driven joint, and a free joint passes on no moment about its axis and no force along its travel. Their values are static, at the saved pose, and labeled as estimates where computed; nothing is in a study until accepted.
 
 ## Decisions
 
