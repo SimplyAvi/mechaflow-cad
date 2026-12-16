@@ -267,7 +267,8 @@
 .precision-document input { box-sizing: border-box; width: calc(100% + 12px); margin: 2px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; }
 .precision-document input:hover:not(:disabled), .precision-document input:focus { border-color: var(--pw-line); background: white; }
 .precision-app .document-state.is-unsaved { color: #8a4c06; }
-.precision-notice { z-index: 6; left: 50%; top: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
+/* Centred, and wrapped before it reaches the view cube in the corner. */
+.precision-notice { z-index: 6; left: 50%; top: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: max(min(280px, calc(100% - 24px)), calc(100% - 272px)); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
 .precision-app .precision-notice button { flex: none; border-color: var(--pw-line); }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .precision-app .empty-actions button + button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }

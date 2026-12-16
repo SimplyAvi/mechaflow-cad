@@ -192,6 +192,35 @@ describe('desktop workspace bridge', () => {
     expect(await call({ operation: 'read', context, project: '', path: 'project.mfproject.json' })).toEqual({ ok: true, value: null });
   });
 
+  it('starts the folder dialog in the current folder', async () => {
+    const asked = [];
+    const call = bridge({ workspaceRoot: root, dialog: { showOpenDialog: async (_window, options) => { asked.push(options); return { canceled: true, filePaths: [] }; } } });
+    const { context } = (await call({ operation: 'currentProject' })).value;
+    expect(await call({ operation: 'chooseWorkspace', context })).toEqual({ ok: true, value: false });
+    expect(asked).toEqual([expect.objectContaining({ defaultPath: root, properties: ['openDirectory', 'createDirectory'] })]);
+  });
+
+  // Permission bits do not stop the superuser, and Windows has none.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
+    ['an empty folder', false], ['a folder that already holds a workspace', true],
+  ])('refuses %s that cannot be written to, naming it', async (_what, holdsWorkspace) => {
+    const locked = path.join(temporary, 'locked');
+    await fs.mkdir(locked);
+    if (holdsWorkspace) await new DesktopWorkspaceStore(locked).initialize();
+    await fs.chmod(locked, 0o500);
+    const chosen = [];
+    const call = bridge({
+      workspaceRoot: root, onWorkspaceChosen: folder => chosen.push(folder),
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [locked] }) },
+    });
+    const { context } = (await call({ operation: 'currentProject' })).value;
+    try {
+      expect(await call({ operation: 'chooseWorkspace', context })).toEqual({ ok: false, code: 'permission', message: '“locked” was not opened. MechaFlow cannot write to it.' });
+    } finally { await fs.chmod(locked, 0o700); }
+    expect(chosen).toEqual([]);
+    expect((await call({ operation: 'currentProject' })).value).toMatchObject({ available: true, name: 'workspace', context });
+  });
+
   it('lets the user choose another folder when the current one cannot be opened', async () => {
     const call = bridge({ workspaceRoot: path.join(temporary, 'gone'), dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) } });
     const info = (await call({ operation: 'currentProject' })).value;

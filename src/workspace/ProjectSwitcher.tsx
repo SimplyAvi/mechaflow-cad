@@ -37,8 +37,8 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
     || (status === 'unavailable' && !folder && 'Projects need storage, which is unavailable.');
 
   useEffect(() => {
-    if (focusOnMount) trigger.current?.focus();
-  }, [focusOnMount]);
+    if (focusOnMount || projects.arrival) trigger.current?.focus();
+  }, [focusOnMount, projects.arrival]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,9 +80,6 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
     <span className="project-name">{label}</span>
   </button>;
   const openOnes = state.projects.filter(project => project.open), recent = recentProjects(state), deleted = deletedProjects(state);
-  const chooseFolder = () => {
-    void folder!.choose().then(chosen => { if (chosen) window.location.reload(); }, projects.report);
-  };
   const closeDialog = () => { setDialog(null); trigger.current?.focus(); };
 
   return <div className="project-switcher" ref={root}>
@@ -120,7 +117,7 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       {status === 'ready' && <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose(() => bundle.current?.click())}>
         <span className="project-name">Import project bundle…</span>
       </button>}
-      {folder && action('Open workspace folder…', chooseFolder, Boolean(unsaved?.size) && 'Save or close your unsaved documents first.')}
+      {folder && action('Open workspace folder…', projects.chooseFolder, Boolean(unsaved?.size) && 'Save or close your unsaved documents first.')}
       {active && <div role="group" aria-label={`Project ${active.name}`}>
         <div role="separator" />
         {action(`Export ${active.name} bundle…`, () => void projects.exportBundle(active, downloadBundle), Boolean(unsaved?.has(active.id)) && 'Save your documents before exporting.')}

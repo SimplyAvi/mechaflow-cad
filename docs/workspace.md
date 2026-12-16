@@ -78,7 +78,7 @@ The first load without an index builds one, and moves nothing it does not have t
 
 ## Desktop workspace folder
 
-`Open workspace folder…` in the switcher chooses another folder with the system dialog. A folder reached through a link is resolved to its real path; links inside a workspace are refused. A folder that cannot be used leaves the current one open. The app remembers the choice. At startup it uses the first of:
+`Open workspace folder…` in the switcher chooses another folder with the system dialog, which starts in the current one. A folder reached through a link is resolved to its real path; links inside a workspace are refused. A folder that cannot be used, including one that can be read but not written to, leaves the current one open. The app remembers the choice. At startup it uses the first of:
 
 1. `MECHAFLOW_WORKSPACE_ROOT`
 2. `MECHAFLOW_PROJECT_ROOT`, the earlier single-folder setting

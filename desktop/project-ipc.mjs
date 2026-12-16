@@ -67,7 +67,8 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
       if (request.operation === 'chooseWorkspace') {
         // Works even when the current folder cannot be opened, which is when it is needed most.
         fields(request, ['operation', 'context']);
-        const selected = await dialog.showOpenDialog(window, { title: 'Open workspace folder', properties: ['openDirectory', 'createDirectory'] });
+        // It starts in the current folder, so pressing Open by reflex changes nothing.
+        const selected = await dialog.showOpenDialog(window, { title: 'Open workspace folder', defaultPath: chosenRoot, properties: ['openDirectory', 'createDirectory'] });
         check();
         if (selected.canceled || selected.filePaths.length !== 1) return { ok: true, value: false };
         // The user may reach their folder through a link; the store refuses links, so it is
@@ -75,7 +76,14 @@ export function registerProjectIPC({ ipcMain, dialog, window, workspaceRoot, des
         const folder = await fs.realpath(selected.filePaths[0]);
         // Opened before anything is given up: a folder that cannot be used changes nothing.
         const next = new DesktopWorkspaceStore(folder, { trashItem });
-        await next.initialize();
+        try {
+          await next.initialize();
+          await next.assertWritable();
+        } catch (error) {
+          const code = codeOf(error);
+          const why = code === 'permission' ? 'MechaFlow cannot write to it.' : messages[code] ?? messages.io;
+          return { ok: false, code, message: `“${folderName(folder)}” was not opened. ${why}` };
+        }
         check();
         store?.revoke();
         store = next;
