@@ -7,6 +7,7 @@ import { toDxf } from '../drawing/dxf';
 import { drawingOf, makeDrawing } from '../drawing/drawing';
 import type { DrawingGeometry } from '../drawing/geometry';
 import { toPdf } from '../drawing/pdf';
+import { decodeLabel, fabricationLabel, termOf } from '../fabrication/label';
 import { isMoldSetup, isPrintSetup, type PartDocument } from '../precision/documents';
 import { moldRules, processes } from '../precision/processRules';
 import { fileStem } from '../print/printFile';
@@ -33,6 +34,12 @@ export interface PacketPart {
   quantity: number;
   material: string | null;
   process: string | null;
+  /** The fabrication label, PROCESS-MATERIAL-TREATMENT-FINISH-MARKING, with X for undecided. */
+  processLabel: string;
+  /** What the label's last three codes say. Null while undecided. */
+  labelHeatTreatment: string | null;
+  labelFinish: string | null;
+  labelMarking: string | null;
   /** How a printed or molded part is set up. */
   processSettings: string[];
   generalTolerance: string | null;
@@ -94,8 +101,13 @@ function packetPart(item: PacketInput, folder: string, date: string): { part: Pa
   if (item.stl) add(`${stem}.stl`, item.stl);
 
   if (problem) notDecided.push(problem);
+  const processLabel = fabricationLabel(part).code;
+  const [processSegment, , heat, finish, marking] = decodeLabel(processLabel);
+  const decided = (segment: typeof heat) => segment.id === null ? null : segment.name;
+  // A circuit board needs no setup to have a process: its laminate says which.
+  const process = part.manufacturing ? processes[part.manufacturing.process].name : termOf('process', processSegment.id ?? undefined)?.name ?? null;
   if (!part.material) notDecided.push('Material');
-  if (!part.manufacturing) notDecided.push('Process');
+  if (!process) notDecided.push('Process');
   const callouts = setup.tolerances.length;
   if (setup.generalTolerance === null && item.tolerancePlusMinusMm === null && !callouts) notDecided.push('Tolerance');
 
@@ -103,7 +115,7 @@ function packetPart(item: PacketInput, folder: string, date: string): { part: Pa
     files,
     part: {
       name: part.name, revision: part.revision, quantity: item.quantity, material: materialName(part),
-      process: part.manufacturing ? processes[part.manufacturing.process].name : null,
+      process, processLabel, labelHeatTreatment: decided(heat), labelFinish: decided(finish), labelMarking: decided(marking),
       processSettings: processSettings(part),
       generalTolerance: setup.generalTolerance && `ISO 2768-${setup.generalTolerance}`,
       askedTolerancePlusMinusMm: item.tolerancePlusMinusMm,
@@ -127,9 +139,13 @@ function description(part: PacketPart): string {
     `  Material: ${part.material ?? 'not chosen - please advise'}`,
     `  Process: ${part.process ?? 'not chosen - please advise'}`,
     ...line('Settings', part.processSettings.join(', ')),
+    `  Process label: ${part.processLabel}`,
+    `    Heat treatment: ${part.labelHeatTreatment ?? 'not decided'}`,
+    `    Finish: ${part.labelFinish ?? 'not decided'}`,
+    `    Marking: ${part.labelMarking ?? 'not decided'}`,
     `  Tolerance: ${tolerance || 'none stated'}; dimensions with their own tolerance are on the drawing`,
-    ...line('Finish', part.finish),
-    ...line('Heat treatment', part.heatTreatment),
+    ...line('Finish note on the drawing', part.finish),
+    ...line('Heat treatment note on the drawing', part.heatTreatment),
     ...line('Surface texture', part.surfaceTexture),
     ...line('Notes', part.notes.join(' ')),
     ...line('Needed within', part.neededWithinDays === null ? null : `${part.neededWithinDays} days`),
@@ -157,10 +173,13 @@ const cell = (value: string | number | null): string => {
 };
 
 function partsCsv(request: QuoteRequest): string {
-  const header = ['Part', 'Revision', 'Quantity', 'Material', 'Process', 'General tolerance', 'Asked tolerance (mm)', 'Finish', 'Heat treatment', 'Surface texture', 'Files'];
+  const header = [
+    'Part', 'Revision', 'Quantity', 'Material', 'Process', 'Process label', 'Heat treatment', 'Finish', 'Marking',
+    'General tolerance', 'Asked tolerance (mm)', 'Finish note', 'Heat treatment note', 'Surface texture', 'Files',
+  ];
   const rows = request.parts.map(part => [
-    part.name, part.revision, part.quantity, part.material, part.process, part.generalTolerance, part.askedTolerancePlusMinusMm,
-    part.finish, part.heatTreatment, part.surfaceTexture, part.files.join('; '),
+    part.name, part.revision, part.quantity, part.material, part.process, part.processLabel, part.labelHeatTreatment, part.labelFinish, part.labelMarking,
+    part.generalTolerance, part.askedTolerancePlusMinusMm, part.finish, part.heatTreatment, part.surfaceTexture, part.files.join('; '),
   ]);
   return [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }

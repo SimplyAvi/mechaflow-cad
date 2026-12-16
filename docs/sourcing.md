@@ -40,7 +40,7 @@ Where giving one shop several parts would make the whole plan cheaper or sooner 
 | `<part>/<part>.step` | The exact solid |
 | `<part>/<part>.stl` | Printed parts, standing as set up; also imported shapes with no exact geometry |
 
-Each part states its material, process and print settings, quantity, general and asked tolerance, finish, heat treatment, surface texture, notes and when it is needed. A packet holds no shop, price, estimate or location.
+Each part states its material, process and print settings, quantity, general and asked tolerance, surface texture, notes and when it is needed. It carries the part’s [process label](fabrication.md), the same code as on its drawing, with what the label says of heat treatment, finish and marking, and the drawing’s own finish and heat treatment notes beside it. A packet holds no shop, price, estimate or location.
 
 ## Provider adapters
 

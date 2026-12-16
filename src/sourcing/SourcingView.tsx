@@ -9,6 +9,7 @@ import type { LibraryView } from '../library/view';
 import { isPrintSetup, type CadDocument, type PartDocument } from '../precision/documents';
 import { needsKernel } from '../precision/partSolid';
 import type { ProjectDirectory } from '../precision/projectDirectory';
+import { fabricationLabel } from '../fabrication/label';
 import { processes } from '../precision/processRules';
 import { exportMesh, printFile } from '../print/printFile';
 import { stlBytes } from '../print/formats';
@@ -333,6 +334,8 @@ function PartCard({ row, state, rank, shops, shopsReady, choices, today, busy, o
     row.placed ? `${row.placed} in the design` : 'Not placed yet',
     part.manufacturing ? processes[part.manufacturing.process].name : 'No process chosen',
     part.material?.name ?? 'No material',
+    // The code a drawing and a quote packet carry, once there is something in it to read.
+    ...part.manufacturing || part.fabrication ? [`label ${fabricationLabel(part).code}`] : [],
     `revision ${part.revision}`,
   ].join(' · ');
 

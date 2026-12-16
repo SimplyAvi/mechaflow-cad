@@ -1,5 +1,4 @@
-import type { Journey, Step, StepContext } from '../gate/types';
-import { openCockpit } from './cockpit';
+import type { Journey } from '../gate/types';
 import * as shared from './shared';
 import type { JointSpec, LinkSpec, PartSpec } from './shared';
 
@@ -38,14 +37,6 @@ const recorded: shared.Recorded[] = [
   ['Cycle time', '5 s', 'Assumed'],
 ];
 const industrial = /industrial/i;
-
-/** A pending step whose whole assertion is that one labeled control or view exists. */
-const feature = (
-  id: string,
-  pending: string,
-  title: string,
-  check: (context: StepContext) => Promise<void>,
-): Step => ({ id: `arm.${id}`, title, pending, run: check });
 
 export const robotArm: Journey = {
   id: 'arm',

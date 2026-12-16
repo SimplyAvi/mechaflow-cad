@@ -41,9 +41,10 @@ describe('a quote packet', () => {
       name: 'Elbow link', quantity: 2, material: 'Aluminum 6061-T6', process: 'CNC milling', generalTolerance: 'ISO 2768-m',
       askedTolerancePlusMinusMm: 0.1, finish: 'Clear anodize', surfaceTexture: 'Ra 3.2 µm', notes: ['Remove burrs.', 'Mark the revision.'],
       neededWithinDays: 14, notDecided: [],
+      processLabel: 'CNC-AL6061-X-X-X', labelHeatTreatment: null, labelFinish: null, labelMarking: null,
     });
     const readme = fileOf(files, 'README.txt');
-    for (const fact of ['Quantity: 2', 'Material: Aluminum 6061-T6', 'Process: CNC milling', 'ISO 2768-m general, ±0.1 mm asked', 'Finish: Clear anodize', 'Needed within: 14 days', 'This is not an order.']) {
+    for (const fact of ['Quantity: 2', 'Material: Aluminum 6061-T6', 'Process: CNC milling', 'ISO 2768-m general, ±0.1 mm asked', 'Finish note on the drawing: Clear anodize', 'Needed within: 14 days', 'This is not an order.']) {
       expect(readme).toContain(fact);
     }
     expect(JSON.parse(fileOf(files, 'request.json'))).toEqual(request);
@@ -64,6 +65,19 @@ describe('a quote packet', () => {
     expect(request.parts[1].notDecided).toEqual(['Material', 'Process']);
     expect(fileOf(files, 'README.txt')).toContain('Material: not chosen - please advise');
     expect(packetName(items, 'Arm: left')).toBe('quote-Arm- left.zip');
+  });
+
+  it('carries the part’s process label, the same as its drawing, and what its codes say', () => {
+    const part: PartDocument = { ...milled(), fabrication: [{ id: 'heat-treatment', choice: 'none' }, { id: 'finish', choice: 'anodize-2' }] };
+    const { files, request } = buildPacket([input(part)], TODAY);
+    expect(request.parts[0]).toMatchObject({
+      processLabel: 'CNC-AL6061-0-AN2-X', labelHeatTreatment: 'No heat treatment', labelFinish: 'Anodize, Type II', labelMarking: null,
+    });
+    const readme = fileOf(files, 'README.txt');
+    expect(readme).toContain('Process label: CNC-AL6061-0-AN2-X\n    Heat treatment: No heat treatment\n    Finish: Anodize, Type II\n    Marking: not decided');
+    expect(readme).toContain('Finish note on the drawing: Clear anodize');
+    expect(fileOf(files, 'parts.csv')).toContain('CNC-AL6061-0-AN2-X,No heat treatment,"Anodize, Type II",,');
+    expect(fileOf(files, 'Elbow link/Elbow link-drawing.dxf')).toContain('CNC-AL6061-0-AN2-X');
   });
 
   it('says why a file is missing rather than leaving it out silently', () => {
