@@ -488,6 +488,10 @@ export const jointSizing = (id: string): Step => ({
 
     await page.getByRole('button', { name: 'Size fasteners' }).click();
     const joint = queue.getByRole('article', { name: /Motor mount plate – NEMA 17.*4 × M3 within rating/ });
+    // What is still to review is in view, under the decided ones.
+    await expect(joint).toBeFocused();
+    await expect(joint.getByRole('heading', { level: 3 })).toBeInViewport();
+    await expect(queue).toContainText('Fastener sizing is a static load estimate');
     await expect(joint).toContainText(/Carried: NEMA 17.*390 g/);
     await expect(joint).toContainText(/Tension, each screw: .* against 2,920 N.*margin [\d,]+%/);
     await expect(joint).toContainText(/Left out of the load, mass unknown: Output link/);

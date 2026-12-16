@@ -7,6 +7,7 @@ import {
   acceptProposal, addsGeometry, blockedReason, canEdit, editProposal, pendingProposals, proposalsOf, rejectProposal, reopenProposal,
 } from './proposals';
 import { choicesFor } from './recipes';
+import { SIZING_RECIPE } from '../library/sizing';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import { SystemTreeReview } from './SystemTreeReview';
 import { CharterQueue } from './CharterQueue';
@@ -206,7 +207,9 @@ export function ProposalPanel({ documents, projects, charterAsked, onCharterAske
         {cards.map(proposal => <Card key={`${document!.id}:${proposal.id}`} documents={documents} document={document!}
           proposal={proposal} units={units} locked={locked} />)}
       </ol>}
-      {cards.length > 0 && <p className="queue-note">Proposed sizes are starting values. No load, strength or fit has been analyzed.</p>}
+      {cards.length > 0 && <p className="queue-note">{cards.some(proposal => proposal.source.recipeId === SIZING_RECIPE)
+        ? 'Proposed sizes are starting values. Fastener sizing is a static load estimate; no other load, strength or fit has been analyzed.'
+        : 'Proposed sizes are starting values. No load, strength or fit has been analyzed.'}</p>}
     </>}
   </aside>;
 }

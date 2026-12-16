@@ -498,9 +498,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     setPreview(true);
     setQueueOpen(true);
   };
-  // The document's own proposals come before the charter's.
-  const focusReview = () => (window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"]):not(.charter-queue *)')
-    ?? window.document.querySelector<HTMLElement>('.precision-queue .proposal'))?.focus({ preventScroll: true });
+  // What is still to review comes first, and the document's own proposals before the charter's.
+  const focusReview = () => {
+    const next = window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal.is-pending, [role="treeitem"][tabindex="0"]):not(.charter-queue *)')
+      ?? window.document.querySelector<HTMLElement>('.precision-queue .proposal');
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView?.({ block: 'nearest' });
+  };
   useEffect(() => {
     if (!reviewNext.current) return;
     reviewNext.current = false;

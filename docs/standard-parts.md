@@ -69,4 +69,4 @@ Library tiers and folders (F29), shops and live prices (F25, F26), process rules
 
 ## Screenshots
 
-[Library](screenshots/standard-parts-library.png), [selection check](screenshots/standard-parts-check.png), [bill of materials](screenshots/standard-parts-materials.png), [choosing for a tree node](screenshots/standard-parts-tree-node.png), [phone width](screenshots/standard-parts-narrow.png), [cockpit readiness](screenshots/standard-parts-cockpit-readiness.png).
+[Library](screenshots/standard-parts-library.png), [selection check](screenshots/standard-parts-check.png), [bill of materials](screenshots/standard-parts-materials.png), [choosing for a tree node](screenshots/standard-parts-tree-node.png), [phone width](screenshots/standard-parts-narrow.png), [cockpit readiness](screenshots/standard-parts-cockpit-readiness.png), [a sized joint](screenshots/standard-parts-sizing.png), [a priced bill of materials](screenshots/standard-parts-priced.png).
