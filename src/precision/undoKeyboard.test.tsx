@@ -24,6 +24,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPoses() {}
   setJoint() {}
   setCenterOfMass() {}
+  setResult() {}
   setExploded() {}
   fit() {}
   reveal() {}

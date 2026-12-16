@@ -1,7 +1,7 @@
 /* A study says what one part is to be analyzed under: what holds it and what
  * pushes on it, bound to named faces or mate connectors. It is a definition only.
- * Whether it is complete is worked out here from the document, never stored, and a
- * complete study is still unsolved. */
+ * Whether it is complete is worked out here from the document, never stored.
+ * Solving a complete one is `src/solver`; results are not saved in the document. */
 
 import { Vector3 } from 'three';
 import { faceKey } from '../kernel/references';
@@ -211,18 +211,19 @@ export function studyMaterial(document: CadDocument, instanceId: string | null):
 }
 
 /** Whether a force runs more across the layers than along them: within 45° of the build
- * direction. Nothing is solved, so this says which way it pulls, not what breaks. */
+ * direction. It says which way it pulls, before anything is solved. */
 export const acrossLayers = (load: StudyLoad, material: PrintedMaterial): boolean => {
   if (load.kind !== 'force' || !load.forceN) return false;
   const size = Math.hypot(...load.forceN);
   return size > 0 && Math.abs(load.forceN.reduce((sum, value, i) => sum + value * material.buildDirection[i], 0)) / size > Math.SQRT1_2;
 };
 
-/** A component's study in the fewest words, for the tree. Never "ready": nothing has been solved. */
-export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces): string {
+/** A component's study in the fewest words, for the tree. "Solved" only while a
+ * solver result for this very definition is at hand. */
+export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces, solved = false): string {
   const subject = subjectOf(document, instanceId);
   if (subject && isStandardPart(subject.part)) return 'Not analyzed';
   const study = studyFor(document, instanceId);
   if (!study) return 'No study';
-  return { unresolved: 'Unresolved', checking: 'Checking', defined: 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];
+  return { unresolved: 'Unresolved', checking: 'Checking', defined: solved ? 'Solved' : 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];
 }

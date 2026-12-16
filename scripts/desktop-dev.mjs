@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { assertPortAvailable, parsePort, resolvePortPair } from './port-utils.mjs';
+import { planSolverService } from './solver-service.mjs';
 
 // The workspace saves documents in browser storage, which belongs to the page's
 // address, so a launch without a chosen port reuses the same one.
@@ -121,7 +122,8 @@ const start = (name, command, args, env = {}, options = {}) => {
     }
     if (code !== 0 && signal !== 'SIGTERM') {
       console.error(`[${name}] exited with code ${code ?? signal}`);
-      shutdown(code ?? 1);
+      // Without the solver the app still works, and says that no solve can run.
+      if (name !== 'solver') shutdown(code ?? 1);
     }
   });
   return child;
@@ -141,6 +143,10 @@ console.log(`  backend:  ${apiBaseUrl}`);
 console.log(`  frontend: ${frontendOrigin}`);
 console.log('  desktop: Electron shell loading the frontend URL');
 console.log('Override ports with MECHAFLOW_API_PORT and MECHAFLOW_FRONTEND_PORT.');
+const solver = await planSolverService({
+  repoRoot, host: backendHost, frontendOrigin, takenPorts: [backendPort, frontendPort],
+});
+console.log(solver.url ? `  solver:   ${solver.url}` : `  solver:   not started. ${solver.reason}`);
 
 start('api', process.execPath, ['scripts/mock-backend.mjs'], {
   BACKEND_HOST: backendHost,
@@ -150,12 +156,15 @@ start('api', process.execPath, ['scripts/mock-backend.mjs'], {
   MECHAFLOW_CORS_ORIGINS: process.env.MECHAFLOW_CORS_ORIGINS || frontendOrigin,
 });
 
+if (solver.command) start('solver', solver.command, solver.args, solver.env);
+
 start('web', viteBin, ['--host', frontendHost, '--port', String(frontendPort), '--strictPort'], {
   FRONTEND_HOST: frontendHost,
   MECHAFLOW_FRONTEND_HOST: frontendHost,
   FRONTEND_PORT: String(frontendPort),
   MECHAFLOW_FRONTEND_PORT: String(frontendPort),
   VITE_API_BASE_URL: apiBaseUrl,
+  ...(solver.url && { VITE_SOLVER_API_URL: solver.url }),
 });
 
 try {

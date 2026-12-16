@@ -28,6 +28,6 @@ One copy, printed alone, always as a range with its assumptions listed beside it
 
 ## In a study
 
-A [study](document-schema.md#studies) of a printed part shows stiffness and strength within a layer and across layers, with the build direction turned into the study's coordinates. A force running mostly across the layers is pointed out. A material the process does not use leaves the study unresolved. These are inputs for a solver (F9); nothing is solved.
+A [study](document-schema.md#studies) of a printed part shows stiffness and strength within a layer and across layers, with the build direction turned into the study's coordinates. A force running mostly across the layers is pointed out. A material the process does not use leaves the study unresolved. Before a solve they are only that: inputs. The [part solver](part-solver.md#3d-printed-parts) solves the part with them.
 
 The values are for solid material. Infill below 100% makes an FDM part weaker by an amount that is not estimated.

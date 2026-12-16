@@ -42,7 +42,7 @@ export function screenBlock({ solid, loads, fixtures, massKg, modulusGpa, yieldM
   const size = AXES.map(i => max[i] - min[i]);
   const box = size[0] * size[1] * size[2];
   if (solid.faces.length !== 6 || solid.faces.some(face => !face.normal) || Math.abs(solid.volumeMm3 - box) > box * 1e-3) {
-    return { reason: 'The part is not a plain rectangular block, and no solver runs yet.' };
+    return { reason: 'The part is not a plain rectangular block, so only a solver run of its study can give this.' };
   }
   const centerOf = (target: StudyTarget): Vec3 | null => target.kind === 'mate' ? mateOrigin(target.mateId)
     : solid.faces.find(face => faceKey(face.ref) === faceKey(target.face))?.center ?? null;

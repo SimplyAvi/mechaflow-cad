@@ -40,7 +40,7 @@
     "maxServiceTempC": 250.0,
     "heatDeflectionTempC": null,
     "tensileStrengthMpa": 250.0,
-    "poissonRatio": null,
+    "poissonRatio": 0.29,
     "processes": [
       "cnc_machining",
       "sheet_metal"

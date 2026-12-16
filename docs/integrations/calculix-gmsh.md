@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Use FreeCAD, Gmsh, and CalculiX as separable workers for geometry preparation, mesh generation, and static structural checks that support advisory capability re-rating. The local pre-solver runner packages inputs without running FEA, while the solver-readiness endpoint can execute a deterministic CalculiX fixture when `ccx` is installed. The fixture verifies solver plumbing only and is not project FEA. See [Local solver execution](../local-solver-execution.md) for the executable boundary and [Backend development](../backend.md) for the API contract.
+Use FreeCAD, Gmsh, and CalculiX as separable workers for geometry preparation, mesh generation, and static structural checks that support advisory capability re-rating. The local pre-solver runner packages inputs without running FEA, while the solver-readiness endpoint can execute a deterministic CalculiX fixture when `ccx` is installed. The fixture verifies solver plumbing only and is not project FEA. The 3D workspace's [part solver](../part-solver.md) is the implemented Gmsh and CalculiX path: it solves one part's study and does not use this adapter. See [Local solver execution](../local-solver-execution.md) for the executable boundary and [Backend development](../backend.md) for the API contract.
 
 ## Initial capabilities
 

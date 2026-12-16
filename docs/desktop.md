@@ -26,6 +26,8 @@ npm start
 - The Vite React frontend on port 47321, or a free port with a warning when that one is busy. Browser storage belongs to the port, so a stable port keeps what lives there across launches. Projects themselves are files in the workspace folder.
 - An Electron desktop window identified as `MechaFlow CAD` that opens the 3D workspace, with the classic cockpit one link away.
 
+When the Python backend is installed, `npm start` also runs the [part solver](part-solver.md) service on its own port.
+
 The mock API is enough to open the desktop cockpit, author visual primitives, route visible wiring, import/export `.mfcad.json`, inspect analysis-readiness data, and see solver-unavailable UI states. To persist and run the FastAPI local pre-solver runner or CalculiX solver-readiness fixture, start the Python backend instead, then launch the frontend with `VITE_API_BASE_URL` pointing at it.
 
 You can pin ports when needed:

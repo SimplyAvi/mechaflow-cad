@@ -92,7 +92,7 @@ export function optionMetrics({ document, subject, materialId, solid, volumeMm3 
   const instance = document.kind === 'assembly' ? document.instances.find(item => item.id === subject.instanceId) : undefined;
   const turn = new Quaternion().setFromRotationMatrix(instance ? poseMatrix(instance) : new Matrix4()).invert();
   const screened = !material?.elasticModulusGpa || mass === null ? { reason: 'No stiffness or mass is known for this option.' }
-    : !solid ? { reason: 'Only extruded parts are estimated, and no solver runs yet.' }
+    : !solid ? { reason: 'Only extruded parts are estimated.' }
       : screenBlock({
         solid, loads: study.loads, fixtures: study.fixtures, massKg: mass,
         modulusGpa: material.elasticModulusGpa, yieldMpa: material.yieldStrengthMpa,

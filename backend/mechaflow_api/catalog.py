@@ -76,6 +76,7 @@ DEFAULT_MATERIALS = [
             density_kg_m3=7850,
             elastic_modulus_gpa=200,
             yield_strength_mpa=250,
+            poisson_ratio=0.29,
             max_service_temp_c=250,
         ),
         compatible_processes=[ManufacturingProcess.cnc_machining, ManufacturingProcess.sheet_metal],

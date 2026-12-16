@@ -45,9 +45,11 @@ export interface KernelEvaluation {
   solid: KernelSolid | null;
   /** The first feature that could not be rebuilt. Later features were not applied. */
   failure: { featureId: string; message: string } | null;
+  /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
+  brep?: string;
 }
 
-export type KernelRequest = { id: number; part: KernelPart } | { id: number; part: null };
+export type KernelRequest = { id: number; part: KernelPart; brep?: boolean } | { id: number; part: null };
 export type KernelResponse =
   | { id: number; ok: true; evaluation: KernelEvaluation | null; loadMs: number; evaluateMs: number }
   | { id: number; ok: false; message: string };

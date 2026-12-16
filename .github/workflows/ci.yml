@@ -40,7 +40,15 @@ jobs:
       - name: Install Node.js dependencies for browser-like smoke proof
         run: npm ci
 
+      - name: Install Gmsh and CalculiX for the part solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gmsh calculix-ccx
+
       - name: Run Python test suite
+        env:
+          # A missing solver fails the run instead of skipping the solver tests.
+          MECHAFLOW_REQUIRE_SOLVERS: '1'
         run: pytest
 
       - name: Validate catalog and seed data
@@ -126,6 +134,11 @@ jobs:
 
       - name: Install headless Chromium
         run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Install Gmsh and CalculiX for the part solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gmsh calculix-ccx
 
       - name: Read the base branch's required steps
         if: github.event_name == 'pull_request'

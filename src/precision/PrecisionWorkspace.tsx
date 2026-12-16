@@ -41,6 +41,14 @@ import { documentSolids } from './documentAdapter';
 import type { DragJoint } from './jointDrag';
 import { ProposalPanel } from './ProposalPanel';
 import { StudyPanel } from './StudyPanel';
+import { studiesOf, subjectOf } from './studies';
+import type { SolverApi } from '../solver/api';
+import { exaggeration, fieldsOf } from '../solver/field';
+import type { ResultView } from '../solver/overlay';
+import { probeChannel, ResultLegend } from '../solver/ResultLegend';
+import type { ResultDisplay } from '../solver/SolveSection';
+import { prepareStudy } from '../solver/spec';
+import { solveKey, useSolver } from '../solver/useSolver';
 import { PrintPanel } from './PrintPanel';
 import { DecisionPanel } from './DecisionPanel';
 import { projectDocuments } from './decisions';
@@ -101,10 +109,11 @@ interface WorkspaceProps {
   openWorkspace?: () => Promise<WorkspaceDirectory>;
   /** How to start the geometry kernel; by default in its own worker. */
   createKernel?: () => GeometryKernel;
+  createSolver?: () => SolverApi;
 }
 
 /** The workspace: which project is on screen, and what the others are holding. */
-export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace, createKernel }: WorkspaceProps) {
+export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspace, createKernel, createSolver }: WorkspaceProps) {
   const projects = useWorkspace(openWorkspace);
   // Unsaved tabs and undo history stay with their project while another is shown.
   const [sessions] = useState(() => new Map<string, DocumentSession>());
@@ -125,11 +134,12 @@ export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspac
     <section role="status"><p>Opening saved documents…</p></section>
   </main>;
   if (status === 'ready' && !active) return <NoProject projects={projects} />;
-  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} createKernel={createKernel} />;
+  return <ProjectWorkspace key={key} projects={projects} sessions={sessions} switched={shown !== null && shown !== key} createKernel={createKernel} createSolver={createSolver} />;
 }
 
 interface ProjectWorkspaceProps {
   createKernel?: () => GeometryKernel;
+  createSolver?: () => SolverApi;
   projects: Projects;
   sessions: Map<string, DocumentSession>;
   /** This replaced another project's page, so focus returns to the switcher. */
@@ -137,7 +147,7 @@ interface ProjectWorkspaceProps {
 }
 
 /** Everything that belongs to one project. Remounted for each, so nothing carries over. */
-function ProjectWorkspace({ projects, sessions, switched, createKernel }: ProjectWorkspaceProps) {
+function ProjectWorkspace({ projects, sessions, switched, createKernel, createSolver }: ProjectWorkspaceProps) {
   const id = projects.active?.id ?? '';
   const [openProject] = useState(() => {
     const directory = projects.active ? projects.directory(id) : null;
@@ -206,6 +216,41 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     if (modeling.studying) setSide('study');
   }
   const studyOpen = side === 'study' && modeling.studying !== null;
+  const solver = useSolver(modeling.exportSolid, createSolver);
+  const checkSolver = useEffectEvent(() => void solver.check());
+  // Asked again each time a study is opened, so a solver installed meanwhile is found.
+  useEffect(() => { if (studyOpen) checkSolver(); }, [studyOpen]);
+  /** How each solved study is drawn on its part, by its solve key. */
+  const [displays, setDisplays] = useState<ReadonlyMap<string, ResultDisplay>>(() => new Map());
+  /** The study whose colors are on the model: the one asked for last. */
+  const [painted, setPainted] = useState<string | null>(null);
+  const displayOf = (key: string): ResultDisplay => {
+    const chosen = displays.get(key);
+    return chosen ? { ...chosen, shown: chosen.shown && painted === key } : { shown: false, field: 'stress', deformed: false };
+  };
+  const setDisplay = (key: string, display: ResultDisplay) => {
+    setDisplays(current => new Map(current).set(key, display));
+    if (display.shown) setPainted(key);
+    else if (painted === key) setPainted(null);
+  };
+  const [probes] = useState(probeChannel);
+  // A result is shown only while it is of the study and part as they are now.
+  const solvedStudies = !activeDocument ? [] : studiesOf(activeDocument).flatMap(study => {
+    const key = solveKey(activeDocument.id, study.id), state = solver.states.get(key);
+    const subject = state?.phase === 'solved' ? subjectOf(activeDocument, study.instanceId) : null;
+    if (state?.phase !== 'solved' || !subject) return [];
+    const prepared = prepareStudy(activeDocument, study, modeling.facesOf(subject.part));
+    return prepared && 'spec' in prepared && prepared.spec.fingerprint === state.fingerprint ? [{ study, key, subject, result: state.result }] : [];
+  });
+  const solvedParts = new Set(solvedStudies.map(item => item.study.instanceId));
+  const onResult = sketching || modeling.editor.draft ? undefined : solvedStudies.find(item => item.key === painted && displayOf(item.key).shown);
+  const resultSolid = onResult && (onResult.study.instanceId ?? onResult.subject.part.body?.id);
+  const resultView: ResultView | null = onResult && resultSolid ? {
+    id: resultSolid, result: onResult.result,
+    field: fieldsOf(onResult.result).includes(displayOf(onResult.key).field) ? displayOf(onResult.key).field : 'stress',
+    deform: displayOf(onResult.key).deformed ? exaggeration(onResult.result) : 0,
+  } : null;
+  const resultKey = JSON.stringify(resultView && [resultView.id, resultView.result.solved_at, resultView.field, resultView.deform, onResult!.key]);
   /** The component whose decisions are shown, or null for the document itself. */
   const [deciding, setDeciding] = useState<string | null>(null);
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
@@ -367,6 +412,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const onDragStart = useEffectEvent(assembling.dragStart);
   const onDrag = useEffectEvent(assembling.drag);
   const onDragEnd = useEffectEvent(assembling.dragEnd);
+  const onProbe = useEffectEvent(probes.publish);
 
   // The first effect, so the scene exists for the ones below. A hot update runs them all
   // again in order, which refills the scene it recreates.
@@ -377,6 +423,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
         onLabel: id => onLabel(id),
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
+        onProbe: probe => onProbe(probe),
         onDragStart: id => onDragStart(id), onDrag: (id, moved) => onDrag(id, moved), onDragEnd: commit => onDragEnd(commit),
       });
     } catch {
@@ -395,6 +442,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     showSolids();
     setExploded(false);
   }, [solidKey]);
+
+  const showResult = useEffectEvent(() => scene.current?.setResult(resultView));
+  useEffect(() => {
+    showResult();
+  }, [resultKey]);
 
   const highlightKey = JSON.stringify(highlight);
   useEffect(() => {
@@ -785,7 +837,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null} progress={progress}
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} nodeId={node?.node.id ?? null} progress={progress} solved={solvedParts}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}
             onOpenNode={id => {
               const found = treeParts.find(item => item.entry.node.id === id);
@@ -877,6 +929,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
           <p>{documents.error}</p>
           <button type="button" onClick={documents.dismissError}>Dismiss</button>
         </div>}
+        {resultView && !error && <ResultLegend result={resultView.result} name={onResult!.subject.name} field={resultView.field} deform={resultView.deform}
+          probes={probes} onClose={() => { setPainted(null); focusViewport(); }} />}
         {proposed.length > 0 && !error && <p className="proposed-legend" data-workspace-overlay="true">
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
@@ -909,6 +963,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         onClose={() => { setSide(null); focusViewport(); }} />}
       {studyOpen && <StudyPanel key={`${activeDocument?.id}:${modeling.studying!.instanceId}`} modeling={modeling} documents={documents}
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
+        solver={solver} display={displayOf} onDisplay={setDisplay}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
       {printing && <PrintPanel key={printing.id} modeling={modeling} documents={documents} part={printing} locked={sketching} onClose={closePrint} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
@@ -950,6 +1005,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
   </div>
     {reporting && <ReportView evaluate={modeling.evaluate} onClose={closeReport} input={{
+      solvedRun: (documentId, studyId) => {
+        const state = solver.states.get(solveKey(documentId, studyId));
+        return state?.phase === 'solved' ? state : undefined;
+      },
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)), date: new Date().toISOString().slice(0, 10),
     }} />}

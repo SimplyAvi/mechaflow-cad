@@ -36,6 +36,7 @@
     "arm.sketch-circle",
     "arm.sketch-constraints",
     "arm.solids-render",
+    "arm.solve-study",
     "arm.standard-fasteners",
     "arm.standard-node",
     "arm.standard-parts",
@@ -80,6 +81,7 @@
     "hand.save-reopen",
     "hand.sketch-constraints",
     "hand.solids-render",
+    "hand.solve-study",
     "hand.wiring",
     "hand.workspace-document",
     "hand.workspace-intent"

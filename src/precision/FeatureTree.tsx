@@ -53,7 +53,7 @@ const roleState = (role: ComponentMotion['role']) =>
 const studyClass = (status: string) => `is-${status.toLowerCase().replaceAll(' ', '-')}`;
 
 /** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNode, progress }: {
+export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNode, progress, solved }: {
   modeling: Modeling; loading: boolean;
   /** The selected system tree node of an assembly. */
   nodeId: string | null;
@@ -61,6 +61,8 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
   onOpenNode: (id: string) => void;
   /** How far each node's part has come, by node id. */
   progress: ReadonlyMap<string, string>;
+  /** The studied components, or null for the open part, with a current solver result. */
+  solved: ReadonlySet<string | null>;
 }) {
   const { document, part, units, extrusion, visibility, selection, failure, sketching: locked, assembling } = modeling;
   const assembly = assembling.shown;
@@ -81,7 +83,7 @@ export function FeatureTree({ modeling, loading, nodeId, onSelectNode, onOpenNod
     document?.kind === 'assembly' && isStandardPart(resolvePart(document, instance.reference));
   const statusOf = (instanceId: string | null) => {
     const subject = document && subjectOf(document, instanceId);
-    return subject ? studyStatus(document, instanceId, modeling.facesOf(subject.part).known) : 'No study';
+    return subject ? studyStatus(document, instanceId, modeling.facesOf(subject.part).known, solved.has(instanceId)) : 'No study';
   };
 
   return <nav {...roving} className="feature-tree" aria-label="Feature tree" aria-describedby="tree-keys">

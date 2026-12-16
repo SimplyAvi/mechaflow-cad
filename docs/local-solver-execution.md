@@ -1,10 +1,12 @@
 # Local solver execution and readiness
 
-MechaFlow CAD now separates three analysis states:
+A defined study of one part is solved for real from the 3D workspace: see [Part solver](part-solver.md). This page covers the older readiness boundary of the classic cockpit, which analyzes no project geometry.
+
+MechaFlow CAD separates three analysis states:
 
 1. **Pre-solver readiness** - local API and desktop data package loads, constraints, material provenance, expected solver files, and demo screening estimates. This is not FEA.
 2. **Solver readiness fixture** - the backend can generate a deterministic CalculiX `.inp` deck and, when `ccx` is on `PATH`, invoke CalculiX against that tiny fixture. A successful fixture proves executable solver plumbing only. It is not analysis of the selected part or assembly.
-3. **Full project FEA** - future work. Real part analysis still requires FreeCAD geometry preparation, Gmsh mesh generation, CalculiX solve execution, mesh quality evidence, solver logs, and engineering review.
+3. **Full project FEA** - future work beyond the [part solver](part-solver.md): assemblies, contact, dynamics, mesh convergence evidence and engineering review.
 
 No fake FEA results should be presented as real analysis. If a local solver is missing, the API returns `solver_unavailable` or `unavailable_review_required` with exact missing tools and setup guidance. Cloud-assisted execution is not implemented in this MVP; the job queue can only show planning recommendations and estimates until a provider, credentials, budget guardrails, and explicit approval are configured.
 
@@ -16,16 +18,17 @@ The local-first stack is:
 - Gmsh, `gmsh`, for finite-element mesh generation and mesh-quality metadata.
 - CalculiX, preferably `ccx`, for static structural solving and result files.
 
-The current executable subset is the CalculiX fixture boundary. FreeCAD and Gmsh are detected and reported, but full project geometry and meshing workers are not implemented yet.
+The cockpit's readiness jobs run only the CalculiX fixture. The part solver uses Gmsh and CalculiX on geometry from the in-browser kernel, and does not need FreeCAD.
 
 ## Install tools locally
 
 Install commands vary by operating system. Prefer package-manager installs that keep binaries on `PATH`.
 
-macOS with Homebrew:
+macOS (Homebrew has no core CalculiX formula):
 
 ```bash
-brew install freecad gmsh calculix-ccx
+brew install freecad gmsh
+conda install -c conda-forge calculix
 ```
 
 Linux examples:
@@ -101,11 +104,10 @@ Real today:
 - Real CalculiX subprocess execution for the deterministic fixture when `ccx` is present.
 - Artifact provenance, logs, generated input file previews, expected outputs, and unavailable-tool guidance.
 
-Not real project FEA yet:
+Not real project FEA in the cockpit:
 
 - Importing project geometry into FreeCAD for analysis.
-- Generating a Gmsh mesh from selected MechaFlow parts.
-- Running CalculiX against the selected part or assembly.
-- Reporting project stress, displacement, safety factor, or payload rating as solver results.
+- Meshing or solving the cockpit's selected part or assembly.
+- Reporting its stress, displacement, safety factor, or payload rating as solver results. Only the [part solver](part-solver.md) reports solver results.
 
 The desktop demo labels these states distinctly so pre-solver estimates, unavailable tools, fixture execution, cached reports, cloud planning estimates, and future solver results are not confused.

@@ -1,0 +1,174 @@
+/* The solving half of a study: whether the solver can run, a run's progress, and
+ * what it found, with the inputs and versions behind every number. Only CalculiX
+ * output is shown here; nothing in this section is estimated by the app. */
+
+import { useEffect, useState } from 'react';
+import type { MeshDensity, SolveLoad } from './api';
+import { directionText } from '../precision/printing';
+import { caveats, exaggeration, fieldNames, fieldsOf, provenanceWords, safetyBasis, safetyText, valueText, type Field } from './field';
+import type { Prepared } from './spec';
+import type { Solver, SolveState } from './useSolver';
+import './solver.css';
+
+/** How the result is drawn on the part. */
+export interface ResultDisplay { shown: boolean; field: Field; deformed: boolean }
+
+const STAGES = [
+  ['exporting', 'Exporting the exact geometry'],
+  ['meshing', 'Meshing with Gmsh'],
+  ['solving', 'Solving with CalculiX'],
+  ['reading', 'Reading the results'],
+] as const;
+const densities: [MeshDensity, string][] = [['coarse', 'Coarse (quicker)'], ['medium', 'Medium'], ['fine', 'Fine (slower)']];
+const loadUnits: Record<SolveLoad['kind'], string> = { force: 'N', moment: 'N·m', gravity: 'm/s²' };
+const INSTALL = 'pip install -e .';
+const START = 'python -m mechaflow_api';
+
+function Progress({ state, onCancel }: { state: Extract<SolveState, { phase: 'running' }>; onCancel: () => void }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  // A queued run waits for the one before it, between export and meshing.
+  const at = state.stage === 'queued' ? 1 : STAGES.findIndex(([stage]) => stage === state.stage);
+  return <div className="solve-progress">
+    <ol>
+      {STAGES.map(([stage, label], i) => <li key={stage} className={i < at ? 'is-done' : i === at ? 'is-current' : undefined} aria-current={i === at ? 'step' : undefined}>
+        {state.stage === 'queued' && i === at ? 'Waiting for another solve to finish' : label}
+      </li>)}
+    </ol>
+    <div className="solve-progress-foot">
+      <span aria-hidden="true">{Math.max(0, Math.round((now - state.startedAt) / 1000))} s</span>
+      <button type="button" onClick={onCancel}>Cancel solve</button>
+    </div>
+  </div>;
+}
+
+function Unavailable({ solver }: { solver: Solver }) {
+  const { availability } = solver;
+  if (availability.state === 'checking') return <p className="solve-note">Looking for the solver…</p>;
+  if (availability.state === 'answered' && availability.status.available) return null;
+  const missing = availability.state === 'answered' ? availability.status.tools.filter(tool => !tool.available) : [];
+  return <div className="solve-unavailable">
+    {availability.state === 'unreachable' ? <>
+      <p><strong>The solver service is not running.</strong> {availability.message}</p>
+      <p><code>npm start</code> runs it once the Python backend is installed with <code>{INSTALL}</code>. Or start it yourself with <code>{START}</code> and set <code>VITE_SOLVER_API_URL</code>. See docs/part-solver.md.</p>
+    </> : <>
+      <p><strong>{missing.map(tool => tool.name).join(' and ')} {missing.length === 1 ? 'is' : 'are'} not installed.</strong> No solve can run, and nothing is estimated in its place.</p>
+      <ul>{missing.map(tool => <li key={tool.name}>{tool.name}: {tool.install}</li>)}</ul>
+    </>}
+    <button type="button" onClick={() => void solver.check()}>Check again</button>
+  </div>;
+}
+
+function Result({ state, stale, display, onDisplay, fileUrl }: {
+  state: Extract<SolveState, { phase: 'solved' }>;
+  stale: boolean;
+  display: ResultDisplay;
+  onDisplay: (display: ResultDisplay) => void;
+  fileUrl: (path: string) => string;
+}) {
+  const { result } = state;
+  const { summary, material, mesh } = result;
+  const { layers } = material;
+  const basis = safetyBasis(result);
+  const mpa = (value: number | null) => value === null ? 'Not recorded' : `${valueText(value)} MPa`;
+  const factor = exaggeration(result);
+  const vector = (load: SolveLoad) => `(${load.vector.map(valueText).join(', ')}) ${loadUnits[load.kind]}`;
+  return <article className={`solve-result${stale ? ' is-stale' : ''}`} aria-label={stale ? 'Out of date solver result' : 'Solver result'}>
+    <div className="solve-result-head">
+      <h4>{stale ? 'Out of date solver result' : 'Solver result'}</h4>
+      <span>{result.solver} {result.solver_version}</span>
+    </div>
+    <dl className="solve-summary">
+      <div><dt>Max von Mises stress</dt><dd>{valueText(summary.max_von_mises_mpa)} MPa</dd></div>
+      <div><dt>Max displacement</dt><dd>{valueText(summary.max_displacement_mm)} mm</dd></div>
+      <div><dt>Min safety factor</dt><dd>{summary.min_safety_factor === null ? 'No strength recorded' : safetyText(summary.min_safety_factor)}</dd></div>
+    </dl>
+    {basis && <p className="solve-note">{basis}</p>}
+
+    {!stale && <fieldset className="solve-display">
+      <legend>Show on the part</legend>
+      <label><input type="checkbox" checked={display.shown} onChange={event => onDisplay({ ...display, shown: event.target.checked })} /> Color the part by result</label>
+      <div className="solve-fields">
+        {fieldsOf(result).map(field => <label key={field}>
+          <input type="radio" name="solve-field" checked={display.field === field} disabled={!display.shown} onChange={() => onDisplay({ ...display, field })} />
+          {fieldNames[field]}
+        </label>)}
+      </div>
+      {factor > 1 && <label><input type="checkbox" checked={display.deformed} disabled={!display.shown} onChange={event => onDisplay({ ...display, deformed: event.target.checked })} /> Exaggerate movement ×{factor}</label>}
+    </fieldset>}
+
+    <ul className="solve-warnings">
+      {caveats(result, state.notes).map(caveat => <li key={caveat}>{caveat}</li>)}
+    </ul>
+
+    <details className="solve-inputs">
+      <summary>Solver inputs and versions</summary>
+      <dl>
+        <div><dt>Analysis</dt><dd>{result.analysis}</dd></div>
+        <div><dt>Solver</dt><dd>{result.solver} {result.solver_version}</dd></div>
+        <div><dt>Mesher</dt><dd>{result.mesher} {result.mesher_version}</dd></div>
+        <div><dt>Mesh</dt><dd>{mesh.density}, {valueText(mesh.element_size_mm)} mm: {mesh.elements.toLocaleString('en-US')} elements, {mesh.nodes.toLocaleString('en-US')} nodes, {mesh.element_type}</dd></div>
+        <div><dt>Material</dt><dd>{material.name} ({material.confidence.replaceAll('_', ' ')} values)</dd></div>
+        {layers && <div><dt>Printing</dt><dd>{layers.process}, layers stacked toward {directionText(layers.build_direction)}{layers.infill_percent !== null && `, ${layers.infill_percent}% infill (solved as solid)`}</dd></div>}
+        <div><dt>Young’s modulus</dt><dd>{valueText(material.elastic_modulus_mpa / 1000)} GPa{layers && ` within a layer, ${valueText(layers.across_modulus_mpa / 1000)} GPa across`}</dd></div>
+        <div><dt>Poisson ratio</dt><dd>{material.poisson_ratio}</dd></div>
+        <div><dt>Density</dt><dd>{material.density_kg_m3.toLocaleString('en-US')} kg/m³</dd></div>
+        {layers
+          ? <div><dt>Strength</dt><dd>{mpa(layers.in_layer_strength_mpa)} within a layer, {mpa(layers.across_strength_mpa)} across (assumed)</dd></div>
+          : <div><dt>Yield strength</dt><dd>{mpa(material.yield_strength_mpa)}</dd></div>}
+        <div><dt>Solved</dt><dd>{new Date(result.solved_at).toLocaleString()} in {valueText(result.duration_s)} s</dd></div>
+      </dl>
+      <h5>Held still (all directions)</h5>
+      <ul>{result.fixtures.map(fixture => <li key={fixture.face_key}>{fixture.face_label}: {fixture.name}</li>)}</ul>
+      <h5>Loads, in the part’s axes</h5>
+      <ul>{result.loads.map(load => <li key={load.name + vector(load)}>{load.name}: {vector(load)}, {load.face_label ? `spread over the ${load.face_label.toLowerCase()}` : 'on the whole part'} ({provenanceWords[load.provenance]})</li>)}</ul>
+      {material.notes.length > 0 && <><h5>Material notes</h5><ul>{material.notes.map(note => <li key={note}>{note}</li>)}</ul></>}
+      {result.files.length > 0 && <p className="solve-files">{result.files.map(file => <a key={file.name} href={fileUrl(file.url)} target="_blank" rel="noreferrer">{file.name}</a>)}</p>}
+    </details>
+  </article>;
+}
+
+export function SolveSection({ solver, prepared, state, density, onDensity, locked, onSolve, onCancel, display, onDisplay }: {
+  solver: Solver;
+  /** Null while the study is not a complete definition. */
+  prepared: Prepared | null;
+  state: SolveState | undefined;
+  density: MeshDensity;
+  onDensity: (density: MeshDensity) => void;
+  locked: boolean;
+  onSolve: () => void;
+  onCancel: () => void;
+  display: ResultDisplay;
+  onDisplay: (display: ResultDisplay) => void;
+}) {
+  const spec = prepared && 'spec' in prepared ? prepared.spec : null;
+  const running = state?.phase === 'running';
+  const solved = state?.phase === 'solved' ? state : null;
+  const stale = Boolean(solved) && solved!.fingerprint !== spec?.fingerprint;
+  const ready = solver.availability.state === 'answered' && solver.availability.status.available;
+  // A failure of an earlier definition says nothing about this one.
+  const failure = state?.phase === 'failed' && state.fingerprint === spec?.fingerprint ? state : null;
+  if (!prepared && !solved && !running) return null;
+
+  return <section className="solve-section" aria-label="Solve">
+    <h3>Solve</h3>
+    {prepared && !running && <Unavailable solver={solver} />}
+    {prepared && 'blocker' in prepared && <p className="study-problem">{prepared.blocker}</p>}
+    {running ? <Progress state={state} onCancel={onCancel} /> : spec && ready && <div className="solve-start">
+      <label>Mesh
+        <select value={density} onChange={event => onDensity(event.target.value as MeshDensity)}>
+          {densities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={locked} onClick={onSolve}>{solved ? 'Solve again' : 'Solve'}</button>
+    </div>}
+    {failure && <div className="solve-error" role="alert">
+      <p><strong>No result.</strong> {failure.message}</p>
+      {failure.detail && <details><summary>Solver log</summary><pre>{failure.detail}</pre></details>}
+    </div>}
+    {solved && !running && <Result state={solved} stale={stale} display={display} onDisplay={onDisplay} fileUrl={solver.fileUrl} />}
+  </section>;
+}
