@@ -110,14 +110,17 @@
 .kind-glyph { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-radius: 2px; }
 .kind-assembly { width: 7px; height: 7px; margin: 0 3px 3px 0; box-shadow: 3px 3px 0 -1.5px var(--pw-surface), 3px 3px 0 0 currentColor; }
 
-.precision-stage { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+/* Clip, not hidden: a hidden box still scrolls when focus or scrollIntoView reaches inside it,
+ * and nothing on screen could scroll the workspace back. */
+.precision-stage { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: clip; }
 .precision-stage.has-dock { grid-template-columns: 248px minmax(0, 1fr); }
 .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 320px; }
 .precision-stage.has-dock.has-queue { grid-template-columns: 248px minmax(0, 1fr) 320px; }
 .precision-viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; container-type: inline-size; }
 .precision-dock { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--pw-line); background: var(--pw-surface); }
 
-.feature-tree { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; }
+/* Positioned, so each row's screen-reader text scrolls with its row instead of overflowing the workspace. */
+.feature-tree { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; }
 .precision-app .feature-tree h2 { margin: 0 4px 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .feature-tree ul { margin: 0; padding: 0; list-style: none; }
 .feature-tree ul ul { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--pw-line); }
