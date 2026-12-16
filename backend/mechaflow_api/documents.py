@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.1"
-_READABLE_VERSIONS = ("1.0", "2.0")
+DOCUMENT_SCHEMA_VERSION = "2.2"
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -407,6 +407,33 @@ class ManagedReference(DocumentModel):
         return self
 
 
+# Design brief
+
+
+class Requirement(DocumentModel):
+    """One thing the design has to meet, and where its value came from."""
+
+    id: Text
+    label: Text
+    value: float | Text
+    unit: Text | None
+    provenance: Literal["user-stated", "inferred", "defaulted"]
+
+
+class DesignBrief(DocumentModel):
+    """What the user said they are building, and the requirements recorded from it."""
+
+    statement: Text
+    # The domain template that asked the questions. Null when none applies.
+    template_id: Text | None
+    requirements: list[Requirement] = Records
+
+    @model_validator(mode="after")
+    def check_requirements(self) -> DesignBrief:
+        _unique(self.requirements, "requirement")
+        return self
+
+
 # Parts and assemblies
 
 
@@ -531,6 +558,8 @@ class AssemblyDocument(DocumentModel):
     units: Units
     metadata: Metadata
     managed_dependencies: list[ManagedReference] = Field(default=None, max_length=1000)
+    # Optional, like the dependencies above: only a design started from the intent entry has one.
+    brief: DesignBrief = Field(default=None)
     parts: list[PartDocument] = Records
     instances: list[AssemblyInstance] = Records
     mates: list[Mate] = Records
@@ -598,7 +627,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.1"] = Field(alias="schema_version")
+    schema_version: Literal["2.2"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -614,7 +643,7 @@ class DocumentFile(DocumentModel):
 
 
 def _upgrade_part(part: Any, version: str) -> None:
-    if not isinstance(part, dict):
+    if not isinstance(part, dict) or version == "2.1":
         return
     if version == "1.0":
         part.setdefault("ports", [])
@@ -639,6 +668,7 @@ def upgrade_document(data: Any) -> Any:
     Version 1.0 has no ports, material, source, mates or grounded flag. Versions 1.0 and
     2.0 have coincidence notes that constrain nothing. Both changes are deterministic, so
     a part and the copy pinned inside an assembly stay identical.
+    Version 2.1 only lacks the optional design brief, so nothing is added to it.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

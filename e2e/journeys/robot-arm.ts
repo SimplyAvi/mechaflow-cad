@@ -22,6 +22,15 @@ const joints: JointSpec[] = [
   { child: 'Controller', parent: 'Base', type: 'fixed' },
 ];
 
+const sentence = 'Industrial pick and place robot arm, 5 lb payload, 0.5 m reach';
+const recorded: shared.Recorded[] = [
+  ['Kind', 'Industrial pick-and-place', 'You said'],
+  ['Payload', '5 lb', 'You said'],
+  ['Reach', '0.5 m', 'You said'],
+  ['Cycle time', '5 s', 'Assumed'],
+];
+const industrial = /industrial/i;
+
 /** A pending step whose whole assertion is that one labeled control or view exists. */
 const feature = (
   id: string,
@@ -34,14 +43,17 @@ export const robotArm: Journey = {
   id: 'arm',
   title: 'Industrial pick-and-place arm',
   steps: [
-    shared.openAndState('arm', 'Industrial pick and place robot arm, 5 lb payload, 0.5 m reach', [/5 lb payload/, /0\.5 m reach/]),
-    shared.askKind('arm', [/industrial/i, /human/i]),
+    // Picking the preselected kind again keeps it inferred; a first answer is the user's.
+    shared.openAndState('arm', sentence, [/5 lb payload/, /0\.5 m reach/], industrial,
+      [['Kind', 'Industrial pick-and-place', 'Inferred'], ...recorded.slice(1)]),
+    shared.askKind('arm', 'A robot arm', [industrial, /human/i]),
     shared.blankProject('arm'),
     shared.decompose('arm', ['Base', 'Shoulder', 'Elbow', 'Wrist', 'Gripper']),
     shared.buildParts('arm', parts),
     shared.solidsRender('arm', parts),
     shared.editDimension('arm', 'Elbow', 0.3),
     shared.workspaceSolids('arm'),
+    shared.workspaceIntent('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, recorded),
     shared.workspaceDocument('arm', 'Elbow'),
     shared.featureHistory('arm', 'Elbow'),
     shared.sketchConstraints('arm'),

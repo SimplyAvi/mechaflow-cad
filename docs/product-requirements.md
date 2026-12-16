@@ -38,7 +38,7 @@ Later users:
 
 ## Primary user story
 
-A user opens MechaFlow CAD and lands in a visual CAD cockpit. They can choose units, orbit and pan an XYZ grid, create editable 3D primitives, assemble a robot arm or machine, place motors and connectors, route visible wiring, type a design intent, add reference images as local context, open or import a project file, reopen a recent project, browse ready examples, or inspect a reference design.
+A user opens MechaFlow CAD and lands in a visual CAD cockpit. They can choose units, orbit and pan an XYZ grid, create editable 3D primitives, assemble a robot arm or machine, place motors and connectors, route visible wiring, say what they are building, add reference images as local context, open or import a project file, reopen a recent project, browse ready examples, or inspect a reference design.
 
 Inside the cockpit, the user selects a part on the canvas or model tree, sees what it does, edits dimensions and position, connects it to parent geometry, sees material and manufacturing options, previews a compatible part/material/process change, and checks how the change affects active task context, BOM, cost range, lead-time range, wiring, analysis readiness, queued jobs, and reports.
 
@@ -55,9 +55,9 @@ The opening experience should support:
 - Primitive authoring for base plates, beams, cylinder joints, brackets, motors, connectors, electronics blocks, and tool plates.
 - Selected-geometry editing for dimensions, XYZ position, rotation, material, process, parent, and joint type.
 - Visible wiring-route authoring between placed parts, with connector, wire segment, route, and harness BOM data persisted as review-required project data.
-- One design-intent command line with extracted prompt chips where possible.
+- One "What are you building?" entry that asks which kind, then records requirements with their provenance.
 - Reference image upload or drag/drop as local metadata only.
-- New prompt concept path with proxy rendering, not generated CAD.
+- New blank design path seeded with those requirements; no generated CAD.
 - Open or import `.mfcad.json` project files.
 - Recent project reopen.
 - Repository-local ready examples.
@@ -260,7 +260,7 @@ The current repository provides:
 The MVP succeeds if a user can:
 
 1. Open the desktop or browser cockpit and start in the 3D workspace.
-2. Type design intent and add reference images without false CAD-generation claims.
+2. State what they are building and add reference images without false CAD-generation claims.
 3. Open, import, reopen, or load a local ready-example project.
 4. View and manipulate an exploded robot assembly concept.
 5. Select a part and inspect task, material, manufacturing, wiring, and review labels.

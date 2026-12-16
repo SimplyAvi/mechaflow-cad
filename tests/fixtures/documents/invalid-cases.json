@@ -185,5 +185,35 @@
     "set": {
       "/document/parts/1/features/0/points/2/id": "origin"
     }
+  },
+  {
+    "name": "an unknown requirement provenance",
+    "set": {
+      "/document/brief/requirements/0/provenance": "guessed"
+    }
+  },
+  {
+    "name": "two requirements with one identity",
+    "set": {
+      "/document/brief/requirements/1/id": "kind"
+    }
+  },
+  {
+    "name": "a blank design statement",
+    "set": {
+      "/document/brief/statement": " "
+    }
+  },
+  {
+    "name": "a requirement without a value",
+    "set": {
+      "/document/brief/requirements/1/value": null
+    }
+  },
+  {
+    "name": "a null design brief",
+    "set": {
+      "/document/brief": null
+    }
   }
 ]

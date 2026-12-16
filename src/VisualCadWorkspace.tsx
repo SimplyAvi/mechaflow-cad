@@ -509,11 +509,11 @@ export function VisualCadWorkspace({
         <span>{selectedPart ? partLabelDimension(selectedPart, units) : 'Select or create a part to edit geometry.'}</span>
         <span>{parts.length} primitives, {wiringRoutes.length} wire route{wiringRoutes.length === 1 ? '' : 's'}, units {units}</span>
         <div className="canvas-nudge-controls" aria-label="Move selected geometry">
-          <button type="button" onClick={() => onNudgeSelected({ x: -10, y: 0, z: 0 })}>X -</button>
-          <button type="button" onClick={() => onNudgeSelected({ x: 10, y: 0, z: 0 })}>X +</button>
-          <button type="button" onClick={() => onNudgeSelected({ x: 0, y: -10, z: 0 })}>Y -</button>
-          <button type="button" onClick={() => onNudgeSelected({ x: 0, y: 10, z: 0 })}>Y +</button>
-          <button type="button" onClick={() => onNudgeSelected({ x: 0, y: 0, z: 10 })}>Z +{formatLength(lengthFromMm(10, 'mm'), 'mm')}</button>
+          <button type="button" disabled={!selectedPart} onClick={() => onNudgeSelected({ x: -10, y: 0, z: 0 })}>X -</button>
+          <button type="button" disabled={!selectedPart} onClick={() => onNudgeSelected({ x: 10, y: 0, z: 0 })}>X +</button>
+          <button type="button" disabled={!selectedPart} onClick={() => onNudgeSelected({ x: 0, y: -10, z: 0 })}>Y -</button>
+          <button type="button" disabled={!selectedPart} onClick={() => onNudgeSelected({ x: 0, y: 10, z: 0 })}>Y +</button>
+          <button type="button" disabled={!selectedPart} onClick={() => onNudgeSelected({ x: 0, y: 0, z: 10 })}>Z +{formatLength(lengthFromMm(10, 'mm'), 'mm')}</button>
         </div>
       </div>
     </div>

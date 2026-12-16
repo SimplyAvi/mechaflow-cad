@@ -1,0 +1,167 @@
+/* "What are you building?": one sentence, then the questions that change the design.
+ * The host owns the statement, so anything that produces text (typing today, speech
+ * later) can feed it, and the host turns the finished brief into its own blank project. */
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { DesignBrief } from '../precision/documents';
+import {
+  askedFields, buildBrief, entryProblem, entryText, findDomain, findKind, kindFrom, readStatement, type Choice, type Entry,
+} from './brief';
+import { domains, fields, type FieldId } from './templates';
+import './intent.css';
+
+/** A design type no template covers. The brief then records only what was said. */
+const otherDomain = 'other';
+export const STATEMENT_LIMIT = 500;
+
+export interface IntentFrontDoorProps {
+  statement: string;
+  onStatementChange: (statement: string) => void;
+  onCreate: (brief: DesignBrief) => void;
+  submitLabel: string;
+  /** Another way to fill the sentence, such as a speech button. */
+  accessory?: ReactNode;
+}
+
+interface Asked { statement: string; domain: Choice; kind: Choice; edits: Partial<Record<FieldId, Entry>> }
+
+export function IntentFrontDoor({ statement, onStatementChange, onCreate, submitLabel, accessory }: IntentFrontDoorProps) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const questions = useRef<HTMLFormElement>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [problem, setProblem] = useState('');
+  // Questions belong to one sentence. Editing it asks again.
+  const current = asked && asked.statement === statement.trim() ? asked : null;
+
+  const reading = current ? readStatement(current.statement) : null;
+  const domain = findDomain(current?.domain.id ?? null);
+  const kind = findKind(domain, current?.kind.id ?? null);
+  const shownFields = reading && (kind || current!.domain.id === otherDomain) ? askedFields(kind, reading) : [];
+  const entryFor = (field: FieldId): Entry => current?.edits[field] ?? {
+    text: entryText(reading?.values[field]),
+    unit: reading?.values[field]?.unit ?? kind?.assumes[field]?.unit ?? fields[field].units[0] ?? null,
+  };
+
+  // Keyboard users land on the first decision, ready for the arrow keys.
+  const askedFor = current?.statement;
+  useEffect(() => {
+    if (!askedFor) return;
+    const form = questions.current;
+    const target = form?.querySelector<HTMLElement>('[data-question="kind"] input:checked')
+      ?? form?.querySelector<HTMLElement>('[data-question="kind"] input')
+      ?? form?.querySelector<HTMLElement>('input:checked')
+      ?? form?.querySelector<HTMLElement>('input');
+    target?.focus({ preventScroll: true });
+    form?.scrollIntoView?.({ block: 'nearest' });
+  }, [askedFor]);
+
+  const ask = (event: FormEvent) => {
+    event.preventDefault();
+    const sentence = statement.trim();
+    if (!sentence) {
+      setProblem('Say what you are building, for example “an industrial pick-and-place arm, 2 kg payload”.');
+      input.current?.focus();
+      return;
+    }
+    setProblem('');
+    const read = readStatement(sentence);
+    setAsked({ statement: sentence, domain: { id: read.domainId, chosen: false }, kind: { id: read.kindId, chosen: false }, edits: {} });
+  };
+
+  const chooseDomain = (next: string) => {
+    setProblem('');
+    setAsked(value => value && { ...value, domain: { id: next, chosen: true }, kind: { id: kindFrom(value.statement, findDomain(next)), chosen: false } });
+  };
+
+  const create = (event: FormEvent) => {
+    event.preventDefault();
+    if (!current) return;
+    const missing = !current.domain.id ? 'Choose what you are designing.'
+      : domain && !kind ? `Choose what kind of ${domain.id === 'arm' ? 'arm' : 'hand'} first.`
+        : shownFields.map(field => entryProblem(field, entryFor(field))).find(Boolean);
+    if (missing) { setProblem(missing); return; }
+    setProblem('');
+    onCreate(buildBrief({
+      statement: current.statement,
+      domain: current.domain,
+      kind: current.kind,
+      entries: Object.fromEntries(shownFields.map(field => [field, entryFor(field)])),
+    }));
+    setAsked(null);
+  };
+
+  const back = () => {
+    setAsked(null);
+    setProblem('');
+    input.current?.focus();
+  };
+
+  return <div className="intent-door">
+    <form className="intent-ask" onSubmit={ask} noValidate>
+      <label htmlFor={`${id}-statement`}>What are you building?</label>
+      <div className="intent-ask-row">
+        <input ref={input} id={`${id}-statement`} name="design-intent" type="text" autoComplete="off" maxLength={STATEMENT_LIMIT}
+          placeholder="An industrial pick-and-place arm, 5 lb payload" value={statement}
+          aria-invalid={!current && problem ? true : undefined} aria-describedby={!current && problem ? `${id}-problem` : undefined}
+          onChange={event => { onStatementChange(event.target.value); setProblem(''); }} />
+        {accessory}
+        <button type="submit" className={current ? 'intent-secondary' : 'intent-primary'}>{submitLabel}</button>
+      </div>
+    </form>
+
+    {current && <form ref={questions} className="intent-questions" onSubmit={create} noValidate
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); } }}>
+      <fieldset className="intent-domain">
+        <legend>{domain ? 'Design type' : 'What are you designing?'}</legend>
+        {[...domains, { id: otherDomain, label: 'Something else' }].map(option => <label key={option.id}>
+          <input type="radio" name={`${id}-domain`} checked={current.domain.id === option.id} onChange={() => chooseDomain(option.id)} />
+          <span>{option.label}</span>
+        </label>)}
+      </fieldset>
+
+      {domain && <fieldset className="intent-kinds" data-question="kind">
+        <legend>{domain.question}</legend>
+        {domain.kinds.map(option => <label key={option.id}>
+          <input type="radio" name={`${id}-kind`} checked={current.kind.id === option.id}
+            aria-labelledby={`${id}-${option.id}-label`} aria-describedby={`${id}-${option.id}-hint`}
+            onChange={() => { setProblem(''); setAsked({ ...current, kind: { id: option.id, chosen: true } }); }} />
+          <span id={`${id}-${option.id}-label`} className="intent-kind-label">{option.label}</span>
+          <span id={`${id}-${option.id}-hint`} className="intent-kind-hint">{option.hint}</span>
+        </label>)}
+      </fieldset>}
+
+      {current.domain.id === otherDomain && <p className="intent-note">There is no template for this yet. Your words and any numbers in them are recorded.</p>}
+
+      {shownFields.length > 0 && <fieldset className="intent-fields">
+        <legend>Requirements</legend>
+        {shownFields.map(field => {
+          const spec = fields[field], entry = entryFor(field), read = reading!.values[field], assumed = kind?.assumes[field];
+          const change = (next: Entry) => { setProblem(''); setAsked({ ...current, edits: { ...current.edits, [field]: next } }); };
+          const unchanged = read && entry.text === entryText(read) && entry.unit === read.unit;
+          const source = !entry.text.trim()
+            ? assumed ? `Blank: ${assumed.value}${assumed.unit ? ` ${assumed.unit}` : ''} assumed` : 'Blank: not recorded'
+            : unchanged ? 'From your sentence' : 'You set this';
+          return <div className="intent-field" key={field}>
+            <label htmlFor={`${id}-${field}`}>{spec.label}</label>
+            <input id={`${id}-${field}`} type="text" inputMode={spec.count ? 'numeric' : 'decimal'} autoComplete="off"
+              placeholder={assumed ? String(assumed.value) : ''} value={entry.text}
+              aria-invalid={entryProblem(field, entry) ? true : undefined} aria-describedby={`${id}-${field}-source`}
+              onChange={event => change({ ...entry, text: event.target.value })} />
+            {spec.units.length > 1
+              ? <select aria-label={`${spec.label} unit`} value={entry.unit ?? ''} onChange={event => change({ ...entry, unit: event.target.value })}>
+                {spec.units.map(unit => <option key={unit} value={unit}>{unit}</option>)}
+              </select>
+              : <span className="intent-unit">{entry.unit}</span>}
+            <span id={`${id}-${field}-source`} className="intent-field-source">{source}</span>
+          </div>;
+        })}
+      </fieldset>}
+
+      <div className="intent-actions">
+        <button type="submit" className="intent-primary">Create blank design</button>
+        <button type="button" className="intent-secondary" onClick={back}>Back</button>
+      </div>
+    </form>}
+    {problem && <p id={`${id}-problem`} className="intent-problem" role="alert">{problem}</p>}
+  </div>;
+}

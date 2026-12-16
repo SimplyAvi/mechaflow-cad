@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.1",
+  "schema_version": "2.2",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -9,6 +9,15 @@
     "name": "Elbow joint",
     "units": "mm",
     "metadata": {},
+    "brief": {
+      "statement": "Industrial pick and place robot arm, 5 lb payload",
+      "templateId": "arm-industrial",
+      "requirements": [
+        {"id": "kind", "label": "Kind", "value": "Industrial pick-and-place", "unit": null, "provenance": "inferred"},
+        {"id": "payload", "label": "Payload", "value": 5, "unit": "lb", "provenance": "user-stated"},
+        {"id": "reach", "label": "Reach", "value": 0.8, "unit": "m", "provenance": "defaulted"}
+      ]
+    },
     "parts": [
       {
         "kind": "part",

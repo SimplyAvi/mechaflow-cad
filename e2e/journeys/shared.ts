@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { workspacePath } from '../gate/environment';
 import {
@@ -17,39 +18,92 @@ export interface JointSpec {
   type: 'fixed' | 'revolute' | 'prismatic' | 'tool mount';
 }
 
-export const openAndState = (id: string, intent: string, recorded: RegExp[]): Step => ({
+/** A requirement the app must record: its label, value and where it says the value came from. */
+export type Recorded = [label: string, value: string, source: 'You said' | 'Inferred' | 'Assumed'];
+
+const stateSentence = async (scope: Locator, sentence: string, submit: string): Promise<void> => {
+  await scope.getByRole('textbox', { name: 'What are you building?' }).fill(sentence);
+  await scope.getByRole('button', { name: submit, exact: true }).click();
+};
+
+const expectRecorded = async ({ page, expect }: StepContext, recorded: Recorded[]): Promise<void> => {
+  const list = page.getByRole('region', { name: 'Requirements' });
+  for (const [label, value, source] of recorded) {
+    const row = list.getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
+    await expect(row).toContainText(value);
+    await expect(row).toContainText(source);
+  }
+};
+
+export const openAndState = (id: string, sentence: string, summary: RegExp[], kind: RegExp, recorded: Recorded[]): Step => ({
   id: `${id}.intent`,
   title: 'State what you are building and start a design that records it',
   run: async (context) => {
     const { page, expect } = context;
     await openCockpit(context);
-    await page.getByRole('textbox', { name: 'Describe what you want to design' }).fill(intent);
-    await page.getByRole('button', { name: 'Start design' }).click();
+    await stateSentence(page.locator('body'), sentence, 'Start design');
+    await page.getByRole('radio', { name: kind }).check();
+    await page.getByRole('button', { name: 'Create blank design' }).click();
     const task = page.getByLabel('Active task');
-    for (const fact of recorded) await expect(task).toContainText(fact);
+    for (const fact of summary) await expect(task).toContainText(fact);
+    await expectRecorded(context, recorded);
   },
 });
 
-export const askKind = (id: string, kinds: RegExp[]): Step => ({
+export const askKind = (id: string, vague: string, kinds: RegExp[]): Step => ({
   id: `${id}.asks-kind`,
   title: 'The app asks which kind you mean before designing',
-  pending: 'F14',
   run: async (context) => {
+    const { page, expect } = context;
     await openCockpit(context);
-    const question = context.page.getByRole('group', { name: /what kind|which kind/i });
-    for (const kind of kinds) await context.expect(question.getByRole('radio', { name: kind })).toBeVisible();
+    const task = page.getByLabel('Active task');
+    const before = await task.innerText();
+    await stateSentence(page.locator('body'), vague, 'Start design');
+    const question = page.getByRole('group', { name: /what kind|which kind/i });
+    for (const kind of kinds) {
+      await expect(question.getByRole('radio', { name: kind })).toBeVisible();
+      await expect(question.getByRole('radio', { name: kind })).not.toBeChecked();
+    }
+    // Asking changes nothing until the question is answered.
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect(task).toHaveText(before, { useInnerText: true });
   },
 });
 
 export const blankProject = (id: string): Step => ({
   id: `${id}.blank-project`,
   title: 'A new design starts empty instead of copying the demo arm',
-  pending: 'F0',
   run: async (context) => {
     const { page, expect } = context;
     await openCockpit(context);
     await expect(page.getByLabel('Active task')).not.toContainText(/preserved task/i);
     await expect(page.getByRole('button', { name: /Select .* geometry/ })).toHaveCount(0);
+  },
+});
+
+export const workspaceIntent = (id: string, sentence: string, kind: RegExp, recorded: Recorded[]): Step => ({
+  id: `${id}.workspace-intent`,
+  title: 'Start a blank design in the 3D workspace; its requirements survive a reload',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(dialog, sentence, 'Continue');
+    await dialog.getByRole('radio', { name: kind }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Assembly');
+    await expectRecorded(context, recorded);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+    await page.reload();
+    await expectRecorded(context, recorded);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
   },
 });
 
@@ -77,8 +131,9 @@ export const buildParts = (id: string, parts: PartSpec[]): Step => ({
     for (const part of rest) await addPart(context, part.shape, part.name);
 
     const browser = await openProjectBrowser(context);
-    const assembly = browser.getByRole('combobox', { name: 'Assembly' });
-    memory.assembly = await assembly.locator('option:checked').innerText();
+    // A blank design has one assembly, so there is no assembly selector to read it from.
+    memory.assembly = await page.getByRole('region', { name: 'Interactive visual CAD authoring workspace' })
+      .getByRole('heading', { level: 2 }).innerText();
     for (const part of parts) {
       await expect(browser.getByRole('button').filter({ has: page.getByText(part.name, { exact: true }) })).toBeVisible();
     }
