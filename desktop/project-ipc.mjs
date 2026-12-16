@@ -25,6 +25,7 @@ function fields(request, names) {
 /** All failures cross IPC as fixed messages, never native paths or Error stacks. */
 export function registerProjectIPC({ ipcMain, dialog, window, projectRoot, desktopUrl }) {
   const origin = new URL(desktopUrl).origin;
+  const webContents = window.webContents;
   let context = randomUUID(), closed = false;
   let store;
   const ready = projectRoot ? (async () => { store = new DesktopProjectStore(projectRoot); await store.initialize(); })() : Promise.resolve();
@@ -32,9 +33,9 @@ export function registerProjectIPC({ ipcMain, dialog, window, projectRoot, deskt
   ready.catch(() => {});
   const revoke = () => { context = randomUUID(); };
   const navigating = (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) revoke(); };
-  window.webContents.on('did-start-navigation', navigating);
+  webContents.on('did-start-navigation', navigating);
   function authenticate(event) {
-    if (closed || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) deny('unauthorized');
+    if (closed || window.isDestroyed() || webContents.isDestroyed() || event.sender !== webContents || event.senderFrame !== webContents.mainFrame) deny('unauthorized');
     try { if (new URL(event.senderFrame.url).origin !== origin) deny('unauthorized'); }
     catch { deny('unauthorized'); }
   }
@@ -112,9 +113,10 @@ export function registerProjectIPC({ ipcMain, dialog, window, projectRoot, deskt
   };
   ipcMain.handle(PROJECT_CHANNEL, handler);
   const dispose = () => {
+    if (closed) return;
     closed = true; revoke(); store?.revoke();
     ipcMain.removeHandler(PROJECT_CHANNEL);
-    window.webContents.removeListener('did-start-navigation', navigating);
+    if (!webContents.isDestroyed()) webContents.removeListener('did-start-navigation', navigating);
   };
   window.once('closed', dispose);
   return { dispose };
