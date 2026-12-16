@@ -50,7 +50,7 @@ describe('documents shared with the backend', () => {
     const assembly = insertPart(newAssembly(), part);
     for (const document of [newPart(), newAssembly(), part, assembly, sampleAssemblyDocument()]) {
       const file = saveDocument(document);
-      expect(file.schema_version).toBe('2.3');
+      expect(file.schema_version).toBe('2.4');
       expect(() => assertShape('DocumentFile', JSON.parse(JSON.stringify(file)))).not.toThrow();
     }
   });
@@ -114,7 +114,7 @@ describe('earlier saved documents', () => {
 
     const renamed: DocumentFile = saveDocument({ ...opened.file.document, name: 'Renamed' }, opened.file);
     const saved = await documents.save(renamed, resaved.token, resaved.file);
-    expect(saved.file).toMatchObject({ schema_version: '2.3', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
+    expect(saved.file).toMatchObject({ schema_version: '2.4', document: { name: 'Renamed', revision: v1Part.document.revision + 1 } });
     expect(files.get(path)).toEqual(bytes);
     expect((await documents.open())!.file).toEqual(saved.file);
   });

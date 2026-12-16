@@ -24,6 +24,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected = spies.setSelected;
   setDimensions = spies.setDimensions;
   setSketch = spies.setSketch;
+  setFilter() {}
   setSketchLabels = spies.setSketchLabels;
   setExploded = spies.setExploded;
   dispose = spies.dispose;
@@ -166,7 +167,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     click('Sample assembly');
     expect(screen.getByLabelText('3D viewport')).toHaveFocus();
     fireEvent.click(tree().getByRole('button', { name: 'Base plate' }));
-    expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base');
+    expect(spies.setSelected).toHaveBeenLastCalledWith('slide-base', undefined);
     expect(spies.setDimensions).toHaveBeenLastCalledWith({ owner: 'slide-base', text: '164 × 92 × 10 mm', onActivate: undefined });
     // A pick in the viewport moves the tree's selection, and the other way round.
     act(() => events().onSelect('carriage'));
@@ -253,7 +254,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
 
   it('offers every standard view from the keyboard-reachable ribbon', async () => {
     await project().mount();
-    const views = within(screen.getByRole('group', { name: 'Standard views' }));
+    const views = within(screen.getByRole('toolbar', { name: 'Standard views' }));
     for (const name of ['Iso', 'Front', 'Back', 'Left', 'Right', 'Top', 'Bottom']) fireEvent.click(views.getByRole('button', { name }));
     expect(spies.setView.mock.calls.map(call => call[0])).toEqual(['isometric', 'front', 'back', 'left', 'right', 'top', 'bottom']);
   });
@@ -265,7 +266,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('could not start WebGL');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
     expect(view.queryByRole('region', { name: 'Start a design' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Iso' })).toBeDisabled();
+    unavailable('Iso');
     expect(screen.getByLabelText('3D viewport')).toHaveAttribute('tabindex', '-1');
     expect(screen.queryByText(/Drag to orbit/)).not.toBeInTheDocument();
     ribbon('New part');
@@ -314,10 +315,33 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     fireEvent.click(requirements().getByRole('button', { name: `${rule}: Does not meet` }));
     expect(panel().getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue('No safety factor is set.');
 
-    // Unlinking discards the recorded reason, so it asks twice.
     click('Unlink');
-    click('Confirm unlink');
     expect(requirements().queryByRole('button', { name: `${rule}: Does not meet` })).not.toBeInTheDocument();
+    expect(panel().getByRole('button', { name: 'This design' })).toHaveFocus();
+    click('Undo');
+    expect(requirements().getByRole('button', { name: `${rule}: Does not meet` })).toBeVisible();
+    expect(panel().getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue('No safety factor is set.');
+  });
+
+  it('undoes and redoes linking and judging one step at a time, and keeps focus in the panel', async () => {
+    await startArm();
+    fireEvent.click(requirements().getByRole('button', { name: 'Link a reference to Payload' }));
+    fireEvent.click(panel().getByRole('button', { name: `Link ${rule}` }));
+    fireEvent.change(panel().getByRole('combobox', { name: `Compliance with ${rule}` }), { target: { value: 'meets' } });
+    fireEvent.change(panel().getByRole('textbox', { name: `Reason for ${rule}` }), { target: { value: 'Set to 2.' } });
+    const record = panel().getByRole('button', { name: 'Record' });
+    record.focus();
+    fireEvent.click(record);
+    expect(panel().getByRole('combobox', { name: `Compliance with ${rule}` })).toHaveFocus();
+
+    click('Undo');
+    expect(panel().getByRole('combobox', { name: `Compliance with ${rule}` })).toHaveValue('not-checked');
+    expect(panel().getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue('');
+    click('Undo');
+    expect(panel().getByText(/Nothing is linked yet/)).toBeVisible();
+    click('Redo');
+    click('Redo');
+    expect(requirements().getByRole('button', { name: `${rule}: Meets` })).toBeVisible();
   });
 
   it('closes the references panel with Escape and returns focus to where it was opened', async () => {
@@ -329,6 +353,22 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     fireEvent.keyDown(panel().getByRole('searchbox', { name: 'Search references' }), { key: 'Escape' });
     expect(screen.queryByRole('complementary', { name: 'References' })).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
+  });
+
+  it('toggles with its hotkey without pulling focus off the viewport, and moves focus in on opening', async () => {
+    await startArm();
+    const viewport = screen.getByRole('application', { name: '3D viewport' });
+    const hotkey = () => fireEvent.keyDown(document.activeElement!, { key: 'i' });
+    viewport.focus();
+    hotkey();
+    expect(panel().getByRole('searchbox', { name: 'Search references' })).toHaveFocus();
+    fireEvent.click(panel().getByRole('button', { name: 'This design' }));
+    viewport.focus();
+    hotkey();
+    expect(screen.queryByRole('complementary', { name: 'References' })).not.toBeInTheDocument();
+    expect(viewport).toHaveFocus();
+    hotkey();
+    expect(panel().getByRole('button', { name: 'This design' })).toHaveFocus();
   });
 
   it('imports a file, attaches a copy, and says why nothing came in from a bad one', async () => {

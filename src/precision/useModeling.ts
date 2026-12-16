@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { lengthFromMm } from '../lib/visualAuthoring';
+import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import type { AuthoringUnit } from '../types';
 import { documentSolids } from './documentAdapter';
 import type { PartDocument } from './documents';
@@ -18,13 +19,23 @@ import { sketchLabels } from './sketchLabels';
 import { emptyPresentation, type SketchPresentation } from './SketchScene';
 import type { ConstraintKind, SketchDimension } from './documents';
 import { loadedSolver, loadSketchSolver, type SketchAnalysis, type SketchSolver } from './sketchSolver';
+import type { SelectionFilter } from './SceneController';
+import { solidTopology } from './topology';
 import type { Documents } from './useDocuments';
 
 export const sketchPlanes: SketchPlane[] = ['XY', 'XZ', 'YZ'];
 
-export type Selection = { kind: 'solid' | 'sketch' | 'plane'; id: string } | null;
+/** `element` narrows a selected solid to one of its faces or edges. */
+export type Selection = { kind: 'solid' | 'sketch' | 'plane'; id: string; element?: string } | null;
+/** One undoable moment of a sketch. The tool travels with it, because the clicks of
+ * an unfinished shape only mean something to the tool that took them. */
+interface SketchState { draft: Draft; tool: SketchTool }
 /** A sketch in progress. Without a plane the user is still choosing one. */
-export interface SketchSession { plane: SketchPlane | null; draft: Draft | null; editing: boolean; history: Draft[] }
+export interface SketchSession {
+  plane: SketchPlane | null; draft: Draft | null; editing: boolean;
+  /** Undo inside the sketch. Finishing turns the whole sketch into one document step. */
+  history: CommandStack<SketchState>;
+}
 export type FeaturePanel = 'depth' | 'dimension' | null;
 
 const format = (value: number) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 }).format(value);
@@ -70,6 +81,7 @@ export function useModeling(documents: Documents) {
   }, [document, sketching]);
   const [panel, setPanel] = useState<FeaturePanel>(null);
   const [tool, setTool] = useState<SketchTool>('line');
+  const [filter, setFilterState] = useState<SelectionFilter>('body');
   /** Sketch elements chosen for the next constraint or dimension. */
   const [picked, setPicked] = useState<string[]>([]);
   const [target, setTarget] = useState<SketchDimension | null>(null);
@@ -91,6 +103,14 @@ export function useModeling(documents: Documents) {
   }
 
   const selected = selection?.kind === 'solid' ? solids.find(solid => solid.id === selection.id) : undefined;
+  const element = useMemo(() => {
+    if (!selected || !selection?.element) return undefined;
+    const { faces, edges } = solidTopology(selected.feature);
+    const face = faces.find(item => item.key === selection.element);
+    if (face) return { key: face.key, type: 'face' as const, label: face.label, value: face.areaMm2 };
+    const edge = edges.find(item => item.key === selection.element);
+    return edge && { key: edge.key, type: 'edge' as const, label: edge.label, value: edge.lengthMm };
+  }, [selected, selection]);
   const draft = session?.draft ?? null;
   const unsavedDrawing = Boolean(draft && (draft.sketch.points.length || draft.pending.length));
   const shownSketch = session ? draft?.sketch : sketch;
@@ -122,6 +142,13 @@ export function useModeling(documents: Documents) {
     setProblem('');
   };
 
+  const setFilter = (next: SelectionFilter) => {
+    setFilterState(next);
+    // A face stays selected only while faces are what a pick selects.
+    if (selection?.element) setSelection({ kind: selection.kind, id: selection.id });
+    documents.announce({ body: 'Selecting bodies.', face: 'Selecting faces.', edge: 'Selecting edges.' }[next]);
+  };
+
   const openPanel = (next: FeaturePanel) => {
     setPanel(next);
     if (next !== 'dimension') setTarget(null);
@@ -146,7 +173,7 @@ export function useModeling(documents: Documents) {
     setSelection(null);
     resetSketching();
     setTool('line');
-    setSession({ plane: null, draft: null, editing: false, history: [] });
+    setSession({ plane: null, draft: null, editing: false, history: emptyStack() });
     documents.announce('Pick a datum plane to sketch on.');
   };
 
@@ -157,7 +184,7 @@ export function useModeling(documents: Documents) {
     setSelection({ kind: 'sketch', id: sketch.id });
     resetSketching();
     setTool('select');
-    setSession({ plane: planeOf(part, sketch.planeId), draft: newDraft(solved), editing: true, history: [] });
+    setSession({ plane: planeOf(part, sketch.planeId), draft: newDraft(solved), editing: true, history: emptyStack() });
     const wanted = solved.dimensions.find(item => item.id === dimensionId);
     if (wanted) {
       setTarget(wanted);
@@ -170,14 +197,14 @@ export function useModeling(documents: Documents) {
     // Points belong to their plane, so the plane is fixed once one is placed.
     if (!part || !session || session.editing || session.draft?.sketch.points.length || session.draft?.pending.length) return;
     const planeId = part.datumPlanes.find(item => item.plane === plane)!.id;
-    setSession({ plane, editing: false, history: [], draft: newDraft(newSketch(planeId)) });
+    setSession({ plane, editing: false, history: emptyStack(), draft: newDraft(newSketch(planeId)) });
     setProblem('');
     documents.announce(`Sketching on the ${plane} plane.`);
   };
 
   /** Apply one edit, let the solver settle the geometry, and remember it for Undo.
    * Returns false when the edit was refused. */
-  const changeDraft = (change: (current: Draft) => Draft): boolean => {
+  const changeDraft = (label: string, change: (current: Draft) => Draft): boolean => {
     let done = false;
     attempt(() => {
       if (!session?.draft) return;
@@ -190,7 +217,7 @@ export function useModeling(documents: Documents) {
         if (result.problem && !solver.analyze(previous.sketch).problem) throw Error(`${result.problem} The sketch is unchanged.`);
         next = { ...next, sketch: result.sketch };
       }
-      setSession({ ...session, draft: next, history: [...session.history, previous] });
+      setSession({ ...session, draft: next, history: record(session.history, label, { draft: previous, tool }) });
       setPicked(current => current.filter(id => elementKind(next.sketch, id)));
       done = true;
     });
@@ -198,7 +225,7 @@ export function useModeling(documents: Documents) {
   };
 
   const point = (uv: UV) => {
-    if (tool !== 'select') changeDraft(current => addPoint(current, uv, tool));
+    if (tool !== 'select') changeDraft('Add point', current => addPoint(current, uv, tool));
   };
 
   const toggle = (id: string) => {
@@ -213,7 +240,7 @@ export function useModeling(documents: Documents) {
       const hit = elementAt(draft.sketch, uv, tolerance);
       if (hit) toggle(hit);
       else setPicked([]);
-    } else changeDraft(current => addPoint(current, snapPoint(current, uv, tolerance), tool));
+    } else changeDraft('Add point', current => addPoint(current, snapPoint(current, uv, tolerance), tool));
   };
 
   const chooseTool = (next: SketchTool) => {
@@ -223,14 +250,21 @@ export function useModeling(documents: Documents) {
     setProblem('');
     if (next !== 'select') setPicked([]);
     // Line and arc continue the same run of edges; anything else ends it.
-    if (session?.draft) {
-      const keepRun = next === 'line' || next === 'arc';
-      setSession({ ...session, draft: keepRun ? { ...session.draft, pending: [] } : endShape(session.draft) });
-    }
+    if (next === 'line' || next === 'arc') {
+      if (session?.draft) setSession({ ...session, draft: { ...session.draft, pending: [] } });
+    } else endRun();
+  };
+
+  /** Abandon the unfinished shape. Dropping a lone start point is an edit that Undo reverses. */
+  const endRun = () => {
+    if (!session?.draft) return;
+    const ended = endShape(session.draft);
+    const dropped = ended.sketch !== session.draft.sketch;
+    setSession({ ...session, draft: ended, history: dropped ? record(session.history, 'End shape', { draft: session.draft, tool }) : session.history });
   };
 
   const constrain = (kind: ConstraintKind) => {
-    const added = changeDraft(current => ({ ...endShape(current), sketch: withConstraint(endShape(current).sketch, kind, picked) }));
+    const added = changeDraft(`${kind[0].toUpperCase()}${kind.slice(1)} constraint`, current => ({ ...endShape(current), sketch: withConstraint(endShape(current).sketch, kind, picked) }));
     if (added) setPicked([]);
   };
 
@@ -251,35 +285,53 @@ export function useModeling(documents: Documents) {
   /** `value` is millimetres, or degrees for an angle. */
   const applyDimension = (value: number) => {
     if (!target) return;
-    if (changeDraft(current => ({ ...endShape(current), sketch: withDimension(endShape(current).sketch, target, value) }))) {
+    if (changeDraft('Dimension', current => ({ ...endShape(current), sketch: withDimension(endShape(current).sketch, target, value) }))) {
       setPanel(null);
       setTarget(null);
       setPicked([]);
     }
   };
 
-  const closeProfile = () => { changeDraft(closeLoop); };
-  const remove = (id: string) => { changeDraft(current => removeItem(current, id)); };
-  const deletePicked = () => { if (picked.length) changeDraft(current => deleteElements(current, picked)); };
-  const undo = () => {
-    const previous = session?.history.at(-1);
-    if (!session || !previous) return;
-    setSession({ ...session, draft: previous, history: session.history.slice(0, -1) });
-    setPicked(current => current.filter(id => elementKind(previous.sketch, id)));
+  const closeProfile = () => { changeDraft('Close profile', closeLoop); };
+  const remove = (id: string) => { changeDraft('Remove relation', current => removeItem(current, id)); };
+  const deletePicked = () => { if (picked.length) changeDraft('Delete', current => deleteElements(current, picked)); };
+
+  const travelDraft = (step: typeof undoStep<SketchState>, verb: string) => {
+    const move = session?.draft ? step(session.history, { draft: session.draft, tool }) : null;
+    if (!move) return;
+    const { draft: restored } = move.state;
+    setSession({ ...session!, draft: restored, history: move.stack });
+    if (restored.pending.length) setTool(move.state.tool);
+    setPicked(current => current.filter(id => elementKind(restored.sketch, id)));
     setPanel(null);
     setTarget(null);
     setProblem('');
+    documents.announce(`${verb} ${move.label}.`);
   };
+  /** Undo and redo act on the sketch while one is open, else on the document. */
+  const travel = (step: typeof undoStep<SketchState>, verb: string, onDocument: () => boolean) => {
+    if (sketching) travelDraft(step, verb);
+    else if (onDocument()) {
+      // An open editor would still show the value from before.
+      setPanel(null);
+      setProblem('');
+    }
+  };
+  const undo = () => travel(undoStep, 'Undid', documents.undo);
+  const redo = () => travel(redoStep, 'Redid', documents.redo);
+  const undoLabel = sketching ? session.history.past.at(-1)?.label : documents.undoLabel;
+  const redoLabel = sketching ? session.history.future.at(-1)?.label : documents.redoLabel;
 
   const cancel = () => end('Sketch cancelled. The part is unchanged.');
 
   /** Back out one level: the unfinished shape, the tool, the selection, then an empty sketch. */
   const escape = () => {
-    if (draft && (draft.chain || draft.pending.length)) setSession({ ...session!, draft: endShape(draft) });
+    if (draft && (draft.chain || draft.pending.length)) endRun();
     else if (tool !== 'select' && draft?.sketch.entities.length) chooseTool('select');
     else if (picked.length) setPicked([]);
     // Escape never throws away geometry that is already drawn.
     else if (!draft?.sketch.points.length) cancel();
+    else documents.announce('The drawing is kept. Finish the sketch, or use Cancel sketch to discard it.');
   };
 
   const finish = () => attempt(() => {
@@ -291,7 +343,7 @@ export function useModeling(documents: Documents) {
       throw Error('The sketch is over-defined. Remove a conflicting constraint, then finish.');
     }
     const next = finishSketch(part, settled);
-    documents.apply(next);
+    documents.apply(next, session!.editing ? 'Edit sketch' : 'Sketch');
     setSelection({ kind: next.body ? 'solid' : 'sketch', id: next.body?.id ?? settled.id });
     end(next.body ? 'Sketch updated and the solid rebuilt.' : 'Sketch finished. Extrude it to make a solid.');
   });
@@ -299,24 +351,25 @@ export function useModeling(documents: Documents) {
   const extrude = (depthMm: number) => attempt(() => {
     if (!part) return;
     if (extrusion) {
-      documents.apply(setExtrusionDepth(part, extrusion.id, depthMm), 'Extrusion depth updated.');
+      documents.apply(setExtrusionDepth(part, extrusion.id, depthMm), 'Edit depth', 'Extrusion depth updated.');
     } else {
       if (!sketch) throw Error('Finish a closed sketch first.');
       const result = solver?.analyze(sketch);
       if (result && (result.conflicting.length || result.problem)) throw Error('The sketch is over-defined. Edit it and remove the conflict first.');
       const next = extrudeSketch(part, sketch.id, depthMm);
-      documents.apply(next, 'Extruded. Save the part to keep it.');
+      documents.apply(next, 'Extrude', 'Extruded. Save the part to keep it.');
       setSelection({ kind: 'solid', id: next.body!.id });
     }
     setPanel(null);
   });
 
   const setVisible = (visibilityTarget: VisibilityTarget, visible: boolean) => attempt(() => {
-    if (part) documents.apply(setPartVisibility(part, visibilityTarget, visible));
+    const name = { body: 'solid', planes: 'datum planes', sketch: 'sketch' }[visibilityTarget.kind];
+    if (part) documents.apply(setPartVisibility(part, visibilityTarget, visible), `${visible ? 'Show' : 'Hide'} ${name}`);
   });
 
   const setUnits = (next: AuthoringUnit) => attempt(() => {
-    if (document) documents.apply({ ...document, units: next });
+    if (document) documents.apply({ ...document, units: next }, 'Change units');
   });
 
   /** What the scene draws over the solids. */
@@ -354,19 +407,21 @@ export function useModeling(documents: Documents) {
 
   /** The size shown on the selected solid. */
   const dimension = useMemo((): DimensionContent | null => {
-    if (presentation.mode !== 'view' || !selected || labels.length) return null;
+    // A face or edge is measured in the selection panel, not by the body's callout.
+    if (presentation.mode !== 'view' || !selected || element || labels.length) return null;
     return { owner: selected.id, text: sizeText(selected, units), onActivate: extrusion ? () => openPanel('depth') : undefined };
-  }, [presentation, selected, units, extrusion, labels]);
+  }, [presentation, selected, element, units, extrusion, labels]);
 
   return {
     document, part, units, solids, sketch, extrusion, visibility,
-    selection, selected, select,
+    selection, selected, element, select, filter, setFilter,
     session, sketching, draft, tool, chooseTool,
     picked, toggle, constrain, target, openDimension, applyDimension,
     constraintReason: (kind: ConstraintKind) => draft ? constraintProblem(draft.sketch, kind, picked) : undefined,
     canDimension: Boolean(draft && measureDimension(draft.sketch, picked)),
     analysis, solverStatus, retrySolver,
-    startSketch, editSketch, pickPlane, setPreviewPlane, point, click, closeProfile, remove, deletePicked, undo, cancel, escape, finish,
+    startSketch, editSketch, pickPlane, setPreviewPlane, point, click, closeProfile, remove, deletePicked, cancel, escape, finish,
+    undo, redo, undoLabel, redoLabel,
     panel, openPanel, extrude, setVisible, setUnits,
     problem, presentation, labels, dimension,
   };

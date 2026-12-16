@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.3"
+DOCUMENT_SCHEMA_VERSION = "2.4"
 _READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
@@ -671,7 +671,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.3"] = Field(alias="schema_version")
+    schema_version: Literal["2.4"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata

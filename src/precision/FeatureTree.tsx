@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { moveFocus } from './keyboard';
+import { useEffect } from 'react';
 import { stateNames } from './SketchBrowser';
 import { lengthText, type Modeling } from './useModeling';
+import { useRovingTree } from './useRovingTree';
 
 interface RowProps {
   glyph: string;
@@ -19,39 +19,41 @@ interface RowProps {
 
 function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, subject, onToggle, locked }: RowProps) {
   return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}`}>
-    <button type="button" className="tree-item" aria-current={selected ? 'true' : undefined} disabled={locked}
+    <button type="button" className="tree-item" data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
       onClick={onSelect} onDoubleClick={onOpen}>
       <span className={`tree-glyph glyph-${glyph}`} aria-hidden="true" />
       <span className="tree-label">{label}</span>
       {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
     </button>
     {onToggle && <button type="button" className="tree-toggle" disabled={locked} aria-pressed={!visible}
-      aria-label={`Hide ${subject}`} title={`${visible ? 'Hide' : 'Show'} ${subject}`} onClick={onToggle}>
+      aria-label={`Hide ${subject}`} title={`${visible ? 'Hide' : 'Show'} ${subject} (H when selected)`} onClick={onToggle}>
       {visible ? 'Hide' : 'Show'}
     </button>}
   </div>;
 }
 
 /** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling }: { modeling: Modeling }) {
+export function FeatureTree({ modeling, loading }: { modeling: Modeling; loading: boolean }) {
   const { document, part, units, sketch, extrusion, visibility, selection, sketching: locked } = modeling;
-  const tree = useRef<HTMLElement>(null);
+  // A new selection takes the tab stop with it.
+  const roving = useRovingTree<HTMLElement>(JSON.stringify(selection && [selection.kind, selection.id]));
   const is = (kind: 'solid' | 'sketch' | 'plane', id: string) => selection?.kind === kind && selection.id === id;
 
   // A pick in the viewport may select a row that is scrolled out of sight.
   useEffect(() => {
-    tree.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [selection]);
+    roving.ref.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [selection, roving.ref]);
 
-  return <nav ref={tree} className="feature-tree" aria-label="Feature tree" onKeyDown={event => moveFocus(event, 'vertical', '.tree-item')}>
+  return <nav {...roving} className="feature-tree" aria-label="Feature tree" aria-describedby="tree-keys">
+    <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show or Hide.</span>
     <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>
-    {!document && <p className="tree-empty">Open or create a document to see its tree.</p>}
+    {!document && <p className="tree-empty">{loading ? 'Loading saved documents…' : 'Open or create a document to see its tree.'}</p>}
 
     {part && <ul>
       <li>
         <div className="tree-row tree-heading">
           <span className="tree-label">Datum planes</span>
-          <button type="button" className="tree-toggle" disabled={locked} aria-pressed={!visibility!.planes} aria-label="Hide datum planes"
+          <button type="button" className="tree-toggle" data-tree-item="" disabled={locked} aria-pressed={!visibility!.planes} aria-label="Hide datum planes"
             title={visibility!.planes ? 'Hide datum planes' : 'Show datum planes'}
             onClick={() => modeling.setVisible({ kind: 'planes' }, !visibility!.planes)}>{visibility!.planes ? 'Hide' : 'Show'}</button>
         </div>

@@ -53,7 +53,8 @@ export function ReferencesPanel({ references, documents, request, open, onChange
 
   useEffect(() => {
     if (!open || !request.focus) return;
-    if (request.focus === 'search') search.current?.focus();
+    // The design view has no search box, so focus lands on its tab.
+    if (request.focus === 'search') (search.current ?? panel.current?.querySelector<HTMLElement>('.references-views [aria-pressed="true"]'))?.focus();
     else panel.current?.querySelector<HTMLElement>(`[data-link="${CSS.escape(request.focus.linkId)}"] select`)?.focus();
   }, [open, request]);
 
@@ -61,7 +62,7 @@ export function ReferencesPanel({ references, documents, request, open, onChange
 
   const link = (entry: ReferenceEntry, requirement: Requirement) => {
     const next = linkReference(design!, requirement.id, entry);
-    documents.apply(next, `Linked ${shortName(entry)} to ${requirement.label}. Record whether it is met.`);
+    documents.apply(next, 'Link reference', `Linked ${shortName(entry)} to ${requirement.label}. Record whether it is met.`);
     const added = linksFor(next, requirement.id).at(-1)!;
     onChange({ view: 'design', requirementId: requirement.id, focus: { linkId: added.id } });
   };
@@ -116,7 +117,7 @@ export function ReferencesPanel({ references, documents, request, open, onChange
             event.target.value = '';
             if (file) void references.importFile(file);
           }} />
-        <button type="button" disabled={references.status !== 'ready' || references.busy} onClick={() => importInput.current?.click()}>
+        <button type="button" disabled={references.status !== 'ready'} onClick={() => importInput.current?.click()}>
           {references.status === 'loading' ? 'Loading your references…' : 'Import JSON or CSV…'}
         </button>
         <details>
@@ -163,9 +164,9 @@ function EntryRow({ entry, references, expanded, linked, onToggle, onLink }: {
             if (file) void references.attach(entry.id, file);
           }} />
         <div className="reference-actions">
-          {entry.file && <button type="button" disabled={references.busy} onClick={() => void references.download(entry.file!)}>Download copy</button>}
-          <button type="button" disabled={references.busy} onClick={() => fileInput.current?.click()}>{entry.file ? 'Replace file…' : 'Attach file…'}</button>
-          <button type="button" disabled={references.busy} onClick={() => { if (removing) void references.remove(entry); else setRemoving(true); }}>
+          {entry.file && <button type="button" onClick={() => void references.download(entry.file!)}>Download copy</button>}
+          <button type="button" onClick={() => fileInput.current?.click()}>{entry.file ? 'Replace file…' : 'Attach file…'}</button>
+          <button type="button" onClick={() => { if (removing) void references.remove(entry); else setRemoving(true); }}>
             {removing ? 'Confirm removal' : 'Remove'}
           </button>
         </div>
@@ -196,8 +197,8 @@ function DesignLinks({ design, references, documents, onBrowse, onNewDesign }: {
         {linksFor(design, requirement.id).map(link => <LinkCard key={link.id} link={link}
           indexed={references.status !== 'ready' || references.entries.some(entry => entry.id === link.reference.entryId)}
           disabled={documents.busy}
-          onRecord={(state, reason) => documents.apply(recordCompliance(design, link.id, state, reason), `Recorded ${shortName(link.reference)}: ${stateLabels[state].toLowerCase()}. Save to keep it.`)}
-          onUnlink={() => documents.apply(unlinkReference(design, link.id), `Unlinked ${shortName(link.reference)} from ${requirement.label}.`)} />)}
+          onRecord={(state, reason) => documents.apply(recordCompliance(design, link.id, state, reason), 'Record compliance', `Recorded ${shortName(link.reference)}: ${stateLabels[state].toLowerCase()}. Save to keep it.`)}
+          onUnlink={() => documents.apply(unlinkReference(design, link.id), 'Unlink reference', `Unlinked ${shortName(link.reference)} from ${requirement.label}. Undo brings it back.`)} />)}
       </ul>
     </section>)}
     {open.length > 0 && <section className="reference-group" aria-label="Requirements without a reference">
@@ -219,7 +220,6 @@ function LinkCard({ link, indexed, disabled, onRecord, onUnlink }: {
   const [state, setState] = useState(link.state);
   const [reason, setReason] = useState(link.reason);
   const [problem, setProblem] = useState('');
-  const [unlinking, setUnlinking] = useState(false);
   // A reopened or changed document replaces what is in the fields.
   const [recorded, setRecorded] = useState(link);
   if (recorded.state !== link.state || recorded.reason !== link.reason) {
@@ -230,7 +230,9 @@ function LinkCard({ link, indexed, disabled, onRecord, onUnlink }: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    try { onRecord(state, reason); setProblem(''); }
+    // Record disables itself once saved, so focus moves to a field that stays.
+    const stays = event.currentTarget.querySelector('select');
+    try { onRecord(state, reason); setProblem(''); stays?.focus(); }
     catch (cause) { setProblem((cause as Error).message); }
   };
 
@@ -253,9 +255,11 @@ function LinkCard({ link, indexed, disabled, onRecord, onUnlink }: {
       {problem && <p className="references-error" role="alert">{problem}</p>}
       <div className="reference-actions">
         <button type="submit" className={changed ? 'is-primary' : undefined} disabled={disabled || !changed}>Record</button>
-        <button type="button" disabled={disabled} onClick={() => { if (unlinking) onUnlink(); else setUnlinking(true); }} onBlur={() => setUnlinking(false)}>
-          {unlinking ? 'Confirm unlink' : 'Unlink'}
-        </button>
+        <button type="button" disabled={disabled} onClick={event => {
+          // The card goes with the link; focus stays in the panel.
+          event.currentTarget.closest('aside')?.querySelector<HTMLElement>('.references-views [aria-pressed="true"]')?.focus();
+          onUnlink();
+        }}>Unlink</button>
       </div>
     </form>
   </li>;

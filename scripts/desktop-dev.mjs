@@ -108,11 +108,6 @@ const start = (name, command, args, env = {}, options = {}) => {
   children.push(child);
   child.stdout.on('data', (chunk) => {
     process.stdout.write(`[${name}] ${chunk}`);
-    if (name === 'desktop' && smokeMode && String(chunk).includes('rendered the classic cockpit')) {
-      // The smoke has completed both route assertions. Reap Electron even on
-      // hosts where native GPU/IPC helpers keep its normal quit path alive.
-      setTimeout(() => shutdown(0), 100);
-    }
   });
   child.stderr.on('data', (chunk) => {
     process.stderr.write(`[${name}] ${chunk}`);

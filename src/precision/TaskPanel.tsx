@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { stateNames } from './SketchBrowser';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
@@ -29,7 +29,7 @@ function LengthForm({ label, submit, initial, units, onSubmit }: {
   };
   return <form className="length-form" onSubmit={send}>
     <label>{label} ({units})
-      <input autoFocus inputMode="decimal" value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
+      <input name="length" autoFocus inputMode="decimal" value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
     </label>
     <button type="submit" className="is-primary">{submit}</button>
   </form>;
@@ -108,8 +108,15 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
   const { session, draft, units, tool, panel, target, picked, analysis } = modeling;
   const [u, setU] = useState('0');
   const [v, setV] = useState('0');
+  // While nothing is being typed, undo in these fields means undo the last point.
+  const [typing, setTyping] = useState(false);
+  const firstPlane = useRef<HTMLButtonElement>(null);
+  const choosingPlane = !session!.editing && !session!.plane;
+  // Choosing the plane is the next step, so the keyboard starts there.
+  useEffect(() => { if (choosingPlane) firstPlane.current?.focus({ preventScroll: true }); }, [choosingPlane]);
   const add = (event: FormEvent) => {
     event.preventDefault();
+    setTyping(false);
     modeling.point([u, v].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units)) as [number, number]);
   };
   const canChangePlane = !session!.editing && !draft?.sketch.points.length && !draft?.pending.length;
@@ -122,7 +129,7 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
       <button type="button" onClick={modeling.cancel}>Cancel sketch</button>
     </div>
     {canChangePlane && <div className="plane-buttons" role="group" aria-label="Sketch plane">
-      {sketchPlanes.map(plane => <button key={plane} type="button" aria-pressed={session!.plane === plane}
+      {sketchPlanes.map((plane, index) => <button key={plane} ref={index ? undefined : firstPlane} type="button" aria-pressed={session!.plane === plane}
         onClick={() => modeling.pickPlane(plane)}
         onPointerEnter={() => modeling.setPreviewPlane(plane)} onPointerLeave={() => modeling.setPreviewPlane(null)}
         onFocus={() => modeling.setPreviewPlane(plane)} onBlur={() => modeling.setPreviewPlane(null)}>{plane}</button>)}
@@ -136,8 +143,8 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
           ? <p className="panel-note">{names ? `Selected: ${picked.map(id => names.get(id)).join(', ')}` : 'Nothing selected. The sketch list offers the same choices.'}</p>
           : <>
             <form className="point-form" onSubmit={add}>
-              <label>U ({units})<input aria-label={`Point U (${units})`} inputMode="decimal" value={u} onChange={event => setU(event.target.value)} /></label>
-              <label>V ({units})<input aria-label={`Point V (${units})`} inputMode="decimal" value={v} onChange={event => setV(event.target.value)} /></label>
+              <label>U ({units})<input name="point-u" aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
+              <label>V ({units})<input name="point-v" aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
               <button type="submit">Add point</button>
             </form>
             <p className="panel-note">{edges} {edges === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}</p>
@@ -153,13 +160,26 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
 }
 
 export function TaskPanel({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
-  const { sketching, panel, selected, units, part, sketch, selection, select } = modeling;
+  const { sketching, panel, selected, element, units, part, sketch, selection, select } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
   if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
 
   if (panel === 'depth') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
     <DepthEditor modeling={modeling} onClose={close} />
     <Problem modeling={modeling} />
+  </section>;
+
+  if (selected && element) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label={`Selected ${element.type}`}>
+    <div className="panel-heading">
+      <h2>{element.label}</h2>
+      <button type="button" className="panel-close" aria-label="Clear selection" onClick={() => { select(null); onDone(); }}>×</button>
+    </div>
+    <dl>
+      <div><dt>Solid</dt><dd>{selected.name}</dd></div>
+      {element.type === 'face'
+        ? <div><dt>Area</dt><dd>{format(element.value * lengthFromMm(1, units) ** 2)} {units}²</dd></div>
+        : <div><dt>Length</dt><dd>{lengthText(element.value, units)} {units}</dd></div>}
+    </dl>
   </section>;
 
   if (selected) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected solid">

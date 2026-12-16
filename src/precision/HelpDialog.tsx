@@ -1,0 +1,64 @@
+import type { RefObject } from 'react';
+import type { Command, Commands } from './commands';
+import { shortcutText } from './keyboard';
+
+const groups: { title: string; ids: (keyof Commands)[] }[] = [
+  { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
+  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
+  { title: 'Features', ids: ['extrude', 'editDepth'] },
+  { title: 'View and selection', ids: ['fit', 'tree', 'references', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
+];
+
+export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
+  commands: Commands; dialog: RefObject<HTMLDialogElement | null>; singleKeys: boolean; onSingleKeys: (on: boolean) => void;
+}) {
+  return <dialog ref={dialog} className="precision-help" aria-labelledby="help-title">
+    {/* First in the dialog, so opening it puts focus here and not on a link further down. */}
+    <form method="dialog" className="help-close"><button type="submit">Close</button></form>
+    <h2 id="help-title">Using the workspace</h2>
+    <dl>
+      <dt>Start a design</dt>
+      <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
+      <dt>Cross-reference requirements</dt>
+      <dd>References searches the standards, regulations, datasheets and library parts you import, plus the built-in advisory rules. Link one to a requirement, record whether it is met and why. The judgement is yours; nothing here certifies compliance.</dd>
+      <dt>Model a part</dt>
+      <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude.</dd>
+      <dt>Constrain a sketch</dt>
+      <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
+      <dt>Pointer</dt>
+      <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
+      <dt>Keyboard, with the viewport focused</dt>
+      <dd>Arrows pan, Shift + arrows orbit, + and - zoom, [ and ] step through whatever the selection filter allows.</dd>
+      <dt>Keyboard, elsewhere</dt>
+      <dd>Tab moves between areas. Arrows move inside the ribbon, view bars and tree; in the tree, Right reaches Show or Hide. Escape closes an editor, then steps back through a sketch: the unfinished shape, the tool, the selection, then an empty sketch.</dd>
+      <dt>Documents</dt>
+      <dd>{window.mechaflowProject
+        ? 'Saving keeps the document in the desktop project. Export writes a copy wherever you choose.'
+        : "Saving keeps the document in this browser's private storage, which clearing site data removes. Download keeps a copy as a file."} Undo history lasts until the document is closed or the page reloads.</dd>
+      <dt>What you are seeing</dt>
+      <dd>Display meshes in millimeters, not exact B-rep solids. The sample is not a solved assembly.</dd>
+      <dt>Constraint solver</dt>
+      <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
+    </dl>
+    <h3>Shortcuts</h3>
+    <label className="help-toggle">
+      <input name="single-key-shortcuts" type="checkbox" checked={singleKeys} onChange={event => onSingleKeys(event.target.checked)} />
+      Single-key shortcuts
+    </label>
+    <p className="help-note">Turn these off if speech input or a screen reader sends stray letters. {shortcutText({ key: 'z', mod: true })} style shortcuts stay on.</p>
+    {groups.map(group => <table key={group.title}>
+      <caption>{group.title}</caption>
+      <tbody>{group.ids.map(id => {
+        const shortcuts = (commands[id] as Command).shortcuts?.filter(item => item.mod || singleKeys).slice(0, 1) ?? [];
+        return shortcuts.length ? <tr key={id}>
+          <th scope="row">{commands[id].label}</th>
+          <td>{shortcuts.map(item => <kbd key={item.key}>{shortcutText(item)}</kbd>)}</td>
+        </tr> : null;
+      })}</tbody>
+    </table>)}
+    {singleKeys && <table>
+      <caption>Standard views</caption>
+      <tbody><tr><th scope="row">Front, Back, Left, Right, Top, Bottom, Iso</th><td><kbd>1</kbd> to <kbd>7</kbd></td></tr></tbody>
+    </table>}
+  </dialog>;
+}

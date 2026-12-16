@@ -79,7 +79,7 @@ def test_earlier_saved_documents_upgrade_without_changing_their_content(kind: st
     assert saved == untouched
     # A 2.2 assembly carries its brief; the older ones predate it.
     assert upgraded == load_current(f"v22-{kind}" if version == "v22" else f"v21-{kind}")
-    assert upgraded["schema_version"] == "2.3"
+    assert upgraded["schema_version"] == "2.4"
     assert upgraded["document"]["versionId"] == saved["document"]["versionId"]
     assert upgraded["document"]["revision"] == saved["document"]["revision"]
 
