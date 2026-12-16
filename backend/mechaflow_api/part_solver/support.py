@@ -50,18 +50,25 @@ def _volume_centre(mesh: Mesh) -> Vector:
     return [value / total for value in centre]
 
 
-def _away_from(mesh: Mesh, held: list[tuple[int, ...]], area: float, centre: Vector, body: Vector) -> Vector | None:
-    """The direction from the held faces into the part, or None where they do not
-    form one support: opposite ends, say."""
-    towards = [b - c for b, c in zip(body, centre)]
+def _normal(mesh: Mesh, triangles: list[tuple[int, ...]]) -> list[float]:
+    """The triangles' unit normals summed by area: as long as their area where
+    they are flat, and short where they turn back on each other."""
     normal = [0.0, 0.0, 0.0]
-    for triangle in held:
+    for triangle in triangles:
         a, b, c = (mesh.nodes[n] for n in triangle[:3])
         side = cross([b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)])
         length = math.hypot(*side)
         if length:
             share = triangle_area(a, b, c) / length
             normal = [total + value * share for total, value in zip(normal, side)]
+    return normal
+
+
+def _away_from(mesh: Mesh, held: list[tuple[int, ...]], area: float, centre: Vector, body: Vector) -> Vector | str:
+    """The direction from the held faces into the part. Where there is none,
+    why: "centered" in the part, or "spread" across it."""
+    towards = [b - c for b, c in zip(body, centre)]
+    normal = _normal(mesh, held)
     if math.hypot(*normal) > _FLAT * area:
         # A flat face: straight off it, to the side the part is on.
         direction = normal if _dot(normal, towards) >= 0 else [-value for value in normal]
@@ -69,13 +76,54 @@ def _away_from(mesh: Mesh, held: list[tuple[int, ...]], area: float, centre: Vec
         direction = towards
     length = math.hypot(*direction)
     if length <= 1e-3 * math.sqrt(area):
-        return None
+        return "centered"
     direction = [value / length for value in direction]
     reach = [_dot(point, direction) for point in mesh.nodes.values()]
     on_held = [_dot(mesh.nodes[n], direction) for triangle in held for n in triangle]
     if max(on_held) - min(on_held) > _ONE_SUPPORT * (max(reach) - min(reach)):
-        return None
+        return "spread"
     return direction
+
+
+def _opposite(mesh: Mesh, held_faces: list[list[tuple[int, ...]]], body: Vector) -> bool:
+    """Whether two of the held faces are flat, parallel and on either side of the
+    part: its two ends, say."""
+    flat = []
+    for face in held_faces:
+        area, centre = measure(mesh, face)
+        normal = _normal(mesh, face)
+        length = math.hypot(*normal)
+        if length > _FLAT * area:
+            flat.append(([value / length for value in normal], centre))
+    for i, (normal, centre) in enumerate(flat):
+        reach = [_dot(point, normal) for point in mesh.nodes.values()]
+        for other, far in flat[i + 1:]:
+            here, there = _dot(centre, normal), _dot(far, normal)
+            if (
+                abs(_dot(normal, other)) > _FLAT
+                and (here - _dot(body, normal)) * (there - _dot(body, normal)) < 0
+                and abs(here - there) > _ONE_SUPPORT * (max(reach) - min(reach))
+            ):
+                return True
+    return False
+
+
+def _why_no_direction(mesh: Mesh, held_faces: list[list[tuple[int, ...]]], body: Vector, reason: str) -> str:
+    if len(held_faces) == 1:
+        if reason == "centered":
+            return (
+                "The held face is centered in the part, like the wall of a hole in the middle, "
+                "so there is no one direction from it into the part to estimate along."
+            )
+        return "The held face reaches too far across the part to count as a support at one end or side of it."
+    if _opposite(mesh, held_faces, body):
+        return "The held faces are on different sides of the part, so how much of the load each carries does not follow from statics."
+    if reason == "centered":
+        return (
+            "Taken together, the held faces are centered in the part, "
+            "so there is no one direction from them into the part to estimate along."
+        )
+    return "The held faces do not sit together as one support, so how much of the load each carries does not follow from statics."
 
 
 def estimate(
@@ -86,10 +134,10 @@ def estimate(
     area, centre = measure(mesh, held)
     body = _volume_centre(mesh)
     away = _away_from(mesh, held, area, list(centre), body)
-    if away is None:
+    if isinstance(away, str):
         return SupportEstimate(
             warn_above=WARN_ABOVE, possibly_optimistic=None, share=None, load_arm_mm=None,
-            note="The held faces are on different sides of the part, so how much of the load each carries does not follow from statics.",
+            note=_why_no_direction(mesh, held_faces, body, away),
         )
 
     # The force and the moment about the held faces, in N and N·mm.

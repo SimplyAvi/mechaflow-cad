@@ -1,6 +1,6 @@
 // The sourcing view as a user meets it, with imported shapes so no kernel is needed. Every
 // shop here is synthetic test data.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import pack from '../../tests/fixtures/shops/synthetic-shops.json';
@@ -26,7 +26,7 @@ const block = (name: string): PartDocument => setProcess({
   body: { id: 'b', featureId: 'f', color: '#5b7c99' },
 }, 'fdm');
 
-async function open(documents: CadDocument[], shops = readShops(pack.shops)) {
+async function open(documents: CadDocument[], shops = readShops(pack.shops), evaluate?: () => Promise<never>) {
   const memory = memoryProject();
   if (shops.length) await shopStore(memory.directory).change(value => ({ ...value, shops }));
   const user = userEvent.setup();
@@ -34,7 +34,7 @@ async function open(documents: CadDocument[], shops = readShops(pack.shops)) {
   const unused = async () => { throw Error('No kernel is needed for an imported shape.'); };
   const onOpenPart = vi.fn(), onClose = vi.fn();
   render(<SourcingView documents={documents} activeId={documents[0]?.id ?? null} openProject={openProject} shared={shared} library={sharedView}
-    evaluate={unused} packetSolid={unused} meshSolid={unused} onOpenPart={onOpenPart} onClose={onClose} today="2026-12-16" />);
+    evaluate={evaluate ?? unused} packetSolid={unused} meshSolid={unused} onOpenPart={onOpenPart} onClose={onClose} today="2026-12-16" />);
   return { memory, user, onOpenPart, onClose };
 }
 const section = (name: RegExp) => screen.getByRole('region', { name });
@@ -67,7 +67,9 @@ describe('the sourcing view', () => {
     expect(section(/standard parts/i)).toHaveTextContent('608ZZ');
     expect(section(/shops for custom parts/i)).not.toHaveTextContent('608ZZ');
     expect(section(/make or buy/i)).toHaveTextContent('$3.48');
-    expect(await screen.findByRole('list', { name: 'Shops ranked for this design' })).toHaveTextContent('Can make 2 of 2 parts');
+    const ranked = await screen.findByRole('list', { name: 'Shops ranked for this design' });
+    // Parts are matched one at a time, and the design is counted once all are.
+    await waitFor(() => expect(ranked).toHaveTextContent('Can make 2 of 2 parts'));
 
     await user.click(within(shops).getByRole('button', { name: /Choose Synthetic Print Bench/ }));
     await user.type(field('Needed within, days'), '30{Enter}');
@@ -76,6 +78,16 @@ describe('the sourcing view', () => {
     await expect.poll(async () => sourcingStore(memory.directory).load()).toMatchObject({
       neededWithinDays: 30, parts: [{ quantity: 80, pinnedShopId: 'syn-print' }],
     });
+  });
+
+  it('counts no shop’s parts for the design while one is still being matched', async () => {
+    const lid: PartDocument = { ...block('Lid'), features: [{ id: 'f', kind: 'extrude', name: 'Extrude 1', sketchId: 's', depthMm: 20, metadata: {} }] };
+    // The kernel never answers, so the lid stays unmatched.
+    await open([insertPart(insertPart(newAssembly('Rig'), block('Cover')), lid)], undefined, () => new Promise<never>(() => {}));
+    expect(await screen.findByRole('list', { name: 'Shops for Cover' })).toHaveTextContent('Can make');
+    const ranked = screen.getByRole('list', { name: 'Shops ranked for this design' });
+    expect(ranked).toHaveTextContent('Matching parts…');
+    expect(ranked).not.toHaveTextContent(/Can make|cannot make|One order|Quote packet/);
   });
 
   it('refuses a number that is not one, and sends a part without a process back to be set up', async () => {

@@ -5,7 +5,7 @@ import type { Command } from '../precision/commands';
 import type { DrawingAxis, DrawingSetup, PartDocument, ProjectionConvention, SheetSize, ToleranceClass } from '../precision/documents';
 import { kernelKey } from '../precision/useKernel';
 import { AXES, stationLabel, type DimensionPlan, type DrawingFinding } from './dimensions';
-import { drawingOf, makeDrawing } from './drawing';
+import { acceptedNote, drawingOf, makeDrawing } from './drawing';
 import { toDxf } from './dxf';
 import type { DrawingGeometry } from './geometry';
 import { scaleText } from './layout';
@@ -29,18 +29,19 @@ function save(content: string, type: string, name: string) {
 }
 
 /** A field that writes when it is left or Enter is pressed, so one edit is one undo step. */
-function Field({ label, value, onCommit, placeholder, maxLength = 256, multiline }: {
-  label: ReactNode; value: string; onCommit: (value: string) => void; placeholder?: string; maxLength?: number; multiline?: boolean;
+function Field({ label, value, onCommit, placeholder, hint, maxLength = 256, multiline }: {
+  label: ReactNode; value: string; onCommit: (value: string) => void; placeholder?: string; hint?: string; maxLength?: number; multiline?: boolean;
 }) {
   const id = useId();
   const shared = {
-    id, defaultValue: value, placeholder, maxLength,
+    id, defaultValue: value, placeholder, maxLength, 'aria-describedby': hint ? `${id}-hint` : undefined,
     onBlur: (event: { currentTarget: { value: string } }) => { const next = event.currentTarget.value.trim(); if (next !== value) onCommit(next); },
   };
   return <div className="drawing-field">
     <label htmlFor={id}>{label}</label>
     {multiline ? <textarea key={value} rows={3} {...shared} />
       : <input key={value} {...shared} onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />}
+    {hint && <small id={`${id}-hint`}>{hint}</small>}
   </div>;
 }
 
@@ -119,6 +120,11 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
   const problem = current && 'problem' in current ? current.problem : made && 'problem' in made ? made.problem : null;
 
   const setup = drawingOf(part);
+  // A blank finish or heat treatment takes what was accepted for the part, so say so on the field.
+  const accepted = (aspect: 'finish' | 'heat-treatment', typed: string, example: string) => {
+    const name = acceptedNote(part, aspect);
+    return { placeholder: name ?? example, hint: name && (typed ? `Replaces the accepted choice: ${name}.` : 'Blank uses the accepted choice shown.') };
+  };
   const change = (next: Partial<DrawingSetup>, label: string) => onChange({ ...setup, ...next }, label);
   const tolerances = new Map(setup.tolerances.map(item => [item.dimension, item.text]));
   const setTolerance = (id: string, text: string) => change({
@@ -199,8 +205,8 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
         <section aria-labelledby="drawing-notes">
           <h3 id="drawing-notes">Title block and notes</h3>
           <Field label="Surface texture" value={setup.surfaceFinish} placeholder="Ra 3.2 µm" onCommit={surfaceFinish => change({ surfaceFinish }, 'Set surface texture')} />
-          <Field label="Finish" value={setup.finish} placeholder="Clear anodize" onCommit={finish => change({ finish }, 'Set finish')} />
-          <Field label="Heat treatment" value={setup.heatTreatment} placeholder="None" onCommit={heatTreatment => change({ heatTreatment }, 'Set heat treatment')} />
+          <Field label="Finish" value={setup.finish} {...accepted('finish', setup.finish, 'Clear anodize')} onCommit={finish => change({ finish }, 'Set finish')} />
+          <Field label="Heat treatment" value={setup.heatTreatment} {...accepted('heat-treatment', setup.heatTreatment, 'None')} onCommit={heatTreatment => change({ heatTreatment }, 'Set heat treatment')} />
           <Field label="Notes, one per line" multiline maxLength={2000} value={setup.notes} onCommit={notes => change({ notes }, 'Edit drawing notes')} />
         </section>
 

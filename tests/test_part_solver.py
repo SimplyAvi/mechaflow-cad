@@ -383,12 +383,39 @@ def test_a_load_beside_the_held_face_is_marked_without_a_figure(tmp_path: Path) 
     assert face["load_arm_mm"] < 2 * close["summary"]["read_distance_mm"]
 
 
+def held_face(tmp_path: Path, name: str, held: tuple[str, ...], on: str) -> dict:
+    return solved(client(tmp_path), request([load("force", [0, -100, -100], on)], name, held))["summary"]["held_face"]
+
+
 @needs_solvers
-def test_two_held_ends_are_not_estimated(tmp_path: Path) -> None:
-    result = solved(client(tmp_path), request([load("force", [0, 0, -500], "extrude/end")], held=(ROOT_END, FREE_END)))
-    face = result["summary"]["held_face"]
-    assert face["possibly_optimistic"] is None and face["share"] is None
-    assert "different sides" in face["note"]
+@pytest.mark.parametrize(
+    "name, key, on",
+    [("cantilever", ROOT_END, "extrude/end"), ("holed-bracket", "extrude/side:h0", "extrude/side:e1")],
+    ids=["planar-face", "hole-wall-to-one-side"],
+)
+def test_one_held_face_with_the_part_to_one_side_is_estimated(tmp_path: Path, name, key, on) -> None:
+    face = held_face(tmp_path, name, (key,), on)
+    assert face["note"] is None and face["share"] > 0 and face["possibly_optimistic"] is False
+
+
+@needs_solvers
+@pytest.mark.parametrize(
+    "name, held, on, said",
+    [
+        ("center-holed", ("extrude/side:h0",), "extrude/side:e1", "The held face is centered in the part"),
+        ("cantilever", (ROOT_END, FREE_END), "extrude/end", "on different sides"),
+        ("cantilever", ("extrude/start", "extrude/end"), FREE_END, "on different sides"),
+        ("center-holed", ("extrude/side:e1", "extrude/side:e3"), "extrude/end", "on different sides"),
+        ("cantilever", (ROOT_END, "extrude/start"), FREE_END, "do not sit together as one support"),
+    ],
+    ids=["centered-hole-wall", "both-ends", "top-and-bottom", "opposite-sides-of-a-plate", "end-and-underside"],
+)
+def test_why_there_is_no_estimate_is_said_truthfully(tmp_path: Path, name, held, on, said) -> None:
+    face = held_face(tmp_path, name, held, on)
+    assert face["possibly_optimistic"] is None and face["share"] is None and face["load_arm_mm"] is None
+    assert said in face["note"]
+    assert ("different sides" in face["note"]) == (said == "on different sides")
+    assert face["note"].startswith("The held face ") == (len(held) == 1)
 
 
 @needs_solvers
