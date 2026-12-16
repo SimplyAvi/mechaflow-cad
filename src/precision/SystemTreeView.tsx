@@ -94,7 +94,8 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
         <span className={`system-glyph is-${node.kind}${item ? ' is-standard' : ''}`} aria-hidden="true" />
         <span id={name} className="system-name">{node.name}</span>
         <span id={meta} className="system-meta">
-          {item && <span>Standard</span>}
+          {/* Once there is progress to show, the round glyph says standard on screen, and the name keeps its line. */}
+          {item && <span className={progress?.has(node.id) ? 'sr-only' : undefined}>Standard</span>}
           {progress?.has(node.id) && <span className="system-progress">{progress.get(node.id)}</span>}
           {fidelityShort[node.fidelity] && !review && <span>{fidelityShort[node.fidelity]}</span>}
           {review && <span className={status === 'pending' ? 'sr-only' : `system-status is-${status}`}>
