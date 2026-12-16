@@ -6,7 +6,7 @@
 import { Quaternion, Euler, Triangle, Vector3 } from 'three';
 import { faceKey } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
-import type { CadDocument, Study, StudyFixture, StudyLoad, StudyTarget } from '../precision/documents';
+import { isPrintSetup, type CadDocument, type Study, type StudyFixture, type StudyLoad, type StudyTarget } from '../precision/documents';
 import { mateFrames } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { checkStudy, loadVector, mateLabel, subjectOf, type KnownFaces } from '../precision/studies';
@@ -105,7 +105,8 @@ export function solveSpec(document: CadDocument, study: Study, solid: KernelSoli
   const materialId = subject.part.material.materialId;
   const setup = subject.part.manufacturing;
   // The build direction is already stated in the part's own axes.
-  const printing: SolvePrinting | null = setup
+  // Only a print is weaker in one direction; anything else is solved as solid material.
+  const printing: SolvePrinting | null = isPrintSetup(setup)
     ? { process: setup.process, build_direction: [...setup.buildDirection], infill_percent: setup.process === 'fdm' ? setup.infillPercent : null } : null;
   return {
     spec: {

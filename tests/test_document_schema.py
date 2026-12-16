@@ -161,23 +161,25 @@ def test_a_2_8_document_opens_with_its_content(saved_name: str, current_name: st
     "saved_name",
     [
         f"v{version}-{kind}"
-        for version in ("29", "210", "211", "212", "213", "214")
+        for version in ("29", "210", "211", "212", "213", "214", "215")
         for kind in ("part.mfpart.json", "assembly.mfassembly.json", "standard-parts.mfassembly.json")
     ]
-    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214")]
-    + ["v213-decided.mfassembly.json", "v214-decided.mfassembly.json", "v214-printed.mfpart.json"],
+    + [f"v{version}-studied.mfassembly.json" for version in ("211", "212", "213", "214", "215")]
+    + [f"v{version}-decided.mfassembly.json" for version in ("213", "214", "215")]
+    + ["v214-printed.mfpart.json", "v215-printed.mfpart.json"],
 )
 def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None:
     saved = load(saved_name)
-    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14")
+    assert saved["schema_version"] in ("2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15")
     opened = dump_document(read_document(saved))
     schema_validator().validate(opened)
     # Nothing changes but the version and, before wiring, an assembly's two empty lists.
     assert opened == load_current(saved_name)
     assert "assumptions" not in opened["document"]
+    # A part had no print setup before 2.14.
     if "printed" not in saved_name:
         assert "manufacturing" not in json.dumps(opened)
-    if saved["schema_version"] not in ("2.13", "2.14"):
+    if saved["schema_version"] not in ("2.13", "2.14", "2.15"):
         assert "decisions" not in opened["document"]
     if saved["schema_version"] in ("2.9", "2.10"):
         assert "studies" not in opened["document"]
@@ -189,6 +191,25 @@ def test_a_2_9_or_later_document_opens_with_its_content(saved_name: str) -> None
         {"process": "fdm", "buildDirection": [0, 0, 1], "layerHeightMm": 0.2, "infillPercent": 20},
         {"process": "sla", "buildDirection": [1, 0, 0], "layerHeightMm": 0.05},
         {"process": "sls", "buildDirection": [0, -0.6, 0.8], "layerHeightMm": 0.1},
+        {
+            "process": "fdm", "buildDirection": [0, 0, 1], "layerHeightMm": 0.2, "infillPercent": 20,
+            "machine": {
+                "id": "shop-printer", "name": "Shop printer", "process": "fdm", "materials": ["mat-petg-generic"],
+                "limits": {
+                    "buildVolumeMm": {"value": [300, 300, 300], "source": None},
+                    "layerHeightMm": {"value": [0.1, 0.3], "source": None},
+                    "minWallMm": {
+                        "value": 1.2, "note": "Our nozzle.",
+                        "source": {"title": "Maker’s page", "url": "https://example.org/printer"},
+                    },
+                    "maxOverhangDeg": {"value": None, "source": None},
+                },
+            },
+        },
+        {"process": "cnc-milling", "buildDirection": [0, 0, 1]},
+        {"process": "sheet-metal", "buildDirection": [0, 1, 0]},
+        {"process": "sand-casting", "buildDirection": [0, 0, 1], "feedstock": "aluminum"},
+        {"process": "injection-molding", "buildDirection": [0, 0, 1], "feedstock": "abs"},
     ],
     ids=lambda setup: setup["process"],
 )

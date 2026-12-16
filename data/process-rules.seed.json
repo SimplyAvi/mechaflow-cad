@@ -1,0 +1,181 @@
+{
+  "note": "Process rules and machine profiles. Every limit names the published page it was read from, on the date below. Published guidance is a starting point, not a measurement of any machine, shop or foundry. Lengths are millimetres, angles degrees from vertical for overhangs and from the pull direction for draft, shrinkage percent.",
+  "retrieved": "2026-12-16",
+  "metals": ["mat-aluminum-6061-t6", "mat-low-carbon-steel"],
+  "sources": {
+    "hubs-3dp": { "title": "Protolabs Network: key design considerations for 3D printing", "url": "https://www.hubs.com/knowledge-base/key-design-considerations-3d-printing/" },
+    "hubs-fdm": { "title": "Protolabs Network: how to design parts for FDM 3D printing", "url": "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/" },
+    "hubs-sla": { "title": "Protolabs Network: how to design parts for SLA 3D printing", "url": "https://www.hubs.com/knowledge-base/how-design-parts-sla-3d-printing/" },
+    "hubs-sls": { "title": "Protolabs Network: how to design parts for SLS 3D printing", "url": "https://www.hubs.com/knowledge-base/how-design-parts-sls-3d-printing/" },
+    "hubs-cnc": { "title": "Protolabs Network: how to design parts for CNC machining", "url": "https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/" },
+    "protolabs-mill": { "title": "Protolabs: CNC milling design guidelines", "url": "https://www.protolabs.com/services/cnc-machining/cnc-milling/design-guidelines/" },
+    "protolabs-sheet": { "title": "Protolabs: sheet metal fabrication design guidelines", "url": "https://www.protolabs.com/services/sheet-metal-fabrication/design-guidelines/" },
+    "protolabs-mold": { "title": "Protolabs: plastic injection molding design guidelines", "url": "https://www.protolabs.com/services/injection-molding/plastic-injection-molding/design-guidelines/" },
+    "foundry-sand": { "title": "metal-castings.com: sand casting design guidelines", "url": "https://metal-castings.com/sand-casting-design-guidelines-draft-angles-wall-thickness-tolerances/" },
+    "nptel-molding": { "title": "NPTEL: injection moulding notes, thermoplastic shrinkage (after Bralla, Design for Manufacturability Handbook)", "url": "https://archive.nptel.ac.in/content/storage2/courses/107103012/module2/lec4.pdf" },
+    "mit-casting": { "title": "MIT 2.008: metal casting lecture, typical shrinkage allowance", "url": "https://web.mit.edu/2.008/www/lectures/2.008_13Casting_05S_print.pdf" },
+    "creality-ender3v3": { "title": "Creality: Ender-3 V3 specifications", "url": "https://www.creality.com/products/creality-ender-3-v3" },
+    "prusa-mk4s": { "title": "Prusa Research: Original Prusa MK4S specifications", "url": "https://www.prusa3d.com/product/original-prusa-mk4s-3d-printer/" },
+    "prusa-mini": { "title": "Prusa Research: Original Prusa MINI+ specifications", "url": "https://www.prusa3d.com/product/original-prusa-mini-semi-assembled/" },
+    "prusa-sl1s": { "title": "Prusa Research: Original Prusa SL1S SPEED specifications", "url": "https://www.prusa3d.com/product/original-prusa-sl1s-speed-3d-printer/" },
+    "formlabs-form4": { "title": "Formlabs: Form 4 specifications", "url": "https://formlabs.com/3d-printers/form-4/" },
+    "formlabs-form4-design": { "title": "Formlabs: design specifications for Form 4 generation printers", "url": "https://formlabs.com/support/Design-specifications-for-3D-models-Form-4-generation/" },
+    "formlabs-fuse": { "title": "Formlabs: Fuse 1+ specifications", "url": "https://formlabs.com/3d-printers/fuse-1/" }
+  },
+  "profiles": [
+    {
+      "id": "generic-fdm",
+      "name": "Generic desktop filament printer",
+      "process": "fdm",
+      "limits": {
+        "buildVolumeMm": { "value": [220, 220, 250], "source": "creality-ender3v3", "note": "A common desktop size, assumed until you choose your printer." },
+        "nozzleMm": { "value": 0.4, "source": "creality-ender3v3" },
+        "layerHeightMm": { "value": [0.1, 0.35], "source": "creality-ender3v3" },
+        "minWallMm": { "value": 0.8, "source": "hubs-3dp" },
+        "maxOverhangDeg": { "value": 45, "source": "hubs-fdm" }
+      },
+      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-carbon-fiber-nylon"]
+    },
+    {
+      "id": "prusa-mk4s",
+      "name": "Original Prusa MK4S",
+      "process": "fdm",
+      "limits": {
+        "buildVolumeMm": { "value": [250, 210, 220], "source": "prusa-mk4s" },
+        "nozzleMm": { "value": 0.4, "source": "prusa-mk4s" },
+        "layerHeightMm": { "value": [0.05, 0.3], "source": "prusa-mk4s" },
+        "minWallMm": { "value": 0.8, "source": "hubs-3dp" },
+        "maxOverhangDeg": { "value": 45, "source": "hubs-fdm", "note": "Prusa states up to 75° with this printer’s cooling and print profiles. 45° is the general design rule." }
+      },
+      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-carbon-fiber-nylon"]
+    },
+    {
+      "id": "prusa-mini-plus",
+      "name": "Original Prusa MINI+",
+      "process": "fdm",
+      "limits": {
+        "buildVolumeMm": { "value": [180, 180, 180], "source": "prusa-mini" },
+        "nozzleMm": { "value": 0.4, "source": "prusa-mini" },
+        "layerHeightMm": { "value": [0.05, 0.25], "source": "prusa-mini" },
+        "minWallMm": { "value": 0.8, "source": "hubs-3dp" },
+        "maxOverhangDeg": { "value": 45, "source": "hubs-fdm" }
+      },
+      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-carbon-fiber-nylon"]
+    },
+    {
+      "id": "generic-sla",
+      "name": "Generic desktop resin printer",
+      "process": "sla",
+      "limits": {
+        "buildVolumeMm": { "value": [145, 145, 175], "source": "hubs-sla" },
+        "layerHeightMm": { "value": [0.025, 0.2], "source": "hubs-sla" },
+        "minWallMm": { "value": 0.6, "source": "hubs-sla", "note": "For walls joined on fewer than two sides. Supported walls can be 0.4 mm." },
+        "maxOverhangDeg": { "value": 71, "source": "hubs-sla", "note": "Without support, at least 19° from level." },
+        "minHoleMm": { "value": 0.8, "source": "hubs-sla" }
+      },
+      "materials": ["mat-sla-resin-generic"]
+    },
+    {
+      "id": "formlabs-form4",
+      "name": "Formlabs Form 4",
+      "process": "sla",
+      "limits": {
+        "buildVolumeMm": { "value": [200, 125, 210], "source": "formlabs-form4" },
+        "xyResolutionMm": { "value": 0.05, "source": "formlabs-form4" },
+        "layerHeightMm": { "value": [0.025, 0.2], "source": "formlabs-form4" },
+        "minWallMm": { "value": 0.2, "source": "formlabs-form4-design", "note": "Measured with Grey Resin V5 at 50 µm layers." },
+        "maxOverhangDeg": { "value": 80, "source": "formlabs-form4-design", "note": "Without support, at least 10° from level." },
+        "minHoleMm": { "value": 0.5, "source": "formlabs-form4-design" }
+      },
+      "materials": ["mat-sla-resin-generic"]
+    },
+    {
+      "id": "prusa-sl1s",
+      "name": "Original Prusa SL1S SPEED",
+      "process": "sla",
+      "limits": {
+        "buildVolumeMm": { "value": [127, 80, 150], "source": "prusa-sl1s" },
+        "layerHeightMm": { "value": [0.025, 0.1], "source": "prusa-sl1s" },
+        "minWallMm": { "value": 0.6, "source": "hubs-sla" },
+        "maxOverhangDeg": { "value": 71, "source": "hubs-sla" },
+        "minHoleMm": { "value": 0.8, "source": "hubs-sla" }
+      },
+      "materials": ["mat-sla-resin-generic"]
+    },
+    {
+      "id": "generic-sls",
+      "name": "Generic small powder-bed printer",
+      "process": "sls",
+      "limits": {
+        "buildVolumeMm": { "value": [165, 165, 300], "source": "formlabs-fuse", "note": "The size of a Formlabs Fuse 1+, assumed until you choose your printer." },
+        "minWallMm": { "value": 0.8, "source": "hubs-sls", "note": "For PA12. Carbon-filled polyamide needs up to 2 mm." },
+        "maxOverhangDeg": { "value": null, "source": "hubs-sls", "note": "The powder holds overhangs, so no support is needed." },
+        "minHoleMm": { "value": 1.5, "source": "hubs-sls" }
+      },
+      "materials": ["mat-pa12-sls", "mat-carbon-fiber-nylon"]
+    },
+    {
+      "id": "generic-cnc",
+      "name": "3-axis CNC mill, aluminum work size",
+      "process": "cnc-milling",
+      "limits": {
+        "buildVolumeMm": { "value": [559, 356, 95.3], "source": "protolabs-mill", "note": "The largest aluminum part one online shop takes on 3 axes. Plastics there are limited to 19.1 mm deep." },
+        "minWallMetalMm": { "value": 0.8, "source": "hubs-cnc", "note": "0.5 mm is given as feasible, case by case." },
+        "minWallPlasticMm": { "value": 1.5, "source": "hubs-cnc", "note": "1.0 mm is given as feasible, case by case." },
+        "minHoleMm": { "value": 2.5, "source": "hubs-cnc", "note": "Smaller holes are micro-machining." },
+        "maxHoleDepthRatio": { "value": 4, "source": "hubs-cnc" },
+        "cornerRadiusDepthRatio": { "value": 0.3333, "source": "hubs-cnc" }
+      },
+      "materials": ["mat-aluminum-6061-t6", "mat-low-carbon-steel"]
+    },
+    {
+      "id": "generic-sheet",
+      "name": "Press brake and laser, online-shop limits",
+      "process": "sheet-metal",
+      "limits": {
+        "buildVolumeMm": { "value": [990.6, 1193.8, 6.35], "source": "protolabs-sheet", "note": "Largest blank, and thickest sheet." },
+        "thicknessMm": { "value": [0.609, 6.35], "source": "protolabs-sheet" },
+        "minHoleThicknessRatio": { "value": 1, "source": "protolabs-sheet", "note": "Holes at least as wide as the sheet is thick." },
+        "minFlangeThicknessRatio": { "value": 4, "source": "protolabs-sheet" },
+        "bendRadiusMm": { "value": 0.762, "source": "protolabs-sheet", "note": "The smallest standard tool." }
+      },
+      "materials": ["mat-aluminum-6061-t6", "mat-low-carbon-steel"]
+    }
+  ],
+  "processes": {
+    "fdm": { "name": "FDM 3D printing", "shortName": "FDM", "family": "print", "defaultProfile": "generic-fdm" },
+    "sla": { "name": "SLA 3D printing", "shortName": "SLA", "family": "print", "defaultProfile": "generic-sla" },
+    "sls": { "name": "SLS 3D printing", "shortName": "SLS", "family": "print", "defaultProfile": "generic-sls" },
+    "cnc-milling": { "name": "CNC milling", "shortName": "CNC", "family": "machine", "defaultProfile": "generic-cnc" },
+    "sheet-metal": { "name": "Sheet metal", "shortName": "Sheet metal", "family": "machine", "defaultProfile": "generic-sheet" },
+    "sand-casting": {
+      "name": "Sand casting",
+      "shortName": "Sand casting",
+      "family": "mold",
+      "feedstockLabel": "Cast metal",
+      "draftDeg": { "value": 1.5, "source": "foundry-sand", "note": "External walls. Internal ones need 2 to 5°." },
+      "feedstocks": [
+        { "id": "aluminum", "name": "Aluminum alloy", "materialIds": ["mat-aluminum-6061-t6"], "minWallMm": { "value": 3, "source": "foundry-sand" }, "shrinkagePercent": { "value": [1.3, 1.3], "source": "mit-casting" } },
+        { "id": "gray-iron", "name": "Gray cast iron", "materialIds": [], "minWallMm": { "value": 4, "source": "foundry-sand" }, "shrinkagePercent": { "value": [0.8, 1.3], "source": "mit-casting" } },
+        { "id": "carbon-steel", "name": "Carbon steel", "materialIds": ["mat-low-carbon-steel"], "minWallMm": { "value": 5, "source": "foundry-sand" }, "shrinkagePercent": { "value": [1.6, 2.1], "source": "mit-casting" } },
+        { "id": "brass", "name": "Brass", "materialIds": [], "minWallMm": { "value": 3, "source": "foundry-sand" }, "shrinkagePercent": { "value": [1.3, 1.3], "source": "mit-casting" } }
+      ]
+    },
+    "injection-molding": {
+      "name": "Injection molding",
+      "shortName": "Molding",
+      "family": "mold",
+      "feedstockLabel": "Molding plastic",
+      "draftDeg": { "value": 0.5, "source": "protolabs-mold", "note": "On vertical faces. 2° suits most situations, textures need 3 to 5°." },
+      "maxSizeMm": { "value": [480, 751, 203.2], "source": "protolabs-mold", "note": "203.2 mm deep only if the parting line runs through the middle of the part, else 101 mm." },
+      "feedstocks": [
+        { "id": "abs", "name": "ABS", "materialIds": [], "minWallMm": { "value": 1.143, "source": "protolabs-mold" }, "maxWallMm": { "value": 3.556, "source": "protolabs-mold" }, "shrinkagePercent": { "value": [0.3, 0.8], "source": "nptel-molding" } },
+        { "id": "acetal", "name": "Acetal", "materialIds": [], "minWallMm": { "value": 0.762, "source": "protolabs-mold" }, "maxWallMm": { "value": 3.048, "source": "protolabs-mold" }, "shrinkagePercent": { "value": [2, 2.5], "source": "nptel-molding" } },
+        { "id": "nylon", "name": "Nylon", "materialIds": ["mat-pa12-sls", "mat-carbon-fiber-nylon"], "minWallMm": { "value": 0.762, "source": "protolabs-mold" }, "maxWallMm": { "value": 2.921, "source": "protolabs-mold" }, "shrinkagePercent": { "value": [0.3, 1.5], "source": "nptel-molding" } },
+        { "id": "polycarbonate", "name": "Polycarbonate", "materialIds": [], "minWallMm": { "value": 1.016, "source": "protolabs-mold" }, "maxWallMm": { "value": 3.81, "source": "protolabs-mold" }, "shrinkagePercent": { "value": [0.5, 0.7], "source": "nptel-molding" } },
+        { "id": "polyethylene", "name": "Polyethylene", "materialIds": [], "minWallMm": { "value": 0.762, "source": "protolabs-mold" }, "maxWallMm": { "value": 5.08, "source": "protolabs-mold" }, "shrinkagePercent": { "value": [1.5, 5], "source": "nptel-molding" } },
+        { "id": "polypropylene", "name": "Polypropylene", "materialIds": [], "minWallMm": { "value": 0.889, "source": "protolabs-mold" }, "maxWallMm": { "value": 3.81, "source": "protolabs-mold" }, "shrinkagePercent": { "value": [1, 2.5], "source": "nptel-molding" } }
+      ]
+    }
+  }
+}

@@ -7,7 +7,7 @@ import {
 } from '../precision/documents';
 import { addMate } from '../precision/mates';
 import { extrudeSketch } from '../precision/partAuthoring';
-import { setPrintProcess, setPrintSetup } from '../precision/printing';
+import { setProcess, setSetup } from '../precision/printing';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { createStudy, putFixture, putLoad, studyFor, type KnownFaces } from '../precision/studies';
 import { faceLabels } from '../precision/topologyLabels';
@@ -79,8 +79,8 @@ describe('solve specification', () => {
       document = putLoad(putFixture(document, id, held({ kind: 'face', face: face('Left face') })), id, push(face('Right face')));
       return spec(prepare(document, null, study));
     };
-    const flat = setPrintProcess(plain, 'fdm');
-    const upright = setPrintSetup(flat, { ...flat.manufacturing!, buildDirection: [1, 0, 0] });
+    const flat = setProcess(plain, 'fdm');
+    const upright = setSetup(flat, { ...flat.manufacturing!, buildDirection: [1, 0, 0] });
 
     expect((await made(plain)).printing).toBeNull();
     expect((await made(flat)).printing).toEqual({ process: 'fdm', build_direction: [0, 0, 1], infill_percent: 20 });

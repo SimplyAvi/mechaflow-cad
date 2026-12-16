@@ -1518,6 +1518,64 @@ export const printProcess = (id: string, part: string): Step => ({
   },
 });
 
+/** The limits of a printer, a mill and a mold, each finding with the value measured, the
+ * limit and where the limit is from, and a printer of the user's own in place of the generic one. */
+export const processLimits = (id: string, part: string): Step => ({
+  id: `${id}.process-limits`,
+  title: `Check ${part} against a printer of your own, a mill and a mold, with each limit and its source shown`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const name = `${part} limits`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [60, 20, 0.5]);
+    const process = page.getByRole('combobox', { name: 'Manufacturing process' });
+    await process.selectOption({ label: 'FDM 3D printing' });
+
+    await page.getByRole('button', { name: /^Problems/ }).click();
+    const problems = page.getByRole('region', { name: 'Problems', exact: true });
+    const toCheck = problems.getByRole('list', { name: `To check in ${name}` }).getByRole('listitem');
+    const wall = toCheck.filter({ hasText: 'Wall thickness' });
+    await expect(wall).toContainText(/Measured\s*0\.5 mm/);
+    await expect(wall).toContainText(/Limit\s*at least 0\.8 mm/);
+    await expect(wall.getByRole('link', { name: /Protolabs Network/ })).toHaveAttribute('href', /^https:/);
+
+    // A printer of the user's own states its own wall, and the finding says whose it is.
+    await problems.getByRole('button', { name: `Set up ${name}` }).click();
+    const setup = page.getByRole('region', { name: `3D print of ${name}` });
+    await setup.getByRole('button', { name: 'Printer and machine profiles' }).click();
+    const editor = page.getByRole('dialog', { name: 'Printer and machine profiles' });
+    await expect(editor.getByRole('row', { name: /Build volume/ })).toContainText('220 × 220 × 250 mm');
+    await editor.getByRole('button', { name: 'Duplicate' }).click();
+    await editor.getByRole('textbox', { name: 'Name' }).fill('Fine nozzle printer');
+    await editor.getByRole('textbox', { name: 'Minimum wall', exact: true }).fill('0.4');
+    await editor.getByRole('button', { name: 'Save profile' }).click();
+    await expect(editor.getByRole('status')).toHaveText('Saved.');
+    await editor.getByRole('button', { name: 'Close' }).click();
+    await setup.getByRole('combobox', { name: 'Printer' }).selectOption({ label: 'Fine nozzle printer' });
+    const printed = setup.getByRole('list', { name: 'Printability checks' }).getByRole('listitem').filter({ hasText: 'Wall thickness' });
+    await expect(printed).toContainText(/OK.*Limit\s*at least 0\.4 mm\s*Source\s*Entered by you/s);
+
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await page.getByRole('button', { name: 'Print setup and checks' }).click();
+    await expect(setup.getByRole('combobox', { name: 'Printer' }).locator('option:checked')).toHaveText('Fine nozzle printer');
+    await expect(printed).toContainText('Entered by you');
+
+    // The same sheet, held against a mill and then a mold.
+    // The open setup follows the process.
+    await process.selectOption({ label: 'CNC milling' });
+    const milled = page.getByRole('region', { name: `Machining of ${name}` }).getByRole('list', { name: 'Process checks' }).getByRole('listitem');
+    await expect(milled.filter({ hasText: 'Wall thickness' })).toContainText(/Check.*Limit\s*at least 1\.5 mm/s);
+    await process.selectOption({ label: 'Injection molding' });
+    await page.getByRole('button', { name: /^Problems/ }).click();
+    await expect(toCheck.filter({ hasText: 'Draft' })).toContainText(/Measured\s*0°\s*Limit\s*at least 0\.5°/);
+    await expect(toCheck.filter({ hasText: 'Draft' }).getByRole('link', { name: /Protolabs/ })).toBeVisible();
+    await leaveWorkspace(context);
+  },
+});
+
 export const multiProject = (id: string, part: string): Step => ({
   id: `${id}.multi-project`,
   title: 'Switch between several open projects, each with its own designs and documents',

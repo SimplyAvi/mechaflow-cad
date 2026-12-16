@@ -1,29 +1,26 @@
-/* 3D printing a custom part: the process chosen on it, what that means for its strength
- * in each direction, whether its solid can be printed, and roughly how long it takes and
- * costs. Only the choice is stored. Everything else is worked out here from the document
- * and rests on the generic assumptions in data/print-processes.seed.json. */
+/* The process chosen on a custom part and, for 3D printing, what that means for its
+ * strength in each direction and roughly how long it takes and costs. Only the choice is
+ * stored. Everything else is worked out here from the document and rests on the generic
+ * assumptions in data/print-processes.seed.json. What the part must satisfy to be made is
+ * in findings.ts. */
 
 import data from '../../data/print-processes.seed.json';
-import type { KernelFace } from '../kernel/types';
-import { faceKey } from '../kernel/references';
 import { editDocument } from './documentFile';
-import type { PartDocument, PrintProcess, PrintSetup } from './documents';
+import {
+  isMoldSetup, isPrintSetup, type MachineProfile, type ManufacturingSetup, type PartDocument, type PrintProcess, type PrintSetup, type ProcessId,
+} from './documents';
+import type { CheckedSolid } from './findings';
 import { materialOptions } from './massProperties';
-import { createGeometry, type Vec3 } from './model';
-import { needsKernel, solidFeature, type Rebuilt } from './partSolid';
-import { buildFit, overhangs, thinnestWall, volumeAndArea, type Mesh } from './printChecks';
+import type { Vec3 } from './model';
+import { buildFit, overhangs, volumeAndArea } from './printChecks';
+import { isMoldProcess, machineFor, moldRules } from './processRules';
 
 interface MaterialAssumption { usdPerKg: number[]; acrossStrength: number; acrossStiffness: number }
 export interface ProcessProfile {
   name: string;
   shortName: string;
-  machine: string;
-  buildVolumeMm: number[];
   layerHeightsMm: number[];
   defaultLayerHeightMm: number;
-  minWallMm: number;
-  /** How far from vertical a surface may lean without support. Null needs no support. */
-  maxOverhangDeg: number | null;
   secondsPerLayer: number[];
   setupMinutes: number[];
   machineUsdPerHour: number[];
@@ -42,20 +39,48 @@ const FLOW_LAYER_MM = 0.2;
 
 /* The choice on the part */
 
-const save = (part: PartDocument, manufacturing: PrintSetup | undefined): PartDocument => editDocument(part, draft => {
+const save = (part: PartDocument, manufacturing: ManufacturingSetup | undefined): PartDocument => editDocument(part, draft => {
   if (manufacturing) draft.manufacturing = manufacturing;
   else delete draft.manufacturing;
 });
 
-/** Choose or clear the process. The way up is kept; layer height and infill are the process's own. */
-export function setPrintProcess(part: PartDocument, process: PrintProcess | null): PartDocument {
+/** Choose or clear the process. The direction is kept; everything else starts from the new
+ * process's own generic choices, and a mold starts from the part's material where it has rules. */
+export function setProcess(part: PartDocument, process: ProcessId | null): PartDocument {
   if (!process) return save(part, undefined);
+  const buildDirection = part.manufacturing?.buildDirection ?? [0, 0, 1] as Vec3;
+  if (isMoldProcess(process)) {
+    const { feedstocks } = moldRules(process);
+    const feedstock = feedstocks.find(item => item.materialIds.includes(part.material?.materialId ?? '')) ?? feedstocks[0];
+    return save(part, { process, buildDirection, feedstock: feedstock.id });
+  }
+  if (process === 'cnc-milling' || process === 'sheet-metal') return save(part, { process, buildDirection });
   const profile = printProcesses[process];
-  const base = { buildDirection: part.manufacturing?.buildDirection ?? [0, 0, 1] as Vec3, layerHeightMm: profile.defaultLayerHeightMm };
+  const base = { buildDirection, layerHeightMm: profile.defaultLayerHeightMm };
   return save(part, process === 'fdm' ? { ...base, process, infillPercent: profile.defaultInfillPercent! } : { ...base, process });
 }
 
-export const setPrintSetup = (part: PartDocument, setup: PrintSetup): PartDocument => save(part, setup);
+export const setSetup = (part: PartDocument, setup: ManufacturingSetup): PartDocument => save(part, setup);
+
+/** Check the part against another machine or shop. Null goes back to the generic profile. A
+ * print's layer height is brought inside what the machine prints. */
+export function setMachine(part: PartDocument, machine: MachineProfile | null): PartDocument {
+  const setup = part.manufacturing;
+  if (!setup || isMoldSetup(setup)) return part;
+  const { machine: _previous, ...rest } = setup;
+  const next = machine ? { ...rest, machine: structuredClone(machine) } : rest;
+  const range = machine?.limits.layerHeightMm?.value;
+  if (range && isPrintSetup(next)) next.layerHeightMm = Math.min(range[1], Math.max(range[0], next.layerHeightMm));
+  return save(part, next);
+}
+
+/** The layer heights offered for a print: the usual ones the machine can lay, and its ends. */
+export function layerChoices(setup: PrintSetup): number[] {
+  const usual = printProcesses[setup.process].layerHeightsMm, range = machineFor(setup).limits.layerHeightMm?.value;
+  if (!range) return usual;
+  const within = usual.filter(value => value >= range[0] && value <= range[1]);
+  return within.length ? within : [...new Set(range)];
+}
 
 export const axisDirections: { name: string; unit: Vec3 }[] = [
   { name: '+Z', unit: [0, 0, 1] }, { name: '−Z', unit: [0, 0, -1] },
@@ -72,11 +97,11 @@ export const directionText = (direction: Vec3): string =>
 const materialOf = (part: PartDocument) => materialOptions.find(item => item.materialId === part.material?.materialId);
 export const printsWith = (materialId: string, process: PrintProcess): boolean => materialId in printProcesses[process].materials;
 
-/** Why the part's material cannot be used for its process, or nothing. */
+/** Why the part's material cannot be used for its print process, or nothing. */
 export function printMaterialProblem(part: PartDocument): string | undefined {
-  const process = part.manufacturing?.process;
-  if (!process || !part.material || printsWith(part.material.materialId, process)) return undefined;
-  return `${part.material.name} is not a material ${printProcesses[process].shortName} printing uses here. Choose one that is, or change the process.`;
+  const setup = part.manufacturing;
+  if (!isPrintSetup(setup) || !part.material || printsWith(part.material.materialId, setup.process)) return undefined;
+  return `${part.material.name} is not a material ${printProcesses[setup.process].shortName} printing uses here. Choose one that is, or change the process.`;
 }
 
 export interface Directional { stiffnessGpa: number; strengthMpa: number }
@@ -94,7 +119,8 @@ export interface PrintedMaterial {
 
 export function printMaterial(part: PartDocument): PrintedMaterial | null {
   const setup = part.manufacturing, material = materialOf(part);
-  const assumed = setup && material && printProcesses[setup.process].materials[material.materialId];
+  if (!isPrintSetup(setup) || !material) return null;
+  const assumed = printProcesses[setup.process].materials[material.materialId];
   if (!assumed) return null;
   const inLayer = { stiffnessGpa: material.elasticModulusGpa!, strengthMpa: material.tensileStrengthMpa! };
   return {
@@ -107,80 +133,6 @@ export function printMaterial(part: PartDocument): PrintedMaterial | null {
         ? [`These are values for solid material. At ${setup.infillPercent}% infill the part is weaker and less stiff, by an amount not estimated here.`] : [],
     ],
   };
-}
-
-/* The solid to check */
-
-export interface PrintSolid {
-  mesh: Mesh;
-  /** The kernel's named faces and their triangles, where it has built them. */
-  faces: KernelFace[];
-}
-
-/** The part's solid as triangles, or why there is none to check. */
-export function printSolid(part: PartDocument, rebuilt: Rebuilt): PrintSolid | { problem: string } | { building: true } {
-  if (!part.body) return { problem: 'Model this part to check it and estimate the print.' };
-  const base = part.features.find(feature => feature.id === part.body!.featureId);
-  if (base?.kind === 'imported-primitive' && base.primitive.kind === 'stack') return { problem: 'This imported shape is made of overlapping pieces, so it cannot be checked.' };
-  const exact = rebuilt(part);
-  if (exact) return { mesh: exact.solid, faces: exact.solid.faces };
-  if (needsKernel(part) || base?.kind === 'extrude') return { building: true };
-  const geometry = createGeometry(solidFeature(part)!);
-  const mesh = { positions: geometry.getAttribute('position').array.slice(), indices: geometry.getIndex()?.array.slice() ?? null };
-  geometry.dispose();
-  return { mesh, faces: [] };
-}
-
-/* Printability */
-
-export interface PrintFinding {
-  id: 'fit' | 'wall' | 'overhang';
-  title: string;
-  state: 'ok' | 'warning' | 'not-needed';
-  detail: string;
-  /** Keys of the faces concerned, the largest first. */
-  faces: string[];
-}
-
-const mm = (value: number) => `${Number(value.toPrecision(3))} mm`;
-const box = (size: readonly number[]) => `${size.map(value => Number(value.toPrecision(3))).join(' × ')} mm`;
-
-function facesAt(solid: PrintSolid, triangles: number[]): string[] {
-  return solid.faces.filter(face => triangles.some(triangle => triangle >= face.triangleStart && triangle < face.triangleStart + face.triangleCount))
-    .sort((a, b) => b.areaMm2 - a.areaMm2).map(face => faceKey(face.ref));
-}
-
-export function printFindings(solid: PrintSolid, setup: PrintSetup): PrintFinding[] {
-  const profile = printProcesses[setup.process];
-  const { sizeMm, fits } = buildFit(solid.mesh, setup.buildDirection, profile.buildVolumeMm as unknown as Vec3);
-  const size: PrintFinding = {
-    id: 'fit', title: 'Fits the printer', state: fits ? 'ok' : 'warning', faces: [],
-    detail: fits
-      ? `${box(sizeMm)} this way up, inside ${box(profile.buildVolumeMm)}.`
-      : `${box(sizeMm)} this way up does not fit ${box(profile.buildVolumeMm)}. Turn it, split it or use a larger printer.`,
-  };
-
-  const thin = thinnestWall(solid.mesh);
-  // The mesh sits a hair inside curved surfaces.
-  const tooThin = thin !== null && thin.thicknessMm < profile.minWallMm - 0.005;
-  const wall: PrintFinding = {
-    id: 'wall', title: 'Wall thickness', state: tooThin ? 'warning' : 'ok', faces: tooThin ? facesAt(solid, [thin.triangle]) : [],
-    detail: tooThin
-      ? `About ${mm(thin.thicknessMm)} at the thinnest, under the ${mm(profile.minWallMm)} assumed for ${profile.shortName}. It may not print, or may break.`
-      : `No wall under ${mm(profile.minWallMm)} found${thin ? `; the thinnest sampled is ${mm(thin.thicknessMm)}` : ''}.`,
-  };
-
-  if (profile.maxOverhangDeg === null) {
-    return [size, wall, { id: 'overhang', title: 'Overhangs', state: 'not-needed', faces: [], detail: `${profile.shortName} prints in a bed of powder, which holds overhangs without supports.` }];
-  }
-  const hanging = overhangs(solid.mesh, setup.buildDirection, profile.maxOverhangDeg);
-  const needs = hanging.areaMm2 > 0.5;
-  return [size, wall, {
-    id: 'overhang', title: 'Overhangs', state: needs ? 'warning' : 'ok', faces: needs ? facesAt(solid, hanging.triangles) : [],
-    detail: needs
-      ? `${Number(hanging.areaMm2.toPrecision(3))} mm² leans more than ${profile.maxOverhangDeg}° from vertical and needs support, or another way up.`
-      : `Nothing leans more than ${profile.maxOverhangDeg}° from vertical, so no support is expected.`,
-  }];
 }
 
 /* Time and cost, always as ranges */
@@ -198,18 +150,23 @@ export const hoursText = (hours: number): string =>
 export const usdText = (usd: number): string => `$${usd < 10 ? usd.toFixed(2) : Math.round(usd)}`;
 
 const range = <T,>(of: (end: 0 | 1) => T): [T, T] => [of(0), of(1)];
+const mm = (value: number) => `${Number(value.toPrecision(3))} mm`;
+const box = (size: readonly number[]) => `${size.map(value => Number(value.toPrecision(3))).join(' × ')} mm`;
 const cm3 = (mm3: number) => `${Number((mm3 / 1000).toPrecision(3))} cm³`;
 const supportText = (mm3: number) => mm3 > 0 ? `${cm3(mm3)} of support` : 'no support';
 
 /** One copy printed alone. Null when it does not fit the printer, so cannot be printed whole. */
-export function estimatePrint(part: PartDocument, solid: PrintSolid): PrintEstimate | null {
-  const setup = part.manufacturing!, profile = printProcesses[setup.process];
-  const { sizeMm, fits } = buildFit(solid.mesh, setup.buildDirection, profile.buildVolumeMm as unknown as Vec3);
+export function estimatePrint(part: PartDocument, solid: CheckedSolid): PrintEstimate | null {
+  const setup = part.manufacturing;
+  if (!isPrintSetup(setup)) return null;
+  const profile = printProcesses[setup.process], machine = machineFor(setup);
+  const volume = machine.limits.buildVolumeMm?.value, lean = machine.limits.maxOverhangDeg?.value ?? null;
+  const { sizeMm, fits } = buildFit(solid.mesh, setup.buildDirection, volume ?? [1e9, 1e9, 1e9]);
   if (!fits) return null;
   const { volumeMm3, areaMm2 } = volumeAndArea(solid.mesh);
   const layers = Math.max(1, Math.ceil(sizeMm[2] / setup.layerHeightMm - 1e-6));
-  const support = profile.maxOverhangDeg === null ? 0
-    : overhangs(solid.mesh, setup.buildDirection, profile.maxOverhangDeg).columnMm3 * profile.supportDensity!;
+  const support = lean === null ? 0
+    : overhangs(solid.mesh, setup.buildDirection, lean).columnMm3 * profile.supportDensity!;
   const [perLayer, warmUp] = [profile.secondsPerLayer, profile.setupMinutes];
 
   let printed: [number, number], seconds: [number, number], how: string[];
@@ -249,7 +206,7 @@ export function estimatePrint(part: PartDocument, solid: PrintSolid): PrintEstim
   return {
     layers, hours, usd,
     assumptions: [
-      `One copy, printed alone on ${profile.machine} with a ${box(profile.buildVolumeMm)} build volume.`,
+      `One copy, printed alone. Printer profile: ${machine.name}${volume ? `, ${box(volume)} build volume` : ''}.`,
       `${layers} ${layers === 1 ? 'layer' : 'layers'} of ${setup.layerHeightMm} mm, building toward ${directionText(setup.buildDirection)}.`,
       ...how,
       assumed ? `${material.name} at $${assumed.usdPerKg[0]} to $${assumed.usdPerKg[1]} per kg, and machine time at $${profile.machineUsdPerHour[0]} to $${profile.machineUsdPerHour[1]} an hour.`

@@ -52,14 +52,20 @@ import v213Part from '../../tests/fixtures/documents/v213-part.mfpart.json';
 import v213StandardParts from '../../tests/fixtures/documents/v213-standard-parts.mfassembly.json';
 import v213Studied from '../../tests/fixtures/documents/v213-studied.mfassembly.json';
 import v213Decided from '../../tests/fixtures/documents/v213-decided.mfassembly.json';
-import printed from '../../tests/fixtures/documents/printed.mfpart.json';
-import invalidPrintCases from '../../tests/fixtures/documents/invalid-print-cases.json';
 import v214Assembly from '../../tests/fixtures/documents/v214-assembly.mfassembly.json';
-import v214Decided from '../../tests/fixtures/documents/v214-decided.mfassembly.json';
 import v214Part from '../../tests/fixtures/documents/v214-part.mfpart.json';
-import v214Printed from '../../tests/fixtures/documents/v214-printed.mfpart.json';
 import v214StandardParts from '../../tests/fixtures/documents/v214-standard-parts.mfassembly.json';
 import v214Studied from '../../tests/fixtures/documents/v214-studied.mfassembly.json';
+import v215Assembly from '../../tests/fixtures/documents/v215-assembly.mfassembly.json';
+import v215Decided from '../../tests/fixtures/documents/v215-decided.mfassembly.json';
+import v215Part from '../../tests/fixtures/documents/v215-part.mfpart.json';
+import v215Printed from '../../tests/fixtures/documents/v215-printed.mfpart.json';
+import v215StandardParts from '../../tests/fixtures/documents/v215-standard-parts.mfassembly.json';
+import v215Studied from '../../tests/fixtures/documents/v215-studied.mfassembly.json';
+import v214Decided from '../../tests/fixtures/documents/v214-decided.mfassembly.json';
+import v214Printed from '../../tests/fixtures/documents/v214-printed.mfpart.json';
+import printed from '../../tests/fixtures/documents/printed.mfpart.json';
+import invalidPrintCases from '../../tests/fixtures/documents/invalid-print-cases.json';
 import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
@@ -208,6 +214,9 @@ describe('earlier saved documents', () => {
     ['2.14 part', v214Part, featured], ['2.14 assembly', v214Assembly, full],
     ['2.14 assembly of library parts', v214StandardParts, standardParts], ['2.14 studied assembly', v214Studied, studied],
     ['2.14 decided assembly', v214Decided, decided], ['2.14 printed part', v214Printed, printed],
+    ['2.15 part', v215Part, featured], ['2.15 assembly', v215Assembly, full],
+    ['2.15 assembly of library parts', v215StandardParts, standardParts], ['2.15 studied assembly', v215Studied, studied],
+    ['2.15 decided assembly', v215Decided, decided], ['2.15 printed part', v215Printed, printed],
   ])('opens a saved %s from an earlier release', (name, saved, expected) => {
     expect(name.startsWith(saved.schema_version)).toBe(true);
     expect(openDocument(saved)).toEqual(expected);

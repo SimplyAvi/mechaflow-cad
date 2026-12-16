@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, MachineProfile, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, isStandardPart, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -11,6 +11,12 @@ import { validateManagedReference } from './managedPaths';
  * What follows it here is what a schema cannot say: identities and references. */
 
 const fail = (message: string): never => { throw Error(message); };
+/** A range in a machine profile that runs from high to low, which its shape cannot rule out. */
+export function rangeProblem({ limits }: MachineProfile): string | undefined {
+  return [limits.layerHeightMm, limits.thicknessMm].some(range => range && range.value[0] > range.value[1])
+    ? 'A range runs from its lowest value to its highest.' : undefined;
+}
+
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('Expected a native document object.');
   return value as Record<string, unknown>;
@@ -145,8 +151,13 @@ function part(doc: PartDocument): void {
   const targets = (doc.studies ?? []).flatMap(study => [...study.fixtures, ...study.loads]).flatMap(record => 'target' in record ? [record.target] : []);
   if (targets.some(target => target.kind === 'mate')) fail('A part study has no mates to bind to.');
   if (doc.manufacturing) {
-    if (isStandardPart(doc)) fail('A standard part is bought, not printed.');
+    if (isStandardPart(doc)) fail('A standard part is bought, not made.');
     if (Math.abs(Math.hypot(...doc.manufacturing.buildDirection) - 1) > 1e-6) fail('A build direction is a unit vector.');
+    if ('machine' in doc.manufacturing && doc.manufacturing.machine) {
+      if (doc.manufacturing.machine.process !== doc.manufacturing.process) fail('The machine profile is for another process.');
+      const backwards = rangeProblem(doc.manufacturing.machine);
+      if (backwards) fail(backwards);
+    }
   }
   unique(doc.ports);
   for (const port of doc.ports) {
