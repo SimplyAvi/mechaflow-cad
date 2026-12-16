@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Films the exported 3MF open in PrusaSlicer, then its layer preview, as the clip that
-// follows step S11. macOS only, and it needs a screen you allow it to use: it opens
+// Films the exported 3MF open in PrusaSlicer, then the layers the app's own slice made,
+// as the clip that follows step S11. macOS only, and it needs a screen you allow it to use: it opens
 // PrusaSlicer's windows, captures those windows alone, and closes what it opened.
 //   node scripts/video/prusaslicer.mjs [--out video-out]
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -51,9 +51,11 @@ async function picture(args, file) {
   }
 }
 
-// PrusaSlicer's default speeds: the layers to look at, not a file to print.
-const gcode = join(work, 'base-plate.gcode');
-execFileSync(slicer, ['--export-gcode', '--output', gcode, model], { stdio: 'ignore' });
+// The G-code behind the figures the recording shows: the newest one the app's service made.
+const runs = join(out, 'api-artifacts', 'slicer');
+const gcode = readdirSync(runs).map((run) => join(runs, run, 'Base plate.gcode')).filter(existsSync)
+  .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+if (!gcode) throw new Error(`No slice of the base plate under ${runs}. Record the walkthrough first.`);
 
 const opened = join(work, 'opened.png');
 const layers = join(work, 'layers.png');
@@ -62,9 +64,10 @@ await picture(['--gcodeviewer', gcode], layers);
 
 const length = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', narration]).toString()) + 1;
 const half = (length / 2).toFixed(3);
-const fit = 'scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2:color=0x263444,setsar=1,fps=25,format=yuv420p';
+// A wide window is trimmed at its empty side, keeping the side panel that says what is shown.
+const fit = (x) => `crop='min(iw,ih*1.7)':ih:${x}:0,scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2:color=0x263444,setsar=1,fps=25,format=yuv420p`;
 const insert = join(out, 'inserts', 'S11.mp4');
 rmSync(insert, { force: true });
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-t', half, '-i', opened, '-loop', '1', '-t', half, '-i', layers,
-  '-filter_complex', `[0:v]${fit}[a];[1:v]${fit}[b];[a][b]concat=n=2:v=1[v]`, '-map', '[v]', '-c:v', 'libx264', '-crf', '18', insert]);
+  '-filter_complex', `[0:v]${fit('iw-ow')}[a];[1:v]${fit('0')}[b];[a][b]concat=n=2:v=1[v]`, '-map', '[v]', '-c:v', 'libx264', '-crf', '18', insert]);
 console.log(`${insert} (${length.toFixed(1)} s)`);

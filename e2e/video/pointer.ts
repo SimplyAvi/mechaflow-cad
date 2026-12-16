@@ -35,6 +35,13 @@ export async function showPointer(context: BrowserContext): Promise<void> {
 
 type Action = 'click' | 'check' | 'selectOption' | 'press' | 'fill' | 'hover';
 
+let glide = 420;
+
+/** Repetitive work, such as drawing a second bar the same way, is filmed at a quicker pace. */
+export const quicken = (quick: boolean): void => {
+  glide = quick ? 100 : 420;
+};
+
 /** Makes every locator action, the shared journey helpers' included, walk the pointer there first. */
 export function glideBeforeActions(page: Page): void {
   const prototype = Object.getPrototypeOf(page.locator('body')) as Record<Action, (this: Locator, ...args: unknown[]) => Promise<unknown>>;
@@ -46,7 +53,7 @@ export function glideBeforeActions(page: Page): void {
       const box = await this.boundingBox({ timeout: 2000 }).catch(() => null);
       if (box) {
         await this.page().mouse.move(box.x + Math.min(box.width / 2, 160), box.y + box.height / 2);
-        await this.page().waitForTimeout(420);
+        await this.page().waitForTimeout(glide);
       }
       return original.apply(this, args);
     };

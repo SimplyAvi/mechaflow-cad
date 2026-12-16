@@ -4,7 +4,8 @@ import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
 import { component, documentCommand, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { assembly } from './design';
-import { beat, outputDirectory, scrollThrough, type, type Actions } from './film';
+import { beat, outputDirectory, rest, scrollThrough, type, type Actions } from './film';
+import { quicken } from './pointer';
 
 /** Accepts every suggestion waiting in the queue, top one first. */
 const acceptAll = async (page: Page): Promise<void> => {
@@ -78,8 +79,8 @@ export const prove: Actions = {
     actions: async ({ page }) => {
       await page.getByRole('button', { name: 'Print setup and checks' }).click();
       const print = page.getByRole('region', { name: '3D print of Base plate' });
-      await beat(page, 2000);
-      await scrollThrough(page, print, 1100);
+      await beat(page, 4500);
+      await scrollThrough(page, print, 960, 420);
     },
     check: async ({ page, expect }) => {
       const print = page.getByRole('region', { name: '3D print of Base plate' });
@@ -127,7 +128,14 @@ export const prove: Actions = {
       await beat(page, 2500);
       const tolerances = drawing.getByRole('combobox', { name: 'General tolerances' });
       await tolerances.selectOption({ index: 2 });
-      await beat(page, 1500);
+      await beat(page, 2000);
+      const zoom = drawing.getByRole('group', { name: 'Zoom' });
+      await zoom.getByRole('button', { name: 'Zoom in' }).click();
+      await zoom.getByRole('button', { name: 'Zoom in' }).click();
+      await drawing.getByRole('img', { name: '2D drawing of Base plate' }).hover();
+      await page.mouse.wheel(4000, 4000);
+      await beat(page, 3500);
+      await zoom.getByRole('button', { name: 'Fit' }).click();
       const download = page.waitForEvent('download');
       await drawing.getByRole('button', { name: 'Download PDF' }).click();
       await (await download).saveAs(join(outputDirectory, 'exports', 'base-plate-drawing.pdf'));
@@ -186,11 +194,13 @@ export const prove: Actions = {
     actions: async (context) => {
       const { page } = context;
       await backToDesign(page);
+      quicken(true);
       await place(context, 'Base plate');
       await modelBar(context, 'Upper arm link', [200, 40, 20]);
       await place(context, 'Upper arm link');
       await modelBar(context, 'Forearm link', [160, 30, 16]);
       await place(context, 'Forearm link');
+      quicken(false);
       await saveDocumentNamed(context, assembly);
     },
     check: async ({ page, expect }) => {
@@ -235,6 +245,7 @@ export const prove: Actions = {
   S19: {
     actions: async ({ page }) => {
       await documentCommand(page, 'Explode').click();
+      await rest(page);
       await beat(page, 3500);
     },
     check: async ({ page, expect }) => {

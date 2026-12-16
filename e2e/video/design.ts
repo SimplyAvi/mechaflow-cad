@@ -1,7 +1,7 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
 import { documentCommand, expectRecorded, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
-import { beat, scrollThrough, type, type Actions } from './film';
+import { beat, rest, scrollThrough, type, type Actions } from './film';
 
 const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 3D printed, 1 kg payload, 0.5 m reach, budget 300 euros';
 const sentence = 'An industrial pick-and-place arm with a two-finger gripper, 1 kg payload, 0.5 m reach';
@@ -120,6 +120,8 @@ export const design: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status')).toContainText('Fully defined');
+      await documentCommand(page, 'Fit').click();
+      await rest(page);
       await beat(page, 1500);
       await page.getByRole('button', { name: 'Finish sketch' }).first().click();
       await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');

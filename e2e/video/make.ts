@@ -52,13 +52,16 @@ export const make: Actions = {
       await beat(page, 1500);
       await panel.getByRole('button', { name: 'Connect 3 pins' }).click();
       await beat(page, 3000);
-      await scrollThrough(page, panel, 800);
+      await panel.getByRole('list', { name: 'Cable runs' }).scrollIntoViewIfNeeded();
+      await beat(page, 4000);
     },
     check: async (context) => {
       const { page, expect } = context;
       const panel = page.getByRole('complementary', { name: 'Wiring' });
       const nets = panel.getByRole('table', { name: /nets/i });
       for (const net of [/V\+/, /GND/, /PWM/]) await expect(nets.getByRole('row', { name: net }).first()).toBeVisible();
+      // One bend is tighter than the wire likes, and the router says so.
+      await expect(panel.getByRole('list', { name: 'Cable runs' })).toContainText('Bend of');
       await download(page, () => panel.getByRole('button', { name: 'Download WireViz' }).click(), 'harness.yml');
       await download(page, () => panel.getByRole('button', { name: 'Download CSV' }).click(), 'harness.csv');
       await documentCommand(page, 'Wiring').click();

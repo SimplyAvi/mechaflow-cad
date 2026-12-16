@@ -50,12 +50,17 @@ export const type = async (field: Locator, value: string): Promise<void> => {
   await field.pressSequentially(value, { delay: value.length > 40 ? 28 : 90 });
 };
 
+/** Takes the pointer off the ribbon, so its tooltip does not stay over the picture. */
+export const rest = async (page: Page): Promise<void> => {
+  if (recording) await page.mouse.move(640, 240);
+};
+
 /** Moves slowly down a long panel so it can be read. */
-export const scrollThrough = async (page: Page, over: Locator, distance: number): Promise<void> => {
+export const scrollThrough = async (page: Page, over: Locator, distance: number, pause = 220): Promise<void> => {
   await over.hover();
   for (let moved = 0; moved < distance; moved += 120) {
     await page.mouse.wheel(0, 120);
-    await beat(page, 220);
+    await beat(page, pause);
   }
 };
 
@@ -97,6 +102,7 @@ export async function runEpisode(episode: EpisodeId, steps: FilmStep[], context:
       try {
         await step.actions(context);
         await step.check(context);
+        if (await context.page.getByRole('tooltip').filter({ visible: true }).count()) await rest(context.page);
       } catch (error) {
         const screenshot = join(outputDirectory, 'failures', `${step.id}.png`);
         await context.page.screenshot({ path: screenshot });
