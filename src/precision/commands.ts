@@ -119,7 +119,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
   const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
   const editing = modeling.editor.draft?.kind;
   const modifier = feature && isModifier(feature) ? feature : null;
-  const onSolid = (label: string, kind: ModifierKind, run: () => void): Command => ({ label, expanded: editing === kind, reason: needSolid, run });
+  const onSolid = (label: string, kind: ModifierKind, hint: string, run: () => void): Command => ({ label, hint, expanded: editing === kind, reason: needSolid, run });
   const drawing = session?.draft ?? null;
   const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a datum plane first.';
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
@@ -128,6 +128,13 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
     label, shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
+  });
+  const sketchRefused = needPart || unready || noScene
+    || (openSketch ? `Use ${openSketch.name} first: ${part!.body ? 'Cut' : 'Extrude'} it, or edit it.` : part!.body !== null && !extrusion && 'Imported solids cannot be sketched on yet.');
+  // A sketch tool picked outside a sketch starts one, with that tool in hand.
+  const startWith = (name: SketchTool, label: string): Command => ({
+    label, hint: `Start a sketch with the ${label.toLowerCase()} tool`,
+    reason: (sketching && 'Finish or cancel the sketch first.') || sketchRefused, run: () => modeling.startSketch(name),
   });
   const constraints = Object.fromEntries(constraintKinds.map(kind => [kind, {
     label: constraintLabels[kind], reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
@@ -199,9 +206,8 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       // While a proposal waits, deciding it is the next step rather than drawing.
       // S draws the first sketch; after that it edits, so a second sketch for a cut takes no hotkey.
       label: 'New sketch', shortcuts: part?.features.length ? [] : [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
-      reason: needPart || unready || noScene
-        || (openSketch ? `Use ${openSketch.name} first: ${part!.body ? 'Cut' : 'Extrude'} it, or edit it.` : part!.body !== null && !extrusion && 'Imported solids cannot be sketched on yet.'),
-      run: modeling.startSketch,
+      reason: sketchRefused,
+      run: () => modeling.startSketch(),
     },
     editSketch: {
       label: 'Edit sketch', shortcuts: [{ key: 's' }],
@@ -213,6 +219,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     rectangle: drawTool('rectangle', 'Rectangle', 'r'),
     circle: drawTool('circle', 'Circle', 'c'),
     arc: drawTool('arc', 'Arc', 'a'),
+    startLine: startWith('line', 'Line'),
+    startRectangle: startWith('rectangle', 'Rectangle'),
+    startCircle: startWith('circle', 'Circle'),
+    startArc: startWith('arc', 'Arc'),
     ...constraints,
     dimension: {
       label: 'Dimension', shortcuts: [{ key: 'd' }], expanded: panel === 'dimension',
@@ -241,7 +251,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     cancelSketch: { label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
     extrude: {
-      label: 'Extrude', shortcuts: [{ key: 'e' }], primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
+      label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
       reason: needPart || locked || (part!.body !== null && 'This part already has a solid. Use Edit depth.') || (!sketch && 'Finish a closed sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
@@ -250,10 +260,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       reason: needPart || locked || (!extrusion && 'Extrude a sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
-    cut: onSolid('Cut', 'cut', modeling.startCut),
-    hole: onSolid('Hole', 'hole', () => modeling.openFeature('hole')),
-    fillet: onSolid('Fillet', 'fillet', () => modeling.openFeature('fillet')),
-    chamfer: onSolid('Chamfer', 'chamfer', () => modeling.openFeature('chamfer')),
+    cut: onSolid('Cut', 'cut', 'Extruded cut: sketch an area, then remove it through all or to a depth', modeling.startCut),
+    hole: onSolid('Hole', 'hole', 'A round hole on a flat face, sized for a screw or by diameter', () => modeling.openFeature('hole')),
+    fillet: onSolid('Fillet', 'fillet', 'Round the selected edges', () => modeling.openFeature('fillet')),
+    chamfer: onSolid('Chamfer', 'chamfer', 'Bevel the selected edges', () => modeling.openFeature('chamfer')),
     datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
     connector: {
       label: 'Connector', hint: 'Add an electrical connector to a face, for wiring', expanded: Boolean(modeling.connector.draft),
@@ -313,8 +323,8 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     },
     fasteners: {
       // On a part this standardizes hole sizes; on an assembly it fastens the holes.
-      label: modeling.document?.kind === 'part' ? 'Standard holes' : 'Add fasteners',
-      hint: modeling.document?.kind === 'part' ? 'Propose standard sizes for holes that are close to one' : 'Propose library screws, washers and nuts for the clearance holes',
+      label: assembling.assembly ? 'Add fasteners' : 'Standard holes',
+      hint: assembling.assembly ? 'Propose library screws, washers and nuts for the clearance holes' : 'Propose standard sizes for holes that are close to one',
       reason: noDocument || locked, run: onProposeFasteners,
     },
     sizing: {
@@ -327,7 +337,7 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
     },
     ground: {
       label: 'Ground', pressed: Boolean(component?.grounded), reason: needComponent,
-      hint: 'Hold the selected component in place', run: () => assembling.ground(component!.id, !component!.grounded),
+      hint: 'Fix the selected component where it is, or let it float again', run: () => assembling.ground(component!.id, !component!.grounded),
     },
     removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
     openPart: {

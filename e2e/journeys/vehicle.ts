@@ -34,6 +34,7 @@ const acceptTree = async ({ page }: StepContext): Promise<Locator> => {
 };
 
 const openAnalyses = async ({ page, expect }: StepContext): Promise<Locator> => {
+  await shared.ribbonTab(page, 'Analyze');
   await shared.documentCommand(page, 'Analyses').click();
   const panel = page.getByRole('region', { name: 'Analyses', exact: true });
   await expect(panel).toBeVisible();

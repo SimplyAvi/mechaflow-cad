@@ -404,8 +404,10 @@ describe('undo, redo and the keyboard', () => {
     modelBlock();
     for (const name of ['CAD commands', 'Standard views', 'Selection filter']) {
       const toolbar = screen.getByRole('toolbar', { name });
-      expect([...toolbar.querySelectorAll('button, select')].filter(item => (item as HTMLElement).tabIndex === 0)).toHaveLength(1);
+      expect([...toolbar.querySelectorAll('button:not([role="tab"]), select')].filter(item => (item as HTMLElement).tabIndex === 0)).toHaveLength(1);
     }
+    // The command tabs are a stop of their own, walked with arrows.
+    expect(screen.getAllByRole('tab').filter(item => item.tabIndex === 0)).toHaveLength(1);
     act(() => button('New part').focus());
     press('ArrowRight');
     expect(button('New assembly')).toHaveFocus();

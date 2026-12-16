@@ -42,6 +42,7 @@ const events = () => spies.events as SceneEvents;
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 // Ribbon and empty state both offer "New part"; the ribbon is always there.
 const ribbon = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name }));
+const ribbonTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 const tabs = () => within(screen.getByRole('navigation', { name: 'Open documents' }));
 const card = () => screen.getByRole('region', { name: 'Active document' });
 const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
@@ -78,7 +79,9 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
   it('starts with no document and honest, disabled tools', async () => {
     await project().mount();
     expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible();
-    for (const name of ['Save', 'Download', 'Fit', 'New sketch', 'Edit sketch', 'Extrude', 'Cut']) unavailable(name);
+    for (const name of ['Save', 'Download', 'Fit', 'Extrude', 'Cut']) unavailable(name);
+    ribbonTab('Sketch');
+    for (const name of ['New sketch', 'Edit sketch', 'Rectangle']) unavailable(name);
     expect(tree().getByText('Open or create a document to see its tree.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Classic cockpit' })).toHaveAttribute('href', '/?workspace=cockpit');
   });
@@ -443,6 +446,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       // Drawn as proposed, but not in the document.
       expect(solids()).toEqual(['proposed']);
       expect(tree().getByText('No features yet. Accept a proposal or start with a sketch.')).toBeVisible();
+      ribbonTab('Features');
       unavailable('Extrude');
 
       press(title, 'Accept');
