@@ -131,9 +131,8 @@ const partAnalyses: Step = {
     await startCar(context);
     const tree = await acceptTree(context);
     await tree.getByRole('treeitem', { name: 'Engine block', exact: true }).press('Enter');
-    const node = page.getByRole('region', { name: 'Selected node' });
-    await expect(node).toContainText(/Analyses that bear on it/i);
-    const rows = node.getByRole('listitem');
+    const rows = page.getByRole('region', { name: 'Selected node' })
+      .getByRole('list', { name: 'Analyses that bear on it' }).getByRole('listitem');
     await expect(rows.filter({ hasText: 'Mass budget' })).toContainText('Analytic screening');
     await expect(rows.filter({ hasText: 'Thermal and cooling' })).toContainText('Unsupported');
     await shared.leaveForCockpit(context);
@@ -171,8 +170,9 @@ const crossReference: Step = {
     const panel = page.getByRole('complementary', { name: 'References' });
     await panel.getByRole('searchbox', { name: 'Search references' }).fill('emissions 86');
     const rule = 'Emissions from new and in-use highway vehicles and engines';
-    await expect(panel.getByRole('link', { name: /40 CFR Part 86|official source/i }).first()).toHaveAttribute('href', /^https:/);
     await panel.getByRole('button', { name: `Link ${rule}` }).click();
+    await expect(panel.getByRole('link', { name: /Official source for 40 CFR Part 86/ }))
+      .toHaveAttribute('href', /^https:\/\/www\.ecfr\.gov\//);
     await panel.getByRole('combobox', { name: `Compliance with ${rule}` }).selectOption('does-not-meet');
     const reason = 'Nothing here tests emissions; a certification cycle is still needed.';
     await panel.getByRole('textbox', { name: `Reason for ${rule}` }).fill(reason);
@@ -192,17 +192,20 @@ const report: Step = {
   run: async (context) => {
     const { page, expect, outputPath } = context;
     await startCar(context);
+    // The report covers every design in the project, so this one gets a name to be found by.
+    const car = 'Screened car';
+    await shared.nameDocument(context, car);
     const panel = await openAnalyses(context);
     await type(panel, 'Mass estimate', '1350');
     await panel.getByRole('button', { name: 'Open the rationale report' }).click();
     const article = page.getByRole('article', { name: /design rationale/i });
     await expect(article.getByRole('heading', { name: 'Analyses and how far to trust them' })).toBeVisible();
-    const checks = article.getByRole('table', { name: /^Screening checks of / });
+    const checks = article.getByRole('table', { name: `Screening checks of ${car}`, exact: true });
     await expect(checks.getByRole('row').filter({ hasText: 'Top speed' })).toContainText('Analytic screening');
     await expect(checks.getByRole('row').filter({ hasText: 'Top speed' })).toContainText('Falls short');
-    await expect(article.getByRole('table', { name: /^Figures the checks of / }).getByRole('row').filter({ hasText: 'Mass estimate' }))
+    await expect(article.getByRole('table', { name: `Figures the checks of ${car} use`, exact: true }).getByRole('row').filter({ hasText: 'Mass estimate' }))
       .toContainText('You set');
-    await expect(article.getByRole('table', { name: /^Not analyzed for / }).getByRole('row').filter({ hasText: 'Crash safety' }))
+    await expect(article.getByRole('table', { name: `Not analyzed for ${car}`, exact: true }).getByRole('row').filter({ hasText: 'Crash safety' }))
       .toContainText('Unsupported');
 
     const download = page.waitForEvent('download');
@@ -229,8 +232,8 @@ const solverResult: Step = {
     await startCar(context);
     const tree = await acceptTree(context);
     await tree.getByRole('treeitem', { name: 'Wheel hub', exact: true }).press('Enter');
-    await expect(page.getByRole('region', { name: 'Selected node' }).getByRole('listitem').filter({ hasText: 'Part stress' }))
-      .toContainText('Solver result');
+    await expect(page.getByRole('region', { name: 'Selected node' }).getByRole('list', { name: 'Analyses that bear on it' })
+      .getByRole('listitem').filter({ hasText: 'Part stress' })).toContainText('Solver result');
   },
 };
 

@@ -51,8 +51,8 @@ export function SystemNodeDetail({ entry, brief, disabled, onFidelity, actions, 
     </p>
     {children}
     {analyses.length > 0 && <div className="system-provenance system-analyses">
-      <h4>Analyses that bear on it</h4>
-      <ul>{analyses.map(analysis => <li key={analysis.id}><span>{analysis.label}</span><TrustChip trust={analysis.trust} /></li>)}</ul>
+      <h4 id={`${id}-analyses`}>Analyses that bear on it</h4>
+      <ul aria-labelledby={`${id}-analyses`}>{analyses.map(analysis => <li key={analysis.id}><span>{analysis.label}</span><TrustChip trust={analysis.trust} /></li>)}</ul>
     </div>}
     {origin && <div className="system-provenance">
       <h4>Where it came from</h4>

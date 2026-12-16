@@ -36,7 +36,7 @@ These commands cover TypeScript compilation, Vite production build, React unit a
 
 ### Design acceptance gate
 
-CI drives the arm and hand design journeys in a real browser with `npm run gate`. See `docs/design-acceptance-gate.md` for what it proves and the merge rule.
+CI drives the arm, hand and car design journeys in a real browser with `npm run gate`. See `docs/design-acceptance-gate.md` for what it proves and the merge rule.
 
 ## Local validation before handoff
 
