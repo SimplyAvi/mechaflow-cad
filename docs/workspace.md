@@ -30,7 +30,7 @@ Both act on the active project.
 <workspace>/
   workspace.mfworkspace.json   which projects exist, are open, and are active
   projects/<name>/             one folder per project
-    project.mfproject.json     project identity
+    project.mfproject.json     project identity and charter
     documents/index.json       one head per saved document
     versions/                  immutable document revisions
     references/                this project's imported references and attached files
@@ -40,6 +40,31 @@ Both act on the active project.
 The index is `{format: "mechaflow-cad.workspace", schema_version: "1.0", activeProjectId, projects, deleted}`. Each project entry holds `id` (the same as its manifest's), `name`, `folder`, `open` and `lastOpenedAt`. A `folder` is `""` (the workspace root) or `projects/<name>`; anything else is refused. A `deleted` entry also holds `deletedAt` and `trashed`; an index without the list has none. `movingTo` is present only while a rename is moving files, and the next launch uses it to find them if the rename was interrupted.
 
 In the browser the workspace is this origin's private storage (OPFS), so it is separate per origin and port. On the desktop it is a folder on disk, and the files of each location above sit inside a `.mechaflow/` directory: `<workspace>/.mechaflow/workspace.mfworkspace.json` and `<workspace>/projects/<name>/.mechaflow/...`.
+
+## Project charter
+
+A project says what it is for in one sentence. Creating a project requires it, typed or spoken through the browser's speech recognition. A project from before charters opens as usual, with a quiet **Add a purpose** button beside the project switcher. The sentence is shown there and in the switcher, and editing it can be undone.
+
+![A new project asks for its purpose](screenshots/charter-new-project.png)
+
+The sentence is read, by rule, into suggestions: the design template (the intent front door's classification), requirements including a budget, fabrication process, region, and standards to check. They wait in the **Project charter** section of the Proposals panel, and each is accepted, edited or rejected there. Only accepted ones count: they are what a new design in the project starts from, where its own sentence does not say otherwise. Accepted standards are recorded on the charter. They are pointers to check, not a compliance claim.
+
+![Suggestions waiting for review](screenshots/charter-review.png)
+
+The intent box names the project it works in. The part tree (see the [document schema](document-schema.md#system-tree)) follows from the design it starts.
+
+![A design starting from the charter](screenshots/charter-intent.png)
+
+The charter is the optional `charter` field of `project.mfproject.json`:
+
+```
+{ "version": 1, "purpose": "...", "source": "typed" | "voice",
+  "suggestions": [{ "id", "field": "template" | "requirement" | "process" | "region" | "standard",
+                    "value", "status": "pending" | "accepted" | "rejected",
+                    "basis": "stated" | "inferred" | "edited", "rationale": [] }] }
+```
+
+The accepted suggestions are the charter's facts; nothing else is stored for them. Accepting a second template, region or value of one requirement replaces the first. Changing the sentence keeps what was accepted or rejected. A charter this version cannot read is left untouched. The standards offered are in `data/charter-standards.json`, each with its official page and no standard text. Charters do not change the document format.
 
 ## Earlier single-project data
 
@@ -65,10 +90,10 @@ Only the default is created if missing. The renderer never names a native path: 
 - `src/workspace/workspaceDirectory.ts`: browser and desktop storage
 - `src/workspace/useWorkspace.ts`: switching and undo
 - `src/workspace/cockpitSession.ts`: the cockpit's per-project design
+- `src/workspace/charter.ts`: the charter and its reading; `src/precision/CharterQueue.tsx`: its review
 
 ## Where later steps attach
 
-Neither is implemented.
+Not implemented.
 
-- **Project charter (F28):** `ProjectNameDialog.tsx` is where creating a project can require it, and `project.mfproject.json` can hold it. Reading a manifest ignores fields it does not know.
 - **Library tiers and folder layout (F29):** a project's folder is where its layout goes, and its manifest has an empty `assets` list. See the [document schema](document-schema.md#extension-points) for library references.

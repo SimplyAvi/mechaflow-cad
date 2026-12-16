@@ -9,6 +9,9 @@ import {
 import { choicesFor } from './recipes';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import { SystemTreeReview } from './SystemTreeReview';
+import { CharterQueue } from './CharterQueue';
+import { pendingSuggestions } from '../workspace/charter';
+import type { Projects } from '../workspace/useWorkspace';
 import type { Documents } from './useDocuments';
 import { lengthText } from './useModeling';
 
@@ -152,8 +155,11 @@ function Card({ documents, document, proposal, units, locked }: {
   </li>;
 }
 
-export function ProposalPanel({ documents, units, locked, preview, onPreview, onPropose, onProposeTree, onClose }: {
+export function ProposalPanel({ documents, projects, charterAsked, onCharterAsked, units, locked, preview, onPreview, onPropose, onProposeTree, onClose }: {
   documents: Documents;
+  projects: Projects;
+  charterAsked: boolean;
+  onCharterAsked: () => void;
   units: AuthoringUnit;
   /** A sketch is in progress, so nothing can be decided. */
   locked: boolean;
@@ -166,7 +172,10 @@ export function ProposalPanel({ documents, units, locked, preview, onPreview, on
   const document = documents.active?.file.document;
   const proposals = document ? proposalsOf(document) : [];
   const pending = document ? pendingProposals(document) : [];
-  const waiting = pending.length;
+  const project = projects.active;
+  const charter = project ? projects.charters[project.id] : undefined;
+  const chartered = Boolean(charter?.suggestions.length);
+  const waiting = pending.length + pendingSuggestions(charter).length;
   const viewable = pending.some(addsGeometry);
   // Tree proposals are reviewed together; the rest are one card each.
   const tree = document?.kind === 'assembly' && proposals.some(proposal => proposal.source.recipeId === SYSTEM_TREE_RECIPE) ? document : undefined;
@@ -175,13 +184,14 @@ export function ProposalPanel({ documents, units, locked, preview, onPreview, on
   return <aside className={`precision-queue${tree ? ' has-tree' : ''}`} aria-label="Proposals">
     <div className="queue-heading">
       <h2>Proposals</h2>
-      {proposals.length > 0 && <span>{waiting ? `${waiting} to review` : 'All reviewed'}</span>}
+      {(proposals.length > 0 || chartered) && <span>{waiting ? `${waiting} to review` : 'All reviewed'}</span>}
       <button type="button" className="panel-close" aria-label="Close proposals" onClick={onClose}>×</button>
     </div>
     {viewable && <label className="queue-preview">
       <input name="show-proposed" type="checkbox" checked={preview} disabled={locked} onChange={event => onPreview(event.target.checked)} />
       Show proposed geometry
     </label>}
+    <CharterQueue key={project?.id} projects={projects} crowded={pending.length > 0} asked={charterAsked} onAnswered={onCharterAsked} />
     {!proposals.length ? <div className="queue-empty">
       {!systemTreeProblem(document) ? <>
         <p>No proposals for this design. Its requirements can be broken down into a part tree.</p>

@@ -21,7 +21,9 @@ import { cockpitHref } from './route';
 import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments, type DocumentSession } from './useDocuments';
 import { NoProject } from '../workspace/NoProject';
+import { ProjectCharter } from '../workspace/ProjectCharter';
 import { ProjectSwitcher } from '../workspace/ProjectSwitcher';
+import { intentDefaults, pendingSuggestions } from '../workspace/charter';
 import { useWorkspace, type Projects } from '../workspace/useWorkspace';
 import { openDefaultWorkspace, type WorkspaceDirectory } from '../workspace/workspaceDirectory';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
@@ -142,8 +144,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
   const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
   const focused = useRef<Element | null>(null);
-  /** Proposals, references and standard parts share the right edge, so one shows at a time. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | null>(null);
+  const charter = projects.active ? projects.charters[id] : undefined;
+  const suggested = pendingSuggestions(charter).length;
+  /** Proposals, references and standard parts share the right edge, so one shows at a time.
+   * A project made just now opens on what was read from its purpose. */
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -158,7 +163,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   const [proposing, setProposing] = useState(false);
   /** Set when a request was just made, so focus moves on to reviewing it. */
   const reviewNext = useRef(false);
-  const waiting = activeDocument ? pendingProposals(activeDocument).length : 0;
+  const waiting = (activeDocument ? pendingProposals(activeDocument).length : 0) + suggested;
 
   // What the undecided proposals would add, drawn beside what is built.
   const previewing = queueOpen && preview && !sketching && activeDocument !== undefined && pendingProposals(activeDocument).some(addsGeometry);
@@ -197,7 +202,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    setQueueOpen(waiting > 0);
+    setQueueOpen(waiting > suggested);
     setNodeId(null);
   }
 
@@ -336,7 +341,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     setStatement('');
     setTreeOpen(roomForTree());
   };
-  const frontDoor = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue" />;
+  const [charterAsked, setCharterAsked] = useState(false);
+  const reviewCharter = () => {
+    designDialog.current?.close();
+    setCharterAsked(true);
+    setQueueOpen(true);
+  };
+  const frontDoor = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue"
+    scope={projects.active ? { project: projects.active.name, purpose: charter?.purpose, defaults: intentDefaults(charter), waiting: suggested, onReview: reviewCharter } : undefined} />;
 
   const openReferences = (view: ReferencesView) => {
     if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
@@ -408,8 +420,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
     setPreview(true);
     setQueueOpen(true);
   };
-  const focusReview = () =>
-    window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"])')?.focus({ preventScroll: true });
+  // The document's own proposals come before the charter's.
+  const focusReview = () => (window.document.querySelector<HTMLElement>('.precision-queue :is(.proposal, [role="treeitem"][tabindex="0"]):not(.charter-queue *)')
+    ?? window.document.querySelector<HTMLElement>('.precision-queue .proposal'))?.focus({ preventScroll: true });
   useEffect(() => {
     if (!reviewNext.current) return;
     reviewNext.current = false;
@@ -520,8 +533,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
         <span className="brand-symbol" aria-hidden="true">M</span>
         <h1>MechaFlow <span>3D workspace</span></h1>
       </div>
-      <ProjectSwitcher projects={projects} unsaved={unsaved} focusOnMount={switched} onExplain={explain}
-        blocked={(sketching && 'Finish or cancel the sketch before switching projects.') || (documents.busy && 'Working…') || (storage === 'opening' && 'Saved documents are still opening.')} />
+      <div className="header-project">
+        <ProjectSwitcher projects={projects} unsaved={unsaved} focusOnMount={switched} onExplain={explain}
+          blocked={(sketching && 'Finish or cancel the sketch before switching projects.') || (documents.busy && 'Working…') || (storage === 'opening' && 'Saved documents are still opening.')} />
+        <ProjectCharter projects={projects} onReview={reviewCharter} />
+      </div>
       <nav className="header-actions" aria-label="Workspace">
         <CommandButton command={commands.help} singleKeys={singleKeys} onExplain={explain} />
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
@@ -646,7 +662,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel }: Projec
       <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
         choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} />
-      {queueOpen && <ProposalPanel documents={documents} units={units} locked={sketching} preview={preview} onPreview={setPreview}
+      {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
     </main>

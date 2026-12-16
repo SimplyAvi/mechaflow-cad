@@ -115,10 +115,13 @@ export const robotArm: Journey = {
       await context.expect(report).toContainText(/options considered/i);
       await context.expect(report).toContainText('Elbow');
     }),
-    feature('project-charter', 'F28', 'A new project asks for a one-sentence purpose', async (context) => {
-      await openCockpit(context);
-      await context.page.getByRole('button', { name: /new project/i }).click();
-      await context.expect(context.page.getByRole('textbox', { name: /project purpose/i })).toHaveAttribute('required', '');
+    shared.projectCharter('arm', {
+      name: 'Classroom arm',
+      purpose: 'An industrial pick-and-place arm for a classroom in Europe, 3D printed, 2 kg payload',
+      suggested: ['Design template: Industrial pick-and-place', 'Payload: 2 kg', 'Process: FDM 3D printing', 'Region: European Union', 'Standard: ISO 10218-1:2025'],
+      sentence: 'An arm',
+      kind: /industrial/i,
+      field: ['Payload', '2'],
     }),
     shared.multiProject('arm', 'Elbow'),
     shared.renameAndDeleteProject('arm'),

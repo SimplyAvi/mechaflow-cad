@@ -1,0 +1,45 @@
+import { useId, useState, type KeyboardEvent, type Ref } from 'react';
+import { useSpeechInput } from '../intent/useSpeechInput';
+import { PURPOSE_LIMIT, type PurposeSource } from './charter';
+
+export interface Purpose { text: string; source: PurposeSource }
+
+/** The one sentence on what a project is for, typed or spoken. */
+export function PurposeField({ value, onChange, problem, autoFocus = false, field }: {
+  value: Purpose;
+  onChange: (value: Purpose) => void;
+  problem: string;
+  autoFocus?: boolean;
+  field?: Ref<HTMLTextAreaElement>;
+}) {
+  const id = useId();
+  const [heard, setHeard] = useState('');
+  const speech = useSpeechInput(
+    transcript => onChange({ text: `${value.text} ${transcript}`.trim().slice(0, PURPOSE_LIMIT), source: 'voice' }),
+    setHeard,
+  );
+  // One sentence has no line breaks: Enter submits, as in any one-line field.
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  };
+
+  return <div className="purpose-field">
+    <label htmlFor={id}>Project purpose</label>
+    <textarea ref={field} id={id} name="project-purpose" rows={3} required maxLength={PURPOSE_LIMIT} autoFocus={autoFocus}
+      placeholder="A pick-and-place arm for a classroom, 3D printed, under $200" value={value.text}
+      aria-invalid={problem ? true : undefined} aria-describedby={`${problem ? `${id}-problem ` : ''}${id}-help`}
+      // Clearing the box starts over, so what is typed next is typed.
+      onChange={event => onChange({ text: event.target.value, source: event.target.value.trim() ? value.source : 'typed' })}
+      onKeyDown={onKeyDown} />
+    {problem && <p id={`${id}-problem`} className="project-problem" role="alert">{problem}</p>}
+    <div className="purpose-help">
+      <p id={`${id}-help`} className="project-help">One sentence. It is read into suggestions that you review.</p>
+      <button type="button" className="purpose-speak" aria-pressed={speech.state === 'listening'} onClick={speech.start}>
+        {speech.state === 'listening' ? 'Listening' : 'Speak'}
+      </button>
+    </div>
+    <p className="project-help purpose-heard" role="status">{heard}</p>
+  </div>;
+}

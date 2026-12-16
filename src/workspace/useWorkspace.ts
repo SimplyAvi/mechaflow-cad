@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from '../precision/commandStack';
 import { migrateRecentProjects, settleCockpitSaves } from './cockpitSession';
+import { newCharter, purposeProblem, type Charter, type PurposeSource } from './charter';
 import { openProjects, projectNameProblem, Workspace, type OpenProjects, type ProjectEntry, type WorkspaceState } from './workspace';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
@@ -15,21 +16,40 @@ const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
   return next;
 };
 
+/** Each project's charter. Missing for one that could not be read, which is left alone. */
+type Charters = Readonly<Record<string, Charter | null | undefined>>;
+
 interface Loaded {
   status: 'opening' | 'ready' | 'unavailable';
   workspace: Workspace | null;
   state: WorkspaceState;
+  charters: Charters;
+  /** The project this page created last, so its suggestions can be shown once. */
+  createdId?: string;
   folder?: WorkspaceDirectory['folder'];
   /** A deleted project's folder goes to the system Trash. */
   trashes?: boolean;
 }
 
-/** The open workspace, its projects and the undo history of opening and closing them. */
+async function readCharters(workspace: Workspace): Promise<Charters> {
+  return Object.fromEntries(await Promise.all(workspace.state.projects.map(async ({ id }) =>
+    [id, await workspace.charter(id).catch(() => undefined)] as const)));
+}
+
+/** What undo puts back: which projects were open, or one project's charter. */
+type Past = { kind: 'open'; state: OpenProjects } | { kind: 'charter'; projectId: string; charter: Charter | null };
+
+const without = (stack: CommandStack<Past>, projectId: string): CommandStack<Past> => {
+  const kept = ({ state }: { state: Past }) => state.kind !== 'charter' || state.projectId !== projectId;
+  return { past: stack.past.filter(kept), future: stack.future.filter(kept) };
+};
+
+/** The open workspace, its projects and the undo history of changes to them. */
 export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty });
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty, charters: {} });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<CommandStack<OpenProjects>>(emptyStack);
+  const [history, setHistory] = useState<CommandStack<Past>>(emptyStack);
   // Undo means the last thing done: projects until the user works in a document.
   const [leading, setLeading] = useState(false);
   /** What the last change did, for the status line. A new object each time. */
@@ -48,10 +68,11 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         const workspace = await Workspace.open(directory);
         try { await migrateRecentProjects(workspace); }
         catch (cause) { if (live) setError(`An earlier cockpit design could not be moved into a project and was kept. ${reason(cause)}`); }
-        if (live) setLoaded({ status: 'ready', workspace, state: workspace.state, folder, trashes });
+        const charters = await readCharters(workspace);
+        if (live) setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes });
       } catch (cause) {
         if (!live) return;
-        setLoaded({ status: 'unavailable', workspace: null, state: empty, folder });
+        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, folder });
         setError(reason(cause));
       }
     });
@@ -68,7 +89,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     setError('');
     try {
       await change(workspace);
-      setLoaded(current => ({ ...current, state: workspace.state }));
+      const charters = await readCharters(workspace);
+      setLoaded(current => ({ ...current, state: workspace.state, charters }));
       return true;
     } catch (cause) {
       setError(reason(cause));
@@ -78,15 +100,16 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
       setBusy(false);
     }
   };
-  /** A change that undo takes back. */
+  const remember = (label: string, message: string, past: Past) => {
+    setHistory(stack => record(stack, label, past));
+    setLeading(true);
+    setAnnouncement({ text: message });
+  };
+  /** A change to which projects are open, which undo takes back. */
   const recorded = (label: string, message: string, change: (workspace: Workspace) => Promise<unknown>) => {
     const before = openProjects(state);
     return act(change).then(done => {
-      if (done) {
-        setHistory(stack => record(stack, label, before));
-        setLeading(true);
-        setAnnouncement({ text: message });
-      }
+      if (done) remember(label, message, { kind: 'open', state: before });
       return done;
     });
   };
@@ -99,12 +122,30 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     }
     return done;
   };
-  const travel = async (step: typeof undoStep<OpenProjects>, verb: string): Promise<void> => {
-    const move = step(history, openProjects(state));
-    if (!move || !await act(current => current.restore(move.state))) return;
+  /** A change to one project's charter, which undo takes back. */
+  const changeCharter = async (projectId: string, label: string, message: string, change: (charter: Charter | null) => Charter | null) => {
+    let before: Charter | null = null;
+    const done = await act(async current => { ({ before } = await current.updateCharter(projectId, change)); });
+    if (done) remember(label, message, { kind: 'charter', projectId, charter: before });
+    return done;
+  };
+  const travel = async (step: typeof undoStep<Past>, verb: string): Promise<void> => {
+    const next = (step === undoStep ? history.past : history.future).at(-1)?.state;
+    if (!next || !workspace) return;
+    let replaced: Past = { kind: 'open', state: openProjects(state) };
+    const done = await act(async current => {
+      if (next.kind === 'open') await current.restore(next.state);
+      else {
+        const { before } = await current.updateCharter(next.projectId, () => next.charter);
+        replaced = { kind: 'charter', projectId: next.projectId, charter: before };
+      }
+    });
+    const move = done && step(history, replaced);
+    if (!move) return;
     setHistory(move.stack);
     setAnnouncement({ text: `${verb} ${move.label}.` });
   };
+  const top = leading ? history.past.at(-1) : undefined;
 
   return {
     status: loaded.status,
@@ -116,6 +157,9 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     dismissError: () => setError(''),
     active: state.projects.find(project => project.id === state.activeProjectId) ?? null,
     directory: (id: string) => workspace!.project(id),
+    charters: loaded.charters,
+    createdId: loaded.createdId,
+    changeCharter,
     nameProblem: (name: string, renaming?: string) => projectNameProblem(name, state, renaming),
     /** Say that something outside these changes failed, where their failures are shown. */
     report: (cause: unknown) => setError(reason(cause)),
@@ -128,9 +172,17 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
       async current => {
         await settleCockpitSaves(project.id);
         await current.remove(project.id);
+        // Its charter is out of reach until it is restored, so undo does not try.
+        setHistory(stack => without(stack, project.id));
       }),
     recover: (project: ProjectEntry) => lasting(() => `Restored ${project.name}.`, current => current.recover(project.id)),
-    create: (name: string) => recorded(`New project ${name.trim()}`, `Created project ${name.trim()}.`, current => current.create(name)),
+    create: (name: string, purpose: string, source: PurposeSource) =>
+      recorded(`New project ${name.trim()}`, `Created project ${name.trim()}.`, async current => {
+        const problem = purposeProblem(purpose);
+        if (problem) throw Error(problem);
+        const { id } = await current.create(name, { charter: newCharter(purpose, source) });
+        setLoaded(previous => ({ ...previous, createdId: id }));
+      }),
     close: (project: ProjectEntry) => recorded(`Close ${project.name}`, `Closed ${project.name}. It is under Recent projects.`, current => current.close(project.id)),
     async activate(id: string) {
       const done = await act(current => current.activate(id));
@@ -140,7 +192,9 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
       }
       return done;
     },
-    undoLabel: leading ? history.past.at(-1)?.label : undefined,
+    undoLabel: top?.label,
+    /** Set when the next undo is of a charter, for pages with no undo button of their own. */
+    charterUndoLabel: top?.state.kind === 'charter' ? top.label : undefined,
     redoLabel: leading ? history.future.at(-1)?.label : undefined,
     undo: () => travel(undoStep, 'Undid'),
     redo: () => travel(redoStep, 'Redid'),

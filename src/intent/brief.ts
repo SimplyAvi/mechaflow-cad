@@ -83,6 +83,29 @@ export function readStatement(statement: string): Reading {
 export interface Choice { id: string | null; chosen: boolean }
 export interface Entry { text: string; unit: string | null }
 
+/** What the project's accepted charter supplies where the statement is silent. */
+export interface IntentDefaults {
+  domainId: string | null;
+  kindId: string | null;
+  fields: Partial<Record<FieldId, ReadValue>>;
+  /** Requirements that hold for the whole project, such as its budget or process. */
+  extras: Requirement[];
+}
+export const noDefaults: IntentDefaults = { domainId: null, kindId: null, fields: {}, extras: [] };
+
+/** The kind to start from: what the statement says, else the project's. */
+export const kindFor = (statement: string, domainId: string | null, defaults: IntentDefaults): string | null =>
+  kindFrom(statement, findDomain(domainId)) ?? (domainId === defaults.domainId ? defaults.kindId : null);
+
+/** The statement's reading with the project's values behind it. A project value is
+ * used for its own kind of design, or where the chosen kind asks for that field. */
+export function scopedReading(statement: string, domainId: string | null, kindId: string | null, defaults: IntentDefaults): Reading {
+  const reading = readStatement(statement);
+  const asks = findKind(findDomain(domainId), kindId)?.assumes ?? {};
+  const given = Object.entries(defaults.fields).filter(([field]) => domainId === defaults.domainId || field in asks);
+  return { ...reading, values: { ...Object.fromEntries(given), ...reading.values } };
+}
+
 export interface Answers {
   statement: string;
   domain: Choice;
@@ -107,8 +130,8 @@ export function entryProblem(field: FieldId, entry: Entry | undefined): string |
   return null;
 }
 
-export function buildBrief({ statement, domain, kind, entries }: Answers): DesignBrief {
-  const reading = readStatement(statement);
+export function buildBrief({ statement, domain, kind, entries }: Answers, defaults: IntentDefaults = noDefaults): DesignBrief {
+  const reading = scopedReading(statement, domain.id, kind.id, defaults);
   const domainSpec = findDomain(domain.id), kindSpec = findKind(domainSpec, kind.id);
   const requirements: Requirement[] = [];
   const choice = (id: string, label: string, value: string, chosen: boolean) =>
@@ -129,6 +152,9 @@ export function buildBrief({ statement, domain, kind, entries }: Answers): Desig
     } else if (assumed) {
       requirements.push({ id: field, label, value: assumed.value, unit: assumed.unit, provenance: 'defaulted' });
     }
+  }
+  for (const extra of defaults.extras) {
+    if (!requirements.some(item => item.id === extra.id)) requirements.push({ ...extra });
   }
   return { statement: statement.trim(), templateId: kindSpec?.templateId ?? null, requirements };
 }

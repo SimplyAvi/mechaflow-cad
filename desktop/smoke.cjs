@@ -13,7 +13,9 @@ const helpers = `
     };
     poll();
   });
-  const label = (element) => (element.getAttribute('aria-label') || element.textContent).trim();
+  const label = (element) => (element.getAttribute('aria-label')
+    || element.getAttribute('aria-labelledby')?.split(' ').map((id) => document.getElementById(id)?.textContent).join(' ')
+    || element.textContent).trim();
   const press = async (name, scope = 'body') => (await until('button ' + name, () =>
     [...document.querySelectorAll(scope + ' button')].find((button) =>
       label(button) === name && !button.disabled && button.getAttribute('aria-disabled') !== 'true'))).click();
@@ -24,10 +26,14 @@ const helpers = `
     await press(project, '.project-menu');
     await current(project);
   };
-  const nameProject = async (name, submit) => {
-    const field = await until('the name field', () => document.querySelector('.project-dialog input'));
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, name);
+  const fill = (field, value) => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const nameProject = async (name, submit, purpose) => {
+    fill(await until('the name field', () => document.querySelector('.project-dialog input')), name);
+    // Only a new project is asked what it is for.
+    if (purpose) fill(document.querySelector('.project-dialog textarea'), purpose);
     await press(submit, '.project-dialog');
     await current(name);
   };
@@ -65,7 +71,7 @@ module.exports = async function runSmoke(window, appName) {
 
     document.querySelector('.project-trigger').click();
     await press('New project…', '.project-menu');
-    await nameProject('Smoke second', 'Create project');
+    await nameProject('Smoke second', 'Create project', 'A second project for the smoke test');
     await expectDocuments([]);
     await press('New assembly', '.precision-ribbon');
     await press('Save', '.precision-ribbon');

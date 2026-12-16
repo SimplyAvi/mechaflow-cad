@@ -1,6 +1,6 @@
 /* The project switcher, its menu and dialog. Both routes use it: light by default
  * for the 3D workspace, dark inside the cockpit. */
-.project-switcher {
+.project-switcher, .project-charter {
   --pj-surface: #fbfcfd;
   --pj-text: #263444;
   --pj-muted: #596a7c;
@@ -14,7 +14,7 @@
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-align: left;
 }
-.app-shell .project-switcher {
+.app-shell .project-switcher, .app-shell .project-charter {
   --pj-surface: #101c30;
   --pj-text: #dbeafe;
   --pj-muted: #9fb4cc;
@@ -24,7 +24,7 @@
   --pj-focus: #7dd3fc;
   margin-top: 8px;
 }
-.project-switcher button {
+.project-switcher button, .project-charter button {
   min-height: 34px;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -33,9 +33,9 @@
   font: inherit;
   cursor: pointer;
 }
-.project-switcher button:hover:not([aria-disabled="true"]) { background: var(--pj-hover); }
+.project-switcher button:hover:not([aria-disabled="true"]), .project-charter button:hover { background: var(--pj-hover); }
 .project-switcher button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.45; }
-.project-switcher :focus-visible { outline: 2px solid var(--pj-focus); outline-offset: 2px; }
+.project-switcher :focus-visible, .project-charter :focus-visible { outline: 2px solid var(--pj-focus); outline-offset: 2px; }
 
 .project-switcher button.project-trigger { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 4px 9px; border-color: var(--pj-line); }
 .project-caption { flex: none; color: var(--pj-muted); font-size: 11px; }
@@ -61,6 +61,8 @@
 .project-switcher .project-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 10px; text-align: left; }
 .project-switcher .project-menu :focus-visible { outline-offset: -2px; }
 .project-switcher .project-menu button[aria-current="true"] { background: var(--pj-current); font-weight: 600; }
+.project-entry { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.project-purpose { max-width: 100%; overflow: hidden; color: var(--pj-muted); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-tag { flex: none; color: var(--pj-muted); font-size: 11px; font-weight: 400; }
 .project-group { display: block; padding: 6px 10px 2px; color: var(--pj-muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -72,7 +74,7 @@
 .project-switcher .project-error button { flex: none; border-color: var(--pj-line); }
 .project-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.project-switcher .project-dialog {
+:is(.project-switcher, .project-charter) .project-dialog {
   width: min(420px, calc(100vw - 32px));
   padding: 22px;
   border: 1px solid var(--pj-line);
@@ -82,21 +84,21 @@
   box-shadow: 0 12px 70px #0f172a55;
 }
 .project-dialog::backdrop { background: #26344466; }
-.project-switcher .project-dialog h2 { margin: 0 0 12px; font-size: 17px; }
+:is(.project-switcher, .project-charter) .project-dialog h2 { margin: 0 0 12px; font-size: 17px; }
 .project-dialog label { display: block; margin-bottom: 4px; font-weight: 600; }
-.project-dialog input { box-sizing: border-box; width: 100%; min-height: 34px; padding: 5px 9px; border: 1px solid var(--pj-line); border-radius: 5px; background: var(--pj-surface); color: inherit; font: inherit; }
-.project-dialog input[aria-invalid="true"] { border-color: #c32a1b; }
-.project-switcher .project-help { margin: 6px 0 0; color: var(--pj-muted); font-size: 12px; }
-.project-switcher .project-problem { margin: 6px 0 0; color: #c32a1b; }
-.app-shell .project-switcher .project-problem { color: #fca5a5; }
+.project-dialog input, .project-dialog textarea { box-sizing: border-box; width: 100%; min-height: 34px; padding: 5px 9px; border: 1px solid var(--pj-line); border-radius: 5px; background: var(--pj-surface); color: inherit; font: inherit; }
+.project-dialog input[aria-invalid="true"], .project-dialog textarea[aria-invalid="true"] { border-color: #c32a1b; }
+:is(.project-switcher, .project-charter) .project-help { margin: 6px 0 0; color: var(--pj-muted); font-size: 12px; }
+:is(.project-switcher, .project-charter) .project-problem { margin: 6px 0 0; color: #c32a1b; }
+:is(.app-shell .project-switcher, .app-shell .project-charter) .project-problem { color: #fca5a5; }
 .project-switcher .project-dialog p:not(.project-help, .project-problem) { margin: 0; overflow-wrap: anywhere; }
 .project-switcher .project-dialog h2 { overflow-wrap: anywhere; }
 .project-switcher .project-dialog code { background: none; color: inherit; font-size: 12px; font-weight: 600; }
 .project-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-.project-switcher .project-dialog-actions button { padding: 5px 12px; border-color: var(--pj-line); }
-.project-switcher .project-dialog-actions button.project-primary { background: #263444; color: white; }
-.project-switcher .project-dialog-actions button.project-primary:hover { background: #3a4b60; }
-.app-shell .project-switcher .project-dialog-actions button.project-primary { background: #2563eb; }
+:is(.project-switcher, .project-charter) .project-dialog-actions button { padding: 5px 12px; border-color: var(--pj-line); }
+:is(.project-switcher, .project-charter) .project-dialog-actions button.project-primary { background: #263444; color: white; }
+:is(.project-switcher, .project-charter) .project-dialog-actions button.project-primary:hover { background: #3a4b60; }
+:is(.app-shell .project-switcher, .app-shell .project-charter) .project-dialog-actions button.project-primary { background: #2563eb; }
 .project-switcher .project-dialog-actions button.project-danger { border-color: #c32a1b; background: #c32a1b; color: white; overflow-wrap: anywhere; }
 .project-switcher .project-dialog-actions button.project-danger:hover:not([aria-disabled="true"]) { background: #a52316; }
 
@@ -105,10 +107,10 @@
 .no-project ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 
 /* The menu arrives, and a newly shown project's name settles in. */
-.project-menu, .project-switcher .project-dialog, .project-current { animation: pj-appear 140ms ease-out; }
+.project-menu, :is(.project-switcher, .project-charter) .project-dialog, .project-current { animation: pj-appear 140ms ease-out; }
 @keyframes pj-appear { from { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) {
-  .project-menu, .project-switcher .project-dialog, .project-current { animation: none; }
+  .project-menu, :is(.project-switcher, .project-charter) .project-dialog, .project-current { animation: none; }
 }
 
 @media (max-width: 760px) {
@@ -121,4 +123,45 @@
 @media (max-width: 480px) {
   .project-current { max-width: 128px; }
   .project-menu, .project-error { position: fixed; top: auto; left: 12px; right: 12px; width: auto; max-width: none; margin-top: 4px; }
+}
+
+/* The purpose chip beside the switcher, and the purpose box in both dialogs. */
+.project-charter { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--pj-text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: left; }
+.app-shell .project-charter { margin-top: 8px; }
+.app-shell .project-charter button.charter-chip:not(.is-missing) { border-color: var(--pj-line); }
+.project-charter button.charter-chip { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 4px 9px; }
+.project-charter button.charter-chip.is-missing { border: 1px dashed var(--pj-line); color: var(--pj-muted); }
+.charter-text { max-width: 44ch; overflow: hidden; color: var(--pj-muted); text-overflow: ellipsis; white-space: nowrap; }
+.charter-count { flex: none; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--pj-focus); color: var(--pj-surface); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.project-charter button.charter-undo { flex: none; border-color: var(--pj-line); padding: 4px 9px; }
+.project-dialog { text-align: left; }
+.purpose-field { margin-top: 14px; }
+.project-dialog textarea { display: block; resize: vertical; line-height: 1.45; }
+.purpose-help { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 6px; }
+:is(.project-switcher, .project-charter) .project-dialog .purpose-help .project-help { margin: 0; }
+:is(.project-switcher, .project-charter) .project-dialog button.purpose-speak { flex: none; padding: 3px 12px; border-color: var(--pj-line); }
+:is(.project-switcher, .project-charter) .project-dialog button.purpose-speak[aria-pressed="true"] { border-color: var(--pj-focus); background: var(--pj-current); }
+:is(.project-switcher, .project-charter) .project-dialog .purpose-heard:empty { display: none; }
+.project-dialog h3 { margin: 16px 0 4px; color: var(--pj-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.charter-facts { max-height: 160px; margin: 0; overflow: auto; font-size: 12px; }
+.charter-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-top: 1px solid var(--pj-line); }
+.charter-facts dt { color: var(--pj-muted); }
+.charter-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.charter-waiting { margin: 12px 0 0; }
+:is(.project-switcher, .project-charter) .project-dialog .charter-waiting button { padding: 4px 10px; border-color: var(--pj-line); }
+.project-charter .charter-waiting a { color: var(--pj-focus); }
+
+.project-charter .charter-short { display: none; white-space: nowrap; }
+/* A few letters of a sentence say nothing, so a narrow header names the thing instead. */
+@media (max-width: 760px) {
+  .project-charter { flex: none; }
+  .project-charter .charter-text { display: none; }
+  .project-charter .charter-short { display: inline; }
+}
+/* A phone has no room beside the project's name: the sentence takes its own line. */
+@media (max-width: 480px) {
+  .precision-header .project-charter { flex: 1 0 100%; }
+  .precision-header .project-charter button.charter-chip { width: 100%; justify-content: space-between; min-height: 28px; padding: 2px 4px; }
+  .precision-header .project-charter .charter-text { display: block; max-width: none; }
+  .precision-header .project-charter .charter-short { display: none; }
 }

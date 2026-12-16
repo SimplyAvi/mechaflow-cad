@@ -233,6 +233,7 @@ describe('assembly in the workspace', () => {
     pick('New project…');
     const created = within(screen.getByRole('dialog', { name: 'New project' }));
     fireEvent.change(created.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Hand' } });
+    fireEvent.change(created.getByRole('textbox', { name: 'Project purpose' }), { target: { value: 'A project made by a test' } });
     fireEvent.click(created.getByRole('button', { name: 'Create project' }));
     await arrive('Hand');
     command('New assembly');
