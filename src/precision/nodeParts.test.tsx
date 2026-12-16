@@ -7,7 +7,7 @@ import { insertItem } from '../library/part';
 import { memoryProject } from '../test/memoryDirectory';
 import { openDocument, saveDocument } from './documentFile';
 import { newAssembly, resolvePart, type AssemblyDocument } from './documents';
-import { designOf, nodeModel } from './nodeParts';
+import { designOf, newerParts, nodeModel } from './nodeParts';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { acceptProposals, reopenProposal } from './proposals';
 import { SavedDocuments } from './savedDocuments';
@@ -60,6 +60,17 @@ describe('a tree node and its part', () => {
     // Accepting the node cannot be taken back once it has been built on.
     const proposal = updated.proposals.find(item => item.title === 'Gripper body')!;
     expect(() => reopenProposal(updated, proposal.id)).toThrow('changed since');
+  });
+
+  it('knows which components are behind the saved part', () => {
+    const accepted = design(), first = modeled(accepted, 'Gripper body');
+    const { assembly, instanceId } = insertComponent(accepted, first);
+    const later = modeled(accepted, 'Gripper body', 3);
+    expect([...newerParts(assembly, [later])]).toEqual([[instanceId, later]]);
+    expect(newerParts(assembly, [first]).size).toBe(0);
+    // A revision saved without a solid cannot be placed, so there is nothing to offer.
+    expect(newerParts(assembly, [{ ...later, body: null }]).size).toBe(0);
+    expect(newerParts(updateComponent(assembly, instanceId, later), [later]).size).toBe(0);
   });
 
   it('counts only the copy a node placed of a part the library shares', () => {
@@ -201,5 +212,84 @@ describe('from a breakdown to placed parts', () => {
     expect(nodeRow('Drive bearing')).toHaveTextContent('Placed');
     select('Drive bearing');
     expect(within(panel()).getByRole('button', { name: 'Change standard part' })).toBeVisible();
+  });
+
+  it('marks a placed part that was edited, in the tree and the list, until it is updated', async () => {
+    const accepted = design();
+    const { documents } = await workspace(accepted);
+    const name = 'Finger 1 link';
+    select(name);
+    click('Open part', 'Selected node');
+    await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue(name));
+    await modelBlock(name);
+    click('Back to design', 'Active document');
+    await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2.'));
+    click('Place in assembly', 'Selected node');
+    command('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    const marks = () => screen.queryAllByText('Newer revision available');
+    const updates = () => screen.queryAllByRole('button', { name: `Update to revision 3 for ${name}` });
+    expect(marks()).toHaveLength(0);
+
+    const editAndSave = async () => {
+      select(name);
+      click('Select component', 'Selected node');
+      click('Open part', 'Selected solid');
+      await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue(name));
+      fireEvent.click(tree().getByRole('button', { name: /^Extrude/ }));
+      click('Edit depth');
+      fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: '18' } });
+      click('Apply depth');
+      command('Save');
+      await waitFor(() => expect(screen.getByText(`Saved ${name} · revision 3`)).toBeInTheDocument());
+      click('Back to design', 'Active document');
+      await waitFor(() => expect(marks()).toHaveLength(2));
+    };
+    await editAndSave();
+    // Both places say so with nothing selected, and saying so has changed nothing.
+    expect(nodeRow(name)).toHaveTextContent('Newer revision available');
+    expect(nodeRow(name)).toHaveAccessibleDescription(/Newer revision available/);
+    const row = () => tree().getByRole('button', { name: new RegExp(`^${name},`) });
+    expect(row()).toHaveAccessibleDescription('Newer revision available');
+    expect(card()).not.toHaveTextContent('Unsaved changes');
+    const pinned = async () => ((await documents.open(accepted.id))!.file.document as AssemblyDocument).instances[0].reference.revision;
+    expect(await pinned()).toBe(2);
+
+    // A closed branch does not hide the mark.
+    const group = nodeRow(name).parentElement!.closest<HTMLElement>('[role="treeitem"]')!;
+    const branch = () => group;
+    fireEvent.click(branch().querySelector('.system-twisty')!);
+    expect(branch()).toHaveTextContent('Newer revision inside');
+    fireEvent.click(branch().querySelector('.system-twisty')!);
+    expect(branch()).not.toHaveTextContent('Newer revision inside');
+
+    // Right reaches the button from the node and Left comes back.
+    fireEvent.focus(nodeRow(name));
+    nodeRow(name).focus();
+    fireEvent.keyDown(nodeRow(name), { key: 'ArrowRight' });
+    const [inTree] = updates();
+    expect(inTree).toHaveFocus();
+    expect(inTree).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(inTree, { key: 'ArrowLeft' });
+    expect(nodeRow(name)).toHaveFocus();
+    fireEvent.click(inTree);
+    expect(marks()).toHaveLength(0);
+    expect(nodeRow(name)).toHaveFocus();
+    expect(screen.getByText('Updated to revision 3.')).toBeInTheDocument();
+
+    // The update is one step, and the component list offers it too.
+    command('Undo');
+    expect(marks()).toHaveLength(2);
+    row().focus();
+    fireEvent.keyDown(row(), { key: 'ArrowRight' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    const inList = updates()[1];
+    expect(inList).toHaveFocus();
+    fireEvent.click(inList);
+    expect(marks()).toHaveLength(0);
+    expect(row()).toHaveFocus();
+    command('Save');
+    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    expect(await pinned()).toBe(3);
   });
 });
