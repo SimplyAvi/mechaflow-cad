@@ -194,7 +194,8 @@
 .parts-own-actions .parts-basis { flex: 1 1 100%; }
 
 /* The dock shows one of two views of the project. */
-.dock-views { display: flex; flex: none; gap: 2px; margin: 8px 10px 4px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; }
+/* Stays at the top when a long part card scrolls the dock. */
+.dock-views { position: sticky; top: 0; z-index: 2; display: flex; flex: none; gap: 2px; margin: 8px 10px 4px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; background: var(--pw-surface); }
 .precision-app .dock-views button { flex: 1; min-height: 28px; padding: 2px 8px; font-size: 12px; }
 .project-browser-tree { flex: 1; min-height: 0; padding: 4px 8px 12px; overflow: auto; }
 .precision-app .project-browser-tree h2 { margin: 2px 4px 6px; font-size: 13px; overflow-wrap: anywhere; }

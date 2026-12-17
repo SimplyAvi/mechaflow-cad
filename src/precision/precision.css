@@ -129,7 +129,8 @@
 .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 320px; }
 .precision-stage.has-dock.has-queue { grid-template-columns: 248px minmax(0, 1fr) 320px; }
 .precision-viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; container-type: inline-size; }
-.precision-dock { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--pw-line); background: var(--pw-surface); }
+/* A long part card scrolls the dock, and the tree below it keeps room to be read and reached. */
+.precision-dock { display: flex; flex-direction: column; min-height: 0; overflow-x: hidden; overflow-y: auto; border-right: 1px solid var(--pw-line); background: var(--pw-surface); }
 
 /* Positioned, so each row's screen-reader text scrolls with its row instead of overflowing the workspace. */
 .feature-tree { position: relative; padding: 8px 8px 4px; }
@@ -319,7 +320,7 @@
 .is-front-door:has(.intent-questions) :is(.empty-or, .empty-actions) { display: none; }
 /* The design tree: one heading and three tabs, with one panel at a time scrolling under them, so
  * nothing pushes another out of sight. */
-.design-tree { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.design-tree { display: flex; flex: 1 0 280px; flex-direction: column; min-height: 0; }
 .precision-app .design-tree > h2 { flex: none; margin: 10px 12px 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .design-tree-tabs { display: flex; flex: none; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--pw-line); }
 .precision-app .design-tree-tabs button { min-height: 30px; padding: 2px 10px; border-radius: 5px 5px 0 0; color: var(--pw-muted); font-size: 12px; }
