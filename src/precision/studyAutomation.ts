@@ -14,7 +14,7 @@ import {
   type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget, isStandardPart,
 } from './documents';
 import type { LibraryView } from '../library/view';
-import { massPending, partCenter, partMassKg } from './massProperties';
+import { massPending, partCenter, partMassKg, partWeight, type Weight } from './massProperties';
 import { anchorsOf, jointFrame, mateDofs, mateTree, partOf, poseMatrix, type Joint } from './mates';
 import type { Vec3 } from './model';
 import { jointMotion } from './motion';
@@ -151,8 +151,19 @@ function farPoint(assembly: AssemblyDocument, instanceId: string, fromMm: Vector
   return points.sort((a, b) => b.distanceTo(fromMm) - a.distanceTo(fromMm))[0] ?? fromMm.clone();
 }
 
+/** Where the part's weight comes from, for the reason given for its gravity load. The solver
+ * loads the modeled solid, so a printed or measured weight is said beside what it loads. */
+function weightSentence(weight: Weight | null, materialName: string | undefined): string {
+  if (!weight) return 'The part has no material yet, so its weight is not known.';
+  const load = (kg: number) => `${tidy(kg)} kg, about ${newtons(kg * STANDARD_GRAVITY)}`;
+  if (weight.basis === 'solid') return `Its modeled volume and ${materialName} give ${load(weight.kg)}.`;
+  const solid = weight.beside?.basis === 'solid' ? weight.beside.kg : null;
+  if (weight.basis === 'printed') return `Printed with ${weight.infillPercent}% infill it is estimated at ${load(weight.kg)}. The solver loads the part as solid ${materialName}${solid === null ? '' : `, ${load(solid)}`}, so its own weight is on the heavy side.`;
+  return `You weighed it at ${load(weight.kg)}. The solver loads its modeled volume and ${materialName}${solid === null ? '' : `, ${load(solid)}`}.`;
+}
+
 function gravity(subject: StudySubject, rebuilt: Rebuilt): Suggestion {
-  const massKg = partMassKg(subject.part, rebuilt);
+  const weight = partWeight(subject.part, rebuilt);
   return {
     collection: 'studyLoads', title: 'Load: gravity on the part',
     record: {
@@ -161,8 +172,7 @@ function gravity(subject: StudySubject, rebuilt: Rebuilt): Suggestion {
     },
     why: [
       'Every part carries its own weight. Down is taken to be −Z; change it if this part is used another way up.',
-      massKg === null ? 'The part has no material yet, so its weight is not known.'
-        : `Its modeled volume and ${subject.part.material!.name} give ${tidy(massKg)} kg, about ${newtons(massKg * STANDARD_GRAVITY)}.`,
+      weightSentence(weight, subject.part.material?.name),
     ],
   };
 }

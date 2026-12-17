@@ -37,7 +37,7 @@ Inserting an item (the first component of an assembly is grounded) adds a part w
 
 ## Mass
 
-An assembly's mass and center of mass include its standard parts at their published mass (`src/precision/massProperties.ts`). Each acts at the volume center of its simplified envelope, so the center of mass is approximate for them. A part with no published mass is left out and named.
+An assembly's mass and center of mass include its standard parts at their published mass (`src/precision/massProperties.ts`). Each acts at the volume center of its simplified envelope, so the center of mass is approximate for them. A part with no published mass is left out and named. How a weight is shown with its basis, and what a total leaves out, is in [weights](weights.md).
 
 ## Proposals
 

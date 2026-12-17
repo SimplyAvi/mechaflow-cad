@@ -88,6 +88,7 @@ export const robotArm: Journey = {
     shared.printProcess('arm', 'Elbow'),
     shared.printFile('arm', 'Elbow'),
     shared.unitSystem('arm', 'Wrist'),
+    shared.partWeights('arm', 'Cover'),
     shared.processLimits('arm', 'Elbow'),
     shared.saveAndReopen('arm', parts),
     shared.analyzePart('arm', 'Shoulder'),

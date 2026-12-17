@@ -107,7 +107,7 @@ interface Figures {
   partsWeighed: number;
 }
 
-function figuresOf(assembly: AssemblyDocument, inputs: Input[], mass: MassRollUp): Figures {
+function figuresOf(inputs: Input[], mass: MassRollUp): Figures {
   const input = (id: string) => inputs.find(item => item.id === id)!;
   const si = (id: string, factors?: Record<string, number>) => {
     const { value, unit } = input(id);
@@ -119,12 +119,9 @@ function figuresOf(assembly: AssemblyDocument, inputs: Input[], mass: MassRollUp
   const used = given === null && !mass.counted ? null
     : mass.massKg > (given ?? 0) ? { kg: mass.massKg, said: 'what the placed components weigh, which is more than the estimate or budget' }
       : { kg: given!, said: estimate === null ? 'the mass budget, assumed until you give an estimate' : 'your mass estimate' };
-  const nodes = assembly.nodes.filter(node => node.kind === 'part');
-  // A node's components are the instances of its part document, or its own library instance.
-  const unweighed = new Set([...mass.missing, ...mass.unbuilt]);
-  const partsWeighed = nodes.filter(node => assembly.instances.some(instance => !unweighed.has(instance.name)
-    && (instance.id === `${node.id}:instance` || (node.part && instance.reference.documentId === node.part.documentId)))).length;
-  return { si, input, mass, used, partsInTree: nodes.length, partsWeighed };
+  // The planned parts, and how many of them the placed components weigh.
+  const { planned = 0, counted = 0 } = mass.plan ?? {};
+  return { si, input, mass, used, partsInTree: planned, partsWeighed: counted };
 }
 
 const roadLoad = ({ si, used }: Figures): RoadLoad => ({
@@ -219,7 +216,7 @@ export function analyzeDesign(assembly: AssemblyDocument, rebuilt?: Rebuilt, lib
   if (!domain) return null;
   const listed = analysesOf(domain, templateId!);
   const inputs = inputsOf(assembly, domain, templateId!);
-  const figures = figuresOf(assembly, inputs, massRollUp(assembly, rebuilt, library));
+  const figures = figuresOf(inputs, massRollUp(assembly, rebuilt, library));
   return {
     domain,
     inputs,

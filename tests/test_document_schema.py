@@ -532,3 +532,22 @@ def test_a_part_may_require_one_piece_and_a_2_19_document_opens_without_it() -> 
     assert dump_document(read_document(before)) == saved
     with pytest.raises(ValueError):
         read_document(patched(saved, {"/document/onePiece": {"why": "x"}}))
+
+
+def test_a_part_may_carry_the_mass_it_was_weighed_at_and_a_2_20_document_opens_without_it() -> None:
+    saved = load("printed.mfpart.json")
+    weighed = patched(saved, {"/document/measuredMassKg": 0.083})
+    schema_validator().validate(weighed)
+    assert dump_document(read_document(weighed)) == weighed
+
+    before = {**saved, "schema_version": "2.20"}
+    assert dump_document(read_document(before)) == saved
+    for refused in (0, -1, 1e7):
+        with pytest.raises(ValueError):
+            read_document(patched(saved, {"/document/measuredMassKg": refused}))
+
+    standard = load("standard-parts.mfassembly.json")
+    index = next(i for i, part in enumerate(standard["document"]["parts"])
+                 if part["source"]["kind"] == "library" and part["source"]["libraryId"] != "mechaflow-user")
+    with pytest.raises(ValueError, match="publishes"):
+        read_document(patched(standard, {f"/document/parts/{index}/measuredMassKg": 0.01}))

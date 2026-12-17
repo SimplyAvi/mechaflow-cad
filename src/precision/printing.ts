@@ -13,6 +13,7 @@ import type { CheckedSolid } from './findings';
 import { materialOptions } from './massProperties';
 import type { Vec3 } from './model';
 import { buildFit, overhangs, volumeAndArea } from './printChecks';
+import { filamentMm3 } from './printedMaterial';
 import { isMoldProcess, machineFor, moldRules } from './processRules';
 
 interface MaterialAssumption { usdPerKg: number[]; acrossStrength: number; acrossStiffness: number }
@@ -173,8 +174,7 @@ export function estimatePrint(part: PartDocument, solid: CheckedSolid): PrintEst
 
   let printed: [number, number], seconds: [number, number], how: string[];
   if (setup.process === 'fdm') {
-    const shell = Math.min(volumeMm3, areaMm2 * profile.shellMm!);
-    const deposit = shell + (volumeMm3 - shell) * setup.infillPercent / 100 + support;
+    const deposit = filamentMm3(volumeMm3, areaMm2, setup.infillPercent) + support;
     const [low, high] = profile.depositMm3PerS!;
     const flow = setup.layerHeightMm / FLOW_LAYER_MM;
     printed = [deposit, deposit];

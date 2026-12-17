@@ -943,3 +943,25 @@
 .precision-app .study-next button { width: 100%; min-height: 32px; border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .study-next button:hover:not(:disabled) { background: #3a4b60; }
 .document-material .document-label code { color: var(--pw-graphite); font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+
+/* A weight, the basis it rests on, and what a total leaves out. The basis is a word, never color alone. */
+.weight-basis { display: block; margin-top: 1px; color: var(--pw-muted); font-size: 11px; font-weight: 400; }
+.weight-basis[data-basis="measured"] { color: #174f8a; font-weight: 600; }
+.weight-beside { display: block; color: var(--pw-muted); font-size: 11px; }
+.document-weight { margin: 6px 0 2px; padding: 6px 0 2px; border-top: 1px solid var(--pw-line); }
+.precision-app .document-weight-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; color: var(--pw-graphite); font-size: 12px; font-variant-numeric: tabular-nums; }
+.precision-app .document-weight-line > span:first-child { color: var(--pw-muted); }
+.precision-app .document-weight-line > span:last-child { text-align: right; font-weight: 600; }
+.document-weight label { display: block; margin-top: 6px; }
+.precision-app .document-weight input { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; min-height: 28px; border: 1px solid var(--pw-line); background: white; color: var(--pw-graphite); font-size: 12px; }
+.precision-app .document-weight input[aria-invalid="true"] { border-color: var(--pw-amber); }
+.weight-coverage { margin-top: 6px; font-size: 11px; }
+.weight-coverage.is-partial { padding-left: 8px; border-left: 3px solid var(--pw-amber); }
+.precision-app .weight-coverage p { margin: 0; color: #8a4c06; }
+.weight-coverage details { margin-top: 2px; }
+.weight-coverage summary { min-height: 24px; cursor: pointer; line-height: 24px; color: var(--pw-blue); }
+.weight-coverage ul { margin: 2px 0 0; padding-left: 16px; max-height: 120px; overflow: auto; color: var(--pw-muted); }
+.system-weight { margin-top: 8px; font-size: 12px; }
+.system-weight dl div { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.system-weight dt { color: var(--pw-muted); }
+.system-weight dd { margin: 0; text-align: right; }

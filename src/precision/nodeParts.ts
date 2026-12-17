@@ -30,6 +30,16 @@ export interface PartState {
   unsaved: boolean;
 }
 
+/** The components that stand for a part node: a library node's own component, else every
+ * component of the part it pins. Empty for a subassembly. */
+export function nodeInstances(assembly: AssemblyDocument, node: SystemNode): AssemblyInstance[] {
+  const reference = node.part;
+  if (!reference) return [];
+  const pinned = assembly.parts.find(part => sameReference(referenceTo(part), reference))!;
+  return assembly.instances.filter(instance => isLibraryPart(pinned)
+    ? instance.id === nodeInstanceId(node.id) : instance.reference.documentId === pinned.id);
+}
+
 /** Null for a subassembly, which has no part of its own. */
 export function nodeModel(assembly: AssemblyDocument, node: SystemNode, state: (partId: string) => PartState): NodeModel | null {
   const reference = node.part;
@@ -42,8 +52,7 @@ export function nodeModel(assembly: AssemblyDocument, node: SystemNode, state: (
   return {
     pinned, library, saved, unsaved,
     placeable: latest.body ? latest : null,
-    instances: assembly.instances.filter(instance => library
-      ? instance.id === nodeInstanceId(node.id) : instance.reference.documentId === pinned.id),
+    instances: nodeInstances(assembly, node),
   };
 }
 

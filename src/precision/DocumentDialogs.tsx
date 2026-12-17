@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import materials from '../../schema/materials.json';
 import { useUnits } from '../units/UnitsContext';
 import { chooseProcess, processChoiceOf } from '../fabrication/userChoice';
 import { editDocument } from './documentFile';
-import { massText } from './AssemblyPanels';
-import { materialOptions, partMassKg } from './massProperties';
+import { densityOf, materialOptions, partWeight } from './massProperties';
+import type { Rebuilt } from './partSolid';
+import { WeightValue, weightNote } from './WeightFigure';
 import { isPrintSetup, isStandardPart, type PartDocument, type ProcessId } from './documents';
 import { fabricationLabel } from '../fabrication/label';
 import { printMaterialProblem, printProcesses, printsWith } from './printing';
@@ -96,8 +97,9 @@ function implied(part: PartDocument): string | null {
   return processes.every(process => process.startsWith('additive_')) ? 'This material is usually 3D printed. That does not decide the process.' : null;
 }
 
-function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis }: {
+function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis, rebuilt }: {
   awaitingAnalysis: boolean;
+  rebuilt?: Rebuilt;
   part: PartDocument; documents: Documents; size?: PartSize | null; setupOpen: boolean; onProcessSetup: () => void; printOpen: boolean; onPrintFile: () => void;
   onRecommend?: (part: PartDocument) => void;
 }) {
@@ -107,7 +109,9 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
   const choice = processChoiceOf(part);
   const current = part.material?.materialId ?? '';
   const known = materialOptions.some(item => item.materialId === current);
-  const mass = partMassKg(part);
+  const weight = partWeight(part, rebuilt);
+  const [weighProblem, setWeighProblem] = useState('');
+  const weighId = useId();
   const choose = (materialId: string) => {
     const found = materialOptions.find(item => item.materialId === materialId);
     documents.apply(editDocument(part, draft => { draft.material = found ? { materialId, name: found.name } : null; }), 'Set material');
@@ -127,7 +131,30 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
         </> : options(materialOptions)}
       </select>
     </label>
-    {mass !== null && <p>Mass {massText(mass, units)}{part.manufacturing?.process === 'fdm' && part.manufacturing.infillPercent < 100 && ' if solid'}</p>}
+    {!isStandardPart(part) && part.body && <div className="document-weight" role="group" aria-label="Weight">
+      <p className="document-weight-line"><span>Weight</span><span>{weight ? <WeightValue weight={weight} units={units} />
+        : densityOf(part) === null ? 'Unknown. Choose a material.' : 'Not built yet'}</span></p>
+      {weight && <p className="document-process-note">{weightNote(weight, units)}</p>}
+      {weight?.basis === 'solid' && !part.manufacturing && <p className="document-process-note">Counted solid until you say how it is made.</p>}
+      <label>{units.system === 'us' ? 'Measured weight (oz)' : 'Measured weight (g)'}
+        <input key={`${part.versionId}:${part.measuredMassKg ?? ''}`} name="measured-weight" inputMode="decimal" autoComplete="off" disabled={documents.busy}
+          defaultValue={part.measuredMassKg === undefined ? '' : units.value('mass', part.measuredMassKg, units.system === 'us' ? 'oz' : 'g')}
+          placeholder="Weigh the real part" aria-describedby={`${weighId}-hint`} aria-invalid={Boolean(weighProblem)}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { event.currentTarget.value = part.measuredMassKg === undefined ? '' : units.value('mass', part.measuredMassKg, units.system === 'us' ? 'oz' : 'g'); setWeighProblem(''); event.currentTarget.blur(); } }}
+          onBlur={event => {
+            const typed = event.target.value.trim();
+            if (!typed) { setWeighProblem(''); if (part.measuredMassKg !== undefined) documents.apply(editDocument(part, draft => { delete draft.measuredMassKg; }), 'Clear measured weight'); return; }
+            const read = units.read('mass', typed, part.measuredMassKg, { unit: units.system === 'us' ? 'oz' : 'g' });
+            if (!read.ok) { setWeighProblem(read.reason); return; }
+            if (!(read.value > 0) || read.value > 1e6) { setWeighProblem('A measured weight is more than zero and under 1,000,000 kg.'); return; }
+            setWeighProblem('');
+            if (read.value !== part.measuredMassKg) documents.apply(editDocument(part, draft => { draft.measuredMassKg = read.value; }), 'Set measured weight', `${part.name} weighs ${units.text('mass', read.value, { digits: 4 })}, as you measured it.`);
+          }} />
+      </label>
+      <p id={`${weighId}-hint`} className={weighProblem ? 'document-material-problem' : 'document-process-note'} role={weighProblem ? 'alert' : undefined}>
+        {weighProblem || 'What you read off a scale replaces the estimate. Leave it empty to use the estimate.'}
+      </p>
+    </div>}
     {unprintable && <p className="document-material-problem" role="alert">{unprintable}</p>}
     {part.source.kind === 'custom' && <label>Manufacturing process
       <select name="process" value={process ?? ''} disabled={documents.busy} onChange={event => {
@@ -157,7 +184,9 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis = false }: {
+export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis = false, rebuilt }: {
+  /** The kernel's solid for a part with cuts and holes, which its weight waits for. */
+  rebuilt?: Rebuilt;
   /** The open part has no process and no solved study to recommend one from. */
   awaitingAnalysis?: boolean;
   /** How the open printed part sits on the printers, once checked. */
@@ -188,7 +217,7 @@ export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup,
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = name; event.currentTarget.blur(); }
         }} />
     </label>
-    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} size={size} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} awaitingAnalysis={awaitingAnalysis} />}
+    {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} size={size} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} awaitingAnalysis={awaitingAnalysis} rebuilt={rebuilt} />}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>

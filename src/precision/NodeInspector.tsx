@@ -1,7 +1,11 @@
 import { NodeFabrication } from '../fabrication/NodeFabrication';
 import { partsFitting, templateItemOf } from '../library/breakdown';
-import type { AssemblyDocument, SystemNode } from './documents';
-import type { NodeModel } from './nodeParts';
+import { resolvePart, type AssemblyDocument, type SystemNode } from './documents';
+import { massRollUp, partWeight } from './massProperties';
+import { massText } from './AssemblyPanels';
+import { basisSummary, PlanCoverageNote, WeightValue, weightNote } from './WeightFigure';
+import { useUnits } from '../units/UnitsContext';
+import { nodeInstances, type NodeModel } from './nodeParts';
 import { SystemNodeDetail } from './SystemNodeDetail';
 import { setFidelity, type TreeEntry } from './systemTree';
 import { systemTemplates } from './systemTemplates';
@@ -47,6 +51,28 @@ function NodePart({ model, nodeId, standard, fits, busy, assembling, onOpen, onS
   </div>;
 }
 
+/** What a node weighs and what is left out: a part's own weight with its basis, a subassembly's
+ * total over the parts planned under it. */
+function NodeWeight({ document, node, assembling }: { document: AssemblyDocument; node: SystemNode; assembling: Assembling }) {
+  const units = useUnits();
+  if (node.kind === 'subassembly') {
+    const rollUp = massRollUp(document, assembling.rebuilt, assembling.library, node.id);
+    const waiting = rollUp.unbuilt.length ? 'Building…' : null;
+    return <div className="system-weight" role="group" aria-label={`Weight of ${node.name}`}>
+      <dl><div><dt>Weight</dt><dd>{waiting ?? (rollUp.counted ? massText(rollUp.massKg, units) : 'Not known yet')}</dd></div></dl>
+      {rollUp.counted > 0 && !waiting && <p className="system-note">{basisSummary(rollUp)}</p>}
+      <PlanCoverageNote rollUp={rollUp} />
+    </div>;
+  }
+  const instance = nodeInstances(document, node)[0];
+  const weight = instance ? partWeight(resolvePart(document, instance.reference), assembling.rebuilt, assembling.library) : null;
+  return <div className="system-weight" role="group" aria-label={`Weight of ${node.name}`}>
+    <dl><div><dt>Weight</dt><dd>{weight ? <WeightValue weight={weight} units={units} /> : 'Not counted yet'}</dd></div></dl>
+    <p className="system-note">{weight ? weightNote(weight, units)
+      : instance ? 'Its material or solid is not known yet, so the assembly leaves it out.' : 'Place the part in the assembly to count its weight.'}</p>
+  </div>;
+}
+
 /** The selected node of the system tree, over the viewport like the other inspectors. */
 export function NodeInspector({ documents, document, entry, model, assembling, onOpenPart, onSelectComponent, onChoose, onClose }: {
   documents: Documents; document: AssemblyDocument; entry: TreeEntry;
@@ -71,6 +97,7 @@ export function NodeInspector({ documents, document, entry, model, assembling, o
       onFidelity={fidelity => documents.apply(setFidelity(document, id, fidelity), `Fidelity of ${name}`, `${name}: ${fidelity} fidelity.`)}
       actions={model && <NodePart model={model} nodeId={id} standard={entry.item !== null} fits={fits} busy={documents.busy} assembling={assembling}
         onOpen={onOpenPart} onSelect={onSelectComponent} onChoose={() => onChoose(entry.node)} />}>
+      <NodeWeight document={document} node={entry.node} assembling={assembling} />
       {kind && !fits && <p className="system-note">The standard parts library has no {systemTemplates.standardItems[kind].toLowerCase()} yet.</p>}
       {/* A standard part is bought, not made. */}
       {entry.node.kind === 'part' && entry.item === null && <NodeFabrication key={id} name={name} modeled={Boolean(model?.saved ?? model?.placeable)} />}

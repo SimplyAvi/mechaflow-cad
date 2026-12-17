@@ -748,7 +748,7 @@ export const jointSizing = (id: string): Step => ({
     // The motor, screws and washers count at their published masses; the made plates have no material yet.
     const summary = await assemblySummary(page);
     await expect(summary).toContainText('Standard parts count their published mass');
-    await expect(summary).toContainText(/Mass39\d(\.\d+)? g/);
+    await expect(summary).toContainText(/Weight39\d(\.\d+)? g/);
     await expect(summary).toContainText('Totals leave out 2 of');
 
     await ribbonTab(page, 'Analyze');
@@ -1069,7 +1069,7 @@ export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]):
     const summary = await assemblySummary(page);
     await expect(summary).toContainText(`Degrees of freedom${(parts.length - 1) * 6}`);
     const grams = parts.reduce((sum, { size }) => sum + size[0] * size[1] * size[2] * 0.0027, 0);
-    await expect(summary).toContainText(`Mass${Number(grams.toPrecision(4))} g`);
+    await expect(summary).toContainText(`Weight${Number(grams.toPrecision(4))} g`);
     await saveDocumentNamed(context, assembly);
     await leaveWorkspace(context);
   },
@@ -1667,6 +1667,64 @@ export const faceStudy = (id: string, part: string): Step => ({
   },
 });
 
+/** A part's weight in its left panel, with the basis it rests on: solid until the process is decided,
+ * a shell-and-infill estimate with the solid figure beside it once it is 3D printed, and the mass
+ * you weighed, labelled, instead of either. The basis and the figure follow the unit system. */
+export const partWeights = (id: string, part: string): Step => ({
+  id: `${id}.part-weights`,
+  title: `Weigh ${part} solid, as a printed estimate with the solid figure beside it, and as a mass you measured`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const name = `${part} weight`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [100, 80, 8]);
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+
+    // How it is made is not decided, so it is counted solid and says so.
+    const weight = page.getByRole('group', { name: 'Weight', exact: true });
+    await expect(weight).toContainText(/81\.2\d* g/);
+    await expect(weight).toContainText('Solid');
+    await expect(weight).toContainText('Counted solid until you say how it is made');
+
+    // Once it is printed, the shell and 20% infill are what weighs, and the solid figure stays beside it.
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+    await expect(weight).toContainText('Printed estimate');
+    await expect(weight).toContainText(/39\.\d+ g/);
+    await expect(weight).toContainText(/81\.2\d* g if solid/);
+    await expect(weight).toContainText('20% infill');
+
+    // A mass you read off a scale replaces the estimate, is labelled, and keeps the calculation beside it.
+    const measured = weight.getByRole('textbox', { name: 'Measured weight (g)' });
+    await measured.fill('83');
+    await measured.press('Enter');
+    await expect(weight).toContainText(/83 g\s*Measured/);
+    await expect(weight).toContainText(/calculates 39\.\d+ g \(printed estimate\)/);
+    await measured.fill('eighty');
+    await measured.press('Enter');
+    await expect(weight.getByRole('alert')).toBeVisible();
+    await expect(weight).toContainText(/83 g\s*Measured/);
+
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await expect(page.getByRole('group', { name: 'Weight', exact: true })).toContainText(/83 g\s*Measured/);
+
+    // In US customary the same part reads in ounces, and the figure typed in either system is read as typed.
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+    await expect(weight).toContainText(/2\.92\d* oz\s*Measured/);
+    await expect(weight.getByRole('textbox', { name: 'Measured weight (oz)' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
+
+    // Clearing it goes back to the estimate.
+    await weight.getByRole('textbox', { name: 'Measured weight (g)' }).fill('');
+    await weight.getByRole('textbox', { name: 'Measured weight (g)' }).press('Enter');
+    await expect(weight).toContainText('Printed estimate');
+    await expect(weight).not.toContainText(/g\s*Measured/);
+    await leaveWorkspace(context);
+  },
+});
+
 /** Choose US customary for the project: every figure on the study changes, "5 lbf" is read as typed,
  * the stored value stays metric, and the choice is still there after a reload. */
 export const unitSystem = (id: string, part: string): Step => ({
@@ -2211,7 +2269,7 @@ export const treeNode = async (page: StepContext['page'], name: string) =>
 export const nodePanel = (page: StepContext['page']) => page.getByRole('region', { name: 'Selected node' });
 
 /** From a node of the design, open its empty part, model it, save it and come back. */
-const modelNode = async (context: StepContext, name: string, size: LinkSpec['size']): Promise<void> => {
+const modelNode = async (context: StepContext, name: string, size: LinkSpec['size'], material?: string): Promise<void> => {
   const { page, expect } = context;
   await (await treeNode(page, name)).press('Enter');
   await expect(nodePanel(page)).toContainText('No geometry yet');
@@ -2219,6 +2277,7 @@ const modelNode = async (context: StepContext, name: string, size: LinkSpec['siz
   await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(name);
   await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Isolated part');
   await extrudeBlock(context, size);
+  if (material) await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: material });
   await saveDocumentNamed(context, name);
   await page.getByRole('button', { name: 'Back to design', exact: true }).click();
   await expect(nodePanel(page)).toContainText('Modeled');
@@ -2252,7 +2311,7 @@ export const placeTreeNodes = (
     const { page, expect } = context;
     const design = await breakDown(context, sentence, kind);
     for (const node of [fixed, moving]) {
-      await modelNode(context, node.name, node.size);
+      await modelNode(context, node.name, node.size, 'Aluminum 6061-T6');
       await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
       await expect(await component(page, node.name)).toBeVisible();
       await expect(await treeNode(page, node.name)).toContainText('Placed');
@@ -2267,7 +2326,12 @@ export const placeTreeNodes = (
     await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: mate });
     await form.getByRole('button', { name: 'Create mate' }).click();
     await expect(form).toBeHidden();
-    await expect(await assemblySummary(page)).toContainText('Degrees of freedom1');
+    const properties = await assemblySummary(page);
+    await expect(properties).toContainText('Degrees of freedom1');
+    // The weight counts the two placed parts and says how many of the planned ones that leaves out.
+    await expect(properties).toContainText(/Counts 2 of \d+ planned parts/);
+    await properties.getByText('Which parts').click();
+    await expect(properties.getByRole('list')).not.toContainText(fixed.name);
 
     const center = async (name: string): Promise<string> => {
       await (await component(page, name)).click();

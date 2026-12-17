@@ -4,8 +4,8 @@ import { useUnits } from '../units/UnitsContext';
 import type { KernelFace } from '../kernel/types';
 import { isStandardPart, type CadDocument, type PartDocument, type StudyFixture, type StudyLoad, type StudyTarget } from './documents';
 import { isLaminate } from '../fabrication/label';
-import { densityOf, partMassKg } from './massProperties';
-import { massText } from './AssemblyPanels';
+import { densityOf, partWeight } from './massProperties';
+import { WeightValue } from './WeightFigure';
 import type { Vec3 } from './model';
 import {
   acrossLayers, analysisRefusal, checkStudy, directionName, directions, loadKinds, loadVector, mateLabel, matesOf,
@@ -135,7 +135,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const mates = matesOf(document, instanceId).map(mate => ({ id: mate.id, label: mateLabel(document, instanceId, mate.id)! }));
   const check = checkStudy(document, study, known);
   const suggestions = pendingFor(document, study.id);
-  const massKg = partMassKg(subject.part, modeling.assembling.rebuilt, modeling.assembling.library);
+  const weight = partWeight(subject.part, modeling.assembling.rebuilt, modeling.assembling.library);
   const printed = studyMaterial(document, instanceId);
   const process = subject.part.manufacturing?.process;
   const key = solveId!;
@@ -300,7 +300,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
       <div className="study-glance">
         <dl className="study-facts">
           <div className="is-material"><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
-          <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg, units) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
+          <div><dt>Weight</dt><dd>{weight ? <WeightValue weight={weight} units={units} /> : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
           {process && <div><dt>Process</dt><dd>{processes[process].shortName}</dd></div>}
         </dl>
         {verdict && <p className={`study-verdict${verdict.holds === null ? '' : verdict.holds ? ' is-holds' : ' is-fails'}`}>

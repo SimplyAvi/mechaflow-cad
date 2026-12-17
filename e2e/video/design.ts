@@ -142,7 +142,9 @@ export const design: Actions = {
       await saveDocumentNamed(context, 'Base plate');
     },
     check: async ({ page, expect }) => {
-      await expect(page.getByText(/Mass 81\.\d+ g/)).toBeVisible();
+      const weight = page.getByRole('group', { name: 'Weight', exact: true });
+      await expect(weight).toContainText(/81\.\d+ g/);
+      await expect(weight).toContainText('Solid');
       await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('');
     },
   },
