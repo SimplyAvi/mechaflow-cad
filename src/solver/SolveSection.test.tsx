@@ -106,6 +106,11 @@ describe('solve panel', () => {
     expect(screen.getByText('A coarser mesh could not be solved.')).toBeInTheDocument();
   });
 
+  it('offers safety factor first, then stress and displacement', () => {
+    show({}, { phase: 'solved', fingerprint: 'now', result: solverResult(), notes: [] });
+    expect(screen.getAllByRole('radio').map(radio => radio.parentElement!.textContent?.trim())).toEqual(['Safety factor', 'Von Mises stress', 'Displacement']);
+  });
+
   it('marks a result of an earlier study as out of date and stops offering it on the part', () => {
     show({}, { phase: 'solved', fingerprint: 'before', result: solverResult(), notes: [] });
     expect(screen.getByRole('article', { name: 'Out of date solver result' })).toBeInTheDocument();

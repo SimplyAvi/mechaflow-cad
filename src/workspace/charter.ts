@@ -5,6 +5,7 @@
 import standardsData from '../../data/charter-standards.json';
 import methods from '../../data/manufacturing-methods.seed.json';
 import { findDomain, findKind, readStatement, requirementText, type IntentDefaults } from '../intent/brief';
+import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
 import { domains, fields, type FieldId } from '../intent/templates';
 import type { CitedReference, Proposal, Requirement } from '../precision/documents';
 import { entryId, seedEntries } from '../references/entry';
@@ -34,6 +35,8 @@ export interface Charter {
   suggestions: CharterSuggestion[];
   /** The user says every part they make here will be 3D printed. */
   printEverything?: boolean;
+  /** The safety factor every part of this project is held to. Absent means the default. */
+  requiredSafetyFactor?: number;
 }
 
 export const normalizePurpose = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -190,6 +193,17 @@ export const withPrintEverything = (charter: Charter, printEverything: boolean):
   return printEverything ? { ...rest, printEverything } : rest;
 };
 
+/** The safety factor this project asks for: its own, or the default of 2. */
+export const requiredSafetyFactorOf = (charter: Charter | null | undefined): number =>
+  charter?.requiredSafetyFactor ?? DEFAULT_REQUIRED_SAFETY_FACTOR;
+
+export const withRequiredSafetyFactor = (charter: Charter, value: number): Charter => {
+  const problem = requiredSafetyFactorProblem(value);
+  if (problem) throw Error(problem);
+  const { requiredSafetyFactor: _previous, ...rest } = charter;
+  return value === DEFAULT_REQUIRED_SAFETY_FACTOR ? rest : { ...rest, requiredSafetyFactor: value };
+};
+
 export const newCharter = (purpose: string, source: PurposeSource): Charter =>
   ({ version: 1, purpose: normalizePurpose(purpose), source, suggestions: suggestCharter(purpose) });
 
@@ -330,7 +344,8 @@ export function readCharter(value: unknown): Charter | null {
   const charter = value as Partial<Charter>;
   if (charter.version !== 1 || !isText(charter.purpose) || !charter.purpose.trim() || (charter.source !== 'typed' && charter.source !== 'voice')
     || !Array.isArray(charter.suggestions) || !charter.suggestions.every(sound)
-    || (charter.printEverything !== undefined && typeof charter.printEverything !== 'boolean')) {
+    || (charter.printEverything !== undefined && typeof charter.printEverything !== 'boolean')
+    || (charter.requiredSafetyFactor !== undefined && (typeof charter.requiredSafetyFactor !== 'number' || requiredSafetyFactorProblem(charter.requiredSafetyFactor) !== null))) {
     throw Error('This project’s purpose was saved in a form this version cannot read. It was left untouched.');
   }
   return charter as Charter;

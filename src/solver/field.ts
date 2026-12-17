@@ -1,8 +1,13 @@
 /* What a result shows on the part: one value per surface vertex, its colors, and
  * the words for them. Stress and displacement use a perceptually even ramp
- * (viridis); safety factor uses four labelled bands. */
+ * (viridis); safety factor uses four labelled bands that follow the safety factor
+ * the project asks for. What is new here shows its numbers through `src/units`
+ * (`quantity` and the `Units` a caller passes); the older figures below still
+ * write MPa and mm and move over with the screens that show them. */
 
-import type { Provenance, SolveResult } from './api';
+import { DEFAULT_REQUIRED_SAFETY_FACTOR } from '../lib/requiredSafetyFactor';
+import { METRIC, type Units } from '../units/units';
+import type { Provenance, SolveResult, Vector } from './api';
 
 export type Field = 'stress' | 'displacement' | 'safety';
 export const fieldNames: Record<Field, string> = {
@@ -11,16 +16,31 @@ export const fieldNames: Record<Field, string> = {
 export const fieldUnits: Record<Field, string> = { stress: 'MPa', displacement: 'mm', safety: '' };
 
 export const RAMP = ['#440154', '#482878', '#3e4989', '#31688e', '#26828e', '#1f9e89', '#35b779', '#6ece58', '#b5de2b', '#fde725'];
-export const SAFETY_BANDS = [
-  { below: 1, label: 'Below 1: yields', color: '#d03b3b' },
-  { below: 2, label: '1 to 2: low margin', color: '#ec835a' },
-  { below: 4, label: '2 to 4', color: '#fab219' },
-  { below: Infinity, label: '4 or more', color: '#0ca30c' },
-];
+/** What the result shows where the stress runs past the top of its scale. Viridis ends in
+ * yellow, so this is a different hue, not the top of the same ramp. */
+export const ABOVE_SCALE = '#ff2d78';
 
-/** The fields this result can show: safety factor needs a strength to divide by. */
+export interface SafetyBand { below: number; label: string; color: string }
+const bandNumber = (value: number): string => String(Number(value.toPrecision(3)));
+
+/** The four bands of the safety factor view: yields, short of what the project asks,
+ * meets it, and comfortably above. They move with the required safety factor. */
+export function safetyBands(required: number = DEFAULT_REQUIRED_SAFETY_FACTOR): SafetyBand[] {
+  const need = bandNumber(required), double = bandNumber(required * 2);
+  return [
+    { below: 1, label: 'Below 1: yields', color: '#d03b3b' },
+    // Asking for no more than 1 leaves nothing between yielding and meeting it.
+    ...required > 1 ? [{ below: required, label: `1 to ${need}: below the ${need} you need`, color: '#ec835a' }] : [],
+    { below: required * 2, label: `${need} to ${double}: meets it`, color: '#fab219' },
+    { below: Infinity, label: `${double} or more`, color: '#0ca30c' },
+  ];
+}
+export const SAFETY_BANDS = safetyBands();
+
+/** The fields this result can show, safety factor first because it says whether the part
+ * holds. It needs a strength to divide by. */
 export const fieldsOf = (result: SolveResult): Field[] =>
-  result.surface.safety_factor && result.summary.min_safety_factor !== null ? ['stress', 'displacement', 'safety'] : ['stress', 'displacement'];
+  result.surface.safety_factor && result.summary.min_safety_factor !== null ? ['safety', 'stress', 'displacement'] : ['stress', 'displacement'];
 
 export function fieldValues({ surface }: SolveResult, field: Field): Float32Array {
   const values = new Float32Array(surface.von_mises.length);
@@ -36,17 +56,35 @@ export function fieldValues({ surface }: SolveResult, field: Field): Float32Arra
 export const scaleTop = ({ summary }: SolveResult, field: 'stress' | 'displacement'): number =>
   field === 'stress' ? summary.max_von_mises_mpa : summary.max_displacement_mm;
 
-/** Where a value sits along the color strip, 0 to 1. */
-export function colorAt(value: number, result: SolveResult, field: Field): number {
+/** How far past the top of the stress scale a value must be to count as above it. */
+const SCALE_SLACK = 1.001;
+/** What `colorAt` returns for a stress above the scale: past the end of the strip. */
+export const ABOVE = 2;
+
+/** The highest stress on the surface and where it is, when it runs past the top of the
+ * scale (the highest away from held edges), as it does near a held edge. */
+export function aboveScale(result: SolveResult): { max: number; at: Vector; nearHeldEdge: boolean } | null {
+  const { von_mises: stress, positions } = result.surface;
+  let at = -1;
+  for (let i = 0; i < stress.length; i++) if (at < 0 || stress[i] > stress[at]) at = i;
+  if (at < 0 || !(stress[at] > result.summary.max_von_mises_mpa * SCALE_SLACK)) return null;
+  return { max: stress[at], at: [positions[at * 3], positions[at * 3 + 1], positions[at * 3 + 2]], nearHeldEdge: result.surface.near_held_edge[at] > 0.5 };
+}
+
+/** Where a value sits along the color strip, 0 to 1, or `ABOVE` past the top of the stress scale. */
+export function colorAt(value: number, result: SolveResult, field: Field, required: number = DEFAULT_REQUIRED_SAFETY_FACTOR): number {
   if (field === 'safety') {
     // Each band takes an equal share of the strip, and values keep their order inside it,
     // so a color changes inside a triangle where the value crosses the band's edge.
-    const edges = [0, ...SAFETY_BANDS.slice(0, -1).map(band => band.below), 2 * SAFETY_BANDS.at(-2)!.below];
-    const band = SAFETY_BANDS.findIndex(item => value < item.below);
+    const bands = safetyBands(required);
+    const edges = [0, ...bands.slice(0, -1).map(band => band.below), 2 * bands.at(-2)!.below];
+    const band = bands.findIndex(item => value < item.below);
     if (band < 0 || value >= edges.at(-1)!) return 1;
-    return (band + Math.max(0, value - edges[band]) / (edges[band + 1] - edges[band])) / SAFETY_BANDS.length;
+    return (band + Math.max(0, value - edges[band]) / (edges[band + 1] - edges[band])) / bands.length;
   }
   const top = scaleTop(result, field);
+  // Clamping a stress to the top color would make a value several times the top read as the top.
+  if (field === 'stress' && value > top * SCALE_SLACK) return ABOVE;
   return top > 0 ? Math.min(1, Math.max(0, value / top)) : 0;
 }
 
@@ -55,8 +93,13 @@ const tiny = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2, notat
 export const valueText = (value: number): string => value !== 0 && Math.abs(value) < 0.001 ? tiny.format(value) : number.format(value);
 /** A safety factor of thousands means the part is barely loaded; the digits say nothing. */
 export const safetyText = (value: number): string => value >= 100 ? 'over 100' : valueText(value);
-export const quantity = (value: number, field: Field): string =>
-  field === 'safety' ? safetyText(value) : `${valueText(value)} ${fieldUnits[field]}`;
+export const quantity = (value: number, field: Field, units: Units = METRIC): string =>
+  field === 'safety' ? safetyText(value) : units.text(field === 'stress' ? 'stress' : 'length', value);
+/** The unit a field's figures are in, as the key's heading names it. */
+export const fieldUnit = (field: Field, units: Units = METRIC): string => field === 'safety' ? '' : units.unit(field === 'stress' ? 'stress' : 'length');
+/** A field's scale mark: the figure alone, its unit being in the heading. */
+export const scaleFigure = (value: number, field: Field, units: Units = METRIC): string =>
+  field === 'safety' ? safetyText(value) : units.figure(field === 'stress' ? 'stress' : 'length', value);
 
 export const provenanceWords: Record<Provenance, string> = { 'user-stated': 'you said', inferred: 'inferred', defaulted: 'assumed', estimated: 'estimated' };
 
@@ -121,6 +164,38 @@ export function safetyBasis({ material, summary }: SolveResult): string | null {
     + `and across layers, ${valueText(layers.across_strength_mpa!)} MPa, over the pull and shear between them. `
     + `The lowest here is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}.`;
 }
+
+export interface Verdict {
+  /** Null when the material has no strength to judge by. */
+  holds: boolean | null;
+  /** One plain sentence: whether it holds, the lowest safety factor, and where. */
+  text: string;
+  /** What makes the verdict less sure, or null. */
+  caution: string | null;
+}
+
+/** Whether the part holds against the safety factor the project asks for. `where` says where
+ * the lowest safety factor is, in the words of the part's faces. */
+export function verdict(result: SolveResult, required: number, where: string | null, units: Units = METRIC): Verdict {
+  const { summary, material } = result;
+  const caution = [
+    result.convergence.converged === true ? null : convergenceText(result),
+    heldFaceText(result)?.optimistic ? 'Possibly optimistic at the held face' : null,
+  ].filter(Boolean).join('. ') || null;
+  const at = where ? `, ${where}` : '';
+  if (summary.min_safety_factor === null) {
+    return { holds: null, caution, text: `No verdict: ${material.name} has no strength recorded. The highest stress is ${quantity(summary.max_von_mises_mpa, 'stress', units)}${at}.` };
+  }
+  const factor = safetyText(summary.min_safety_factor), need = bandNumber(required);
+  const asked = `${need} needed${summary.safety_across_layers ? ', across the layers' : ''}`;
+  return summary.min_safety_factor >= required
+    ? { holds: true, caution, text: `Holds. Lowest safety factor ${factor} (${asked})${at}.` }
+    : { holds: false, caution, text: `Does not hold. Lowest safety factor ${factor} (${asked})${at}.` };
+}
+
+/** The material a result was solved for, as the key and the panel name it. */
+export const materialText = ({ material }: SolveResult): string =>
+  material.layers ? `${material.name}, ${material.layers.process}` : material.name;
 
 /** How much to exaggerate movement so the deformed shape can be seen: a round number
  * that makes the largest about a twelfth of the part, and never less than true size. */

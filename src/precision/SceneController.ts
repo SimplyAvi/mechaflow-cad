@@ -18,6 +18,8 @@ import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { LabelLayer } from './LabelLayer';
+import { StudyMarkLayer } from './StudyMarkLayer';
+import type { StudyMark } from '../solver/studyMarks';
 import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
 import { solidTopology } from './topology';
@@ -108,6 +110,8 @@ export class SceneController {
   private drag: { id: string; start: Point; move: (to: Point) => JointValues; active: boolean } | null = null;
   private result: ResultView | null = null;
   private overlay: Overlay | null = null;
+  private studyMarks: { id: string; marks: StudyMark[] } | null = null;
+  private markLayer: StudyMarkLayer;
   private joint: ReturnType<typeof jointMarker> | null = null;
   private jointSpec: DragJoint | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
@@ -176,6 +180,7 @@ export class SceneController {
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
     this.labels = new LabelLayer(canvas, id => this.events.onLabel?.(id));
     this.glyphs = new MotionGlyphLayer(canvas);
+    this.markLayer = new StudyMarkLayer(canvas.parentElement!);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -228,6 +233,7 @@ export class SceneController {
     this.joint?.scale.setScalar(millimetresPerPixel * 34);
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
     this.overlay?.peak.scale.setScalar(millimetresPerPixel * 6);
+    this.markLayer.update(this.camera, millimetresPerPixel, this.width, this.height);
     for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
@@ -376,6 +382,7 @@ export class SceneController {
       this.solids.add(mesh);
     }
     this.showResult();
+    this.showMarks();
     this.setSelected(this.selected);
   }
 
@@ -384,6 +391,18 @@ export class SceneController {
     this.result = result;
     this.showResult();
     this.invalidate();
+  }
+
+  /** Draw what a study holds and loads on its solid, or nothing. */
+  setStudyMarks(marks: { id: string; marks: StudyMark[] } | null): void {
+    this.studyMarks = marks;
+    this.showMarks();
+    this.invalidate();
+  }
+
+  private showMarks(): void {
+    const part = this.studyMarks && this.meshes.find(mesh => mesh.userData.partId === this.studyMarks!.id);
+    this.markLayer.show(part ?? undefined, part ? this.studyMarks!.marks : [], !this.overlay);
   }
 
   /** The result is a child of its solid, so it follows the component's pose. */
@@ -409,9 +428,13 @@ export class SceneController {
       // an exaggerated shape it shows how far the part moved.
       edges.opacity = mesh === solved ? 0.8 : 0.35;
     });
-    if (!solved) return;
+    if (!solved) {
+      this.showMarks();
+      return;
+    }
     this.overlay = buildOverlay(this.result!);
     solved.add(this.overlay.mesh);
+    this.showMarks();
   }
 
   /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones. */
@@ -800,6 +823,7 @@ export class SceneController {
     this.dimensions.dispose();
     this.labels.dispose();
     this.glyphs.dispose();
+    this.markLayer.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.canvas.removeEventListener('pointerdown', this.grab, true);

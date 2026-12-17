@@ -18,6 +18,9 @@ import type { Labelled } from './topologyLabels';
 import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, type Solver } from '../solver/useSolver';
+import { resultVerdict } from '../solver/studyMarks';
+import { useUnits } from '../units/UnitsContext';
+import { requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
 import type { MeshDensity } from '../solver/api';
 import { kernelPart } from '../kernel/types';
 import { kernelKey } from './useKernel';
@@ -49,7 +52,7 @@ function TargetSelect({ label, value, faces, mates, onChange }: {
   </label>;
 }
 
-export function StudyPanel({ modeling, documents, instanceId, locked, solver, display, onDisplay, onReview, onClose, onRecommend }: {
+export function StudyPanel({ modeling, documents, instanceId, locked, solver, display, onDisplay, required, onRequired, onReview, onClose, onRecommend }: {
   /** Put fabrication recommendations in the studied part's queue. */
   onRecommend?: (part: PartDocument) => void;
   modeling: Modeling;
@@ -62,12 +65,17 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   /** How the result of the study with this key is drawn on the part. */
   display: (key: string) => ResultDisplay;
   onDisplay: (key: string, display: ResultDisplay) => void;
+  /** The safety factor the project asks of its parts, which the result is judged against. */
+  required: number;
+  /** Change it for the whole project; absent while the project has no purpose to keep it with. */
+  onRequired?: (value: number) => Promise<boolean>;
   /** Show the review queue. */
   /** Open the queue at this suggestion. */
   onReview: (proposalId: string) => void;
   onClose: () => void;
 }) {
   const id = useId();
+  const quantities = useUnits();
   const panel = useRef<HTMLElement>(null);
   const [problem, setProblem] = useState('');
   const [fixtureTarget, setFixtureTarget] = useState('');
@@ -76,6 +84,8 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const [magnitude, setMagnitude] = useState('');
   const [direction, setDirection] = useState(directions[0].name);
   const [density, setDensity] = useState<MeshDensity>('medium');
+  /** What is typed in the required safety factor box; null while it shows the project's value. */
+  const [requiredDraft, setRequiredDraft] = useState<string | null>(null);
   /** The load being changed; a new one otherwise. */
   const [editing, setEditing] = useState<StudyLoad | null>(null);
   /** What takes focus once the form has changed under it. */
@@ -135,6 +145,16 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const solveState = liveSolveState ?? persistedSolveState;
   const prepared = prepareStudy(document, study, built);
   const fingerprint = prepared && 'spec' in prepared ? prepared.spec.fingerprint : null;
+  const currentResult = solveState?.phase === 'solved' && solveState.fingerprint === fingerprint ? solveState.result : null;
+  const verdict = currentResult ? resultVerdict(currentResult, required, built, quantities) : null;
+  const setRequired = (event: FormEvent) => {
+    event.preventDefault();
+    const value = Number((requiredDraft ?? '').trim());
+    const refusal = requiredSafetyFactorProblem(value);
+    if (refusal || !onRequired) { setProblem(refusal ?? ''); return; }
+    setProblem('');
+    void onRequired(value).then(done => { if (done) setRequiredDraft(null); });
+  };
   const startSolve = () => {
     if (!prepared || !('spec' in prepared)) return;
     onDisplay(key, { ...display(key), shown: true, deformed: false });
@@ -271,12 +291,28 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
               <ul>{check.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
             </>}
       </div>
-      <dl className="study-facts">
-        <div><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
-        <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
-        {process && <div><dt>Process</dt><dd>{processes[process].shortName}</dd></div>}
-      </dl>
+      {/* What the result is of and whether it holds stays in view while the panel scrolls. */}
+      <div className="study-glance">
+        <dl className="study-facts">
+          <div className="is-material"><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
+          <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
+          {process && <div><dt>Process</dt><dd>{processes[process].shortName}</dd></div>}
+        </dl>
+        {verdict && <p className={`study-verdict${verdict.holds === null ? '' : verdict.holds ? ' is-holds' : ' is-fails'}`}>
+          {verdict.text}{verdict.caution && <span> {verdict.caution}.</span>}
+        </p>}
+      </div>
       {printed && <><h3>Printed material</h3><PrintStrength material={printed} /></>}
+
+      {/* What a result is judged against: asked only once there is a result to judge. */}
+      {solveState?.phase === 'solved' && <form className="study-required" onSubmit={setRequired} aria-label="Required safety factor">
+        <label>Required safety factor, whole project
+          <input name="required-safety-factor" inputMode="decimal" disabled={!onRequired} value={requiredDraft ?? String(required)}
+            onChange={event => { setRequiredDraft(event.target.value); setProblem(''); }} />
+        </label>
+        <button type="submit" disabled={!onRequired || requiredDraft === null || locked}>Set</button>
+        <p>{onRequired ? 'The result is judged against this. Screws and motors keep their own until they use it.' : 'Give the project a purpose to change this.'}</p>
+      </form>}
 
       <SolveSection solver={solver} prepared={prepared} state={solveState} density={density} onDensity={setDensity} locked={locked}
         onSolve={startSolve} onCancel={() => { solver.cancel(key); focusNext.current = panel => panel.querySelector<HTMLElement>('.solve-start button'); }}

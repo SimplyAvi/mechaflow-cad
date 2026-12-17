@@ -199,6 +199,11 @@ export const prove: Actions = {
     check: async ({ page, expect }) => {
       const study = page.getByRole('region', { name: 'Study of Base plate' });
       await expect(study.getByRole('listitem').filter({ hasText: 'Force on Right face' })).toContainText('20 N');
+      // Each load is an arrow on the plate with its value and direction, gravity included, and the held face is marked.
+      const marks = page.locator('.study-marks');
+      await expect(marks.getByText('20 N, Down (−Z)', { exact: true })).toBeVisible();
+      await expect(marks.getByText('Gravity 9.807 m/s², Down (−Z)', { exact: true })).toBeVisible();
+      await expect(marks.getByText('Held: Hole 1 wall', { exact: true })).toBeVisible();
       // Reviewing suggestions must not push the workspace's headers out of view.
       expect(await page.getByRole('main', { name: '3D workspace' }).evaluate((stage) => stage.scrollTop)).toBe(0);
       await expect(page.getByRole('button', { name: 'Files', exact: true })).toBeInViewport({ ratio: 1 });
@@ -221,6 +226,22 @@ export const prove: Actions = {
     check: async ({ page, expect }) => {
       const study = page.getByRole('region', { name: 'Study of Base plate' });
       await expect(study).toContainText('Min safety factor');
+      // Safety factor is shown first, with one line on whether the plate holds, and the key names what it is made of and what loads it.
+      const key = page.getByRole('region', { name: 'Color key: Safety factor' });
+      await expect(key).toContainText(/Holds\. Lowest safety factor [\d.,]+ \(2 needed/);
+      await expect(key).toContainText('Material Generic PETG printed polymer');
+      await expect(key.getByRole('list', { name: 'Held and loaded' })).toContainText('Force 20 N, Down (−Z) on the right face');
+      // The material stays in view however far the panel is scrolled.
+      await expect(study.getByText('Generic PETG printed polymer').first()).toBeInViewport({ ratio: 1 });
+      // The project asks for one safety factor, 2 unless changed; the verdict follows it.
+      const asked = study.getByRole('textbox', { name: /^Required safety factor/ });
+      await expect(asked).toHaveValue('2');
+      await asked.fill('100');
+      await study.getByRole('button', { name: 'Set', exact: true }).click();
+      await expect(key).toContainText('(100 needed');
+      await asked.fill('2');
+      await study.getByRole('button', { name: 'Set', exact: true }).click();
+      await expect(key).toContainText('(2 needed');
       // One hole wall is one held face, so the note must not speak of different sides.
       await expect(study).not.toContainText('different sides of the part');
     },

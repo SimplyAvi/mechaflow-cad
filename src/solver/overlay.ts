@@ -6,7 +6,7 @@ import {
   NearestFilter, SphereGeometry, SRGBColorSpace, Triangle, Vector3, type Raycaster,
 } from 'three';
 import type { SolveResult } from './api';
-import { colorAt, fieldValues, RAMP, SAFETY_BANDS, type Field } from './field';
+import { ABOVE, ABOVE_SCALE, aboveScale, colorAt, fieldValues, RAMP, safetyBands, type Field } from './field';
 
 export interface ResultView {
   /** The solid the result belongs to. */
@@ -15,6 +15,8 @@ export interface ResultView {
   field: Field;
   /** Movement is drawn this many times over; 0 draws the undeformed shape. */
   deform: number;
+  /** The safety factor the project asks for, which the safety bands follow. */
+  required: number;
 }
 
 function strip(colors: string[], smooth: boolean): DataTexture {
@@ -36,17 +38,20 @@ export interface Overlay {
   dispose(): void;
 }
 
-export function buildOverlay({ result, field, deform }: ResultView): Overlay {
+export function buildOverlay({ result, field, deform, required }: ResultView): Overlay {
   const { surface } = result;
   const values = fieldValues(result, field);
   const positions = new Float32Array(surface.positions.length);
   for (let i = 0; i < positions.length; i++) positions[i] = surface.positions[i] + surface.displacements[i] * deform;
-  const colors = field === 'safety' ? SAFETY_BANDS.map(band => band.color) : RAMP;
+  // A stress above the scale has a last color of its own, past the ramp.
+  const colors = field === 'safety' ? safetyBands(required).map(band => band.color) : field === 'stress' ? [...RAMP, ABOVE_SCALE] : RAMP;
   const uv = new Float32Array(values.length * 2);
   values.forEach((value, i) => {
-    const along = colorAt(value, result, field);
+    const along = colorAt(value, result, field, required);
     // A smooth ramp runs between the centres of its first and last colors.
-    uv[i * 2] = field === 'safety' ? along : (0.5 + along * (colors.length - 1)) / colors.length;
+    uv[i * 2] = field === 'safety' ? along
+      : along === ABOVE ? (colors.length - 0.5) / colors.length
+        : (0.5 + along * (RAMP.length - 1)) / colors.length;
     uv[i * 2 + 1] = 0.5;
   });
   const geometry = new BufferGeometry();
@@ -62,9 +67,9 @@ export function buildOverlay({ result, field, deform }: ResultView): Overlay {
   mesh.castShadow = true;
 
   // Where the reported figure was read, which can lie between vertices: it moves
-  // with the vertex nearest to it.
+  // with the vertex nearest to it. Stress above the scale is marked where it truly peaks.
   const { summary } = result;
-  const at = (field === 'stress' ? summary.max_von_mises_at : field === 'safety' ? summary.min_safety_factor_at : summary.max_displacement_at)
+  const at = (field === 'stress' ? aboveScale(result)?.at ?? summary.max_von_mises_at : field === 'safety' ? summary.min_safety_factor_at : summary.max_displacement_at)
     ?? summary.max_von_mises_at;
   const apart = (i: number) => Math.hypot(...at.map((value, axis) => surface.positions[i * 3 + axis] - value));
   let nearest = 0;
