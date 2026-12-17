@@ -1046,7 +1046,7 @@ export const requirementList = async (page: StepContext['page']) => {
 };
 
 export const component = async (page: StepContext['page'], name: string) =>
-  (await featureTree(page)).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*(Grounded|Static|Driven|Free)( · standard)?)?$`) });
+  (await featureTree(page)).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*(Anchored|Static|Driven|Free)( · standard)?)?$`) });
 
 export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]): Step => ({
   id: `${id}.assembly-insert`,
@@ -1065,7 +1065,7 @@ export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]):
     await dialog.getByRole('button', { name: 'Done' }).click();
 
     for (const part of parts) await expect(await component(page, part.name)).toBeVisible();
-    await expect(await component(page, parts[0]!.name)).toHaveText(/Grounded/);
+    await expect(await component(page, parts[0]!.name)).toHaveText(/Anchored/);
     const summary = await assemblySummary(page);
     await expect(summary).toContainText(`Degrees of freedom${(parts.length - 1) * 6}`);
     const grams = parts.reduce((sum, { size }) => sum + size[0] * size[1] * size[2] * 0.0027, 0);
@@ -1201,10 +1201,10 @@ export const motionSemantics = (id: string, assembly: string, anchored: string, 
 
     const role = page.getByRole('combobox', { name: /motion role/i });
     await (await component(page, anchored)).click();
-    await role.selectOption({ label: 'Ground' });
+    await role.selectOption({ label: 'Anchor' });
     await (await component(page, moving)).click();
     await role.selectOption({ label: motion });
-    await expect(page.getByRole('img', { name: `${anchored}: Ground`, exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: `${anchored}: Anchored`, exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: `${moving}: ${motion}`, exact: true })).toBeVisible();
 
     const centerOf = async (name: string): Promise<string> => {
@@ -1230,6 +1230,109 @@ export const motionSemantics = (id: string, assembly: string, anchored: string, 
     await expect(role.locator('option:checked')).toHaveText(motion);
     await expect(page.getByRole('img', { name: `${moving}: ${motion}`, exact: true })).toBeVisible();
     await leaveForCockpit(context);
+  },
+});
+
+/** The centre of a component in the world, as the properties panel reads it. */
+const worldCenter = async ({ page, expect }: StepContext, name: string): Promise<string> => {
+  await (await component(page, name)).click();
+  const panel = page.getByRole('region', { name: 'Selected solid' });
+  await expect(panel.getByRole('heading', { name })).toBeVisible();
+  return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
+};
+
+/** Parts are picked up and dropped, not only mated by form: dragging moves the part and not the
+ * camera, an anchored part stays put and is marked, a part dragged to another snaps and mates, and two
+ * clicked faces mate and turn the part to fit. Each mate is one step to Undo. */
+export const dragMates = (id: string, assembly: string, [anchored, moving]: [LinkSpec, LinkSpec]): Step => ({
+  id: `${id}.drag-mates`,
+  title: `Drag ${moving.name} and it moves, not the camera; anchor ${anchored.name}; snap or click faces and they mate, in one Undo`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, assembly);
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    for (const part of [anchored, moving]) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    // Looking straight down, the view is the plan and a drag in the view is a drag across the plan.
+    await page.getByRole('button', { name: 'Top', exact: true }).click();
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    const box = (await viewport.boundingBox())!;
+    const screenAt = async (name: string): Promise<[number, number]> => {
+      await (await component(page, name)).click();
+      await expect(page.getByRole('region', { name: 'Selected solid' }).getByRole('heading', { name })).toBeVisible();
+      // The point follows the selection a frame later, so wait for it to hold still.
+      await expect.poll(async () => {
+        const first = await viewport.getAttribute('data-grab-point');
+        await page.waitForTimeout(200);
+        return first !== null && first === await viewport.getAttribute('data-grab-point');
+      }).toBe(true);
+      const [x, y] = (await viewport.getAttribute('data-grab-point'))!.split(',').map(Number) as [number, number];
+      return [box.x + x, box.y + y];
+    };
+    const drag = async (from: [number, number], by: [number, number]) => {
+      await page.mouse.move(...from);
+      await page.mouse.down();
+      await page.mouse.move(from[0] + by[0] / 2, from[1] + by[1] / 2, { steps: 4 });
+      await page.mouse.move(from[0] + by[0], from[1] + by[1], { steps: 4 });
+      await page.mouse.up();
+    };
+    const anchoredFirst = await screenAt(anchored.name), movingFirst = await screenAt(moving.name);
+    const anchoredBefore = await worldCenter(context, anchored.name), movingBefore = await worldCenter(context, moving.name);
+    // The anchored part is marked, and says so on its own menu.
+    await expect(page.getByRole('img', { name: `${anchored.name}: Anchored`, exact: true })).toBeVisible();
+
+    // Dragging a part that nothing anchors moves it, and the camera stays where it was.
+    await drag(movingFirst, [0, 70]);
+    expect(await worldCenter(context, moving.name), `${moving.name} moved`).not.toBe(movingBefore);
+    expect(await screenAt(anchored.name), 'the camera did not turn').toEqual(anchoredFirst);
+    expect(await worldCenter(context, anchored.name)).toBe(anchoredBefore);
+    await documentCommand(page, 'Undo').click();
+    expect(await worldCenter(context, moving.name), 'Undo puts it back').toBe(movingBefore);
+
+    // Anchor it from its own menu: it no longer moves under the pointer, and the menu offers to let it go.
+    await page.mouse.click(...movingFirst, { button: 'right' });
+    const menu = page.getByRole('menu', { name: moving.name });
+    await expect(menu.getByRole('menuitem', { name: /^Anchor/ })).toBeFocused();
+    await menu.getByRole('menuitem', { name: /^Anchor/ }).click();
+    await expect(page.getByRole('img', { name: `${moving.name}: Anchored`, exact: true })).toBeVisible();
+    await drag(movingFirst, [0, 70]);
+    expect(await worldCenter(context, moving.name), `${moving.name} is anchored`).toBe(movingBefore);
+    // That drag turned the view, so look down again.
+    await page.getByRole('button', { name: 'Top', exact: true }).click();
+    await expect.poll(() => screenAt(moving.name)).toEqual(movingFirst);
+    await page.mouse.click(...movingFirst, { button: 'right' });
+    await page.getByRole('menu', { name: moving.name }).getByRole('menuitem', { name: /^Unanchor/ }).click();
+    await expect(page.getByRole('img', { name: `${moving.name}: Anchored`, exact: true })).toBeHidden();
+
+    // Drag it toward the anchored part, side to side with a gap between them: the faces snap, and releasing mates them.
+    const pixelsPerMm = (movingFirst[0] - anchoredFirst[0]) / ((anchored.size[0] + moving.size[0]) / 2 + 20);
+    await drag(movingFirst, [-20 * pixelsPerMm, 0]);
+    await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
+    const snapped = await worldCenter(context, moving.name);
+    expect(snapped, `${moving.name} sits against ${anchored.name}`).not.toBe(movingBefore);
+    expect(await worldCenter(context, anchored.name)).toBe(anchoredBefore);
+    await documentCommand(page, 'Undo').click();
+    await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeHidden();
+    expect(await worldCenter(context, moving.name), 'one Undo takes the mate and the move back').toBe(movingBefore);
+
+    // Click a face on each part: the part turns to fit.
+    await documentCommand(page, 'Mate').click();
+    const form = page.getByRole('region', { name: 'New mate' });
+    await expect(form.getByRole('combobox', { name: 'Base component' })).toHaveValue('');
+    await page.mouse.click(...movingFirst);
+    await expect(form).toContainText('is chosen');
+    await page.mouse.click(...anchoredFirst);
+    await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
+    expect(await worldCenter(context, moving.name), `${moving.name} turned and moved to fit`).not.toBe(movingBefore);
+    await documentCommand(page, 'Undo').click();
+    expect(await worldCenter(context, moving.name)).toBe(movingBefore);
+
+    await saveDocumentNamed(context, assembly);
+    await leaveWorkspace(context);
   },
 });
 

@@ -21,6 +21,9 @@ import { SceneController, type ViewOrientation, type WiringOverlay } from './Sce
 import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
 import { AssemblySummary, InsertDialog } from './AssemblyPanels';
+import { ComponentMenu } from './ComponentMenu';
+import { anchorRefusal } from './mates';
+import type { Point } from './jointDrag';
 import { massRollUp } from './massProperties';
 import { componentMotions, movingJoints } from './motion';
 import type { MotionGlyph } from './MotionGlyphLayer';
@@ -458,8 +461,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
   const onDragStart = useEffectEvent(assembling.dragStart);
+  const onDragHover = useEffectEvent(assembling.dragHover);
   const onDrag = useEffectEvent(assembling.drag);
+  const onFreeDrag = useEffectEvent(assembling.freeDrag);
   const onDragEnd = useEffectEvent(assembling.dragEnd);
+  const onMatePick = useEffectEvent(assembling.pickMate);
+  const [menu, setMenu] = useState<{ id: string; at: Point } | null>(null);
+  // A part is picked up by its own menu too: right-click, or the menu key on the selected part.
+  const onContextMenu = useEffectEvent((id: string, at: Point) => {
+    if (!assembling.assembly || sketching) return false;
+    modeling.select({ kind: 'solid', id });
+    setMenu({ id, at });
+    return true;
+  });
   const onProbe = useEffectEvent(probes.publish);
 
   // The first effect, so the scene exists for the ones below. A hot update runs them all
@@ -472,7 +486,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onLabel: id => onLabel(id),
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
         onProbe: probe => onProbe(probe),
-        onDragStart: id => onDragStart(id), onDrag: (id, moved) => onDrag(id, moved), onDragEnd: commit => onDragEnd(commit),
+        onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
+        onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: commit => onDragEnd(commit),
+        onMatePick: target => onMatePick(target), onContextMenu: (id, at) => onContextMenu(id, at),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -513,6 +529,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     scene.current?.setJoint(JSON.parse(jointKey));
   }, [jointKey]);
+
+  // While a mate is being made, clicks choose faces and holes, and the first one stays marked.
+  const showMatePick = useEffectEvent(() => scene.current?.setMatePicking(assembling.matePick));
+  const matePick = assembling.matePick;
+  const matePickKey = matePick === undefined ? 'off' : matePick ? `${matePick.instanceId}:${matePick.triangles[0]}` : 'on';
+  useEffect(() => {
+    showMatePick();
+  }, [matePickKey, solidKey]);
 
   // On a phone the inspector covers the bottom of the view, so a joint picked there is brought above it.
   const pickedMate = modeling.selection?.kind === 'mate' ? modeling.selection.id : null;
@@ -993,8 +1017,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
         : picking === 'face' ? `Click a flat face to place the ${modeling.connector.draft ? 'connector' : 'hole'} · Drag to orbit`
           : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
-            : assembling.shown?.mates.length ? 'Drag a mated part to move its joint · Drag the background to orbit · Scroll to zoom'
-              : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
+            : assembling.matePick !== undefined
+              ? `${assembling.matePick ? 'Now click a face or hole on the part it mates to' : 'Click a face or hole on the part that moves'} · Escape cancels · Drag to orbit`
+              : assembling.shown?.instances.length ? 'Drag a part to move it, or to snap it to a face or hole · Alt-drag moves without snapping · Right-click a part to anchor it · Drag the background to orbit'
+                : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <UnitsProvider system={system}><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
@@ -1064,6 +1090,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         />
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
+        {assembling.snapping && <p className="snap-chip" role="status" aria-label="Mate preview">{assembling.snapping}</p>}
+        {menu && assembling.assembly?.instances.some(item => item.id === menu.id) && (() => {
+          const assembly = assembling.assembly!, instance = assembly.instances.find(item => item.id === menu.id)!;
+          return <ComponentMenu name={instance.name} anchored={instance.grounded} anchorProblem={anchorRefusal(assembly, instance.id)} at={menu.at}
+            onAnchor={() => assembling.ground(instance.id, !instance.grounded)} onMate={() => assembling.startMate(instance.id)}
+            onClose={() => { setMenu(null); focusViewport(); }} />;
+        })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
         {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>

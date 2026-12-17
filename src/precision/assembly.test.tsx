@@ -23,6 +23,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setWiring() {}
   setParts() {}
   setPicking() {}
+  setMatePicking() {}
   setView() {}
   setDimensions() {}
   setSketch() {}
@@ -101,7 +102,7 @@ describe('assembly in the workspace', () => {
   it('inserts saved parts, grounds the first, mates them and drives the joint inside its limits', async () => {
     const { documents, view, mount } = await workspace();
     assemble();
-    expect(tree().getByRole('button', { name: /^Base,\s*Grounded$/ })).toBeVisible();
+    expect(tree().getByRole('button', { name: /^Base,\s*Anchored$/ })).toBeVisible();
     expect(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ })).toBeVisible();
     expect(summary()).toHaveTextContent('Degrees of freedom6');
     expect(summary()).toHaveTextContent('Weight108 g');
@@ -273,7 +274,7 @@ describe('assembly in the workspace', () => {
     expect(screen.getByRole('region', { name: 'Selected node' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
-    fireEvent.click(tree().getByRole('button', { name: /^Base,\s*Grounded$/ }));
+    fireEvent.click(tree().getByRole('button', { name: /^Base,\s*Anchored$/ }));
     expect(screen.queryByRole('region', { name: 'Selected node' })).not.toBeInTheDocument();
     command('Remove');
     expect(screen.queryByRole('region', { name: 'Selected node' })).not.toBeInTheDocument();
@@ -287,6 +288,11 @@ describe('assembly in the workspace', () => {
     assemble();
     mate();
     command('Mate');
+    // Nothing is chosen for the user.
+    expect(screen.getByRole('combobox', { name: 'Base component' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Create mate' })).toBeDisabled();
+    choose('Base component', 'Base');
+    choose('Moving component', 'Link');
     expect(screen.getByRole('alert')).toHaveTextContent('Closed loops are not solved yet');
     expect(screen.getByRole('button', { name: 'Create mate' })).toBeDisabled();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -294,10 +300,10 @@ describe('assembly in the workspace', () => {
 
     fireEvent.click(within(summary()).getByRole('checkbox', { name: 'Show center of mass' }));
     expect(spies.setCenterOfMass).toHaveBeenLastCalledWith([expect.closeTo(50), 0, 0]);
-    fireEvent.click(tree().getByRole('button', { name: /^Base,\s*Grounded$/ }));
-    command('Ground');
+    fireEvent.click(tree().getByRole('button', { name: /^Base,\s*Anchored$/ }));
+    command('Anchor');
     expect(summary()).toHaveTextContent('Degrees of freedom7');
-    expect(summary()).toHaveTextContent('Nothing is grounded');
+    expect(summary()).toHaveTextContent('Nothing is anchored');
     command('Remove');
     expect(tree().queryByRole('button', { name: /^Base/ })).not.toBeInTheDocument();
     expect(tree().getByText('No mates yet. Components move only when mated.')).toBeVisible();
@@ -324,7 +330,7 @@ describe('assembly in the workspace', () => {
     expect(glyphs()).toEqual(['Base ground', 'Link driven']);
 
     fireEvent.click(row(/^Revolute 1,\s*Driven · Revolute · 0°$/));
-    expect(screen.getByRole('region', { name: 'Selected mate' })).toHaveTextContent('Base (Grounded) to Link (Driven)');
+    expect(screen.getByRole('region', { name: 'Selected mate' })).toHaveTextContent('Base (Anchored) to Link (Driven)');
     fireEvent.change(screen.getByRole('textbox', { name: 'Turning speed' }), { target: { value: '90' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Angle range minimum' }), { target: { value: '-45' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply drive' }));
@@ -351,9 +357,9 @@ describe('assembly in the workspace', () => {
     expect(commands().getByRole('button', { name: 'Preview motion' })).toHaveAttribute('aria-disabled', 'true');
 
     // Grounding a second component in the same chain is refused; releasing the base floats it.
-    choose('Motion role', 'Ground');
-    expect(screen.getByRole('alert')).toHaveTextContent('already held by grounded Base');
-    fireEvent.click(row(/^Base,\s*Grounded$/));
+    choose('Motion role', 'Anchor');
+    expect(screen.getByRole('alert')).toHaveTextContent('already held by anchored Base');
+    fireEvent.click(row(/^Base,\s*Anchored$/));
     choose('Motion role', 'Free');
     expect(row(/^Base,\s*Free$/)).toBeVisible();
     expect(role()).toHaveAccessibleDescription('Nothing grounds it, so it floats and its mates move with it.');

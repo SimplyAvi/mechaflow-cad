@@ -17,7 +17,7 @@ import { removeInstance } from './mates';
 import { insertComponent, updateComponent } from './useAssembly';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setSelected() {} setJoint() {} setCenterOfMass() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
+  setSelected() {} setJoint() {} setMatePicking() {} setCenterOfMass() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
   setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setGlyphs() {} setWiring() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 
@@ -172,7 +172,7 @@ describe('from a breakdown to placed parts', () => {
       await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2. Not placed yet.'));
       expect(nodeRow(name)).toHaveTextContent('Modeled');
       click('Place in assembly', 'Selected node');
-      expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${placed ? 'Free' : 'Grounded'}$`) })).toBeVisible();
+      expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${placed ? 'Free' : 'Anchored'}$`) })).toBeVisible();
       expect(nodeRow(name)).toHaveTextContent('Placed');
     }
     select('Gripper body');
@@ -181,6 +181,12 @@ describe('from a breakdown to placed parts', () => {
     expect(screen.getByRole('region', { name: 'Selected solid' })).toBeVisible();
 
     command('Mate');
+    const form = within(screen.getByRole('region', { name: 'New mate' }));
+    const pick = (label: string, option: string) => fireEvent.change(form.getByRole('combobox', { name: label }), {
+      target: { value: within(form.getByRole('combobox', { name: label })).getByRole<HTMLOptionElement>('option', { name: option }).value },
+    });
+    pick('Base component', 'Gripper body');
+    pick('Moving component', 'Finger 1 link');
     click('Create mate');
     expect(tree().getByRole('button', { name: /^Revolute 1/ })).toBeVisible();
 

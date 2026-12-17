@@ -123,7 +123,7 @@ function carriedBy(joint: Joint, edges: Edge[], jointEdges: Edge[], grounded: st
     throw Error(`what is on the far side of the screws in ${names.get(only)} is not modeled`);
   }
   const after = reach(grounded, all.filter(([a, b]) => !(members.has(a) && members.has(b))));
-  if (joint.members.some(id => !before.has(id))) throw Error(`${joint.members.map(id => names.get(id)).join(' and ')}: nothing connects it to a grounded component`);
+  if (joint.members.some(id => !before.has(id))) throw Error(`${joint.members.map(id => names.get(id)).join(' and ')}: nothing connects it to an anchored component`);
   const carried = [...before].filter(id => !after.has(id));
   if (!carried.length) throw Error(`${joint.members.map(id => names.get(id)).join(' and ')} are also held another way, so how the load splits is not worked out`);
   return carried;
@@ -301,7 +301,7 @@ export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebu
   const ids = new Set(structural.keys());
   const names = new Map(placed.map(({ instance }) => [instance.id, instance.name]));
   const grounded = [...structural.values()].filter(entry => entry.instance.grounded).map(entry => entry.instance.id);
-  if (!grounded.length) throw Error('Ground the component the design stands on, so it is clear what each joint holds up.');
+  if (!grounded.length) throw Error('Anchor the component the design stands on, so it is clear what each joint holds up.');
 
   const hardware = new Map<string, Placed[]>();
   for (const entry of placed.filter(entry => isHardware(entry.item))) {

@@ -1,11 +1,11 @@
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
 import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from './documents';
 import { massRollUp } from './massProperties';
 import {
-  addMate, anchorsOf, driveMates, drivenJoint, mateTree, mateValues, mobility, movedValues, poseMatrix,
+  addMate, addSnapMate, anchorRefusal, anchorsOf, carryGroup, carryRefusal, driveMates, groupOf, drivenJoint, mateTree, mateValues, mobility, movedValues, poseMatrix,
   removeInstance, removeMate, setGrounded, setMateLimits, type MateInput,
 } from './mates';
 import { acceptProposal, proposalsOf, proposeDocument } from './proposals';
@@ -66,10 +66,10 @@ describe('degrees of freedom', () => {
   it('refuses a second ground or a mate that would close a loop', () => {
     const { assembly, ids } = chain(3);
     expect(() => addMate(assembly, { kind: 'revolute', axis: 'Z', limits: null, base: { instanceId: ids[0], anchorId: 'center' }, moving: { instanceId: ids[2], anchorId: 'center' } })).toThrow('Closed loops');
-    expect(() => setGrounded(assembly, ids[2], true)).toThrow('already held by grounded Link 1');
+    expect(() => setGrounded(assembly, ids[2], true)).toThrow('already held by anchored Link 1');
     const two = build(bar('a'), bar('b'));
     const both = setGrounded(two.assembly, two.ids[1], true);
-    expect(() => addMate(both, { kind: 'slider', axis: 'X', limits: null, base: { instanceId: two.ids[0], anchorId: 'center' }, moving: { instanceId: two.ids[1], anchorId: 'center' } })).toThrow('Both sides reach ground');
+    expect(() => addMate(both, { kind: 'slider', axis: 'X', limits: null, base: { instanceId: two.ids[0], anchorId: 'center' }, moving: { instanceId: two.ids[1], anchorId: 'center' } })).toThrow('Both sides are anchored');
   });
 
   it('reports a loaded closed loop instead of solving it', () => {
@@ -293,3 +293,56 @@ describe('mates beside a system tree', () => {
   });
 });
 
+
+describe('carrying a part and mating it where it lands', () => {
+  const floating = (count: number) => {
+    const { assembly, ids } = chain(count);
+    return { assembly: setGrounded(assembly, ids[0], false), ids };
+  };
+
+  it('says why an anchored part, or one mated to it, is not carried', () => {
+    const { assembly, ids } = chain(3);
+    expect(carryRefusal(assembly, ids[0])).toContain('is anchored');
+    // What hangs from the anchored part stays put with it.
+    expect(carryRefusal(assembly, ids[2])).toContain('what is mated to it');
+    expect(carryRefusal(setGrounded(assembly, ids[0], false), ids[2])).toBeNull();
+    expect(groupOf(assembly, ids[1])).toEqual(expect.arrayContaining(ids));
+  });
+
+  it('carries a part with everything mated to it and leaves the joints as they were', () => {
+    const { assembly, ids } = floating(3);
+    const before = assembly.mates.map(mate => mateValues(assembly, mate));
+    const moved = carryGroup(assembly, ids[1], new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 0, 40));
+    for (const id of ids) {
+      const was = assembly.instances.find(item => item.id === id)!.positionMm;
+      const now = moved.instances.find(item => item.id === id)!.positionMm;
+      [-was[1], was[0], 40].forEach((value, axis) => expect(now[axis]).toBeCloseTo(value, 6));
+    }
+    moved.mates.forEach((mate, i) => {
+      const now = mateValues(moved, mate);
+      for (const dof of ['tx', 'ty', 'tz', 'rz'] as const) expect(now[dof]).toBeCloseTo(before[i][dof], 6);
+    });
+  });
+
+  it('turns and places a part, then mates it there with the joint at zero, held', () => {
+    const { assembly, ids } = build(bar('Base'), bar('Block', [10, 10, 10]));
+    const base = setGrounded(assembly, ids[0], true);
+    // The block, lifted 5 mm off the base's top face and turned a quarter about Z, meets it at its top.
+    const top = anchorsOf(base, ids[0]).find(item => item.id === '+Z')!.originMm;
+    const transform = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 0, 0);
+    const frame = new Matrix4().setPosition(top[0], top[1], top[2]);
+    const next = addSnapMate(base, { baseId: ids[0], movingId: ids[1], kind: 'planar', transform, frame });
+    expect(next.assembly.mates).toHaveLength(1);
+    expect(next.assembly.mates[0]).toMatchObject({ kind: 'planar', motion: 'static', name: 'Planar 1' });
+    const values = mateValues(next.assembly, next.assembly.mates[0]);
+    for (const dof of ['tx', 'ty', 'tz', 'rz'] as const) expect(values[dof]).toBeCloseTo(0, 6);
+    expect(next.assembly.instances[1].rotationRad[2]).toBeCloseTo(Math.PI / 2, 6);
+    expect(() => addSnapMate(next.assembly, { baseId: ids[0], movingId: ids[1], kind: 'planar', transform, frame })).toThrow('already connected');
+  });
+
+  it('refuses to anchor a part whose group is already held', () => {
+    const { assembly, ids } = chain(2);
+    expect(anchorRefusal(assembly, ids[1])).toContain('already held by anchored Link 1');
+    expect(anchorRefusal(assembly, ids[0])).toBeNull();
+  });
+});

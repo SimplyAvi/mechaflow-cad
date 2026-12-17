@@ -1,5 +1,5 @@
 import type { MotionRole } from './motion';
-import { roleNames } from './motion';
+import { roleStates } from './motion';
 
 /** The motion role shown on one component. */
 export interface MotionGlyph { id: string; name: string; role: MotionRole }
@@ -37,9 +37,9 @@ export class MotionGlyphLayer {
       const element = document.createElement('div');
       element.className = `motion-glyph is-${glyph.role}`;
       element.setAttribute('role', 'img');
-      element.setAttribute('aria-label', `${glyph.name}: ${roleNames[glyph.role]}`);
+      element.setAttribute('aria-label', `${glyph.name}: ${roleStates[glyph.role]}`);
       element.innerHTML = svg(glyph.role);
-      element.append(roleNames[glyph.role]);
+      element.append(roleStates[glyph.role]);
       return element;
     }));
   }

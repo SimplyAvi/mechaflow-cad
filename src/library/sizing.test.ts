@@ -173,7 +173,7 @@ describe('sizing the fasteners of a joint', () => {
     expect(() => proposeFastenerSizing(insertItem(newAssembly(), 'bearing-608zz'))).toThrow('no library screws');
     const floating = bolted();
     floating.instances[0].grounded = false;
-    expect(() => proposeFastenerSizing(floating)).toThrow('Ground the component');
+    expect(() => proposeFastenerSizing(floating)).toThrow('Anchor the component');
     const loose = insertItem(insertItem(newAssembly(), 'bearing-608zz'), 'iso4762-m5x16-8.8');
     expect(() => proposeFastenerSizing(loose)).toThrow('is not fastened to anything');
   });

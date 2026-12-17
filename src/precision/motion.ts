@@ -14,9 +14,9 @@ import {
 
 export type MotionRole = 'ground' | MateMotion;
 
-export const roleNames: Record<MotionRole, string> = { ground: 'Ground', static: 'Static', driven: 'Driven', free: 'Free' };
+export const roleNames: Record<MotionRole, string> = { ground: 'Anchor', static: 'Static', driven: 'Driven', free: 'Free' };
 /** As the tree says it: the state a component is in. */
-export const roleStates: Record<MotionRole, string> = { ...roleNames, ground: 'Grounded' };
+export const roleStates: Record<MotionRole, string> = { ...roleNames, ground: 'Anchored' };
 export const mateMotions: MateMotion[] = ['static', 'driven', 'free'];
 
 /** How a mate's joint moves, or null for one that constrains nothing. */
