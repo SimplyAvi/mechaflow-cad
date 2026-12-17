@@ -301,7 +301,7 @@ export const prove: Actions = {
     check: async ({ page, expect }) => {
       await expect(page.getByRole('region', { name: 'Motion preview' })).toBeVisible();
       await expect(page.getByRole('img', { name: 'Upper arm link: Driven', exact: true })).toBeVisible();
-      await expect(page.getByRole('img', { name: 'Base plate: Ground', exact: true })).toBeVisible();
+      await expect(page.getByRole('img', { name: 'Base plate: Anchored', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Stop preview' }).click();
     },
   },

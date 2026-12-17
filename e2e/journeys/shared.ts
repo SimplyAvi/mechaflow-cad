@@ -1263,7 +1263,13 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     const box = (await viewport.boundingBox())!;
     const screenAt = async (name: string): Promise<[number, number]> => {
       await (await component(page, name)).click();
-      await expect(viewport).toHaveAttribute('data-grab-point', /,/);
+      await expect(page.getByRole('region', { name: 'Selected solid' }).getByRole('heading', { name })).toBeVisible();
+      // The point follows the selection a frame later, so wait for it to hold still.
+      await expect.poll(async () => {
+        const first = await viewport.getAttribute('data-grab-point');
+        await page.waitForTimeout(200);
+        return first !== null && first === await viewport.getAttribute('data-grab-point');
+      }).toBe(true);
       const [x, y] = (await viewport.getAttribute('data-grab-point'))!.split(',').map(Number) as [number, number];
       return [box.x + x, box.y + y];
     };

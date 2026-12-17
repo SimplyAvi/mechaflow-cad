@@ -89,8 +89,8 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
   const { assembling, units } = modeling;
   const assembly = assembling.assembly!;
   const components = assembly.instances;
-  // Only what was selected is chosen for the user. A pair picked for them is a guess about their design.
-  const [movingId, setMovingId] = useState(() => assembling.mating?.movingId ?? '');
+  // Only what was selected is chosen for the user, and not an anchored part, which cannot be the one that moves. A pair picked for them is a guess about their design.
+  const [movingId, setMovingId] = useState(() => components.find(item => item.id === assembling.mating?.movingId && !item.grounded)?.id ?? '');
   const [baseId, setBaseId] = useState('');
   const [anchors, setAnchors] = useState({ base: 'center', moving: 'center' });
   const [kind, setKind] = useState<MateInput['kind']>('revolute');
@@ -121,7 +121,7 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
     return <div className="mate-side">
       <label>{label} component
         <select autoFocus={label === 'Base' ? !movingId : Boolean(movingId)} value={id} onChange={event => { choose(event.target.value); setAnchors(current => ({ ...current, [key]: 'center' })); }}>
-          <option value="" disabled>Choose a component</option>
+          <option value="" disabled>Choose…</option>
           {components.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
