@@ -4031,7 +4031,9 @@ export const motorWithGripper = (id: string, sentence: string, kind: RegExp): St
     await expect(rowOf('Shoulder motor')).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
     await expect(rowOf('Elbow motor')).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
     // The payload bears on both, and each joint's row is among the checks that judge it.
-    await expect(page.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ hasText: 'Payload' })).toContainText('Shoulder motor: torque for the joint it drives, Elbow motor: torque for the joint it drives');
+    const payload = page.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Payload', exact: true }) });
+    await expect(payload).toContainText('Shoulder motor: torque for the joint it drives');
+    await expect(payload).toContainText('Elbow motor: torque for the joint it drives');
     await rowOf('Shoulder motor').evaluate(row => row.scrollIntoView({ block: 'start' }));
     await page.screenshot({ path: context.outputPath('motor-gripper.png') });
     await saveDocumentNamed(context, 'Pick-and-place arm');
