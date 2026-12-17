@@ -42,6 +42,14 @@ describe('desktop workspace folder', () => {
     await expect(store.write('', 'shops/other.json', bytes('x'), null)).rejects.toMatchObject({ code: 'invalid' });
   });
 
+  it('keeps each project’s recovery copies in one file, which later writes replace', async () => {
+    const store = await new DesktopWorkspaceStore(root).initialize();
+    await store.write('projects/arm', 'recovery/drafts.json', bytes('copies'), null);
+    await store.write('projects/arm', 'recovery/drafts.json', bytes('fewer copies'), bytes('copies'));
+    expect(await fs.readFile(path.join(root, 'projects/arm/.mechaflow/recovery/drafts.json'), 'utf8')).toBe('fewer copies');
+    await expect(store.write('projects/arm', 'recovery/other.json', bytes('x'), null)).rejects.toMatchObject({ code: 'invalid' });
+  });
+
   it('creates nothing when a missing project is read', async () => {
     const store = await new DesktopWorkspaceStore(root).initialize();
     expect(await store.read('projects/ghost', 'project.mfproject.json')).toBeNull();

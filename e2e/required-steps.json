@@ -5,6 +5,7 @@
     "arm.assembly-export",
     "arm.assembly-fit",
     "arm.assembly-insert",
+    "arm.autosave",
     "arm.blank-project",
     "arm.bolt-check",
     "arm.checks-panel",

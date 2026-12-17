@@ -154,7 +154,8 @@ describe('several projects in the 3D workspace', () => {
     expect(trigger()).toHaveAccessibleName('Switch project, Hand');
   });
 
-  it('keeps unsaved work of a closed project and warns before leaving it behind', async () => {
+  it('keeps unsaved work of a closed project and warns before leaving it behind while autosave is off', async () => {
+    window.localStorage.setItem('mechaflow.autosave', 'off');
     await workspace();
     await newProject('Hand');
     command('New part');
@@ -165,6 +166,23 @@ describe('several projects in the 3D workspace', () => {
     pick(/^Hand/);
     await current('Hand');
     expect(tabNames()).toEqual(['Part 1']);
+  });
+
+  it('keeps unsaved work of a closed project and, once it is copied, does not warn about leaving it', async () => {
+    const { memory } = await workspace();
+    await newProject('Hand');
+    command('New part');
+    // A part nothing has been done to has nothing to copy.
+    rename('Finger');
+    expect(leaving()).toBe(true);
+    pick('Close Hand');
+    await current('My project');
+    // The copy of the project put away is made as it leaves, and tells the page it is covered.
+    await waitFor(() => expect([...memory.files.keys()].some(path => path.endsWith('hand/recovery/drafts.json'))).toBe(true));
+    await waitFor(() => expect(leaving()).toBe(false));
+    pick(/^Hand/);
+    await current('Hand');
+    expect(tabNames()).toEqual(['Finger']);
   });
 
   it('says when no project is open and reopens a recent one', async () => {

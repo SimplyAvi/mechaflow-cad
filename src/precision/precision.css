@@ -292,6 +292,12 @@
 /* Centred, and wrapped before it reaches the view cube in the corner. */
 .precision-notice { z-index: 6; left: 50%; top: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: max(min(280px, calc(100% - 24px)), calc(100% - 272px)); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
 .precision-app .precision-notice button { flex: none; border-color: var(--pw-line); }
+/* A strip under the document tabs: in the flow, so nothing is covered. */
+.precision-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 12px; border-bottom: 1px solid var(--pw-line); border-left: 3px solid var(--pw-blue); background: var(--pw-surface); }
+.precision-recovery p { margin: 0; }
+.recovery-actions { display: flex; gap: 6px; }
+.precision-app .recovery-actions button { flex: none; border-color: var(--pw-line); }
+.precision-app .recovery-actions button:first-child { background: var(--pw-graphite); color: white; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .precision-app .empty-actions button + button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 .precision-app .empty-actions button + button:hover { background: #e7edf3; }
@@ -383,8 +389,13 @@
 .dimension-annotation.is-editable:hover { background: #dce8f4; }
 
 .precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
+/* One line, cut short when there is no room, so what the bar says never changes how tall it is. */
+.precision-status #viewport-instructions { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-document { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
 .status-document span:empty { display: none; }
+.status-document .autosave-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
+.autosave-status input { margin: 0; }
+.autosave-text.is-off, .autosave-text.is-failed, .autosave-status.is-failed { color: #8a4c06; }
 
 .precision-help, .precision-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid #c4cdd7; border-radius: 10px; padding: 22px; color: var(--pw-graphite); background: var(--pw-surface); box-shadow: 0 12px 70px #26344430; }
 .precision-help::backdrop, .precision-dialog::backdrop { background: #26344450; }

@@ -36,6 +36,8 @@ import { faceKey } from '../kernel/references';
 import { cockpitHref } from './route';
 import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments, type DocumentSession } from './useDocuments';
+import { AutosaveStatus } from './AutosaveStatus';
+import { RecoveryNotice } from './RecoveryNotice';
 import { NoProject } from '../workspace/NoProject';
 import { ProjectCharter } from '../workspace/ProjectCharter';
 import { ProjectSwitcher } from '../workspace/ProjectSwitcher';
@@ -154,7 +156,8 @@ export default function PrecisionWorkspace({ openWorkspace = openDefaultWorkspac
 
   // The page on screen warns for itself; this also covers the projects that are not on it.
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if ([...sessions.values()].some(unsavedIn)) event.preventDefault(); };
+    // Work a recovery copy holds does not need the warning; the page on screen says for itself.
+    const warn = (event: BeforeUnloadEvent) => { if ([...sessions.values()].some(session => session.unprotected ?? unsavedIn(session))) event.preventDefault(); };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [sessions]);
@@ -1114,7 +1117,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <Ribbon {...bar} modeling={modeling} />
 
-    <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
+    {/* One row of the page. The question sits in the flow, under the tabs, so it never covers the model or its controls. */}
+    <div className="precision-tabs-area">
+      <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
+      {documents.recovery && <RecoveryNotice {...documents.recovery} onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
+    </div>
 
     <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || checksOpen || fitOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
@@ -1301,9 +1308,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     </main>
 
     <footer className="precision-status">
-      <span id="viewport-instructions">{instructions}</span>
+      <span id="viewport-instructions" title={instructions}>{instructions}</span>
       <span className="status-document">
         <span role="status">{documents.notice}</span>
+        <AutosaveStatus autosave={documents.autosave} storage={storage} />
         <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
         <span>{unitSystemNames[system]} · {unitNames[units]} · Z up</span>
       </span>

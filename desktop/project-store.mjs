@@ -22,8 +22,8 @@ function role(relative) {
   // One project's manifest, document heads and cockpit design, and in a workspace's
   // root the index of its projects.
   // The root also holds the index of the user's own library, their printer and machine profiles and their shops.
-  // A project's root also holds what it needs of those shops.
-  if (['project.mfproject.json', 'workspace.mfworkspace.json', 'documents/index.json', 'cockpit/session.json', 'library/index.json', 'layout/index.json', 'profiles/machines.json', 'shops/directory.json', 'sourcing/plan.json'].includes(relative)) return 'mutable';
+  // A project's root also holds what it needs of those shops, and the recovery copies of its unsaved work.
+  if (['project.mfproject.json', 'workspace.mfworkspace.json', 'documents/index.json', 'cockpit/session.json', 'library/index.json', 'layout/index.json', 'profiles/machines.json', 'shops/directory.json', 'sourcing/plan.json', 'recovery/drafts.json'].includes(relative)) return 'mutable';
   const parts = relative.split('/');
   if (['library', 'dependencies'].includes(parts[0]) && parts.length >= 3) return 'asset';
   if (parts[0] === 'documents' && parts.length === 2 && /\.mf(part|assembly)\.json$/.test(parts[1])) return 'mutable';

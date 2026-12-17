@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { emptyStack, record, redoStep, undoStep } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
@@ -11,21 +11,12 @@ import { proposalsOf, proposeDocument } from './proposals';
 import { recipeById, type RecipeId } from './recipes';
 import { proposeSystemTree } from './systemTree';
 import { systemTemplateFor } from './systemTemplates';
-import { prepareDocumentSave, SavedDocuments, type DocumentSaveToken, type SavedDocument } from './savedDocuments';
+import { atRisk, saveState, worthCopying, type DocumentTab } from './documentTab';
+import { prepareDocumentSave, SavedDocuments, type SavedDocument } from './savedDocuments';
+import { RecoveryDrafts, type Draft } from './recoveryDrafts';
+import { clockTime, useAutosave } from './useAutosave';
 
-export interface DocumentTab {
-  file: DocumentFile;
-  /** The bytes this tab came from or last saved (project storage or an opened file). */
-  saved: DocumentFile | null;
-  /** Present once the document has a head in project storage. */
-  token: DocumentSaveToken | null;
-  /** Edits made in this session. Saving keeps it; closing the document drops it. */
-  history: CommandStack<CadDocument>;
-}
-/** Work that exists only in this page and would be lost by closing it. */
-export const atRisk = (tab: DocumentTab): boolean => tab.file !== tab.saved;
-export const saveState = (tab: DocumentTab): 'Saved' | 'Unsaved changes' | 'Not saved yet' =>
-  !tab.token ? 'Not saved yet' : atRisk(tab) ? 'Unsaved changes' : 'Saved';
+export { atRisk, saveState, type DocumentTab };
 
 const idOf = (tab: DocumentTab) => tab.file.document.id;
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -42,7 +33,12 @@ function fileWith(tab: DocumentTab, content: CadDocument): DocumentFile {
 }
 
 /** One project's open documents, kept while another project is on screen. */
-export interface DocumentSession { tabs: DocumentTab[]; activeId: string | null }
+export interface DocumentSession {
+  tabs: DocumentTab[];
+  activeId: string | null;
+  /** Unsaved work that no recovery copy covers, so leaving the page would lose it. */
+  unprotected?: boolean;
+}
 export interface DocumentOptions {
   /** How this project was left, if it has been open in this page before. */
   session?: DocumentSession;
@@ -51,9 +47,27 @@ export interface DocumentOptions {
   onUserChange?: () => void;
 }
 
+/** The tab a recovery copy brings back, or null when it holds nothing the saved document does not. */
+function recoveredTab(draft: Draft, saved: SavedDocument[]): DocumentTab | null {
+  try {
+    const head = draft.base === null ? undefined : saved.find(item => item.file.document.id === draft.documentId);
+    if (head) {
+      const tab = savedTab(head), file = fileWith(tab, draft.file.document);
+      return file === tab.file ? null : { ...tab, file };
+    }
+    if (draft.baseline && sameFile(draft.baseline, draft.file)) return null;
+    return { file: draft.file, saved: draft.baseline, token: null, history: emptyStack() };
+  } catch {
+    return null;
+  }
+}
+/** What was found waiting after the page was left without saving: one tab for each copy. */
+interface Recovery { at: number; tabs: DocumentTab[]; drafts: Draft[] }
+
 /** Open documents, their dirty state and their persistence. No renderer or selection state. */
 export function useDocuments(openProject: () => Promise<ProjectDirectory>, { session, onSessionChange, onUserChange }: DocumentOptions = {}) {
   const store = useRef<SavedDocuments | null>(null);
+  const drafts = useRef<RecoveryDrafts | null>(null);
   const saving = useRef(false);
   const [storage, setStorage] = useState<'opening' | 'ready' | 'unavailable'>('opening');
   const [busy, setBusy] = useState(false);
@@ -63,6 +77,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
   const [savedDocuments, setSavedDocuments] = useState<SavedDocument[]>([]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
   const active = tabs.find(tab => idOf(tab) === activeId);
   const unsavedWork = tabs.some(atRisk);
 
@@ -76,15 +91,33 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     let live = true;
     void (async () => {
       try {
-        const documents = new SavedDocuments(await openProject());
+        const directory = await openProject();
+        const documents = new SavedDocuments(directory), copies = new RecoveryDrafts(directory);
         const list = await documents.list();
+        // Read apart: a recovery file that cannot be read must not stop the documents opening.
+        const found = restored ? null : await copies.list().catch(() => ({ drafts: [], damaged: true }));
         if (!live) return;
         store.current = documents;
+        drafts.current = copies;
         setSavedDocuments(list.documents);
         const last = list.documents.find(item => item.file.document.id === list.activeDocumentId);
         if (last && !restored) { show(savedTab(last)); setNotice(`Reopened ${last.file.document.name} from this project.`); }
         if (list.unreadable.length) {
           setError(`${list.unreadable.length === 1 ? 'A saved document' : `${list.unreadable.length} saved documents`} could not be opened and was left untouched. ${list.unreadable[0].message}`);
+        }
+        if (found) {
+          const back = found.drafts.map(draft => ({ draft, tab: recoveredTab(draft, list.documents) }));
+          // The one worked on last first: it is the one shown after Restore.
+          const offered = back.flatMap(({ draft, tab }) => tab ? [{ draft, tab }] : []).sort((a, b) => b.draft.savedAt - a.draft.savedAt);
+          // A copy that holds nothing new is only clutter.
+          const empty = new Set(back.filter(({ tab }) => !tab).map(({ draft }) => draft.documentId));
+          if (empty.size) void copies.update(all => all.filter(draft => !empty.has(draft.documentId))).catch(() => {});
+          if (offered.length) {
+            const at = Math.max(...offered.map(({ draft }) => draft.savedAt));
+            setRecovery({ at, tabs: offered.map(({ tab }) => tab), drafts: offered.map(({ draft }) => draft) });
+            setNotice(`Recovered unsaved changes from ${clockTime(at)}. Restore or Discard them.`);
+          }
+          if (found.damaged) setError('A recovery copy of unsaved work could not be read and was left out.');
         }
         setStorage('ready');
       } catch (cause) {
@@ -96,20 +129,33 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     return () => { live = false; };
   }, [openProject, show, restored]);
 
-  const keep = useEffectEvent((next: DocumentSession) => onSessionChange?.(next));
+  // A plain reference rather than an effect event: a copy that finishes after this project
+  // has left the screen still tells its session whether the work is covered.
+  const session$ = useRef(onSessionChange);
+  const current = useRef({ tabs, activeId });
+  useLayoutEffect(() => { session$.current = onSessionChange; current.current = { tabs, activeId }; });
+  const autosave = useAutosave(drafts, storage === 'ready', tabs, covered =>
+    session$.current?.({ ...current.current, unprotected: !covered && current.current.tabs.some(atRisk) }));
+  // The page may be left only once every change is copied or saved: while autosave is off,
+  // has failed or has no storage, and for the moment before the next copy is made.
+  const covered = storage === 'ready' && autosave.covered;
+  const unprotected = unsavedWork && !covered;
+  // Work not worth a copy, a part still blank, is lost without harm while the rest is looked after.
+  const exposed = unsavedWork && (!covered || (autosave.state === 'pending' && tabs.some(worthCopying)));
+
   // A layout effect, so whoever asks about unsaved work never lags what is on screen.
   useLayoutEffect(() => {
     // Until storage has been read there may still be a document to reopen.
-    if (storage !== 'opening' || restored) keep({ tabs, activeId });
-  }, [tabs, activeId, storage, restored]);
+    if (storage !== 'opening' || restored) session$.current?.({ tabs, activeId, unprotected });
+  }, [tabs, activeId, storage, restored, unprotected]);
 
   // In step with the screen: the warning is armed exactly while it says there is unsaved work.
   useLayoutEffect(() => {
-    if (!unsavedWork) return;
+    if (!exposed) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [unsavedWork]);
+  }, [exposed]);
 
   const nextName = (label: string) => {
     const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);
@@ -118,7 +164,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     return `${label} ${index}`;
   };
   const changed = () => onUserChange?.();
-  const start = (file: DocumentFile) => { changed(); show({ file, saved: null, token: null, history: emptyStack() }); setNotice(''); };
+  const start = (file: DocumentFile, scratch?: true) => { changed(); show({ file, saved: null, token: null, history: emptyStack(), ...scratch && { scratch } }); setNotice(''); };
   const replace = (next: DocumentTab) => setTabs(current => current.map(tab => idOf(tab) === idOf(next) ? next : tab));
   const travel = (step: typeof undoStep<CadDocument>, verb: string) => {
     // A save in flight would overwrite the result with what it wrote.
@@ -131,7 +177,31 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
   };
 
   return {
-    storage, busy, tabs, active, savedDocuments, notice, error,
+    storage, busy, tabs, active, savedDocuments, notice, error, autosave,
+    /** Unsaved work found waiting from before the page was left, until it is restored or discarded. */
+    recovery: recovery && { at: recovery.at, names: recovery.tabs.map(tab => tab.file.document.name) },
+    /** Bring the recovered changes back as unsaved edits. Undo history is not part of them. */
+    restoreRecovery() {
+      if (!recovery) return;
+      const back = recovery.tabs.filter(tab => !tabs.some(open => idOf(open) === idOf(tab) && atRisk(open)));
+      changed();
+      autosave.adopt(back.map(idOf));
+      setTabs(current => [...current.filter(tab => !back.some(other => idOf(other) === idOf(tab))), ...back]);
+      if (back.length) setActiveId(idOf(back[0]));
+      setRecovery(null);
+      setError('');
+      setNotice(`Restored unsaved changes from ${clockTime(recovery.at)}. Undo history is not restored.`);
+    },
+    /** Throw the recovered changes away. What was saved stays as it was. */
+    discardRecovery() {
+      if (!recovery) return;
+      const gone = recovery.drafts;
+      setRecovery(null);
+      setNotice(`Discarded the unsaved changes from ${clockTime(recovery.at)}.`);
+      // Only the copies that were offered: one made since, by this page, is newer work.
+      void drafts.current?.update(all => all.filter(draft => !gone.some(old => old.documentId === draft.documentId && old.savedAt === draft.savedAt)))
+        .catch(cause => setError(`Could not discard the recovered changes. ${reason(cause)}`));
+    },
     dismissError: () => setError(''),
     announce: (message: string) => setNotice(message),
     /** Take an edited copy of the active document as one undoable step named `label`.
@@ -186,7 +256,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     undo: () => travel(undoStep, 'Undid'),
     redo: () => travel(redoStep, 'Redid'),
     create(kind: 'part' | 'assembly') {
-      start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))));
+      start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))), true);
     },
     /** A new assembly with a first change already made, so Undo takes it back. */
     startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {
@@ -227,7 +297,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     },
     openSample() {
       const open = tabs.find(tab => !tab.token && tab.file.document.name === 'Sample assembly');
-      if (open) { changed(); show(open); } else start(saveDocument(sampleAssemblyDocument()));
+      if (open) { changed(); show(open); } else start(saveDocument(sampleAssemblyDocument()), true);
     },
     activate(id: string) { changed(); setActiveId(id); setNotice(''); },
     close(id: string) {
