@@ -4994,12 +4994,12 @@ export const stopCheck = (id: string, sentence: string, kind: RegExp): Step => (
     await chooseForNode(context, 'Emergency stop', /PBS113/);
     await wireTheArm();
     const second = await stopRow();
-    await expect(second.row).toContainText('Pass');
+    await expect(second.row.locator('.check-state')).toHaveText('Pass - read first');
     // The row is not a bare Pass: it says first that releasing the stop can bring motor power back, before it says a stop is present.
     const spoken = await second.row.innerText();
     expect(spoken.indexOf('Releasing the stop can bring motor power back on its own')).toBeGreaterThan(-1);
     expect(spoken.indexOf('Releasing the stop can bring motor power back on its own')).toBeLessThan(spoken.indexOf('A stop is present'));
-    await expect(second.row).toContainText('this check does not look for a reset');
+    await expect(second.row).toContainText('this check does not look for a reset, and the arm\u2019s wiring plan has none');
     await expect(second.row).toContainText('A stop is present');
     await expect(second.row).toContainText('in series with the coil of Motor power relay, whose normally open contact is the motor supply');
     await expect(second.row).toContainText('It does not certify that the arm stops');

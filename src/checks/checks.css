@@ -9,6 +9,7 @@
 .check-row.is-fail { border-left-color: var(--pw-over); }
 .check-row.is-out-of-date { border-left-color: var(--pw-amber); }
 .check-row.is-pass { border-left-color: #2c7a63; }
+.check-row.is-pass.is-caution { border-left-color: var(--pw-amber); }
 .check-row.is-not-checked { border-left-color: var(--pw-muted); }
 .check-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .precision-app .check-head h4 { min-width: 0; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
@@ -46,6 +47,8 @@
 .check-state.is-pass .check-glyph::before { content: '✓'; }
 .check-state.is-fail { border-color: var(--pw-over); background: #fdeceb; color: #9c1f13; }
 .check-state.is-fail .check-glyph::before { content: '✕'; }
+.check-state.is-pass.is-caution { border-color: var(--pw-amber); background: #fff6e5; color: #8a4c06; }
+.check-state.is-pass.is-caution .check-glyph::before { content: '!'; }
 .check-state.is-out-of-date { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
 .check-state.is-out-of-date .check-glyph::before { content: '↻'; }
 .check-state.is-not-checked { border-style: dotted; color: var(--pw-muted); }

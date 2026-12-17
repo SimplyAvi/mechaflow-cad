@@ -6,7 +6,7 @@ import type { Finding } from '../precision/findings';
 import type { PartCheck } from '../precision/useChecks';
 import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
 import { budgetRateProblem } from '../workspace/charter';
-import { stateLabels, type CheckEntry, type CheckFigure, type CheckedPart, type ChecksReport, type NeedEntry, type Remedy, type ShowTarget } from './types';
+import { tagLabel, type CheckEntry, type CheckFigure, type CheckedPart, type ChecksReport, type NeedEntry, type Remedy, type ShowTarget } from './types';
 import './checks.css';
 
 const summaryText = (report: ChecksReport): string => {
@@ -19,8 +19,9 @@ const summaryText = (report: ChecksReport): string => {
   return parts.join(' · ');
 };
 
-export function StateTag({ state }: { state: CheckEntry['state'] }) {
-  return <span className={`check-state is-${state}`}><span className="check-glyph" aria-hidden="true" />{stateLabels[state]}</span>;
+export function StateTag({ state, caution }: { state: CheckEntry['state']; caution?: string }) {
+  const cautioned = state === 'pass' && !!caution;
+  return <span className={`check-state is-${state}${cautioned ? ' is-caution' : ''}`} title={cautioned ? caution : undefined}><span className="check-glyph" aria-hidden="true" />{tagLabel(state, caution)}</span>;
 }
 
 /** The working behind a verdict: each limit with what it takes, what it can take and how much of it is used. */
@@ -58,6 +59,7 @@ export interface RowProps {
   state: CheckEntry['state'];
   why: string;
   fix?: string;
+  caution?: string;
   figures?: CheckEntry['figures'];
   working?: CheckEntry['working'];
   remedies?: Remedy[];
@@ -71,11 +73,11 @@ export interface RowProps {
   children?: React.ReactNode;
 }
 
-export function Row({ title, state, why, fix, figures, working, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
-  return <li className={`check-row is-${state}${pressed ? ' is-shown' : ''}`}>
+export function Row({ title, state, why, fix, caution, figures, working, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
+  return <li className={`check-row is-${state}${state === 'pass' && caution ? ' is-caution' : ''}${pressed ? ' is-shown' : ''}`}>
     <div className="check-head">
       <h4>{title}</h4>
-      <StateTag state={state} />
+      <StateTag state={state} caution={caution} />
     </div>
     {meta && <p className="check-meta">{meta}</p>}
     <p className="check-why">{why}</p>
@@ -221,7 +223,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
         {report.checks.length > 0 && <>
           <h3>Checks</h3>
           <ul className="check-list" aria-label="Checks">
-            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} figures={entry.figures} working={entry.working} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
+            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} caution={entry.caution} figures={entry.figures} working={entry.working} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
               onShow={onShow} source={entry.source}>{detail(entry)}</Row>)}
           </ul>
         </>}

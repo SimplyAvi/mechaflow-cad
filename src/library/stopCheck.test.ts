@@ -9,7 +9,7 @@ import { placedArm } from '../test/armFixtures';
 import { METRIC } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { insertItem } from './part';
-import { judgeStop, RESTART_ON_RELEASE, stopText } from './stopCheck';
+import { judgeStop, RESTART_ON_RELEASE, RESTART_ON_RELEASE_PLANNED, stopText } from './stopCheck';
 import { sharedView } from './view';
 
 const row = (document: AssemblyDocument): CheckEntry | undefined => runChecks({
@@ -56,16 +56,19 @@ describe('the stop check', () => {
 
   it('says first, before a stop is called present, that releasing the stop can bring motor power back on its own', () => {
     const entry = row(wireTheArm(placedArm()))!;
-    expect(entry.why.startsWith(RESTART_ON_RELEASE)).toBe(true);
-    expect(entry.why.indexOf('A stop is present')).toBeGreaterThan(RESTART_ON_RELEASE.length);
-    expect(RESTART_ON_RELEASE).toMatch(/Releasing the stop can bring motor power back on its own/);
-    expect(RESTART_ON_RELEASE).toMatch(/does not look for a reset/);
+    expect(entry.state).toBe('pass');
+    expect(entry.caution).toMatch(/^Releasing the stop can bring motor power back on its own: this check does not look for a reset, and the arm\u2019s wiring plan has none/);
+    expect(entry.caution).toBe(RESTART_ON_RELEASE_PLANNED);
+    expect(entry.why.startsWith(entry.caution!)).toBe(true);
+    expect(entry.why.indexOf('A stop is present')).toBeGreaterThan(entry.caution!.length);
     // The restart sentence is said in the row itself, not only in the working behind it.
     expect(entry.working!.steps.join(' ')).toContain('releasing the stop restarts motion on its own');
   });
 
   it('does not put the restart sentence on a row that has no stop to speak of', () => {
-    expect(row(wireTheArm(placedArm(['Emergency stop'])))!.why).not.toContain(RESTART_ON_RELEASE);
+    const none = row(wireTheArm(placedArm(['Emergency stop'])))!;
+    expect(none.why).not.toContain(RESTART_ON_RELEASE);
+    expect(none.caution).toBeUndefined();
   });
 
   it('counts a stop wired in series with the motor supply itself', () => {
@@ -76,6 +79,10 @@ describe('the stop check', () => {
     const judged = judgeStop(assembly, sharedView)!;
     expect(judged.state).toBe('pass');
     expect(judged.why).toMatch(/emergency stop.* is in series with the motor supply/);
+    // Wired by hand, not by the arm's plan: the caution does not name a plan the user never used.
+    expect(judged.caution).toBe('Releasing the stop can bring motor power back on its own: this check does not look for a reset.');
+    expect(judged.why.startsWith(judged.caution!)).toBe(true);
+    expect(stopText(judged)).not.toMatch(/wiring plan/);
   });
 
   it('fails the same rig with no stop between, and with a wire round the stop', () => {
