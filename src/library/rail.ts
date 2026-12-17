@@ -1,14 +1,14 @@
 /* Where a pin's voltage comes from. Follow the nets from a pin, through the parts a rail simply passes
- * (a fuse, an emergency stop's contacts, a relay's contacts), to a library supply or DC-DC converter
- * output, and read that output's voltage from the library. It is a walk through the wiring, not an
+ * (a fuse, an emergency stop's contacts, a relay's contacts), to a library supply, DC-DC converter
+ * or controller output, and read that output's voltage from the library. It is a walk through the wiring, not an
  * electrical simulation: nothing drops, nothing is loaded, and a rail that meets no source says so. */
 import { resolvePart, type AssemblyDocument, type NetPin } from '../precision/documents';
 import { netOf, pinKey } from '../precision/wiring';
 import { itemFor, type LibraryView } from './view';
 import type { Category, LibraryItem, Rating } from './catalog';
 
-/** The pin that is the output of a part that makes a rail. */
-const OUTPUT_PIN: Partial<Record<Category, string>> = { supply: '+V', converter: 'VOUT' };
+/** The pin that is the output of a part that makes a rail. A controller board's 5 V pin is one: it is its operating voltage. */
+const OUTPUT_PIN: Partial<Record<Category, string>> = { supply: '+V', converter: 'VOUT', controller: '5V' };
 /** The pairs of pins a rail passes straight through, by part: a blade to its other blade, a contact to the next. */
 const PASSES: Partial<Record<Category, readonly (readonly [string, string])[]>> = {
   fuse: [['Blade 1', 'Blade 2']],
@@ -28,9 +28,9 @@ export interface RailSource {
   via: string[];
 }
 
-/** The output voltage a supply or converter gives: the rating with no lower end that says it is the output. */
+/** The output voltage a supply, converter or controller board gives: the rating with no lower end that says it is the output (a board's is its operating voltage). */
 export const outputVoltage = (item: LibraryItem): Rating | null =>
-  item.ratings.find(rating => rating.quantity === 'voltageV' && rating.min === undefined && /^output voltage$/i.test(rating.label)) ?? null;
+  item.ratings.find(rating => rating.quantity === 'voltageV' && rating.min === undefined && /^(output|operating) voltage$/i.test(rating.label)) ?? null;
 
 /** What the rail at `from` is made by: every library supply or converter its nets reach, each once. */
 export function railSources(assembly: AssemblyDocument, from: NetPin, library: LibraryView): RailSource[] {
