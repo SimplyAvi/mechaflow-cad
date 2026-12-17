@@ -284,8 +284,8 @@ const weight: CheckProvider = {
   },
 };
 
-/* Each motor against the torque of the joint it drives: the weight beyond the joint at its worst
- * pose, the payload at its reach and an allowance to speed the move up, through the gear ratio
+/* Each motor against the torque of the joint it drives, one row per motor so that each joint of an arm is judged: the weight
+ * beyond the joint at its worst pose, the payload at the grasp point (else its reach) and an allowance to speed the move up, through the gear ratio
  * and the project's required safety factor. A rough static estimate. */
 const motors: CheckProvider = {
   id: 'motors',
@@ -303,7 +303,7 @@ const motors: CheckProvider = {
         // The payload and the cycle time are what the torque is worked out from, so the motor is what judges them.
         needs: judged.state === 'not-checked' ? [] : ['payload', 'cycle-time', 'safety-factor'], components: [instance.id],
         show: { kind: 'motor', instanceId: instance.id },
-        source: 'Worst-pose weight, payload at reach and an acceleration allowance, against the published torque; a rough static estimate',
+        source: 'Worst-pose weight, payload at the grasp point (or the reach) and an acceleration allowance, against the published torque; a rough static estimate',
       });
     }
     return entries;

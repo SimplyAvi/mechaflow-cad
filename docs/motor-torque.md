@@ -21,10 +21,16 @@ Standard parts, **Check**, select the motor: **What it drives** holds
 All three parts are worked out about the joint's axis, in the joint's own frame, from what is beyond the joint: the component it turns and everything that hangs from it through mates.
 
 1. **Weight beyond the joint, at its worst pose.** Each component's mass (the weight it shows, with its basis: solid, printed estimate, published or measured; see [weights](weights.md)) times its centre's distance from the axis, added as vectors, times g. The lever is taken to be level, the worst pose of the joint turning. A joint drawn with a vertical axis, where weight turns nothing in that pose, is still worked out level, in case it is mounted another way, and the result says so. The other joints beyond are taken at their saved pose.
-2. **The payload at its reach.** The brief's payload times g times its distance from the axis. That distance is the farthest corner of what is beyond the joint, or, at the base of the chain, the stated reach where that is longer. The result says which.
+2. **The payload at its reach.** The brief's payload times g times its distance from the axis, across the axis. Where the design has a [grasp point](gripper.md) (set on the gripper body), the payload hangs from it: the distance is the grasp point's, measured from each joint, so the shoulder and the elbow each read their own lever. A grasp point on a component that is not beyond the joint (on the base, say) puts no payload on it, and the result says so. With no grasp point the distance is, as before, the farthest corner of what is beyond the joint or, at the base of the chain, the stated reach where that is longer. The result says which: *read from the grasp point*, *the stated reach*, or neither.
 3. **An allowance to speed the move up.** The moment of inertia of what is beyond the joint (point masses, and the payload at its reach) times an angular acceleration worked out from the cycle time: one move takes half of the cycle, speeding up for half of it and slowing down for the other half, `α = 16 × span / cycle²`. The span is the drive's angle range on the joint, else its limits, else a quarter turn, said as assumed. The cycle time is the stated one, else 5 s, said as assumed. The speed the joint must reach is the drive's turning speed where one is set, else the peak of that move.
 
 The required torque is the sum, multiplied by the project's required safety factor (default 2, kept in the project charter and set in the Checks panel; a higher factor stated on the motor is used instead). The Drive of a mate (Angle range and Turning speed, in its panel) is what the check reads.
+
+### The gripper, and the motors, in the weight
+
+Everything fastened beyond a joint is counted: the tool flange, the gripper body, its servo, the pinion and the jaws weigh on the shoulder and on the elbow at their own lever, so a gripper fastened to the forearm raises both figures by exactly its mass times g times its lever (a unit test holds that to the hand arithmetic). A **motor placed beyond a joint is counted too**: it is a part of the chain, so the elbow motor mounted on the upper arm is carried by the shoulder, and the result names it (`counting the weight of Elbow motor`). **The motor that drives the joint is never added to that joint**, wherever it is mated, and the result says that too. Give each joint its own motor to have each judged: every motor has its own row in the Checks panel, under its own name, worked out about its own joint.
+
+![The Checks panel with a row for the shoulder motor and one for the elbow motor, each worked out from the grasp point on the gripper body](screenshots/motor-gripper-1440x900.png)
 
 ## What the motor gives
 
@@ -38,12 +44,12 @@ The result in the panel, and the row in the Checks panel, say Pass, Fail, Not ch
 
 The Checks row bears on the payload, the cycle time and the safety factor, so those needs read Pass or Fail from it. It does not bear on reach, which only sets the lever.
 
-**Out of date.** The check is recorded when you press the button. A fingerprint of the figures it rests on (the three torques, the speed, the motor, the joint, the ratio and efficiency) is kept with it. When the mass of a part, the payload, the reach, the cycle time, the joint's range or speed, the geometry or the gearing change, the figures no longer match and the row reads Out of date until you check again. A change to the required safety factor only changes the verdict, so it does not.
+**Out of date.** The check is recorded when you press the button. A fingerprint of the figures it rests on (the three torques, the speed, the motor, the joint, the ratio and efficiency) is kept with it. When the mass of a part, the payload, the reach, the grasp point, the cycle time, the joint's range or speed, the geometry or the gearing change, the figures no longer match and the row reads Out of date until you check again. A change to the required safety factor only changes the verdict, so it does not.
 
 ## Not done here
 
 - Full dynamics: friction, backlash, damping, the torque-speed curve of the motor (a stepper's torque falls as it speeds up), and gearbox inertia.
-- The weight of the motor itself, and of the reduction, on the joint beyond.
+- The weight of the reduction, and the weight of the motor on the joint it drives.
 - Sliding joints, and joints in a closed loop of mates.
 - A reducer library. Gear ratios are the user's, from a fixed ladder when listing what passes.
 - Choosing the motor's joint from where it sits; the user says it.
