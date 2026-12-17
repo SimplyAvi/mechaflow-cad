@@ -38,9 +38,10 @@ const recorded: shared.Recorded[] = [
 ];
 const industrial = /industrial/i;
 
+/** The first half of the arm: stating it, modeling and joining its parts, the library and the checks on them, and the study. */
 export const robotArm: Journey = {
   id: 'arm',
-  title: 'Industrial pick-and-place arm',
+  title: 'Industrial pick-and-place arm: model, join and check',
   steps: [
     // Picking the preselected kind again keeps it inferred; a first answer is the user's.
     shared.openAndState('arm', sentence, [/5 lb payload/, /0\.5 m reach/], industrial,
@@ -101,6 +102,28 @@ export const robotArm: Journey = {
     shared.wireSolids('arm', 'Shoulder motor'),
     shared.wirePassage('arm', 'Controller', 'Shoulder motor'),
     shared.wireHeat('arm', 'Heat controller', 'Heat motor'),
+    shared.saveAndReopen('arm', parts),
+    shared.analyzePart('arm', 'Shoulder'),
+    shared.keepModeling('arm', parts, { name: 'Cable bracket', shape: 'Bracket' }),
+    // These look for the parts this journey modeled, in the project it reopened.
+    shared.multiProject('arm', 'Elbow'),
+    shared.renameAndDeleteProject('arm'),
+    shared.sharedLibrary('arm'),
+    shared.processChoice('arm'),
+    shared.faceStudy('arm', 'Shoulder'),
+    shared.solveStudy('arm', 'Shoulder'),
+  ],
+};
+
+/**
+ * The second half of the arm, which CI runs as a job of its own: the whole arm wired, the printed parts, the gripper in
+ * the hand, then where to buy and the project charter. Every step here starts its own design from the brief, so
+ * none needs what the first half left behind.
+ */
+export const robotArmMake: Journey = {
+  id: 'arm-make',
+  title: 'Industrial pick-and-place arm: wire, print, grip and source',
+  steps: [
     shared.armWiring('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.pinRules('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.printProcess('arm', 'Elbow'),
@@ -109,12 +132,6 @@ export const robotArm: Journey = {
     shared.partWeights('arm', 'Cover'),
     shared.learningMode('arm', 'Link'),
     shared.processLimits('arm', 'Elbow'),
-    shared.saveAndReopen('arm', parts),
-    shared.analyzePart('arm', 'Shoulder'),
-    shared.keepModeling('arm', parts, { name: 'Cable bracket', shape: 'Bracket' }),
-    shared.faceStudy('arm', 'Shoulder'),
-    shared.solveStudy('arm', 'Shoulder'),
-    // After the study steps, which carry on in the document the one before left open.
     shared.gripperInHand('arm', sentence, industrial),
     shared.gripCheck('arm'),
     shared.motorWithGripper('arm', sentence, industrial),
@@ -137,9 +154,5 @@ export const robotArm: Journey = {
       kind: /industrial/i,
       field: ['Payload', '2'],
     }),
-    shared.multiProject('arm', 'Elbow'),
-    shared.renameAndDeleteProject('arm'),
-    shared.sharedLibrary('arm'),
-    shared.processChoice('arm'),
   ],
 };

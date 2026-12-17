@@ -1,0 +1,113 @@
+import { parse } from 'yaml';
+import type { Journey } from './types';
+
+/**
+ * CI runs every journey as a job of its own (`design-gate-journey` in `.github/workflows/ci.yml`), each with its own
+ * clock. This is what keeps those clocks honest: the seconds a step takes on a slow runner, as measured, against the
+ * limit its job is given.
+ *
+ * Measured with the gate's own per-step times (`npm run gate` prints them, and the CI summary lists them): a laptop
+ * run, times 1.8, which is the slowest ratio seen between it and a CI runner (the whole arm took 396 s on the laptop
+ * and between 540 s and 702 s on the runner), plus 30 s for the two journeys that run the part solver for real, which
+ * the laptop had no solver for. To refresh a figure, take the journey's time from a slow CI run and divide it by its
+ * steps.
+ */
+export const SLOW_STEP_SECONDS: Record<string, number> = {
+  arm: 7,
+  'arm-make': 13.5,
+  hand: 6.2,
+  car: 4.2,
+};
+
+/**
+ * What every job pays once, against the same limit, before its first test starts: Playwright builds the app and starts
+ * its preview server. Measured from `playwright test` starting to the first test starting: 3 to 5 s on CI runners (runs
+ * 50150858050, 50159099030 and 50162527394); this is twice the slowest. The backend starts inside each test, so the step
+ * and file times already hold it.
+ */
+export const STARTUP_SECONDS = 10;
+
+/**
+ * The matrix entries that run test files and no journey, by their `journey` id: the time those files take on a slow
+ * runner. The workspace scroll test took 3.5 s on a CI runner and the ratchet tests a few milliseconds; times 1.8,
+ * rounded up.
+ */
+export const SLOW_FILES_SECONDS: Record<string, number> = {
+  ratchet: 10,
+};
+
+/** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */
+export const HEADROOM = 0.7;
+
+export interface JobEntry {
+  journey: string;
+  limitMinutes: number;
+  stepMinutes: number;
+  /** The test files the entry runs instead of a journey. */
+  files?: string;
+}
+
+interface MatrixEntry {
+  journey?: unknown;
+  limit_minutes?: unknown;
+  step_minutes?: unknown;
+  files?: unknown;
+}
+
+/** The matrix entries of the `design-gate-journey` job in ci.yml. */
+export function journeyJobs(workflow: string): JobEntry[] {
+  const include: unknown = parse(workflow)?.jobs?.['design-gate-journey']?.strategy?.matrix?.include;
+  if (!Array.isArray(include)) return [];
+  return include.map((entry: MatrixEntry) => ({
+    journey: String(entry.journey),
+    limitMinutes: Number(entry.limit_minutes),
+    stepMinutes: Number(entry.step_minutes),
+    files: typeof entry.files === 'string' ? entry.files : undefined,
+  }));
+}
+
+/** One message per journey without exactly one job, and per job with no measured time or too little room in its limit. */
+export function budgetProblems(journeys: Journey[], workflow: string): string[] {
+  const jobs = journeyJobs(workflow);
+  const problems: string[] = [];
+  for (const journey of journeys) {
+    const count = jobs.filter((job) => job.files === undefined && job.journey === journey.id).length;
+    if (count !== 1) {
+      problems.push(`Journey ${journey.id} must have exactly one entry in the matrix of the design-gate-journey job in .github/workflows/ci.yml, and has ${count}.`);
+    }
+  }
+  for (const job of jobs) {
+    const name = job.files === undefined ? `journey ${job.journey}` : `entry ${job.journey} (${job.files})`;
+    const journey = job.files === undefined ? journeys.find((candidate) => candidate.id === job.journey) : undefined;
+    const step = SLOW_STEP_SECONDS[job.journey];
+    const seconds = job.files !== undefined ? SLOW_FILES_SECONDS[job.journey] : journey && step !== undefined ? journey.steps.length * step : undefined;
+    if (job.files === undefined && !journey) {
+      problems.push(`ci.yml runs journey ${job.journey}, which does not exist.`);
+    } else if (seconds === undefined) {
+      problems.push(`The matrix ${name} has no measured time in e2e/gate/budget.ts.`);
+    } else if (!(job.limitMinutes > 0)) {
+      problems.push(`The matrix ${name} has no limit_minutes.`);
+    } else if (!(job.stepMinutes > job.limitMinutes)) {
+      problems.push(`The step limit (step_minutes) of the matrix ${name} must be above its limit_minutes, so that a slow run ends itself and keeps its traces.`);
+    } else {
+      const slow = STARTUP_SECONDS + seconds;
+      const room = job.limitMinutes * 60 * HEADROOM;
+      if (slow > room) {
+        const fix = job.files === undefined ? 'Split it into two journeys' : 'Move a file to a job of its own';
+        problems.push(`The matrix ${name} would take ${Math.round(slow)} s on a slow runner with the app's start, over ${HEADROOM * 100}% of its ${job.limitMinutes} minute limit (${Math.round(room)} s). ${fix}; do not raise the limit.`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** The gate file every journey entry runs (`GATE_FILES` in ci.yml when an entry names no `files`). */
+export const JOURNEY_FILE = 'e2e/design-acceptance.gate.ts';
+
+/** One message per gate file, as a path from the repository root, that no matrix entry of the journey job runs. */
+export function unrunGateFiles(gateFiles: string[], workflow: string): string[] {
+  const run = new Set([JOURNEY_FILE, ...journeyJobs(workflow).flatMap((job) => job.files?.split(/\s+/) ?? [])]);
+  return gateFiles
+    .filter((file) => !run.has(file))
+    .map((file) => `No job runs ${file}: name it in the files of a matrix entry of the design-gate-journey job in .github/workflows/ci.yml.`);
+}

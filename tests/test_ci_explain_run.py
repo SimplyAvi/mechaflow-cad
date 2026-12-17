@@ -180,3 +180,46 @@ def test_summary_page_leads_with_each_jobs_reason():
     assert '❌ **Python job**: Step "Run tests" hit its 8 minute time limit.' in report
     assert "| Run tests | failure | 3m32s |" in report
     assert explain_run.markdown([passed]).startswith("## CI passed")
+
+
+def test_the_summing_gate_job_follows_the_journey_jobs_and_never_blocks_a_retry():
+    gate = explain_run.explain(
+        {"name": "Design acceptance gate", "conclusion": "failure", "steps": [step("Every design journey passed", "failure", "00:00", "00:01")]},
+        [],
+        "",
+    )
+    assert gate.follows_others
+    assert "Read that job" in gate.headline
+    # One journey ran out of time and the gate job failed with it: that is still one retry, not a genuine failure.
+    retry, notes = explain_run.retry_decision([timed_out("ok"), gate], attempt=1)
+    assert retry
+    assert 'Python job: Step "Run tests" hit its 8 minute time limit.' in notes
+    # The summing job alone is no reason to retry.
+    assert explain_run.retry_decision([gate], attempt=1) == (False, [])
+
+
+def test_a_retried_time_limit_is_an_annotation_on_the_run_page():
+    passed = explain_run.explain(job("success", step("Run tests", "success", "00:00", "00:30")), [], "")
+    first = ['Python job: Step "Run tests" hit its 8 minute time limit.']
+
+    starting = explain_run.retry_warnings([timed_out("ok")], ["Retrying automatically, once, because:", "why", "The retry is started."], True, [])
+    assert starting == [
+        "::warning title=Retrying a failed run automatically::why",
+        "::warning title=Retrying a failed run automatically::The retry is started.",
+    ]
+    ended_green = explain_run.retry_warnings([passed], [], False, first)
+    assert ended_green == [
+        "::warning title=This run is the automatic retry%2C and it passed::The first attempt stopped because: " + first[0]
+    ]
+    assert explain_run.retry_warnings([passed], [], False, []) == []
+
+
+def test_annotations_are_escaped_as_github_reads_workflow_commands():
+    # GitHub's workflow-command contract (actions/toolkit escapeProperty and escapeData): a property escapes
+    # % CR LF : and , ; the message escapes % CR LF. An unescaped comma would end the title there.
+    assert explain_run.annotation("error", "Gate journey - arm, model: 100%", "a, b: 5%\r\nnext") == (
+        "::error title=Gate journey - arm%2C model%3A 100%25::a, b: 5%25%0D%0Anext"
+    )
+    stopped = explain_run.retry_warnings([timed_out("ok")], ["Retrying:", "The retry could not be started (HTTP 403\nForbidden)."], True, [])
+    assert stopped == ["::warning title=Retrying a failed run automatically::The retry could not be started (HTTP 403%0AForbidden)."]
+

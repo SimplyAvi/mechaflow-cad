@@ -40,15 +40,18 @@ export async function runJourney(
       continue;
     }
 
+    const started = Date.now();
+    const took = () => ({ ms: Date.now() - started });
+
     if (step.pending) {
       const probe = await browser.newContext({ storageState: await context.storageState() });
       try {
         const probePage = await probe.newPage();
         await writeProjectStorage(probePage, await readProjectStorage(page));
         await step.run(stepContext(probePage, PENDING_TIMEOUT));
-        results.push({ ...base, status: 'promotable' });
+        results.push({ ...base, ...took(), status: 'promotable' });
       } catch (error) {
-        results.push({ ...base, status: 'pending', error: summarize(error) });
+        results.push({ ...base, ...took(), status: 'pending', error: summarize(error) });
       } finally {
         await probe.close();
       }
@@ -57,10 +60,10 @@ export async function runJourney(
 
     try {
       await test.step(`${step.id}: ${step.title}`, () => step.run(stepContext(page, REQUIRED_TIMEOUT)));
-      results.push({ ...base, status: 'passing' });
+      results.push({ ...base, ...took(), status: 'passing' });
     } catch (error) {
       blockedBy = step.id;
-      results.push({ ...base, status: 'failed', error: summarize(error) });
+      results.push({ ...base, ...took(), status: 'failed', error: summarize(error) });
       // Written to disk so CI uploads it with the trace.
       const screenshot = testInfo.outputPath(`${step.id}.png`);
       await page.screenshot({ path: screenshot, fullPage: true });
