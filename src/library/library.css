@@ -110,6 +110,17 @@
 .precision-app .parts-panel .parts-demand input { width: 100%; }
 .parts-demand button { justify-self: start; min-width: 96px; }
 .precision-app .parts-demand .parts-problem { margin: 0; }
+.parts-drive { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--pw-line); }
+.parts-drive h4 { margin-top: 6px; }
+.parts-drive .parts-demand label.is-wide { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.precision-app .parts-panel .parts-demand select { width: 100%; min-width: 0; }
+.parts-drive .parts-result { margin-top: 10px; }
+.parts-drive-line { margin: 6px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
+.parts-drive-line:first-of-type { margin-top: 8px; }
+.parts-drive-fix { margin: 8px 0 0; line-height: 1.45; }
+.parts-candidates { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.parts-candidates li { display: grid; gap: 1px; padding: 6px 0; border-bottom: 1px solid var(--pw-line); }
+.parts-candidates .parts-name { overflow-wrap: anywhere; }
 .parts-result { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--pw-line); font-size: 12px; }
 .parts-result li { display: grid; gap: 2px; margin-top: 8px; }
 .parts-result li.is-not-stated { color: var(--pw-muted); }

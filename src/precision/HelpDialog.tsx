@@ -49,7 +49,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
       <dt>Wire parts</dt>
       <dd>In a part, Connector places a named plug with its pins on a face. In an assembly, Wiring connects pins into nets, routes each cable, checks its bends and length over the travel of the joints, and exports a bill of materials and a WireViz file. Collisions, current and voltage drop are not analyzed.</dd>
       <dt>Motion</dt>
-      <dd>Each component is Anchor (it does not move), Static (held to its parent), Driven (an actuator moves it) or Free (it moves passively or floats). Set it with Motion role, or Motion on a mate. A driven mate records speed and range for sizing a motor later. Preview motion sweeps every driven and free joint and saves nothing: no forces or collisions.</dd>
+      <dd>Each component is Anchor (it does not move), Static (held to its parent), Driven (an actuator moves it) or Free (it moves passively or floats). Set it with Motion role, or Motion on a mate. A driven mate records speed and range; a motor that drives it is checked against them. Preview motion sweeps every driven and free joint and saves nothing: no forces or collisions.</dd>
       <dt>Pointer</dt>
       <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>

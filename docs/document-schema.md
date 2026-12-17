@@ -133,7 +133,7 @@ Null is not declared and reads as `free`. A `fastened` mate is static whatever i
 
 A component's role is derived, never stored (`src/precision/motion.ts`): **Anchor** (shown as Anchored) when its instance is `grounded`, otherwise the motion of the joint it hangs from in the mate tree, and **Free** when it hangs from none. Ground is a property of an instance, not of a mate, because a mate joins two instances and neither is the world.
 
-A driven mate may carry a `drive`, a placeholder for sizing a motor later: `rotationRadPerS` and `translationMmPerS` speeds (above zero) and `rotationRad` and `translationMm` ranges, each null when not stated. Only a driven mate has one.
+A driven mate may carry a `drive`, what a motor that drives the joint is checked against (see [motor torque](motor-torque.md)): `rotationRadPerS` and `translationMmPerS` speeds (above zero) and `rotationRad` and `translationMm` ranges, each null when not stated. Only a driven mate has one.
 
 The workspace's motion preview sweeps every driven and free joint through the drive range, else the limits, else a full turn or a short slide, using the same solver. It changes no document and computes no forces or collisions.
 

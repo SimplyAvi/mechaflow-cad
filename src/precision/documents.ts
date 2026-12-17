@@ -282,7 +282,7 @@ export interface AssemblyInstance {
 }
 /** `static` holds a joint where it is, `driven` is moved by an actuator, `free` moves passively. */
 export type MateMotion = 'static' | 'driven' | 'free';
-/** What a driven joint has to do, recorded for sizing a motor later. Null means not stated. */
+/** What a driven joint has to do, which a motor that drives it is checked against. Null means not stated. */
 export interface MateDrive {
   rotationRadPerS: number | null; translationMmPerS: number | null;
   rotationRad: [number, number] | null; translationMm: [number, number] | null;
