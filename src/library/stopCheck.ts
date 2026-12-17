@@ -21,6 +21,10 @@ export const STOP_STANDARDS = [
   { id: 'IEC 60204-1', title: 'Safety of machinery, Electrical equipment of machines, General requirements', url: 'https://webstore.iec.ch/en/publication/26037', readOn: '2026-12-17' },
 ] as const;
 
+/** What the row says first when a stop is present: the stop is not a latch the wiring holds off. A stop's contact closes again
+ * when it is released, and this check does not look for a reset that must be pressed first. Said before the stop is called present. */
+export const RESTART_ON_RELEASE = 'Releasing the stop can bring motor power back on its own: this check does not look for a reset, and the arm\u2019s wiring plan has none (the standards ask that one is needed).';
+
 /** Where a supply gives its power, and how a rail passes the parts between a supply and a load. */
 const SUPPLY_PIN = '+V';
 type Kind = 'fuse' | 'stop' | 'contact' | 'closed-contact' | 'converter';
@@ -185,7 +189,7 @@ export function judgeStop(assembly: AssemblyDocument, library: LibraryView): Sto
     return result('not-checked', `${names(unwired)} ${unwired.length === 1 ? 'is' : 'are'} not wired to a power supply, directly or through a fuse, stop, relay or converter, so the path of its motor power cannot be followed. Advisory: nothing is said about a stop until it can be.`,
       'Wire the motor supply of each driver, and the converter that feeds the servo, to the power supply in Wiring.');
   }
-  return result('pass', `A stop is present: ${names(stopsFound)} opens the motor power of ${names(entries.map(entry => entry.what))}: ${names(how)}. Advisory: this reports what the wiring of the model contains. It does not certify that the arm stops, or how quickly, or that releasing the stop will not restart it.`);
+  return result('pass', `${RESTART_ON_RELEASE} A stop is present: ${names(stopsFound)} opens the motor power of ${names(entries.map(entry => entry.what))}: ${names(how)}. Advisory: this reports what the wiring of the model contains. It does not certify that the arm stops, or how quickly.`);
 }
 
 /** The text of a judgement, whole, for tests that read what it says. */

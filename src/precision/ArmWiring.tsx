@@ -54,7 +54,7 @@ export function ArmWiring({ assembly, library, apply }: { assembly: AssemblyDocu
 
   return <section aria-labelledby={`${id}-arm`} className="arm-wiring">
     <h3 id={`${id}-arm`}>The arm&rsquo;s wiring<span>{count(wired.length, 'pin')} wired · {left.length} left alone · {open.length} open</span></h3>
-    <p className="wiring-note">Each driver, switch, supply, motor and the servo is joined by the pins the library says they are. The stop is in series with the relay coil, so pressing it opens the motor supply. This is wiring from the parts you placed, not an electrical simulation.</p>
+    <p className="wiring-note">Each driver, switch, supply, motor and the servo is joined by the pins the library says they are. The stop is in series with the relay coil, so pressing it opens the motor supply. Releasing it closes the contact again and nothing here needs a reset, so motor power comes back on its own. This is wiring from the parts you placed, not an electrical simulation.</p>
     <div className="wiring-actions">
       <button type="button" className="is-primary" onClick={wireIt} disabled={plan.todo === 0}>{plan.todo === 0 ? 'The arm is wired' : 'Wire the arm'}</button>
     </div>

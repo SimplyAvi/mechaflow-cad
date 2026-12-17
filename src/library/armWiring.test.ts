@@ -5,6 +5,7 @@ import { chosen, node, placedArm, tree } from '../test/armFixtures';
 import { armParts, pinCoverage, planArmWiring, wireTheArm } from './armWiring';
 import { choosePart } from './breakdown';
 import { judgeDriver } from './driverCheck';
+import { RESTART_ON_RELEASE } from './stopCheck';
 import { sharedView } from './view';
 import { METRIC } from '../units/units';
 
@@ -29,6 +30,14 @@ describe('the plan for wiring the arm', () => {
     expect(ends(assembly, '24 V switched')).toEqual(['Motor power relay NO', 'Yaw motor driver VMOT', 'Elbow motor driver VMOT', 'Servo converter VIN']);
     expect(ends(assembly, 'Servo 6 V')).toEqual(['Servo converter VOUT', 'Gripper actuator V+']);
     expect(ends(assembly, 'Ground (0 V)')).toEqual(expect.arrayContaining(['Power supply -V', 'Motor power relay Coil 2', 'Yaw motor driver GND-1', 'Elbow motor driver GND-1', 'Servo converter GND', 'Gripper actuator GND', 'Controller GND', 'Controller GND-1']));
+  });
+
+  it('says where the stop is wired that releasing it closes the contact again and nothing here asks for a reset', () => {
+    const plan = planArmWiring(placedArm());
+    const why = plan.wires.find(wire => wire.name === 'Stop to relay coil')!.why;
+    expect(why).toMatch(/^The stop\u2019s normally closed contact is in series with the relay coil: pressing it drops the coil/);
+    expect(why).toMatch(/releasing it closes the contact again, the coil pulls in and motor power comes back with no reset; nothing here needs one/i);
+    expect(RESTART_ON_RELEASE).toContain('the arm\u2019s wiring plan has none');
   });
 
   it('joins each driver\u2019s four coil pins to its motor\u2019s four phases, by the pins the library calls a motor coil', () => {

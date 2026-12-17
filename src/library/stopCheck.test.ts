@@ -9,7 +9,7 @@ import { placedArm } from '../test/armFixtures';
 import { METRIC } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { insertItem } from './part';
-import { judgeStop, stopText } from './stopCheck';
+import { judgeStop, RESTART_ON_RELEASE, stopText } from './stopCheck';
 import { sharedView } from './view';
 
 const row = (document: AssemblyDocument): CheckEntry | undefined => runChecks({
@@ -48,10 +48,24 @@ describe('the stop check', () => {
     const arm = wireTheArm(placedArm());
     const entry = row(arm)!;
     expect(entry.state).toBe('pass');
-    expect(entry.why).toMatch(/^A stop is present: /);
+    expect(entry.why).toContain('A stop is present: ');
     expect(entry.why).toContain('in series with the coil of Motor power relay, whose normally open contact is the motor supply');
     for (const name of ['Yaw motor driver', 'Elbow motor driver', 'Servo converter']) expect(entry.why).toContain(name);
     expect(entry.show).toEqual({ kind: 'component', instanceId: placed(arm, /emergency stop/i).id });
+  });
+
+  it('says first, before a stop is called present, that releasing the stop can bring motor power back on its own', () => {
+    const entry = row(wireTheArm(placedArm()))!;
+    expect(entry.why.startsWith(RESTART_ON_RELEASE)).toBe(true);
+    expect(entry.why.indexOf('A stop is present')).toBeGreaterThan(RESTART_ON_RELEASE.length);
+    expect(RESTART_ON_RELEASE).toMatch(/Releasing the stop can bring motor power back on its own/);
+    expect(RESTART_ON_RELEASE).toMatch(/does not look for a reset/);
+    // The restart sentence is said in the row itself, not only in the working behind it.
+    expect(entry.working!.steps.join(' ')).toContain('releasing the stop restarts motion on its own');
+  });
+
+  it('does not put the restart sentence on a row that has no stop to speak of', () => {
+    expect(row(wireTheArm(placedArm(['Emergency stop'])))!.why).not.toContain(RESTART_ON_RELEASE);
   });
 
   it('counts a stop wired in series with the motor supply itself', () => {
