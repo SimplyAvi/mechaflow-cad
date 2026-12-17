@@ -5,6 +5,7 @@
 import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
 import { editDocument } from '../precision/documentFile';
+import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
 import { jointFrame, mateDofs, mateTree } from '../precision/mates';
@@ -74,9 +75,15 @@ export interface TorqueNeed {
   /** Parts beyond the joint with no mass yet, left out of the weight. */
   missing: string[];
   payloadKg: number | null;
-  /** The payload's distance from the joint axis, m, and where it came from. */
+  /** The payload's distance from the joint axis, m, and where it came from: the grasp point, the stated reach, or the farthest corner modeled. */
   leverM: number;
-  lever: 'stated reach' | 'modeled';
+  lever: 'grasp point' | 'stated reach' | 'modeled';
+  /** Whether the payload hangs from this joint. It does not when the grasp point is on a component that is not beyond it. */
+  payloadOnJoint: boolean;
+  /** The component that holds the grasp point, when one is set. */
+  graspName: string | null;
+  /** The motors and servos beyond the joint whose weight is counted on it. The one driving the joint never is. */
+  motorsBeyond: string[];
   /** Moment of inertia of what is beyond the joint about its axis, kg·m². */
   inertiaKgM2: number;
   spanRad: number;
@@ -129,8 +136,10 @@ export function swingOf(mate: Mate, needs: ReadonlyMap<string, StatedNeed>) {
   };
 }
 
-/** The torque a joint has to give, worked out from the design as it is now. */
-export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView): Need {
+/** The torque a joint has to give, worked out from the design as it is now. `driver` is the motor that turns the joint:
+ * it is the joint's own actuator, so its weight is not added to what the joint carries even if it is mated beyond it.
+ * Any other motor beyond the joint is a part of the chain like the rest, and is counted. */
+export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView, driver?: string): Need {
   const mate = assembly.mates.find(item => item.id === mateId);
   if (!mate) return { ok: false, why: 'The joint it drives is no longer in the assembly.' };
   if (!mateDofs(mate.kind).includes('rz')) {
@@ -151,8 +160,9 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
 
   const moment = new Vector3();
   let beyondKg = 0, inertia = 0, farthestMm = 0;
-  const beyond: string[] = [], missing: string[] = [];
+  const beyond: string[] = [], missing: string[] = [], motorsBeyond: string[] = [];
   for (const id of beyondIds) {
+    if (id === driver) continue;
     const instance = assembly.instances.find(item => item.id === id)!;
     const part = resolvePart(assembly, instance.reference);
     if (massPending(part, rebuilt)) return { ok: false, why: `${instance.name} is still being built, so its weight is not known yet.` };
@@ -164,19 +174,26 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     if (kg === null) { missing.push(instance.name); continue; }
     const arm = across(partCenter(part, instance, rebuilt)).multiplyScalar(0.001);
     beyond.push(instance.name);
+    if (itemFor(part, library)?.category === 'motor') motorsBeyond.push(instance.name);
     beyondKg += kg;
     moment.addScaledVector(arm, kg);
     inertia += kg * arm.lengthSq();
   }
 
-  // The base of the chain is where the stated reach is measured from.
-  const atBase = !tree.joints.some(item => item.childId === joint.parentId);
+  // The payload hangs from the grasp point when the design has one. Otherwise it is taken at the farthest corner of what
+  // is beyond the joint, or at the stated reach where that is longer at the base of the chain, where the reach is measured from.
   const payloadKg = kilograms(stated(needs, 'payload'));
-  const reach = atBase ? metres(stated(needs, 'reach')) : null;
+  const graspAt = graspWorld(assembly);
+  const holder = graspAt ? assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId) : undefined;
+  const atBase = !tree.joints.some(item => item.childId === joint.parentId);
+  const reach = atBase && !graspAt ? metres(stated(needs, 'reach')) : null;
   const modeledM = farthestMm / 1000;
-  const leverM = reach !== null && reach > modeledM ? reach : modeledM;
-  const payloadNm = payloadKg ? payloadKg * STANDARD_GRAVITY * leverM : 0;
-  if (payloadKg) inertia += payloadKg * leverM * leverM;
+  const payloadOnJoint = !graspAt || beyondIds.includes(holder!.id);
+  const [leverM, lever] = graspAt
+    ? [payloadOnJoint ? across(new Vector3(...graspAt)).length() / 1000 : 0, 'grasp point' as const]
+    : reach !== null && reach > modeledM ? [reach, 'stated reach' as const] : [modeledM, 'modeled' as const];
+  const payloadNm = payloadKg && payloadOnJoint ? payloadKg * STANDARD_GRAVITY * leverM : 0;
+  if (payloadKg && payloadOnJoint) inertia += payloadKg * leverM * leverM;
   // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
   const weightNm = moment.length() * STANDARD_GRAVITY;
 
@@ -189,7 +206,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     ok: true,
     need: {
       mateId, jointName: mate.name, weightNm, payloadNm, accelerationNm, totalNm: weightNm + payloadNm + accelerationNm,
-      beyondKg, beyond, missing, payloadKg, leverM, lever: reach !== null && reach > modeledM ? 'stated reach' : 'modeled',
+      beyondKg, beyond, missing, payloadKg, leverM, lever, payloadOnJoint, graspName: holder?.name ?? null, motorsBeyond,
       inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
       vertical: Math.abs(axis.z) > 0.99,
@@ -311,9 +328,14 @@ const torqueText = (units: Units, value: number): string =>
 /** What the joint needs, in a sentence: the three parts and what they add to. */
 export function needText(need: TorqueNeed, units: Units): string {
   const torque = (value: number) => torqueText(units, value);
+  const counted = need.motorsBeyond.length ? `, counting the weight of ${listed(need.motorsBeyond)}` : '';
+  const hangs = need.lever === 'grasp point' ? `, read from the grasp point${need.graspName ? ` on ${need.graspName}` : ''}` : need.lever === 'stated reach' ? ', the stated reach' : '';
+  const payload = !need.payloadKg ? []
+    : !need.payloadOnJoint ? [`none for the ${units.text('mass', need.payloadKg)} payload, which hangs from the grasp point on ${need.graspName}, not beyond this joint`]
+      : [`${torque(need.payloadNm)} for the ${units.text('mass', need.payloadKg)} payload at ${units.text('length', need.leverM * 1000)}${hangs}`];
   const parts = [
-    `${torque(need.weightNm)} for the ${units.text('mass', need.beyondKg)} beyond it${need.beyond.length ? '' : ' (nothing weighed)'}`,
-    ...need.payloadKg ? [`${torque(need.payloadNm)} for the ${units.text('mass', need.payloadKg)} payload at ${units.text('length', need.leverM * 1000)}${need.lever === 'stated reach' ? ', the stated reach' : ''}`] : [],
+    `${torque(need.weightNm)} for the ${units.text('mass', need.beyondKg)} beyond it${need.beyond.length ? counted : ' (nothing weighed)'}`,
+    ...payload,
     `${torque(need.accelerationNm)} to speed it up (${sig(need.spanRad * 180 / Math.PI)}° ${need.span === 'assumed' ? 'assumed' : 'of travel'} in half of the ${sig(need.cycleS)} s cycle${need.cycle === 'assumed' ? ', assumed' : ''})`,
   ];
   return `${need.jointName} needs ${torque(need.totalNm)} at its worst pose: ${parts.join(', ')}.`;
@@ -343,7 +365,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
       fix: 'Open Standard parts, Check, choose the joint the motor drives, and check it.',
     });
   }
-  const found = torqueNeed(assembly, drive.mateId, context.needs, context.rebuilt, context.library);
+  const found = torqueNeed(assembly, drive.mateId, context.needs, context.rebuilt, context.library, instance.id);
   if (!found.ok) return say('not-checked', [found.why], { fix: 'Choose the joint it drives in Standard parts, Check.' });
   const { need } = found;
   const factor = Math.max(instance.demand?.safetyFactor ?? 0, context.safetyFactor);
@@ -356,6 +378,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
     needText(need, units),
     verdictText(verdict, need, units),
     ...need.missing.length ? [`Left out, no mass yet: ${listed(need.missing)}.`] : [],
+    'The motor\u2019s own weight is not added to the joint it drives; another motor beyond the joint is.',
     `A rough static estimate with the lever held level, not a dynamic analysis.${need.vertical
       ? ' The joint axis is vertical as drawn, where weight turns nothing; the worst pose is kept in case it is mounted another way.' : ''}`,
   ];

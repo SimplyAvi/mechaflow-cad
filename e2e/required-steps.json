@@ -41,6 +41,7 @@
     "arm.mate-moves-chain",
     "arm.motion-semantics",
     "arm.motor-check",
+    "arm.motor-gripper",
     "arm.multi-project",
     "arm.nearby-stores",
     "arm.nets",

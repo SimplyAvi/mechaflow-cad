@@ -55,7 +55,7 @@ export function MotorDriveSection({ assembly, placed, locked, context, onSave }:
     const efficiency = readEfficiency(values.efficiency);
     if (!values.efficiency.trim() || !(efficiency > 0 && efficiency <= 1)) return refuse('motor-efficiency', 'The efficiency is a percentage above 0 and up to 100, such as 90.');
     setProblem(null);
-    const found = torqueNeed(assembly, values.joint, context.needs, context.rebuilt, context.library);
+    const found = torqueNeed(assembly, values.joint, context.needs, context.rebuilt, context.library, instance.id);
     const next: MotorDrive = {
       mateId: values.joint, gearRatio, efficiency,
       checked: found.ok ? { fingerprint: fingerprintOf(found.need, { mateId: values.joint, gearRatio, efficiency }, item), requiredNm: found.need.totalNm } : null,
@@ -112,7 +112,7 @@ export function MotorDriveSection({ assembly, placed, locked, context, onSave }:
             </li>)}
           </ul>
           : <p className="parts-basis">No library motor carries it even through {GEAR_RATIOS[GEAR_RATIOS.length - 1]}:1.</p>}
-        <p className="parts-basis">Each motor at the smallest ratio that carries the torque and the speed, at {Math.round((drive.efficiency) * 100)}% efficiency above 1:1. Motors with no published speed are listed after the others. A rough static estimate, not a dynamic analysis: motor torque falls as speed rises, and the weight of the motor itself is not added to the joint.</p>
+        <p className="parts-basis">Each motor at the smallest ratio that carries the torque and the speed, at {Math.round((drive.efficiency) * 100)}% efficiency above 1:1. Motors with no published speed are listed after the others. A rough static estimate, not a dynamic analysis: motor torque falls as speed rises, and a motor's own weight is not added to the joint it drives.</p>
       </>}
     </div>}
   </section>;

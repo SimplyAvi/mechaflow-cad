@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 /* The torque a motor has to give at the joint it drives, against a hand calculation. */
 import { describe, expect, it } from 'vitest';
 import materials from '../../schema/materials.json';
@@ -5,13 +6,14 @@ import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { markedComponents, runChecks } from '../checks/run';
 import type { CheckInput } from '../checks/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
+import { graspWorld, localPoint, setGraspPoint } from '../precision/grasp';
 import { newAssembly, newPart, type AssemblyDocument, type DesignBrief, type PartDocument } from '../precision/documents';
-import { addMate } from '../precision/mates';
-import { insertComponent } from '../precision/useAssembly';
+import { addMate, jointFrame, mateTree } from '../precision/mates';
+import { componentBounds, insertComponent } from '../precision/useAssembly';
 import { METRIC, US_CUSTOMARY, type Units } from '../units/units';
 import { itemById } from './catalog';
 import {
-  candidates, capacityOf, fingerprintOf, GEAR_RATIOS, judge, judgeMotor, motorDriveOf, setMotorDrive, torqueNeed, turningMates, type MotorDrive,
+  candidates, capacityOf, fingerprintOf, GEAR_RATIOS, judge, judgeMotor, motorDriveOf, needText, setMotorDrive, torqueNeed, turningMates, type MotorDrive,
 } from './motorTorque';
 import { insertItem } from './part';
 import { sharedView } from './view';
@@ -47,8 +49,8 @@ function arm(options: { made?: boolean; axis?: 'X' | 'Y' | 'Z'; requirements?: D
   return { assembly, mate: joined.mateId, motor: assembly.instances[assembly.instances.length - 1].id, link: link.instanceId };
 }
 const needs = (assembly: AssemblyDocument) => statedNeeds(assembly, null);
-const need = (assembly: AssemblyDocument, mate: string) => {
-  const found = torqueNeed(assembly, mate, needs(assembly), () => null);
+const need = (assembly: AssemblyDocument, mate: string, driver?: string) => {
+  const found = torqueNeed(assembly, mate, needs(assembly), () => null, undefined, driver);
   if (!found.ok) throw Error(found.why);
   return found.need;
 };
@@ -59,7 +61,7 @@ const drive = (mateId: string, gearRatio = 1, efficiency = 0.9): MotorDrive => (
 /** The motor said to drive the joint, and checked now. */
 function checked(assembly: AssemblyDocument, motorId: string, mateId: string, gearRatio = 1, efficiency = 0.9): AssemblyDocument {
   const item = itemById(MOTOR)!;
-  const worked = need(assembly, mateId);
+  const worked = need(assembly, mateId, motorId);
   return setMotorDrive(assembly, motorId, { mateId, gearRatio, efficiency, checked: { fingerprint: fingerprintOf(worked, { mateId, gearRatio, efficiency }, item), requiredNm: worked.totalNm } });
 }
 
@@ -280,6 +282,11 @@ describe('the check over time', () => {
   });
 });
 
+const inputOf = (document: AssemblyDocument): CheckInput => ({
+    document, units: METRIC, library: sharedView, rebuilt: () => null, safetyFactor: requiredSafetyFactor(null),
+    stated: statedNeeds(document, null), facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts: [], partChecks: new Map(), unchosen: 0,
+  });
+
 describe('in the Checks panel', () => {
   const input = (document: AssemblyDocument): CheckInput => ({
     document, units: METRIC, library: sharedView, rebuilt: () => null, safetyFactor: requiredSafetyFactor(null),
@@ -312,5 +319,164 @@ describe('in the Checks panel', () => {
     const report = runChecks(input(assembly));
     expect(report.checks.find(item => item.id === `motor:${motor}`)).toMatchObject({ state: 'not-checked', needs: [] });
     expect(report.needs.find(item => item.id === 'cycle-time')).toMatchObject({ state: 'not-checked' });
+  });
+});
+
+/** A pick-and-place arm in a line along X: a grounded base, the shoulder, an upper arm, the elbow, a forearm, and a gripper body
+ * fastened to the end of it. Each link is a 100 mm bar of PLA, so every figure can be worked by hand. */
+function pickAndPlace(options: { gripper?: boolean; grasp?: boolean; motors?: boolean; shoulderMotorOn?: 'base' | 'upper' } = {}) {
+  const { gripper = true, grasp = true, motors = true, shoulderMotorOn = 'base' } = options;
+  let assembly = newAssembly('Pick and place');
+  const place = (name: string) => {
+    const next = insertComponent(assembly, bar(name, true));
+    assembly = next.assembly;
+    return next.instanceId;
+  };
+  const join = (kind: 'revolute' | 'fastened', base: string, moving: string, anchors: [string, string] = ['+X', '-X']) => {
+    const next = addMate(assembly, {
+      kind, axis: 'Y', limits: null, motion: kind === 'revolute' ? 'driven' : undefined,
+      base: { instanceId: base, anchorId: anchors[0] }, moving: { instanceId: moving, anchorId: anchors[1] },
+    });
+    assembly = next.assembly;
+    return next.mateId;
+  };
+  const ids = { base: place('Base'), upper: place('Upper arm'), forearm: place('Forearm') };
+  const shoulder = join('revolute', ids.base, ids.upper);
+  const elbow = join('revolute', ids.upper, ids.forearm);
+  const hand = gripper ? place('Gripper body') : '';
+  if (gripper) join('fastened', ids.forearm, hand);
+  assembly = { ...assembly, brief: brief(stated('payload', 'Payload', 1, 'kg'), stated('reach', 'Reach', 0.5, 'm'), stated('cycle-time', 'Cycle time', 5, 's')) };
+  const motorOf = (name: string, to: string) => {
+    assembly = insertItem(assembly, MOTOR);
+    const id = assembly.instances[assembly.instances.length - 1].id;
+    assembly = { ...assembly, instances: assembly.instances.map(item => item.id === id ? { ...item, name } : item) };
+    join('fastened', to, id, ['+Z', '-Z']);
+    return id;
+  };
+  const motor = motors ? { shoulder: motorOf('Shoulder motor', shoulderMotorOn === 'base' ? ids.base : ids.upper), elbow: motorOf('Elbow motor', ids.upper) } : null;
+  if (gripper && grasp) {
+    // The point the jaws close on, 40 mm beyond the end of the gripper body.
+    const box = componentBounds(assembly, hand), middle = box.getCenter(new Vector3());
+    const world = [box.max.x + 40, middle.y, middle.z] as [number, number, number];
+    assembly = setGraspPoint(assembly, { instanceId: hand, atMm: localPoint(assembly, hand, world), basis: 'entered' });
+  }
+  return { assembly, ids: { ...ids, hand }, mates: { shoulder, elbow }, motor };
+}
+/** The assembly with a component and the mates on it taken out. */
+const without = (assembly: AssemblyDocument, id: string): AssemblyDocument => ({
+  ...assembly, graspPoint: assembly.graspPoint?.instanceId === id ? undefined : assembly.graspPoint,
+  instances: assembly.instances.filter(item => item.id !== id),
+  mates: assembly.mates.filter(item => !item.ends.some(end => end.instanceId === id)),
+});
+/** Where the grasp point is from a joint's axis, in metres, across the axis. */
+function reachFrom(assembly: AssemblyDocument, mateId: string): number {
+  const joint = mateTree(assembly).joints.find(item => item.mate.id === mateId)!;
+  const { origin, axis } = jointFrame(assembly, joint);
+  const arm = new Vector3(...graspWorld(assembly)!).sub(new Vector3(...origin));
+  const along = new Vector3(...axis).normalize();
+  return arm.addScaledVector(along, -arm.dot(along)).length() / 1000;
+}
+
+describe('the motor check with the gripper and the payload', () => {
+  const PLA_KG = 100 * 20 * 10 * 1e-6 * (PLA as { densityKgM3?: number }).densityKgM3! / 1000;
+
+  it('adds the gripper to the base joint: the figure is higher, by exactly the added mass at its lever', () => {
+    // With no grasp point yet, so the payload is held at the same lever in both.
+    const built = pickAndPlace({ motors: false, grasp: false });
+    const bare = without(built.assembly, built.ids.hand);
+    const before = need(bare, built.mates.shoulder), after = need(built.assembly, built.mates.shoulder);
+    expect(after.beyondKg).toBeCloseTo(before.beyondKg + PLA_KG, 9);
+    expect(after.weightNm).toBeGreaterThan(before.weightNm);
+    // The gripper body is 300 mm from the base's centre and the shoulder is at its +X face, 50 mm: the lever is 250 mm.
+    expect(after.weightNm - before.weightNm).toBeCloseTo(PLA_KG * G * 0.25, 9);
+    expect(after.totalNm).toBeGreaterThan(before.totalNm);
+    expect(after.totalNm - before.totalNm).toBeCloseTo(after.weightNm - before.weightNm + after.accelerationNm - before.accelerationNm, 9);
+    // The elbow carries it as well, 150 mm out.
+    const elbow = need(built.assembly, built.mates.elbow), elbowBare = need(bare, built.mates.elbow);
+    expect(elbow.weightNm - elbowBare.weightNm).toBeCloseTo(PLA_KG * G * 0.15, 9);
+  });
+
+  it('reads the payload lever from the grasp point, not from the stated reach', () => {
+    const { assembly, mates } = pickAndPlace({ motors: false });
+    const shoulder = need(assembly, mates.shoulder), elbow = need(assembly, mates.elbow);
+    expect(shoulder.lever).toBe('grasp point');
+    expect(shoulder.leverM).toBeCloseTo(reachFrom(assembly, mates.shoulder), 9);
+    expect(elbow.leverM).toBeCloseTo(reachFrom(assembly, mates.elbow), 9);
+    // The point is 40 mm past the body's far face: 350 + 40 - 50 from the shoulder, 390 - 150 from the elbow.
+    expect(shoulder.leverM).toBeCloseTo(0.34, 6);
+    expect(elbow.leverM).toBeCloseTo(0.24, 6);
+    expect(shoulder.payloadNm).toBeCloseTo(1 * G * 0.34, 6);
+    // The stated 0.5 m reach is not what the payload hangs at.
+    expect(shoulder.payloadNm).toBeLessThan(G * 0.5);
+    // Moving the point moves the lever and the torque with it.
+    const farther = setGraspPoint(assembly, { ...assembly.graspPoint!, atMm: [assembly.graspPoint!.atMm[0] + 100, ...assembly.graspPoint!.atMm.slice(1)] as [number, number, number] });
+    expect(need(farther, mates.shoulder).leverM).toBeCloseTo(0.44, 6);
+    expect(need(farther, mates.shoulder).payloadNm).toBeGreaterThan(shoulder.payloadNm);
+  });
+
+  it('keeps the stated reach for a design with no grasp point, as before', () => {
+    const { assembly, mates } = pickAndPlace({ motors: false, grasp: false });
+    expect(need(assembly, mates.shoulder)).toMatchObject({ lever: 'stated reach', leverM: 0.5, payloadOnJoint: true });
+    // Only the base of the chain is measured by the stated reach.
+    expect(need(assembly, mates.elbow).lever).toBe('modeled');
+  });
+
+  it('puts the payload on the joints between the base and the gripper only', () => {
+    const { assembly, mates, ids } = pickAndPlace({ motors: false });
+    // A grasp point on the base is not beyond the shoulder: the payload hangs from something that does not turn on it.
+    const onBase = setGraspPoint(assembly, { instanceId: ids.base, atMm: [0, 0, 0], basis: 'entered' });
+    const worked = need(onBase, mates.shoulder);
+    expect(worked).toMatchObject({ payloadOnJoint: false, payloadNm: 0, graspName: 'Base' });
+    expect(needText(worked, METRIC)).toContain('none for the 1 kg payload, which hangs from the grasp point on Base, not beyond this joint');
+  });
+
+  it('gives each joint its own motor, with its own row in the Checks panel, and says what each was worked from', () => {
+    const { assembly, mates, motor } = pickAndPlace();
+    let made = checked(assembly, motor!.shoulder, mates.shoulder, 100);
+    made = checked(made, motor!.elbow, mates.elbow, 100);
+    const report = runChecks(inputOf(made));
+    const rows = report.checks.filter(item => item.id.startsWith('motor:'));
+    expect(rows.map(item => item.id).sort()).toEqual([`motor:${motor!.shoulder}`, `motor:${motor!.elbow}`].sort());
+    const shoulder = rows.find(item => item.id === `motor:${motor!.shoulder}`)!, elbow = rows.find(item => item.id === `motor:${motor!.elbow}`)!;
+    expect(shoulder.state).toBe('pass');
+    expect(elbow.state).toBe('pass');
+    // Each row's own figure, from the grasp point: 340 mm from the shoulder, 240 from the elbow.
+    expect(shoulder.why).toContain('payload at 340 mm, read from the grasp point on Gripper body');
+    expect(elbow.why).toContain('payload at 240 mm, read from the grasp point on Gripper body');
+    expect(shoulder.why).not.toBe(elbow.why);
+    expect(shoulder.components).toEqual([motor!.shoulder]);
+    expect(elbow.components).toEqual([motor!.elbow]);
+  });
+
+  it('counts a motor beyond the joint, and says which, but not the one that drives the joint', () => {
+    const { assembly, mates, motor } = pickAndPlace();
+    // The elbow motor sits on the upper arm, beyond the shoulder, so the shoulder carries it; the shoulder motor is on the base.
+    const shoulder = need(assembly, mates.shoulder, motor!.shoulder);
+    expect(shoulder.motorsBeyond).toEqual(['Elbow motor']);
+    expect(shoulder.beyondKg - need(without(assembly, motor!.elbow), mates.shoulder, motor!.shoulder).beyondKg).toBeGreaterThan(0);
+    expect(need(assembly, mates.elbow, motor!.elbow).motorsBeyond).toEqual([]);
+    const made = checked(assembly, motor!.shoulder, mates.shoulder, 100);
+    const judged = judgeMotor(made, made.instances.find(entry => entry.id === motor!.shoulder)!, context(made));
+    expect(judged.why).toContain('counting the weight of Elbow motor');
+    expect(judged.why).toContain('The motor\u2019s own weight is not added to the joint it drives; another motor beyond the joint is.');
+
+    // The shoulder motor mated to the upper arm instead is beyond its own joint: it is the driver, and still adds nothing to it.
+    const odd = pickAndPlace({ shoulderMotorOn: 'upper' });
+    const driving = need(odd.assembly, odd.mates.shoulder, odd.motor!.shoulder);
+    const counted = need(odd.assembly, odd.mates.shoulder);
+    expect(driving.motorsBeyond).toEqual(['Elbow motor']);
+    expect(counted.motorsBeyond).toEqual(['Shoulder motor', 'Elbow motor']);
+    expect(counted.weightNm).toBeGreaterThan(driving.weightNm);
+    // The elbow motor is on the near side of the elbow, so the elbow does not carry it.
+    expect(need(odd.assembly, odd.mates.elbow, odd.motor!.elbow).motorsBeyond).toEqual([]);
+  });
+
+  it('turns Out of date when the grasp point moves', () => {
+    const { assembly, mates, motor } = pickAndPlace();
+    const made = checked(assembly, motor!.shoulder, mates.shoulder, 100);
+    const row = (document: AssemblyDocument) => runChecks(inputOf(document)).checks.find(item => item.id === `motor:${motor!.shoulder}`)!;
+    expect(row(made).state).toBe('pass');
+    const moved = setGraspPoint(made, { ...made.graspPoint!, atMm: [made.graspPoint!.atMm[0] + 60, ...made.graspPoint!.atMm.slice(1)] as [number, number, number] });
+    expect(row(moved).state).toBe('out-of-date');
   });
 });

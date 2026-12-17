@@ -3553,6 +3553,70 @@ const drillHole = async ({ page, expect }: StepContext, [x, y]: [number, number]
   await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText(`Hole ${nth}`);
 };
 
+/** The parts of the gripper in the arm's hand, modeled from the plan, placed and mated: a printed tool flange screwed to
+ * the end of the forearm, a body with a servo and a pinion, and two jaws that ride the pinion's racks. With `arm` the
+ * forearm also hangs from an upper arm, which stands on a base plate that is the anchor; the joints between them are
+ * the caller's to make, after these, so the pinion stays Revolute 1. */
+const buildGripperInHand = async (context: StepContext, sentence: string, kind: RegExp, arm = false) => {
+  const { page, expect } = context;
+  await breakDown(context, sentence, kind);
+  const bolts: [number, number][] = [[6, 10], [6, 50]];
+  const holes = async () => { for (const [n, at] of bolts.entries()) await drillHole(context, at, 4.5, n + 1); };
+  const place = async (name: string) => {
+    await (await treeNode(page, name)).press('Enter');
+    await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+    await expect(await component(page, name)).toBeVisible();
+  };
+  const aluminum = 'Aluminum 6061-T6';
+  // Without an arm the forearm is the anchor, and carries the flange; the rest is the gripper's own group of the plan.
+  if (arm) {
+    await modelNode(context, 'Base plate', [60, 60, 10], aluminum);
+    await place('Base plate');
+    await modelNode(context, 'Upper arm link', [120, 60, 16], aluminum);
+    await place('Upper arm link');
+  }
+  await modelNode(context, 'Forearm link', [80, 60, 16], aluminum, holes);
+  await place('Forearm link');
+  await modelNode(context, 'Tool flange', [80, 60, 3], aluminum, holes);
+  await place('Tool flange');
+  for (const [name, size] of [['Gripper body', [56, 40, 30]], ['Drive pinion', [16, 16, 6]], ['Left jaw', [50, 8, 10]], ['Right jaw', [50, 8, 10]]] as [string, LinkSpec['size']][]) {
+    await modelNode(context, name, size, aluminum);
+    await place(name);
+  }
+  // The servo is a library part, chosen for the actuator node of the gripper's drive.
+  await (await treeNode(page, 'Gripper actuator')).press('Enter');
+  await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
+  const parts = page.getByRole('complementary', { name: 'Standard parts' });
+  await parts.getByRole('option', { name: /SG92R/ }).click();
+  await parts.getByRole('button', { name: 'Use this part' }).click();
+  await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
+
+  // The parts are millimeters long, and the assembly opens in meters.
+  await page.getByRole('combobox', { name: 'Display units' }).selectOption({ label: 'Millimeters' });
+  await mateParts(context, ['Forearm link', '+Z face'], ['Tool flange', '\u2212Z face'], 'Fastened');
+  await mateParts(context, ['Tool flange', '+Z face'], ['Gripper body', '\u2212Z face'], 'Fastened');
+  await mateParts(context, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
+  await mateParts(context, ['Gripper body', '+Z face'], ['Drive pinion', '\u2212Z face'], 'Revolute', { axis: 'Z', limits: ['0', '90'] });
+  await mateParts(context, ['Gripper body', '+Y face'], ['Left jaw', '\u2212Y face'], 'Slider', { axis: 'Y', limits: ['0', '20'] });
+  await mateParts(context, ['Gripper body', '\u2212Y face'], ['Right jaw', '+Y face'], 'Slider', { axis: 'Y', limits: ['-20', '0'] });
+  const mates = await featureTree(page);
+  const rack = page.getByRole('form', { name: 'Rack and pinion' });
+  // Each jaw rides the one pinion, the right one the other way, so a single turn opens both.
+  await mates.getByRole('button', { name: /^Slider 1\b/ }).click();
+  await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('8');
+  await rack.getByRole('button', { name: 'Follow the pinion' }).click();
+  await expect(rack).toContainText('Moved by the turn of Revolute 1');
+  await expect(rack).toContainText(/Its stroke over the pinion.s limits: 0 to 12\.57 mm\./);
+  await expect(page.getByRole('textbox', { name: 'Travel (mm)' })).toHaveAttribute('readonly', '');
+  await mates.getByRole('button', { name: /^Slider 2\b/ }).click();
+  await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('8');
+  await rack.getByRole('checkbox', { name: 'Slides the other way' }).check();
+  await rack.getByRole('button', { name: 'Follow the pinion' }).click();
+  await expect(rack).toContainText(/Its stroke over the pinion.s limits: -12\.57 to 0 mm\./);
+  await page.screenshot({ path: context.outputPath('gripper-rack.png') });
+  return { mates, parts };
+};
+
 /** The gripper in the arm's hand: a printed tool flange screwed to the end of the forearm, a body with a servo and
  * a pinion, and two jaws that ride the pinion's racks, so one turn opens and closes both. */
 export const gripperInHand = (id: string, sentence: string, kind: RegExp): Step => ({
@@ -3560,55 +3624,7 @@ export const gripperInHand = (id: string, sentence: string, kind: RegExp): Step 
   title: 'A gripper in the arm\u2019s hand: flange screwed to the forearm, body, servo and two jaws on one pinion open and close in the motion preview, and the grasp point is set',
   run: async (context) => {
     const { page, expect } = context;
-    await breakDown(context, sentence, kind);
-    const bolts: [number, number][] = [[6, 10], [6, 50]];
-    const holes = async () => { for (const [n, at] of bolts.entries()) await drillHole(context, at, 4.5, n + 1); };
-    const place = async (name: string) => {
-      await (await treeNode(page, name)).press('Enter');
-      await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
-      await expect(await component(page, name)).toBeVisible();
-    };
-    const aluminum = 'Aluminum 6061-T6';
-    // The forearm is the anchor, and carries the flange; the rest is the gripper's own group of the plan.
-    await modelNode(context, 'Forearm link', [80, 60, 16], aluminum, holes);
-    await place('Forearm link');
-    await modelNode(context, 'Tool flange', [80, 60, 3], aluminum, holes);
-    await place('Tool flange');
-    for (const [name, size] of [['Gripper body', [56, 40, 30]], ['Drive pinion', [16, 16, 6]], ['Left jaw', [50, 8, 10]], ['Right jaw', [50, 8, 10]]] as [string, LinkSpec['size']][]) {
-      await modelNode(context, name, size, aluminum);
-      await place(name);
-    }
-    // The servo is a library part, chosen for the actuator node of the gripper's drive.
-    await (await treeNode(page, 'Gripper actuator')).press('Enter');
-    await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
-    const parts = page.getByRole('complementary', { name: 'Standard parts' });
-    await parts.getByRole('option', { name: /SG92R/ }).click();
-    await parts.getByRole('button', { name: 'Use this part' }).click();
-    await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
-
-    // The parts are millimeters long, and the assembly opens in meters.
-    await page.getByRole('combobox', { name: 'Display units' }).selectOption({ label: 'Millimeters' });
-    await mateParts(context, ['Forearm link', '+Z face'], ['Tool flange', '\u2212Z face'], 'Fastened');
-    await mateParts(context, ['Tool flange', '+Z face'], ['Gripper body', '\u2212Z face'], 'Fastened');
-    await mateParts(context, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
-    await mateParts(context, ['Gripper body', '+Z face'], ['Drive pinion', '\u2212Z face'], 'Revolute', { axis: 'Z', limits: ['0', '90'] });
-    await mateParts(context, ['Gripper body', '+Y face'], ['Left jaw', '\u2212Y face'], 'Slider', { axis: 'Y', limits: ['0', '20'] });
-    await mateParts(context, ['Gripper body', '\u2212Y face'], ['Right jaw', '+Y face'], 'Slider', { axis: 'Y', limits: ['-20', '0'] });
-    const mates = await featureTree(page);
-    const rack = page.getByRole('form', { name: 'Rack and pinion' });
-    // Each jaw rides the one pinion, the right one the other way, so a single turn opens both.
-    await mates.getByRole('button', { name: /^Slider 1\b/ }).click();
-    await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('8');
-    await rack.getByRole('button', { name: 'Follow the pinion' }).click();
-    await expect(rack).toContainText('Moved by the turn of Revolute 1');
-    await expect(rack).toContainText(/Its stroke over the pinion.s limits: 0 to 12\.57 mm\./);
-    await expect(page.getByRole('textbox', { name: 'Travel (mm)' })).toHaveAttribute('readonly', '');
-    await mates.getByRole('button', { name: /^Slider 2\b/ }).click();
-    await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('8');
-    await rack.getByRole('checkbox', { name: 'Slides the other way' }).check();
-    await rack.getByRole('button', { name: 'Follow the pinion' }).click();
-    await expect(rack).toContainText(/Its stroke over the pinion.s limits: -12\.57 to 0 mm\./);
-    await page.screenshot({ path: context.outputPath('gripper-rack.png') });
+    const { mates } = await buildGripperInHand(context, sentence, kind);
     // The body is held by the forearm: the pinion's turn is the one freedom the gripper has.
     await expect(await assemblySummary(page)).toContainText('Degrees of freedom1');
 
@@ -3931,6 +3947,94 @@ export const gripCheck = (id: string): Step => ({
     await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
     await expect(rows.filter({ hasText: 'grip force against the payload' })).toContainText('Pass');
     await expect(needs.filter({ has: page.getByRole('heading', { name: 'Grip force', exact: true }) })).toContainText('Pass');
+    await leaveWorkspace(context);
+  },
+});
+
+/** The motor check with the gripper and the payload: a shoulder and an elbow joint, each with its own motor, the gripper
+ * fastened to the forearm and its grasp point set. Each joint reads its payload lever from the grasp point, the shoulder
+ * carries the elbow motor and the gripper, and both motors have a row in Checks. */
+export const motorWithGripper = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.motor-gripper`,
+  title: 'The motor check counts the gripper and reads the payload from the grasp point: a shoulder motor and an elbow motor each have their own row in Checks',
+  run: async (context) => {
+    const { page, expect } = context;
+    await buildGripperInHand(context, sentence, kind, true);
+    const place = async (node: string) => {
+      await (await treeNode(page, node)).press('Enter');
+      await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      await parts.getByRole('option', { name: /NEMA 17/ }).click();
+      await parts.getByRole('button', { name: 'Use this part' }).click();
+      await expect(await treeNode(page, node)).toContainText('Placed');
+    };
+    await place('Shoulder motor');
+    await place('Elbow motor');
+
+    // Joints made after the gripper's, so the pinion stays Revolute 1: the shoulder is Revolute 2 and the elbow Revolute 3.
+    await mateParts(context, ['Base plate', '+X face'], ['Upper arm link', '\u2212X face'], 'Revolute', { axis: 'Y', limits: ['-90', '90'] });
+    await mateParts(context, ['Upper arm link', '+X face'], ['Forearm link', '\u2212X face'], 'Revolute', { axis: 'Y', limits: ['0', '135'] });
+    // The shoulder motor stands on the base plate and the elbow motor on the upper arm, behind their joints.
+    await mateParts(context, ['Base plate', '+Z face'], ['Shoulder motor', '\u2212Z face'], 'Fastened');
+    await mateParts(context, ['Upper arm link', '+Z face'], ['Elbow motor', '\u2212Z face'], 'Fastened');
+
+    // The grasp point is set between the jaws, which is where the payload hangs.
+    await (await component(page, 'Gripper body')).click();
+    await page.getByRole('region', { name: 'Grasp point' }).getByRole('button', { name: 'Set between the jaws' }).click();
+    await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-grasp-point', /^-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+
+    // Each motor says which joint it drives, through a reduction, and is checked.
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    const list = parts.getByRole('list', { name: 'Standard parts in this assembly' });
+    const drive = async (motor: string, joint: RegExp) => {
+      await list.getByRole('button', { name: new RegExp(`^${motor}`) }).click();
+      const form = parts.getByRole('region', { name: new RegExp(`^The joint ${motor} drives$`) });
+      await form.getByRole('combobox', { name: 'Joint it drives' }).selectOption({ label: await form.locator('option').filter({ hasText: joint }).first().innerText() });
+      await form.getByLabel('Gear ratio (:1)').fill('100');
+      await form.getByRole('button', { name: 'Check motor torque' }).click();
+      const result = form.getByRole('status', { name: /^Motor torque check/ });
+      await expect(result).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
+      // Neither motor is added to the joint it drives, and the page says so.
+      await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
+      return result;
+    };
+    const levers: number[] = [];
+    const leverOf = async (result: Locator) => Number(/payload at ([\d.,]+) mm, read from the grasp point/.exec(await result.innerText())![1].replace(/,/g, ''));
+    const shoulder = await drive('Shoulder motor', /^Revolute 2\b/);
+    // The shoulder carries the elbow motor, which hangs beyond it, and the gripper's servo; its own motor is on the base.
+    await expect(shoulder).toContainText(/counting the weight of [^.]*Elbow motor/);
+    await expect(shoulder).not.toContainText(/counting the weight of [^.]*Shoulder motor/);
+    levers.push(await leverOf(shoulder));
+    const elbow = await drive('Elbow motor', /^Revolute 3\b/);
+    // The elbow carries the gripper's servo, and neither of the arm's motors.
+    await expect(elbow).toContainText(/counting the weight of Gripper actuator,/);
+    await expect(elbow).not.toContainText(/counting the weight of [^.]*(Shoulder|Elbow) motor/);
+    levers.push(await leverOf(elbow));
+    // The elbow is the upper arm's length nearer the point than the shoulder: each joint has its own lever.
+    expect(levers[0]! - levers[1]!, 'the shoulder lever is longer by about the upper arm').toBeGreaterThan(100);
+    expect(levers[0]! - levers[1]!).toBeLessThanOrEqual(120.5);
+    await page.getByRole('button', { name: 'Close standard parts' }).click();
+
+    // Both joints have a row in Checks, each from its own figures.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const rows = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'torque for the joint it drives' });
+    // The gripper's servo has a row too, and nothing says which joint it drives.
+    await expect(rows).toHaveCount(3);
+    const rowOf = (motor: string) => rows.filter({ has: page.getByRole('heading', { name: `${motor}: torque for the joint it drives` }) });
+    await expect(rowOf('Gripper actuator')).toContainText('Not checked');
+    await expect(rowOf('Shoulder motor')).toContainText('Pass');
+    await expect(rowOf('Elbow motor')).toContainText('Pass');
+    await expect(rowOf('Shoulder motor')).toContainText(/counting the weight of [^.]*Elbow motor/);
+    await expect(rowOf('Shoulder motor')).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
+    await expect(rowOf('Elbow motor')).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
+    // The payload bears on both, and each joint's row is among the checks that judge it.
+    await expect(page.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ hasText: 'Payload' })).toContainText('Shoulder motor: torque for the joint it drives, Elbow motor: torque for the joint it drives');
+    await rowOf('Shoulder motor').evaluate(row => row.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: context.outputPath('motor-gripper.png') });
+    await saveDocumentNamed(context, 'Pick-and-place arm');
     await leaveWorkspace(context);
   },
 });
