@@ -12,11 +12,21 @@ What the custom parts would come to at the shops they would go to now, beside wh
 
 Every shop, ordered by how many of the parts it can make, then how many to ask about, then by **Rank by** (lead time, price or distance). Each shows one order of everything it might take.
 
+Each card shows how to reach the shop up front: **Call** and **Email** links (a `tel:` and a `mailto:` link, made only from a number or an address that looks like one) with **Copy** beside each, and its website. Under them are the shop's kind (fabrication shop or hardware store), what it supplies, whether it offers pickup, its delivery charge and days in transit, and its distance. A shop with nothing recorded says so. A hardware store is shown but not matched to custom parts: it sells over the counter. Stock and prices are never implied: call to confirm.
+
+### Pick up or deliver
+
+The **Pick up / Deliver** switch changes the figures. Delivered, a shop's lead time includes its days in transit and an order includes its delivery charge. Picked up, both are left out and the estimate says you make the trip, with the distance. A shop that says it does not offer pickup is marked and listed after those that do; one that has not said is left where it is and is not called a pickup shop.
+
+### Shop map
+
+**Your location**, typed or **Use my location** (see [location](shop-directory.md#location-and-distance)), puts the shops on an offline map: distance and direction from you, no network, no map data. **Show** narrows the map and the cards to fabrication shops or hardware stores. Choosing a shop in the list beside the map marks it on the map and on its card.
+
 **Needed within, days** is when the whole build is needed. It is a lead time limit on every part, on top of each part's own.
 
 ## Shops for custom parts
 
-For each part, the [matcher](shop-directory.md#matching-a-part-to-shops) puts shops that can make it first, then those to ask, ordered by **Rank by**. The reasons a shop is unsure or ruled out are shown; **What it rests on** has the rest, with the lines of the estimate and the shop's contact details.
+For each part, the [matcher](shop-directory.md#matching-a-part-to-shops) puts shops that can make it first, then those to ask, ordered by **Rank by**. The reasons a shop is unsure or ruled out are shown; **What it rests on** has the rest, with the lines of the estimate. The shop's phone, email and website are on the card above it.
 
 **What you need** (pieces, tolerance, distance, lead time and, for processes the app cannot time, machine hours each) and the shop you **Choose** are saved in the project as [sourcing records](shop-directory.md#sourcing-records). Pieces left empty follows the number the design places.
 
@@ -65,4 +75,4 @@ Ordering and payment are out of scope.
 
 ## Code
 
-`src/sourcing/`: `parts.ts` (what a design needs), `rank.ts` (ordering, orders, batching), `packet.ts` (quote packets), `providers.ts`, and `SourcingView.tsx`.
+`src/sourcing/`: `parts.ts` (what a design needs), `rank.ts` (ordering, orders, batching), `packet.ts` (quote packets), `providers.ts`, and `SourcingView.tsx`. `src/shops/`: `ShopMap.tsx` and `mapLayout.ts` (the map), `ShopContact.tsx`, `LocationControl.tsx`.

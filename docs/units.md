@@ -17,6 +17,7 @@ Every stored value stays in one fixed unit per quantity, so a saved project open
 | temperature | °C | °C | °F |
 | density | kg/m³ | kg/m³ | lb/in³ |
 | acceleration | m/s² | m/s² | ft/s² |
+| distance between places (shops) | km | km | mi |
 
 The choice is the `unitSystem` field of the project's manifest (`project.mfproject.json`), written by `Workspace.updateUnitSystem` and carried in a project bundle. A project that has not chosen one is metric.
 

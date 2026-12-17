@@ -50,6 +50,7 @@
     "arm.screw-holes",
     "arm.selection-check",
     "arm.shared-library",
+    "arm.shop-map",
     "arm.sketch-circle",
     "arm.sketch-constraints",
     "arm.solids-render",

@@ -1,7 +1,7 @@
 // Where shops sit around the user, from coordinates alone. Every shop is synthetic test data.
 import { describe, expect, it } from 'vitest';
 import pack from '../../tests/fixtures/shops/synthetic-shops.json';
-import { bearingDeg, compassPoint, layoutMap, niceStep, ringsFor } from './mapLayout';
+import { bearingDeg, compassPoint, layoutMap, niceStep, placePins, ringsFor, type Pin } from './mapLayout';
 import { readShops } from './schema';
 
 const shops = readShops(pack.shops);
@@ -54,5 +54,32 @@ describe('the rings', () => {
     expect(miles.map(ring => ring.label)).toEqual(['20 mi', '40 mi', '60 mi']);
     expect(miles[0].km).toBeCloseTo(32.18688, 5);
     expect(ringsFor(0, 'metric').at(-1)!.km).toBeGreaterThanOrEqual(0.1);
+  });
+});
+
+describe('where each badge is drawn', () => {
+  const pin = (name: string, eastKm: number, northKm: number, km = Math.hypot(eastKm, northKm)): Pin =>
+    ({ shop: readShops([{ name, asOf: '2026-12-01' }])[0], km, bearingDeg: 0, eastKm, northKm });
+  const gaps = (placed: ReturnType<typeof placePins>) => placed.flatMap((a, i) => placed.slice(i + 1).map(b => Math.hypot(a.x - b.x, a.y - b.y)));
+
+  it('keeps a badge on its shop when nothing is in the way', () => {
+    const [far] = placePins([pin('Far', 50, 100)], 1);
+    expect([far.x, far.y]).toEqual([far.atX, far.atY]);
+    expect([far.atX, far.atY]).toEqual([50, 100]);
+  });
+
+  it('moves a shop at the user’s own spot off the marker, and keeps its true spot', () => {
+    const [near] = placePins([pin('Near', 1, 1)], 1);
+    expect(Math.hypot(near.x, near.y)).toBeGreaterThanOrEqual(22);
+    expect([near.atX, near.atY]).toEqual([1, 1]);
+  });
+
+  it('keeps crowded and coincident badges apart', () => {
+    const crowd = placePins([pin('A', 40, 40), pin('B', 40, 40), pin('C', 44, 38), pin('D', 3, 2), pin('E', 0, 0, 0)], 1);
+    for (const gap of gaps(crowd)) expect(gap).toBeGreaterThan(24);
+    for (const item of crowd) expect(Math.hypot(item.x, item.y)).toBeGreaterThanOrEqual(21.9);
+    // A badge strays only as far as the crowd needs.
+    const [a] = crowd;
+    expect(Math.hypot(a.x - a.atX, a.y - a.atY)).toBeLessThan(40);
   });
 });

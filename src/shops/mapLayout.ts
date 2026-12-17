@@ -64,3 +64,46 @@ export function ringsFor(farthestKm: number, system: UnitSystem): Ring[] {
     return { km: toStored('distance', value, unit), label: `${Number(value.toPrecision(3)).toLocaleString('en-US')} ${unit}` };
   });
 }
+
+export interface Placed {
+  pin: Pin;
+  /** Where its badge is drawn, from the centre, in the picture's units: east right, north up. */
+  x: number;
+  y: number;
+  /** Where the shop truly is on the same scale. The badge sits on it unless a crowd or the user's own spot is in the way. */
+  atX: number;
+  atY: number;
+}
+
+/** Badges for the pins at `scale` picture units a kilometre. A badge is moved only as far as it takes to keep it off the user's marker and off its neighbours, so no two overlap and the true spot is always kept for a leader line. */
+export function placePins(pins: readonly Pin[], scale: number, { gap = 26, clear = 22 } = {}): Placed[] {
+  const placed = pins.map((pin, index): Placed => {
+    const atX = pin.eastKm * scale, atY = pin.northKm * scale;
+    // A shop at the user's own spot has no direction; spread such shops around instead.
+    const angle = pin.km === 0 ? index * 2.4 : Math.atan2(atX, atY);
+    const reach = Math.hypot(atX, atY), out = Math.max(reach, clear);
+    return { pin, atX, atY, x: Math.sin(angle) * out, y: Math.cos(angle) * out };
+  });
+  for (let pass = 0; pass < 60; pass++) {
+    let moved = false;
+    for (let a = 0; a < placed.length; a++) for (let b = a + 1; b < placed.length; b++) {
+      const dx = placed[b]!.x - placed[a]!.x, dy = placed[b]!.y - placed[a]!.y, apart = Math.hypot(dx, dy);
+      if (apart >= gap) continue;
+      const push = (gap - apart) / 2 + 0.01, along = apart === 0 ? [Math.cos(a + b), Math.sin(a + b)] : [dx / apart, dy / apart];
+      placed[a]!.x -= along[0]! * push; placed[a]!.y -= along[1]! * push;
+      placed[b]!.x += along[0]! * push; placed[b]!.y += along[1]! * push;
+      moved = true;
+    }
+    // Pushing must not drive a badge back onto the user's marker.
+    for (const item of placed) {
+      const reach = Math.hypot(item.x, item.y);
+      if (reach < clear) {
+        const angle = reach === 0 ? 0 : Math.atan2(item.x, item.y);
+        item.x = Math.sin(angle) * clear; item.y = Math.cos(angle) * clear;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return placed;
+}

@@ -4,7 +4,7 @@
 
 import { useId } from 'react';
 import { useUnits } from '../units/UnitsContext';
-import { compassPoint, layoutMap, ringsFor, type Pin } from './mapLayout';
+import { compassPoint, layoutMap, placePins, ringsFor } from './mapLayout';
 import { shopKindNames, type Coordinates, type Shop } from './schema';
 import './shopParts.css';
 
@@ -23,13 +23,13 @@ export function ShopMap({ origin, shops, selectedId, onSelect }: {
   const farthest = pins.reduce((most, pin) => Math.max(most, pin.km), 0);
   const rings = origin && pins.length ? ringsFor(farthest, units.system) : [];
   const outer = rings.at(-1)?.km ?? 1;
-  const at = (pin: Pin) => ({ x: CENTRE + pin.eastKm / outer * RADIUS, y: CENTRE - pin.northKm / outer * RADIUS });
+  const badges = placePins(pins, RADIUS / outer);
   const summary = `Map of ${pins.length} ${pins.length === 1 ? 'shop' : 'shops'} by distance and direction from you, north up. The list beside it gives each one.`;
 
   return <figure className="shop-map" aria-labelledby={`${id}-title`}>
     <figcaption id={`${id}-title`}>
       <strong>Shops by distance and direction</strong>
-      <span>North is up, rings are straight-line distance from you. Drawn from the places in your shop directory: no map data is loaded and nothing is sent.</span>
+      <span>The triangle is you, north is up, and rings are straight-line distance. Drawn from the places in your shop directory: no map data is loaded and nothing is sent.</span>
     </figcaption>
     <div className="shop-map-body">
       {origin && pins.length > 0 ? <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={summary}>
@@ -38,15 +38,17 @@ export function ShopMap({ origin, shops, selectedId, onSelect }: {
           const radius = ring.km / outer * RADIUS;
           return <g key={ring.km}>
             <circle className="shop-map-ring" cx={CENTRE} cy={CENTRE} r={radius} />
-            <text className="shop-map-scale" x={CENTRE + 4} y={CENTRE - radius - 3}>{ring.label}</text>
+            <text className="shop-map-scale" x={CENTRE + radius * Math.SQRT1_2 + 3} y={CENTRE + radius * Math.SQRT1_2 + 11}>{ring.label}</text>
           </g>;
         })}
         <line className="shop-map-axis" x1={CENTRE} y1={CENTRE - RADIUS - 8} x2={CENTRE} y2={CENTRE + RADIUS + 8} />
         <line className="shop-map-axis" x1={CENTRE - RADIUS - 8} y1={CENTRE} x2={CENTRE + RADIUS + 8} y2={CENTRE} />
         <text className="shop-map-north" x={CENTRE} y="14" textAnchor="middle">N</text>
-        {pins.map((pin, index) => {
-          const { x, y } = at(pin), selected = pin.shop.id === selectedId, hardware = pin.shop.kind === 'hardware';
+        {badges.map(({ pin, x: east, y: north, atX, atY }, index) => {
+          const x = CENTRE + east, y = CENTRE - north, selected = pin.shop.id === selectedId, hardware = pin.shop.kind === 'hardware';
+          const away = Math.hypot(east - atX, north - atY) > 3;
           return <g key={pin.shop.id} className={`shop-map-pin${selected ? ' is-selected' : ''}`} aria-hidden="true" onClick={() => onSelect(pin.shop.id)}>
+            {away && <><line className="shop-map-leader" x1={CENTRE + atX} y1={CENTRE - atY} x2={x} y2={y} /><circle className="shop-map-spot" cx={CENTRE + atX} cy={CENTRE - atY} r="2.5" /></>}
             {selected && <circle className="shop-map-halo" cx={x} cy={y} r="16" />}
             {hardware ? <rect x={x - 10} y={y - 10} width="20" height="20" rx="3" /> : <circle cx={x} cy={y} r="11" />}
             <text x={x} y={y + 4} textAnchor="middle">{index + 1}</text>
@@ -54,7 +56,6 @@ export function ShopMap({ origin, shops, selectedId, onSelect }: {
         })}
         <g className="shop-map-you" aria-hidden="true">
           <path d={`M ${CENTRE} ${CENTRE - 9} L ${CENTRE + 8} ${CENTRE + 7} L ${CENTRE - 8} ${CENTRE + 7} Z`} />
-          <text x={CENTRE + 12} y={CENTRE + 18}>You</text>
         </g>
       </svg> : <p className="shop-map-empty">{!origin
         ? 'Set your location to see shops by distance and direction.'

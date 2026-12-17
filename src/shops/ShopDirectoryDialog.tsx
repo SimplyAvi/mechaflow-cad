@@ -164,11 +164,11 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
       <input id={`${ids}-within`} name="within-distance" className="shops-km" inputMode="decimal" value={within} disabled={!shops.location} autoComplete="off"
         placeholder="any" onChange={event => setWithin(event.target.value)} />
       <span aria-hidden="true">{units.unit('distance')}</span>
+      {shops.shops.some(shop => shop.kind === 'hardware') && shops.shops.some(shop => shop.kind === 'fabrication')
+        && <ChoiceSwitch label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...shopKinds.map(item => ({ value: item, label: `${shopKindNames[item]}s` }))]} />}
     </LocationControl>
     <div className={shops.shops.length ? 'shops-body' : 'shops-body is-empty'}>
       {shops.shops.length > 0 && <div className="shops-list">
-        {shops.shops.some(shop => shop.kind === 'hardware') && shops.shops.some(shop => shop.kind === 'fabrication')
-          && <ChoiceSwitch label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...shopKinds.map(item => ({ value: item, label: `${shopKindNames[item]}s` }))]} />}
         <p className="shops-count" role="status">
           {radius === null ? count(listed.length) : `${listed.length} of ${count(shops.shops.length)} within ${units.distance(radius)}`}
           {unplaced > 0 && `. ${unplaced} without a location ${unplaced === 1 ? 'is' : 'are'} hidden`}

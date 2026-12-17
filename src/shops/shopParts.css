@@ -19,20 +19,21 @@
 .shop-map { margin: 10px 0 0; padding: 12px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
 .shop-map > figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .shop-map > figcaption span { color: #596a7c; font-size: 12px; }
-.shop-map-body { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.shop-map-body { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .shop-map svg { display: block; width: 100%; height: auto; }
 .shop-map-sheet { fill: #f6f8fa; stroke: #d4dce4; }
 .shop-map-ring { fill: none; stroke: #b9c5d2; stroke-dasharray: 3 4; }
 .shop-map-axis { stroke: #d4dce4; }
-.shop-map-scale, .shop-map-north { fill: #596a7c; font: 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.shop-map-scale, .shop-map-north { fill: #596a7c; font: 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; paint-order: stroke; stroke: #f6f8fa; stroke-width: 3px; }
 .shop-map-north { font-weight: 700; }
 .shop-map-pin { cursor: pointer; }
+.shop-map-leader { stroke: #263444; stroke-width: 1; }
+.shop-map-pin .shop-map-spot { fill: #263444; stroke: white; stroke-width: 1; }
 .shop-map-pin :is(circle, rect):not(.shop-map-halo) { fill: #263444; stroke: white; stroke-width: 2; }
 .shop-map-pin text { fill: white; font: 700 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; pointer-events: none; }
 .shop-map-pin.is-selected :is(circle, rect):not(.shop-map-halo) { fill: #225f9f; }
 .shop-map-halo { fill: none; stroke: #225f9f; stroke-width: 2; }
 .shop-map-you path { fill: #a65d09; stroke: white; stroke-width: 1.5; }
-.shop-map-you text { fill: #8a4c06; font: 700 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .shop-map-empty { margin: 0; padding: 24px 12px; border: 1px dashed #b9c5d2; border-radius: 6px; color: #596a7c; text-align: center; }
 .shop-map-key ol { margin: 0; padding: 0; list-style: none; }
 .shop-map-key li + li { margin-top: 4px; }

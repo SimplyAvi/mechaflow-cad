@@ -31,6 +31,9 @@ export function LocationControl({ shops, label, children }: {
 }) {
   const saved = positionText(shops.location);
   const [position, setPosition] = useState(saved);
+  // The directory dialog may change it behind this line: show what is kept.
+  const [shown, setShown] = useState(saved);
+  if (shown !== saved) { setShown(saved); setPosition(saved); }
   const [problem, setProblem] = useState('');
   const [status, setStatus] = useState('');
   const [asking, setAsking] = useState(false);
