@@ -86,16 +86,17 @@ const cell = (value: string | number): string => {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
-/** The harness's lines as rows of the same sheet: connectors by the piece, wire in metres of cut length. They carry no price. */
+/** The harness's lines as rows of the same sheet: connectors by the piece, wire in metres of cut length, each with its Unit so a
+ * column of Quantity is never summed across pieces and metres. They carry no price. */
 const harnessRows = (harness: readonly HarnessLine[]): (string | number)[][] => harness.map(line => [
-  line.unit === 'mm' ? decimal.format(line.quantity / 1000) : line.quantity, line.description,
-  line.unit === 'mm' ? 'Harness wire, quantity in metres of cut length' : 'Harness connector', 'harness', '', '', '', '', '', '', 'buy', '', '',
+  line.unit === 'mm' ? decimal.format(line.quantity / 1000) : line.quantity, line.unit === 'mm' ? 'm' : 'pcs', line.description,
+  line.unit === 'mm' ? 'Harness wire, cut length' : 'Harness connector', 'harness', '', '', '', '', '', '', 'buy', '', '',
 ]);
 
 export function bomCsv(bom: Bom, harness: readonly HarnessLine[] = []): string {
-  const header = ['Quantity', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check', 'Buy or make', 'Process', 'Material'];
+  const header = ['Quantity', 'Unit', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check', 'Buy or make', 'Process', 'Material'];
   const rows = bom.lines.map(line => [
-    line.quantity, line.name, line.designation, line.kind, line.price ? decimal.format(line.price.amountUsd) : '', line.totalUsd === null ? '' : decimal.format(line.totalUsd),
+    line.quantity, 'pcs', line.name, line.designation, line.kind, line.price ? decimal.format(line.price.amountUsd) : '', line.totalUsd === null ? '' : decimal.format(line.totalUsd),
     line.price?.retrievedOn ?? '', line.price?.url ?? '', line.price?.note ?? '', line.check,
     line.made ? 'make' : 'buy', line.made?.process ?? '', line.made?.material ?? '',
   ]);

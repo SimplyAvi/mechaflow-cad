@@ -15,14 +15,15 @@ export async function readProjectStorage(page: Page): Promise<Stored[]> {
     const files: { path: string[]; base64: string }[] = [];
     // The app can rewrite a file between taking it and reading it, which spoils the copy
     // taken (NotReadableError). Taking it again reads what is there now. A file the app
-    // removed in between (the recovery copy, once saved) is no longer stored: null.
-    const read = async (handle: FileSystemFileHandle): Promise<Uint8Array | null> => {
+    // removed in between is no longer stored: null, but only for the recovery copy (once saved). Any other file
+    // that goes missing is a lost project file, and says so.
+    const read = async (handle: FileSystemFileHandle, path: string[]): Promise<Uint8Array | null> => {
       for (let attempt = 1; ; attempt += 1) {
         try {
           return new Uint8Array(await (await handle.getFile()).arrayBuffer());
         } catch (error) {
           const name = (error as DOMException).name;
-          if (name === 'NotFoundError') return null;
+          if (name === 'NotFoundError' && path.slice(-2).join('/') === 'recovery/drafts.json') return null;
           if (attempt === 5 || name !== 'NotReadableError') throw error;
           await new Promise((done) => setTimeout(done, 50));
         }
@@ -33,7 +34,7 @@ export async function readProjectStorage(page: Page): Promise<Stored[]> {
         for await (const [name, handle] of directory as unknown as AsyncIterable<[string, FileSystemHandle]>) {
           if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, [...path, name]);
           else {
-            const bytes = await read(handle as FileSystemFileHandle);
+            const bytes = await read(handle as FileSystemFileHandle, [...path, name]);
             if (!bytes) continue;
             let binary = '';
             for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -41,8 +42,8 @@ export async function readProjectStorage(page: Page): Promise<Stored[]> {
           }
         }
       } catch (error) {
-        // A directory the app removed while it was being read is no longer stored either.
-        if ((error as DOMException).name !== 'NotFoundError') throw error;
+        // The recovery directory the app removed while it was being read is no longer stored either; no other directory is.
+        if ((error as DOMException).name !== 'NotFoundError' || path.at(-1) !== 'recovery') throw error;
       }
     };
     await walk(await navigator.storage.getDirectory(), []);

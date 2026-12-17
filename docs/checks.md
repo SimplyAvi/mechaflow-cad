@@ -54,7 +54,7 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Not checked | the rules have not been checked yet (press **Check the rules** in Wiring), or a part has nothing wired, a rail meets no supply or a voltage is missing in the library. Never Pass while any of these holds. |
 | Pass | every pin on a rail is inside its range, every pin a part needs is connected or left alone with a reason, and the grounds are one. |
 | Fail | a rail is outside a pin's range, two outputs share a net, a needed pin is open on a part that is partly wired, or the grounds are separate. Each finding says what to do. |
-| Out of date | a net, a pin left alone or a part changed after the rules were checked; the earlier findings are hidden, because they say nothing about the wiring now. Check again. |
+| Out of date | a net (including only its name), a pin left alone or a part changed after the rules were checked; the earlier findings are hidden, because they say nothing about the wiring now. Check again. |
 
 **What it is not.** No voltage drop along a wire, no ripple, no load, no switching order and no schematic. A supply with an adjustment range is judged at its stated output. A motor supply pin is also judged with the driver's current in the driver's own row, so a wrong supply fails in both.
 

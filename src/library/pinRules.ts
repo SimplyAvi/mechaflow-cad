@@ -120,10 +120,8 @@ function pinsOfInstance(assembly: AssemblyDocument, instance: AssemblyInstance):
   });
 }
 
-const rangeText = (rating: Rating, units: Units, reading: Reading): string => {
-  const text = (value: number) => units.text('voltage', value, { digits: 3 });
-  return reading === 'range' && rating.min !== undefined ? `${text(rating.min)} to ${text(rating.limit)}` : reading === 'max' ? `up to ${text(rating.limit)}` : text(rating.limit);
-};
+const rangeText = (rating: Rating, text: (value: number) => string, reading: Reading): string =>
+  reading === 'range' && rating.min !== undefined ? `${text(rating.min)} to ${text(rating.limit)}` : reading === 'max' ? `up to ${text(rating.limit)}` : text(rating.limit);
 const EPSILON = 1e-9;
 /** Whether a voltage is inside what a rating allows, and how far outside in the proportion the figures table shows. */
 function judgeVoltage(volts: number, rating: Rating, reading: Reading): { inside: boolean; share: number; high: boolean } {
@@ -183,7 +181,7 @@ const rulesFor = (item: LibraryItem | undefined): { voltage: VoltageRule[]; requ
 
 export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, units?: Units): PinRulesJudgement | null {
   const text = (value: number) => units ? units.text('voltage', value, { digits: 3 }) : `${value} V`;
-  const range = (rating: Rating, reading: Reading) => units ? rangeText(rating, units, reading) : `${rating.min ?? ''} ${rating.limit}`;
+  const range = (rating: Rating, reading: Reading) => rangeText(rating, text, reading);
   const cite = (id: string) => { const source = library.source(id); return source ? `${source.title} (${source.url}, read ${source.retrievedOn})` : `source ${id}`; };
   const marked = new Set((assembly.unusedPins ?? []).map(pinKey));
   const onNet = (pin: NetPin) => !!netOf(assembly, pin);
@@ -256,7 +254,7 @@ export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, 
         }
         const levels = [...new Set(found.map(source => source.output!.limit))];
         if (levels.length > 1) {
-          const key = `${net.id}:${levels.sort().join(',')}`;
+          const key = `${net.id}:${[...levels].sort((a, b) => a - b).join(',')}`;
           if (!sources.has(key)) {
             sources.add(key);
             findings.push({ kind: 'rail', state: 'fail', instanceIds: [instance.id, ...found.map(source => source.instanceId)],

@@ -214,7 +214,7 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
     const at = new Vector3(...instance.positionMm);
     return { direction: upward(direction), foot: at.clone().addScaledVector(upward(direction), -at.dot(upward(direction))) };
   });
-  interface Group { thread: string; screw: LibraryItem; tapped: boolean; seats: Seat[]; nutSeats: Seat[]; grips: number[]; holes: JointMemory['holes'][] }
+  interface Group { thread: string; screw: LibraryItem; tapped: boolean; seats: Seat[]; nutSeats: Seat[]; grips: number[]; holes: JointMemory['holes'][]; joins: number }
   const groups = new Map<string, Group>();
   const unmatched = new Map<number, number>();
   let fitted = 0;
@@ -245,7 +245,7 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
       : screwOfLength(thread, grip + screwMm);
     if (!screw) continue;
     const key = `${screw.itemId}:${Boolean(tap)}`;
-    const group = groups.get(key) ?? { thread, screw, tapped: Boolean(tap), seats: [], nutSeats: [], grips: [], holes: [] };
+    const group = groups.get(key) ?? { thread, screw, tapped: Boolean(tap), seats: [], nutSeats: [], grips: [], holes: [], joins: 0 };
     const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
     // The parts the head and the nut bear on: the outermost ones at each end.
     const flipped = direction !== line.direction;
@@ -255,6 +255,8 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
     group.seats.push(seat(high, outer('high')));
     if (!tap) group.nutSeats.push(seat(low - nutFor(thread).lengthMm!, outer('low')));
     group.grips.push(grip);
+    // A line whose holes are all in one part fastens nothing to anything else.
+    if (new Set(line.spans.map(span => span.instanceId)).size > 1) group.joins++;
     // The holes it passes through, and the one it threads into, are the joint's.
     group.holes.push([...clearance, ...tap ? [tap] : []].map(span => ({ instanceId: span.instanceId, ref: span.ref })));
     groups.set(key, group);
@@ -273,7 +275,7 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
     working = { ...working, instances: [...working.instances, ...changes.flatMap(change => change.collection === 'instances' ? [change.after!] : [])] };
     return changes;
   };
-  return [...groups.values()].flatMap(({ thread, screw, tapped, seats, nutSeats, grips, holes }, i) => {
+  return [...groups.values()].flatMap(({ thread, screw, tapped, seats, nutSeats, grips, holes, joins }, i) => {
     const id = `${groupId}:screws-${i + 1}`, washer = washerFor(thread), count = seats.length;
     const nutId = `${groupId}:nuts-${i + 1}`, nut = tapped ? undefined : nutFor(thread);
     const screwIdAt = (k: number) => `${id}-${screw.itemId}-${k + 1}`;
@@ -291,6 +293,7 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
       tapped
         ? `It threads into the ${holeSizes[thread].tapMm} mm tapping hole behind. The tapped thread is not modeled.`
         : `The length leaves at least ${holeSizes[thread].screwMm} mm past ${tidy(Math.max(...grips))} mm of washer and parts, for a nut.`,
+      ...joins ? [] : ['These holes are in one part only, so these screws join nothing in the model. Keep them to bolt that part to something that is not modeled; otherwise reject them.'],
       'Use Size fasteners to estimate the load on the joint, or state it on a placed screw in Standard parts.',
       ...i ? [] : skipped,
     ], [...add(placements(working, washer, washerSeats, id, rememberOther)), ...add(placements(working, screw, screwSeats, id, rememberScrew))], FASTENER_RECIPE);

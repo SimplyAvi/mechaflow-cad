@@ -3725,10 +3725,11 @@ const electronicsLayout: { node: string; kind: string; option: RegExp; at: [numb
 ];
 
 /** The arm's electronics are in its plan, each a standard part to buy or a part to make; the library parts are chosen
- * and placed with their picture and mass, and a printed plate carries them on screws. */
+ * and placed with their picture and mass, each fastened to a printed plate by a mate. The plate's own corner holes take M3 screws,
+ * washers and nuts that the review queue says join nothing else in the model. */
 export const electronicsPlate = (id: string, sentence: string, kind: RegExp): Step => ({
   id: `${id}.electronics-plate`,
-  title: 'The arm\'s electronics are planned as standard or made parts, placed from the library with picture and mass, and carried by a printed plate on screws',
+  title: 'The arm\'s electronics are planned as standard or made parts, placed from the library with picture and mass, and each fastened to a printed plate by a mate',
   run: async (context) => {
     const { page, expect } = context;
     const design = await breakDown(context, sentence, kind);
@@ -3810,11 +3811,13 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
     await expect(properties.getByRole('list')).toContainText('Motor rail fuse');
     await expect(properties.getByRole('list')).not.toContainText('Controller');
 
-    // Screws go through the plate's four holes, and are proposed for review, not added.
+    // Screws go through the plate's four holes, which join nothing else, and are proposed for review, not added; the proposal says so.
     await expect(page.getByText('Building the solid…')).toBeHidden();
     const queue = page.getByRole('complementary', { name: 'Proposals' });
     await page.getByRole('button', { name: 'Add fasteners' }).click();
-    await queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+    const screws = queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ });
+    await expect(screws).toContainText('join nothing in the model');
+    await screws.getByRole('button', { name: 'Accept' }).click();
     await queue.getByRole('article', { name: /^4 × M3 nuts$/ }).getByRole('button', { name: 'Accept' }).click();
     await expect(await featureTree(page)).toContainText('socket head cap screw');
 
@@ -4602,6 +4605,8 @@ export const electronicsShops = (id: string): Step => ({
     await expect(bill).toContainText('A4988');
     await expect(bill).toContainText('Wire and connectors');
     await expect(bill.getByRole('row').filter({ hasText: /\d+ AWG \w+ wire/ }).first()).toContainText(/cut length/);
+    // The wire's quantity is a length with its unit as visible text, so it is never read as a count of pieces.
+    await expect(bill.getByRole('row').filter({ hasText: /\d+ AWG \w+ wire/ }).first().getByRole('cell').first()).toHaveText(/^[\d.,]+ ?(mm|cm|m|in|ft|″|′)/);
     await expect(bill.getByRole('row').filter({ hasText: /, 3 pins/ }).first()).toContainText('Not priced');
     await expect(library).toContainText('Wire is by cut length: buy a little more.');
     const csv = page.waitForEvent('download');
@@ -4610,7 +4615,9 @@ export const electronicsShops = (id: string): Step => ({
     await (await csv).saveAs(file);
     const sheet = readFileSync(file, 'utf8');
     expect(sheet).toMatch(/,Harness connector,harness,/);
-    expect(sheet).toMatch(/,"Harness wire, quantity in metres of cut length",harness,/);
+    expect(sheet).toMatch(/^Quantity,Unit,Name,/);
+    expect(sheet).toMatch(/,m,[^,\r\n]*wire,"Harness wire, cut length",harness,/m);
+    expect(sheet).toMatch(/,pcs,[^\r\n]*,Harness connector,harness,/);
     await library.getByRole('button', { name: 'Close standard parts' }).click();
     await saveDocumentNamed(context, name);
 
