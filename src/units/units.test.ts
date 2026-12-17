@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseUnit, convert, effectiveLengthUnit, fieldLabel, fieldValue, figure, format, fromStored, parse, readField, text, toStored, unitFor, type Quantity, type UnitSystem } from './units';
+import { baseUnit, convert, effectiveLengthUnit, fieldLabel, fieldValue, figure, format, fromStored, parse, readField, text, toStored, localizeText, unitFor, unitsFor as units, type Quantity, type UnitSystem } from './units';
 
 const stored = (quantity: Quantity, input: string, system: UnitSystem = 'metric') => {
   const result = parse(quantity, input, system);
@@ -11,6 +11,8 @@ describe('showing a stored value', () => {
   it('shows metric as stored, with the unit that fits its size', () => {
     expect(text('length', 5.5, 'metric')).toBe('5.5 mm');
     expect(text('length', 12_000, 'metric')).toBe('12 m');
+    expect(text('length', 900, 'metric')).toBe('900 mm');
+    expect(text('length', 1720, 'metric')).toBe('1.72 m');
     expect(text('mass', 0.25, 'metric')).toBe('250 g');
     expect(text('mass', 2, 'metric')).toBe('2 kg');
     expect(text('force', 20, 'metric')).toBe('20 N');
@@ -25,6 +27,7 @@ describe('showing a stored value', () => {
     expect(text('length', 25.4, 'us')).toBe('1 in');
     expect(text('length', 5.5, 'us')).toBe('0.217 in');
     expect(text('length', 3048, 'us')).toBe('10 ft');
+    expect(text('length', 900, 'us')).toBe('35.4 in');
     expect(text('mass', 0.45359237, 'us')).toBe('1 lb');
     expect(text('mass', 0.25, 'us')).toBe('8.82 oz');
     expect(text('force', 20, 'us')).toBe('4.5 lbf');
@@ -54,7 +57,9 @@ describe('showing a stored value', () => {
     expect(text('force', 12345, 'metric', { digits: 6, grouping: false, unit: 'N' })).toBe('12345 N');
     expect(text('force', 12345, 'metric', { digits: 6, unit: 'N' })).toBe('12,345 N');
     expect(figure('force', 20, 'us')).toBe('4.5');
-    expect(text('length', -0.0001, 'metric')).toBe('-0.0001 mm');
+    expect(text('length', -0.0001, 'metric')).toBe('-1E-4 mm');
+    expect(text('stress', 0.000012, 'metric')).toBe('1.2E-5 MPa');
+    expect(units('us').fixed('stress', 1500)).toBe('218,000 psi');
     expect(text('length', Number.NaN, 'us')).toBe('-');
   });
 
@@ -162,5 +167,38 @@ describe('the ribbon’s length choice', () => {
   it('shows the system’s usual unit when the document’s is from the other', () => {
     expect(effectiveLengthUnit('us', 'mm')).toBe('in');
     expect(effectiveLengthUnit('metric', 'in')).toBe('mm');
+  });
+});
+
+describe('prose written in metric', () => {
+  const us = (sentence: string) => localizeText(sentence, 'us');
+
+  it('is left as written in metric', () => {
+    expect(localizeText('20 N at 5.5 mm, 0.5 kg, 70 °C', 'metric')).toBe('20 N at 5.5 mm, 0.5 kg, 70 °C');
+  });
+
+  it('shows each figure with its unit in US customary', () => {
+    expect(us('Force on Right face: 20 N')).toBe('Force on Right face: 4.5 lbf');
+    expect(us('A 6.6 mm clearance hole for an M5 screw')).toBe('A 0.26 in clearance hole for an M5 screw');
+    expect(us('0.5 kg of parts hang from this joint, 250 g more')).toBe('1.1 lb of parts hang from this joint, 8.82 oz more');
+    expect(us('Torque 5 N·m on the shaft')).toBe('Torque 44.3 lbf·in on the shaft');
+    expect(us('Heat to 190 to 220 °C')).toBe('Heat to 374 to 428 °F');
+    expect(us('PETG, 1,270 kg/m³')).toBe('PETG, 0.0459 lb/in³');
+    expect(us('Yield 276 MPa')).toBe('Yield 40,000 psi');
+  });
+
+  it('converts a range or a size as one, in one unit', () => {
+    expect(us('A 40 × 20 × 10 mm plate')).toBe('A 1.57 × 0.787 × 0.394 in plate');
+    expect(us('Layers of 0.15 to 0.3 mm')).toBe('Layers of 0.00591 to 0.0118 in');
+    expect(us('A 0.5 m run')).toBe('A 19.7 in run');
+    expect(us('A 3 m run')).toBe('A 9.84 ft run');
+    expect(us('A 12 m run')).toBe('A 39.4 ft run');
+  });
+
+  it('leaves what is not a figure with a unit', () => {
+    expect(us('M5 screw, ISO 2768-m, FDM-PETG-0-0-MI')).toBe('M5 screw, ISO 2768-m, FDM-PETG-0-0-MI');
+    expect(us('4 of them, about 3 m/s per second')).toBe('4 of them, about 3 m/s per second');
+    expect(us('It is 12 in the box and 5 pm')).toBe('It is 12 in the box and 5 pm');
+    expect(us('The moment is 1200 kg·mm')).toBe('The moment is 1200 kg·mm');
   });
 });

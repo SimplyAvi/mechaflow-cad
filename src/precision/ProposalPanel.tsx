@@ -1,6 +1,8 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
+import { typedLength } from '../units/typedLength';
+import { useUnits } from '../units/UnitsContext';
 import { describeProposal, type DiffLine } from './describeProposal';
 import type { CadDocument, Proposal, ProposalParameter } from './documents';
 import {
@@ -24,11 +26,12 @@ const basisNames = { stated: 'You said', defaulted: 'Default', edited: 'You set'
 const lineMarks = { add: ['+', 'Adds'], change: ['~', 'Changes'], remove: ['−', 'Removes'] } as const;
 
 function Diff({ lines, label }: { lines: DiffLine[]; label?: string }) {
+  const units = useUnits();
   return <ul className="proposal-diff" aria-label={label}>
     {lines.map((line, i) => <li key={i} className={`diff-${line.kind}`}>
       <span className="diff-mark" aria-hidden="true">{lineMarks[line.kind][0]}</span>
       <span className="sr-only">{lineMarks[line.kind][1]}: </span>
-      <span>{line.text}{line.provenance && <> <span className={`study-source is-${line.provenance}`}>{studyProvenanceLabels[line.provenance]}</span></>}</span>
+      <span>{units.prose(line.text)}{line.provenance && <> <span className={`study-source is-${line.provenance}`}>{studyProvenanceLabels[line.provenance]}</span></>}</span>
       {line.detail && <Diff lines={line.detail} />}
     </li>)}
   </ul>;
@@ -39,12 +42,13 @@ const valueText = ({ value, unit }: ProposalParameter, units: AuthoringUnit) =>
 
 /** Where each value came from, and why the proposal is what it is. */
 function Reasons({ proposal, units }: { proposal: Proposal; units: AuthoringUnit }) {
+  const system = useUnits();
   const { rationale, source } = proposal;
   const decision = proposedDecision(proposal);
   return <>
     {rationale.length > 0 && <>
       <h4>Why</h4>
-      <ul className="proposal-why">{rationale.map((line, i) => <li key={i}>{line}</li>)}</ul>
+      <ul className="proposal-why">{rationale.map((line, i) => <li key={i}>{system.prose(line)}</li>)}</ul>
     </>}
     {decision ? <>
       <h4>Based on</h4>
@@ -77,7 +81,7 @@ function EditForm({ proposal, units, onSubmit, onCancel }: {
     onSubmit(Object.fromEntries(proposal.source.parameters.flatMap(parameter => {
       const text = fields[parameter.name];
       if (text === shown(parameter)) return [];
-      return [[parameter.name, parameter.unit === 'mm' ? lengthToMm(text.trim() ? Number(text) : NaN, units) : text]];
+      return [[parameter.name, parameter.unit === 'mm' ? typedLength(text, units) : text]];
     })));
   };
   return <form className="proposal-edit" onSubmit={submit} onKeyDown={event => {

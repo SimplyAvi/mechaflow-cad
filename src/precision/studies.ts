@@ -5,6 +5,7 @@
 
 import { Vector3 } from 'three';
 import { faceKey } from '../kernel/references';
+import { METRIC, type Quantity, type Units } from '../units/units';
 import { editDocument } from './documentFile';
 import {
   identity, resolvePart,
@@ -98,9 +99,8 @@ export const targetKey = (target: StudyTarget): string => target.kind === 'face'
 export const loadVector = (load: StudyLoad): Vec3 | null =>
   load.kind === 'gravity' ? load.accelerationMS2 : load.kind === 'force' ? load.forceN : load.momentNm;
 
-const sizeFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
 /** One rounding for a load wherever it is shown, so a suggestion reads as the record it becomes. */
-export const amountText = (value: number): string => sizeFormat.format(value);
+export const amountText = (value: number, quantity: Quantity = 'force', units: Units = METRIC): string => units.figure(quantity, value, { digits: 4 });
 
 export const directions: { name: string; unit: Vec3 }[] = [
   { name: 'Down (−Z)', unit: [0, 0, -1] }, { name: 'Up (+Z)', unit: [0, 0, 1] },
@@ -110,19 +110,21 @@ export const directions: { name: string; unit: Vec3 }[] = [
 export const vectorSize = (vector: Vec3): number => Math.hypot(...vector);
 export const directionName = (vector: Vec3): string | undefined =>
   directions.find(({ unit }) => unit.every((value, i) => Math.abs(value - vector[i] / vectorSize(vector)) < 1e-6))?.name;
+/** What each kind of load is measured as, which says the unit it is shown and typed in. */
 export const loadKinds = {
-  force: { label: 'Force', unit: 'N' },
-  moment: { label: 'Torque', unit: 'N·m' },
-  gravity: { label: 'Gravity', unit: 'm/s²' },
-} as const;
+  force: { label: 'Force', quantity: 'force' },
+  moment: { label: 'Torque', quantity: 'torque' },
+  gravity: { label: 'Gravity', quantity: 'acceleration' },
+} as const satisfies Record<string, { label: string; quantity: Quantity }>;
 
-/** "12 N, Down (−Z)". */
-export function vectorText(load: StudyLoad): string {
+/** "12 N, Down (−Z)", or "2.7 lbf, Down (−Z)" in US customary. */
+export function vectorText(load: StudyLoad, units: Units = METRIC): string {
   const vector = loadVector(load);
   if (!vector) return 'Size not decided';
+  const { quantity } = loadKinds[load.kind], unit = units.unit(quantity);
   const along = vectorSize(vector) ? directionName(vector) : undefined;
-  return along ? `${amountText(vectorSize(vector))} ${loadKinds[load.kind].unit}, ${along}`
-    : `${amountText(vectorSize(vector))} ${loadKinds[load.kind].unit} (${vector.map(amountText).join(', ')})`;
+  return along ? `${amountText(vectorSize(vector), quantity, units)} ${unit}, ${along}`
+    : `${amountText(vectorSize(vector), quantity, units)} ${unit} (${vector.map(value => amountText(value, quantity, units)).join(', ')})`;
 }
 
 /** The mates that join a component, which its study can bind to. */

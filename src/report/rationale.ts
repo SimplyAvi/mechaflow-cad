@@ -26,7 +26,8 @@ import type { Shop } from '../shops/schema';
 import { faceKey } from '../kernel/references';
 import type { SolveResult } from '../solver/api';
 import { directionText } from '../precision/printing';
-import { caveats, convergenceText, heldEdgeText, heldFaceText, safetyText, valueText } from '../solver/field';
+import { METRIC, type Units } from '../units/units';
+import { caveats, convergenceText, fieldUnit, heldEdgeText, heldFaceText, safetyText } from '../solver/field';
 import { prepareStudy } from '../solver/spec';
 import {
   checkStudy, mateLabel, studiesOf, studyProvenanceLabels, subjectOf, targetOf, vectorText, type KnownFaces,
@@ -64,6 +65,8 @@ export interface ReportInput {
   printers?: MachineProfile[];
   /** The shop directory, once read, for who else could make a part too large to print. */
   shops?: Shop[] | null;
+  /** The project's unit system: every figure in the report is shown in it. Metric unless said. */
+  units?: Units;
 }
 
 export interface SolvedRun { fingerprint: string; result: SolveResult; notes: string[] }
@@ -92,7 +95,17 @@ function withPinned(documents: CadDocument[]): CadDocument[] {
   return [...documents, ...pinned];
 }
 
-export function buildReport({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null }: ReportInput): Report {
+export function buildReport({ units = METRIC, ...input }: ReportInput): Report {
+  const report = reportOf(input, units);
+  if (units.system === 'metric') return report;
+  // Sentences are written in metric, here and in the modules that feed them; the figures in them follow the project.
+  const cell = (item: Cell): Cell => typeof item === 'string' ? units.prose(item) : { ...item, text: units.prose(item.text) };
+  return { title: units.prose(report.title), blocks: report.blocks.map((block): Block => block.kind === 'heading' || block.kind === 'paragraph' ? { ...block, text: units.prose(block.text) }
+    : block.kind === 'list' ? { ...block, items: block.items.map(cell) }
+      : { ...block, caption: units.prose(block.caption), head: block.head.map(units.prose), rows: block.rows.map(row => row.map(cell)) }) };
+}
+
+function reportOf({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null }: Omit<ReportInput, 'units'>, units: Units): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -330,7 +343,7 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
   for (const { subject, study, faces, check, run, outOfDate } of studied) {
     heading(3, `${study.name}: ${subject.name}`);
     const material = `Material: ${subject.part?.material?.name ?? 'Not set'}.`;
-    text(run ? `${material} Solved: ${solveText(run.result)}`
+    text(run ? `${material} Solved: ${solveText(run.result, units)}`
       : check.state === 'defined' ? `${material} Defined, not solved: ${outOfDate
         ? 'the part or study changed after the last solve, so that result is left out.'
         : 'no solver has run, so there are no results.'}`
@@ -344,10 +357,10 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
     };
     table(`Fixtures and loads of ${study.name}`, ['Kind', 'Name', 'Size', 'Where', 'Source', 'Why'], [
       ...study.fixtures.map(record => ['Fixture', record.name, 'Held', where(record), studyProvenanceLabels[record.provenance], record.reason]),
-      ...study.loads.map(record => ['Load', record.name, vectorText(record), where(record), studyProvenanceLabels[record.provenance], record.reason]),
+      ...study.loads.map(record => ['Load', record.name, vectorText(record, units), where(record), studyProvenanceLabels[record.provenance], record.reason]),
     ], 'It has no fixtures or loads yet.');
     if (run) {
-      table(`Solver results of ${study.name}`, ['Figure', 'Value', 'Label'], resultRows(run.result), 'No figures.');
+      table(`Solver results of ${study.name}`, ['Figure', 'Value', 'Label'], resultRows(run.result, units), 'No figures.');
       list(caveats(run.result, run.notes));
     }
   }
@@ -361,7 +374,7 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
       return item ? `${item.itemId}@${item.version}` === line.key : part.versionId === line.key;
     });
     const item = itemFor(resolvePart(design, placed[0].reference), library);
-    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(item, instance.demand).checks.map(checkText)))] : [];
+    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(item, instance.demand).checks.map(check => checkText(check, units))))] : [];
     const source = item?.ratings[0] && library.source(item.ratings[0].sourceId);
     return [
       design.name, String(line.quantity), line.name, line.designation, line.check || 'Not checked', checks.join(' ') || 'No demand stated',
@@ -428,33 +441,33 @@ export function buildReport({ project, purpose, accepted, standards, documents, 
 }
 
 /** What was run, in a sentence. */
-function solveText({ analysis, solver, solver_version, mesher, mesher_version, mesh, material, solved_at }: SolveResult): string {
+function solveText({ analysis, solver, solver_version, mesher, mesher_version, mesh, material, solved_at }: SolveResult, units: Units): string {
   const { layers } = material;
-  const modulus = `Young’s modulus ${valueText(material.elastic_modulus_mpa / 1000)} GPa`
-    + (layers ? ` within a layer and ${valueText(layers.across_modulus_mpa / 1000)} GPa across, with ${layers.process} layers stacked toward ${directionText(layers.build_direction)}` : '');
+  const modulus = `Young’s modulus ${units.text('stress', material.elastic_modulus_mpa)}`
+    + (layers ? ` within a layer and ${units.text('stress', layers.across_modulus_mpa)} across, with ${layers.process} layers stacked toward ${directionText(layers.build_direction)}` : '');
   return `${analysis.toLowerCase()} analysis with ${solver} ${solver_version} on ${solved_at.slice(0, 10)}, on a ${mesh.density} ${mesher} ${mesher_version} mesh `
     + `of ${mesh.elements.toLocaleString('en-US')} elements. ${modulus}, Poisson ratio ${material.poisson_ratio}, `
-    + `density ${material.density_kg_m3.toLocaleString('en-US')} kg/m³ are ${layers ? 'catalog values and assumed print ratios' : 'catalog values'} (Estimate).`;
+    + `density ${units.text('density', material.density_kg_m3, { digits: 4 })} are ${layers ? 'catalog values and assumed print ratios' : 'catalog values'} (Estimate).`;
 }
 
-function resultRows(result: SolveResult): Cell[][] {
+function resultRows(result: SolveResult, units: Units): Cell[][] {
   const { solver, solver_version, summary, material } = result;
   const label = `${basisLabels.result}: ${solver} ${solver_version}`;
-  const edge = heldEdgeText(result);
-  const face = heldFaceText(result);
-  const where = summary.read_distance_mm === null ? '' : `, read ${valueText(summary.read_distance_mm)} mm or more from held edges`;
+  const edge = heldEdgeText(result, units);
+  const face = heldFaceText(result, units);
+  const where = summary.read_distance_mm === null ? '' : `, read ${units.text('length', summary.read_distance_mm)} or more from held edges`;
   const { levels, note } = result.convergence;
   const bySafety = summary.min_safety_factor !== null;
-  const compared = note ?? `${bySafety ? 'Safety factor' : 'Stress in MPa'} on meshes of ${levels.map(level => level.elements.toLocaleString('en-US')).join(', ')} elements: `
-    + levels.map(level => bySafety ? safetyText(level.min_safety_factor!) : valueText(level.max_von_mises_mpa)).join(', ');
+  const compared = note ?? `${bySafety ? 'Safety factor' : `Stress in ${fieldUnit('stress', units)}`} on meshes of ${levels.map(level => level.elements.toLocaleString('en-US')).join(', ')} elements: `
+    + levels.map(level => bySafety ? safetyText(level.min_safety_factor!) : units.figure('stress', level.max_von_mises_mpa)).join(', ');
   return [
-    ['Maximum von Mises stress', `${valueText(summary.max_von_mises_mpa)} MPa`, label + where],
-    ['Maximum displacement', `${valueText(summary.max_displacement_mm)} mm`, label],
+    ['Maximum von Mises stress', units.fixed('stress', summary.max_von_mises_mpa), label + where],
+    ['Maximum displacement', units.fixed('length', summary.max_displacement_mm), label],
     summary.min_safety_factor === null
       ? ['Minimum safety factor', 'None', 'The material has no yield strength.']
       : ['Minimum safety factor', safetyText(summary.min_safety_factor), `${label}, against ${material.layers
-        ? `assumed strengths of ${valueText(material.layers.in_layer_strength_mpa!)} MPa within a layer and ${valueText(material.layers.across_strength_mpa!)} MPa across layers; the lowest is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}`
-        : `a catalog yield strength of ${valueText(material.yield_strength_mpa!)} MPa`} (Estimate)${where}`],
+        ? `assumed strengths of ${units.fixed('stress', material.layers.in_layer_strength_mpa!)} within a layer and ${units.fixed('stress', material.layers.across_strength_mpa!)} across layers; the lowest is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}`
+        : `a catalog yield strength of ${units.fixed('stress', material.yield_strength_mpa!)}`} (Estimate)${where}`],
     ...edge ? [['Singularity at held edges', edge, `${label}. Rises as the mesh is refined; not a design figure.`]] : [],
     ...face ? [['Held face', face.optimistic ? 'Possibly optimistic' : 'Not estimated', face.text]] : [],
     ['Mesh convergence', convergenceText(result), compared],

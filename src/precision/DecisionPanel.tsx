@@ -1,6 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { kernelPart, type KernelSolid } from '../kernel/types';
 import { BasisList } from '../fabrication/BasisList';
+import type { AuthoringUnit } from '../types';
+import { lengthFieldText, typedLength } from '../units/typedLength';
+import { useUnits } from '../units/UnitsContext';
 import { isLibraryPart } from '../library/part';
 import { editDocument } from './documentFile';
 import { identity, isStandardPart, type CadDocument, type Decision, type DecisionOption, type PartDocument } from './documents';
@@ -12,7 +15,7 @@ import { volumeMm3 } from './model';
 import { solidFeature } from './partSolid';
 import { studyFor, subjectOf } from './studies';
 import type { Documents } from './useDocuments';
-import type { Modeling } from './useModeling';
+import { lengthText, type Modeling } from './useModeling';
 
 /* One subject's decision records: what was considered, what was chosen and why not
  * the rest. Every figure here is an estimate. A solver result belongs to a part's
@@ -46,6 +49,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
   const [question, setQuestion] = useState('');
   const [considered, setConsidered] = useState<string[]>([]);
   const [parameterKey, setParameterKey] = useState('');
+  const units = useUnits();
   const [values, setValues] = useState('');
   const [variants, setVariants] = useState<{ key: string; inputs: string; list: Variant[] } | null>(null);
   const [current, setCurrent] = useState<(Built & { inputs: string }) | null>(null);
@@ -117,7 +121,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
     setQuestion(defaultQuestion(next));
     if (next === 'parameter' && parameters.length) {
       setParameterKey(`${parameters[0].featureId}|${parameters[0].field}`);
-      setValues(suggestedValues(parameters[0].valueMm));
+      setValues(suggestedValues(parameters[0].valueMm, modeling.units));
     }
     if (next === 'other') setOthers([{ id: identity(), label: '' }, { id: identity(), label: '' }]);
     focusNext.current = first('.decision-form :is(select, input, textarea)');
@@ -137,7 +141,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
     if (decision.kind === 'material-process') setConsidered(decision.options.map(option => option.id));
     if (decision.kind === 'parameter') {
       setParameterKey(`${decision.parameter!.featureId}|${decision.parameter!.field}`);
-      setValues(decision.options.map(option => option.valueMm).join(', '));
+      setValues(decision.options.map(option => lengthFieldText(option.valueMm!, modeling.units)).join(', '));
     }
     if (decision.kind === 'other') setOthers(decision.options.map(({ id, label }) => ({ id, label })));
     focusNext.current = first('.decision-form :is(select, input, textarea)');
@@ -149,9 +153,9 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
   const compare = async (event: FormEvent) => {
     event.preventDefault();
     if (!part || !parameter) return;
-    const wanted = [...new Set(values.split(/[,;\s]+/).filter(Boolean).map(Number))];
+    const wanted = [...new Set(values.split(/[,;\s]+/).filter(Boolean).map(item => typedLength(item, modeling.units)))];
     if (wanted.length < 2 || wanted.length > MAX_VALUES || wanted.some(value => !Number.isFinite(value) || value <= 0 || value > 100000)) {
-      setProblem(`Enter 2 to ${MAX_VALUES} different sizes in mm, separated by commas.`);
+      setProblem(`Enter 2 to ${MAX_VALUES} different sizes in ${modeling.units}, separated by commas.`);
       return;
     }
     setProblem('');
@@ -179,7 +183,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
     })) : []
     : mode === 'parameter'
       ? (compared ?? []).map(variant => ({
-        id: String(variant.valueMm), label: `${variant.valueMm} mm`, material: null, process: null, valueMm: variant.valueMm,
+        id: String(variant.valueMm), label: lengthText(variant.valueMm, modeling.units) + ` ${modeling.units}`, material: null, process: null, valueMm: variant.valueMm,
         metrics: metrics(part!.material?.materialId ?? null, variant), note: variant.failure,
       }))
       : others.map((option, index) => ({ id: option.id, label: option.label.trim() || `Option ${index + 1}`, material: null, process: null, valueMm: null, metrics: [] }));
@@ -241,8 +245,8 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
         const stale = outdated(document, decision, part ?? undefined);
         return <li key={decision.id}>
           <div className="study-record-head"><h4>{decision.question}</h4></div>
-          <p className="study-binding">Chose <strong>{chosenOption(decision).label}</strong> of {decision.options.length}</p>
-          <p className="study-reason">{decision.reason}</p>
+          <p className="study-binding">Chose <strong>{units.prose(chosenOption(decision).label)}</strong> of {decision.options.length}</p>
+          <p className="study-reason">{units.prose(decision.reason)}</p>
           {decision.basis && <BasisList basis={decision.basis} />}
           {stale.map(note => <p key={note} className="decision-stale">{note}</p>)}
           <div className="study-record-actions">
@@ -289,13 +293,13 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
             <select value={parameterKey} onChange={event => {
               setParameterKey(event.target.value);
               const next = parameters.find(item => `${item.featureId}|${item.field}` === event.target.value);
-              if (next) setValues(suggestedValues(next.valueMm));
+              if (next) setValues(suggestedValues(next.valueMm, modeling.units));
               setProblem('');
             }}>
-              {parameters.map(item => <option key={`${item.featureId}|${item.field}`} value={`${item.featureId}|${item.field}`}>{item.label} (now {item.valueMm} mm)</option>)}
+              {parameters.map(item => <option key={`${item.featureId}|${item.field}`} value={`${item.featureId}|${item.field}`}>{item.label} (now {lengthText(item.valueMm, modeling.units)} {modeling.units})</option>)}
             </select>
           </label>
-          <label>Sizes to compare (mm)
+          <label>Sizes to compare ({modeling.units})
             <input inputMode="decimal" value={values} onChange={event => { setValues(event.target.value); setProblem(''); }} />
           </label>
           <button type="submit" disabled={locked || working}>{working ? 'Comparing…' : 'Compare sizes'}</button>
@@ -304,7 +308,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
         {noEstimate && <p className="study-empty">With a study that fixes one end and loads this part, deflection and stress of a plain block are estimated too.</p>}
 
         {options.map((option, index) => <fieldset key={option.id} className={`decision-option${option.id === chosenId ? ' is-chosen' : ''}`}>
-          <legend>{option.label}</legend>
+          <legend>{units.prose(option.label)}</legend>
           {mode === 'other' && <div className="decision-name">
             <label>Option name
               <input value={others[index].label} onChange={event => {
@@ -317,7 +321,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
           {option.metrics.length > 0 && <dl className="decision-metrics">
             {option.metrics.map(metric => <div key={metric.key}>
               <dt>{metric.label}</dt>
-              <dd>{metricText(metric)}{metric.value !== null && <span className={`decision-basis is-${metric.basis}`}>{basisLabels[metric.basis]}</span>}</dd>
+              <dd>{units.prose(metricText(metric))}{metric.value !== null && <span className={`decision-basis is-${metric.basis}`}>{basisLabels[metric.basis]}</span>}</dd>
             </div>)}
           </dl>}
           {option.note && <p className="study-problem">Does not build: {option.note}</p>}
@@ -335,7 +339,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
         {mode === 'other' && <button type="button" onClick={() => setOthers([...others, { id: identity(), label: '' }])}>Add an option</button>}
         {methods.length > 0 && <details className="decision-methods">
           <summary>How these figures were worked out</summary>
-          <ul>{methods.map(method => <li key={method}>{method}</li>)}</ul>
+          <ul>{methods.map(method => <li key={method}>{units.prose(method)}</li>)}</ul>
         </details>}
 
         {options.length > 0 && <>
@@ -373,8 +377,8 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
   </section>;
 }
 
-/** Half again each way, rounded, around what the part has now. */
-function suggestedValues(valueMm: number): string {
+/** Half again each way, rounded, around what the part has now, in the length unit shown. */
+function suggestedValues(valueMm: number, unit: AuthoringUnit): string {
   const round = (value: number) => Number(value.toPrecision(2));
-  return [...new Set([round(valueMm * 0.75), valueMm, round(valueMm * 1.5)])].join(', ');
+  return [...new Set([round(valueMm * 0.75), valueMm, round(valueMm * 1.5)])].map(value => lengthFieldText(value, unit)).join(', ');
 }

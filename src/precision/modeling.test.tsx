@@ -319,8 +319,17 @@ describe('sketch and extrude a part', () => {
     fireEvent.click(tree().getByRole('button', { name: 'Hide datum planes' }));
     expect(sketchShown().planes).toEqual(['XY', 'XZ', 'YZ']);
     fireEvent.click(tree().getByRole('button', { name: 'Hide solid' }));
-    fireEvent.change(screen.getByLabelText('Display units'), { target: { value: 'in' } });
-    expect(row(/Extrude, ?0\.19685 in/)).toBeVisible();
+    // Metric offers millimeters, centimeters and meters; US customary is inches.
+    expect([...screen.getByLabelText<HTMLSelectElement>('Display units').options].map(option => option.value)).toEqual(['mm', 'cm', 'm']);
+    fireEvent.change(screen.getByLabelText('Display units'), { target: { value: 'cm' } });
+    expect(row(/Extrude, ?0\.5 cm/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
+    await waitFor(() => expect(row(/Extrude, ?0\.19685 in/)).toBeVisible());
+    expect([...screen.getByLabelText<HTMLSelectElement>('Display units').options].map(option => option.value)).toEqual(['in']);
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('US customary · Inches · Z up');
+    // Nothing stored moved: back in metric the depth is the 5 mm that was typed.
+    fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'metric' } });
+    await waitFor(() => expect(row(/Extrude, ?0\.5 cm/)).toBeVisible());
   });
 
   it('refuses a profile that cannot be a solid, and protects a drawing in progress', async () => {

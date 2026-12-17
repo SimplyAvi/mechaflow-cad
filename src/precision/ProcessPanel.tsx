@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useUnits } from '../units/UnitsContext';
 import { orientationsFor } from '../print/orientation';
 import { OrientationList } from '../print/OrientationList';
 import { PrinterSize, type SizeContext } from '../print/PrinterSize';
@@ -46,6 +47,7 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, cont
   onPrintFile: () => void;
   onClose: () => void;
 }) {
+  const units = useUnits();
   const setup = part.manufacturing!, family = familyOf(setup), words = wording[family];
   const panel = useRef<HTMLElement>(null);
   const [problem, setProblem] = useState('');
@@ -150,8 +152,8 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, cont
           <label>Layer height
             <select name="layer-height" value={setup.layerHeightMm} disabled={locked}
               onChange={event => change({ ...setup, layerHeightMm: Number(event.target.value) }, 'Set layer height')}>
-              {!layerChoices(printed.manufacturing as PrintSetup).includes(setup.layerHeightMm) && <option value={setup.layerHeightMm}>{setup.layerHeightMm} mm</option>}
-              {layerChoices(printed.manufacturing as PrintSetup).map(value => <option key={value} value={value}>{value} mm</option>)}
+              {!layerChoices(printed.manufacturing as PrintSetup).includes(setup.layerHeightMm) && <option value={setup.layerHeightMm}>{units.text('length', setup.layerHeightMm)}</option>}
+              {layerChoices(printed.manufacturing as PrintSetup).map(value => <option key={value} value={value}>{units.text('length', value)}</option>)}
             </select>
           </label>
           {setup.process === 'fdm' && <label>Infill
@@ -176,7 +178,7 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, cont
 
       <h3>{family === 'print' ? 'Printability' : 'Manufacturability'}</h3>
       {checked.state === 'building' ? <p className="study-empty" role="status">{broken || 'Checking the solid…'}</p>
-        : checked.state === 'problem' ? <p className="study-empty">{checked.problem}</p>
+        : checked.state === 'problem' ? <p className="study-empty">{units.prose(checked.problem)}</p>
           : <>
             {broken && <p className="study-problem">{broken}</p>}
             <FindingList findings={checked.findings} label={family === 'print' ? 'Printability checks' : 'Process checks'} onShow={show} />
@@ -200,7 +202,7 @@ export function ProcessPanel({ modeling, documents, part, profiles, locked, cont
               <div><dt>Material and machine</dt><dd>{estimate.usd ? `${usdText(estimate.usd[0])} to ${usdText(estimate.usd[1])}` : 'Unknown'}</dd></div>
             </dl>
             <h4 className="print-assumptions-title">Assumes</h4>
-            <ul className="print-assumptions">{estimate.assumptions.map(item => <li key={item}>{item}</li>)}</ul>
+            <ul className="print-assumptions">{estimate.assumptions.map(item => <li key={item}>{units.prose(item)}</li>)}</ul>
           </>}
         </section>}
 

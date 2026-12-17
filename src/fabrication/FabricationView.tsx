@@ -1,3 +1,4 @@
+import { useUnits } from '../units/UnitsContext';
 /* The Fabrication lookup: every custom part of the project by its process label, searchable
  * and filterable, with what each code means and why it was chosen. */
 
@@ -69,18 +70,19 @@ function Detail({ row, check, locked, onRecommend, onOpen }: {
   row: LookupRow; check: PartCheck | undefined; locked: boolean;
   onRecommend: (part: PartDocument) => void; onOpen: (part: PartDocument) => void;
 }) {
+  const units = useUnits();
   const warnings = check?.state === 'checked' ? check.findings.filter(finding => finding.state === 'warning') : [];
   return <div className="fabrication-detail">
     <p>{row.designs.length ? `Used in ${row.designs.join(', ')}.` : 'Not placed in any design.'}
       {row.code !== row.shown && <> Label as decided so far: <code className="process-label">{row.code}</code></>}</p>
-    {row.problem && <p className="fabrication-note">{row.problem}</p>}
+    {row.problem && <p className="fabrication-note">{units.prose(row.problem)}</p>}
     <dl className="fabrication-meaning">
       {row.segments.map(segment => <div key={segment.key}>
         <dt><code>{segment.code}</code> {segmentNames[segment.key]}</dt>
         <dd>
           <p><strong>{segment.name}</strong> <span className={`segment-state is-${segment.state}`}>{stateWords[segment.state]}</span></p>
           {segment.id && <p>{segment.meaning}</p>}
-          <p>Why: {segment.why}</p>
+          <p>Why: {units.prose(segment.why)}</p>
           {segment.basis.length > 0 && <BasisList basis={segment.basis} />}
         </dd>
       </div>)}
@@ -89,7 +91,7 @@ function Detail({ row, check, locked, onRecommend, onOpen }: {
       <h4>Open findings</h4>
       <ul>
         {row.stale.map(note => <li key={note}>{note}</li>)}
-        {warnings.map(finding => <li key={finding.id}>{finding.title}: {finding.detail}</li>)}
+        {warnings.map(finding => <li key={finding.id}>{units.prose(`${finding.title}: ${finding.detail}`)}</li>)}
       </ul>
     </>}
     <div className="fabrication-actions">

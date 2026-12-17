@@ -2,6 +2,7 @@
  * finite-element analysis for off-the-shelf parts. It compares numbers; it does not
  * say a design is safe. */
 import type { InstanceDemand } from '../precision/documents';
+import { METRIC, type Units } from '../units/units';
 import { quantities, type LibraryItem, type Quantity, type Rating } from './catalog';
 
 /** `within` and `over` compare a demand with a rating; the others could not. */
@@ -56,18 +57,22 @@ export const verdictLabels: Record<Verdict, string> = {
 // A share too small to round to a percent is not nothing.
 const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
 const number = (value: number) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(value);
-export const amount = (quantity: Quantity, value: number): string => `${number(value)} ${quantities[quantity].unit}`;
-export const limitText = (rating: Rating): string => rating.min === undefined
-  ? amount(rating.quantity, rating.limit)
-  : `${number(rating.min)} to ${amount(rating.quantity, rating.limit)}`;
+/** A stored value in the unit its rating is quoted in, in the project's unit system. */
+export const amount = (quantity: Quantity, value: number, units: Units = METRIC): string => {
+  const { kind, unit } = quantities[quantity];
+  return kind ? units.fixed(kind, value, { digits: 4 }) : `${number(value)} ${unit}`;
+};
+export const limitText = (rating: Rating, units: Units = METRIC): string => rating.min === undefined
+  ? amount(rating.quantity, rating.limit, units)
+  : `${quantities[rating.quantity].kind ? units.figure(quantities[rating.quantity].kind!, rating.min, { digits: 4 }) : number(rating.min)} to ${amount(rating.quantity, rating.limit, units)}`;
 
 /** One check in words, with the margin where there is one. */
-export function checkText(check: Check): string {
+export function checkText(check: Check, units: Units = METRIC): string {
   const { quantity, state, rating, demand, factored, utilization, margin } = check;
-  if (state === 'not-stated') return `No ${quantities[quantity].label.toLowerCase()} stated. Rated ${limitText(rating!)}.`;
-  if (state === 'no-rating') return `The library has no ${quantities[quantity].label.toLowerCase()} rating for this part. ${amount(quantity, demand!)} is not checked.`;
-  if (quantity === 'temperatureC') return `${amount(quantity, demand!)} is ${state === 'within' ? 'inside' : 'outside'} the rated ${limitText(rating!)}.`;
-  const load = factored === demand ? amount(quantity, demand!) : `${amount(quantity, demand!)} × safety factor = ${amount(quantity, factored!)}`;
+  if (state === 'not-stated') return `No ${quantities[quantity].label.toLowerCase()} stated. Rated ${limitText(rating!, units)}.`;
+  if (state === 'no-rating') return `The library has no ${quantities[quantity].label.toLowerCase()} rating for this part. ${amount(quantity, demand!, units)} is not checked.`;
+  if (quantity === 'temperatureC') return `${amount(quantity, demand!, units)} is ${state === 'within' ? 'inside' : 'outside'} the rated ${limitText(rating!, units)}.`;
+  const load = factored === demand ? amount(quantity, demand!, units) : `${amount(quantity, demand!, units)} × safety factor = ${amount(quantity, factored!, units)}`;
   const spare = margin === undefined ? 'no load' : margin >= 0 ? `margin ${percent(margin)}` : `short by ${percent(-margin)}`;
-  return `${load} against ${limitText(rating!)}: uses ${percent(utilization!)}, ${spare}.`;
+  return `${load} against ${limitText(rating!, units)}: uses ${percent(utilization!)}, ${spare}.`;
 }

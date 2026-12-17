@@ -8,7 +8,7 @@ Every stored value stays in one fixed unit per quantity, so a saved project open
 
 | Quantity | Stored in | Metric shows | US customary shows |
 | --- | --- | --- | --- |
-| length | mm | mm, m from 10 m | in, ft from 10 ft |
+| length | mm | mm, m from 1 m | in, ft from 3 ft |
 | area, volume | mm², mm³ | mm², m² / mm³, cm³ | in², ft² / in³, ft³ |
 | mass | kg | g below 1 kg, kg | oz below 1 lb, lb |
 | force | N | N, kN from 10 kN | lbf |
@@ -35,3 +35,11 @@ units.read('force', input, original);          // what was typed, as newtons
 - Typed values accept a unit of either system: `5 lbf`, `2 in`, `3/4 in`, `5 ft 6 in`, `1 lb 8 oz`, `44 lbf in`, `1800 psi`, `70 °F`. A bare number is read in the unit on the field's label.
 - A field prefilled with a stored value reads back as that stored value when it is left as it was (`readField`), so opening a field and pressing Apply does not move the number by rounding.
 - Standard parts stay metric (ISO); a US size is shown beside the nearest one. An inch-series library is not part of this.
+
+## Where it is chosen
+
+- **Unit system** in the ribbon's View group is the project's setting. It is saved with the project, so a project reopens in the system it was left in, and a project that never chose one follows its document's length unit (inches mean US customary).
+- **Display units** beside it is the document's length unit and keeps working: it offers mm, cm and m in the metric system and in in US customary. Switching the system never rewrites a document.
+- Stored prose such as a recommendation's reasons is written in metric and converted when it is shown (`units.prose`), so no stored text changes either.
+- Drawings are dimensioned in the shown length unit; the title block says which.
+- Not converted yet: the library upgrade dialog, and flow rates and speeds such as mm³/s and mm/s.

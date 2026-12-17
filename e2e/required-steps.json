@@ -49,6 +49,7 @@
     "arm.standard-node",
     "arm.standard-parts",
     "arm.undo-redo",
+    "arm.unit-system",
     "arm.wiring",
     "arm.workspace-document",
     "arm.workspace-intent",

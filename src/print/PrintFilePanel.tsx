@@ -2,6 +2,7 @@
  * STL to save, and, where PrusaSlicer is installed beside the local service, opening or
  * slicing it there. */
 
+import { useUnits } from '../units/UnitsContext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPrintSetup, type PartDocument } from '../precision/documents';
 import { directionText, estimatePrint, hoursText } from '../precision/printing';
@@ -43,6 +44,7 @@ function useBuilt(part: PartDocument, meshSolid: (part: KernelPart, tolerance: M
 }
 
 function MeshChecks({ file }: { file: PrintFile }) {
+  const units = useUnits();
   const { check, exactVolumeMm3, tolerance } = file;
   const faults = [
     !check.watertight && `It is not watertight: ${count(check.openEdges, 'edge')} ${check.openEdges === 1 ? 'borders' : 'border'} a hole.`,
@@ -61,9 +63,9 @@ function MeshChecks({ file }: { file: PrintFile }) {
     <dl className="study-facts">
       <div><dt>Triangles</dt><dd>{check.triangles.toLocaleString('en-US')}</dd></div>
       <div><dt>Closed surfaces</dt><dd>{check.shells}</dd></div>
-      <div><dt>Volume</dt><dd>{short(check.volumeMm3 / 1000)} cm³</dd></div>
+      <div><dt>Volume</dt><dd>{units.text('volume', check.volumeMm3)}</dd></div>
       {gap !== null && <div><dt>Off the exact solid</dt><dd>{gap < 0.01 ? 'under 0.01' : short(gap)}%</dd></div>}
-      {tolerance && <div><dt>Curves within</dt><dd>{tolerance.linearMm} mm</dd></div>}
+      {tolerance && <div><dt>Curves within</dt><dd>{units.text('length', tolerance.linearMm)}</dd></div>}
     </dl>
     <p className="study-reason">Surfaces that pass through each other are not looked for.</p>
   </>;
@@ -90,6 +92,7 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce }:
   process: string | undefined;
   announce: (text: string) => void;
 }) {
+  const units = useUnits();
   const [service, setService] = useState<Service>({ state: 'checking' });
   const [run, setRun] = useState<Run | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -171,14 +174,14 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce }:
         <EstimateReference part={part} file={file} />
         <div><dt>Print time</dt><dd>{result.print_time ?? 'Not stated'}</dd></div>
         <div><dt>Filament</dt><dd>{[
-          result.filament_mm !== null && `${short(result.filament_mm / 1000)} m`,
-          result.filament_g !== null ? `${short(result.filament_g)} g` : result.filament_cm3 !== null && `${short(result.filament_cm3)} cm³`,
+          result.filament_mm !== null && units.text('length', result.filament_mm),
+          result.filament_g !== null ? units.text('mass', result.filament_g / 1000) : result.filament_cm3 !== null && units.text('volume', result.filament_cm3 * 1000),
         ].filter(Boolean).join(', ') || 'Not stated'}</dd></div>
         <div><dt>Layers</dt><dd>{result.layers.toLocaleString('en-US')}</dd></div>
       </dl>
       <h5>Passed from this part</h5>
       <dl className="study-facts">
-        {result.settings.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+        {result.settings.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{units.prose(item.value)}</dd></div>)}
       </dl>
       {result.gcode_url ? <>
         <p className="study-reason">Printer and filament settings come from your file {result.config}. Check they are for this printer and material.</p>
@@ -201,6 +204,7 @@ export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlic
   onSetup: () => void;
   onClose: () => void;
 }) {
+  const units = useUnits();
   const panel = useRef<HTMLElement>(null);
   const [api] = useState(createApi);
   const [problem, setProblem] = useState('');
@@ -236,7 +240,7 @@ export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlic
           : <>
             <p className="print-stands">
               {isPrintSetup(setup) ? `Stands as set for printing, ${directionText(setup.buildDirection)} up:` : 'Stands as modeled, Z up:'}
-              {' '}<strong>{built.file.sizeMm.map(short).join(' × ')} mm</strong>.
+              {' '}<strong>{units.prose(`${built.file.sizeMm.map(short).join(' × ')} mm`)}</strong>.
             </p>
             {isPrintSetup(setup) && <button type="button" className="print-link" onClick={onSetup}>Change which way up</button>}
             {locked && <p className="study-reason">Finish the sketch to see its change here.</p>}

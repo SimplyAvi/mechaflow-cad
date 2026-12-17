@@ -3,6 +3,8 @@
  * output is shown here; nothing in this section is estimated by the app. */
 
 import { useEffect, useState } from 'react';
+import { useUnits } from '../units/UnitsContext';
+import type { Quantity } from '../units/units';
 import type { MeshDensity, SolveLoad, SolveResult } from './api';
 import { directionText } from '../precision/printing';
 import { caveats, convergenceText, exaggeration, fieldNames, fieldsOf, heldEdgeText, heldFaceText, provenanceWords, readWhere, safetyBasis, safetyText, valueText, type Field } from './field';
@@ -21,7 +23,7 @@ const STAGES = [
   ['reading', 'Reading the results'],
 ] as const;
 const densities: [MeshDensity, string][] = [['coarse', 'Coarse (quicker)'], ['medium', 'Medium'], ['fine', 'Fine (slower)']];
-const loadUnits: Record<SolveLoad['kind'], string> = { force: 'N', moment: 'N·m', gravity: 'm/s²' };
+const loadQuantity: Record<SolveLoad['kind'], Quantity> = { force: 'force', moment: 'torque', gravity: 'acceleration' };
 const INSTALL = 'pip install -e .';
 const START = 'python -m mechaflow_api';
 
@@ -67,8 +69,9 @@ function Unavailable({ solver }: { solver: Solver }) {
 function Convergence({ result }: { result: SolveResult }) {
   const { convergence, summary } = result;
   const { levels, converged, note } = convergence;
+  const units = useUnits();
   const bySafety = summary.min_safety_factor !== null;
-  const text = (value: number | null) => value === null ? '-' : bySafety ? safetyText(value) : `${valueText(value)} MPa`;
+  const text = (value: number | null) => value === null ? '-' : bySafety ? safetyText(value) : units.fixed('stress', value);
   const edged = summary.held_edge !== null;
   return <div className="solve-convergence">
     <p className={converged ? 'is-settled' : 'is-unsettled'}><span aria-hidden="true">{converged ? '✓' : '!'}</span>{convergenceText(result)}</p>
@@ -95,21 +98,22 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
   const { result } = state;
   const { summary, material, mesh } = result;
   const { layers } = material;
-  const basis = safetyBasis(result);
-  const where = readWhere(result);
-  const edge = heldEdgeText(result);
-  const face = heldFaceText(result);
-  const mpa = (value: number | null) => value === null ? 'Not recorded' : `${valueText(value)} MPa`;
+  const units = useUnits();
+  const basis = safetyBasis(result, units);
+  const where = readWhere(result, units);
+  const edge = heldEdgeText(result, units);
+  const face = heldFaceText(result, units);
+  const mpa = (value: number | null) => value === null ? 'Not recorded' : units.fixed('stress', value);
   const factor = exaggeration(result);
-  const vector = (load: SolveLoad) => `(${load.vector.map(valueText).join(', ')}) ${loadUnits[load.kind]}`;
+  const vector = (load: SolveLoad) => `(${load.vector.map(value => units.figure(loadQuantity[load.kind], value)).join(', ')}) ${units.unit(loadQuantity[load.kind])}`;
   return <article className={`solve-result${stale ? ' is-stale' : ''}`} aria-label={stale ? 'Out of date solver result' : 'Solver result'}>
     <div className="solve-result-head">
       <h4>{stale ? 'Out of date solver result' : 'Solver result'}</h4>
       <span>{result.solver} {result.solver_version}</span>
     </div>
     <dl className="solve-summary">
-      <div><dt>Max von Mises stress</dt><dd>{valueText(summary.max_von_mises_mpa)} MPa</dd></div>
-      <div><dt>Max displacement</dt><dd>{valueText(summary.max_displacement_mm)} mm</dd></div>
+      <div><dt>Max von Mises stress</dt><dd>{units.fixed('stress', summary.max_von_mises_mpa)}</dd></div>
+      <div><dt>Max displacement</dt><dd>{units.fixed('length', summary.max_displacement_mm)}</dd></div>
       <div><dt>Min safety factor</dt><dd>{summary.min_safety_factor === null ? 'No strength recorded' : safetyText(summary.min_safety_factor)}</dd></div>
     </dl>
     {face?.optimistic && <div className="solve-optimistic">
@@ -147,12 +151,12 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
         <div><dt>Analysis</dt><dd>{result.analysis}</dd></div>
         <div><dt>Solver</dt><dd>{result.solver} {result.solver_version}</dd></div>
         <div><dt>Mesher</dt><dd>{result.mesher} {result.mesher_version}</dd></div>
-        <div><dt>Mesh</dt><dd>{mesh.density}, {valueText(mesh.element_size_mm)} mm: {mesh.elements.toLocaleString('en-US')} elements, {mesh.nodes.toLocaleString('en-US')} nodes, {mesh.element_type}</dd></div>
+        <div><dt>Mesh</dt><dd>{mesh.density}, {units.text('length', mesh.element_size_mm)}: {mesh.elements.toLocaleString('en-US')} elements, {mesh.nodes.toLocaleString('en-US')} nodes, {mesh.element_type}</dd></div>
         <div><dt>Material</dt><dd>{material.name} ({material.confidence.replaceAll('_', ' ')} values)</dd></div>
         {layers && <div><dt>Printing</dt><dd>{layers.process}, layers stacked toward {directionText(layers.build_direction)}{layers.infill_percent !== null && `, ${layers.infill_percent}% infill (solved as solid)`}</dd></div>}
-        <div><dt>Young’s modulus</dt><dd>{valueText(material.elastic_modulus_mpa / 1000)} GPa{layers && ` within a layer, ${valueText(layers.across_modulus_mpa / 1000)} GPa across`}</dd></div>
+        <div><dt>Young’s modulus</dt><dd>{units.text('stress', material.elastic_modulus_mpa)}{layers && ` within a layer, ${units.text('stress', layers.across_modulus_mpa)} across`}</dd></div>
         <div><dt>Poisson ratio</dt><dd>{material.poisson_ratio}</dd></div>
-        <div><dt>Density</dt><dd>{material.density_kg_m3.toLocaleString('en-US')} kg/m³</dd></div>
+        <div><dt>Density</dt><dd>{units.text('density', material.density_kg_m3, { digits: 4 })}</dd></div>
         {layers
           ? <div><dt>Strength</dt><dd>{mpa(layers.in_layer_strength_mpa)} within a layer, {mpa(layers.across_strength_mpa)} across (assumed)</dd></div>
           : <div><dt>Yield strength</dt><dd>{mpa(material.yield_strength_mpa)}</dd></div>}

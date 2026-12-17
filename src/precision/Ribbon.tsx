@@ -4,6 +4,7 @@ import type { CommandId, Commands } from './commands';
 import { moveFocus, useToolbar } from './keyboard';
 import { constraintKinds } from './sketchConstraints';
 import type { AuthoringUnit } from '../types';
+import { lengthUnitsOf, UNIT_SYSTEMS, unitSystemNames, type UnitSystem } from '../units/units';
 import type { Modeling } from './useModeling';
 
 const unitNames: Record<AuthoringUnit, string> = { mm: 'Millimeters', cm: 'Centimeters', m: 'Meters', in: 'Inches' };
@@ -27,10 +28,13 @@ export interface RibbonProps {
   commands: Commands;
   modeling: Modeling;
   singleKeys: boolean;
+  /** The project's unit system, and the user choosing another. */
+  system: UnitSystem;
+  onSystem: (system: UnitSystem) => void;
   onExplain: (reason: string) => void;
 }
 
-export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProps) {
+export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExplain }: RibbonProps) {
   const { document, part, sketching } = modeling;
   const id = useId();
   const assembly = document?.kind === 'assembly';
@@ -117,10 +121,15 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
         {group('Parts', assembly ? ['sourcing'] : ['parts', 'drawing', 'sourcing'])}
       </>}
       {group('View', ['tree', 'references', 'fit'], undefined,
-        <select name="display-units" aria-label="Display units" value={modeling.units} disabled={!document || sketching}
-          onChange={event => modeling.setUnits(event.target.value as AuthoringUnit)}>
-          {Object.entries(unitNames).map(([unit, name]) => <option key={unit} value={unit}>{name}</option>)}
-        </select>)}
+        <>
+          <select name="unit-system" aria-label="Unit system" value={system} onChange={event => onSystem(event.target.value as UnitSystem)}>
+            {UNIT_SYSTEMS.map(option => <option key={option} value={option}>{unitSystemNames[option]}</option>)}
+          </select>
+          <select name="display-units" aria-label="Display units" value={modeling.units} disabled={!document || sketching}
+            onChange={event => modeling.setUnits(event.target.value as AuthoringUnit)}>
+            {lengthUnitsOf(system).map(unit => <option key={unit} value={unit}>{unitNames[unit]}</option>)}
+          </select>
+        </>)}
     </div>
   </div>;
 }

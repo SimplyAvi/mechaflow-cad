@@ -13,6 +13,7 @@ import { kernelPart } from '../kernel/types';
 import { prepareStudy } from '../solver/spec';
 import { printedResult, solverResult } from '../solver/testResult';
 import { inProcessKernel } from '../test/inProcessKernel';
+import { unitsFor } from '../units/units';
 import { buildReport, toMarkdown, type Block, type Report, type ReportInput } from './rationale';
 
 const design = () => openDocument(decided).document as AssemblyDocument;
@@ -246,5 +247,17 @@ describe('Markdown', () => {
       'X is 610 mm, 559 mm over the 50.8 mm available; Y is 610 mm, 559 mm over the 50.8 mm available']);
     expect(words(size)).toContain('Splitting is not suitable. You require it to be made in one piece: It must stay flat.');
     expect(words(section(report, 'Open items and assumptions'))).toContain('Panel does not fit Two inch printer');
+  });
+
+  it('writes every figure in US customary when the project is, and changes nothing stored', () => {
+    const documents = [design()];
+    const before = JSON.stringify(documents);
+    const metric = JSON.stringify(buildReport(input({ documents })).blocks);
+    const us = JSON.stringify(buildReport(input({ documents, units: unitsFor('us') })).blocks);
+    expect(JSON.stringify(documents)).toBe(before);
+    expect(us).not.toBe(metric);
+    // The estimate's mass and stress read in oz or lb and psi, with no metric unit left beside a figure.
+    expect(us).not.toMatch(/\d (g|kg|MPa|GPa|mm|cm|N·m|N)\b/);
+    expect(metric).toMatch(/\d (g|MPa)\b/);
   });
 });

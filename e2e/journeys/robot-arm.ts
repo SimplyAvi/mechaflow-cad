@@ -85,6 +85,7 @@ export const robotArm: Journey = {
     shared.harness('arm', 'Shoulder motor', 'Controller'),
     shared.printProcess('arm', 'Elbow'),
     shared.printFile('arm', 'Elbow'),
+    shared.unitSystem('arm', 'Wrist'),
     shared.processLimits('arm', 'Elbow'),
     shared.saveAndReopen('arm', parts),
     shared.analyzePart('arm', 'Shoulder'),

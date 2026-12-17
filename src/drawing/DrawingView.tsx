@@ -4,6 +4,9 @@ import { CommandButton } from '../precision/CommandButton';
 import type { Command } from '../precision/commands';
 import type { DrawingAxis, DrawingSetup, PartDocument, ProjectionConvention, SheetSize, ToleranceClass } from '../precision/documents';
 import { kernelKey } from '../precision/useKernel';
+import type { AuthoringUnit } from '../types';
+import { useUnits } from '../units/UnitsContext';
+import { effectiveLengthUnit } from '../units/units';
 import { AXES, stationLabel, type DimensionPlan, type DrawingFinding } from './dimensions';
 import { acceptedNote, drawingOf, makeDrawing } from './drawing';
 import { toDxf } from './dxf';
@@ -55,13 +58,13 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   </div>;
 }
 
-function AddDimension({ plan, part, onAdd }: { plan: DimensionPlan; part: PartDocument; onAdd: (axis: DrawingAxis, start: string, end: string) => void }) {
+function AddDimension({ plan, units, onAdd }: { plan: DimensionPlan; units: AuthoringUnit; onAdd: (axis: DrawingAxis, start: string, end: string) => void }) {
   const [axis, setAxis] = useState<DrawingAxis>('x');
   const [ends, setEnds] = useState<[string, string]>(['', '']);
   const stations = plan.stations[AXES.indexOf(axis)];
   const chosen = ends.map(key => stations.find(item => item.key === key));
   const ready = chosen[0] && chosen[1] && chosen[0] !== chosen[1];
-  const options = (): [string, string][] => [['', 'Choose…'], ...stations.map((item): [string, string] => [item.key, stationLabel(plan, item, part.units)])];
+  const options = (): [string, string][] => [['', 'Choose…'], ...stations.map((item): [string, string] => [item.key, stationLabel(plan, item, units)])];
   return <fieldset className="drawing-add">
     <legend>Add a dimension</legend>
     <Choice label="Along" value={axis} options={AXES.map(item => [item, item.toUpperCase()])} onChange={next => { setAxis(next); setEnds(['', '']); }} />
@@ -86,6 +89,8 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
   date: string;
 }) {
   const view = useRef<HTMLDivElement>(null);
+  // Dimensioned in the project's unit system: the part's own length unit, or the system's usual one.
+  const lengthUnit = effectiveLengthUnit(useUnits().system, part.units);
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
   const [zoom, setZoom] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -110,12 +115,12 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
   const made = useMemo(() => {
     if (!geometry) return null;
     try {
-      const drawing = makeDrawing(part, geometry, date);
+      const drawing = makeDrawing(part, geometry, date, lengthUnit);
       return { ...drawing, svg: toSvg(drawing.sheet, part.name, { standalone: false }) };
     } catch (cause) {
       return { problem: `This part cannot be drawn: ${cause instanceof Error ? cause.message : String(cause)}` };
     }
-  }, [part, geometry, date]);
+  }, [part, geometry, date, lengthUnit]);
   const drawing = made && 'sheet' in made ? made : null;
   const problem = current && 'problem' in current ? current.problem : made && 'problem' in made ? made.problem : null;
 
@@ -142,7 +147,7 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
     ...plan.dimensions.map(item => ({
       id: item.id, shown: item.shown, added: item.added,
       name: `${AXES[item.axis].toUpperCase()} ${item.label}`,
-      detail: item.added ? `from ${stationLabel(plan, item.from, part.units)} to ${stationLabel(plan, item.to, part.units)}` : item.to.what,
+      detail: item.added ? `from ${stationLabel(plan, item.from, lengthUnit)} to ${stationLabel(plan, item.to, lengthUnit)}` : item.to.what,
       entry: { axis: AXES[item.axis], start: item.from.key, end: item.to.key },
     })),
     ...plan.callouts.map(item => ({ id: item.id, shown: item.shown, added: false, name: item.label, detail: 'size', entry: null })),
@@ -221,7 +226,7 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
                 : <label className="drawing-row"><input type="checkbox" checked={row.shown} onChange={event => setShown(row.id, event.target.checked)} /><span><b>{row.name}</b> {row.detail}</span></label>}
               <Field label={<span className="sr-only">Tolerance for {row.name}</span>} value={tolerances.get(row.id) ?? ''} placeholder="±0.1" maxLength={64} onCommit={text => setTolerance(row.id, text)} />
             </li>)}</ul>
-            <AddDimension plan={plan} part={part} onAdd={(axis, start, end) => change({ added: [...setup.added, { axis, start, end }] }, 'Add dimension')} />
+            <AddDimension plan={plan} units={lengthUnit} onAdd={(axis, start, end) => change({ added: [...setup.added, { axis, start, end }] }, 'Add dimension')} />
           </>}
         </section>
       </aside>

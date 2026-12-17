@@ -1561,6 +1561,57 @@ export const faceStudy = (id: string, part: string): Step => ({
   },
 });
 
+/** Choose US customary for the project: every figure on the study changes, "5 lbf" is read as typed,
+ * the stored value stays metric, and the choice is still there after a reload. */
+export const unitSystem = (id: string, part: string): Step => ({
+  id: `${id}.unit-system`,
+  title: `Show ${part}'s study in US customary, take a load typed as 5 lbf, and keep the stored value metric`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const name = `${part} units`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [60, 20, 8]);
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Study').click();
+    const study = page.getByRole('region', { name: `Study of ${name}` });
+    await study.getByRole('combobox', { name: /load face/i }).selectOption({ label: 'Right face' });
+    await study.getByRole('textbox', { name: 'Size (N)' }).fill('20');
+    await study.getByRole('button', { name: 'Add load' }).click();
+    const load = study.getByRole('listitem').filter({ hasText: 'Force on Right face' });
+    await expect(load).toContainText('20 N');
+
+    // One project setting, in the ribbon, changes the figure and the label of the field.
+    const system = page.getByRole('combobox', { name: 'Unit system' });
+    await system.selectOption({ label: 'US customary' });
+    await expect(load).toContainText('4.496 lbf');
+    await expect(load).not.toContainText(/\d N\b/);
+    await expect(study.getByRole('textbox', { name: 'Size (lbf)' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Display units' })).toHaveValue('in');
+
+    // A unit typed in the other system is read as it is, and stored in metric.
+    await study.getByRole('combobox', { name: /load face/i }).selectOption({ label: 'Right face' });
+    await study.getByRole('textbox', { name: 'Size (lbf)' }).fill('5 lbf');
+    await study.getByRole('button', { name: 'Add load' }).click();
+    await expect(study.getByRole('listitem').filter({ hasText: 'Force on Right face' }).nth(1)).toContainText('5 lbf');
+    await system.selectOption({ label: 'Metric' });
+    await expect(study.getByRole('listitem').filter({ hasText: 'Force on Right face' }).nth(1)).toContainText(/22\.2\d* N/);
+
+    // The choice belongs to the project, so it is there after a reload.
+    await system.selectOption({ label: 'US customary' });
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Unit system' })).toHaveValue('us');
+    // The rest of the journey reads in metric, so the project goes back to it.
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
+    await expect(page.getByRole('combobox', { name: 'Unit system' })).toHaveValue('metric');
+    await leaveWorkspace(context);
+  },
+});
+
 /** 3D print a custom part: the process and way up are the part's, the estimate is a range with
  * its assumptions, and the study takes strength that differs across the layers. */
 export const printProcess = (id: string, part: string): Step => ({

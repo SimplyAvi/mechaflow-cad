@@ -4,19 +4,21 @@
  * See docs/standard-parts.md. */
 import data from '../../data/standard-parts.seed.json';
 import type { PrimitiveFeature } from '../precision/model';
+import type { Quantity as UnitQuantity } from '../units/units';
 
 export const LIBRARY_ID = data.libraryId;
 export const LIBRARY_TITLE = data.title;
 export const LIBRARY_NOTE = data.note;
 
 export type Quantity = 'axialN' | 'shearN' | 'radialN' | 'torqueNm' | 'speedRpm' | 'temperatureC';
-export const quantities: Record<Quantity, { label: string; unit: string }> = {
-  axialN: { label: 'Axial load', unit: 'N' },
-  shearN: { label: 'Shear load', unit: 'N' },
-  radialN: { label: 'Radial load', unit: 'N' },
-  torqueNm: { label: 'Torque', unit: 'N·m' },
-  speedRpm: { label: 'Speed', unit: 'rpm' },
-  temperatureC: { label: 'Temperature', unit: '°C' },
+/** What each is stored in (`unit`) and, where it has a US customary form, what it is measured as (`kind`). */
+export const quantities: Record<Quantity, { label: string; unit: string; kind: UnitQuantity | null }> = {
+  axialN: { label: 'Axial load', unit: 'N', kind: 'force' },
+  shearN: { label: 'Shear load', unit: 'N', kind: 'force' },
+  radialN: { label: 'Radial load', unit: 'N', kind: 'force' },
+  torqueNm: { label: 'Torque', unit: 'N·m', kind: 'torque' },
+  speedRpm: { label: 'Speed', unit: 'rpm', kind: null },
+  temperatureC: { label: 'Temperature', unit: '°C', kind: 'temperature' },
 };
 export interface Rating {
   quantity: Quantity;

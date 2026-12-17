@@ -1,6 +1,9 @@
 /* The standard-parts dock: find an existing part and insert it, check what the design
  * asks of it against its rating, and read the bill of materials. */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useUnits } from '../units/UnitsContext';
+import type { Units } from '../units/units';
+import { nearestUsThread } from '../units/nearestUs';
 import { type AssemblyDocument, type InstanceDemand, type PartDocument } from '../precision/documents';
 import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
@@ -15,8 +18,6 @@ import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
-import { useUnits } from '../units/UnitsContext';
-import type { Units } from '../units/units';
 import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
@@ -63,6 +64,8 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
 }) {
   const id = useId();
   const units = useUnits();
+  // The library stays metric; a US customary project is shown the nearest inch size beside it.
+  const usSize = units.system === 'us' ? nearestUsThread(item.thread) : null;
   const [count, setCount] = useState('1');
   const [problem, setProblem] = useState('');
   const submit = (event: FormEvent) => {
@@ -83,7 +86,8 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
       </figure>
       <p className="parts-basis">Version {item.version}{held && held !== item.version && `. This project builds with version ${held}, and inserting keeps to it.`}</p>
       <dl className="parts-facts">
-        {item.facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {item.facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{units.prose(value)}</dd></div>)}
+        {usSize && <div><dt>Nearest US size</dt><dd>{usSize.name} ({units.text('length', usSize.diameterIn * 25.4, { unit: 'in' })})</dd></div>}
         {!item.mass && <div><dt>Mass</dt><dd>No published mass</dd></div>}
       </dl>
       <p className="parts-basis parts-aliases">Also called {aliasesOf(item).join(', ')}.</p>
@@ -91,8 +95,8 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
       <h4>Rated limits</h4>
       {item.ratings.length ? <ul className="parts-ratings">
         {item.ratings.map(rating => <li key={rating.quantity}>
-          <p><span>{rating.label}{rating.derived && <em> estimate</em>}{rating.stall && <em> stall</em>}</span><strong>{limitText(rating)}</strong></p>
-          <p className="parts-basis">{rating.basis} <Source id={rating.sourceId} /></p>
+          <p><span>{rating.label}{rating.derived && <em> estimate</em>}{rating.stall && <em> stall</em>}</span><strong>{limitText(rating, units)}</strong></p>
+          <p className="parts-basis">{units.prose(rating.basis)} <Source id={rating.sourceId} /></p>
         </li>)}
       </ul> : <p className="parts-basis">No load rating is recorded for this part, so a load on it cannot be checked.</p>}
       <h4>Price</h4>
@@ -163,6 +167,7 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
   onInsert: (item: LibraryItem, count: number) => void; onBrowse: () => void;
 }) {
   const id = useId();
+  const units = useUnits();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [fields, setFields] = useState<FilterFields>(noFilter);
@@ -181,7 +186,6 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
       setChosen(null);
     }
   }
-  const units = useUnits();
   const filter = filterOf(fields, units);
   const filters = activeFilters(filter);
   const results = searchItems(query, category, filter).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
@@ -255,7 +259,7 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
         <PartThumbnail item={entry} />
         <span className="parts-text">
           <span className="parts-name">{entry.name}</span>
-          <span className="parts-meta">{entry.designation} · {entry.price ? usd(entry.price.amountUsd) : 'not priced'}</span>
+          <span className="parts-meta">{entry.designation} · {entry.price ? usd(entry.price.amountUsd) : 'not priced'}{units.system === 'us' && nearestUsThread(entry.thread) && ` · nearest US ${nearestUsThread(entry.thread)!.name}`}</span>
         </span>
       </li>)}
     </ul> : <div id={`${id}-list`} className="parts-empty">
@@ -276,14 +280,25 @@ const asked: Record<LibraryItem['category'], Quantity[]> = {
   bearing: ['radialN', 'axialN', 'speedRpm'],
   motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
 };
-const fieldLabel = (quantity: Quantity) => `${quantities[quantity].label} (${quantities[quantity].unit})`;
+/** A field's label names the unit it is read in, in the project's unit system. */
+const fieldLabel = (quantity: Quantity, units: Units) => {
+  const { label, unit, kind } = quantities[quantity];
+  return `${label} (${kind ? units.unit(kind) : unit})`;
+};
 
 function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: LibraryItem }; locked: boolean; onSave: (demand: InstanceDemand | null) => void }) {
   const { instance, item } = placed;
   const id = useId();
+  const units = useUnits();
   const fields = [...new Set([...asked[item.category], ...item.ratings.map(rating => rating.quantity)])];
+  const prefill = (quantity: Quantity) => {
+    const stored = instance.demand?.[quantity];
+    if (stored === undefined) return '';
+    const { kind } = quantities[quantity];
+    return kind ? units.value(kind, stored) : stored.toString();
+  };
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries([
-    ...fields.map(quantity => [quantity, instance.demand?.[quantity]?.toString() ?? '']),
+    ...fields.map(quantity => [quantity, prefill(quantity)]),
     ['safetyFactor', String(instance.demand?.safetyFactor ?? DEFAULT_SAFETY_FACTOR)],
   ]));
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
@@ -300,9 +315,12 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
     for (const quantity of fields) {
       const text = values[quantity].trim();
       if (!text) continue;
-      const value = Number(text);
+      // "5 lbf" and "44 lbf in" work in either system; a figure left as it was stays the number it was.
+      const { kind } = quantities[quantity];
+      const read = kind ? units.read(kind, text, instance.demand?.[quantity]) : { ok: true as const, value: Number(text) };
+      const value = read.ok ? read.value : NaN;
       if (!Number.isFinite(value) || (quantity !== 'temperatureC' && value < 0) || Math.abs(value) > 1e9) {
-        return refuse(quantity, `${quantities[quantity].label} must be a number${quantity === 'temperatureC' ? '' : ' of zero or more'}.`);
+        return refuse(quantity, `${quantities[quantity].label} must be a number${quantity === 'temperatureC' ? '' : ' of zero or more'}${read.ok ? '' : `: ${read.reason}`}.`.replace(/\.\.$/, '.'));
       }
       demand[quantity] = value;
     }
@@ -317,7 +335,7 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
   </label>;
 
   return <form className="parts-demand" onSubmit={submit} noValidate aria-label={`What the design asks of ${instance.name}`}>
-    {fields.map(quantity => field(quantity, fieldLabel(quantity)))}
+    {fields.map(quantity => field(quantity, fieldLabel(quantity, units)))}
     {field('safetyFactor', 'Safety factor on loads')}
     {problem && <p id={`${id}-problem`} className="parts-problem" role="alert">{problem.text}</p>}
     <button type="submit" className="is-primary" disabled={locked}>Check against rating</button>
@@ -335,6 +353,7 @@ function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, on
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
   onRemove: (placed: Placed) => void;
 }) {
+  const units = useUnits();
   const [picked, setPicked] = useState<string | null>(null);
   // Selecting a part in the model or the tree shows it here.
   const [followed, setFollowed] = useState(selectedId);
@@ -366,7 +385,7 @@ function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, on
           <VerdictTag verdict={result.verdict} />
           <ul>{result.checks.map(check => <li key={check.quantity} className={`is-${check.state}`}>
             <strong>{quantities[check.quantity].label}</strong>
-            <span>{checkText(check)}</span>
+            <span>{checkText(check, units)}</span>
             {check.utilization !== undefined && <span className="parts-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, check.utilization * 100)}%` }} /></span>}
           </li>)}</ul>
           {!result.checks.length && <p className="parts-basis">No rating is recorded for this part and nothing is stated.</p>}
@@ -376,7 +395,7 @@ function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, on
           {item.ratings.some(rating => rating.stall) && ' A stall figure cannot be held continuously.'}
         </p>
         {item.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
-          <ul>{item.ratings.map(rating => <li key={rating.quantity}>{rating.label}, {amount(rating.quantity, rating.limit)}: {rating.basis} <Source id={rating.sourceId} library={library} /></li>)}</ul>
+          <ul>{item.ratings.map(rating => <li key={rating.quantity}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} <Source id={rating.sourceId} library={library} /></li>)}</ul>
         </details>}
       </> : <p className="parts-basis">{isUnchosen(chosen.part)
         ? 'No library part is chosen for this one, so there is no rating to check it against. Choose one from its node in the system tree.'

@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
+import { typedLength } from '../units/typedLength';
 import { Vector3 } from 'three';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { resolvePart, type AssemblyDocument, type PartDocument, type RouteWaypoint, type SignalType } from './documents';
 import { billOfMaterials, bomCsv, harnessOf, netColors, wireVizYaml, colorName } from './harness';
@@ -141,7 +142,7 @@ function RouteForm({ assembly, check, units, apply }: {
   const label = `${check.names[0]} to ${check.names[1]}`;
 
   const millimetres = (value: string, what: string, positive = true) => {
-    const mm = lengthToMm(value.trim() ? Number(value) : NaN, units);
+    const mm = typedLength(value, units);
     if (!Number.isFinite(mm) || (positive && mm <= 0) || Math.abs(mm) > 100000) throw Error(`Enter ${what}.`);
     return mm;
   };
