@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.22';
+export const DOCUMENT_SCHEMA_VERSION = '2.23';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -324,7 +324,14 @@ export interface PortEnd { instanceId: string; portId: string }
 export interface NetPin extends PortEnd { pin: string }
 export type SignalType = 'power' | 'ground' | 'signal' | 'data';
 /** Pins that are electrically one. With more than two, each is wired from the first. */
-export interface Net { id: string; name: string; signal: SignalType; gaugeAwg: number; pins: NetPin[]; metadata: Metadata }
+export interface Net {
+  id: string; name: string; signal: SignalType; gaugeAwg: number; pins: NetPin[];
+  /** What each wire of the net carries, in amperes, as the user entered it. Absent until they do: a wire with none has not been checked for heat. */
+  currentA?: number;
+  /** The temperature rating of the wire's insulation, in degrees Celsius, when it is not the lowest the ampacity table lists. */
+  insulationC?: number;
+  metadata: Metadata;
+}
 /** A point the wire passes, in one instance's part coordinates, so it moves with it. */
 export interface RouteWaypoint { instanceId: string; atMm: Vec3 }
 /** What the user decided about the wires between two connectors. A null field is automatic. */

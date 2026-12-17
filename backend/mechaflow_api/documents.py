@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.22"
+DOCUMENT_SCHEMA_VERSION = "2.23"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1457,6 +1457,12 @@ class Net(DocumentModel):
     signal: Literal["power", "ground", "signal", "data"]
     gauge_awg: Annotated[int, Field(ge=0, le=40)]
     pins: Annotated[list[NetPin], Field(min_length=2, max_length=1000)]
+    # Optional, absent rather than null: the current the user says each wire of the net carries, in
+    # amperes. Nothing is assumed: a wire with none has not been checked for heat.
+    current_a: Annotated[float, Field(ge=0, le=1000, allow_inf_nan=False)] = Field(default=None)
+    # Optional: the temperature rating of the wire's insulation, in degrees Celsius, where it is not
+    # the lowest the ampacity table lists.
+    insulation_c: Annotated[int, Field(ge=60, le=450)] = Field(default=None)
     metadata: Metadata
 
 
@@ -1636,7 +1642,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.22"] = Field(alias="schema_version")
+    schema_version: Literal["2.23"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1713,8 +1719,9 @@ def upgrade_document(data: Any) -> Any:
     (2.16), a part's optional drawing setup (2.17) and its optional fabrication steps, with
     decision records and proposed changes for them (2.18), the saved solver result of a study
     (2.19), the optional one-piece requirement on a part (2.20), its optional measured
-    mass (2.21) and the optional evidence a decision rests on (2.22). Every change is deterministic, so a
-    part and the copy pinned inside an assembly stay identical.
+    mass (2.21), the optional evidence a decision rests on (2.22) and the optional current and
+    insulation rating of a net (2.23). Every change is deterministic, so a part and the copy
+    pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

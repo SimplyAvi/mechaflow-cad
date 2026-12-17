@@ -30,7 +30,7 @@ The checks move the driven and free joints between the two connectors on a sampl
 - a bend tighter than the minimum radius: your value, or else an estimate of 4 cable diameters, 10 where a joint flexes the wire. Cable diameters are estimated from the gauge
 - connectors with no position, joints without a travel range, and closed loops of mates, which are not solved
 
-A route is straight segments between points. It does not sag and takes no slack into account. Current rating, voltage drop, EMI and flex life are not analyzed, and there is no electrical simulation or PCB design.
+A route is straight segments between points. It does not sag and takes no slack into account. Voltage drop, EMI and flex life are not analyzed, and there is no electrical simulation or PCB design. Heat is estimated from a current the user enters ([below](#wire-heat)).
 
 ### Where a cable meets the parts
 
@@ -65,7 +65,38 @@ The review revises the part, as a screw change does: the part gets its next revi
 
 The review also says what it is for, what the new opening leaves of the face around it (the distance from the hole's rim to the nearest edge or other hole of the face, which is a fact, whatever a process says of it), and what the part's [process rules](process-rules.md) find with it that they did not without it, such as a wall thinner than the printer's limit between the hole and an edge or a screw hole. A part with no process chosen says the rules did not look.
 
-Heat is not looked at: a wire that carries current warms, and a plastic part may need a wider opening or a sleeve. The size comes from `holeDiameterMm` and `grooveWidthMm` in `src/precision/wirePassage.ts`, which take a `PassageAllowance` (extra room, and why) that the wire-heat check will set. The features it adds carry a `wirePassage` mark in their metadata (the kind, the bundle and the run), so a part can say which of its openings are for cables.
+Where no current is entered for the wires, heat is not looked at, and the review says so. Where one is, a wire that warms a plastic part asks the opening for more room ([wire heat](#wire-heat)): the size comes from `holeDiameterMm` and `grooveWidthMm` in `src/precision/wirePassage.ts`, which take a `PassageAllowance` (extra room, and why) that `heatAllowance` in `src/precision/wireHeat.ts` sets from the wires' current and the part's material. The review's rationale gives the reason, or says the heat was looked at and asked for nothing more. The features it adds carry a `wirePassage` mark in their metadata (the kind, the bundle and the run), so a part can say which of its openings are for cables.
+### Wire heat
+
+A wire that carries current warms, and a plastic part has a temperature it softens at. Each net in the Wiring panel has a **Current** field (amperes or milliamperes, per wire of the net) and an **Insulation** rating. The **Cable heat** row of each run, in the panel and in Checks, is an estimate of how warm the warmest wire gets and whether the part it goes through can take it. It is an estimate from a published table, not a thermal simulation, and it says so.
+
+| State | When |
+| --- | --- |
+| Not checked | A wire of the run has no current entered (enter 0 for one that carries none worth heating), has a gauge or insulation the ampacity table does not list, or the cable has not been compared with the parts yet, or a part it goes through has no material or a material with no temperature limit. It is never Pass while any of that is so. |
+| Pass | Every wire has a current and a rating, no wire is over its allowance, and each part the cable goes through takes the heat: the wire is at least 10 degrees under the material's limit, or the part's opening is wide enough that air carries the drop. |
+| Fail | A wire carries more than the table allows (it would run hotter than its insulation is rated for), or the wire is within 10 degrees of a part's heat limit (or over it). The row gives a larger opening and a sleeve or grommet, with the working. |
+| Out of date | A current, a gauge, an insulation rating, a route, a placement or a part (and so its material) changed after the cables were compared with the parts. |
+
+**Where the ratings come from.** `data/wire-ratings.seed.json`, read by `src/precision/wireRatings.ts`, holds the *Base Ampacities* table of Allied Wire & Cable, a GCG company, "Ampacities and Correction Factors" (https://www.awcwire.com/customersupport/techinfo/ampacities-and-correction-factors, read 2026-12-17): the current each AWG size carries as one of no more than three current-carrying conductors, for 105 °C, 200 °C and 250 °C insulation, in 40 °C air. The page bases its tables on the 1999 National Electrical Code (articles 310-15 to 310-84) and on Neher and McGrath, AIEE paper 57-660 (1957), and says they are a starting point. It lists 24 to 4 AWG, so a 26 AWG or 28 AWG data wire has no rating and reads Not checked rather than getting one made up. It has no 60, 75 or 90 °C column: a PVC wire rated 80 °C is not in it, and choosing 105 °C for one overstates what it carries. The same page prints the factor for more than three current-carrying conductors (4 to 6: 0.8, 7 to 9: 0.7, 10 to 20: 0.5, and so on), which is applied to a run's wires.
+
+**How warm a wire gets.** The table gives the current at which a wire reaches its insulation's rating in 40 °C air. Heat made in a wire goes with the square of the current, so at a smaller current it rises by that share of the rated rise:
+
+> temperature = 40 °C + (insulation rating - 40 °C) × (current ÷ allowed current)²
+
+This is the usual first-order approximation (heat made goes with the square of the current, heat lost with the rise above the air), the one ampacities are derated for ambient temperature with. It is for a wire in a cable, in the table's 40 °C air, and it does not use the page's own ambient correction factors. A wire given more current than the table allows is hotter than its insulation is rated for, which is a Fail on its own. The ambient is the table's 40 °C; a cooler room makes the estimate high.
+
+**Against a part.** The limit of the material a cable goes through is the catalog's heat deflection temperature for a plastic (PETG 70 °C, PLA 55 °C, SLA resin 55 °C, PA12 95 °C, carbon-fiber nylon 120 °C) and the service temperature limit for a metal (`schema/materials.json`). The wire is kept 10 degrees under it, an allowance for the table being a starting point (`HEAT_MARGIN_C` in `src/precision/wireHeat.ts`). A wire warmer than that is given:
+
+- **A larger opening.** The air between the bundle and the wall of a hole carries heat by conduction: the temperature drops by `q ln(D ÷ d) ÷ (2π k)`, with `q` the heat the cable's wires make each metre (current squared times the resistance of copper at the wire's temperature), `d` the cable's diameter, `D` the hole's and `k` = 0.0263 W/(m·K) for still air. Solving for the drop the wire needs gives `D = d × e^(2π k drop ÷ q)`. It takes the wall to carry the heat away and leaves out moving air, so treat it as a minimum. Where the part already has an opening that wide the check passes. The opening the check suggests is sized in the one place that sizes an opening for a cable, the hole a review proposes (`holeDiameterMm`): the cable, its clearance, and what the heat asks for beyond that, rounded up to a tenth of a millimetre; and the review of a hole or groove for the cable takes the same extra room.
+- **A sleeve or grommet** in the opening, rated for at least the wire's temperature, so the plastic does not touch it. A thicker wire, which runs cooler, also answers it.
+
+![A warm 20 AWG wire through a PETG part: the row says how warm, what the plastic takes, an opening or a sleeve, and opens onto its working](screenshots/wire-heat.png)
+
+For a warm 20 AWG wire (two of them at 10 A, 105 °C insulation) through PETG: 78.5 °C against 60 °C, so the opening should be at least about 4 mm across for the 2.7 mm cable, or a sleeve rated for 79 °C.
+
+Copper is taken as annealed copper (resistivity 1.7241e-8 ohm metres at 20 °C, IEC 60028 and ASTM B193; temperature coefficient 0.00393 per kelvin, ASTM B193); wire size is the AWG definition (ASTM B258); the conductivity of air is for 300 K from Incropera and DeWitt, *Fundamentals of Heat and Mass Transfer*, table A.4. Temperatures and currents are shown through `src/units` (°C or °F, A or mA), and a rise in temperature is converted as a difference (10 °C more is 18 °F more). Each figure is under **How it was worked out** on the row.
+
+**What it does not do.** It is not a thermal simulation: no heat spreading in the part, no air moving, no wires bundled tightly against it beyond the table's factor, no wire resting on a part with no hole (only the parts a cable goes through are judged), and no change of the temperature with a different room. Hole sizing for the Proposals queue reads the opening this gives: `openingForHeat` and `judgeHeat` in `src/precision/wireHeat.ts`.
 
 ## Cockpit wiring
 

@@ -98,11 +98,20 @@ export function connectPins(assembly: AssemblyDocument, pairs: [NetPin, NetPin][
   });
 }
 
-export function updateNet(assembly: AssemblyDocument, netId: string, change: Partial<Pick<Net, 'name' | 'signal' | 'gaugeAwg'>>): AssemblyDocument {
+/** What may change about a net. A null current or insulation rating clears it: no current has been entered, and the insulation is the lowest the ampacity table lists. */
+export type NetChange = Partial<Pick<Net, 'name' | 'signal' | 'gaugeAwg'>> & { currentA?: number | null; insulationC?: number | null };
+export function updateNet(assembly: AssemblyDocument, netId: string, change: NetChange): AssemblyDocument {
   return editDocument(assembly, draft => {
     const net = draft.nets.find(item => item.id === netId);
     if (!net) throw Error('That net is no longer in the assembly.');
-    Object.assign(net, change);
+    const { currentA, insulationC, ...plain } = change;
+    if (currentA !== undefined && currentA !== null && !(Number.isFinite(currentA) && currentA >= 0 && currentA <= 1000)) throw Error('Enter a current from 0 to 1000 amperes, or leave it blank.');
+    Object.assign(net, plain);
+    // Absent, not null: a net that says nothing about its current is one nobody has entered.
+    if (currentA === null) delete net.currentA;
+    else if (currentA !== undefined) net.currentA = currentA;
+    if (insulationC === null) delete net.insulationC;
+    else if (insulationC !== undefined) net.insulationC = insulationC;
   });
 }
 

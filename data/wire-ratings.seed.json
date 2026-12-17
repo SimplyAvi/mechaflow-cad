@@ -1,0 +1,47 @@
+{
+  "source": {
+    "id": "allied-wire-ampacities",
+    "title": "Ampacities and Correction Factors, Base Ampacities table",
+    "publisher": "Allied Wire & Cable, a GCG company",
+    "url": "https://www.awcwire.com/customersupport/techinfo/ampacities-and-correction-factors",
+    "retrieved": "2026-12-17",
+    "basis": "Allowable ampacities of insulated conductors, not more than three current-carrying conductors in a raceway or cable, based on an ambient temperature of 40 °C (104 °F). The publisher points to the National Electrical Code (1999 edition, articles 310-15 to 310-84) and to Neher and McGrath, AIEE paper 57-660 (1957), and says the tables are a starting point: installation, environment, conductor count and insulation change the real figure."
+  },
+  "ambientC": 40,
+  "insulationC": [105, 200, 250],
+  "insulationNotes": {
+    "105": "105 °C insulation, bare or tin-coated copper",
+    "200": "200 °C insulation (silicone, PTFE and the like), bare, tin, silver or nickel-coated copper",
+    "250": "250 °C insulation, nickel-coated copper"
+  },
+  "rows": [
+    { "awg": 24, "amps": [6.6, 7.2, 8] },
+    { "awg": 22, "amps": [9, 9.6, 10.8] },
+    { "awg": 20, "amps": [13, 14, 15] },
+    { "awg": 18, "amps": [17, 18, 20] },
+    { "awg": 16, "amps": [22, 24, 26] },
+    { "awg": 14, "amps": [34, 36, 39] },
+    { "awg": 12, "amps": [43, 45, 54] },
+    { "awg": 10, "amps": [55, 60, 73] },
+    { "awg": 8, "amps": [76, 83, 93] },
+    { "awg": 6, "amps": [96, 110, 117] },
+    { "awg": 4, "amps": [120, 125, 148] }
+  ],
+  "bundle": {
+    "note": "NEC Table 310-15(b)(2)(a) as the same page prints it: with more than three current-carrying conductors in a cable, the ampacities are multiplied by this.",
+    "factors": [
+      { "from": 4, "to": 6, "factor": 0.8 },
+      { "from": 7, "to": 9, "factor": 0.7 },
+      { "from": 10, "to": 20, "factor": 0.5 },
+      { "from": 21, "to": 30, "factor": 0.45 },
+      { "from": 31, "to": 40, "factor": 0.4 },
+      { "from": 41, "to": null, "factor": 0.35 }
+    ]
+  },
+  "constants": {
+    "copperResistivity20COhmM": { "value": 1.7241e-8, "source": "Annealed copper standard (100 % IACS), IEC 60028 and ASTM B193" },
+    "copperTemperatureCoefficientPerK": { "value": 0.00393, "source": "Annealed copper at 20 °C, ASTM B193" },
+    "airConductivityWPerMK": { "value": 0.0263, "source": "Air at 300 K and 1 atm, Incropera and DeWitt, Fundamentals of Heat and Mass Transfer, table A.4" },
+    "conductorDiameter": { "formula": "0.127 mm x 92^((36 - AWG) / 39)", "source": "The American Wire Gauge definition, ASTM B258" }
+  }
+}

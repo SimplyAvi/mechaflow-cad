@@ -365,3 +365,28 @@ describe('harness exports', () => {
     ].join('\n'));
   });
 });
+
+describe('the current of a wire', () => {
+  const base = () => connectPins(assemblyOf([plate('A', [60, 40, 10], [{ id: 'out', pins: ['V+', 'GND'], face: 'end' }]), [0, 0, 0]], [plate('B', [60, 40, 10], [{ id: 'out', pins: ['V+', 'GND'], face: 'end' }]), [200, 0, 0]]),
+    ['V+', 'GND'].map(pin => [{ instanceId: 'A', portId: 'out', pin }, { instanceId: 'B', portId: 'out', pin }] as [NetPin, NetPin]));
+
+  it('is nothing until it is entered, is kept as entered, and clears when it is emptied', () => {
+    const assembly = base();
+    expect(assembly.nets[0]).not.toHaveProperty('currentA');
+    const entered = updateNet(assembly, assembly.nets[0].id, { currentA: 2.5, insulationC: 200 });
+    expect(entered.nets[0]).toMatchObject({ currentA: 2.5, insulationC: 200 });
+    expect(entered.nets[1]).not.toHaveProperty('currentA');
+    const kept = openDocument(JSON.parse(JSON.stringify(saveDocument(entered))));
+    expect(kept.document).toMatchObject({ nets: [{ currentA: 2.5, insulationC: 200 }, {}] });
+    const cleared = updateNet(entered, entered.nets[0].id, { currentA: null, insulationC: null });
+    expect(cleared.nets[0]).not.toHaveProperty('currentA');
+    expect(cleared.nets[0]).not.toHaveProperty('insulationC');
+    // Zero is a current: a wire that carries none worth heating, and says so.
+    expect(updateNet(assembly, assembly.nets[0].id, { currentA: 0 }).nets[0].currentA).toBe(0);
+  });
+
+  it('refuses a current no wire carries', () => {
+    const assembly = base();
+    for (const currentA of [-1, 1001, Number.NaN, Infinity]) expect(() => updateNet(assembly, assembly.nets[0].id, { currentA })).toThrow(/0 to 1000 amperes/);
+  });
+});

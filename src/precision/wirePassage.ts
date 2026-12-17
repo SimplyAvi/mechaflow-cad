@@ -8,7 +8,7 @@
  * 'near' one that would take it, gets no proposal and is told which hole it is.
  *
  * The room an opening is given is the bundle plus `OPENING_CLEARANCE_MM`, plus `PassageAllowance.extraMm`.
- * The allowance is where wire heat (W3) enlarges the opening or asks for a sleeve: nothing sets it yet. */
+ * The allowance is where wire heat (`wireHeat.ts`) enlarges the opening: the heat check's larger opening is sized here too. */
 
 import { Triangle, Vector3 } from 'three';
 import { toFaceUV } from '../kernel/references';
@@ -47,7 +47,7 @@ const SHALLOW = 0.9;
 /** The plane a cable goes in at is this near, along the cable, to where its bundle first meets the part. */
 const ENTRY_REACH_MM = 10;
 
-/** Extra room asked of an opening beyond the bundle and the standing clearance. Wire heat will set this. */
+/** Extra room asked of an opening beyond the bundle and the standing clearance. Wire heat sets this (`heatAllowance`). */
 export interface PassageAllowance { extraMm: number; why: string | null }
 export const noAllowance: PassageAllowance = { extraMm: 0, why: null };
 
@@ -300,10 +300,10 @@ export interface PassageContext {
 }
 
 /** The crossing a proposal is for, in the cables as they were checked. */
-export function crossingIn(result: WireFitResult, crossingId: string): { crossing: WireCrossing; bundleMm: number; names: [string, string] } | null {
+export function crossingIn(result: WireFitResult, crossingId: string): { crossing: WireCrossing; bundleMm: number; names: [string, string]; runKey: string } | null {
   for (const run of result.runs) {
     const crossing = run.crossings.find(item => item.id === crossingId);
-    if (crossing) return { crossing, bundleMm: run.bundleMm, names: run.names };
+    if (crossing) return { crossing, bundleMm: run.bundleMm, names: run.names, runKey: run.key };
   }
   return null;
 }
@@ -349,7 +349,7 @@ export async function proposePassage(
     `Accepting this changes ${part.name} from revision ${part.revision} to ${next.revision}${sharers(assembly, part, instance)}. ${plan.kind === 'hole' ? 'Its drawing is made from the part, so the hole callout appears with no edit' : 'Its drawing is made from the part, so the groove shows in its views with no edit'}, and the cable check follows the new part. Undo takes the whole change back.`,
     ...await warnings(part, before, next, after),
     ...outOfDate(assembly, part),
-    'Wire heat is not looked at: a wire that carries current warms, and a plastic part may need a wider opening or a sleeve.',
+    allowance.why ?? 'Wire heat is not looked at: a wire that carries current warms, and a plastic part may need a wider opening or a sleeve.',
   ];
   const proposal: Proposal<AssemblyChange> = {
     id: `${group}:passage`, title: `${plan.kind === 'hole' ? 'Drill a hole' : 'Cut a groove'} for the ${names[0]} to ${names[1]} cable in ${part.name}`,

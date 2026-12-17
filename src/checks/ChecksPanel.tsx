@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { FigureWorking } from '../precision/FigureWorking';
 import { FindingList } from '../precision/FindingList';
+import { useUnits } from '../units/UnitsContext';
 import type { Finding } from '../precision/findings';
 import type { PartCheck } from '../precision/useChecks';
 import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
@@ -45,12 +47,18 @@ function Figures({ title, figures }: { title: string; figures: NonNullable<Check
   </table>;
 }
 
+/** How a figure of the row was worked out, folded away until it is wanted, in the project's units. */
+function Working({ working }: { working: NonNullable<CheckEntry['working']> }) {
+  return <FigureWorking source={working.source} steps={working.steps} units={useUnits()} />;
+}
+
 export interface RowProps {
   title: string;
   state: CheckEntry['state'];
   why: string;
   fix?: string;
   figures?: CheckEntry['figures'];
+  working?: CheckEntry['working'];
   remedies?: Remedy[];
   onRemedy?: (remedy: Remedy) => void;
   show: ShowTarget;
@@ -62,7 +70,7 @@ export interface RowProps {
   children?: React.ReactNode;
 }
 
-export function Row({ title, state, why, fix, figures, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
+export function Row({ title, state, why, fix, figures, working, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
   return <li className={`check-row is-${state}${pressed ? ' is-shown' : ''}`}>
     <div className="check-head">
       <h4>{title}</h4>
@@ -71,6 +79,7 @@ export function Row({ title, state, why, fix, figures, remedies, onRemedy, show,
     {meta && <p className="check-meta">{meta}</p>}
     <p className="check-why">{why}</p>
     {figures && <Figures title={title} figures={figures} />}
+    {working && <Working working={working} />}
     {fix && <p className="check-fix"><strong>Suggested fix</strong> {fix}</p>}
     {onRemedy && remedies && remedies.length > 0 && <div className="check-remedies">
       {remedies.map(remedy => <button key={remedy.label} type="button" aria-label={`${remedy.label} (${title})`} onClick={() => onRemedy(remedy)}>{remedy.label}</button>)}
@@ -179,7 +188,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
         {report.checks.length > 0 && <>
           <h3>Checks</h3>
           <ul className="check-list" aria-label="Checks">
-            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} figures={entry.figures} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
+            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} figures={entry.figures} working={entry.working} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
               onShow={onShow} source={entry.source}>{detail(entry)}</Row>)}
           </ul>
         </>}

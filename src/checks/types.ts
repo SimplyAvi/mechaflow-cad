@@ -82,6 +82,8 @@ export interface CheckEntry {
   fix?: string;
   /** The working behind the verdict, line by line, for a check made of several limits. */
   figures?: { caption: string; rows: CheckFigure[] };
+  /** How a figure of it was worked out, one step each, and where it comes from: shown folded under the row. */
+  working?: { source: string; steps: string[] };
   /** Fixes it can propose for review. */
   remedies?: Remedy[];
   show: ShowTarget;

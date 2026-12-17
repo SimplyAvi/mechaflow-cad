@@ -3680,6 +3680,20 @@
           "title": "Pins",
           "type": "array"
         },
+        "currentA": {
+          "default": null,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Currenta",
+          "type": "number"
+        },
+        "insulationC": {
+          "default": null,
+          "maximum": 450,
+          "minimum": 60,
+          "title": "Insulationc",
+          "type": "integer"
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -5764,7 +5778,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.22",
+      "const": "2.23",
       "title": "Schema Version",
       "type": "string"
     },
