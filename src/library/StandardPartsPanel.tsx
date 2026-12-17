@@ -16,6 +16,9 @@ import { removeInstance } from '../precision/mates';
 import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
 import { DriverCoolingSection } from './DriverCooling';
 import { setDriverCooling, type Cooling } from './driverCheck';
+import { gripperOf } from '../precision/grasp';
+import { GripSection } from './GripCheck';
+import { gripperServo, setGripCheck, type GripCheck } from './gripForce';
 import { MotorDriveSection, type MotorContext } from './MotorDrive';
 import { setMotorDrive, type MotorDrive } from './motorTorque';
 import type { UserRecord } from './records';
@@ -406,7 +409,7 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
   </section>;
 }
 
-function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onCool, onRemove, onChangeScrews }: {
+function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onCool, onGrip, onRemove, onChangeScrews }: {
   assembly: AssemblyDocument;
   library: PinnedView;
   motor: Omit<MotorContext, 'library'>;
@@ -417,6 +420,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
   onDrive: (placed: Placed, drive: MotorDrive, announcement: string) => void;
   onCool: (placed: Placed, cooling: Cooling | null, announcement: string) => void;
+  onGrip: (placed: Placed, grip: GripCheck, announcement: string) => void;
   onRemove: (placed: Placed) => void;
   onChangeScrews: (jointIds: string[], thread: string) => void;
 }) {
@@ -433,6 +437,8 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   const item = chosen.item;
   const result = item && checkSelection(item, chosen.instance.demand);
   const joint = joints.find(found => found.id === chosen.instance.id);
+  const gripper = gripperOf(assembly);
+  const isGripperServo = Boolean(gripper && gripperServo(assembly, gripper, library)?.id === chosen.instance.id);
 
   return <div className="parts-scroll">
     <ul className="parts-placed" aria-label="Standard parts in this assembly">
@@ -454,6 +460,8 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
         {item.category === 'driver' && <DriverCoolingSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}:${JSON.stringify(assembly.nets)}`} assembly={assembly}
           placed={chosen} locked={locked} library={library} onChange={(cooling, announcement) => onCool(chosen, cooling, announcement)} />}
         <DemandForm key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.demand)}`} placed={{ ...chosen, item }} locked={locked} onSave={demand => onDemand(chosen, demand)} />
+        {isGripperServo && <GripSection key={`grip:${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
+          placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(grip, announcement) => onGrip(chosen, grip, announcement)} />}
         {item.category === 'motor' && <MotorDriveSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
           placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(drive, announcement) => onDrive(chosen, drive, announcement)} />}
         <div className="parts-result" role="status">
@@ -583,6 +591,9 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
   const cool = (entry: Placed, cooling: Cooling | null, announcement: string) => {
     documents.apply(setDriverCooling(assembly!, entry.instance.id, cooling), 'Driver cooling', announcement);
   };
+  const grip = (entry: Placed, value: GripCheck, announcement: string) => {
+    documents.apply(setGripCheck(assembly!, entry.instance.id, value), 'Grip check', announcement);
+  };
   const remove = (entry: Placed) => {
     // The control goes with the part; focus stays in the panel.
     panel.current?.querySelector<HTMLElement>('.parts-views [aria-pressed="true"]')?.focus();
@@ -633,7 +644,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
     </div>
     {view === 'check' && (placed.length
-      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onCool={cool} onRemove={remove} onChangeScrews={onChangeScrews} />
+      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onCool={cool} onGrip={grip} onRemove={remove} onChangeScrews={onChangeScrews} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
       ? <MaterialsView assembly={assembly} view={library.view} onDownload={download} />

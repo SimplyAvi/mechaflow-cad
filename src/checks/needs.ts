@@ -13,16 +13,16 @@ export const requiredSafetyFactor = (charter: Charter | null | undefined): { val
   ({ value: requiredSafetyFactorOf(charter), basis: charter?.requiredSafetyFactor !== undefined ? 'set' : 'default' });
 
 /** The needs that are judged now, in the order they are listed. */
-export const judgedNeeds: readonly NeedId[] = ['payload', 'reach', 'cycle-time', 'weight-limit', 'budget', 'safety-factor'];
+export const judgedNeeds: readonly NeedId[] = ['payload', 'reach', 'cycle-time', 'weight-limit', 'budget', 'grip-force', 'safety-factor'];
 
 const needNames: Record<NeedId, string> = {
-  payload: 'Payload', reach: 'Reach', 'cycle-time': 'Cycle time', 'weight-limit': 'Weight limit', budget: 'Budget', 'safety-factor': 'Required safety factor',
+  payload: 'Payload', reach: 'Reach', 'cycle-time': 'Cycle time', 'weight-limit': 'Weight limit', budget: 'Budget', 'grip-force': 'Grip force', 'safety-factor': 'Required safety factor',
 };
 
 /** The need a stated requirement is, when it is one of those judged. */
 export function needIdOf(requirementId: string): NeedId | null {
   switch (requirementId) {
-    case 'payload': case 'reach': case 'budget': return requirementId;
+    case 'payload': case 'reach': case 'budget': case 'grip-force': return requirementId;
     case 'cycle-time': return 'cycle-time';
     case 'mass-budget': case 'weight-limit': return 'weight-limit';
     default: return null;
@@ -42,6 +42,10 @@ const unjudged: Record<NeedId, { why: string; fix?: string }> = {
   },
   'weight-limit': { why: 'The weight limit is recorded, but the design has not been weighed against it.', fix: 'Place the parts and give each a material.' },
   budget: { why: 'Only an assembly of standard parts with list prices can be set against the budget, and none is open.' },
+  'grip-force': {
+    why: 'Nothing has been checked against it yet.',
+    fix: 'Mate two jaws to a pinion on the gripper body, choose a servo for it, and check the grip in Standard parts, Check.',
+  },
   'safety-factor': {
     why: 'Nothing has been checked against it yet.',
     fix: 'Solve a study of a part, or state the load a standard part carries and check it.',
@@ -75,6 +79,7 @@ function statedText(need: StatedNeed, units: Units): string {
   try {
     if (need.id === 'payload' || need.id === 'mass-budget' || need.id === 'weight-limit') return units.text('mass', toStored('mass', Number(need.value), need.unit ?? 'kg'));
     if (need.id === 'reach') return units.text('length', toStored('length', Number(need.value), need.unit ?? 'm'));
+    if (need.id === 'grip-force') return units.text('force', toStored('force', Number(need.value), need.unit ?? 'N'));
   } catch {
     // A unit this does not know is shown as it was written.
   }
@@ -100,6 +105,11 @@ export function judgeNeeds(stated: ReadonlyMap<string, StatedNeed>, safetyFactor
       rows.push({ id: need, need, label: needNames[need], text: statedText(item, units), basis: item.basis });
       done.add(need);
     }
+  }
+  // A gripper holds the payload whether or not a grip force was stated, so its need is listed once a check bears on it.
+  if (!done.has('grip-force') && checks.some(check => check.needs.includes('grip-force'))) {
+    rows.splice(rows.findIndex(row => row.need === 'safety-factor'), 0, { id: 'grip-force', need: 'grip-force', label: needNames['grip-force'], text: 'enough to hold the payload by friction', basis: 'Worked out' });
+    done.add('grip-force');
   }
   // What else was stated is listed too, so nothing the user said goes unmentioned.
   for (const item of stated.values()) {

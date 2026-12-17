@@ -114,6 +114,7 @@ export const robotArm: Journey = {
     shared.solveStudy('arm', 'Shoulder'),
     // After the study steps, which carry on in the document the one before left open.
     shared.gripperInHand('arm', sentence, industrial),
+    shared.gripCheck('arm'),
     shared.fabricationLabels('arm', 'Elbow'),
     shared.partDrawing('arm', 'Elbow'),
     shared.sourcing('arm', 'Elbow'),

@@ -3814,6 +3814,127 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
   },
 });
 
+/** The gripper's servo against the payload: the force each jaw needs by friction and the force the servo gives through the
+ * pinion, judged in Checks as the grip force need, with the working, the servos that would carry it and the jaws' travel
+ * against the width of the part. A hand calculation, an estimate. Continues in the gripper `gripperInHand` left open. */
+export const gripCheck = (id: string): Step => ({
+  id: `${id}.grip-check`,
+  title: 'The gripper\u2019s servo is judged against the payload: the force each jaw needs against what the servo gives through the pinion, with its working, the servos that carry it and the jaw travel against the part, as the grip force need',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Standard parts').click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    await parts.getByRole('list', { name: 'Standard parts in this assembly' }).getByRole('button', { name: /^Gripper actuator/ }).click();
+    const grip = parts.getByRole('region', { name: /^The grip of Gripper actuator/ });
+    await expect(grip).toContainText('stall rating, which a servo cannot hold');
+    await expect(grip.getByRole('textbox', { name: 'Share of a stall torque to count (%)' })).toHaveValue('50');
+
+    // Nothing is assumed for the pads: without a friction there is nothing to check.
+    await grip.getByRole('button', { name: 'Check the grip' }).click();
+    await expect(grip.getByRole('alert')).toContainText('The pad friction is a number above 0');
+    await expect(grip.getByRole('combobox', { name: 'Pad friction (\u03bc)' })).toBeFocused();
+
+    // Plain plastic pads on the 5 lb payload: 2 \u00d7 2.27 kg \u00d7 9.81 m/s\u00b2 \u00f7 (2 \u00d7 0.3) = 74.1 N on each jaw, against the 5.36 N the SG92R's stall torque gives.
+    await grip.getByRole('combobox', { name: 'Pad friction (\u03bc)' }).fill('0.3');
+    await grip.getByRole('textbox', { name: /^Width of the part/ }).fill('50');
+    await grip.getByRole('button', { name: 'Check the grip' }).click();
+    const force = grip.getByRole('status', { name: /^Grip force for Gripper actuator/ });
+    await expect(force).toContainText('Fail');
+    await expect(force).toContainText(/Each jaw has to press with 74\.1 N: 2\.27 kg .* \u00f7 \(2 jaws \u00d7 friction 0\.3\) \u00d7 safety factor 2 = 74\.1 N/);
+    await expect(force).toContainText(/a stall rating that cannot be held, so 50% of it counts: 0\.123 N\u00b7m/);
+    await expect(force).toContainText(/Through a pinion of 8 mm radius at 70% efficiency that is 5\.36 N on each jaw: short by 93%/);
+    await expect(force).toContainText('No library servo carries it at a pinion radius of 8 mm. MG996R');
+    await expect(force).toContainText('a hand calculation');
+    const working = force.locator('details.figure-working');
+    await working.locator('summary').click();
+    await expect(working).toContainText('parker.com/parkerimages/automation/cat/English/1835cint.pdf');
+    await expect(working).toContainText('assumptions, not measurements');
+
+    // The jaws open to 65.1 mm and close to 40 mm, around a 50 mm part.
+    const travel = grip.getByRole('status', { name: /^Jaw travel for Gripper actuator/ });
+    await expect(travel).toContainText('Pass');
+    await expect(travel).toContainText(/open to 65\.1 mm and close to 40 mm, around the 50 mm part/);
+    await page.screenshot({ path: context.outputPath('grip-check.png') });
+    await grip.getByRole('heading', { name: 'What it has to hold' }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: context.outputPath('grip-check-form.png') });
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+
+    // The Checks panel judges the same, and grip force is a need judged by it.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const rows = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem');
+    const row = rows.filter({ hasText: 'grip force against the payload' });
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText('short by 93%');
+    await expect(rows.filter({ hasText: 'jaw travel against the part width' })).toContainText('Pass');
+    const needs = checks.getByRole('list', { name: 'Needs' }).getByRole('listitem');
+    const need = needs.filter({ has: page.getByRole('heading', { name: 'Grip force', exact: true }) });
+    await expect(need).toContainText('Fail');
+    await expect(need).toContainText('enough to hold the payload by friction');
+
+    // Show me opens the servo's own check.
+    await row.getByRole('button', { name: /^Show me/ }).click();
+    await expect(parts.getByRole('region', { name: /^The grip of Gripper actuator/ })).toBeVisible();
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+
+    // A smaller pinion on both jaws changes what the grip was worked out from, and the row says so.
+    await ribbonTab(page, 'Assembly');
+    const mates = await featureTree(page);
+    const rack = page.getByRole('form', { name: 'Rack and pinion' });
+    for (const slider of [/^Slider 1\b/, /^Slider 2\b/]) {
+      await mates.getByRole('button', { name: slider }).click();
+      await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('4');
+      await rack.getByRole('button', { name: 'Update rack and pinion' }).click();
+      await expect(rack).toContainText('Moved by the turn of Revolute 1');
+    }
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    await expect(row).toContainText('Out of date');
+    await expect(row).toContainText(/It was worked out when each jaw had to press with 74\.1 N/);
+    await expect(checks).toContainText(/\d+ to fix/);
+    await expect(needs.filter({ has: page.getByRole('heading', { name: 'Grip force', exact: true }) })).toContainText('Out of date');
+
+    // A rubber pad and the smaller pinion: the SG92R still falls short, and the library servo that carries it is named.
+    await row.getByRole('button', { name: /^Show me/ }).click();
+    await grip.getByRole('combobox', { name: 'Pad friction (\u03bc)' }).fill('0.6');
+    await grip.getByRole('button', { name: 'Check the grip' }).click();
+    await expect(force).toContainText('Fail');
+    await expect(force).toContainText(/Each jaw has to press with 37\.1 N/);
+    await expect(force).toContainText(/that is 10\.7 N on each jaw: short by 71%/);
+    const carriers = grip.getByRole('list', { name: 'Library servos that carry the grip' });
+    await expect(carriers.getByRole('listitem')).toHaveCount(1);
+    await expect(carriers).toContainText(/MG996R.*40\.3 N per jaw/);
+
+    // With the stronger servo in its place, the same grip holds.
+    await parts.getByRole('button', { name: 'Remove from assembly' }).click();
+    await parts.getByRole('button', { name: 'Library', exact: true }).click();
+    await insertFromLibrary(parts, 'MG996R', /MG996R/);
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+    await ribbonTab(page, 'Assembly');
+    await mateParts(context, ['Gripper body', '+X face'], ['MG996R metal gear servo (TowerPro)', '\u2212X face'], 'Fastened');
+    await documentCommand(page, 'Standard parts').click();
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    await parts.getByRole('list', { name: 'Standard parts in this assembly' }).getByRole('button', { name: /^MG996R/ }).click();
+    const strong = parts.getByRole('region', { name: /^The grip of MG996R/ });
+    await strong.getByRole('combobox', { name: 'Pad friction (\u03bc)' }).fill('0.6');
+    await strong.getByRole('button', { name: 'Check the grip' }).click();
+    const holds = strong.getByRole('status', { name: /^Grip force for MG996R/ });
+    await expect(holds).toContainText('Pass');
+    await expect(holds).toContainText(/that is 40\.3 N on each jaw: 9% to spare/);
+    await page.screenshot({ path: context.outputPath('grip-check-pass.png') });
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    await expect(rows.filter({ hasText: 'grip force against the payload' })).toContainText('Pass');
+    await expect(needs.filter({ has: page.getByRole('heading', { name: 'Grip force', exact: true }) })).toContainText('Pass');
+    await leaveWorkspace(context);
+  },
+});
+
 /** A machinist's drawing of a drilled part: dimensioned from datums, checked, toleranced,
  * exported, and kept with the part. */
 export const partDrawing = (id: string, part: string): Step => ({
