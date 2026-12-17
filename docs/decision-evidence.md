@@ -37,6 +37,35 @@ The report has an **Evidence behind the decisions** table, and so does its Markd
 
 The saved shape is in the [document schema](document-schema.md#decisions): an optional `evidence` list on a decision, each `analysis` naming its `check`, each `hand-calculation` showing its `steps`.
 
+## Each figure and its working
+
+Every figure an option is compared by opens onto **How it was worked out**: the kind of source it is, and the steps, one each. The same is under the weight on the part panel, in the design tree and in the report (**How each figure was worked out, and what kind of source it is**, under each decision's table).
+
+| Figure | Source it reads as |
+| --- | --- |
+| Mass, deflection, stress, yield over stress | Hand calculation, each step shown |
+| Stiffness, yield strength, temperature limit (catalog) | Rule of thumb: a typical figure looked up, not worked out for this part |
+| A figure a solver run made | Analysis result |
+| A weight you typed after weighing the part | Your word |
+
+The working is kept as sentences in the metric text of the figure's `method`, one step to a sentence, and is shown in the project's units (`src/precision/evidence.ts`, `figureSource`).
+
+### One weight
+
+A decision's mass is the weight the part panel shows for the same shape (`weighShape`, `src/precision/printedMaterial.ts`, which [weights](weights.md) also use). An option made by FDM printing, or a part whose own process is FDM, is a **printed estimate**: a 1.2 mm solid shell and the infill share inside, at the part's own infill (the profile's 20% for a part not yet printed, which the working says). Anything else is **solid**. The solid figure is in the working ("If it were solid it would weigh 203.2 g"). In episode 3's plate the decision table and the part panel both read 71.85 g, printed estimate, and 203.2 g if solid; `learning.test.tsx` asserts it. A decision recorded before this change keeps the solid figure it recorded; revise it to bring it in line.
+
+The deflection and stress estimates still carry the part's own weight as solid, the way the solver loads it.
+
+## Learning
+
+The **Learning** switch in the ribbon's View group is a setting of the person, kept in this browser or desktop profile (`mechaflow.learning`) and not in any project or export. It is off until turned on.
+
+While it is on:
+
+- Analysis is never asked for. The decision form no longer says a study would add a deflection and a stress, and links to Checks sit under a collapsed **Link analysis (optional)**. The report's Open items do not list the analyses MechaFlow does not do; the table of them stays.
+- Claims are as honest as ever. A choice nobody analyzed still reads **Chosen by you, not analyzed**, with the added line that analysis is not needed here, and "approved" is still said only when a linked check passes and is current.
+- Every figure keeps its working, and the report says Learning is on.
+
 ## Not here yet
 
-The Learning switch (analysis never required, prompts hidden), the same weight with its working everywhere, and the part-page roll-up are separate tasks (E2, R1 of the episode 3 plan).
+The part-page roll-up is a separate task (R1 of the episode 3 plan).

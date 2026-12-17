@@ -5,7 +5,7 @@ import { isLibraryPart } from '../library/part';
 import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partWeight } from './massProperties';
-import { basisSummary, PlanCoverageNote, WeightValue, weightNote } from './WeightFigure';
+import { basisSummary, PlanCoverageNote, WeightValue, WeightWorking, weightNote } from './WeightFigure';
 import { processes } from './processRules';
 import {
   anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
@@ -369,6 +369,7 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
       {part.manufacturing && <div><dt>Process</dt><dd>{processes[part.manufacturing.process].name}</dd></div>}
     </dl>
     {weight && <p className="panel-note weight-note">{weightNote(weight, system)}</p>}
+    {weight && <WeightWorking weight={weight} units={system} />}
     <label className="panel-field">Motion role
       <select value={role ?? ''} aria-describedby="motion-role-note" onChange={event => assembling.setRole(instanceId, event.target.value as MotionRole)}>
         {role === null && <option value="" disabled>Not solved</option>}

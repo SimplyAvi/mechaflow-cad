@@ -29,6 +29,7 @@
     "arm.kernel-features",
     "arm.keyboard-model",
     "arm.keyboard-selection",
+    "arm.learning-mode",
     "arm.mate-moves-chain",
     "arm.motion-semantics",
     "arm.motor-check",

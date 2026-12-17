@@ -8,7 +8,7 @@ import { poseMatrix } from './mates';
 import { nodeInstances } from './nodeParts';
 import { createGeometry, volumeMm3, type SolidFeature, type Vec3 } from './model';
 import { volumeAndArea } from './printChecks';
-import { filamentMm3 } from './printedMaterial';
+import { weighShape } from './printedMaterial';
 import { solidExtent, solidFeature, type Rebuilt } from './partSolid';
 
 /** The material table generated from the backend catalog. */
@@ -32,9 +32,11 @@ export interface Weight {
   beside: { kg: number; basis: 'solid' | 'printed' } | null;
   /** The infill share a printed estimate is made at. */
   infillPercent: number | null;
+  /** How it was worked out, one step each, in metric prose for `units.prose`. Empty for a published or measured figure. */
+  steps: string[];
 }
 
-const surfaceAreaMm2 = (feature: SolidFeature): number => {
+export const surfaceAreaMm2 = (feature: SolidFeature): number => {
   if (feature.kind === 'mesh') return feature.solid.areaMm2;
   const geometry = createGeometry(feature), index = geometry.getIndex();
   const { areaMm2 } = volumeAndArea({ positions: geometry.getAttribute('position').array, indices: index ? index.array : null });
@@ -48,14 +50,12 @@ const surfaceAreaMm2 = (feature: SolidFeature): number => {
 function calculatedWeight(part: PartDocument, rebuilt?: Rebuilt): Weight | null {
   const feature = solidFeature(part, rebuilt), density = densityOf(part);
   if (!feature || density === null) return null;
-  const volume = volumeMm3(feature), solidKg = volume * 1e-9 * density;
   const setup = part.manufacturing;
-  if (setup?.process === 'fdm') {
-    const printedKg = filamentMm3(volume, surfaceAreaMm2(feature), setup.infillPercent) * 1e-9 * density;
-    const same = Math.abs(printedKg - solidKg) < solidKg * 1e-9;
-    return { kg: printedKg, basis: 'printed', beside: same ? null : { kg: solidKg, basis: 'solid' }, infillPercent: setup.infillPercent };
-  }
-  return { kg: solidKg, basis: 'solid', beside: null, infillPercent: null };
+  const fdm = setup?.process === 'fdm' ? setup.infillPercent : null;
+  const shape = weighShape({ volumeMm3: volumeMm3(feature), areaMm2: surfaceAreaMm2(feature), densityKgM3: density, infillPercent: fdm });
+  if (fdm === null) return { kg: shape.kg, basis: 'solid', beside: null, infillPercent: null, steps: shape.steps };
+  const same = Math.abs(shape.kg - shape.solidKg) < shape.solidKg * 1e-9;
+  return { kg: shape.kg, basis: 'printed', beside: same ? null : { kg: shape.solidKg, basis: 'solid' }, infillPercent: fdm, steps: shape.steps };
 }
 
 /** The weight of one part with the basis it rests on, or null when it is not known. A standard
@@ -64,11 +64,11 @@ function calculatedWeight(part: PartDocument, rebuilt?: Rebuilt): Weight | null 
 export function partWeight(part: PartDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): Weight | null {
   if (isStandardPart(part)) {
     const mass = itemFor(part, library)?.mass;
-    return mass ? { kg: mass.g / 1000, basis: 'published', beside: null, infillPercent: null } : null;
+    return mass ? { kg: mass.g / 1000, basis: 'published', beside: null, infillPercent: null, steps: [] } : null;
   }
   const calculated = calculatedWeight(part, rebuilt);
   if (part.measuredMassKg !== undefined) {
-    return { kg: part.measuredMassKg, basis: 'measured', beside: calculated && { kg: calculated.kg, basis: calculated.basis === 'printed' ? 'printed' : 'solid' }, infillPercent: null };
+    return { kg: part.measuredMassKg, basis: 'measured', beside: calculated && { kg: calculated.kg, basis: calculated.basis === 'printed' ? 'printed' : 'solid' }, infillPercent: null, steps: ['You weighed the part and typed the figure, which replaces any estimate.'] };
   }
   return calculated;
 }

@@ -6,6 +6,7 @@ import { useId } from 'react';
 import { type MassRollUp, type Weight, weightBasisNames } from './massProperties';
 import { type Units } from '../units/units';
 import { FDM_SHELL_MM } from './printedMaterial';
+import { FigureWorking } from './FigureWorking';
 
 const grams = (kg: number, units: Units) => units.text('mass', kg, { digits: 4 });
 
@@ -51,4 +52,11 @@ export function basisSummary(rollUp: MassRollUp): string {
     .filter(basis => rollUp.bases[basis].count)
     .map(basis => `${rollUp.bases[basis].count} ${weightBasisNames[basis].toLowerCase()}`);
   return parts.length ? `Counted: ${parts.join(', ')}.` : '';
+}
+
+/** The steps a weight was worked out in, under the source that says what kind of figure it is. */
+export function WeightWorking({ weight, units }: { weight: Weight; units: Units }) {
+  const source = weight.basis === 'measured' ? 'Your word' : weight.basis === 'published' ? 'Published by the library' : 'Hand calculation';
+  const steps = weight.basis === 'published' ? ['What the library publishes for this part.'] : weight.steps;
+  return <FigureWorking source={source} steps={steps} units={units} />;
 }

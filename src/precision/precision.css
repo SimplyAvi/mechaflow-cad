@@ -680,9 +680,22 @@
 .precision-app .decision-metrics dd { flex: none; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .decision-basis { display: inline-block; margin-left: 5px; padding: 0 5px; border: 1px dashed var(--pw-amber); border-radius: 999px; color: #8a4c06; font-size: 10px; line-height: 14px; }
 .decision-basis.is-result { border-style: solid; border-color: var(--pw-blue); color: #174f8a; }
-.decision-methods { margin-top: 8px; color: var(--pw-muted); font-size: 11px; }
-.decision-methods summary { min-height: 24px; cursor: pointer; }
-.decision-methods ul { margin: 4px 0 0; padding-left: 16px; }
+/* A figure's working: one click under it, with the kind of source it is. */
+.decision-metrics div { flex-wrap: wrap; }
+.precision-app .decision-metrics dd.decision-working { flex: 1 0 100%; margin: 0; text-align: left; }
+.figure-working { margin: 2px 0 4px; color: var(--pw-muted); font-size: 11px; }
+.figure-working summary { min-height: 24px; display: flex; align-items: center; cursor: pointer; }
+.figure-working summary:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 1px; }
+.precision-app .figure-source { margin: 2px 0; color: var(--pw-graphite); font-weight: 600; }
+.figure-source span { margin-right: 4px; color: var(--pw-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.figure-working ol { margin: 2px 0 0; padding-left: 18px; list-style: decimal; color: var(--pw-graphite); font-variant-numeric: tabular-nums; }
+.decision-analysis-optional { margin-top: 8px; color: var(--pw-muted); font-size: 12px; }
+.decision-analysis-optional summary { min-height: 28px; display: flex; align-items: center; cursor: pointer; }
+.decision-analysis-optional summary:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 1px; }
+.precision-app .decision-analysis-optional label { display: flex; gap: 6px; padding: 3px 0; cursor: pointer; }
+.precision-app .decision-analysis-optional input { width: auto; min-height: 0; flex: none; margin: 2px 0 0; accent-color: var(--pw-blue); }
+.decision-analysis-optional span { min-width: 0; overflow-wrap: anywhere; }
+.decision-analysis-optional small { display: block; color: var(--pw-muted); font-size: 11px; }
 .precision-app .decision-stale { margin: 4px 0 0; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 11px; }
 /* What a decision rests on: how far it is backed in words, then each piece of evidence with its kind. */
 .decision-standing { margin-top: 6px; }
