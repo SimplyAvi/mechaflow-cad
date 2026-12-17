@@ -19,7 +19,12 @@ export interface LayoutDirectory {
 export class ProjectError extends Error {
   constructor(public readonly status: 'missing' | 'tampered' | 'identity-mismatch' | 'wrong-project' | 'conflict' | 'invalid', message: string) { super(message); }
 }
-export const encode = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value, null, 2));
+/** Project files are written indented so a person can read them. One that would not fit under the
+ * size limit that way, such as an assembly carrying a retained solver result, is written compact. */
+export const encode = (value: unknown): Uint8Array => {
+  const indented = new TextEncoder().encode(JSON.stringify(value, null, 2));
+  return indented.length <= MAX_FILE_BYTES ? indented : new TextEncoder().encode(JSON.stringify(value));
+};
 export async function sha256(bytes: Uint8Array): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');

@@ -2,6 +2,8 @@
 
 A script that is also a test: it builds a robot arm in the real app, one approved step at a time, and records it in three episodes (Design, Prove, Make). Each step is `{ id, narration, actions, expected result }`. The words are in [`e2e/video/script.json`](../e2e/video/script.json); the actions and checks are in `e2e/video/design.ts`, `prove.ts` and `make.ts`. A step whose expectation fails stops the take and leaves a screenshot in `<out>/failures/`.
 
+The Prove episode is assembly-first: place, anchor, drag and mate the parts, check that they fit and export the assembly, then analyze the plate, check the motor and the screws, fix the one fit failure the bigger screw causes, and last print and draw the part. The first screws are M5 and a review changes them to M6, which is why the fit check fails once on camera.
+
 No video, audio or model weights are committed. Everything below is regenerated.
 
 ## Run it as a test
