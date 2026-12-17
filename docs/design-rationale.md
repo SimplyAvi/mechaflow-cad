@@ -16,6 +16,10 @@ Revising keeps the earlier choices in the record's history. A record whose part,
 
 A [fabrication choice](fabrication.md) you accept is recorded the same way, with what it rests on in place of figures. It cannot be revised in this form: ask for recommendations again, or edit the proposal before accepting it.
 
+## What a decision rests on
+
+Each decision reads **Backed by analysis**, **Partly backed**, **Chosen by you, not analyzed**, **Out of date** or **Contradicted**, from the checks and studies it links to under **Analysis it rests on**. The app says a decision is approved for its use only while a linked check or study passes and is current. Hand calculations, rules of thumb and your own reason are listed as what they are. See [what a decision rests on](decision-evidence.md).
+
 ## What the figures are
 
 No solver exists yet, so every computed figure is labeled **Estimate**. The schema only accepts **Result** for a figure that names the solver run it came from.
@@ -24,7 +28,7 @@ Mass is the modeled volume times catalog density. Deflection, stress and margin 
 
 ## The report
 
-**Report** on the ribbon builds one report for the active project: requirement coverage, the [screening checks and unsupported analyses](analyses.md) of a car design with their trust levels and assumptions, each decision with its options, rejected alternatives, the [process label](fabrication.md) of every custom part, each printed part's [size against your printers](process-rules.md#printer-size), a standards-compliance matrix, studies, standard parts with their selection checks, open items and reviewed automation proposals.
+**Report** on the ribbon builds one report for the active project: requirement coverage, the [screening checks and unsupported analyses](analyses.md) of a car design with their trust levels and assumptions, each decision with its options, rejected alternatives, what it rests on (an Evidence column), the [process label](fabrication.md) of every custom part, each printed part's [size against your printers](process-rules.md#printer-size), a standards-compliance matrix, studies, standard parts with their selection checks, open items and reviewed automation proposals.
 
 - **Download Markdown** saves it as a `.md` file.
 - **Print or save as PDF** uses the browser's print dialog.

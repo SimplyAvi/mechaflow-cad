@@ -46,6 +46,8 @@ import v212Part from '../../tests/fixtures/documents/v212-part.mfpart.json';
 import v212StandardParts from '../../tests/fixtures/documents/v212-standard-parts.mfassembly.json';
 import v212Studied from '../../tests/fixtures/documents/v212-studied.mfassembly.json';
 import decided from '../../tests/fixtures/documents/decided.mfassembly.json';
+import evidenced from '../../tests/fixtures/documents/evidenced.mfassembly.json';
+import invalidEvidenceCases from '../../tests/fixtures/documents/invalid-evidence-cases.json';
 import invalidDecisionCases from '../../tests/fixtures/documents/invalid-decision-cases.json';
 import v213Assembly from '../../tests/fixtures/documents/v213-assembly.mfassembly.json';
 import v213Part from '../../tests/fixtures/documents/v213-part.mfpart.json';
@@ -345,5 +347,13 @@ describe('earlier saved documents', () => {
     const before = { ...saveDocument(newPart()), schema_version: '2.20' };
     expect(openDocument(before).document).not.toHaveProperty('measuredMassKg');
     expect(() => openDocument(patched(file, { '/document/measuredMassKg': 0 }))).toThrow();
+  });
+
+  it('keeps the evidence of a decision, refuses what is not evidence, and opens a 2.21 document that has none', () => {
+    expect(openDocument(JSON.parse(JSON.stringify(evidenced))).document.decisions![0].evidence?.map(item => item.kind)).toEqual(['analysis', 'hand-calculation', 'rule-of-thumb']);
+    for (const { set } of invalidEvidenceCases) expect(() => openDocument(patched(evidenced, set))).toThrow();
+    const before = JSON.parse(JSON.stringify(decided));
+    before.schema_version = '2.21';
+    expect(openDocument(before).document.decisions![0]).not.toHaveProperty('evidence');
   });
 });

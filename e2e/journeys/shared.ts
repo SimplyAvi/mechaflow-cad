@@ -1074,6 +1074,118 @@ export const boltCheck = (id: string, sentence: string, kind: RegExp): Step => (
   },
 });
 
+/** What a decision rests on. A choice that links no analysis reads Chosen by you, not analyzed; linking the bolted joint, which
+ * passes, makes it Backed by analysis; and when the joint fails it reads Contradicted, in the panel and in the report. */
+export const decisionEvidence = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.decision-evidence`,
+  title: 'A decision lists the analysis it rests on: Chosen by you, not analyzed until a linked check passes, then Backed by analysis, then Contradicted when it fails, and the report has an Evidence column',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    await openWorkspace(context);
+    const queue = await propose(context, 'A mounting plate 40 x 30 mm with M4 holes, 3 mm thick');
+    await proposal(queue, 'Mounting plate with M4 holes').press('Accept');
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+    await nameDocument(context, 'Evidence plate');
+    await saveDocumentNamed(context, 'Evidence plate');
+
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const design = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(design, sentence, 'Continue');
+    await design.getByRole('radio', { name: kind }).check();
+    await design.getByRole('button', { name: 'Create blank design' }).click();
+    await expect(design).toBeHidden();
+    await nameDocument(context, 'Evidence rig');
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    await dialog.getByRole('button', { name: /^Evidence plate/ }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
+    await assemblyQueue.getByRole('article', { name: /^4 × M4 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+
+    // A choice that only has the user's word behind it says so, and never says approved.
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Decisions').click();
+    const panel = page.getByRole('region', { name: 'Decisions for Evidence plate' });
+    await panel.getByRole('button', { name: 'Record another choice' }).click();
+    await panel.getByRole('textbox', { name: 'Question' }).fill('Is M4 big enough for the plate?');
+    const names = panel.getByRole('textbox', { name: 'Option name' });
+    await names.nth(0).fill('M4 screws');
+    await names.nth(1).fill('M3 screws');
+    await panel.getByRole('group', { name: /^M4 screws/ }).getByRole('radio', { name: 'Choose this' }).check();
+    await panel.getByRole('textbox', { name: 'Why this choice' }).fill('The holes are already M4.');
+    await panel.getByRole('textbox', { name: /^Why not M3 screws/ }).fill('Too small for the payload.');
+    await panel.getByRole('button', { name: 'Record decision' }).click();
+    const records = panel.getByRole('list', { name: 'Recorded decisions' });
+    await expect(records).toContainText('Chosen by you, not analyzed');
+    await expect(records).toContainText('Your word');
+    await expect(records).not.toContainText(/approved/i);
+
+    // Working shown step by step is listed as what it is, and does not back the choice by itself.
+    await records.getByRole('button', { name: /^Revise Is M4 big enough/ }).click();
+    await panel.getByRole('textbox', { name: 'What it works out' }).fill('Tension on one screw');
+    await panel.getByRole('textbox', { name: 'Steps, one per line' }).fill('Payload 22 N over 4 screws\n5.5 N each, against 5100 N');
+    await panel.getByRole('button', { name: 'Add this working' }).click();
+    await panel.getByRole('button', { name: 'Update decision' }).click();
+    await expect(records).toContainText('Hand calculation');
+    await expect(records).toContainText('5.5 N each, against 5100 N');
+    await expect(records).toContainText('Chosen by you, not analyzed');
+
+    // Linking the bolted joint, which passes, backs it with the figure from Checks.
+    await records.getByRole('button', { name: /^Revise Is M4 big enough/ }).click();
+    await panel.getByRole('checkbox', { name: /bolted joint/ }).check();
+    await panel.getByRole('button', { name: 'Update decision' }).click();
+    await expect(records).toContainText('Backed by analysis');
+    await expect(records).toContainText('Approved for this use');
+    await expect(records).toContainText('Analysis result');
+    await expect(records).toContainText(/Pass.*Holds\./);
+    await saveDocumentNamed(context, 'Evidence rig');
+    await page.reload();
+    await (await component(page, 'Evidence plate')).click();
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Decisions').click();
+    await expect(records).toContainText('Backed by analysis');
+
+    // The plate is weighed at far more than it is: the joint fails, and the decision that leaned on it is contradicted.
+    await page.getByRole('button', { name: 'Open part', exact: true }).click();
+    const measured = page.getByRole('group', { name: 'Weight', exact: true }).getByRole('textbox', { name: 'Measured weight (g)' });
+    await measured.fill('220000');
+    await measured.press('Enter');
+    await saveDocumentNamed(context, 'Evidence plate');
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Evidence rig/ }).click();
+    await page.getByRole('button', { name: /^Update to revision \d+ for Evidence plate/ }).click();
+    await (await component(page, 'Evidence plate')).click();
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Decisions').click();
+    await expect(records).toContainText('Contradicted');
+    await expect(records).not.toContainText(/approved/i);
+    await expect(records).toContainText('Fail');
+
+    // The report says the same, in an Evidence column, in its open items and in its Markdown.
+    await documentCommand(page, 'Report').click();
+    const report = page.getByRole('article', { name: /design rationale/i });
+    const evidence = report.getByRole('table', { name: 'Decisions and the evidence each rests on' });
+    await expect(evidence.getByRole('columnheader', { name: 'Evidence' })).toBeVisible();
+    await expect(evidence.getByRole('row').filter({ hasText: 'Is M4 big enough' })).toContainText('Contradicted');
+    await expect(evidence.getByRole('row').filter({ hasText: 'Is M4 big enough' })).toContainText(/Analysis result: .*bolted joint\), Fail/);
+    await expect(evidence.getByRole('row').filter({ hasText: 'Is M4 big enough' })).toContainText('Hand calculation: Tension on one screw');
+    await expect(report).toContainText('Step 2: 5.5 N each, against 5100 N');
+    await expect(report).toContainText(/is contradicted: .*bolted joint\) fails/);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download Markdown' }).click();
+    const file = outputPath(`${id}-design-rationale.md`);
+    await (await download).saveAs(file);
+    const markdown = readFileSync(file, 'utf8');
+    expect(markdown).toContain('| No. | Decision | Chosen | Standing | Evidence |');
+    expect(markdown).not.toMatch(/approved/i);
+    await page.getByRole('button', { name: 'Close report' }).click();
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const standardNode = (id: string, sentence: string, kind: RegExp, node: string): Step => ({
   id: `${id}.standard-node`,
   title: 'A standard part in the part tree is filled from the parts library',

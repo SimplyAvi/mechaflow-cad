@@ -673,6 +673,31 @@
 .decision-methods summary { min-height: 24px; cursor: pointer; }
 .decision-methods ul { margin: 4px 0 0; padding-left: 16px; }
 .precision-app .decision-stale { margin: 4px 0 0; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 11px; }
+/* What a decision rests on: how far it is backed in words, then each piece of evidence with its kind. */
+.decision-standing { margin-top: 6px; }
+.precision-app .decision-standing-line { margin: 0; padding-left: 8px; border-left: 3px solid var(--pw-muted); color: var(--pw-graphite); font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .decision-standing-line.is-backed { border-left-color: #2c7a63; }
+.precision-app .decision-standing-line.is-partly, .precision-app .decision-standing-line.is-out-of-date { border-left-color: var(--pw-amber); }
+.precision-app .decision-standing-line.is-contradicted { border-left-color: var(--pw-over); color: #9c1f13; }
+.decision-evidence { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.study-records .decision-evidence li { padding: 0; border: 0; border-radius: 0; background: none; animation: none; }
+.decision-evidence-item { display: grid; gap: 1px; padding-top: 4px; border-top: 1px solid #eef1f4; font-size: 12px; }
+.decision-evidence-kind { color: var(--pw-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.decision-evidence-body { min-width: 0; overflow-wrap: anywhere; }
+.decision-evidence-body small { display: block; margin-top: 2px; color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.decision-evidence-body q { font-style: italic; quotes: none; }
+.decision-evidence-body details { margin-top: 3px; color: var(--pw-muted); font-size: 11px; }
+.decision-evidence-body details summary { min-height: 24px; cursor: pointer; }
+.precision-app .decision-evidence-body details p { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.decision-evidence-body ol, .decision-notes ol { margin: 2px 0 0; padding-left: 18px; list-style: decimal; color: var(--pw-graphite); font-size: 11px; }
+.precision-app .decision-evidence-body button { display: block; min-height: 24px; margin-top: 3px; padding: 0 8px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.precision-app .decision-needs { margin: 6px 0 0; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
+.decision-notes { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.decision-notes > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; font-size: 12px; }
+.precision-app .decision-notes button { flex: none; min-height: 24px; padding: 0 8px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.precision-app .decision-panel .decision-note-field { display: grid; gap: 2px; margin-top: 6px; cursor: default; }
+.precision-app .decision-panel .decision-note-field input, .precision-app .decision-panel .decision-note-field select { box-sizing: border-box; width: 100%; min-height: 30px; margin: 0; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+.precision-app .decision-evidence-form > button { margin-top: 8px; border-color: var(--pw-line); background: white; }
 .precision-app .decision-form > button, .precision-app .decision-name button { margin-top: 8px; border-color: var(--pw-line); background: white; }
 
 /* The system tree: in the model dock as built, and in the review queue as proposed. */

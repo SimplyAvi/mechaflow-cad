@@ -9,6 +9,7 @@
     "arm.bolt-check",
     "arm.checks-panel",
     "arm.cross-reference",
+    "arm.decision-evidence",
     "arm.decomposes",
     "arm.design-tree",
     "arm.dimension",

@@ -137,6 +137,8 @@ export function recordDecision<T extends CadDocument>(document: T, draft: Decisi
     const earlier = decisionsOf(next).find(item => item.id === draft.id);
     const chosen = draft.options.find(option => option.id === draft.chosenId)?.label ?? '';
     const decision: Decision = { ...draft, author, history: [...earlier?.history ?? [], { at, chosen, reason: draft.reason, author }] };
+    // A decision that rests on nothing but the user's word carries no evidence list.
+    if (!decision.evidence?.length) delete decision.evidence;
     next.decisions = earlier ? decisionsOf(next).map(item => item.id === draft.id ? decision : item) : [...decisionsOf(next), decision];
   });
 }

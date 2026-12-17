@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.21`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.22`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -165,6 +165,7 @@ A part or an assembly may hold `decisions`: what was considered at one design ch
 - `options` holds at least two. Exactly the options other than `chosenId` carry a `rejectedReason`.
 - Each option's `metrics` are copied into the record with a `basis`: `result` must name its `source` run and `estimate` must not. `method` says how the figure was obtained, or why there is none (`value: null`).
 - `requirements` and `references` are copies of what the decision serves and relies on, as reference links copy their citations.
+- `evidence` is optional (version `2.22`): what the choice rests on besides the user's word, which is its `reason`. Each item has a `kind`: an `analysis` names the Checks entry that judges it in `check` (a study's is `study:<id>`) and its state is read from there, never stored; a `hand-calculation` shows its working in `steps`; a `rule-of-thumb` says so. `title` says what it is. An analysis has a `check` and no steps, a hand calculation has steps and no `check`. See [what a decision rests on](decision-evidence.md).
 - `history` gains an entry each time the decision is revised. `inputs` fingerprints the geometry and study the figures came from, so a later change shows them as possibly out of date.
 
 ## Versions and compatibility

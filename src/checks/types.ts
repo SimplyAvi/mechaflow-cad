@@ -165,6 +165,7 @@ export interface CheckProvider {
 
 export interface ChecksReport {
   /** The open document the checks are of. */
+  documentId: string;
   documentName: string;
   needs: NeedEntry[];
   checks: CheckEntry[];
