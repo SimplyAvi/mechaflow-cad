@@ -26,4 +26,6 @@ The panel's **Download STEP** (**Save STEP** in the desktop app) writes one file
 
 Limits: a standard part or imported primitive with further features on it is not built; the hole check is the heuristic above; results are not persisted.
 
+The same comparison judges the cables: `evaluateAssembly` also takes cable runs as round bundles and returns where each shares material with a component ([wiring](wiring-electronics.md#where-a-cable-meets-the-parts)).
+
 Code: `src/kernel/assembly.ts` (kernel side), `src/precision/fit.ts` (hole check, fingerprint, result), `useFit.ts`, `FitPanel.tsx`, `fitMarkers.ts`, `assemblyFile.ts`, and the `fit` provider in `src/checks/providers.ts`.

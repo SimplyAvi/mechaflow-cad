@@ -1,7 +1,7 @@
 import {
-  AmbientLight, Box3, Matrix4, Plane, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
+  AmbientLight, Box3, Matrix4, Plane, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
   GridHelper, Group, HemisphereLight, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial,
+  OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial, SphereGeometry,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -54,9 +54,33 @@ function edgeLines(solid: KernelSolid): BufferGeometry {
 export type WiringTone = 'rest' | 'selected' | 'problem';
 /** Cable routes and connector positions, drawn over the solids like a diagram. */
 export interface WiringOverlay {
-  wires: { points: Vec3[]; tone: WiringTone }[];
+  /** `bundleMm` is how thick the cable is, so it is drawn at that size. */
+  wires: { points: Vec3[]; bundleMm: number; tone: WiringTone }[];
   connectors: { origin: Vec3; axis: Vec3; tone: WiringTone }[];
 }
+/** A round cable along a polyline: a cylinder for each straight stretch and a ball at each bend, so it reads as one smooth tube. */
+function cableTube(points: Vec3[], radiusMm: number, color: string): Group {
+  const tube = new Group();
+  const material = new MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05 });
+  const path = points.map(point => new Vector3(...point));
+  const up = new Vector3(0, 1, 0);
+  path.forEach((point, i) => {
+    if (i > 0 && i < path.length - 1) {
+      const ball = new Mesh(new SphereGeometry(radiusMm, 14, 10), material);
+      ball.position.copy(point);
+      tube.add(ball);
+    }
+    if (i === 0) return;
+    const along = point.clone().sub(path[i - 1]), length = along.length();
+    if (length < 1e-6) return;
+    const piece = new Mesh(new CylinderGeometry(radiusMm, radiusMm, length, 14, 1), material);
+    piece.position.copy(path[i - 1]).addScaledVector(along, 0.5);
+    piece.quaternion.setFromUnitVectors(up, along.divideScalar(length));
+    tube.add(piece);
+  });
+  return tube;
+}
+
 const WIRE_COLORS: Record<WiringTone, string> = { rest: '#27415e', selected: '#d98a14', problem: '#c32a1b' };
 
 /** Camera basis in world space, for orientation indicators. */
@@ -352,11 +376,14 @@ export class SceneController {
 
   setWiring({ wires, connectors }: WiringOverlay): void {
     const group = new Group();
-    for (const { points, tone } of wires) {
+    for (const { points, bundleMm, tone } of wires) {
       if (points.length < 2) continue;
-      // A white edge under a colored core reads on any part color, as the other overlays do.
-      for (const [width, color, order] of [[tone === 'rest' ? 5.5 : 7, '#ffffff', 8], [tone === 'rest' ? 2.5 : 3.5, WIRE_COLORS[tone], 9]] as const) {
-        const material = new LineMaterial({ color, linewidth: width, depthTest: false, depthWrite: false, transparent: true });
+      // The cable itself, as thick as its wires make it, lit like the parts. It is hidden where a part is in front of it.
+      group.add(cableTube(points, bundleMm / 2, WIRE_COLORS[tone]));
+      // A line down its middle, through whatever hides it, so a cable inside a part can still be followed. A white edge
+      // under a colored core reads on any part color, as the other overlays do.
+      for (const [width, color, order] of [[tone === 'rest' ? 4 : 5.5, '#ffffff', 8], [tone === 'rest' ? 1.5 : 2.5, WIRE_COLORS[tone], 9]] as const) {
+        const material = new LineMaterial({ color, linewidth: width, depthTest: false, depthWrite: false, transparent: true, opacity: 0.6 });
         material.resolution.set(this.width, this.height);
         const line = new Line2(new LineGeometry().setPositions(points.flatMap(point => [...point])), material);
         line.renderOrder = order;

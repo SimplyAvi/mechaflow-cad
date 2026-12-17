@@ -10,6 +10,7 @@ import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
 import type { PartCheck } from '../precision/useChecks';
 import type { FitResult } from '../precision/fit';
+import type { WireFitResult } from '../precision/wireFit';
 import type { SolveResult } from '../solver/api';
 import type { Units } from '../units/units';
 
@@ -43,7 +44,9 @@ export type ShowTarget =
   /** The requirements and the mass of the open design, in the model panel. */
   | { kind: 'design' }
   /** One finding of the assembly's fit, shown in the assembly where it is, or the fit panel when there is none. */
-  | { kind: 'fit'; findingId: string | null };
+  | { kind: 'fit'; findingId: string | null }
+  /** A cable run, in the wiring panel and the view, and where it meets a part when a crossing is named. */
+  | { kind: 'wire'; runKey: string | null; crossingId: string | null };
 
 /** Something extra a row carries beyond the one line. */
 export type Detail = { kind: 'findings'; versionId: string; instanceId: string | null };
@@ -126,6 +129,16 @@ export interface FitState {
   error: string | null;
 }
 
+/** How the cables of the open assembly stand against its parts: what the wiring is now, the result worked out,
+ * whether one is being worked out, and why the last attempt failed. */
+export interface WireState {
+  /** The fingerprint of the assembly and its wiring as they are. */
+  current: string;
+  run: WireFitResult | undefined;
+  running: boolean;
+  error: string | null;
+}
+
 /** Everything a check may read, so a provider is a pure function of it. */
 export interface CheckInput {
   /** The open document. */
@@ -146,6 +159,8 @@ export interface CheckInput {
   unchosen: number;
   /** Absent for a part, which has nothing to fit against. */
   fit?: FitState;
+  /** Absent for a part, which has no cables. */
+  wires?: WireState;
 }
 
 export interface StatedNeed { id: string; label: string; value: number | string; unit: string | null; basis: string }

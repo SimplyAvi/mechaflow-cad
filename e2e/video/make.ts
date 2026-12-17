@@ -62,6 +62,8 @@ export const make: Actions = {
       for (const net of [/V\+/, /GND/, /PWM/]) await expect(nets.getByRole('row', { name: net }).first()).toBeVisible();
       // One bend is tighter than the wire likes, and the router says so.
       await expect(panel.getByRole('list', { name: 'Cable runs' })).toContainText('Bend of');
+      // The cable is judged against the exact solid of every part, and here it goes through the upper arm, which has no opening for it.
+      await expect(panel.getByRole('list', { name: 'Cable runs' }).getByText(/cable runs through .* of Upper arm link/)).toBeVisible();
       await download(page, () => panel.getByRole('button', { name: 'Download WireViz' }).click(), 'harness.yml');
       await download(page, () => panel.getByRole('button', { name: 'Download CSV' }).click(), 'harness.csv');
       await documentCommand(page, 'Wiring').click();

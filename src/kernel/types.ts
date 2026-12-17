@@ -78,9 +78,18 @@ export interface AssemblyComponent {
   /** Where it stands in the world: a rigid 3x4 row-major matrix, in millimetres. */
   placement: number[];
 }
+/** One cable run as the kernel is asked about it: a polyline in the world, drawn as a round bundle. */
+export interface WireRun {
+  key: string;
+  /** The bundle's diameter. */
+  diameterMm: number;
+  points: Vec3[];
+}
 export interface AssemblyOptions {
   /** Look for solids that share volume. */
   overlaps?: boolean;
+  /** Also test each run's bundle against every component, segment by segment. */
+  wires?: WireRun[];
   /** Also write the whole assembly as one STEP file with this name, parts in place. */
   step?: { name: string };
 }
@@ -93,6 +102,19 @@ export interface Overlap {
   indices: Uint32Array;
   bounds: [Vec3, Vec3];
 }
+/** A segment of a cable run whose bundle shares material with a component. The mesh is of what they share, in the world. */
+export interface WireHit {
+  run: string;
+  /** The segment runs from point `segment` to the next. */
+  segment: number;
+  component: string;
+  volumeMm3: number;
+  /** Where the bundle's centre line is inside the component, as distances from the segment's start: one pair per wall crossed. */
+  spansMm: [number, number][];
+  bounds: [Vec3, Vec3];
+  positions: Float32Array;
+  indices: Uint32Array;
+}
 export interface AssemblyEvaluation {
   /** The components that were built, and so are in the answer. */
   built: string[];
@@ -103,6 +125,10 @@ export interface AssemblyEvaluation {
   overlaps: Overlap[];
   /** Pairs the kernel could not compare. */
   unjudged: { a: string; b: string; message: string }[];
+  /** Where cable bundles meet material, when runs were given. */
+  wireHits?: WireHit[];
+  /** Bundle segments the kernel could not compare with a component. */
+  wireUnjudged?: { run: string; segment: number; component: string; message: string }[];
   step?: string;
 }
 

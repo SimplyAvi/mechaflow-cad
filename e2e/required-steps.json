@@ -63,6 +63,7 @@
     "arm.standard-parts",
     "arm.undo-redo",
     "arm.unit-system",
+    "arm.wire-solids",
     "arm.wiring",
     "arm.workspace-document",
     "arm.workspace-intent",

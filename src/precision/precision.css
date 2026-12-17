@@ -844,6 +844,11 @@
 .run-state.is-problem { border-color: #c32a1b66; background: #fbe9e7; color: #8f1d12; }
 .wiring-scroll .run-findings li { margin-top: 6px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
 .wiring-scroll .run-findings li.is-problem { border-color: var(--pw-over); color: #8f1d12; }
+.wiring-scroll .run-parts { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--pw-line); border-radius: 6px; font-size: 12px; }
+.wiring-scroll .run-parts.is-fail { border-color: #c32a1b66; background: #fbe9e7; }
+.wiring-scroll .run-parts p { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.wiring-scroll .run-parts .run-parts-fix { margin-top: 4px; color: var(--pw-muted); }
+.wiring-scroll .run-parts button { margin-top: 6px; }
 .run-lengths { margin-top: 8px !important; font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-lengths div { display: flex; justify-content: space-between; gap: 10px; }
 .run-lengths dt { color: var(--pw-muted); }
