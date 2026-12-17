@@ -52,6 +52,10 @@ A project says what it is for in one sentence. Creating a project requires it, t
 
 The sentence is read, by rule, into suggestions: the design template (the intent front door's classification), requirements including a budget, fabrication process, region, and standards to check. They wait in the **Project charter** section of the Proposals panel, and each is accepted, edited or rejected there. Only accepted ones count, except that the sentence's own statement that the thing is 3D printed is applied to parts, as is the **I will 3D print every part I make** box (`printEverything` in the manifest); see [fabrication](fabrication.md#not-decided-until-you-or-the-analysis-say). Accepted suggestions are what a new design in the project starts from, where its own sentence does not say otherwise. Accepted standards are recorded on the charter. They are pointers to check, not a compliance claim.
 
+### Required safety factor
+
+A project holds all its parts to one safety factor, kept in the charter (`requiredSafetyFactor` in the manifest, 1 to 100, absent meaning the default of **2**). It is changed in the **Required safety factor** box of the study panel, with undo, and travels with the project in a bundle. A solver result is judged against it: the safety factor view's bands and the one-line verdict follow it (see [part solver](part-solver.md)). The value is read with `requiredSafetyFactorOf(charter)` in `src/workspace/charter.ts`. Screw and motor checks still read their own (`DEFAULT_SAFETY_FACTOR`, 1.5, in `src/library/selection.ts`) until their tasks switch to it. A project with no purpose has no charter to keep it in, so the box is disabled there.
+
 ![Suggestions waiting for review](screenshots/charter-review.png)
 
 The intent box names the project it works in. The part tree (see the [document schema](document-schema.md#system-tree)) follows from the design it starts.

@@ -402,11 +402,22 @@ export const solveStudy = (id: string, part: string): Step => ({
     await expect(result).toContainText('Force on Top face: (0, 0, -12) N, spread over the top face (you said)');
     await expect(result).toContainText('whole face is held still');
 
-    const key = page.getByRole('region', { name: 'Color key: Von Mises stress' });
+    // Safety factor is what the part is first shown in: it says whether the part holds.
+    const key = page.getByRole('region', { name: 'Color key: Safety factor' });
     await expect(key).toContainText(`Solver result · ${part}`);
+    await expect(key).toContainText(/^.*(Holds|Does not hold)\. Lowest safety factor (over 100|[\d.,]+) \([\d.]+ needed/s);
+    // The key names the material and what holds and loads the part, as drawn on it.
+    await expect(key).toContainText('Material');
+    await expect(key.getByRole('list', { name: 'Held and loaded' })).toContainText('Force 12 N, Down (−Z) on the top face');
+    await expect(key).toContainText('Below 1: ');
     await expect(tree.getByRole('button', { name: `Study of ${part}: Solved` })).toBeVisible();
+    // The project asks for one safety factor, 2 unless changed, and the verdict is judged against it.
+    await expect(study.getByRole('textbox', { name: /^Required safety factor/ })).toHaveValue('2');
+    await expect(key).toContainText('(2 needed');
+    await result.getByRole('radio', { name: 'Von Mises stress' }).check();
+    await expect(page.getByRole('region', { name: 'Color key: Von Mises stress' })).toContainText(`Solver result · ${part}`);
     await result.getByRole('radio', { name: 'Safety factor' }).check();
-    await expect(page.getByRole('region', { name: 'Color key: Safety factor' })).toContainText('Below 1: yields');
+    await expect(key).toContainText('Below 1: ');
     await result.getByRole('checkbox', { name: 'Color the part by result' }).uncheck();
     await expect(page.getByRole('region', { name: /^Color key/ })).toBeHidden();
     await result.getByRole('checkbox', { name: 'Color the part by result' }).check();

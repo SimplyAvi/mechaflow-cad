@@ -32,6 +32,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setJoint() {}
   setCenterOfMass() {}
   setResult() {}
+  setStudyMarks() {}
   dispose() {}
 } }));
 

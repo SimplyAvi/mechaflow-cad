@@ -29,7 +29,11 @@ Without `VITE_SOLVER_API_URL` the workspace uses `VITE_API_BASE_URL`. When a sol
 2. Give it at least one fixture and one load on named faces, and a material.
 3. Choose a mesh and **Solve**. The panel follows the run through export, meshing, solving, checking against coarser meshes and reading, and can cancel it.
 
-A result can be shown as von Mises stress, displacement or safety factor, with the movement exaggerated. Hovering the part reads the value there, and says when that is at a held edge. **Solver inputs and versions** lists the material values, mesh, held faces, loads with their provenance, the Gmsh and CalculiX versions, and links to the input deck and logs.
+A result is first shown as **safety factor**, and can be switched to von Mises stress or displacement, with the movement exaggerated. Hovering the part reads the value there, and says when that is at a held edge.
+
+While a study is open, and under its result, the model shows what the study says: an arrow for every load with its value and direction (gravity too), and a mark and a name on every held face. The color key names the material and lists the same loads and held faces, and opens with one line on whether the part holds: **Holds** when the lowest safety factor reaches the project's [required safety factor](workspace.md#required-safety-factor), **Does not hold** when it does not, with the lowest safety factor and where it is. The solver reads its figures at mesh nodes, which can lie inside the part, so a place not on a face is said to be inside it and how far from the nearest face. The line is kept at the top of the study panel, under the material, as the panel scrolls. A material with no strength recorded gets no verdict, only the highest stress.
+
+In the stress view the scale ends at the highest stress away from held edges. Stress above it near a held edge has a color of its own (pink) and a row in the key, so it is not mistaken for the top of the scale, and the "highest" marker sits where the stress truly peaks. **Solver inputs and versions** lists the material values, mesh, held faces, loads with their provenance, the Gmsh and CalculiX versions, and links to the input deck and logs.
 
 Changing the part, its material or the study marks the result out of date and removes its colors. Results last for the browser session; they are not saved in the document.
 
@@ -72,7 +76,7 @@ Infill is not modeled: the part is solved solid and the result says so. Layer he
 Holding a face perfectly still makes the stress at the edges of that face rise without limit as the mesh is refined. No finer mesh gives that peak a value, so it is not reported as the part's figure.
 
 - **Where the figures are read.** The stress and safety factor are taken at least 0.75 × the part's wall thickness (twice its volume over its area) from the edges of held faces. The distance follows from the part, not the mesh. Where it falls between two nodes, CalculiX's stress is taken linearly between them.
-- **What is nearer.** The peak there is shown separately, labeled a singularity. The part keeps its computed colors, and the color key and hover readout say where they include it.
+- **What is nearer.** The peak there is shown separately, labeled a singularity. The part keeps its computed colors, and the color key and hover readout say where they include it. In the stress view those values are above the scale and have their own color and key row; in the safety factor view they fall in the bands they belong to.
 - **Convergence.** Each solve is repeated on two coarser meshes, with elements 1.6 and 1.25 times larger. The figure is converged when all three are within 5% of the reported one. The panel and the report list the figure on each mesh. A figure that has not converged is marked and warned about, which is what happens at a sharp inside corner.
 
 The bar above is 100 × 20 × 10 mm PETG, printed standing on end, held at one end and pushed with 50 N at the other. Bending at its root is 15 MPa by hand, so the safety factor across layers is 24 / 15 = 1.6:

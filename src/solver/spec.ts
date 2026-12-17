@@ -43,7 +43,7 @@ function onFace(solid: KernelSolid, face: KernelFace, point: Vector3): boolean {
 }
 
 /** The flat face a component's mate connector sits on, when exactly one does. */
-function mateFace(document: CadDocument, instanceId: string | null, mateId: string, solid: KernelSolid): KernelFace | null {
+export function mateFace(document: CadDocument, instanceId: string | null, mateId: string, solid: KernelSolid): KernelFace | null {
   if (document.kind !== 'assembly') return null;
   const mate = document.mates.find(item => item.id === mateId);
   const end = mate?.ends.findIndex(item => item.instanceId === instanceId) ?? -1;
@@ -53,16 +53,23 @@ function mateFace(document: CadDocument, instanceId: string | null, mateId: stri
   return under.length === 1 ? under[0] : null;
 }
 
+/** Study vectors are in the document's axes; the solver, and the part drawn, are in the part's. */
+export function intoPartAxes(document: CadDocument, study: Study): { local: (vector: Vec3) => Vector; turned: boolean } {
+  const instance = document.kind === 'assembly' ? document.instances.find(item => item.id === study.instanceId) : undefined;
+  const intoPart = new Quaternion().setFromEuler(new Euler(...instance?.rotationRad ?? [0, 0, 0])).invert();
+  return {
+    local: vector => clean(new Vector3(...vector).applyQuaternion(intoPart)),
+    turned: Boolean(instance) && intoPart.angleTo(new Quaternion()) > 1e-9,
+  };
+}
+
 /** For a study that is otherwise complete; `checkStudy` says when it is. */
 export function solveSpec(document: CadDocument, study: Study, solid: KernelSolid, faces: Labelled<KernelFace>[]): Prepared {
   const subject = subjectOf(document, study.instanceId);
   if (!subject?.part.material) return { blocker: 'Assign a material before solving.' };
-  const instance = document.kind === 'assembly' ? document.instances.find(item => item.id === study.instanceId) : undefined;
-  // Study vectors are in the document's axes; the solver works in the part's.
-  const intoPart = new Quaternion().setFromEuler(new Euler(...instance?.rotationRad ?? [0, 0, 0])).invert();
-  const local = (vector: Vec3) => clean(new Vector3(...vector).applyQuaternion(intoPart));
+  const { local, turned } = intoPartAxes(document, study);
   const notes: string[] = [];
-  if (instance && intoPart.angleTo(new Quaternion()) > 1e-9) notes.push('This component is turned in the assembly, so load directions are given in the part’s own axes.');
+  if (turned) notes.push('This component is turned in the assembly, so load directions are given in the part’s own axes.');
 
   const resolve = (record: StudyFixture | StudyLoad, target: StudyTarget): { key: string; label: string } | string => {
     if (target.kind === 'face') {

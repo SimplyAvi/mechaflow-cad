@@ -4,7 +4,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import { encode, PROJECT_MANIFEST } from '../precision/projectDirectory';
 import {
   acceptAllSuggestions, acceptSuggestion, editSuggestion, intentDefaults, newCharter, pendingSuggestions, purposeProblem, readCharter,
-  rejectSuggestion, reopenSuggestion, revisePurpose, suggestCharter, suggestionTitle, type Charter,
+  rejectSuggestion, reopenSuggestion, requiredSafetyFactorOf, revisePurpose, suggestCharter, suggestionTitle, withRequiredSafetyFactor, type Charter,
 } from './charter';
 import { Workspace } from './workspace';
 
@@ -140,6 +140,35 @@ describe('a design in a chartered project', () => {
 
   it('does not put an arm’s payload on a hand', () => {
     expect(scopedReading('A robot hand', 'hand', 'robot', defaults).values.payload).toBeUndefined();
+  });
+});
+
+describe('the safety factor a project asks for', () => {
+  it('is 2 until the project says otherwise, and the default is not stored', () => {
+    const charter = newCharter(arm, 'typed');
+    expect(requiredSafetyFactorOf(charter)).toBe(2);
+    expect(requiredSafetyFactorOf(null)).toBe(2);
+    const stricter = withRequiredSafetyFactor(charter, 3.5);
+    expect(requiredSafetyFactorOf(stricter)).toBe(3.5);
+    expect(stricter.requiredSafetyFactor).toBe(3.5);
+    expect('requiredSafetyFactor' in withRequiredSafetyFactor(stricter, 2)).toBe(false);
+  });
+
+  it('stays through a change of purpose, and is refused outside 1 to 100', () => {
+    const stricter = withRequiredSafetyFactor(newCharter(arm, 'typed'), 4);
+    expect(revisePurpose(stricter, 'A robot hand for a lab, 3D printed', 'typed').requiredSafetyFactor).toBe(4);
+    for (const value of [0.5, 0, -2, 101, NaN, Infinity]) expect(() => withRequiredSafetyFactor(stricter, value)).toThrow('from 1 to 100');
+    expect(readCharter(JSON.parse(JSON.stringify(stricter)))).toEqual(stricter);
+    for (const value of ['3', 0, 500, null]) expect(() => readCharter({ ...stricter, requiredSafetyFactor: value })).toThrow('cannot read');
+  });
+
+  it('is kept in the project manifest with the charter, and read back', async () => {
+    const memory = memoryProject();
+    const workspace = await Workspace.open(memory.workspace);
+    const { id } = await workspace.create('Arm', { charter: withRequiredSafetyFactor(newCharter(arm, 'typed'), 3) });
+    expect(requiredSafetyFactorOf(await workspace.charter(id))).toBe(3);
+    await workspace.updateCharter(id, charter => withRequiredSafetyFactor(charter!, 1.5));
+    expect(requiredSafetyFactorOf(await workspace.charter(id))).toBe(1.5);
   });
 });
 

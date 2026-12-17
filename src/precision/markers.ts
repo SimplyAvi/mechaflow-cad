@@ -20,7 +20,7 @@ const ring = (radius: number, normal = new Vector3(0, 0, 1)): Shape => thickness
   new TorusGeometry(radius, thickness, 8, 48).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), normal));
 const dot = (at: Vector3, radius: number): Shape => thickness => new SphereGeometry(radius + thickness, 16, 12).translate(at.x, at.y, at.z);
 
-function draw(shapes: Shape[], color: string): Group {
+export function draw(shapes: Shape[], color: string): Group {
   const group = new Group();
   for (const [thickness, paint, order] of [[HALO, '#ffffff', 10], [STROKE, color, 11]] as const) {
     for (const shape of shapes) {
@@ -69,4 +69,23 @@ export function centerOfMassMarker(at: Vec3): Group {
   ], '#1b2634');
   group.position.set(...at);
   return group;
+}
+
+/** A load: an arrow of unit length along +Z, its tip at z = 1. A torque has a head at each end. */
+export function loadArrowMarker(kind: 'force' | 'moment' | 'gravity', color: string): Group {
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const head = (tip: number, toward: number) => [[0.13, 0], [-0.13, 0], [0, 0.13], [0, -0.13]]
+    .map(([a, b]) => rod(v(0, 0, tip), v(a, b, tip - toward * 0.26)));
+  return draw([rod(v(0, 0, 0), v(0, 0, 1)), ...head(1, 1), ...kind === 'moment' ? head(0, -1) : []], color);
+}
+
+/** A held face: a bar across it with hatching into the part, as a fixed support is drawn.
+ * Unit sized, facing +Z, which is out of the part. */
+export function heldMarker(color: string): Group {
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const shapes: Shape[] = [rod(v(-0.55, 0, 0), v(0.55, 0, 0)), rod(v(0, -0.55, 0), v(0, 0.55, 0)), dot(v(0, 0, 0), 0.07)];
+  for (const at of [-0.4, -0.133, 0.133, 0.4]) {
+    shapes.push(rod(v(at, 0, 0), v(at - 0.2, 0, -0.3)), rod(v(0, at, 0), v(0, at - 0.2, -0.3)));
+  }
+  return draw(shapes, color);
 }

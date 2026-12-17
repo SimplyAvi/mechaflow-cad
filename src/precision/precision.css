@@ -520,8 +520,26 @@
 .precision-app .study-state p { margin: 0; }
 .study-state ul { margin: 4px 0 0; padding-left: 16px; }
 .study-state li + li { margin-top: 2px; }
-.precision-app .study-facts { margin: 8px 0 0; }
-.study-facts div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.precision-app .study-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; }
+.study-facts div { display: flex; gap: 10px; padding: 1px 0; }
+.study-facts .is-material { flex: 1 1 100%; justify-content: space-between; }
+/* What it is made of and whether it holds stay in view as the panel scrolls: they are what the numbers below are about. */
+.study-glance { position: sticky; top: -10px; z-index: 2; margin: 8px -12px 0; padding: 6px 12px; border-bottom: 1px solid var(--pw-line); background: var(--pw-surface); }
+.study-state + .study-glance { margin-top: 4px; }
+.precision-app .study-verdict { margin: 4px 0 0; padding: 4px 8px; border-left: 4px solid var(--pw-muted); border-radius: 3px; background: #eef1f4; font-weight: 600; }
+.study-verdict span { font-weight: 400; }
+.study-verdict.is-holds { border-color: #1f7a3d; background: #eaf6ee; }
+.study-verdict.is-fails { border-color: var(--pw-over); background: #fbeceb; }
+.study-required { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: end; margin-top: 12px; padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }
+.study-required label { color: var(--pw-muted); }
+.precision-app .study-required input { box-sizing: border-box; display: block; width: 100%; min-height: 32px; margin-top: 2px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
+.precision-app .study-required button { min-height: 32px; padding: 0 14px; border-color: var(--pw-line); background: white; }
+.precision-app .study-required p { grid-column: 1 / -1; margin: 6px 0 0; color: var(--pw-muted); font-size: 11px; }
+
+/* Loads and held faces, named beside the marks drawn on the part. */
+.study-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.study-mark-label { position: absolute; top: 0; left: 0; width: max-content; max-width: 220px; padding: 1px 7px; border: 1px solid #ffffff; border-radius: 4px; background: #17202b; color: white; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 16px; box-shadow: 0 1px 3px #17202b55; }
+.study-mark-label.is-fixture { background: #0b6e63; }
 .study-facts dt { color: var(--pw-muted); }
 .precision-app .study-facts dd { margin: 0; text-align: right; }
 .study-suggest { margin-top: 10px; }

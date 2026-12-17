@@ -18,6 +18,7 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setJoint() {}
   setCenterOfMass() {}
   setResult() {}
+  setStudyMarks() {}
   setWiring() {}
   reveal() {}
   setExploded() {}
