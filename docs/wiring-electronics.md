@@ -10,7 +10,15 @@ Wiring is designed with the parts, in the [part and assembly documents](document
 4. Each cable run is routed and checked. Waypoints, the cut length and a datasheet bend radius can be set per run. Each cable is drawn in the view as thick as its wires make it, and checked against the parts (below).
 5. The panel totals the bill of materials and downloads it as CSV, and downloads a [WireViz](https://github.com/wireviz/WireViz) YAML file of the harness. WireViz is not needed to use MechaFlow and draws no diagram here.
 
-A [library part](part-libraries.md) is used as it is, with the connectors of the version the assembly pins. To wire your own, add the connectors to the part before **Save to my library**; a newer version is taken up with **Review** in the Files view, which disconnects only the wired pins it lacks. Standard library parts list no connectors, so they cannot be wired yet.
+A [library part](part-libraries.md) is used as it is, with the connectors of the version the assembly pins. To wire your own, add the connectors to the part before **Save to my library**; a newer version is taken up with **Review** in the Files view, which disconnects only the wired pins it lacks. Motors and servos in the standard library carry their lead connectors, so a wire can end at the motor. Screws, nuts, washers and bearings have none.
+
+### Wiring a library motor
+
+A library motor lists in the panel's Components with its pins, for example `Motor leads: A+, A-, B+, B-`, and is offered under **From** and **To** like any connector. Its connector sits at the lead exit on the body: the back of a motor with a shaft, on its axis, or low on the short end of a servo. The wire leaves the body along the connector's axis, and the cut length, bend check, harness bill of materials and WireViz file treat it as any other end.
+
+Each pinout says how far to trust it. **Pinout from the maker's listing** means the library holds the maker's own leads (the Pololu 37D gearmotor: motor power, then encoder ground, supply and the two channels). **Generic pinout, check your motor's datasheet** means the pins are the usual ones for that kind of motor, with the wire colors, plug style and pin order left out because the library does not hold them: a stepper's two coils `A+ A- B+ B-`, a servo's `SIGNAL V+ GND`, a brushed motor's `M1 M2`, and a Teknic ClearPath's two Mini-Fit connectors, whose pin functions are not recorded. **Why** next to the note shows what each rests on. Lead exit positions are placed from the motor's envelope, not from a maker's drawing.
+
+A project that pinned the first version of a motor keeps it, with no connectors; the Files view offers **Version 2 available**, and **Review** then **Update** brings the pins in.
 
 ### How a route is made and checked
 

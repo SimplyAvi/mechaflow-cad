@@ -151,9 +151,12 @@
   ],
   "motors": [
     {
-      "itemId": "motor-nema17-17hs19-2004s1", "version": "1", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
+      "itemId": "motor-nema17-17hs19-2004s1", "version": "2", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
       "massG": 390, "massSourceId": "stepperonline-17hs19-shop",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 42.3, "lengthMm": 48, "shaftMm": 5, "shaftLengthMm": 24 },
+      "leads": { "exit": "rear", "connectors": [
+        { "id": "leads", "name": "Motor leads", "connector": "Stepper lead plug, supplied with the motor", "pins": ["A+", "A-", "B+", "B-"], "pinout": "generic", "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.", "sourceId": "stepperonline-17hs19" }
+      ] },
       "facts": [["Current", "2.0 A per phase"], ["Step angle", "1.8°"], ["Mounting", "4 × M3, 31 mm square, 4.5 mm deep"], ["Pilot", "22 mm"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.59, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-17hs19" },
@@ -163,9 +166,12 @@
       "price": { "amountUsd": 9.62, "sourceId": "stepperonline-17hs19-shop", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-nema23-23hs22-2804s", "version": "1", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
+      "itemId": "motor-nema23-23hs22-2804s", "version": "2", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
       "massG": 700, "massSourceId": "stepperonline-23hs22",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 57, "lengthMm": 56, "shaftMm": 6.35, "shaftLengthMm": 21 },
+      "leads": { "exit": "rear", "connectors": [
+        { "id": "leads", "name": "Motor leads", "connector": "Stepper lead plug, supplied with the motor", "pins": ["A+", "A-", "B+", "B-"], "pinout": "generic", "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.", "sourceId": "stepperonline-23hs22" }
+      ] },
       "facts": [["Current", "2.8 A per phase"], ["Step angle", "1.8°"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 1.24, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-23hs22" }
@@ -174,9 +180,12 @@
       "price": { "amountUsd": 13.37, "sourceId": "stepperonline-23hs22", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-pololu-37d-30-1", "version": "1", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
+      "itemId": "motor-pololu-37d-30-1", "version": "2", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
       "massG": 200, "massSourceId": "pololu-4752",
       "envelope": { "kind": "shaft-motor", "body": "circle", "faceMm": 36.8, "lengthMm": 52.2, "shaftMm": 6, "shaftLengthMm": 16 },
+      "leads": { "exit": "rear", "connectors": [
+        { "id": "leads", "name": "Motor and encoder leads", "connector": "1×6 female header, 0.1 in pitch", "pins": ["M1", "M2", "ENC GND", "ENC VCC", "ENC A", "ENC B"], "pinNotes": ["Red lead: motor power", "Black lead: motor power", "Green lead: encoder GND", "Blue lead: encoder Vcc, 3.5 to 20 V", "Yellow lead: encoder A output", "White lead: encoder B output"], "pinout": "published", "basis": "Six color-coded 8 in (20 cm) leads on a 1×6 female header, as the product listing describes them. M1 and M2 are our names for its two motor power leads.", "sourceId": "pololu-4752" }
+      ] },
       "facts": [["Voltage", "12 V"], ["No-load current", "200 mA"], ["Stall current", "5.5 A"], ["Stall torque", "1.37 N·m (14 kg·cm, extrapolated)"], ["Body length", "Gearbox and motor; the encoder is not drawn"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.98, "label": "Continuous load limit", "basis": "The maker's recommended upper limit for continuously applied loads, 10 kg·cm. Its general motor guidance is lower still: 25% or less of stall current.", "sourceId": "pololu-4752" },
@@ -186,9 +195,12 @@
       "price": { "amountUsd": 60.95, "sourceId": "pololu-4752", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-pololu-micro-75-1", "version": "1", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
+      "itemId": "motor-pololu-micro-75-1", "version": "2", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
       "massG": 9.5, "massSourceId": "pololu-3051",
       "envelope": { "kind": "box", "sizeMm": [10, 12, 24], "shaftMm": 3, "shaftLengthMm": 9 },
+      "leads": { "exit": "rear", "connectors": [
+        { "id": "leads", "name": "Motor terminals", "connector": "Solder terminals", "pins": ["M1", "M2"], "pinout": "generic", "basis": "Two solder terminals on the back, 6 mm apart on this version. The names M1 and M2 are ours: a brushed motor's polarity only sets its direction.", "sourceId": "pololu-3051" }
+      ] },
       "facts": [["Voltage", "12 V"], ["No-load current", "80 mA"], ["Stall current", "0.75 A"], ["Cross section", "10 × 12 mm"], ["Body length", "24 mm: 9 mm gearbox and 15 mm motor"], ["Shaft", "3 mm D shaft, 9 mm long"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.098, "label": "Extrapolated stall torque", "basis": "Theoretical stall torque, 1.0 kg·cm. The maker advises keeping loads well under its limits and motor current at or below 25% of stall: this is not a continuous rating.", "sourceId": "pololu-3051", "stall": true },
@@ -198,9 +210,12 @@
       "price": { "amountUsd": 27.45, "sourceId": "pololu-3051", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-sg92r", "version": "1", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
+      "itemId": "servo-sg92r", "version": "2", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
       "massG": 9, "massSourceId": "adafruit-sg92r",
       "envelope": { "kind": "box", "sizeMm": [23, 11, 29] },
+      "leads": { "exit": "end", "connectors": [
+        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "adafruit-sg92r" }
+      ] },
       "facts": [["Voltage", "3 to 6 V, 4.8 V nominal"], ["Gears", "Plastic"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.245, "label": "Torque at 4.8 V", "basis": "2.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg92r", "stall": true },
@@ -211,9 +226,12 @@
       "price": { "amountUsd": 5.95, "sourceId": "adafruit-sg92r", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-sg5010", "version": "1", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
+      "itemId": "servo-sg5010", "version": "2", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
       "massG": 47, "massSourceId": "adafruit-sg5010",
       "envelope": { "kind": "box", "sizeMm": [40.6, 20.5, 38] },
+      "leads": { "exit": "end", "connectors": [
+        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "adafruit-sg5010" }
+      ] },
       "facts": [["Voltage", "4.8 to 6 V"], ["Spline", "25 teeth"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.539, "label": "Torque at 5 V", "basis": "5.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg5010", "stall": true },
@@ -224,9 +242,12 @@
       "price": { "amountUsd": 12.0, "sourceId": "adafruit-sg5010", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-mg996r", "version": "1", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
+      "itemId": "servo-mg996r", "version": "2", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
       "massG": 55, "massSourceId": "towerpro-mg996r",
       "envelope": { "kind": "box", "sizeMm": [40.7, 19.7, 42.9] },
+      "leads": { "exit": "end", "connectors": [
+        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "towerpro-mg996r" }
+      ] },
       "facts": [["Voltage", "4.8 to 7.2 V"], ["Stall current", "2.5 A at 6 V"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.922, "label": "Stall torque at 4.8 V", "basis": "Stall torque, 9.4 kgf·cm. Not a continuous rating.", "sourceId": "towerpro-mg996r", "stall": true },
@@ -236,9 +257,13 @@
       "price": null
     },
     {
-      "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "1", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
+      "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "2", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
       "massG": 900, "massSourceId": "teknic-2321s",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 59.2, "lengthMm": 103.9, "shaftMm": 9.52, "shaftLengthMm": null },
+      "leads": { "exit": "rear", "connectors": [
+        { "id": "power", "name": "Power", "connector": "Molex Mini-Fit Jr.", "pins": ["V+", "GND"], "pinout": "generic", "offsetMm": [-14, 0], "basis": "The model page names a Molex Mini-Fit Jr. connector for this version but lists no pins. V+ and GND are the generic pair of a DC supply; the real connector may have more pins. Check the ClearPath user manual before wiring.", "sourceId": "teknic-2321s" },
+        { "id": "controller", "name": "Controller", "connector": "Molex Mini-Fit, 8 pin", "pins": ["Pin 1", "Pin 2", "Pin 3", "Pin 4", "Pin 5", "Pin 6", "Pin 7", "Pin 8"], "pinout": "generic", "offsetMm": [14, 0], "basis": "The model page says the controller cable needs an 8-pin Molex Mini-Fit connector on the ClearPath end. What each pin carries is not recorded: take the pin functions from the ClearPath user manual.", "sourceId": "teknic-2321s" }
+      ] },
       "facts": [["Voltage", "24 to 75 V DC"], ["Peak torque", "3.5 N·m at 75 V"], ["Shaft", "9.52 mm (length not recorded, not drawn)"], ["Maximum radial load", "111.2 N"], ["Maximum thrust load", "22.2 N"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.69, "label": "Continuous (RMS) torque", "basis": "Continuous torque at 75 V. Derated above 40 °C ambient on some models.", "sourceId": "teknic-2321s" },

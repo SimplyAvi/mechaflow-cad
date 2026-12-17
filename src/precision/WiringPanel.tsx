@@ -16,6 +16,13 @@ import {
   connectorName, connectorsOf, connectPins, netOf, pairPins, pinName, removeNet, setRoute, signalNames, updateNet, type Connector,
 } from './wiring';
 
+/** What a library part says about where its pins come from, when it does. */
+function pinoutOf(port: PartDocument['ports'][number]): { pinout: 'published' | 'generic'; basis: string; pinNotes?: string[] } | null {
+  const { pinout, basis, pinNotes } = port.metadata;
+  if ((pinout !== 'published' && pinout !== 'generic') || typeof basis !== 'string') return null;
+  return { pinout, basis, ...Array.isArray(pinNotes) && pinNotes.every(note => typeof note === 'string') ? { pinNotes: pinNotes as string[] } : {} };
+}
+
 /* The wiring of an assembly, beside the view: what is connected, where the wire runs,
  * whether it survives the joints, and what to buy. */
 
@@ -279,6 +286,7 @@ function Materials({ assembly, checks, units, onDownload }: {
 export function WiringPanel({ documents, assembly, checks, units, selected, onSelect, against, onUpdate, onOpenPart, onClose }: PanelProps) {
   const id = useId();
   const [problem, setProblem] = useState<{ base: AssemblyDocument; text: string } | null>(null);
+  const [basis, setBasis] = useState<string | null>(null);
   const connectors = connectorsOf(assembly);
   const problems = checks.reduce((sum, check) => sum + check.findings.filter(item => item.severity === 'problem').length, 0);
 
@@ -319,7 +327,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
       {!assembly.instances.length ? <p className="wiring-empty">Insert components first. Wires run between their connectors.</p>
         : connectors.length < 2 ? <p className="wiring-empty">
           {connectors.length ? 'Only one connector so far. A wire needs two.' : 'No component has a connector yet.'} Open a part, add one with Connector, save it, then use the new revision here.
-          {bought && ' A library part is used as it is: standard parts list no connectors, and your own needs them before you save it to My library.'}
+          {bought && ' A library part is used as it is. Motors in the standard library carry their lead connectors; your own parts need theirs before you save them to My library.'}
         </p>
           : <section aria-labelledby={`${id}-connect`}>
             <h3 id={`${id}-connect`}>Connect</h3>
@@ -348,6 +356,13 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
           <div>
             <strong>{instance.name}</strong>
             <span>{ports.length ? ports.map(item => `${item.port.name}: ${item.port.pins.join(', ')}`).join(' · ') : 'No connectors'}</span>
+            {ports.filter(item => pinoutOf(item.port)).map(item => <span key={item.portId} className="wiring-pinout">
+              {ports.length > 1 ? `${item.port.name}: ` : ''}{pinoutOf(item.port)!.pinout === 'published' ? 'Pinout from the maker’s listing' : 'Generic pinout, check your motor’s datasheet'}
+              {' '}<button type="button" className="wiring-basis-toggle" aria-expanded={basis === item.portId} aria-label={`What the ${item.port.name} pinout of ${instance.name} rests on`}
+                onClick={() => setBasis(basis === item.portId ? null : item.portId)}>{basis === item.portId ? 'Hide' : 'Why'}</button>
+              {basis === item.portId && <span role="note" className="wiring-basis">{pinoutOf(item.port)!.basis}
+                {pinoutOf(item.port)!.pinNotes && ` ${item.port.pins.map((pin, i) => `${pin}: ${pinoutOf(item.port)!.pinNotes![i]}`).join('; ')}.`}</span>}
+            </span>)}
           </div>
           {isLibraryPart(part) ? <span className="wiring-library">Library part</span>
             : <button type="button" aria-label={`Open part of ${instance.name}`} onClick={() => onOpenPart(instance.id)}>Open part</button>}

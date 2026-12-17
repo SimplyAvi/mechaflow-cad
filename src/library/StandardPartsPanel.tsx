@@ -106,6 +106,18 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
           <p className="parts-basis">{units.prose(rating.basis)} <Source id={rating.sourceId} /></p>
         </li>)}
       </ul> : <p className="parts-basis">No load rating is recorded for this part, so a load on it cannot be checked.</p>}
+      {item.connectors && <>
+        <h4>Wire connections</h4>
+        <ul className="parts-ratings">
+          {item.connectors.map(connector => <li key={connector.id}>
+            <p><span>{connector.name}</span><strong>{connector.pins.join(', ')}</strong></p>
+            <p className="parts-basis">
+              {connector.connector}. {connector.pinout === 'published' ? 'Pinout from the maker’s listing.' : 'Generic pinout, check your motor’s datasheet.'} {connector.basis} <Source id={connector.sourceId} />
+            </p>
+          </li>)}
+        </ul>
+        <p className="parts-basis">Wires leave the body where the envelope’s marker shows, not where the maker’s drawing puts them. Wire it in the Wiring panel.</p>
+      </>}
       <h4>Price</h4>
       {item.price
         ? <p><strong>{usd(item.price.amountUsd)}</strong> each. <span className="parts-basis">{item.price.note} Seen {item.price.retrievedOn}. <a href={item.price.url} target="_blank" rel="noreferrer">Listing<span className="sr-only">, opens in a new tab</span></a></span></p>

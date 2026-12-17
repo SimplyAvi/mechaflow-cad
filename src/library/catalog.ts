@@ -3,7 +3,7 @@
  * it lists; fastener families are expanded here from their size tables.
  * See docs/standard-parts.md. */
 import data from '../../data/standard-parts.seed.json';
-import type { PrimitiveFeature } from '../precision/model';
+import type { PrimitiveFeature, Vec3 } from '../precision/model';
 import type { Quantity as UnitQuantity } from '../units/units';
 
 export const LIBRARY_ID = data.libraryId;
@@ -47,6 +47,26 @@ export interface Source {
 export type Category = 'screw' | 'nut' | 'washer' | 'bearing' | 'motor';
 export const categoryLabels: Record<Category, string> = { screw: 'Screws', nut: 'Nuts', washer: 'Washers', bearing: 'Bearings', motor: 'Motors' };
 
+/** Where a motor's wires leave its body, and the pins at that point. A connector's pins
+ * are the ends a wire can be run to; the point is where that wire meets the body. */
+export interface LibraryConnector {
+  id: string;
+  name: string;
+  /** What is fitted, for the harness bill of materials. */
+  connector: string;
+  pins: string[];
+  /** What each pin is, in the maker's words, when it says. */
+  pinNotes?: string[];
+  /** `published` when the maker's own listing gives these pins; `generic` when they are the usual ones for this kind of motor. */
+  pinout: 'published' | 'generic';
+  /** What the pinout rests on and what it leaves out. */
+  basis: string;
+  sourceId: string;
+  /** Where the leads leave the body, in the part's coordinates, and the way they point. */
+  atMm: Vec3;
+  directionAxis: Vec3;
+}
+
 export interface LibraryItem {
   itemId: string;
   version: string;
@@ -62,6 +82,8 @@ export interface LibraryItem {
   facts: [string, string][];
   /** A simplified envelope: the sizes that matter for fit, not the maker's model. */
   geometry: PrimitiveFeature;
+  /** Where a wire can end on this part. Motors have them; screws, nuts and bearings do not. */
+  connectors?: LibraryConnector[];
   color: string;
   ratings: Rating[];
   price: Price | null;
@@ -204,9 +226,32 @@ function motorGeometry({ kind, body, faceMm, lengthMm, sizeMm, shaftMm, shaftLen
     : stack(-lengthMm!, [shape, faceMm!, lengthMm!]);
 }
 
+interface LeadsData {
+  exit: 'rear' | 'end';
+  connectors: { id: string; name: string; connector: string; pins: string[]; pinNotes?: string[]; pinout: string; basis: string; sourceId: string; offsetMm?: [number, number] }[];
+}
+const round1 = (value: number) => Math.round(value * 10) / 10 || 0;
+/** Where the leads leave the body. A motor with a shaft has them at the back, on its axis;
+ * a servo, a box with the shaft on top, has them low on the short end. Both are placed from
+ * the envelope, not taken from a maker's drawing, and say so. */
+function leadExit(envelope: EnvelopeData, exit: LeadsData['exit'], [dx, dy]: [number, number]): Pick<LibraryConnector, 'atMm' | 'directionAxis'> {
+  const [width, , height] = envelope.kind === 'box' ? envelope.sizeMm! : [0, 0, envelope.lengthMm!];
+  // A box is centred on the origin; a motor body runs back from its mounting face.
+  const back = envelope.kind === 'box' ? -height / 2 : -height;
+  if (exit === 'end') return { atMm: [round1(-width / 2), round1(dy), round1(-height / 4)], directionAxis: [-1, 0, 0] };
+  return { atMm: [round1(dx), round1(dy), round1(back)], directionAxis: [0, 0, -1] };
+}
+
+function connectorsOf(envelope: EnvelopeData, leads: LeadsData | undefined): LibraryConnector[] | undefined {
+  return leads?.connectors.map(({ offsetMm, pinout, ...connector }) => ({
+    ...connector, pinout: pinout as LibraryConnector['pinout'], ...leadExit(envelope, leads.exit, offsetMm ?? [0, 0]),
+  }));
+}
+
 function motors(): LibraryItem[] {
   return data.motors.map((motor): LibraryItem => {
     const envelope = motor.envelope as EnvelopeData;
+    const connectors = connectorsOf(envelope, (motor as { leads?: LeadsData }).leads);
     return withSources({
       itemId: motor.itemId, version: motor.version, category: 'motor',
       name: motor.name, designation: motor.designation, frame: motor.frame,
@@ -215,11 +260,12 @@ function motors(): LibraryItem[] {
         ...motor.facts as [string, string][],
       ],
       geometry: motorGeometry(envelope),
+      ...connectors ? { connectors } : {},
       color: MOTOR,
       ratings: motor.ratings as Rating[],
       price: price(motor.price),
       mass: massOf(motor.massG, motor.massSourceId),
-      sourceIds: motor.sourceIds,
+      sourceIds: [...new Set([...motor.sourceIds, ...connectors?.map(connector => connector.sourceId) ?? []])],
     });
   });
 }
