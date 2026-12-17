@@ -92,9 +92,19 @@ describe('the voltage and pin rules check', () => {
     expect(row(editDocument(good, draft => { draft.nets[0]!.name = 'Renamed'; }))!.state).toBe('out-of-date');
   });
 
-  it('is Not checked, never Pass, while a part has nothing wired', () => {
-    const entry = row(checked(placedArm()))!;
-    expect(entry.state).toBe('not-checked');
-    expect(entry.why).toContain('is not wired to anything yet');
+  it('says nothing until there is wiring: parts placed and nothing joined is not started', () => {
+    expect(row(placedArm())).toBeUndefined();
+  });
+
+  it('is Not checked, never Pass, while a part has nothing wired among wired ones', () => {
+    const arm = wired();
+    const servo = arm.instances.find(item => item.name === 'Gripper actuator')!;
+    const alone = editDocument(arm, draft => {
+      draft.nets = draft.nets.map(item => ({ ...item, pins: item.pins.filter(pin => pin.instanceId !== servo.id) })).filter(item => item.pins.length > 1);
+    });
+    const entry = row(checked(alone))!;
+    // Its converter lost the other end of the servo's net too, so the row fails; either way it is never Pass.
+    expect(entry.state).not.toBe('pass');
+    expect(entry.why).toContain('Gripper actuator is not wired to anything yet');
   });
 });

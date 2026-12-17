@@ -20,10 +20,11 @@ export const pinRules: CheckProvider = {
   },
 };
 
-/** The row as the Checks panel and the Wiring panel both show it, or null for a design with no library electronics. */
+/** The row as the Checks panel and the Wiring panel both show it, or null for a design with no library electronics or no wiring yet. */
 export function pinRulesEntry(document: AssemblyDocument, library: LibraryView, units: Units): CheckEntry | null {
+  // Nothing is asked of a design with no wiring yet, or with no library electronics in it.
+  if (!document.nets.length) return null;
   const judged = judgePinRules(document, library, units);
-  // Nothing is asked of a design with no library electronics in it.
   if (!judged) return null;
   const currency = pinRulesCurrency(document, judged);
   const base: Pick<CheckEntry, 'id' | 'title' | 'needs' | 'source' | 'show'> = {

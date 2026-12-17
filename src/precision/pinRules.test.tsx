@@ -29,6 +29,11 @@ describe('the voltage and pin rules section', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('is not there until some wiring is made', () => {
+    const { container } = show(placedArm());
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('offers Check the rules, which records the check as one change', () => {
     const { apply, panel } = show(wired());
     expect(panel.getByText('Not checked')).toBeInTheDocument();
