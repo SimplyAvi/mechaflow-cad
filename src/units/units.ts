@@ -111,7 +111,7 @@ const base: Readonly<Record<UnitSystem, Readonly<Record<Quantity, string>>>> = {
 /** The units a value is shown in as it grows: each is used from its `from`, in stored units. */
 const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArray<readonly [string, number]>>>>> = {
   metric: {
-    length: [['mm', 0], ['m', 10_000]],
+    length: [['mm', 0], ['m', 1000]],
     area: [['mm²', 0], ['m²', 1e6]],
     volume: [['mm³', 0], ['cm³', 1000]],
     mass: [['g', 0], ['kg', 1]],
@@ -123,7 +123,7 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     acceleration: [['m/s²', 0]],
   },
   us: {
-    length: [['in', 0], ['ft', 10 * FOOT]],
+    length: [['in', 0], ['ft', 3 * FOOT]],
     area: [['in²', 0], ['ft²', FOOT * FOOT]],
     volume: [['in³', 0], ['ft³', FOOT ** 3]],
     mass: [['oz', 0], ['lb', POUND]],
@@ -178,9 +178,15 @@ export interface Figure { value: number; unit: string; text: string }
 
 const numbers = new Map<string, Intl.NumberFormat>();
 function figureText(value: number, digits: number, grouping: boolean): string {
-  const key = `${digits}${grouping}`;
+  // What is too small to read as a decimal is written as a power of ten, as 1.2E-5.
+  const tiny = value !== 0 && Math.abs(value) < 0.001;
+  const key = `${digits}${grouping}${tiny}`;
   let format = numbers.get(key);
-  if (!format) numbers.set(key, format = new Intl.NumberFormat('en-US', { maximumSignificantDigits: digits, useGrouping: grouping }));
+  if (!format) {
+    numbers.set(key, format = new Intl.NumberFormat('en-US', tiny
+      ? { maximumSignificantDigits: Math.min(digits, 2), notation: 'scientific' }
+      : { maximumSignificantDigits: digits, useGrouping: grouping }));
+  }
   // A figure that rounds to nothing is not "-0".
   return format.format(value + 0).replace(/^-(?=0(\.0*)?$)/, '');
 }
@@ -311,6 +317,8 @@ export interface Units {
   /** "4.5 lbf". */
   text: (quantity: Quantity, stored: number, options?: FormatOptions) => string;
   format: (quantity: Quantity, stored: number, options?: FormatOptions) => Figure;
+  /** "4.5 lbf" in the system's base unit whatever the size, for figures that sit under a heading naming the unit. */
+  fixed: (quantity: Quantity, stored: number, options?: FormatOptions) => string;
   /** "4.5", for a column or a field headed with its unit. */
   figure: (quantity: Quantity, stored: number, options?: FormatOptions) => string;
   /** The unit a field of this quantity is labelled with: "lbf". */
@@ -319,6 +327,8 @@ export interface Units {
   label: (name: string, quantity: Quantity) => string;
   /** What a field is prefilled with for this stored value. */
   value: (quantity: Quantity, stored: number, unit?: string) => string;
+  /** A sentence written in metric, with its figures shown in the system. */
+  prose: (sentence: string) => string;
   /** What was typed, as a stored value; "5 lbf" and "2 in" work in either system. */
   parse: (quantity: Quantity, input: string, options?: { unit?: string }) => Parsed;
   /** What was typed in a prefilled field: the stored number again if it was left as it was. */
@@ -330,12 +340,49 @@ export const unitsFor = (system: UnitSystem): Units => ({
   text: (quantity, value, options) => text(quantity, value, system, options),
   format: (quantity, value, options) => format(quantity, value, system, options),
   figure: (quantity, value, options) => figure(quantity, value, system, options),
+  fixed: (quantity, value, options) => text(quantity, value, system, { ...options, unit: options?.unit ?? base[system][quantity] }),
   unit: quantity => baseUnit(quantity, system),
   label: (name, quantity) => fieldLabel(name, quantity, system),
   value: (quantity, value, unit) => fieldValue(quantity, value, system, unit),
+  prose: sentence => localizeText(sentence, system),
   parse: (quantity, input, options) => parse(quantity, input, system, options),
   read: (quantity, input, original, options) => readField(quantity, input, original, system, options),
 });
 
 export const METRIC: Units = unitsFor('metric');
 export const US_CUSTOMARY: Units = unitsFor('us');
+
+/* Prose that was written in metric. Sentences saved in a document, or built far from the screen
+ * (why a load was proposed, what a check found, a rule's limit), are written once in metric. On the
+ * way to a US customary screen the figures in them are converted, so no metric number is left. */
+
+const proseUnits: ReadonlyArray<readonly [string, Quantity]> = [
+  ['kg/m³', 'density'], ['g/cm³', 'density'], ['m/s²', 'acceleration'], ['N·m', 'torque'], ['N·mm', 'torque'], ['Nm', 'torque'],
+  ['mm²', 'area'], ['cm²', 'area'], ['m²', 'area'], ['mm³', 'volume'], ['cm³', 'volume'],
+  ['MPa', 'stress'], ['GPa', 'stress'], ['kPa', 'stress'], ['kN', 'force'], ['N', 'force'],
+  ['kg', 'mass'], ['g', 'mass'], ['°C', 'temperature'], ['mm', 'length'], ['cm', 'length'], ['m', 'length'],
+];
+const proseQuantity = new Map(proseUnits);
+const SEPARATOR = String.raw`(?:\s*(?:×|x|to|–|-)\s*|\s+and\s+)`;
+const PROSE_NUMBER = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`;
+const PROSE = new RegExp(
+  String.raw`(?<![\w.])(${PROSE_NUMBER}(?:${SEPARATOR}${PROSE_NUMBER})*)\s*(${proseUnits.map(([symbol]) => symbol.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})(?![\w²³/·])`, 'g');
+
+/** A number to `digits` figures, with no unit, for prose. */
+const plain = (value: number, digits: number): string => figureText(value, digits, true);
+
+/** The figures of a sentence written in metric, shown in the system. Metric is returned as it is. */
+export function localizeText(source: string, system: UnitSystem): string {
+  if (system === 'metric' || !source) return source;
+  return source.replace(PROSE, (whole, group: string, symbol: string) => {
+    const quantity = proseQuantity.get(symbol)!;
+    const numbers = group.split(new RegExp(`(${SEPARATOR})`)).map((part, i) => i % 2 === 0 ? Number(part.replace(/,/g, '').replace('−', '-')) : part);
+    const values = numbers.filter((part): part is number => typeof part === 'number');
+    if (values.some(value => !Number.isFinite(value))) return whole;
+    const inStored = values.map(value => toStored(quantity, value, symbol));
+    const unit = unitFor(quantity, quantity === 'temperature' ? Math.max(...inStored) : Math.max(...inStored.map(Math.abs)), 'us');
+    let at = 0;
+    const shown = numbers.map(part => typeof part === 'number' ? plain(fromStored(quantity, inStored[at++]!, unit), 3) : part).join('');
+    return `${shown} ${unit}`;
+  });
+}

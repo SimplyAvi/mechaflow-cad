@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { faceKey } from '../kernel/references';
+import { useUnits } from '../units/UnitsContext';
 import type { KernelFace } from '../kernel/types';
 import { isStandardPart, type CadDocument, type PartDocument, type StudyFixture, type StudyLoad, type StudyTarget } from './documents';
 import { isLaminate } from '../fabrication/label';
@@ -19,7 +20,6 @@ import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, type Solver } from '../solver/useSolver';
 import { resultVerdict } from '../solver/studyMarks';
-import { useUnits } from '../units/UnitsContext';
 import { requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
 import type { MeshDensity } from '../solver/api';
 import { kernelPart } from '../kernel/types';
@@ -39,14 +39,15 @@ function TargetSelect({ label, value, faces, mates, onChange }: {
   label: string; value: string; faces: Labelled<KernelFace>[]; mates: { id: string; label: string }[];
   onChange: (value: string) => void;
 }) {
+  const units = useUnits();
   return <label>{label}
     <select value={value} onChange={event => onChange(event.target.value)}>
       <option value="">Choose…</option>
       {mates.length > 0 && <optgroup label="Mate connections">
-        {mates.map(mate => <option key={mate.id} value={`mate:${mate.id}`}>{mate.label}</option>)}
+        {mates.map(mate => <option key={mate.id} value={`mate:${mate.id}`}>{units.prose(mate.label)}</option>)}
       </optgroup>}
       {faces.length > 0 && <optgroup label="Faces">
-        {faces.map(face => <option key={face.key} value={`face:${face.key}`}>{face.label}</option>)}
+        {faces.map(face => <option key={face.key} value={`face:${face.key}`}>{units.prose(face.label)}</option>)}
       </optgroup>}
     </select>
   </label>;
@@ -75,7 +76,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   onClose: () => void;
 }) {
   const id = useId();
-  const quantities = useUnits();
+  const units = useUnits();
   const panel = useRef<HTMLElement>(null);
   const [problem, setProblem] = useState('');
   const [fixtureTarget, setFixtureTarget] = useState('');
@@ -146,7 +147,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const prepared = prepareStudy(document, study, built);
   const fingerprint = prepared && 'spec' in prepared ? prepared.spec.fingerprint : null;
   const currentResult = solveState?.phase === 'solved' && solveState.fingerprint === fingerprint ? solveState.result : null;
-  const verdict = currentResult ? resultVerdict(currentResult, required, built, quantities) : null;
+  const verdict = currentResult ? resultVerdict(currentResult, required, built, units) : null;
   const setRequired = (event: FormEvent) => {
     event.preventDefault();
     const value = Number((requiredDraft ?? '').trim());
@@ -205,7 +206,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
     setEditing(load);
     setKind(load.kind);
     setLoadTarget(target ? targetKey(target) : '');
-    setMagnitude(vector ? String(Number(vectorSize(vector).toPrecision(6))) : '');
+    setMagnitude(vector ? units.value(loadKinds[load.kind].quantity, vectorSize(vector)) : '');
     setDirection(!vector || !vectorSize(vector) ? directions[0].name : directionName(vector) ?? AS_IS);
     setProblem('');
   };
@@ -221,9 +222,13 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
 
   const addLoad = (event: FormEvent) => {
     event.preventDefault();
-    const amount = magnitude.trim() ? Number(magnitude) : NaN;
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) { setProblem('Enter a size greater than zero, up to 100,000.'); return; }
+    const quantity = loadKinds[kind].quantity;
     const previous = editing && loadVector(editing);
+    // "5 lbf" works in a metric project and "2 N" in a US one; a size left as it was stays the number it was.
+    const typed = units.read(quantity, magnitude, previous ? vectorSize(previous) : kind === 'gravity' ? STANDARD_GRAVITY : undefined);
+    if (!typed.ok) { setProblem(typed.reason); return; }
+    const amount = typed.value;
+    if (amount <= 0 || amount > 100000) { setProblem(`Enter a size greater than zero, up to ${units.text(quantity, 100000)}.`); return; }
     const unit = directions.find(item => item.name === direction)?.unit
       ?? (previous && previous.map(value => value / vectorSize(previous)) as unknown as Vec3);
     if (!unit) return;
@@ -262,11 +267,11 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
       const target = targetOf(record);
       return <li key={record.id} className={check.broken.has(record.id) ? 'is-broken' : undefined}>
         <div className="study-record-head">
-          <h4>{record.name}</h4>
+          <h4>{units.prose(record.name)}</h4>
           <span className={`study-source is-${record.provenance}`}>{studyProvenanceLabels[record.provenance]}</span>
         </div>
-        <p className="study-binding">{'kind' in record && <><strong>{vectorText(record)}</strong> · </>}{target ? targetName(target) : 'Whole part'}</p>
-        <p className="study-reason">{record.reason}</p>
+        <p className="study-binding">{'kind' in record && <><strong>{vectorText(record, units)}</strong> · </>}{target ? units.prose(targetName(target)) : 'Whole part'}</p>
+        <p className="study-reason">{units.prose(record.reason)}</p>
         {'kind' in record && printed && acrossLayers(record, printed) && <p className="study-across">Runs mostly across the printed layers. If it pulls, it pulls them apart, the weakest way.</p>}
         <div className="study-record-actions">
           {'kind' in record && <button type="button" data-edit={record.id} disabled={locked} aria-label={`Edit ${record.name}`} onClick={() => edit(record)}>Edit</button>}
@@ -295,7 +300,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
       <div className="study-glance">
         <dl className="study-facts">
           <div className="is-material"><dt>Material</dt><dd>{subject.part.material?.name ?? 'Not set'}</dd></div>
-          <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
+          <div><dt>Mass</dt><dd>{massKg !== null ? massText(massKg, units) : densityOf(subject.part) === null ? 'Unknown' : 'Not built yet'}</dd></div>
           {process && <div><dt>Process</dt><dd>{processes[process].shortName}</dd></div>}
         </dl>
         {verdict && <p className={`study-verdict${verdict.holds === null ? '' : verdict.holds ? ' is-holds' : ' is-fails'}`}>
@@ -349,7 +354,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
             <select value={kind} onChange={event => {
               const next = event.target.value as StudyLoad['kind'];
               setKind(next);
-              setMagnitude(next === 'gravity' ? String(STANDARD_GRAVITY) : '');
+              setMagnitude(next === 'gravity' ? units.value('acceleration', STANDARD_GRAVITY) : '');
               setDirection(directions[0].name);
               setProblem('');
             }}>
@@ -359,7 +364,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
         {kind !== 'gravity' && <TargetSelect label={mates.length ? 'Load face or mate' : 'Load face'} value={loadTarget} faces={faces} mates={mates}
           onChange={value => { setLoadTarget(value); setProblem(''); show(value); }} />}
         <div className="study-pair">
-          <label htmlFor={`${id}-size`}>Size ({loadKinds[kind].unit})
+          <label htmlFor={`${id}-size`}>{units.label('Size', loadKinds[kind].quantity)}
             <input id={`${id}-size`} name="load-size" inputMode="decimal" value={magnitude} onChange={event => { setMagnitude(event.target.value); setProblem(''); }} />
           </label>
           <label>{kind === 'moment' ? 'About axis' : 'Direction'}

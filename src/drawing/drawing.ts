@@ -1,4 +1,5 @@
 /* One part's drawing: its settings, its dimensions and the sheet they make. */
+import type { AuthoringUnit } from '../types';
 import materials from '../../schema/materials.json';
 import type { DrawingSetup, ManufacturingSetup, PartDocument, SheetSize } from '../precision/documents';
 import { processes } from '../precision/processRules';
@@ -40,9 +41,10 @@ export function titleOf(part: PartDocument, date: string): TitleBlock {
 
 export interface Drawing { plan: DimensionPlan; sheet: Sheet & { size: SheetSize } }
 
-export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date: string): Drawing {
+/** The drawing of a part, dimensioned in `units`: the part's own unless the project shows another. */
+export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date: string, units: AuthoringUnit = part.units): Drawing {
   const setup = drawingOf(part);
-  const plan = planDimensions({ geometry, features: part.features, units: part.units, setup });
+  const plan = planDimensions({ geometry, features: part.features, units, setup });
   const title = titleOf(part, date);
   const note = (text: string) => plan.findings.push({ kind: 'note', text });
   if (!part.material) note('No material is chosen, so the title block says so.');
@@ -50,5 +52,5 @@ export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date:
   if (setup.generalTolerance === null && !setup.tolerances.length) note('No tolerance is stated. Choose a general tolerance class, or put one on the dimensions that matter.');
   const strange = unwritable([part.name, setup.finish, setup.heatTreatment, setup.surfaceFinish, setup.notes, ...setup.tolerances.map(item => item.text)]);
   if (strange.length) note(`The PDF cannot write ${strange.join(' ')}; ${strange.length === 1 ? 'it shows' : 'they show'} as question marks there.`);
-  return { plan, sheet: layoutSheet({ geometry, plan, units: part.units, setup, title }) };
+  return { plan, sheet: layoutSheet({ geometry, plan, units, setup, title }) };
 }

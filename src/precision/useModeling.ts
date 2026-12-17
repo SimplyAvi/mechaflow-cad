@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
 import { kernelPart, type KernelSolid } from '../kernel/types';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { lengthFromMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import { placesOn, useConnectorEditor } from './useConnectorEditor';
 import type { AuthoringUnit } from '../types';
@@ -33,6 +34,7 @@ import { noHighlight, type Highlight } from './TopologyScene';
 import { faceLabels } from './topologyLabels';
 import { createStudy, studyFor, subjectOf } from './studies';
 import { useAssembly } from './useAssembly';
+import { effectiveLengthUnit, type UnitSystem } from '../units/units';
 import type { Documents } from './useDocuments';
 import { partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
@@ -97,11 +99,12 @@ function useSolver() {
 }
 
 /** Selection, sketching and feature editing for the active document. No rendering. */
-export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView) {
+export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView, system?: UnitSystem) {
   const document = documents.active?.file.document;
   const documentId = document?.id ?? '';
   const part = document?.kind === 'part' ? document : undefined;
-  const units = document?.units ?? 'mm';
+  // What lengths are shown in: the document's own choice, or the project's system's usual one when the system does not have it.
+  const units = system && document ? effectiveLengthUnit(system, document.units) : document?.units ?? 'mm';
   const extrusion = part && extrusionOf(part);
   const visibility = useMemo(() => part && partVisibility(part), [part]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -264,7 +267,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const draft = editor.draft;
     if (draft?.kind === 'hole') {
       const face = draft.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(draft.face!));
-      const [u, v, diameter] = [draft.u, draft.v, draft.diameter].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units));
+      const [u, v, diameter] = [draft.u, draft.v, draft.diameter].map(value => typedLength(value, units));
       return {
         faces: [...draft.face ? [faceKey(draft.face)] : [], ...preview.faces],
         edges: [],
@@ -275,7 +278,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (draft?.kind === 'fillet' || draft?.kind === 'chamfer') return { faces: [], edges: [...draft.edges.map(edgeKey), ...preview.edges] };
     const chosen = connector.draft && places.find(place => place.key === connector.draft!.place);
     if (chosen?.ref) {
-      const at = [connector.draft!.u, connector.draft!.v].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units));
+      const at = [connector.draft!.u, connector.draft!.v].map(value => typedLength(value, units));
       return { faces: [chosen.key], edges: [], circle: at.every(Number.isFinite) ? { center: fromFaceUV(at as [number, number], chosen.normal, chosen.center), normal: chosen.normal, radius: 2.5 } : undefined };
     }
     return noHighlight;

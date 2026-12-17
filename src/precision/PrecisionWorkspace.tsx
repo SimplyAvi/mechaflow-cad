@@ -52,7 +52,6 @@ import { studiesOf, studyFor, subjectOf } from './studies';
 import type { SolverApi } from '../solver/api';
 import { exaggeration, fieldsOf } from '../solver/field';
 import { resultVerdict, studyMarks } from '../solver/studyMarks';
-import { useUnits } from '../units/UnitsContext';
 import type { ResultView } from '../solver/overlay';
 import { probeChannel, ResultLegend } from '../solver/ResultLegend';
 import type { ResultDisplay } from '../solver/SolveSection';
@@ -88,6 +87,8 @@ import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
+import { UnitsProvider } from '../units/UnitsContext';
+import { DEFAULT_UNIT_SYSTEM, unitSystemNames, unitsFor, type UnitSystem } from '../units/units';
 import type { AuthoringUnit } from '../types';
 import { isPrintSetup, type ProfileProcess, type Study, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
@@ -189,9 +190,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const reviewUpdates = () => upgradeDialog.current?.showModal();
   /** The left dock shows the open document's model or the whole project's files. */
   const [dock, setDock] = useState<'model' | 'project'>('model');
-  const modeling = useModeling(documents, createKernel, library.view);
+  // The project's own choice; one that has not chosen shows inches where its document is in inches, as before the choice existed.
+  const documentUnits = documents.active?.file.document.units;
+  const system: UnitSystem = projects.unitSystems[id] ?? (documentUnits === 'in' ? 'us' : DEFAULT_UNIT_SYSTEM);
   /** The project's unit system, which what a result says is shown in (`units` below is the length the view is drawn in). */
-  const quantities = useUnits();
+  const quantities = unitsFor(system);
+  const modeling = useModeling(documents, createKernel, library.view, system);
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
     : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
@@ -848,7 +852,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
-  const bar = { commands, singleKeys, onExplain: explain };
+  const bar = { commands, singleKeys, onExplain: explain, system, onSystem: (next: UnitSystem) => { if (id) void projects.changeUnitSystem(id, next); } };
 
   const chooseSingleKeys = (on: boolean) => {
     setSingleKeys(on);
@@ -929,7 +933,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             : assembling.shown?.mates.length ? 'Drag a mated part to move its joint · Drag the background to orbit · Scroll to zoom'
               : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
-  return <><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
+  return <UnitsProvider system={system}><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
       <div className="precision-brand">
         <span className="brand-symbol" aria-hidden="true">M</span>
@@ -1129,7 +1133,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       <span className="status-document">
         <span role="status">{documents.notice}</span>
         <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
-        <span>{unitNames[units]} · Z up</span>
+        <span>{unitSystemNames[system]} · {unitNames[units]} · Z up</span>
       </span>
     </footer>
     <p className="sr-only" role="status">{selected ? `Selected ${selected.name}, ${sizeText(selected, units)}` : ''}</p>
@@ -1171,12 +1175,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       },
       printers: machineProfiles.own,
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
-      documents: projectWide(), date: new Date().toISOString().slice(0, 10),
+      documents: projectWide(), date: new Date().toISOString().slice(0, 10), units: unitsFor(system),
     }} />}
     {overlay === 'sourcing' && <SourcingView
       documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
       activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view}
       evaluate={modeling.evaluate} packetSolid={modeling.packetSolid} meshSolid={modeling.meshSolid}
       onOpenPart={target => { closeOverlay(); void documents.openPart(target); }} onClose={closeOverlay} today={localDay()} />}
-  </>;
+  </UnitsProvider>;
 }

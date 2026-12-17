@@ -1,8 +1,9 @@
 /* State and rules for adding an electrical connector to a part, on one of its faces. */
+import { typedLength } from '../units/typedLength';
 import { useState } from 'react';
 import { faceKey, toFaceUV } from '../kernel/references';
 import type { KernelFace, KernelSolid } from '../kernel/types';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { editDocument } from './documentFile';
 import { identity, type FaceReference, type PartDocument, type Port } from './documents';
@@ -115,7 +116,7 @@ export function useConnectorEditor(documents: Documents, part: PartDocument | un
         if (part.ports.some(port => port.id !== draft.id && port.kind === 'electrical' && port.name === name)) throw Error(`This part already has a connector named ${name}.`);
         const place = places.find(item => item.key === draft.place);
         if (!place) throw Error('Choose the face the connector sits on.');
-        const uv = [draft.u, draft.v].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units)) as [number, number];
+        const uv = [draft.u, draft.v].map(value => typedLength(value, units)) as [number, number];
         if (uv.some(value => !Number.isFinite(value) || Math.abs(value) > 100000)) throw Error('Enter both coordinates.');
         const existing = part.ports.find(port => port.id === draft.id);
         const port: Port = {

@@ -16,13 +16,15 @@ import {
 import { componentBounds, type Assembling } from './useAssembly';
 import type { Documents } from './useDocuments';
 import { lengthText, type Modeling } from './useModeling';
+import { useUnits } from '../units/UnitsContext';
+import { METRIC, type Units } from '../units/units';
 
 const number = (value: number, digits = 4) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: digits }).format(value);
 /** Fine enough to read, short enough for one line: about a tenth of a millimetre. */
 const coordinate = (valueMm: number, units: AuthoringUnit) => new Intl.NumberFormat('en-US', {
   maximumFractionDigits: { mm: 1, cm: 2, m: 3, in: 2 }[units],
 }).format(Math.round(lengthFromMm(valueMm, units) * 1e6) / 1e6 || 0);
-export const massText = (massKg: number) => massKg < 1 ? `${number(massKg * 1000)} g` : `${number(massKg)} kg`;
+export const massText = (massKg: number, units: Units = METRIC) => units.text('mass', massKg, { digits: 4 });
 const degrees = (radians: number) => radians * 180 / Math.PI;
 const radians = (value: number) => value * Math.PI / 180;
 
@@ -336,6 +338,7 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
 /** Placement, mass and the commands for one component. */
 export function ComponentDetails({ modeling, documents, instanceId }: { modeling: Modeling; documents: Documents; instanceId: string }) {
   const { assembling, units } = modeling;
+  const system = useUnits();
   const assembly = assembling.shown!;
   const instance = assembly.instances.find(item => item.id === instanceId);
   if (!instance) return null;
@@ -350,7 +353,7 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
       <div><dt>Mass</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
-        mass !== null ? massText(mass) : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+        mass !== null ? massText(mass, system) : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
       {part.manufacturing && <div><dt>Process</dt><dd>{processes[part.manufacturing.process].name}</dd></div>}
     </dl>
     <label className="panel-field">Motion role
@@ -378,6 +381,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
   assembling: Assembling; units: AuthoringUnit; building: boolean;
   showMotionLabels: boolean; onShowMotionLabels: (show: boolean) => void;
 }) {
+  const system = useUnits();
   const assembly = assembling.shown!;
   const { dof, grounded, loops } = mobility(assembly);
   const mass = massRollUp(assembly, assembling.rebuilt, assembling.library);
@@ -388,7 +392,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>
       <div><dt>Degrees of freedom</dt><dd>{dof ?? 'Not solved'}</dd></div>
-      <div><dt>Mass</dt><dd>{waiting ?? (mass.counted ? massText(mass.massKg) : 'Unknown')}</dd></div>
+      <div><dt>Mass</dt><dd>{waiting ?? (mass.counted ? massText(mass.massKg, system) : 'Unknown')}</dd></div>
       <div><dt>Center of mass</dt><dd>{mass.centerMm ? `${mass.centerMm.map(value => coordinate(value, units)).join(', ')}\u00a0${units}` : waiting ?? 'Unknown'}</dd></div>
     </dl>
     {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No mass is known for'} {mass.missing.length} of {assembly.instances.length}.

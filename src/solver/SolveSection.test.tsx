@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { KernelEvaluation } from '../kernel/types';
 import { heldFaceText } from './field';
 import { createSolverApi, SolverUnreachable, type Run, type SolverApi, type SolverStatus } from './api';
+import { UnitsProvider } from '../units/UnitsContext';
 import { SolveSection, type ResultDisplay } from './SolveSection';
 import type { SolveSpec } from './spec';
 import { printedResult, solverResult } from './testResult';
@@ -20,13 +21,13 @@ const tools = (available: boolean): SolverStatus => ({
 const spec = { subject: 'Bar', fingerprint: 'now', part: {}, materialId: 'm', faceKeys: [], fixtures: [], loads: [], notes: ['The whole face is held.'] } as unknown as SolveSpec;
 const display: ResultDisplay = { shown: true, field: 'stress', deformed: false };
 
-function show(solver: Partial<Solver>, state?: SolveState) {
+function show(solver: Partial<Solver>, state?: SolveState, system: 'metric' | 'us' = 'metric') {
   const props = {
     onSolve: vi.fn(), onCancel: vi.fn(), onDisplay: vi.fn(), onDensity: vi.fn(),
   };
-  render(<SolveSection
+  render(<UnitsProvider system={system}><SolveSection
     solver={{ availability: { state: 'answered', status: tools(true) }, check: vi.fn(), states: new Map(), solve: vi.fn(), cancel: vi.fn(), fileUrl: path => `http://solver${path}`, ...solver }}
-    prepared={{ spec }} state={state} density="medium" locked={false} display={display} {...props} />);
+    prepared={{ spec }} state={state} density="medium" locked={false} display={display} {...props} /></UnitsProvider>);
   return props;
 }
 
@@ -91,6 +92,14 @@ describe('solve panel', () => {
     expect(shown).toHaveTextContent('Mesh converged: 1% apart on 3 meshes');
     const table = screen.getByRole('table', { name: 'Lowest safety factor on each mesh' });
     expect([...table.querySelectorAll('tbody tr')].map(row => row.textContent)).toEqual(['3001.41.1', '5001.390.99', '600 (this result)1.380.89']);
+  });
+
+  it('shows every stress and length in US customary when the project is', () => {
+    show({}, { phase: 'solved', fingerprint: 'now', result: solverResult(), notes: [] }, 'us');
+    const shown = screen.getByRole('article', { name: 'Solver result' });
+    expect(shown.textContent).toMatch(/\d psi/);
+    expect(shown.textContent).not.toMatch(/\d (MPa|GPa|mm)\b/);
+    expect(shown).toHaveTextContent('Singularity at held edges: 45,000 psi');
   });
 
   it('says when the figures have not settled, or could not be checked', () => {

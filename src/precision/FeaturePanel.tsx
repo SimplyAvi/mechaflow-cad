@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { typedLength } from '../units/typedLength';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { lengthFromMm } from '../lib/visualAuthoring';
 import { clearanceThread, holeSizes, tappingThread } from '../library/holeSizes';
 import { isModifier } from './documents';
 import type { Vec3 } from './model';
@@ -38,7 +39,7 @@ function Depth({ modeling, draft, from }: { modeling: Modeling; draft: Extract<F
 /** A hole by type and screw size, which fill the diameter in. A diameter typed by hand is its own size. */
 function HoleSize({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'hole' }> }) {
   const { units, editor } = modeling;
-  const diameterMm = lengthToMm(Number(draft.diameter), units);
+  const diameterMm = typedLength(draft.diameter, units);
   const clearance = clearanceThread(diameterMm), tapping = tappingThread(diameterMm);
   const [type, setType] = useState<'holeMm' | 'tapMm'>(draft.id && !clearance && tapping ? 'tapMm' : 'holeMm');
   const size = (type === 'holeMm' ? clearance : tapping) ?? '';

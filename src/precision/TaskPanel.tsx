@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lengthFieldText, typedLength } from '../units/typedLength';
 import { stateNames } from './SketchBrowser';
 import { analysisRefusal, studyFor, subjectOf } from './studies';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
+import { lengthFromMm } from '../lib/visualAuthoring';
 import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
@@ -27,11 +28,11 @@ const sizeNames = (part: SolidPart) => part.feature.kind === 'extrusion' || part
 function LengthForm({ label, submit, initial, units, onSubmit }: {
   label: string; submit: string; initial: number; units: AuthoringUnit | '°'; onSubmit: (value: number) => void;
 }) {
-  const [value, setValue] = useState(() => String(Number((units === '°' ? initial : lengthFromMm(initial, units)).toFixed(4))));
+  const [value, setValue] = useState(() => units === '°' ? String(Number(initial.toFixed(4))) : lengthFieldText(initial, units));
   const send = (event: FormEvent) => {
     event.preventDefault();
-    const entered = value.trim() ? Number(value) : NaN;
-    onSubmit(units === '°' ? entered : lengthToMm(entered, units));
+    // A length may carry a unit of either system; one left as it was shown stays what it was.
+    onSubmit(units === '°' ? value.trim() ? Number(value) : NaN : typedLength(value, units, initial));
   };
   return <form className="length-form" onSubmit={send}>
     <label>{label} ({units})
@@ -123,7 +124,7 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
   const add = (event: FormEvent) => {
     event.preventDefault();
     setTyping(false);
-    modeling.point([u, v].map(value => lengthToMm(value.trim() ? Number(value) : NaN, units)) as [number, number]);
+    modeling.point([u, v].map(value => typedLength(value, units)) as [number, number]);
   };
   const canChangePlane = !session!.editing && !draft?.sketch.points.length && !draft?.pending.length;
   const names = draft && picked.length ? elementNames(draft.sketch) : null;

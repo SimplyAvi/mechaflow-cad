@@ -13,7 +13,6 @@ export type Field = 'stress' | 'displacement' | 'safety';
 export const fieldNames: Record<Field, string> = {
   stress: 'Von Mises stress', displacement: 'Displacement', safety: 'Safety factor',
 };
-export const fieldUnits: Record<Field, string> = { stress: 'MPa', displacement: 'mm', safety: '' };
 
 export const RAMP = ['#440154', '#482878', '#3e4989', '#31688e', '#26828e', '#1f9e89', '#35b779', '#6ece58', '#b5de2b', '#fde725'];
 /** What the result shows where the stress runs past the top of its scale. Viridis ends in
@@ -115,33 +114,33 @@ export function caveats({ fixtures, loads, warnings }: SolveResult, notes: strin
 }
 
 /** Where the stress and safety factor were read, or nothing for the whole part. */
-export function readWhere({ summary }: SolveResult): string | null {
+export function readWhere({ summary }: SolveResult, units: Units = METRIC): string | null {
   return summary.read_distance_mm === null ? null
-    : `Stress and safety factor are read ${valueText(summary.read_distance_mm)} mm or more from held edges.`;
+    : `Stress and safety factor are read ${units.text('length', summary.read_distance_mm)} or more from held edges.`;
 }
 
 /** The peak nearer a held edge, which rises with a finer mesh. */
-export function heldEdgeText({ summary }: SolveResult): string | null {
+export function heldEdgeText({ summary }: SolveResult, units: Units = METRIC): string | null {
   const edge = summary.held_edge;
   if (!edge) return null;
-  return `${valueText(edge.max_von_mises_mpa)} MPa`
+  return units.fixed('stress', edge.max_von_mises_mpa)
     + (edge.min_safety_factor === null ? '' : `, safety factor ${safetyText(edge.min_safety_factor)}`);
 }
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 /** What to say where the figures may be optimistic at the held face, or why that was not estimated. */
-export function heldFaceText({ summary }: SolveResult): { optimistic: boolean; text: string } | null {
+export function heldFaceText({ summary }: SolveResult, units: Units = METRIC): { optimistic: boolean; text: string } | null {
   const face = summary.held_face;
   if (!face || face.possibly_optimistic === false) return null;
   if (face.possibly_optimistic === null) {
     return { optimistic: false, text: `How much more the held face carries than is read was not estimated. ${face.note}` };
   }
-  const distance = valueText(summary.read_distance_mm!);
-  const arm = valueText(face.load_arm_mm!);
+  const distance = units.text('length', summary.read_distance_mm!);
+  const arm = units.text('length', face.load_arm_mm!);
   const size = face.share === null
-    ? `The load acts only about ${arm} mm from the held face and the stress is read ${distance} mm from it, so how much more the face carries cannot be estimated: it may be far more than shown.`
-    : `The stress is read ${distance} mm from the held face and the load acts about ${arm} mm from it, so the bending moment at the face is about ${percent(face.share / (1 - face.share))} higher than where it is read. `
+    ? `The load acts only about ${arm} from the held face and the stress is read ${distance} from it, so how much more the face carries cannot be estimated: it may be far more than shown.`
+    : `The stress is read ${distance} from the held face and the load acts about ${arm} from it, so the bending moment at the face is about ${percent(face.share / (1 - face.share))} higher than where it is read. `
       + `Expect about that much more stress at the face${summary.min_safety_factor === null ? '' : `, so a safety factor about ${percent(face.share)} lower`}.`;
   return { optimistic: true, text: `${size} This is estimated from the loads by statics, not solved, and the figures are unchanged. Check the bolt, clamp or glued joint at the held face.` };
 }
@@ -156,12 +155,12 @@ export function convergenceText({ convergence }: SolveResult): string {
 }
 
 /** What the safety factor divides by what, or nothing for a material with no strength. */
-export function safetyBasis({ material, summary }: SolveResult): string | null {
+export function safetyBasis({ material, summary }: SolveResult, units: Units = METRIC): string | null {
   if (summary.min_safety_factor === null) return null;
   const { layers } = material;
-  if (!layers) return `Safety factor is ${material.name} yield, ${valueText(material.yield_strength_mpa!)} MPa, over the von Mises stress.`;
-  return `Safety factor is the lower of two: the assumed strength within a layer, ${valueText(layers.in_layer_strength_mpa!)} MPa, over the von Mises stress, `
-    + `and across layers, ${valueText(layers.across_strength_mpa!)} MPa, over the pull and shear between them. `
+  if (!layers) return `Safety factor is ${material.name} yield, ${units.fixed('stress', material.yield_strength_mpa!)}, over the von Mises stress.`;
+  return `Safety factor is the lower of two: the assumed strength within a layer, ${units.fixed('stress', layers.in_layer_strength_mpa!)}, over the von Mises stress, `
+    + `and across layers, ${units.fixed('stress', layers.across_strength_mpa!)}, over the pull and shear between them. `
     + `The lowest here is ${summary.safety_across_layers ? 'across the layers' : 'within a layer'}.`;
 }
 

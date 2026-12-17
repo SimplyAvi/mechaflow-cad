@@ -1,7 +1,7 @@
+import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useEffect, useRef, useState } from 'react';
 import { edgeKey, toFaceUV } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelPart } from '../kernel/types';
-import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import type { EdgeReference, FaceReference, ModifierFeature, PartDocument } from './documents';
 import { featureName, openSketch, putModifier, removeModifier } from './partAuthoring';
@@ -22,8 +22,8 @@ export const featureVerbs: Record<ModifierKind, { title: string; create: string;
   chamfer: { title: 'Chamfer', create: 'Create chamfer', done: 'Edges chamfered' },
 };
 
-const text = (valueMm: number, units: AuthoringUnit) => String(Number(lengthFromMm(valueMm, units).toFixed(4)));
-const millimetres = (value: string, units: AuthoringUnit) => lengthToMm(value.trim() ? Number(value) : NaN, units);
+const text = lengthFieldText;
+const millimetres = typedLength;
 
 /** The part as it stood before `featureId`: what that feature's faces and edges are chosen from. */
 export function partBefore(part: PartDocument, featureId: string | null): KernelPart {
@@ -49,26 +49,28 @@ function draftOf(kind: ModifierKind, feature: ModifierFeature | undefined, units
 function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit): ModifierFeature {
   const existing = part.features.find((feature): feature is ModifierFeature => feature.id === draft.id);
   const base = { id: draft.id ?? crypto.randomUUID(), name: existing?.name ?? featureName(part, draft.kind), metadata: existing?.metadata ?? {} };
-  const positive = (value: string, what: string) => {
-    const result = millimetres(value, units);
+  // A value left as it was shown stays the stored number, whatever the display rounded it to.
+  const positive = (value: string, what: string, original?: number) => {
+    const result = millimetres(value, units, original);
     if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
     return result;
   };
   if (draft.kind === 'cut') {
     const sketchId = existing?.kind === 'cut' ? existing.sketchId : openSketch(part)?.id;
     if (!sketchId) throw Error('Sketch the area to remove first.');
-    return { ...base, kind: 'cut', sketchId, depthMm: draft.through ? null : positive(draft.depth, 'a depth') };
+    return { ...base, kind: 'cut', sketchId, depthMm: draft.through ? null : positive(draft.depth, 'a depth', existing?.kind === 'cut' && existing.depthMm !== null ? existing.depthMm : undefined) };
   }
   if (draft.kind === 'hole') {
     if (!draft.face) throw Error('Choose the flat face the hole starts on.');
-    const at = [draft.u, draft.v].map(value => millimetres(value, units)) as [number, number];
+    const held = existing?.kind === 'hole' ? existing : undefined;
+    const at = [draft.u, draft.v].map((value, i) => millimetres(value, units, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    return { ...base, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter'), depthMm: draft.through ? null : positive(draft.depth, 'a depth') };
+    return { ...base, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
   }
   if (!draft.edges.length) throw Error('Choose at least one edge.');
   return draft.kind === 'fillet'
-    ? { ...base, kind: 'fillet', edges: draft.edges, radiusMm: positive(draft.size, 'a radius') }
-    : { ...base, kind: 'chamfer', edges: draft.edges, distanceMm: positive(draft.size, 'a distance') };
+    ? { ...base, kind: 'fillet', edges: draft.edges, radiusMm: positive(draft.size, 'a radius', existing?.kind === 'fillet' ? existing.radiusMm : undefined) }
+    : { ...base, kind: 'chamfer', edges: draft.edges, distanceMm: positive(draft.size, 'a distance', existing?.kind === 'chamfer' ? existing.distanceMm : undefined) };
 }
 
 /** State and rules for the cut, hole, fillet and chamfer panels. A feature is

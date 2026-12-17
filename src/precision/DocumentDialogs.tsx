@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
 import materials from '../../schema/materials.json';
+import { useUnits } from '../units/UnitsContext';
 import { chooseProcess, processChoiceOf } from '../fabrication/userChoice';
 import { editDocument } from './documentFile';
 import { massText } from './AssemblyPanels';
@@ -99,6 +100,7 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
   onRecommend?: (part: PartDocument) => void;
 }) {
   const adviceNote = useId();
+  const units = useUnits();
   const waiting = awaitingAnalysis && !isStandardPart(part);
   const choice = processChoiceOf(part);
   const current = part.material?.materialId ?? '';
@@ -123,7 +125,7 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
         </> : options(materialOptions)}
       </select>
     </label>
-    {mass !== null && <p>Mass {massText(mass)}{part.manufacturing?.process === 'fdm' && part.manufacturing.infillPercent < 100 && ' if solid'}</p>}
+    {mass !== null && <p>Mass {massText(mass, units)}{part.manufacturing?.process === 'fdm' && part.manufacturing.infillPercent < 100 && ' if solid'}</p>}
     {unprintable && <p className="document-material-problem" role="alert">{unprintable}</p>}
     {part.source.kind === 'custom' && <label>Manufacturing process
       <select name="process" value={process ?? ''} disabled={documents.busy} onChange={event => {
