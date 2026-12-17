@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import materials from '../../schema/materials.json';
 import { useUnits } from '../units/UnitsContext';
 import { chooseProcess, processChoiceOf } from '../fabrication/userChoice';
@@ -183,7 +183,9 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
 }
 
 /** Identity and saved state of the active document, with its editable properties. */
-export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis = false, rebuilt }: {
+export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup, printOpen, onPrintFile, onRecommend, awaitingAnalysis = false, rebuilt, partRollup }: {
+  /** What the design says about the open part, read-only, shown under its own properties. */
+  partRollup?: ReactNode;
   /** The kernel's solid for a part with cuts and holes, which its weight waits for. */
   rebuilt?: Rebuilt;
   /** The open part has no process and no solved study to recommend one from. */
@@ -217,6 +219,7 @@ export function DocumentCard({ documents, home, size, setupOpen, onProcessSetup,
         }} />
     </label>
     {tab.file.document.kind === 'part' && <PartMaterial part={tab.file.document} documents={documents} size={size} setupOpen={setupOpen} onProcessSetup={onProcessSetup} printOpen={printOpen} onPrintFile={onPrintFile} onRecommend={onRecommend} awaitingAnalysis={awaitingAnalysis} rebuilt={rebuilt} />}
+    {tab.file.document.kind === 'part' && partRollup}
     <p className={`document-state${state === 'Saved' ? '' : ' is-unsaved'}`}>{state}</p>
     {home && <div className="document-home">
       <p>Part of {home.design}</p>

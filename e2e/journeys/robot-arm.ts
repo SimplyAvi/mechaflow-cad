@@ -89,6 +89,7 @@ export const robotArm: Journey = {
     shared.motorCheck('arm', sentence, industrial),
     shared.boltCheck('arm', sentence, industrial),
     shared.decisionEvidence('arm', sentence, industrial),
+    shared.partRollup('arm', sentence, industrial),
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
     shared.wire('arm', 'Shoulder motor', 'Controller'),

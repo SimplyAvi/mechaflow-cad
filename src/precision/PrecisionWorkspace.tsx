@@ -89,6 +89,7 @@ import { AnalysisPanel } from '../analysis/AnalysisPanel';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
+import { UsedByDesign } from './UsedByDesign';
 import { designOf, nodeModel, nodeProgress, type NodeModel } from './nodeParts';
 import { builtTree, SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import type { RecipeId } from './recipes';
@@ -1182,7 +1183,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <DocumentCard documents={documents} home={backToDesign} rebuilt={assembling.rebuilt} size={checkedPart?.state === 'checked' ? checkedPart.size : null} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
             onRecommend={sketching ? undefined : recommendFabrication}
-            awaitingAnalysis={openPartNow !== null && awaitsAnalysis(openPartNow, projectWide())} />
+            awaitingAnalysis={openPartNow !== null && awaitsAnalysis(openPartNow, projectWide())}
+            partRollup={activeDocument?.kind === 'part' ? <UsedByDesign part={activeDocument} documents={documents} checks={checkReport}
+              onOpenAssembly={id => void documents.openSaved(id)} onShow={showCheck} /> : undefined} />
           <DesignTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts} checks={componentChecks} nodeChecks={nodeChecks}
             tab={treeTabs[activeId] ?? 'tree'} onTab={tab => setTreeTabs(current => ({ ...current, [activeId]: tab }))}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}

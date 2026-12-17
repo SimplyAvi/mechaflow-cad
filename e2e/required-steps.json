@@ -38,6 +38,7 @@
     "arm.node-modeled",
     "arm.node-placed",
     "arm.part-pictures",
+    "arm.part-rollup",
     "arm.part-weights",
     "arm.parts",
     "arm.print-file",
