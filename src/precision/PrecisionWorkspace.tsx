@@ -318,8 +318,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   /** The component whose decisions are shown, or null for the document itself. */
   const [deciding, setDeciding] = useState<string | null>(null);
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
-  /** How the design uses the open part, beside it. */
-  const useOpen = side === 'use' && activeDocument?.kind === 'part';
+  /** The component of the open assembly whose library part's page is shown: a bought part has no document to open, so its page is read from the design. */
+  const [usedBy, setUsedBy] = useState<string | null>(null);
+  const usedPart = side === 'use' && usedBy && activeDocument?.kind === 'assembly'
+    ? (() => {
+      const instance = activeDocument.instances.find(item => item.id === usedBy);
+      return instance ? resolvePart(activeDocument, instance.reference) : null;
+    })() : null;
+  /** How the design uses the open part, or the library part of the chosen component, beside it. */
+  const usePart = side === 'use' ? (activeDocument?.kind === 'part' ? activeDocument : usedPart) : null;
+  const useOpen = usePart !== null;
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** The full-screen view over the workspace: the rationale report, sourcing, the fabrication
@@ -1358,7 +1366,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
         {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
-        {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} />}
+        {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} />}
         {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node}
           model={nodePart} assembling={assembling} onChoose={chooseFor}
           onOpenPart={() => openNodePart(nodePart!)}
@@ -1419,7 +1427,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
-      {useOpen && activeDocument.kind === 'part' && <UsedByDesign part={activeDocument} documents={documents} checks={checkReport}
+      {usePart && <UsedByDesign key={usePart.id} part={usePart} documents={documents} checks={checkReport} openAssembly={activeDocument?.kind === 'assembly' ? activeDocument.id : undefined}
         onOpenAssembly={id => void documents.openSaved(id)} onShow={showCheck} onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
         checks={checkReport} onShow={showCheck} instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
