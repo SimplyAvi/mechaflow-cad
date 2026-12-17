@@ -684,7 +684,7 @@
 /* A figure's working: one click under it, with the kind of source it is. */
 .decision-metrics div { flex-wrap: wrap; }
 .precision-app .decision-metrics dd.decision-working { flex: 1 0 100%; margin: 0; text-align: left; }
-.figure-working { margin: 2px 0 4px; color: var(--pw-muted); font-size: 11px; }
+.figure-working { margin: 2px 0 4px; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
 .figure-working summary { min-height: 24px; display: flex; align-items: center; cursor: pointer; }
 .figure-working summary:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 1px; }
 .precision-app .figure-source { margin: 2px 0; color: var(--pw-graphite); font-weight: 600; }

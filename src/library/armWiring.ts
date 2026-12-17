@@ -135,7 +135,7 @@ interface Spec {
   key: string; name: string; signal: SignalType; gaugeAwg: number; load: Load; why: string; ends: End[];
 }
 
-const TRUNK_AWG = 18, MOTOR_AWG = 20, SERVO_AWG = 20, COIL_AWG = 22, SIGNAL_AWG = 24;
+const TRUNK_AWG = 18, MOTOR_AWG = 20, SERVO_AWG = 20, COIL_AWG = 20, SIGNAL_AWG = 24;
 const PHASES = ['A+', 'A-', 'B+', 'B-'];
 
 /** Every wire of the arm, as long as the parts are there to take it. */
@@ -149,7 +149,7 @@ function specs(parts: Map<Role, Wired>): Spec[] {
   const list: Spec[] = [
     { key: 'rail-in', name: '24 V supply', signal: 'power', gaugeAwg: TRUNK_AWG, load: rail, why: `The supply\u2019s output goes to the fuse; ${railWhy}.`, ends: [pin('supply', '+V'), pin('fuse', 'Blade 1')] },
     { key: 'rail-fused', name: '24 V fused', signal: 'power', gaugeAwg: TRUNK_AWG, load: rail, why: `The fuse\u2019s other blade feeds the relay\u2019s common contact and the emergency stop; ${railWhy}.`, ends: [pin('fuse', 'Blade 2'), pin('relay', 'C'), pin('stop', 'NC-1')] },
-    { key: 'stop-coil', name: 'Stop to relay coil', signal: 'power', gaugeAwg: COIL_AWG, load: coilLoad, why: 'The stop\u2019s normally closed contact is in series with the relay coil: pressing it drops the coil and the relay opens the motor supply.', ends: [pin('stop', 'NC-2'), pin('relay', 'Coil 1')] },
+    { key: 'stop-coil', name: 'Stop to relay coil', signal: 'power', gaugeAwg: COIL_AWG, load: coilLoad, why: 'The stop\u2019s normally closed contact is in series with the relay coil: pressing it drops the coil and the relay opens the motor supply. It is 20 AWG, as thin as the 10 A fuse in front of it may protect (the table allows 13 A).', ends: [pin('stop', 'NC-2'), pin('relay', 'Coil 1')] },
     { key: 'rail-switched', name: '24 V switched', signal: 'power', gaugeAwg: TRUNK_AWG, load: rail, why: `The relay\u2019s normally open contact is the motor supply: both drivers and the servo converter take it from here, so the stop removes all of it; ${railWhy}.`, ends: [pin('relay', 'NO'), motorSupply('yaw-driver'), motorSupply('elbow-driver'), pin('converter', 'VIN')] },
     {
       key: 'ground', name: 'Ground (0 V)', signal: 'ground', gaugeAwg: TRUNK_AWG, load: rail,

@@ -5173,3 +5173,84 @@ export const pinRules = (id: string, sentence: string, kind: RegExp): Step => ({
     await leaveWorkspace(context);
   },
 });
+
+/** The arm's rails and its fuse are judged from what is wired: the 24 V supply and the 6 V converter each against the loads on them, a stepper driver
+ * counted from the power its windings take and a servo at stall, and the fuse against the thinnest wire behind it. */
+export const powerBudget = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.power-budget`,
+  title: 'Each rail of the wired arm is held against its supply or converter with its loads, currents and margin, and the fuse against the thinnest wire behind it, each with its method, working and sources',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const design = await breakDown(context, sentence, kind);
+    for (const { node, option } of [...electronicsLayout, ...armMoving]) await chooseForNode(context, node, option);
+    await ribbonTab(page, 'Assembly');
+    const panel = await openWiring(context);
+    await panel.getByRole('region', { name: /The arm.s wiring/ }).getByRole('button', { name: 'Wire the arm' }).click();
+    await expect(panel.getByRole('region', { name: /The arm.s wiring/ }).getByRole('button', { name: 'The arm is wired' })).toBeDisabled();
+    await panel.getByRole('button', { name: 'Close wiring' }).click();
+    await nodePanel(page).getByRole('button', { name: 'Clear selection' }).click();
+    await expect(nodePanel(page)).toHaveCount(0);
+
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const rowOf = (title: RegExp) => checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: title }) });
+
+    // The 24 V rail: its loads at their worst, with the margin, and the method that is not a sum of rated currents.
+    const supply = rowOf(/^Power supply: 24 V power budget$/);
+    await expect(supply).toContainText('Pass');
+    await expect(supply).toContainText('2.94 A at worst, of 6.5 A rated, which keeps 55 % free (this check asks for 20 %)');
+    const table = supply.getByRole('table', { name: /^Figures: Power supply/ });
+    for (const load of ['Yaw motor driver', 'Elbow motor driver', 'Servo converter', 'Motor power relay', 'All together']) await expect(table).toContainText(load);
+    await expect(table).toContainText('adding the phase currents would count 4 A');
+    // The panel as the gate sees it at 1440 by 900, with the working still folded away.
+    await supply.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: outputPath('power-budget.png') });
+    await supply.getByText('How it was worked out').click();
+    await expect(supply).toContainText('not at the current of its own parts');
+    await expect(supply).toContainText('Two windings at 3.2 V and 2 A make 12.8 W');
+    await expect(supply).toContainText('Source:');
+    await expect(supply.getByText(/meanwell\.com/).first()).toBeVisible();
+    await expect(supply).toContainText('It is an estimate, not a simulation');
+
+    // The 6 V rail: the servo is counted at stall.
+    const converter = rowOf(/^Servo converter: 6 V power budget$/);
+    await expect(converter).toContainText('Pass');
+    await expect(converter.getByRole('table', { name: /^Figures: Servo converter/ })).toContainText('stall current; 0.9 A running');
+
+    // The fuse against the thinnest wire behind it.
+    const fuse = rowOf(/^Motor rail fuse: fuse against the wire it protects$/);
+    await expect(fuse).toContainText('Pass');
+    await expect(fuse).toContainText('the thinnest wire behind it, Stop to relay coil at 20 AWG, may carry 13 A');
+    await fuse.getByText('How it was worked out').click();
+    await expect(fuse).toContainText('Allied Wire & Cable');
+    await expect(fuse).toContainText('time-current curve is not recorded');
+
+    // A thinner wire than the fuse protects fails the fuse, naming the wire and what to use.
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Wiring').click();
+    const again = page.getByRole('complementary', { name: 'Wiring' });
+    const gauge = again.getByRole('combobox', { name: 'Wire gauge of Stop to relay coil' });
+    await gauge.focus();
+    await gauge.selectOption('22');
+    await again.getByRole('button', { name: 'Close wiring' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(fuse).toContainText('Fail');
+    await expect(fuse).toContainText('Stop to relay coil is 22 AWG, and the table allows it 9 A, while Motor rail fuse is rated 10 A');
+    await expect(fuse).toContainText('Use a fuse rated at most 9 A, or a thicker wire (20 AWG or thicker for Stop to relay coil)');
+    await fuse.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: outputPath('power-budget-fuse-fail.png') });
+
+    // And the row passes again with the wire the fuse can protect.
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Wiring').click();
+    await gauge.selectOption('20');
+    await again.getByRole('button', { name: 'Close wiring' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(fuse).toContainText('Pass');
+    await saveDocumentNamed(context, design);
+    await leaveWorkspace(context);
+  },
+});

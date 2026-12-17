@@ -32,6 +32,8 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Driver | a stepper driver wired to a motor and a supply: the motor's rated current per phase against what the driver gives bare and with the cooling you say it has, and the supply's voltage against the driver's motor supply range; Not checked until it is wired to both ([below](#stepper-drivers)) | none |
 | Stop | advisory: whether a stop is present in the motor power path of the model's wiring, with no claim that the arm is safe or certified; Fail reads "No stop in the power path" and Show me opens the Emergency stops to add; Not checked until the motor supplies are wired to a power supply ([below](#the-stop-in-the-power-path)) | none |
 | Voltage and pin rules | the electronics of the design: the rail on each supply pin against the range its part takes (a servo's supply, a converter's input, a driver's motor and logic supplies, a relay coil, a fuse and relay contacts), every pin a part needs connected or left unconnected with a reason, and one ground among the parts that have one; recorded when you press Check the rules in Wiring, Not checked until then, and Out of date when a net, a pin left alone or a part changes ([below](#voltage-and-pin-rules)) | none |
+| Power budget | each rail a library supply or DC-DC converter makes: the loads wired to it (through any fuse, stop or relay) at what they can draw, against the source's rated current and power with a margin kept free; Fail when over or short of the margin, Not checked while a load's figure is missing ([below](#power-budget-and-fuse)) | none |
+| Fuse | the fuse's rated current against the ampacity of the thinnest wire behind it from the published table, and against what the loads behind it draw ([below](#power-budget-and-fuse)) | none |
 | Grip force | the force each jaw of a gripper needs to hold the payload by friction, against what the gripper's servo gives through the pinion ([grip check](grip-check.md)), a hand calculation and an estimate; Out of date when what it was worked out from changes | grip force, payload and safety factor once worked out |
 | Jaw travel | whether the jaws open wide enough and close far enough for the stated part width | none |
 | Screw and holes | each screw against the hole in every part it joins and its washer and nut ([standard parts](standard-parts.md#a-screw-and-its-holes)) | none |
@@ -99,6 +101,37 @@ For each *Motor supply* pin of a driver, and the input of each converter that fe
 ![The same row with a normally closed stop in series with the relay coil](screenshots/checks-stop-present.png)
 
 Fail here is advice, not a verdict on the machine: it is Fail because a stop is not in the wiring, and a design with no motor power has no row. The working names what it does not look at: whether the stop is wired to the controller, how fast the arm comes to rest, whether releasing the stop restarts motion on its own, which stop category the machine needs, and whether the contacts can break the load. It points to two standards by name, read on 2026-12-17, and does not reproduce them: ISO 13850, *Safety of machinery, Emergency stop function, Principles for design* (https://www.iso.org/standard/59970.html), and IEC 60204-1, *Safety of machinery, Electrical equipment of machines, General requirements* (https://webstore.iec.ch/en/publication/26037).
+
+## Power budget and fuse
+
+`src/checks/power.ts`, with the working in `src/library/powerBudget.ts`. One row for each **rail** (a library supply's `+V` or a DC-DC converter's `VOUT` that is wired to something) and one for each **fuse** that is wired.
+
+**The method is not a sum of rated currents.** The rail is walked from its output pin through any fuse, emergency stop contact or relay contact to every part that takes power from it, and each is counted at what it can draw from *that* rail:
+
+| Load | Counted at | From |
+| --- | --- | --- |
+| Servo or brushed motor | its running current, and at **stall** as the worst case (a jammed gripper asks for it) | the library's `currentA` ratings |
+| Relay coil | its rated coil current | the library |
+| DC-DC converter | its output power over the **lowest efficiency** the maker gives (the library's "Efficiency" fact), taken at the rail it hangs on | the rail below it, worked out first |
+| Stepper driver and its motors | the heat in the two windings, `2 x winding voltage x rated current`, times an allowance of 2, over the rail voltage, and never more than the two phase currents added | the motor's rated current and its **winding voltage** (rated current x the datasheet's resistance per phase: 3.2 V for the NEMA 17) |
+
+A chopper driver switches the supply onto a winding for part of each cycle and holds it at the rated current, so a stepper driver takes far less from its supply than the phase currents added up: for the film's arm 1.07 A each against 4 A. The allowance of 2 covers the driver's own loss and the motor's mechanical output, which the library holds no figure for, and it is **assumed**: the row says so, and the plain sum is shown beside the figure. Both stepper drivers are counted at once, and every load at its worst at once.
+
+The worst case is held to **80 % of the source's rating**, so 20 % is kept free (the published figures are typical or at room temperature); the row shows the margin it leaves, and the power against the supply's rated power as well. The 24 V rail of the film's arm draws 2.94 A of the supply's 6.5 A, the 6 V rail 2.5 A (the servo at stall) of the converter's 5.5 A.
+
+| State | When |
+| --- | --- |
+| Fail | the loads can draw more than the source's rated current (a servo's stall current above the converter's rating, for example), or leave less than the margin free, or draw more than 80 % of its rated power. The fix names the current to choose and the library parts that give it. |
+| Pass | the worst case is inside the rating with the margin. |
+| Not checked | a load's figure is missing (the SG92R has no current in the library; a stepper with no winding voltage; a part the library gives no current for on this rail; a part of your own, not in the library, wired to the rail), the source has no rated current or output voltage, or nothing that takes power is wired to it. It is never Pass while a figure is missing, and a fail is still a fail when another load's figure is missing. |
+
+The **fuse** row compares the fuse's rated current with the ampacity of each wire behind it: the nets reached from the blade that does not lead to the supply, through any stop or relay, and the supply's return. The ampacity is from the published table in `data/wire-ratings.seed.json` for the wire's gauge and insulation, less the factor the same page prints for more than three wires carrying current in one cable (a wire with no current entered counts as carrying some). A fuse must open **at or below** what the thinnest wire may carry; otherwise the wire can run hotter than its insulation allows before the fuse opens, and the fix says a fuse rating at most what the wire carries, or the gauge that would do. It also fails when the loads behind it draw more than its rating, since it would open in normal use. The wire from the supply to the fuse is the supply's to protect, and the row says so. It is Not checked while a part of your own, not in the library, is on its load side, or a library part the budget gives no current for and does not pass the rail through (a limit switch wired into the supply, for example), since the wires beyond that part are not known. It does not know how fast a fuse opens (the library does not record the time-current curve).
+
+Every figure has its working under **How it was worked out**, with the source link and the day it was read, and each row says it is an estimate from published ratings and not an electrical simulation. Not covered: the way a supply's rating falls with temperature, start-up inrush, voltage drop in the wires, the controller's own 5 V logic rail, and how long a load stays at its worst. The arm's wiring plan makes the coil wire between the stop and the relay 20 AWG for this reason: a 22 AWG wire (9 A allowed) behind the 10 A fuse fails the fuse row.
+
+![The Checks panel: the 24 V supply against the drivers, converter and relay on it, passing with its margin](screenshots/checks-power-budget.png)
+
+![The fuse against a 22 AWG wire it cannot protect: Fail, with the wire named and what to use](screenshots/checks-fuse-fail.png)
 
 ## Adding a check
 
