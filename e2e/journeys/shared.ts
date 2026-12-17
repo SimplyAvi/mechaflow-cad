@@ -3737,7 +3737,7 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
     await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue('Electronics plate');
     await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
     await extrudeBlock(context, [260, 150, 6]);
-    for (const [x, y] of [[10, 10], [250, 10], [10, 140], [250, 140]]) {
+    for (const [made, [x, y]] of [[10, 10], [250, 10], [10, 140], [250, 140]].entries()) {
       await documentCommand(page, 'Hole').click();
       await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
       await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
@@ -3745,6 +3745,8 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
       await page.getByRole('textbox', { name: /Diameter/ }).fill('3.4');
       await page.getByRole('button', { name: 'Create hole' }).click();
       await expect(page.getByRole('contentinfo')).toContainText('Hole made');
+      // The status line still says it from the hole before, so wait for this one in the feature tree.
+      await expect(await featureTree(page)).toContainText(`Hole ${made + 1}`);
     }
     await saveDocumentNamed(context, 'Electronics plate');
     await page.getByRole('button', { name: 'Back to design', exact: true }).click();
@@ -3793,6 +3795,7 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
     await expect(properties.getByRole('list')).not.toContainText('Controller');
 
     // Screws go through the plate's four holes, and are proposed for review, not added.
+    await expect(page.getByText('Building the solid…')).toBeHidden();
     const queue = page.getByRole('complementary', { name: 'Proposals' });
     await page.getByRole('button', { name: 'Add fasteners' }).click();
     await queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
