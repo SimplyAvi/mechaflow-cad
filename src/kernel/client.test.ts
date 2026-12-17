@@ -42,7 +42,7 @@ describe('the kernel worker client', () => {
     await expect(client.evaluate(part)).resolves.toEqual(empty);
     await expect(client.evaluate(part)).resolves.toEqual(empty);
     expect(workers).toHaveLength(1);
-    expect(workers[0].requests.map(request => request.part)).toEqual([null, part, part]);
+    expect(workers[0].requests.map(request => 'part' in request ? request.part : undefined)).toEqual([null, part, part]);
   });
 
   it('starts a new worker after one could not load', async () => {
@@ -54,7 +54,7 @@ describe('the kernel worker client', () => {
 
   it('throws away a worker that hangs', async () => {
     vi.useFakeTimers();
-    const { client, workers } = kernel((request, worker) => { if (!request.part) worker.reply(request.id); }, works);
+    const { client, workers } = kernel((request, worker) => { if ('part' in request && !request.part) worker.reply(request.id); }, works);
     const hung = expect(client.evaluate(part)).rejects.toThrow('took too long');
     await vi.advanceTimersByTimeAsync(30_000);
     await hung;

@@ -304,7 +304,6 @@ const motors: CheckProvider = {
   },
 };
 
-
 const mmText = (value: number) => `Ø${Number(value.toFixed(2))} mm`;
 
 /** What each fix of a joint that does not hold together would do, as a review. */
@@ -369,4 +368,74 @@ const downloads: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, downloads];
+/* Whether the parts fit together: solids that share material, and holes that do not line up. It
+ * is worked out when asked for, and says so when the assembly has changed since. */
+const fit: CheckProvider = {
+  id: 'fit',
+  run(input) {
+    const { document, units, fit: state } = input;
+    if (document.kind !== 'assembly' || document.instances.length < 2 || !state) return [];
+    const base = { needs: [] as NeedId[], source: 'Exact geometry of the placed parts' };
+    const whole = { id: 'fit:run', title: 'Parts fit together', components: [] as string[], show: { kind: 'fit', findingId: null } as const, ...base };
+    if (state.running) return [{ ...whole, state: 'not-checked', why: 'Checking how the parts fit…' }];
+    if (state.error) {
+      return [{ ...whole, state: 'not-checked', why: `The fit could not be checked. ${state.error}`, fix: 'Check fit again.' }];
+    }
+    const { run } = state;
+    if (!run) {
+      return [{
+        ...whole, state: 'not-checked', why: 'Whether parts overlap, or holes of mated parts line up, is not looked for until you check.',
+        fix: 'Check fit from the Analyze tab.',
+      }];
+    }
+    if (run.fingerprint !== state.current) {
+      const involved = [...new Set(run.findings.flatMap(finding => finding.parties.map(party => party.instanceId)))];
+      return [{
+        ...whole, state: 'out-of-date', components: involved,
+        why: 'A part or a mate changed after the fit was checked, so what it found says nothing about the assembly now.',
+        fix: 'Check fit again.',
+      }];
+    }
+    const entries: CheckEntry[] = run.findings.map((finding): CheckEntry => {
+      const [a, b] = finding.parties;
+      const components = [a.instanceId, b.instanceId];
+      const show = { kind: 'fit', findingId: finding.id } as const;
+      if (finding.kind === 'overlap') {
+        const size = finding.bounds[1].map((value, axis) => Number((value - finding.bounds[0][axis]).toPrecision(3))).join(' × ');
+        return {
+          ...base, id: `fit:${finding.id}`, title: `${a.name} and ${b.name} overlap`, state: 'fail', components, show,
+          why: `They share ${units.text('volume', finding.volumeMm3)} of material, in a region ${units.prose(`${size} mm`)}. Two parts cannot be in the same place.`,
+          fix: `Move one of them, or give the part that takes the other a hole or recess for it. Parts should only touch where they meet.`,
+        };
+      }
+      return {
+        ...base, id: `fit:${finding.id}`, title: `Holes of ${a.name} and ${b.name} do not line up`, state: 'fail', components, show,
+        why: `A ${units.text('length', finding.diametersMm[0])} hole in ${a.name} and a ${units.text('length', finding.diametersMm[1])} hole in ${b.name} are ${units.text('length', finding.offsetMm)} out of line, so a pin through both can be at most ${units.text('length', finding.passesMm)} across.`,
+        fix: 'Move one part so the holes share an axis, or move one of the holes.',
+      };
+    });
+    const notLooked = [
+      ...run.unbuilt.map(item => `${item.name} could not be built (${item.message})`),
+      ...run.unjudged.map(item => `${item.a} and ${item.b} could not be compared (${item.message})`),
+      ...run.holesSkipped.length ? [`the holes of ${listed(run.holesSkipped)} were not compared, as ${run.holesSkipped.length === 1 ? 'it was' : 'they were'} still being built`] : [],
+    ];
+    if (notLooked.length) {
+      entries.push({
+        ...whole, id: 'fit:unchecked', title: 'Parts left out of the fit check', state: 'not-checked',
+        components: run.unbuilt.map(item => item.instanceId),
+        why: `${notLooked.join('; ')}.`.replace(/^./, first => first.toUpperCase()), fix: 'Open the part and fix what stops it building, then check fit again.',
+      });
+    }
+    if (!run.findings.length && !notLooked.length) {
+      entries.push({
+        ...whole, state: 'pass',
+        why: run.pairs
+          ? `${plural(run.components, 'part')} compared, ${plural(run.pairs, 'pair')} near enough to touch: none shares material, and no holes of two parts are out of line.`
+          : `${plural(run.components, 'part')} compared: none is near enough to another to touch, so nothing shares material.`,
+      });
+    }
+    return entries;
+  },
+};
+
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, fit, downloads];

@@ -677,7 +677,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   return {
     assembling, selectedMate, highlighted,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
-    studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid,
+    studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid, evaluateAssembly: kernel.evaluateAssembly,
     /** Build a candidate solid without touching the document, to compare options. */
     evaluate: kernel.check,
     selection, selected, element, select, filter, setFilter, feature,

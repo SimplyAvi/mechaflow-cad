@@ -83,7 +83,7 @@ export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExp
     </>,
     analyze: () => <>
       {tabbed('Studies', ['study', 'analyses'])}
-      {tabbed('Check', assembly ? ['checks', 'sizing'] : ['checks'])}
+      {tabbed('Check', assembly ? ['checks', 'assemblyFit', 'sizing'] : ['checks'])}
       {tabbed('Rationale', ['decisions', 'report'])}
     </>,
   };

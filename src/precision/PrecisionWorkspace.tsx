@@ -62,6 +62,10 @@ import type { ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, useSolver } from '../solver/useSolver';
 import { ChecksPanel } from '../checks/ChecksPanel';
+import { assemblyNotes, exportNotes } from '../checks/exportNotes';
+import { FitPanel } from './FitPanel';
+import { fitStanding, useFit } from './useFit';
+import type { FitView } from './fitMarkers';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { markedComponents, runChecks } from '../checks/run';
 import type { CheckMarkData } from '../checks/CheckMark';
@@ -239,7 +243,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -444,7 +448,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setShownDocument(activeDocument?.id);
     setExploded(false);
     // A study, decisions, analyses, process setup or print file belong to the document being left; references, parts and checks do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' ? null : current);
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' || current === 'fit' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -767,6 +771,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const machineProfiles = useMachineProfiles(sharedDirectory);
   const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt, machineProfiles.own);
   const checksOpen = side === 'checks' && activeDocument !== undefined;
+  // How the parts of the open assembly fit, worked out when asked and read against the assembly as it is.
+  const fitKernel = { evaluateAssembly: modeling.evaluateAssembly };
+  const fit = useFit(fitKernel, assembling.rebuilt);
+  const fitAssembly = activeDocument?.kind === 'assembly' ? activeDocument : undefined;
+  const fitState = fitAssembly ? fit.stateOf(fitAssembly) : undefined;
+  const fitOpen = side === 'fit' && fitAssembly !== undefined;
+  /** The finding on show in the assembly, if any. */
+  const [fitFocus, setFitFocus] = useState<string | null>(null);
   /** How the open part, or a part about to be exported, was checked. */
   const checkedPart = part ? processChecks.get(part.versionId) : undefined;
   /** The profile the editor opens on, or the printer it is to add, while it is open. */
@@ -822,15 +834,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
+  const fitStamp = fitState ? `${fitState.current}|${fitState.run?.fingerprint ?? ''}|${fitState.run?.findings.length ?? ''}|${fitState.running}|${fitState.error ?? ''}` : '';
   const checkReport = useMemo(() => activeDocument ? runChecks({
     document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, safetyFactor,
     stated: statedFor, facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
     unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
-    solvedRun: study => solvedRun(activeDocument.id, study),
+    solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState,
   }) : null,
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp]);
+  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp]);
   const componentChecks = useMemo(() => checkReport ? markedComponents(checkReport) : new Map<string, CheckMarkData>(), [checkReport]);
   // A node stands for the components placed for it; it is marked as the worst of them.
   const nodeChecks = new Map(treeParts.flatMap(({ entry, model }) => {
@@ -838,6 +851,45 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (!found.length) return [];
     return [[entry.node.id, { state: found.some(mark => mark.state === 'fail') ? 'fail' as const : 'out-of-date' as const, titles: found.flatMap(mark => mark.titles) }] as const];
   }));
+  const projectWide = () => projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document));
+  // A part is exported before anyone may know it fits: say what is unchecked or failing, about it and the assemblies that use it.
+  const printNotes = exported ? [
+    ...assemblyNotes(projectWide().flatMap(item => item.kind === 'assembly' && item.instances.some(instance => instance.reference.documentId === exported.id)
+      ? [{ name: item.name, standing: fitStanding(item, fit.runs.get(item.id)) }] : [])),
+    ...exportNotes(checkReport),
+  ] : [];
+  const fitEntries = checkReport?.checks.filter(entry => entry.id.startsWith('fit:')) ?? [];
+  /** Open the fit panel, with one finding on show: marked in the assembly and brought into view. */
+  const openFit = (findingId: string | null = null) => {
+    setSide('fit');
+    if (!roomForTree()) setTreeOpen(false);
+    setFitFocus(findingId);
+    const finding = findingId ? fitState?.run?.findings.find(item => item.id === findingId) : undefined;
+    if (!finding) return;
+    const reach = finding.kind === 'overlap' ? 0 : Math.max(...finding.diametersMm) / 2 + 3;
+    const [x, y, z] = finding.kind === 'overlap' ? [0, 0, 0] : finding.at;
+    scene.current?.frameRegion(finding.kind === 'overlap' ? finding.bounds : [[x - reach, y - reach, z - reach], [x + reach, y + reach, z + reach]]);
+  };
+  const closeFit = () => { setSide(null); setFitFocus(null); focusViewport(); };
+  /** The fit marked in the assembly: what is wrong, only while the panel is open and the result still stands. */
+  const run = fitState?.run;
+  const fitView = useMemo((): FitView | null => !fitOpen || !run?.findings.length || run.fingerprint !== fitState?.current ? null : {
+    overlaps: run.findings.flatMap(finding => finding.kind === 'overlap' ? [{ id: finding.id, ...finding.mesh }] : []),
+    holes: run.findings.flatMap(finding => finding.kind === 'holes' ? [{ id: finding.id, at: finding.at, axis: finding.axis, radiusMm: Math.max(...finding.diametersMm) / 2 }] : []),
+    focus: fitFocus,
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the result and what it was of decide it.
+  }, [fitOpen, run, fitState?.current, fitFocus]);
+  const fitDrawn = useRef(false);
+  const showFit = useEffectEvent(() => {
+    // Nothing is drawn, or cleared, until there is a fit to draw.
+    if (!fitView && !fitDrawn.current) return;
+    fitDrawn.current = fitView !== null;
+    scene.current?.setFit(fitView);
+  });
+  const fitViewKey = fitView ? `${run!.fingerprint}|${fitFocus ?? ''}` : 'off';
+  useEffect(() => {
+    showFit();
+  }, [fitViewKey, solidKey]);
   /** Take the user to what a check is about. */
   const showFace = (subject: CheckedPart, element: string) => modeling.select({ kind: 'solid', id: subject.instanceId ?? subject.part.body!.id, element });
   const showCheck = (target: ShowTarget) => {
@@ -870,9 +922,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         setDock('model');
         setTreeOpen(true);
         break;
+      case 'fit':
+        openFit(target.findingId);
+        break;
     }
   };
-  const projectWide = () => projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document));
   /** Put fabrication recommendations in the part's own queue, opening the part if need be. */
   const recommendFabrication = (target: PartDocument) => {
     const all = projectWide();
@@ -920,6 +974,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       // The bar over the drawing announces only what happens while it is open.
       documents.announce('');
       openOverlay({ drawing: modeling.part.id });
+    },
+    fitOpen, onToggleFit: () => {
+      // What was last found stands only while nothing has changed since; asking again, with it open, works it out again.
+      const stands = fitState?.run !== undefined && fitState.run.fingerprint === fitState.current;
+      if (fitOpen && stands) { closeFit(); return; }
+      if (!fitOpen) openFit();
+      if (fitAssembly && !stands && !fitState?.running) void fit.check(fitAssembly);
     },
     checksOpen, toFix: checkReport?.toFix ?? 0, onToggleChecks: () => {
       setSide(checksOpen ? null : 'checks');
@@ -1055,7 +1116,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || checksOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || checksOpen || fitOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -1221,9 +1282,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onAddPrinter={() => setEditingProfile({ id: '', add: isPrintSetup(setupPart.manufacturing) ? setupPart.manufacturing.process : 'fdm' })}
         onSourcing={() => openOverlay('sourcing')}
         onPrintFile={openPrintFile} onClose={closeSetup} />}
-      {exported && <PrintFilePanel key={exported.id} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
+      {exported && <PrintFilePanel key={exported.id} notes={printNotes} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
         announce={documents.announce} onExported={(kind, file) => documents.apply(withExport(exported, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)}
         onSetup={openSetup} onClose={closeSetup} />}
+      {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
+        kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
       {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
         safetyFactor={safetyFactor} canSetSafetyFactor={Boolean(projects.active && charter)}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,

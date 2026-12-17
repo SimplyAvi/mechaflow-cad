@@ -2,6 +2,8 @@
   "required": [
     "arm.analysis",
     "arm.asks-kind",
+    "arm.assembly-export",
+    "arm.assembly-fit",
     "arm.assembly-insert",
     "arm.blank-project",
     "arm.checks-panel",

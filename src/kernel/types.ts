@@ -67,7 +67,50 @@ export interface EvaluateOptions {
   tolerance?: MeshTolerance;
 }
 
-export type KernelRequest = ({ id: number; part: KernelPart } & EvaluateOptions) | { id: number; part: null };
+
+/** One placed part of an assembly, for the kernel to build where it stands. */
+export interface AssemblyComponent {
+  id: string;
+  name: string;
+  /** Components of the same part share one build. */
+  partKey: string;
+  part: KernelPart;
+  /** Where it stands in the world: a rigid 3x4 row-major matrix, in millimetres. */
+  placement: number[];
+}
+export interface AssemblyOptions {
+  /** Look for solids that share volume. */
+  overlaps?: boolean;
+  /** Also write the whole assembly as one STEP file with this name, parts in place. */
+  step?: { name: string };
+}
+/** Two components whose solids share volume. The mesh is of the shared region, in the world. */
+export interface Overlap {
+  a: string;
+  b: string;
+  volumeMm3: number;
+  positions: Float32Array;
+  indices: Uint32Array;
+  bounds: [Vec3, Vec3];
+}
+export interface AssemblyEvaluation {
+  /** The components that were built, and so are in the answer. */
+  built: string[];
+  /** Components that could not be built, and why. They are in no answer. */
+  failed: { id: string; message: string }[];
+  /** Pairs whose boundaries were compared. */
+  pairs: number;
+  overlaps: Overlap[];
+  /** Pairs the kernel could not compare. */
+  unjudged: { a: string; b: string; message: string }[];
+  step?: string;
+}
+
+export type KernelRequest =
+  | ({ id: number; part: KernelPart } & EvaluateOptions)
+  | { id: number; part: null }
+  | { id: number; assembly: AssemblyComponent[]; options: AssemblyOptions };
 export type KernelResponse =
   | { id: number; ok: true; evaluation: KernelEvaluation | null; loadMs: number; evaluateMs: number }
+  | { id: number; ok: true; assembly: AssemblyEvaluation; loadMs: number; evaluateMs: number }
   | { id: number; ok: false; message: string };

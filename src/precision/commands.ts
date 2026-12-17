@@ -68,6 +68,9 @@ export interface CommandContext {
   /** Checks that fail or are out of date, across the open design. */
   toFix: number;
   onToggleChecks: () => void;
+  /** The assembly fit panel is open. */
+  fitOpen: boolean;
+  onToggleFit: () => void;
   onToggleDecisions: (instanceId: string | null) => void;
   onFabrication: () => void;
   onReport: () => void;
@@ -103,7 +106,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -290,6 +293,12 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       label: 'Checks', expanded: checksOpen, hint: 'Every need you stated and every check, each passing, failing, not checked or out of date',
       reason: locked || noDocument, run: onToggleChecks,
       badge: toFix ? { count: toFix, label: `${toFix} to fix` } : undefined,
+    },
+    assemblyFit: {
+      label: 'Check fit', expanded: fitOpen,
+      hint: 'Find parts that share material and holes that miss, mark them in the assembly, and export the assembly as a STEP file',
+      reason: locked || noDocument || (modeling.document?.kind !== 'assembly' && 'Fit is checked in an assembly.') || ((assembling.shown?.instances.length ?? 0) < 2 && 'Fit needs two components.'),
+      run: onToggleFit,
     },
     fabrication: {
       label: 'Fabrication lookup', hint: 'Every custom part by its process label: what each code means and why it was chosen',

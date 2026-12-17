@@ -48,3 +48,10 @@
 .check-state.is-compact { box-sizing: border-box; justify-content: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; }
 .precision-app .tree-row .tree-check { flex: none; margin-right: 4px; pointer-events: none; }
 .precision-app .system-check { margin-left: 6px; }
+
+/* What an export says before it is saved: it warns and never blocks. */
+.precision-app .export-notes ul { margin: 4px 0 0; padding-left: 16px; }
+.precision-app .export-notes li { margin: 0 0 3px; overflow-wrap: anywhere; }
+.precision-app .export-notes li.is-fail { color: #9c1f13; }
+.precision-app .export-notes li.is-out-of-date { color: #8a4c06; }
+.check-row.is-shown { box-shadow: 0 0 0 2px var(--pw-over); }

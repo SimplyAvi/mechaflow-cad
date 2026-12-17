@@ -3,6 +3,7 @@
 import { OcctKernel } from 'occt-wasm';
 import createModule from 'occt-wasm/dist/occt-wasm.js';
 import wasmUrl from 'occt-wasm/dist/occt-wasm.wasm?url';
+import { evaluateAssembly } from './assembly';
 import { evaluatePart } from './evaluate';
 import type { KernelRequest, KernelResponse } from './types';
 
@@ -21,6 +22,12 @@ self.onmessage = async ({ data }: MessageEvent<KernelRequest>) => {
   try {
     const { instance, loadMs } = await load();
     const started = performance.now();
+    if ('assembly' in data) {
+      const assembly = evaluateAssembly(instance, data.assembly, data.options);
+      send({ id: data.id, ok: true, assembly, loadMs, evaluateMs: performance.now() - started },
+        assembly.overlaps.flatMap(overlap => [overlap.positions.buffer, overlap.indices.buffer]));
+      return;
+    }
     const evaluation = data.part ? evaluatePart(instance, data.part, data) : null;
     const solid = evaluation?.solid;
     send({ id: data.id, ok: true, evaluation, loadMs, evaluateMs: performance.now() - started },

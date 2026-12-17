@@ -32,7 +32,7 @@ const byPosition = (a: Vec3, b: Vec3): number => {
 class FeatureError extends Error {}
 
 /** A solid with a name for each face, in the kernel's face order. */
-interface Named { shape: ShapeHandle; names: FaceReference[] }
+export interface Named { shape: ShapeHandle; names: FaceReference[] }
 
 const faces = (kernel: OcctKernel, shape: ShapeHandle) => kernel.getSubShapes(shape, 'face');
 const hashes = (kernel: OcctKernel, shape: ShapeHandle) => kernel.subShapeHashes(shape, 'face', HASHES);
@@ -335,24 +335,29 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named) {
   return drawingGeometry(kernel, solid.shape, solid.names, plane ? extrusionNormal(plane) : null, cuts);
 }
 
+/** Apply a part's features one after another. A feature that fails stops the build there, and
+ * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure'] } {
+  let solid: Named | null = null;
+  for (const feature of part.features) {
+    try {
+      solid = apply(kernel, part, feature, solid);
+    } catch (cause) {
+      const message = cause instanceof FeatureError ? cause.message
+        : cause instanceof Error && !('code' in cause) ? cause.message
+          : 'The geometry kernel could not build this feature.';
+      return { solid, failure: { featureId: feature.id, message } };
+    }
+  }
+  return { solid, failure: null };
+}
+
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
  * and the solid returned is the last good one. All shapes are freed before returning.
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
-  let solid: Named | null = null;
-  let failure: KernelEvaluation['failure'] = null;
   try {
-    for (const feature of part.features) {
-      try {
-        solid = apply(kernel, part, feature, solid);
-      } catch (cause) {
-        const message = cause instanceof FeatureError ? cause.message
-          : cause instanceof Error && !('code' in cause) ? cause.message
-            : 'The geometry kernel could not build this feature.';
-        failure = { featureId: feature.id, message };
-        break;
-      }
-    }
+    const { solid, failure } = buildSolid(kernel, part);
     return {
       solid: solid ? describe(kernel, solid, tolerance) : null, failure,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),

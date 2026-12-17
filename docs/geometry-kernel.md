@@ -10,6 +10,7 @@ The 3D workspace builds cuts, holes, fillets and chamfers as exact B-rep solids 
 | --- | --- |
 | `src/kernel/evaluate.ts` | Rebuilds a part's features in order, names faces and edges, and returns meshes. Frees every kernel shape before returning. |
 | `src/kernel/worker.ts`, `client.ts` | The worker and the renderer's side of it. A worker that dies or hangs (30 s to evaluate, 120 s to load) is replaced on the next request. |
+| `src/kernel/assembly.ts` | One request for a whole assembly: builds each component's exact solid, moves it into place, compares every pair whose boxes meet (`common` volume above 0.5 mm³ is an overlap, touching is not), and writes the STEP file. 120 s limit. |
 | `src/precision/useKernel.ts` | Which parts need building, a small cache, and the loading and error states. |
 
 The document stays the source of truth. It stores features and references, never meshes or kernel shapes, so a saved part is rebuilt when it is opened.

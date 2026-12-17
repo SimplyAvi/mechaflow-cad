@@ -9,6 +9,7 @@ import type { CadDocument } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
 import type { PartCheck } from '../precision/useChecks';
+import type { FitResult } from '../precision/fit';
 import type { SolveResult } from '../solver/api';
 import type { Units } from '../units/units';
 
@@ -40,7 +41,9 @@ export type ShowTarget =
   /** The part's own process setup. */
   | { kind: 'setup'; partId: string; instanceId: string | null }
   /** The requirements and the mass of the open design, in the model panel. */
-  | { kind: 'design' };
+  | { kind: 'design' }
+  /** One finding of the assembly's fit, shown in the assembly where it is, or the fit panel when there is none. */
+  | { kind: 'fit'; findingId: string | null };
 
 /** Something extra a row carries beyond the one line. */
 export type Detail = { kind: 'findings'; versionId: string; instanceId: string | null };
@@ -91,6 +94,16 @@ export interface NeedEntry {
 /** A solved study: the saved result, or the one from this session, and what it was solved from. */
 export interface SolvedRun { fingerprint: string; result: SolveResult }
 
+/** How the fit of the open assembly stands: what it is now, the result worked out, and whether one is being worked out. */
+export interface FitState {
+  /** The fingerprint of the assembly as it is. */
+  current: string;
+  run: FitResult | undefined;
+  running: boolean;
+  /** Why the last attempt could not be made. */
+  error: string | null;
+}
+
 /** Everything a check may read, so a provider is a pure function of it. */
 export interface CheckInput {
   /** The open document. */
@@ -109,6 +122,8 @@ export interface CheckInput {
   partChecks: ReadonlyMap<string, PartCheck>;
   /** Modeled parts of your own with no process chosen. */
   unchosen: number;
+  /** Absent for a part, which has nothing to fit against. */
+  fit?: FitState;
 }
 
 export interface StatedNeed { id: string; label: string; value: number | string; unit: string | null; basis: string }

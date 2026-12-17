@@ -1,6 +1,6 @@
 /* The renderer's side of the kernel worker. Requests are matched by id; a worker
  * that dies or hangs is discarded and the next request starts a fresh one. */
-import type { EvaluateOptions, KernelEvaluation, KernelPart, KernelRequest, KernelResponse } from './types';
+import type { AssemblyComponent, AssemblyEvaluation, AssemblyOptions, EvaluateOptions, KernelEvaluation, KernelPart, KernelRequest, KernelResponse } from './types';
 
 export interface GeometryKernel {
   /** Download and start the kernel. Safe to call again; rejects if it cannot run. */
@@ -8,12 +8,16 @@ export interface GeometryKernel {
   /** `brep` also returns the solid as BREP text, `drawing` its projected views, and
    * `tolerance` meshes it finer than for display. */
   evaluate(part: KernelPart, options?: EvaluateOptions): Promise<KernelEvaluation>;
+  /** Build the components where they stand, then compare them or write them out as one STEP file. */
+  evaluateAssembly(components: AssemblyComponent[], options: AssemblyOptions): Promise<AssemblyEvaluation>;
   dispose(): void;
 }
 
 /** Includes downloading the binary on a slow connection. */
 const LOAD_TIMEOUT_MS = 120_000;
 const EVALUATE_TIMEOUT_MS = 30_000;
+/** Every pair of parts is compared, each on exact geometry. */
+const ASSEMBLY_TIMEOUT_MS = 120_000;
 const UNSUPPORTED = 'This browser cannot run the geometry kernel.';
 
 export function createWorkerKernel(spawn: () => Worker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })): GeometryKernel {
@@ -29,7 +33,7 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     for (const [id, settle] of [...pending]) settle({ id, ok: false, message });
   };
 
-  const request = (part: KernelPart | null, timeoutMs: number, options?: EvaluateOptions) => new Promise<KernelEvaluation | null>((resolve, reject) => {
+  const request = (body: Omit<KernelRequest, 'id'>, timeoutMs: number) => new Promise<Extract<KernelResponse, { ok: true }>>((resolve, reject) => {
     if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
       reject(Error(UNSUPPORTED));
       return;
@@ -44,14 +48,14 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     pending.set(id, response => {
       clearTimeout(timer);
       pending.delete(id);
-      if (response.ok) resolve(response.evaluation);
+      if (response.ok) resolve(response);
       else reject(Error(response.message));
     });
-    worker.postMessage({ id, part, ...options } as KernelRequest);
+    worker.postMessage({ id, ...body } as KernelRequest);
   });
 
   const load = () => {
-    loading ??= request(null, LOAD_TIMEOUT_MS).then(() => undefined, (cause: unknown) => {
+    loading ??= request({ part: null }, LOAD_TIMEOUT_MS).then(() => undefined, (cause: unknown) => {
       stop('The geometry kernel did not start.');
       if (cause instanceof Error && cause.message === UNSUPPORTED) throw cause;
       // Whatever broke while starting, the download is what a person can do something about.
@@ -64,7 +68,14 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     load,
     evaluate: async (part, options) => {
       await load();
-      return (await request(part, EVALUATE_TIMEOUT_MS, options))!;
+      const response = await request({ part, ...options }, EVALUATE_TIMEOUT_MS);
+      return ('evaluation' in response ? response.evaluation : null)!;
+    },
+    evaluateAssembly: async (components, options) => {
+      await load();
+      const response = await request({ assembly: components, options }, ASSEMBLY_TIMEOUT_MS);
+      if (!('assembly' in response)) throw Error('The geometry kernel answered with something else.');
+      return response.assembly;
     },
     dispose: () => stop('The workspace closed.'),
   };
