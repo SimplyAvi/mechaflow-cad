@@ -101,6 +101,26 @@ describe('assembly in the workspace', () => {
     HTMLDialogElement.prototype.close = function () { this.open = false; };
   });
 
+  it('sets a part the offset it was asked from the point it is mated to, and refuses an offset that is not a number', async () => {
+    await workspace();
+    assemble();
+    command('Mate');
+    choose('Base component', 'Base');
+    choose('Base point', '+X face');
+    choose('Moving component', 'Link');
+    choose('Moving point', '−X face');
+    choose('Mate type', 'Fastened');
+    expect(screen.getByText('Offset from the base point (mm)')).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Offset X' }), { target: { value: 'far' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create mate' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Offset X needs a number, or nothing for none.');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Offset X' }), { target: { value: '20' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Offset Y' }), { target: { value: '-10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create mate' }));
+    // Base's +X face is at 50 mm and Link's half length is 50, so the link's middle is at 100 plus the offset.
+    expect(linkCenter()).toBe('120, -10, 0 mm');
+  });
+
   it('inserts saved parts, grounds the first, mates them and drives the joint inside its limits', async () => {
     const { documents, view, mount } = await workspace();
     assemble();

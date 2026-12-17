@@ -289,6 +289,8 @@ export interface MateInput {
   limits: Mate['limits'];
   /** Left out, the joint's motion is not declared. */
   motion?: Mate['motion'];
+  /** Where the moving point lands, as a distance from the base point along the world axes. Left out, they meet. */
+  offsetMm?: Vec3;
 }
 
 /** Why two components cannot be mated, or null when they can. */
@@ -317,14 +319,15 @@ export function addMate(assembly: AssemblyDocument, input: MateInput, rebuilt?: 
   };
   const base = pick(input.base), moving = pick(input.moving);
   const world = (side: typeof base) => new Vector3(...side.anchor.originMm).applyMatrix4(poseMatrix(side.instance));
+  const offset = new Vector3(...input.offsetMm ?? [0, 0, 0]);
   const label = mateKinds.find(item => item.kind === input.kind)!.label;
   let number = 1;
   while (assembly.mates.some(mate => mate.name === `${label} ${number}`)) number++;
   const mateId = identity();
   const end = (side: typeof base): MateEnd => ({
     instanceId: side.instance.id, portId: side.anchor.portId,
-    // Both frames share the world axes, so solving only translates.
-    frame: localFrame(side.instance, world(side), input.axis),
+    // Both frames share the world axes, so solving only translates. The base end sits the offset away from its anchor.
+    frame: localFrame(side.instance, side === base ? world(side).add(offset) : world(side), input.axis),
   });
   const next = editDocument(assembly, draft => {
     draft.mates.push({ id: mateId, name: `${label} ${number}`, kind: input.kind, ends: [end(base), end(moving)], motion: input.motion ?? null, limits: input.limits, metadata: {} });

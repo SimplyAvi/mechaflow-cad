@@ -50,6 +50,12 @@
     "servo": ["servo-sg92r", "servo-sg5010", "servo-mg996r"],
     "controller-board": ["controller-arduino-uno-r3"],
     "power-supply": ["supply-meanwell-lrs-150-24"],
+    "stepper-driver": ["driver-pololu-a4988", "driver-pololu-drv8825"],
+    "dc-dc-converter": ["converter-pololu-d36v50f6"],
+    "emergency-stop": ["estop-maple-pbs113"],
+    "relay": ["relay-omron-g2r-1-e-dc24"],
+    "limit-switch": ["limit-switch-omron-ss-5gl-f", "limit-switch-pololu-1403"],
+    "fuse": ["fuse-eaton-atc-10"],
     "bearing": ["bearing-625zz", "bearing-608zz", "bearing-6000zz", "bearing-6200"]
   },
   "screws": {

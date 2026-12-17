@@ -78,6 +78,7 @@ export const robotArm: Journey = {
     shared.gripperTree('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
       { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
+    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.standardParts('arm'),
     shared.partPictures('arm'),
     shared.electricalRatings('arm'),

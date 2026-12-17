@@ -2,6 +2,7 @@
 import { workspacePath } from '../gate/environment';
 import { documentCommand, expectRecorded, featureTree, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { beat, rest, said, scrollThrough, type, type Actions } from './film';
+import { armPlanSize } from './plan';
 
 const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 1 kg payload, 0.5 m reach, budget 300 euros';
 const sentence = 'An industrial pick-and-place arm with a two-finger gripper, 1 kg payload, 0.5 m reach';
@@ -81,6 +82,13 @@ export const design: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(await treeNode(page, 'Base plate')).toBeVisible();
+      // The electronics are in the plan, some to buy and some to make, and the plan has as many parts as the narration says and the later episodes count against.
+      for (const [name, kind] of [['Controller', 'Standard'], ['Yaw motor driver', 'Standard'], ['Emergency stop', 'Standard'], ['Electronics plate', ''], ['Cable harness', '']] as const) {
+        const row = await treeNode(page, name);
+        await expect(row).toBeVisible();
+        if (kind) await expect(row).toContainText(kind); else await expect(row).not.toContainText('Standard');
+      }
+      await expect(page.getByRole('tabpanel', { name: 'Plan' })).toContainText(`${armPlanSize()} planned parts`);
       await expect(page.getByRole('status').filter({ hasText: `Saved ${assembly}` })).toBeVisible();
     },
   },

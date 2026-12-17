@@ -131,6 +131,8 @@ A mate's freedom is the motion of the second end's frame seen from the first. No
 
 Null is not declared and reads as `free`. A `fastened` mate is static whatever it says, and an `unspecified` one has no motion.
 
+The mate form can set the two ends apart: its **Offset** fields (X, Y, Z along the world axes, in the shown unit) shift the base end's frame from its anchor, so the moving anchor lands that far from the base anchor. Nothing new is stored; the offset is in the frame's `originMm`.
+
 A component's role is derived, never stored (`src/precision/motion.ts`): **Anchor** (shown as Anchored) when its instance is `grounded`, otherwise the motion of the joint it hangs from in the mate tree, and **Free** when it hangs from none. Ground is a property of an instance, not of a mate, because a mate joins two instances and neither is the world.
 
 A driven mate may carry a `drive`, what a motor that drives the joint is checked against (see [motor torque](motor-torque.md)): `rotationRadPerS` and `translationMmPerS` speeds (above zero) and `rotationRad` and `translationMm` ranges, each null when not stated. Only a driven mate has one.

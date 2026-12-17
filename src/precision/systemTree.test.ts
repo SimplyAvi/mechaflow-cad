@@ -95,14 +95,14 @@ describe('generating a tree', () => {
     expect(under(arm, 'Wrist')).toContain('Tool flange');
     const actuator = proposedTree(arm).find(entry => entry.node.name === 'Gripper actuator')!;
     expect(actuator.item).toBe('servo');
-    expect(actuator.node.origin).toMatchObject({ templateId: 'arm-industrial', templateVersion: 2, nodeKey: 'gripper/drive/actuator' });
+    expect(actuator.node.origin).toMatchObject({ templateId: 'arm-industrial', templateVersion: 3, nodeKey: 'gripper/drive/actuator' });
     // The same drive in both templates: one source for the gripper.
     const single = design(gripper('A robot gripper'));
     const drive = (document: AssemblyDocument) => proposedTree(document).filter(entry => /^(Finger drive|Gripper actuator|Drive pinion|Drive bearing)$/.test(entry.node.name))
       .map(entry => [entry.node.name, entry.node.role, entry.item]);
     expect(drive(arm)).toEqual(drive(single));
-    // The plan the Plan tab counts: the arm's leaves are twenty seven.
-    expect(proposedTree(arm).filter(entry => entry.node.kind === 'part')).toHaveLength(27);
+    // The plan the Plan tab counts: the arm's leaves are thirty six: twenty seven with the gripper, and the twelve electrical parts in place of three.
+    expect(proposedTree(arm).filter(entry => entry.node.kind === 'part')).toHaveLength(36);
     // A pinion is a made part: it is modeled, placed and mated like the jaws, and counts like them.
     expect(proposedTree(arm).find(entry => entry.node.name === 'Drive pinion')!.item).toBeNull();
   });
@@ -166,8 +166,8 @@ describe('generating a tree', () => {
   it('records which template and requirements produced each node', () => {
     const document = design(industrial());
     const entry = proposedTree(document).find(item => item.node.name === 'Upper arm link')!;
-    expect(entry.node.origin).toEqual({ templateId: 'arm-industrial', templateVersion: 2, nodeKey: 'shoulder/upper-link', requirementIds: ['kind', 'reach', 'payload'] });
-    expect(entry.proposal!.rationale.join(' ')).toContain('arm-industrial, version 2');
+    expect(entry.node.origin).toEqual({ templateId: 'arm-industrial', templateVersion: 3, nodeKey: 'shoulder/upper-link', requirementIds: ['kind', 'reach', 'payload'] });
+    expect(entry.proposal!.rationale.join(' ')).toContain('arm-industrial, version 3');
     expect(entry.proposal!.rationale.join(' ')).toContain('Reach: 0.5 m (You said)');
   });
 

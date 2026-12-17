@@ -98,6 +98,7 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
   const [axis, setAxis] = useState<Axis>('Z');
   const [limits, setLimits] = useState(emptyLimits);
   const [motion, setMotion] = useState<MateMotion>('free');
+  const [offset, setOffset] = useState(['', '', '']);
   const [invalid, setInvalid] = useState('');
   const first = assembling.matePick;
   const nameOf = (id: string) => components.find(item => item.id === id)?.name ?? 'a component';
@@ -113,7 +114,12 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
     try {
       setInvalid('');
       if (!chosenBoth) throw Error('Choose the base and the moving component.');
-      assembling.createMate({ kind, axis, motion: chosen.dofs.length ? motion : null, limits: readLimits(limits, chosen.dofs, units), base: { instanceId: baseId, anchorId: anchors.base }, moving: { instanceId: movingId, anchorId: anchors.moving } });
+      const offsetMm = offset.map((text, i) => {
+        const value = text.trim() ? Number(text) : 0;
+        if (!Number.isFinite(value)) throw Error(`Offset ${'XYZ'[i]} needs a number, or nothing for none.`);
+        return lengthToMm(value, units);
+      }) as [number, number, number];
+      assembling.createMate({ kind, axis, motion: chosen.dofs.length ? motion : null, limits: readLimits(limits, chosen.dofs, units), ...offsetMm.some(Boolean) && { offsetMm }, base: { instanceId: baseId, anchorId: anchors.base }, moving: { instanceId: movingId, anchorId: anchors.moving } });
     } catch (cause) { setInvalid(cause instanceof Error ? cause.message : String(cause)); }
   };
   const side = (label: 'Base' | 'Moving', id: string, choose: (next: string) => void) => {
@@ -161,7 +167,14 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
         </select>
       </label>
     </div>
-    <p className="panel-note">{chosen.hint} The moving point is brought onto the base point; parts are not turned.</p>
+    <p className="panel-note">{chosen.hint} The moving point is brought onto the base point, or the offset away from it; parts are not turned.</p>
+    <fieldset className="limit-fields">
+      <legend>Offset from the base point ({units})</legend>
+      {(['X', 'Y', 'Z'] as const).map((name, i) => <label key={name}>{name}
+        <input aria-label={`Offset ${name}`} inputMode="decimal" placeholder="0" value={offset[i]}
+          onChange={event => setOffset(current => current.map((text, at) => at === i ? event.target.value : text))} />
+      </label>)}
+    </fieldset>
     {chosen.dofs.length > 0 && <label className="panel-field">Motion
       <select value={motion} onChange={event => setMotion(event.target.value as MateMotion)}>
         {mateMotions.map(item => <option key={item} value={item}>{motionChoices[item]}</option>)}

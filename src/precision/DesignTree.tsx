@@ -10,6 +10,13 @@ export type DesignTab = 'tree' | 'plan' | 'requirements';
 
 const tabNames: Record<DesignTab, string> = { tree: 'Tree', plan: 'Plan', requirements: 'Requirements' };
 
+/** How big the plan is, in the words the weight uses for it: the part nodes, those that are bought and those that are made. */
+export function planSize(entries: TreeEntry[]): string {
+  const parts = entries.filter(entry => entry.node.kind === 'part');
+  const bought = parts.filter(entry => entry.item !== null).length;
+  return `${parts.length} planned ${parts.length === 1 ? 'part' : 'parts'}: ${bought} standard, ${parts.length - bought} to make.`;
+}
+
 /** The left panel under one heading. Tree is what the open document is made of: a part's features, an
  * assembly's components, fasteners and mates. Plan is the system tree the design was broken down into.
  * Requirements are what the design has to meet. One shows at a time, so none pushes another out of sight. */
@@ -82,6 +89,7 @@ export function DesignTree({ modeling, loading, busy, solved, checks, nodeChecks
         <FeatureTree modeling={modeling} loading={loading} busy={busy} solved={solved} checks={checks} />
         {summary}
       </>}
+      {shown === 'plan' && <p className="system-note plan-size">{planSize(built)}</p>}
       {shown === 'plan' && <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} newer={outdatedNodes} checks={nodeChecks} />}
       {shown === 'requirements' && requirements}
     </div>
