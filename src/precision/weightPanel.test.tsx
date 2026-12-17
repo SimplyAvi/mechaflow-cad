@@ -6,7 +6,7 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import { loadSketchSolver } from './sketchSolver';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setWiring() {} setParts() {} setPicking() {} setPoses() {} setJoint() {} setCenterOfMass() {} setResult() {} setStudyMarks() {}
+  setWiring() {} setParts() {} setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setCenterOfMass() {} setResult() {} setStudyMarks() {}
   reveal() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {}
   setFilter() {} fit() {} setExploded() {} dispose() {}
 } }));
