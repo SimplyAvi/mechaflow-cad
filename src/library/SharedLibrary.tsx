@@ -2,7 +2,9 @@
  * workspace draws from. Read here; parts are placed in the 3D workspace. */
 import { useEffect, useRef, useState } from 'react';
 import type { Projects } from '../workspace/useWorkspace';
-import { categoryLabels, items, LIBRARY_NOTE, searchItems, type Category } from './catalog';
+import { categoryLabels, items, LIBRARY_NOTE, type Category } from './catalog';
+import { searchItems } from './find';
+import { PartThumbnail } from './PartPicture';
 import type { UserRecord } from './records';
 import './shared-library.css';
 
@@ -45,7 +47,7 @@ function Contents({ projects }: { projects: Projects }) {
       <h3 id="shared-standard-title">Shared standard library</h3>
       <p>One read-only copy of {items.length} parts, used by every project. A project pins the version it was designed with, so a newer library changes nothing until you update it.</p>
       <div className="shared-library-find">
-        <input type="search" aria-label="Search the shared library" placeholder="M5, 608, NEMA 17" value={query} onChange={event => setQuery(event.target.value)} />
+        <input type="search" aria-label="Search the shared library" placeholder="bolt, M5, wheel bearing" value={query} onChange={event => setQuery(event.target.value)} />
         <select aria-label="Shared library part type" value={category} onChange={event => setCategory(event.target.value as Category | 'all')}>
           <option value="all">All types</option>
           {Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -53,7 +55,7 @@ function Contents({ projects }: { projects: Projects }) {
       </div>
       <p role="status">{results.length} {results.length === 1 ? 'part' : 'parts'}</p>
       {results.length ? <ul className="shared-library-list" tabIndex={0} aria-label="Standard parts">
-        {results.map(item => <li key={item.itemId}><span>{item.name}</span><small>{item.designation} · version {item.version}</small></li>)}
+        {results.map(item => <li key={item.itemId}><PartThumbnail item={item} /><span><span>{item.name}</span><small>{item.designation} · version {item.version}</small></span></li>)}
       </ul> : <p>No standard part matches.</p>}
       <p><small>{LIBRARY_NOTE}</small></p>
     </section>

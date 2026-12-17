@@ -576,6 +576,58 @@ export const standardParts = (id: string): Step => ({
   },
 });
 
+export const partPictures = (id: string): Step => ({
+  id: `${id}.part-pictures`,
+  title: 'Every standard part has a picture, and everyday words, sizes and needs find the right ones',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parts = await openLibrary(context);
+    const search = parts.getByRole('searchbox', { name: 'Search parts' });
+    const options = parts.getByRole('listbox', { name: 'Parts' }).getByRole('option');
+
+    // Browsing is by picture: each option shows its part, and a list is one press away.
+    await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(options).toHaveCount(69);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(69);
+
+    // Words people use find parts the catalog names differently.
+    for (const [words, name] of [
+      ['bolt', /socket head cap screw/], ['allen screw', /socket head cap screw/], ['wheel bearing', /deep groove ball bearing/],
+    ] as const) {
+      await search.fill(words);
+      await expect(options.first()).toHaveAccessibleName(name);
+      await expect(options.filter({ hasNotText: name })).toHaveCount(0);
+    }
+    await search.fill('shaft');
+    await expect(options.filter({ hasText: /bearing/ }).first()).toBeVisible();
+    await expect(options.filter({ hasText: /NEMA 17/ })).toHaveCount(1);
+
+    // Measurements and need narrow the list.
+    await search.fill('');
+    await parts.getByText('Filter by size or need').click();
+    await parts.getByLabel(/^Hole diameter/).fill('8');
+    await expect(options).toHaveCount(3);
+    await expect(options.filter({ hasText: /608ZZ/ })).toHaveCount(1);
+    await parts.getByRole('button', { name: 'Clear filters' }).click();
+    await parts.getByLabel(/^Torque needed/).fill('1');
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText('NEMA 23');
+
+    // The chosen part is drawn with its sizes.
+    await parts.getByRole('button', { name: 'Clear filters' }).click();
+    await search.fill('M5 x 16');
+    await options.first().click();
+    const drawing = parts.getByRole('img', { name: /Simplified outline of M5 × 16 socket head cap screw/ });
+    await expect(drawing).toBeVisible();
+    // The head's width is written on the side and on the end.
+    await expect(drawing.locator('text', { hasText: 'Ø8.5' })).toHaveCount(2);
+    await expect(drawing.locator('text', { hasText: '21 overall' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const selectionCheck = (id: string): Step => ({
   id: `${id}.selection-check`,
   title: 'A standard part is checked against its rating, with the margin, and priced in the bill of materials',

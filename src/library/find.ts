@@ -1,0 +1,65 @@
+/* Finding a standard part without knowing its exact name: everyday words, sizes written
+ * the way people say them, and filters by measurement or need. */
+import { categoryLabels, items, type Category, type LibraryItem } from './catalog';
+import { fitsFilter, isFiltering, measurementsOf, motorKind, type PartFilter } from './measure';
+
+/** What people call each kind of part, besides what the catalog calls it. Search reads these. */
+const everyday: Record<Category, string[]> = {
+  screw: ['bolt', 'cap screw', 'allen screw', 'allen bolt', 'allen key', 'hex key', 'hex socket', 'socket head', 'machine screw', 'fastener', 'metric screw', 'threaded'],
+  nut: ['hex nut', 'fastener', 'threaded'],
+  washer: ['flat washer', 'plain washer', 'fastener', 'spacer ring'],
+  bearing: ['ball bearing', 'wheel bearing', 'skate bearing', 'radial bearing', 'rotary support', 'axle', 'shaft support', 'shaft'],
+  motor: ['shaft', 'output shaft', 'actuator', 'drive'],
+};
+const everydayByKind: Record<string, string[]> = {
+  stepper: ['stepper', 'step motor', 'printer motor', 'cnc motor'],
+  'dc-gearmotor': ['gearmotor', 'gear motor', 'geared motor', 'gearbox', 'dc motor', 'brushed motor', 'wheel drive', 'encoder'],
+  servo: ['servo', 'hobby servo', 'rc servo', 'servo motor', 'positional'],
+  'industrial-servo': ['servo', 'servo motor', 'closed loop', 'integrated servo'],
+};
+/** One part that has a famous use outside the workshop. */
+const famousFor: Record<string, string[]> = { 'bearing-608zz': ['skateboard', 'roller skate', 'fidget spinner'] };
+
+/** The everyday words that find an item, for the detail to show and for search to match. */
+export function aliasesOf(item: LibraryItem): string[] {
+  const kind = motorKind(item);
+  return [...everyday[item.category], ...kind ? everydayByKind[kind] ?? [] : [], ...famousFor[item.itemId] ?? []];
+}
+
+const normal = (text: string) => text.toLowerCase().replace(/×/g, 'x').replace(/[Øø]/g, '').replace(/\s+/g, ' ').trim();
+/** A search reads "5 mm" as "5mm", and a plural as its singular. */
+const wordsOf = (query: string) => normal(query).replace(/(\d)\s+mm\b/g, '$1mm').split(' ').filter(Boolean);
+const singular = (word: string) => word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+
+const corpus = new Map<string, string>();
+function textOf(item: LibraryItem): string {
+  let text = corpus.get(item.itemId);
+  if (text === undefined) {
+    text = normal([
+      item.name, item.designation, item.frame ?? '', categoryLabels[item.category], item.thread ?? '',
+      item.thread && item.lengthMm ? `${item.thread}x${item.lengthMm}` : '', ...aliasesOf(item),
+    ].join(' '));
+    corpus.set(item.itemId, text);
+  }
+  return text;
+}
+
+/** A size written with its unit, as in "5mm", names a dimension of the part as well as a word in it. */
+function hasMeasure(item: LibraryItem, word: string): boolean {
+  const match = /^(\d+(?:\.\d+)?)mm$/.exec(word);
+  if (!match) return false;
+  const want = Number(match[1]);
+  return Object.values(measurementsOf(item)).some(have => Math.abs(have - want) < 0.05);
+}
+
+/** Every word of the query must find the item: in its name, designation, category, an everyday
+ * word for it, or as a size it has. A filter then narrows what the words found. */
+export function searchItems(query: string, category: Category | 'all' = 'all', filter: PartFilter = {}): LibraryItem[] {
+  const words = wordsOf(query);
+  return items.filter(item => {
+    if (category !== 'all' && item.category !== category) return false;
+    if (isFiltering(filter) && !fitsFilter(item, filter)) return false;
+    const text = textOf(item);
+    return words.every(word => text.includes(word) || text.includes(singular(word)) || hasMeasure(item, word));
+  });
+}

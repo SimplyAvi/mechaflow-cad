@@ -572,6 +572,82 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(tree().queryByRole('button', { name: /608ZZ/ })).not.toBeInTheDocument();
     });
 
+    it('shows a picture with every part, browsed as pictures or as a list', async () => {
+      await project().mount();
+      click('Standard parts');
+      const pictures = panel().getByRole('group', { name: 'Browse as' });
+      expect(within(pictures).getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
+      expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-pictures');
+      expect(listed()).toHaveLength(69);
+      expect(listed().every(option => option.querySelector('svg.part-picture'))).toBe(true);
+      fireEvent.click(within(pictures).getByRole('button', { name: 'List' }));
+      expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-list');
+      expect(listed()).toHaveLength(69);
+      // The chosen part is drawn with its sizes beside the facts, and its everyday names.
+      fireEvent.click(panel().getByRole('option', { name: /608ZZ/ }));
+      expect(panel().getByRole('img', { name: /Simplified outline of 608ZZ deep groove ball bearing/ })).toBeVisible();
+      expect(panel().getByText(/Also called .*wheel bearing/)).toBeVisible();
+    });
+
+    it('finds parts in everyday words and says what to try when none match', async () => {
+      await project().mount();
+      click('Standard parts');
+      for (const [words, count] of [['bolt', 47], ['allen screw', 47], ['wheel bearing', 4], ['shaft', 12]] as const) {
+        search(words);
+        expect(panel().getByRole('status')).toHaveTextContent(`${count} parts`);
+        expect(listed()).toHaveLength(count);
+      }
+      search('sprocket');
+      expect(panel().getByText('No standard part matches. The library is a starting set', { exact: false })).toBeVisible();
+      expect(panel().getByText(/Try everyday words such as bolt/)).toBeVisible();
+    });
+
+    it('narrows the parts by hole, shaft, length and the torque a motor must give', async () => {
+      await project().mount();
+      click('Standard parts');
+      const filters = panel().getByText('Filter by size or need');
+      fireEvent.click(filters);
+      const type = (label: RegExp | string, value: string) => fireEvent.change(panel().getByLabelText(label), { target: { value } });
+      type(/^Hole diameter/, '8');
+      expect(listed().map(option => option.textContent)).toEqual([
+        expect.stringContaining('M8 hex nut'), expect.stringContaining('M8 plain washer'), expect.stringContaining('608ZZ'),
+      ]);
+      expect(filters).toHaveTextContent('1 on');
+      type(/^Hole diameter/, '');
+      type(/^Shaft diameter/, '5');
+      type(/^Length/, '16');
+      expect(listed()).toHaveLength(1);
+      expect(listed()[0]).toHaveTextContent('M5 × 16 socket head cap screw');
+      fireEvent.click(panel().getByRole('button', { name: 'Clear filters' }));
+      expect(listed()).toHaveLength(69);
+      fireEvent.change(panel().getByRole('combobox', { name: /Rated for at least/ }), { target: { value: 'torqueNm' } });
+      type(/^Torque needed/, '1');
+      expect(listed().map(option => option.textContent)).toEqual([expect.stringContaining('NEMA 23')]);
+      type(/^Torque needed/, '50');
+      expect(panel().queryByRole('listbox', { name: 'Parts' })).not.toBeInTheDocument();
+      expect(panel().getByText(/loosen a filter/)).toBeVisible();
+    });
+
+    it('moves across the pictures with the arrow keys, and through the list with up and down', async () => {
+      await project().mount();
+      click('Standard parts');
+      const options = () => listed();
+      search('bearing');
+      fireEvent.keyDown(panel().getByRole('searchbox'), { key: 'ArrowDown' });
+      fireEvent.keyDown(options()[0], { key: 'ArrowRight' });
+      expect(options()[1]).toHaveFocus();
+      fireEvent.keyDown(options()[1], { key: 'End' });
+      expect(options()[3]).toHaveFocus();
+      fireEvent.keyDown(options()[3], { key: 'ArrowLeft' });
+      expect(options()[2]).toHaveFocus();
+      fireEvent.click(within(panel().getByRole('group', { name: 'Browse as' })).getByRole('button', { name: 'List' }));
+      // A list has one column, so sideways does nothing and down steps on.
+      fireEvent.keyDown(options()[2], { key: 'ArrowRight' });
+      expect(options()[2]).toHaveFocus();
+      fireEvent.keyDown(options()[2], { key: 'ArrowDown' });
+      expect(options()[3]).toHaveFocus();
+    });
+
     it('closes on Escape and gives focus back to what opened it', async () => {
       await project().mount();
       const opener = screen.getByRole('button', { name: 'Standard parts' });
@@ -598,6 +674,9 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       click('Choose a standard part');
       expect(panel().getByRole('searchbox')).toHaveValue('');
       expect(listed().length).toBeGreaterThan(1);
+      // The filmed step finds the motor by what it is called in the shop, with its picture.
+      search('stepper');
+      expect(panel().getByRole('option', { name: /NEMA 17/ }).querySelector('svg.part-picture')).not.toBeNull();
       fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
       fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
       expect(screen.getByRole('region', { name: 'Selected node' })).toHaveTextContent('Standard part: NEMA 17');

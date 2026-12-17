@@ -9,7 +9,8 @@ import { acceptableIds, builtTree, proposedTree, proposeSystemTree } from '../pr
 import { systemTemplates } from '../precision/systemTemplates';
 import { billOfMaterials, bomCsv } from './bom';
 import { choosePart, partsFitting, templateItemOf, unfilledNodes } from './breakdown';
-import { itemById, items, quantities, searchItems, sourceById, sources } from './catalog';
+import { itemById, items, quantities, sourceById, sources } from './catalog';
+import { searchItems } from './find';
 import { proposeStandardParts } from './fasteners';
 import { driveMates, mobility, removeInstance } from '../precision/mates';
 import { insertItem, libraryPartDocument, setDemand, standardInstances } from './part';
