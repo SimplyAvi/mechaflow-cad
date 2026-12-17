@@ -9,7 +9,7 @@ import { placedArm } from '../test/armFixtures';
 import { METRIC } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { insertItem } from './part';
-import { judgeStop, RESTART_ON_RELEASE, RESTART_ON_RELEASE_PLANNED, stopText } from './stopCheck';
+import { judgeStop, RESTART_ON_RELEASE_PLANNED, stopText } from './stopCheck';
 import { sharedView } from './view';
 
 const row = (document: AssemblyDocument): CheckEntry | undefined => runChecks({
@@ -67,7 +67,7 @@ describe('the stop check', () => {
 
   it('does not put the restart sentence on a row that has no stop to speak of', () => {
     const none = row(wireTheArm(placedArm(['Emergency stop'])))!;
-    expect(none.why).not.toContain(RESTART_ON_RELEASE);
+    expect(none.why).not.toMatch(/Releasing the stop/);
     expect(none.caution).toBeUndefined();
   });
 

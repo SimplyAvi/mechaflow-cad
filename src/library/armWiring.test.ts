@@ -5,7 +5,6 @@ import { chosen, node, placedArm, tree } from '../test/armFixtures';
 import { armParts, pinCoverage, planArmWiring, wireTheArm } from './armWiring';
 import { choosePart } from './breakdown';
 import { judgeDriver } from './driverCheck';
-import { RESTART_ON_RELEASE_PLANNED } from './stopCheck';
 import { sharedView } from './view';
 import { METRIC } from '../units/units';
 
@@ -37,7 +36,6 @@ describe('the plan for wiring the arm', () => {
     const why = plan.wires.find(wire => wire.name === 'Stop to relay coil')!.why;
     expect(why).toMatch(/^The stop\u2019s normally closed contact is in series with the relay coil: pressing it drops the coil/);
     expect(why).toMatch(/releasing it closes the contact again, the coil pulls in and motor power comes back with no reset; nothing here needs one/i);
-    expect(RESTART_ON_RELEASE_PLANNED).toContain('the arm\u2019s wiring plan has none');
   });
 
   it('joins each driver\u2019s four coil pins to its motor\u2019s four phases, by the pins the library calls a motor coil', () => {

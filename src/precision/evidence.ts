@@ -5,7 +5,7 @@
  * of an analysis is read from the Checks entry each time, never stored, so changing the part
  * turns it Out of date by itself. See docs/decision-evidence.md. */
 import { needIdOf } from '../checks/needs';
-import { stateLabels, type CheckEntry, type CheckState, type ChecksReport, type ShowTarget } from '../checks/types';
+import { tagLabel, type CheckEntry, type CheckState, type ChecksReport, type ShowTarget } from '../checks/types';
 import { chosenOption } from './decisions';
 import type { CadDocument, Decision, DecisionEvidence, DecisionMetric, EvidenceKind } from './documents';
 
@@ -25,6 +25,8 @@ export interface EvidenceRow {
   title: string;
   /** An analysis's state now, or null for the other kinds and for a check that cannot be read here. */
   state: CheckState | null;
+  /** The caution an analysis's Pass carries, so it is not shown as a bare Pass. */
+  caution?: string;
   /** The check's own words with its figures (its state is in `state`), what a calculation works out, or what the user said. */
   text: string;
   /** The working of a hand calculation, one step each. */
@@ -77,7 +79,7 @@ function analysisRow(item: DecisionEvidence, document: CadDocument, entries: Rea
   if (!entry) {
     return { ...base, title: item.title, state: 'not-checked', show: null, text: `The Checks panel no longer lists ${item.title}, so nothing backs this now. Unlink it, or link what replaces it.` };
   }
-  return { ...base, title: entry.title, state: entry.state, show: entry.show, text: entry.why };
+  return { ...base, title: entry.title, state: entry.state, ...entry.caution ? { caution: entry.caution } : {}, show: entry.show, text: entry.why };
 }
 
 /** Every piece of evidence of a decision, strongest first, and what it adds up to. */
@@ -137,7 +139,7 @@ export function readEvidence(document: CadDocument, decision: Decision, checks: 
 
 /** A decision's evidence in a line, for a table cell: each piece with its kind and, for an analysis, its state. */
 export const evidenceLine = (rows: readonly EvidenceRow[]): string => rows.map(row => row.kind === 'analysis'
-  ? `${evidenceKindLabels.analysis}: ${row.title}, ${row.state ? stateLabels[row.state] : 'not read here'}`
+  ? `${evidenceKindLabels.analysis}: ${row.title}, ${row.state ? tagLabel(row.state, row.caution) : 'not read here'}`
   : `${evidenceKindLabels[row.kind]}: ${row.kind === 'your-word' ? row.text : row.title}`).join('; ');
 
 /** Whether a check can be linked to a decision: it keeps its identity while the design is edited. */

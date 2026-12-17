@@ -20,6 +20,8 @@ import { extrudeSketch } from './partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import { createStudy, putFixture, putLoad, studyFor, type KnownFaces } from './studies';
 import { faceLabels } from './topologyLabels';
+import { placedArm } from '../test/armFixtures';
+import { wireTheArm } from '../library/armWiring';
 
 const kernel = inProcessKernel();
 const at = '2026-12-17T10:00:00.000Z';
@@ -218,6 +220,13 @@ describe('working the user did, and where a check cannot be read', () => {
     expect(reading.rows[0]).toMatchObject({ state: null });
     expect(reading.rows[0].text).toMatch(/is judged in Bar\. Open it to read this/);
     expect(reading.standing).toBe('not-analyzed');
+  });
+
+  it('carries the stop row\u2019s caution, so a linked stop check reads "Pass - read first" and not a bare Pass', () => {
+    const arm = decide(wireTheArm(placedArm()), { evidence: [link('stop-present', 'Stop in the motor power path (advisory)')] });
+    const reading = read(arm, checksOf(arm));
+    expect(reading.rows[0]).toMatchObject({ state: 'pass', caution: expect.stringMatching(/^Releasing the stop can bring motor power back on its own/) });
+    expect(evidenceLine(reading.rows)).toMatch(/^Analysis result: Stop in the motor power path \(advisory\), Pass - read first; /);
   });
 
   it('offers only checks whose identity survives editing the design', () => {

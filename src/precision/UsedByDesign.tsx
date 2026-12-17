@@ -30,7 +30,7 @@ function Decision({ used, where, learning }: { used: UsedDecision; where: string
     {kinds.length > 0 && <ul className="part-use-evidence" aria-label={`Evidence for ${decision.question}`}>
       {kinds.map(row => <li key={row.id}>
         <span className="decision-evidence-kind">{evidenceKindLabels[row.kind]}</span> {units.prose(row.title)}
-        {row.state && <> <StateTag state={row.state} /></>}
+        {row.state && <> <StateTag state={row.state} caution={row.caution} /></>}
       </li>)}
     </ul>}
     <p className="part-use-reason">Why: <q>{units.prose(decision.reason)}</q></p>
