@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.24';
+export const DOCUMENT_SCHEMA_VERSION = '2.25';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -338,6 +338,8 @@ export interface Net {
   insulationC?: number;
   metadata: Metadata;
 }
+/** A pin the design leaves unconnected on purpose, with the reason: it is neither floating nor forgotten. */
+export interface UnusedPin extends NetPin { reason: string }
 /** A point the wire passes, in one instance's part coordinates, so it moves with it. */
 export interface RouteWaypoint { instanceId: string; atMm: Vec3 }
 /** What the user decided about the wires between two connectors. A null field is automatic. */
@@ -399,6 +401,8 @@ export interface AssemblyDocument extends DocumentBase {
   kind: 'assembly'; parts: PartDocument[]; instances: AssemblyInstance[]; mates: Mate[];
   // Wiring: nets say what is connected, routes say where the wire runs.
   nets: Net[]; routes: CableRoute[];
+  /** Pins left unconnected on purpose (2.25). A pin is on a net or here, never both. */
+  unusedPins?: UnusedPin[];
   // Parents come before their children.
   nodes: SystemNode[];
   // Informational relationship records, never a claim of solved assembly constraints.

@@ -26,6 +26,7 @@ import { budget } from './budget';
 import { drivers } from './drivers';
 import { grip } from './grip';
 import { wireHeat } from './wireHeat';
+import { wiringCoverage } from './wiringCoverage';
 
 const factorText = (value: number) => Number(value.toPrecision(3)).toString();
 const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
@@ -541,4 +542,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, bolts, fit, wires, wireHeat, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, bolts, fit, wires, wireHeat, wiringCoverage, downloads];

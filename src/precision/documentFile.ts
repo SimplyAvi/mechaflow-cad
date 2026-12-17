@@ -211,6 +211,15 @@ function wiring(doc: AssemblyDocument, placed: Map<string, PartDocument>): void 
       connectors.add(connector);
     }
   }
+  const left = new Set<string>();
+  for (const unused of doc.unusedPins ?? []) {
+    if (!electricalPort(unused, 'Unused pin').pins.includes(unused.pin)) fail(`An unused pin ${unused.pin} is not a pin of its connector.`);
+    const pin = JSON.stringify([unused.instanceId, unused.portId, unused.pin]);
+    if (wired.has(pin)) fail('A pin on a net is not unused.');
+    if (left.has(pin)) fail('A pin is marked unused once.');
+    if (!unused.reason.trim()) fail('An unused pin says why.');
+    left.add(pin);
+  }
   unique(doc.routes);
   const runs = new Set<string>();
   for (const route of doc.routes) {

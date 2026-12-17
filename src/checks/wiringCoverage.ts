@@ -1,0 +1,34 @@
+/* Whether every pin that matters in the arm's wiring is wired or left alone on purpose. The pins are the ones the arm's wiring plan names
+ * for the parts placed (`library/armWiring.ts`): a supply's output, a driver's coils, a motor's phases, a switch's contact. A pin marked
+ * unused carries the reason. It says nothing about whether a wire is right: voltage and pin rules are judged apart. It is Not checked,
+ * never Pass, while a pin that matters is open. */
+import { pinCoverage, planArmWiring } from '../library/armWiring';
+import type { CheckEntry, CheckProvider } from './types';
+
+const list = (names: string[]): string => names.length <= 4 ? names.join(', ') : `${names.slice(0, 4).join(', ')} and ${names.length - 4} more`;
+
+export const wiringCoverage: CheckProvider = {
+  id: 'wiring-coverage',
+  run({ document, library }) {
+    if (document.kind !== 'assembly') return [];
+    const plan = planArmWiring(document, library);
+    const rows = pinCoverage(document, plan);
+    // Nothing is asked of an assembly with none of the arm's electronics in it.
+    if (!rows.length) return [];
+    const open = rows.filter(row => row.state === 'open');
+    const left = rows.filter(row => row.state === 'unused');
+    const base: Pick<CheckEntry, 'id' | 'title' | 'needs' | 'source' | 'show'> = { id: 'wiring-coverage', title: 'Pins that matter are wired or left alone on purpose', needs: [], source: 'The arm\u2019s wiring plan', show: { kind: 'wire', runKey: null, crossingId: null } };
+    const instances = (found: typeof rows) => [...new Set(found.map(row => row.pin.instanceId))];
+    if (open.length) {
+      return [{
+        ...base, state: 'not-checked', components: instances(open),
+        why: `${open.length} of ${rows.length} pins that matter are neither wired nor marked unused: ${list(open.map(row => row.name))}.`,
+        fix: 'Wire the arm in the Wiring panel, or say why a pin is left alone.',
+      }];
+    }
+    return [{
+      ...base, state: 'pass', components: [],
+      why: `All ${rows.length} pins that matter are accounted for: ${rows.length - left.length} wired and ${left.length} left alone on purpose, each with its reason. Whether the wiring is right is not judged here.`,
+    }];
+  },
+};

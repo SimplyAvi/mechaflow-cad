@@ -7,6 +7,7 @@ import type { UnitSystem } from '../units/units';
 import type { AssemblyDocument, NetPin } from './documents';
 import { checkHarness } from './routing';
 import type { Documents } from './useDocuments';
+import { sharedView } from '../library/view';
 import { WiringPanel } from './WiringPanel';
 import { cableRuns, connectPins } from './wiring';
 import type { CheckEntry } from '../checks/types';
@@ -19,7 +20,7 @@ const show = (assembly: AssemblyDocument, entries: CheckEntry[] = [], system: Un
   const apply = vi.fn();
   const documents = { apply, announce: vi.fn(), savedDocuments: [] } as unknown as Documents;
   const checks = checkHarness(assembly, cableRuns(assembly), mm => `${mm} mm`);
-  render(<UnitsProvider system={system}><WiringPanel documents={documents} assembly={assembly} checks={checks} units="mm" selected={null}
+  render(<UnitsProvider system={system}><WiringPanel documents={documents} assembly={assembly} library={sharedView} checks={checks} units="mm" selected={null}
     onSelect={() => {}} against={{ entries, running: false, onCheck: () => {}, onShow: () => {} }}
     openings={{ result: undefined, pinning: false, pin: null, onPinning: () => {}, onClear: () => {}, onPinPart: () => {}, evaluate: async () => { throw Error('not used'); }, onPropose: async () => {} }} onUpdate={() => {}} onOpenPart={() => {}} onClose={() => {}} /></UnitsProvider>);
   return { panel: within(screen.getByRole('complementary', { name: 'Wiring' })), apply };

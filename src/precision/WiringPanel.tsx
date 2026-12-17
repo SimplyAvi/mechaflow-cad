@@ -16,6 +16,8 @@ import type { RunCheck } from './routing';
 import type { Documents } from './useDocuments';
 import { isLibraryPart } from '../library/part';
 import { PassagePanel } from './PassagePanel';
+import { ArmWiring } from './ArmWiring';
+import type { LibraryView } from '../library/view';
 import {
   connectorName, connectorsOf, connectPins, netOf, pairPins, pinName, removeNet, setRoute, signalNames, updateNet, type Connector,
 } from './wiring';
@@ -48,6 +50,8 @@ function download(name: string, text: string, type: string) {
 interface PanelProps {
   documents: Documents;
   assembly: AssemblyDocument;
+  /** What the project's library parts are, for the wiring the arm's parts call for. */
+  library: LibraryView;
   checks: RunCheck[];
   units: AuthoringUnit;
   /** The run marked in the view. */
@@ -151,6 +155,7 @@ function NetTable({ assembly, apply }: { assembly: AssemblyDocument; apply: Para
           <span className="net-name"><span className={`wire-swatch wire-${colors.get(net.id)}`} title={`${colorName(colors.get(net.id)!)} wire`} />{net.name}</span>
           <ul>{pins.map(pin => <li key={pin}>{pin}</li>)}</ul>
           <CurrentField assembly={assembly} net={net} apply={apply} />
+          {typeof net.metadata.currentBasis === 'string' && net.currentA !== undefined && <p className="wiring-note">{net.metadata.currentBasis}</p>}
           <label className="net-current">Insulation
             <select aria-label={`Insulation rating of ${net.name}`} value={net.insulationC ?? DEFAULT_INSULATION_C}
               onChange={event => apply(() => updateNet(assembly, net.id, { insulationC: Number(event.target.value) === DEFAULT_INSULATION_C ? null : Number(event.target.value) }), 'Change insulation rating', `${net.name}'s insulation is rated ${units.text('temperature', Number(event.target.value), { digits: 3 })}.`)}>
@@ -321,7 +326,7 @@ function Materials({ assembly, checks, units, onDownload }: {
   </section>;
 }
 
-export function WiringPanel({ documents, assembly, checks, units, selected, onSelect, against, openings, onUpdate, onOpenPart, onClose }: PanelProps) {
+export function WiringPanel({ documents, assembly, library, checks, units, selected, onSelect, against, openings, onUpdate, onOpenPart, onClose }: PanelProps) {
   const id = useId();
   const [problem, setProblem] = useState<{ base: AssemblyDocument; text: string } | null>(null);
   const [basis, setBasis] = useState<string | null>(null);
@@ -362,6 +367,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
         <button type="button" onClick={() => onUpdate(instance.id, newer!)}>Use revision {newer!.revision}</button>
       </div>)}
       {problem?.base === assembly && <p className="wiring-problem" role="alert">{problem.text}</p>}
+      <ArmWiring assembly={assembly} library={library} apply={apply} />
       {!assembly.instances.length ? <p className="wiring-empty">Insert components first. Wires run between their connectors.</p>
         : connectors.length < 2 ? <p className="wiring-empty">
           {connectors.length ? 'Only one connector so far. A wire needs two.' : 'No component has a connector yet.'} Open a part, add one with Connector, save it, then use the new revision here.

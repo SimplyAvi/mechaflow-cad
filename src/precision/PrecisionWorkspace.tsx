@@ -1375,7 +1375,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
-      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
+      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} library={library.view} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
         against={{ entries: wireEntries, running: wireState?.running ?? false, onCheck: () => { wireSolids.current = solidKey; void wireFit.check(wired); }, onShow: showCheck }}
         openings={{ result: wireRun, pinning, pin: pinned, onPinning: setPinning, onClear: () => { setPin(null); setPinning(false); },
           onPinPart: instanceId => {

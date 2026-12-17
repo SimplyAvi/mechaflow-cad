@@ -96,6 +96,37 @@ export function connectPins(assembly: AssemblyDocument, pairs: [NetPin, NetPin][
       const inferred = signalOf(from.pin), signal = inferred === 'signal' ? signalOf(to.pin) : inferred;
       draft.nets.push({ id: identity(), name: netName(draft, from.pin), signal, gaugeAwg: defaultGauge[signal], pins: [{ ...from }, { ...to }], metadata: {} });
     }
+    // A pin that now has a wire is not unused any more.
+    dropUnused(draft);
+  });
+}
+
+/** Forget the pins marked unused that are on a net or are gone. */
+function dropUnused(draft: AssemblyDocument): void {
+  if (!draft.unusedPins) return;
+  const wired = new Set(draft.nets.flatMap(net => net.pins.map(pinKey)));
+  const connectors = new Map(connectorsOf(draft).map(connector => [endKey(connector), connector.port]));
+  const kept = draft.unusedPins.filter(item => !wired.has(pinKey(item)) && Boolean(connectors.get(endKey(item))?.pins.includes(item.pin)));
+  if (kept.length) draft.unusedPins = kept; else delete draft.unusedPins;
+}
+
+/** Say that a pin is left unconnected on purpose, and why. A pin on a net is not unused: remove its wire first. */
+export function markUnused(assembly: AssemblyDocument, pin: NetPin, reason: string): AssemblyDocument {
+  const why = reason.trim();
+  if (!why) throw Error('Say why the pin is left unconnected.');
+  return editDocument(assembly, draft => {
+    if (netOf(draft, pin)) throw Error(`${pinName(draft, pin)} is wired to a net. Remove the net first.`);
+    connectorAt(draft, pin);
+    const others = (draft.unusedPins ?? []).filter(item => pinKey(item) !== pinKey(pin));
+    draft.unusedPins = [...others, { instanceId: pin.instanceId, portId: pin.portId, pin: pin.pin, reason: why }];
+  });
+}
+
+/** Take back the word that a pin is unused, so it is asked about again. */
+export function clearUnused(assembly: AssemblyDocument, pin: NetPin): AssemblyDocument {
+  return editDocument(assembly, draft => {
+    draft.unusedPins = (draft.unusedPins ?? []).filter(item => pinKey(item) !== pinKey(pin));
+    if (!draft.unusedPins.length) delete draft.unusedPins;
   });
 }
 
@@ -111,6 +142,8 @@ export function updateNet(assembly: AssemblyDocument, netId: string, change: Net
     // Absent, not null: a net that says nothing about its current is one nobody has entered.
     if (currentA === null) delete net.currentA;
     else if (currentA !== undefined) net.currentA = currentA;
+    // What the figure came from is no longer what it is once it is changed.
+    if (currentA !== undefined) delete net.metadata.currentBasis;
     if (insulationC === null) delete net.insulationC;
     else if (insulationC !== undefined) net.insulationC = insulationC;
   });
@@ -150,6 +183,7 @@ export function pruneWiring(draft: AssemblyDocument): void {
   const connectors = new Map(connectorsOf(draft).map(connector => [endKey(connector), connector.port]));
   const exists = (pin: NetPin) => Boolean(connectors.get(endKey(pin))?.pins.includes(pin.pin));
   draft.nets = draft.nets.map(net => ({ ...net, pins: net.pins.filter(exists) })).filter(net => net.pins.length > 1);
+  dropUnused(draft);
   const wired = new Set(cableRuns(draft).map(run => run.key));
   draft.routes = draft.routes.filter(route => wired.has(runKey(...route.ends)))
     .map(route => ({ ...route, via: route.via?.filter(point => placed.has(point.instanceId)) ?? null }));

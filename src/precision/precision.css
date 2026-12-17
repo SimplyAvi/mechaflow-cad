@@ -868,6 +868,18 @@
 .wiring-scroll .run-parts .figure-working { margin-top: 4px; }
 .wiring-scroll .run-parts .figure-working .figure-source { margin: 2px 0; overflow-wrap: anywhere; }
 .precision-app .wiring-scroll .net-remove { min-height: 26px; margin-top: 4px; padding: 0 8px; font-size: 11px; }
+/* The arm's wiring: what the placed parts call for, and the pins that matter. */
+.wiring-scroll .arm-wiring h4 { margin: 12px 0 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.wiring-scroll .arm-wiring details { margin-top: 8px; font-size: 12px; }
+.wiring-scroll .arm-wiring summary { cursor: pointer; padding: 4px 0; color: var(--pw-graphite); font-weight: 600; }
+.wiring-scroll .arm-wires td:last-child { width: 78px; color: var(--pw-muted); font-size: 11px; }
+.wiring-scroll .arm-wires .wiring-note { margin: 2px 0 0; }
+.wiring-scroll .pin-open li, .wiring-scroll .arm-unused li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--pw-line); font-size: 12px; }
+.wiring-scroll .pin-open li { border-left: 3px solid var(--pw-amber); padding-left: 8px; }
+.wiring-scroll .arm-unused li .wiring-note { margin: 0; }
+.wiring-scroll .arm-unused li button { justify-self: start; min-height: 26px; padding: 0 8px; font-size: 11px; }
+.wiring-scroll .pin-leave { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.precision-app .wiring-scroll .pin-leave button { min-height: 32px; padding: 0 10px; }
 /* The same colors the exported harness names. */
 .wire-swatch { width: 10px; height: 10px; flex: none; border: 1px solid #26344466; border-radius: 3px; }
 .wire-RD { background: #c32a1b; } .wire-BK { background: #16202c; } .wire-YE { background: #f2c618; } .wire-WH { background: #ffffff; }

@@ -4931,3 +4931,103 @@ export const driverCheck = (id: string): Step => ({
     await leaveWorkspace(context);
   },
 });
+
+/** The motors and servo of the arm, each for its node, beside the electronics of `electronicsLayout`. */
+const armMoving: { node: string; option: RegExp }[] = [
+  { node: 'Shoulder motor', option: /17HS19/ },
+  { node: 'Elbow motor', option: /17HS19/ },
+  { node: 'Gripper actuator', option: /MG996R/ },
+];
+
+/** Choose a library part for a node of the design, and wait until the node says it is placed. */
+const chooseForNode = async ({ page, expect }: StepContext, node: string, option: RegExp): Promise<void> => {
+  await (await treeNode(page, node)).press('Enter');
+  await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
+  const parts = page.getByRole('complementary', { name: 'Standard parts' });
+  await expect(parts).toContainText(`Choosing the part for ${node}`);
+  await parts.getByRole('option', { name: option }).first().click();
+  await parts.getByRole('button', { name: 'Use this part' }).click();
+  await expect(await treeNode(page, node)).toContainText('Placed');
+};
+
+/** The whole arm is wired from the parts its design chose: one step joins the supply, fuse, stop, relay, drivers, motors, servo
+ * and end stops, every pin that matters is wired or left alone with a reason, and the bill and WireViz file list the lot. */
+export const armWiring = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.arm-wiring`,
+  title: 'The whole arm is wired in one step, every pin that matters is connected or left unused with a reason, and the harness bill and WireViz list every wire and connector',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const design = await breakDown(context, sentence, kind);
+    for (const { node, option } of [...electronicsLayout, ...armMoving]) await chooseForNode(context, node, option);
+
+    await ribbonTab(page, 'Assembly');
+    const panel = await openWiring(context);
+    const section = panel.getByRole('region', { name: /The arm.s wiring/ });
+    // Before it is wired, the pins that matter are open and say so, and the check is not passed.
+    await expect(section).toContainText(/0 left alone · \d+ open/);
+    await expect(section.getByRole('list', { name: 'Open pins' })).toBeVisible();
+    await section.getByRole('button', { name: 'Wire the arm' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(section.getByRole('button', { name: 'The arm is wired' })).toBeDisabled();
+    await expect(section.getByRole('status')).toHaveText('Every pin that matters is connected or marked unused.');
+    await expect(section).toContainText(/ 0 open/);
+
+    // The wires, each with its pins, gauge and what its current rests on.
+    await section.getByText(/^Review the \d+ wires$/).click();
+    const wires = section.getByRole('table', { name: 'Wires the arm calls for' });
+    for (const name of ['24 V supply', '24 V fused', 'Stop to relay coil', '24 V switched', 'Ground (0 V)', 'Servo 6 V', 'Servo signal', 'Yaw A+', 'Elbow B-', 'Yaw step', 'Driver enable', 'Yaw end stop signal', 'Elbow end stop signal']) {
+      await expect(wires.getByRole('row', { name: new RegExp(`^${name.replace(/[()+]/g, '\\$&')}, Wired$`) })).toBeVisible();
+    }
+    await expect(wires).toContainText('Stop to relay coil');
+    await expect(wires).toContainText(/Rated current of the supply|rated/i);
+
+    // Each pin left alone says why, and can be asked about again; a reason is needed to leave it alone again.
+    await section.getByText(/pins? left alone on purpose$/).click();
+    const unused = section.getByRole('list', { name: 'Unused pins' });
+    await expect(unused).toContainText(/mains/i);
+    const first = unused.getByRole('listitem').first();
+    const label = (await first.locator('strong').innerText()).trim();
+    await first.getByRole('button', { name: `Ask about ${label} again` }).click();
+    const open = section.getByRole('list', { name: 'Open pins' });
+    await expect(open).toContainText(label);
+    const leave = open.getByRole('form', { name: `Leave ${label} unconnected` });
+    await expect(leave.getByRole('button', { name: 'Mark unused' })).toBeDisabled();
+    await leave.getByRole('textbox', { name: `Why ${label} is unconnected` }).fill('Mains side is not in the harness');
+    await leave.getByRole('button', { name: 'Mark unused' }).click();
+    await expect(section.getByRole('status')).toContainText('Every pin that matters is connected or marked unused.');
+
+    // The section as the gate sees it at 1440 by 900.
+    await section.getByText(/^Review the \d+ wires$/).click();
+    await section.getByText(/pins? left alone on purpose$/).click();
+    await section.getByRole('heading', { name: /^The arm.s wiring/ }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: outputPath('arm-wiring.png') });
+
+    // The bill lists wire and connectors, and the files hold every connector of the arm.
+    await expect(panel.getByRole('table', { name: /bill of materials/i }).getByRole('row', { name: /AWG.*wire/ }).first()).toBeVisible();
+    const exported = async (button: string, file: string): Promise<string> => {
+      const download = page.waitForEvent('download');
+      await panel.getByRole('button', { name: button }).click();
+      await (await download).saveAs(outputPath(file));
+      return readFileSync(outputPath(file), 'utf8');
+    };
+    const yaml = await exported('Download WireViz', `${id}.arm-wiring.yml`);
+    for (const section of ['connectors:', 'cables:', 'connections:', 'pinlabels:']) expect(yaml).toContain(section);
+    for (const part of ['Power supply', 'Motor rail fuse', 'Emergency stop', 'Motor power relay', 'Yaw motor driver', 'Elbow motor driver', 'Servo converter', 'Controller', 'Shoulder motor', 'Elbow motor', 'Gripper actuator', 'Yaw end stop', 'Elbow end stop']) {
+      expect(yaml, part).toContain(part);
+    }
+    const csv = await exported('Download CSV', `${id}.arm-wiring-bom.csv`);
+    expect(csv).toContain('Cut length (mm)');
+
+    // Checks says the same: every pin is accounted for, and what that does not mean.
+    await panel.getByRole('button', { name: 'Close wiring' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const row = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Pins that matter are wired or left alone on purpose' }) });
+    await expect(row).toContainText('Pass');
+    await expect(row).toContainText('Whether the wiring is right is not judged here');
+
+    await saveDocumentNamed(context, design);
+    await leaveWorkspace(context);
+  },
+});

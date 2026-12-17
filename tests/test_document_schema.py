@@ -583,7 +583,7 @@ def test_a_net_may_carry_the_current_of_its_wires_and_a_2_22_document_opens_with
     del earlier["document"]["nets"][0]["insulationC"]
     upgraded = dump_document(read_document(earlier))
     assert "currentA" not in upgraded["document"]["nets"][0]
-    assert upgraded["schema_version"] == "2.24"
+    assert upgraded["schema_version"] == "2.25"
 
 
 def test_a_slider_may_follow_a_pinion_and_an_assembly_may_hold_a_grasp_point_and_a_2_23_document_opens_without_them() -> None:
@@ -604,6 +604,48 @@ def test_a_slider_may_follow_a_pinion_and_an_assembly_may_hold_a_grasp_point_and
     assert all("coupling" not in mate for mate in upgraded["document"]["mates"])
     assert "graspPoint" not in upgraded["document"]
     assert upgraded["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+def test_pins_may_be_left_unused_with_a_reason_and_a_2_24_document_opens_without_them() -> None:
+    saved = load("wired.mfassembly.json")
+    assert saved["document"]["unusedPins"][0]["reason"]
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    earlier = copy.deepcopy(saved)
+    earlier["schema_version"] = "2.24"
+    del earlier["document"]["unusedPins"]
+    upgraded = dump_document(read_document(earlier))
+    assert "unusedPins" not in upgraded["document"]
+    assert upgraded["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"/document/unusedPins/0/reason": ""},
+        {"/document/unusedPins/0/reason": "   "},
+        {"/document/unusedPins/0/pin": "NOPE"},
+        {"/document/unusedPins/0/portId": "output"},
+        {"/document/unusedPins/0/instanceId": "ghost"},
+    ],
+    ids=["empty reason", "blank reason", "pin not on the connector", "port is not electrical", "no such component"],
+)
+def test_a_pin_left_unused_must_exist_and_say_why(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("wired.mfassembly.json"), changes))
+
+
+def test_a_pin_cannot_be_both_on_a_net_and_left_unused_or_listed_twice() -> None:
+    saved = load("wired.mfassembly.json")
+    on_net = copy.deepcopy(saved)
+    on_net["document"]["unusedPins"][0]["pin"] = "SIG"
+    with pytest.raises(ValueError):
+        read_document(on_net)
+    twice = copy.deepcopy(saved)
+    twice["document"]["unusedPins"].append(copy.deepcopy(twice["document"]["unusedPins"][0]))
+    with pytest.raises(ValueError):
+        read_document(twice)
 
 
 def _resolved(saved: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:

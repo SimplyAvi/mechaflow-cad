@@ -7,6 +7,7 @@ import { assemblyOf, plate } from '../test/wiringFixtures';
 import type { AssemblyDocument } from './documents';
 import { cableRuns } from './wiring';
 import { checkHarness } from './routing';
+import { sharedView } from '../library/view';
 import { WiringPanel } from './WiringPanel';
 import type { Documents } from './useDocuments';
 
@@ -14,7 +15,7 @@ const driver = () => plate('Driver', [60, 40, 10], [{ id: 'out', name: 'Motor ou
 const show = (assembly: AssemblyDocument) => {
   const documents = { apply: vi.fn(), announce: vi.fn(), savedDocuments: [] } as unknown as Documents;
   const checks = checkHarness(assembly, cableRuns(assembly), mm => `${mm} mm`);
-  render(<WiringPanel documents={documents} assembly={assembly} checks={checks} units="mm" selected={null}
+  render(<WiringPanel documents={documents} assembly={assembly} library={sharedView} checks={checks} units="mm" selected={null}
     onSelect={() => {}} against={{ entries: [], running: false, onCheck: () => {}, onShow: () => {} }} onUpdate={() => {}} onOpenPart={() => {}} onClose={() => {}}
     openings={{ result: undefined, pinning: false, pin: null, onPinning: () => {}, onClear: () => {}, onPinPart: () => {}, evaluate: async () => { throw Error('not used'); }, onPropose: async () => {} }} />);
   return within(screen.getByRole('complementary', { name: 'Wiring' }));

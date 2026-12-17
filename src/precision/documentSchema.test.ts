@@ -366,6 +366,25 @@ describe('earlier saved documents', () => {
     expect(() => openDocument(patched(wired, { '/document/nets/0/insulationC': 5 }))).toThrow();
   });
 
+  it('keeps the pins left unused with their reasons, opens a 2.24 document without them, and refuses a pin that cannot be left alone', () => {
+    const kept = openDocument(JSON.parse(JSON.stringify(wired))).document as AssemblyDocument;
+    expect(kept.unusedPins).toEqual([expect.objectContaining({ instanceId: 'servo-1', portId: 'lead', pin: '5V', reason: expect.stringMatching(/6 V rail/) })]);
+    const before = JSON.parse(JSON.stringify(wired));
+    before.schema_version = '2.24';
+    delete before.document.unusedPins;
+    expect(openDocument(before).document).not.toHaveProperty('unusedPins');
+    const refused: Record<string, unknown>[] = [
+      { '/document/unusedPins/0/reason': '' }, { '/document/unusedPins/0/reason': '   ' }, { '/document/unusedPins/0/pin': 'NOPE' },
+      { '/document/unusedPins/0/portId': 'output' }, { '/document/unusedPins/0/instanceId': 'ghost' },
+      // On a net as well, or listed twice.
+      { '/document/unusedPins/0/pin': 'SIG' },
+    ];
+    for (const changes of refused) expect(() => openDocument(patched(wired, changes)), JSON.stringify(changes)).toThrow();
+    const twice = JSON.parse(JSON.stringify(wired));
+    twice.document.unusedPins.push({ ...twice.document.unusedPins[0] });
+    expect(() => openDocument(twice)).toThrow();
+  });
+
   it('keeps the pinion coupling of a slider and the grasp point, opens a 2.23 document without them, and refuses what cannot be', () => {
     const kept = openDocument(JSON.parse(JSON.stringify(gripper))).document as AssemblyDocument;
     expect(kept.mates.map(mate => mate.coupling?.pinionRadiusMm)).toEqual([undefined, 8, 8]);

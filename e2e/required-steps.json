@@ -1,6 +1,7 @@
 {
   "required": [
     "arm.analysis",
+    "arm.arm-wiring",
     "arm.asks-kind",
     "arm.assembly-export",
     "arm.assembly-fit",
