@@ -9,7 +9,7 @@ import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
 import { unfilledNodes } from './breakdown';
 import {
-  categoryLabels, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type Quantity,
+  categoryLabels, isElectrical, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type LoadQuantity,
 } from './catalog';
 import { removeInstance } from '../precision/mates';
 import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
@@ -101,8 +101,8 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
       {item.mass && <p className="parts-basis">Mass from <Source id={item.mass.sourceId} />. {item.mass.note}</p>}
       <h4>Rated limits</h4>
       {item.ratings.length ? <ul className="parts-ratings">
-        {item.ratings.map(rating => <li key={rating.quantity}>
-          <p><span>{rating.label}{rating.derived && <em> estimate</em>}{rating.stall && <em> stall</em>}</span><strong>{limitText(rating, units)}</strong></p>
+        {item.ratings.map(rating => <li key={rating.label}>
+          <p><span>{rating.label}{rating.derived && <em> estimate</em>}{rating.stall && <em> stall</em>}{rating.peak && <em> peak</em>}</span><strong>{limitText(rating, units)}</strong></p>
           <p className="parts-basis">{units.prose(rating.basis)} <Source id={rating.sourceId} /></p>
         </li>)}
       </ul> : <p className="parts-basis">No load rating is recorded for this part, so a load on it cannot be checked.</p>}
@@ -292,7 +292,7 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
 }
 
 /** The loads it makes sense to state for each kind of part. */
-const asked: Record<LibraryItem['category'], Quantity[]> = {
+const asked: Record<LibraryItem['category'], LoadQuantity[]> = {
   screw: ['axialN', 'shearN', 'temperatureC'],
   nut: ['axialN'],
   washer: ['axialN'],
@@ -300,7 +300,7 @@ const asked: Record<LibraryItem['category'], Quantity[]> = {
   motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
 };
 /** A field's label names the unit it is read in, in the project's unit system. */
-const fieldLabel = (quantity: Quantity, units: Units) => {
+const fieldLabel = (quantity: LoadQuantity, units: Units) => {
   const { label, unit, kind } = quantities[quantity];
   return `${label} (${kind ? units.unit(kind) : unit})`;
 };
@@ -309,8 +309,9 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
   const { instance, item } = placed;
   const id = useId();
   const units = useUnits();
-  const fields = [...new Set([...asked[item.category], ...item.ratings.map(rating => rating.quantity)])];
-  const prefill = (quantity: Quantity) => {
+  // A part's voltage, current and power are shown beside its ratings; a design does not state them as a demand.
+  const fields = [...new Set([...asked[item.category], ...item.ratings.map(rating => rating.quantity).filter((quantity): quantity is LoadQuantity => !isElectrical(quantity))])];
+  const prefill = (quantity: LoadQuantity) => {
     const stored = instance.demand?.[quantity];
     if (stored === undefined) return '';
     const { kind } = quantities[quantity];
@@ -459,7 +460,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
           {item.ratings.some(rating => rating.stall) && ' A stall figure cannot be held continuously.'}
         </p>
         {item.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
-          <ul>{item.ratings.map(rating => <li key={rating.quantity}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} <Source id={rating.sourceId} library={library} /></li>)}</ul>
+          <ul>{item.ratings.map(rating => <li key={rating.label}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} <Source id={rating.sourceId} library={library} /></li>)}</ul>
         </details>}
       </> : <p className="parts-basis">{isUnchosen(chosen.part)
         ? 'No library part is chosen for this one, so there is no rating to check it against. Choose one from its node in the system tree.'

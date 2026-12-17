@@ -151,7 +151,7 @@
   ],
   "motors": [
     {
-      "itemId": "motor-nema17-17hs19-2004s1", "version": "2", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
+      "itemId": "motor-nema17-17hs19-2004s1", "version": "3", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
       "massG": 390, "massSourceId": "stepperonline-17hs19-shop",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 42.3, "lengthMm": 48, "shaftMm": 5, "shaftLengthMm": 24 },
       "leads": { "exit": "rear", "connectors": [
@@ -160,13 +160,14 @@
       "facts": [["Current", "2.0 A per phase"], ["Step angle", "1.8°"], ["Mounting", "4 × M3, 31 mm square, 4.5 mm deep"], ["Pilot", "22 mm"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.59, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-17hs19" },
-        { "quantity": "temperatureC", "min": -10, "limit": 50, "label": "Ambient temperature", "basis": "Published ambient range.", "sourceId": "stepperonline-17hs19" }
+        { "quantity": "temperatureC", "min": -10, "limit": 50, "label": "Ambient temperature", "basis": "Published ambient range.", "sourceId": "stepperonline-17hs19" },
+        { "quantity": "currentA", "limit": 2.0, "label": "Rated current per phase", "basis": "Rated current of each of the two phases. It is a phase current, which is not what the supply delivers.", "sourceId": "stepperonline-17hs19" }
       ],
       "sourceIds": ["stepperonline-17hs19", "stepperonline-17hs19-shop"],
       "price": { "amountUsd": 9.62, "sourceId": "stepperonline-17hs19-shop", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-nema23-23hs22-2804s", "version": "2", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
+      "itemId": "motor-nema23-23hs22-2804s", "version": "3", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
       "massG": 700, "massSourceId": "stepperonline-23hs22",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 57, "lengthMm": 56, "shaftMm": 6.35, "shaftLengthMm": 21 },
       "leads": { "exit": "rear", "connectors": [
@@ -174,13 +175,14 @@
       ] },
       "facts": [["Current", "2.8 A per phase"], ["Step angle", "1.8°"]],
       "ratings": [
-        { "quantity": "torqueNm", "limit": 1.24, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-23hs22" }
+        { "quantity": "torqueNm", "limit": 1.24, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-23hs22" },
+        { "quantity": "currentA", "limit": 2.8, "label": "Rated current per phase", "basis": "Rated current of each of the two phases. It is a phase current, which is not what the supply delivers.", "sourceId": "stepperonline-23hs22" }
       ],
       "sourceIds": ["stepperonline-23hs22"],
       "price": { "amountUsd": 13.37, "sourceId": "stepperonline-23hs22", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-pololu-37d-30-1", "version": "2", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
+      "itemId": "motor-pololu-37d-30-1", "version": "3", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
       "massG": 200, "massSourceId": "pololu-4752",
       "envelope": { "kind": "shaft-motor", "body": "circle", "faceMm": 36.8, "lengthMm": 52.2, "shaftMm": 6, "shaftLengthMm": 16 },
       "leads": { "exit": "rear", "connectors": [
@@ -189,13 +191,16 @@
       "facts": [["Voltage", "12 V"], ["No-load current", "200 mA"], ["Stall current", "5.5 A"], ["Stall torque", "1.37 N·m (14 kg·cm, extrapolated)"], ["Body length", "Gearbox and motor; the encoder is not drawn"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.98, "label": "Continuous load limit", "basis": "The maker's recommended upper limit for continuously applied loads, 10 kg·cm. Its general motor guidance is lower still: 25% or less of stall current.", "sourceId": "pololu-4752" },
-        { "quantity": "speedRpm", "limit": 330, "label": "No-load speed", "basis": "Speed with no load at 12 V. Speed falls under load.", "sourceId": "pololu-4752" }
+        { "quantity": "speedRpm", "limit": 330, "label": "No-load speed", "basis": "Speed with no load at 12 V. Speed falls under load.", "sourceId": "pololu-4752" },
+        { "quantity": "voltageV", "limit": 12, "label": "Rated voltage", "basis": "Nominal voltage of this version. The maker says these motors can run above and below it, but lower voltages might not be practical and higher ones could shorten life. No range is published.", "sourceId": "pololu-4752" },
+        { "quantity": "currentA", "limit": 5.5, "label": "Stall current at 12 V", "basis": "Extrapolated stall current at the rated voltage. The maker calls it theoretical, says the motor will stall well before it, and advises 25% or less of stall current for general operation. Not a continuous rating.", "sourceId": "pololu-4752", "stall": true },
+        { "quantity": "powerW", "limit": 66, "label": "Stall power at 12 V", "basis": "Worked out here: 12 V × 5.5 A. At stall the motor does no work, so this is all heat. Not a continuous rating.", "sourceId": "pololu-4752", "derived": true, "stall": true }
       ],
       "sourceIds": ["pololu-4752", "pololu-37d-drawing"],
       "price": { "amountUsd": 60.95, "sourceId": "pololu-4752", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-pololu-micro-75-1", "version": "2", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
+      "itemId": "motor-pololu-micro-75-1", "version": "3", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
       "massG": 9.5, "massSourceId": "pololu-3051",
       "envelope": { "kind": "box", "sizeMm": [10, 12, 24], "shaftMm": 3, "shaftLengthMm": 9 },
       "leads": { "exit": "rear", "connectors": [
@@ -204,13 +209,16 @@
       "facts": [["Voltage", "12 V"], ["No-load current", "80 mA"], ["Stall current", "0.75 A"], ["Cross section", "10 × 12 mm"], ["Body length", "24 mm: 9 mm gearbox and 15 mm motor"], ["Shaft", "3 mm D shaft, 9 mm long"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.098, "label": "Extrapolated stall torque", "basis": "Theoretical stall torque, 1.0 kg·cm. The maker advises keeping loads well under its limits and motor current at or below 25% of stall: this is not a continuous rating.", "sourceId": "pololu-3051", "stall": true },
-        { "quantity": "speedRpm", "limit": 450, "label": "No-load speed", "basis": "Speed with no load at 12 V. Speed falls under load.", "sourceId": "pololu-3051" }
+        { "quantity": "speedRpm", "limit": 450, "label": "No-load speed", "basis": "Speed with no load at 12 V. Speed falls under load.", "sourceId": "pololu-3051" },
+        { "quantity": "voltageV", "limit": 12, "label": "Rated voltage", "basis": "Nominal voltage of this version. The maker says these motors can run above and below it, but lower voltages might not be practical and higher ones could shorten life. No range is published.", "sourceId": "pololu-3051" },
+        { "quantity": "currentA", "limit": 0.75, "label": "Stall current at 12 V", "basis": "Extrapolated stall current at the rated voltage. The maker calls it theoretical and says a stall could damage the motor or gearbox. Not a continuous rating.", "sourceId": "pololu-3051", "stall": true },
+        { "quantity": "powerW", "limit": 9, "label": "Stall power at 12 V", "basis": "Worked out here: 12 V × 0.75 A. At stall the motor does no work, so this is all heat. Not a continuous rating.", "sourceId": "pololu-3051", "derived": true, "stall": true }
       ],
       "sourceIds": ["pololu-3051", "pololu-micro-drawing"],
       "price": { "amountUsd": 27.45, "sourceId": "pololu-3051", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-sg92r", "version": "2", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
+      "itemId": "servo-sg92r", "version": "3", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
       "massG": 9, "massSourceId": "adafruit-sg92r",
       "envelope": { "kind": "box", "sizeMm": [23, 11, 29] },
       "leads": { "exit": "end", "connectors": [
@@ -220,13 +228,14 @@
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.245, "label": "Torque at 4.8 V", "basis": "2.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg92r", "stall": true },
         { "quantity": "speedRpm", "limit": 100, "label": "Speed at 4.8 V", "basis": "0.1 s per 60° as listed.", "sourceId": "adafruit-sg92r" },
-        { "quantity": "temperatureC", "min": -30, "limit": 60, "label": "Working temperature", "basis": "Published working range.", "sourceId": "adafruit-sg92r" }
+        { "quantity": "temperatureC", "min": -30, "limit": 60, "label": "Working temperature", "basis": "Published working range.", "sourceId": "adafruit-sg92r" },
+        { "quantity": "voltageV", "min": 3, "limit": 6, "label": "Supply voltage", "basis": "3 V to 6 V DC as listed, 4.8 V nominal. The listed torque and speed are at 4.8 V. The listing gives no current, so none is recorded.", "sourceId": "adafruit-sg92r" }
       ],
       "sourceIds": ["adafruit-sg92r"],
       "price": { "amountUsd": 5.95, "sourceId": "adafruit-sg92r", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-sg5010", "version": "2", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
+      "itemId": "servo-sg5010", "version": "3", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
       "massG": 47, "massSourceId": "adafruit-sg5010",
       "envelope": { "kind": "box", "sizeMm": [40.6, 20.5, 38] },
       "leads": { "exit": "end", "connectors": [
@@ -236,13 +245,14 @@
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.539, "label": "Torque at 5 V", "basis": "5.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg5010", "stall": true },
         { "quantity": "speedRpm", "limit": 50, "label": "Speed at 4.8 V", "basis": "0.2 s per 60° as listed.", "sourceId": "adafruit-sg5010" },
-        { "quantity": "temperatureC", "min": 0, "limit": 55, "label": "Temperature range", "basis": "Published range.", "sourceId": "adafruit-sg5010" }
+        { "quantity": "temperatureC", "min": 0, "limit": 55, "label": "Temperature range", "basis": "Published range.", "sourceId": "adafruit-sg5010" },
+        { "quantity": "voltageV", "min": 4.8, "limit": 6, "label": "Supply voltage", "basis": "4.8 V to 6 V DC as listed. The listed torque is at 5 V and at 6 V. The listing gives no current, so none is recorded.", "sourceId": "adafruit-sg5010" }
       ],
       "sourceIds": ["adafruit-sg5010"],
       "price": { "amountUsd": 12.0, "sourceId": "adafruit-sg5010", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-mg996r", "version": "2", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
+      "itemId": "servo-mg996r", "version": "3", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
       "massG": 55, "massSourceId": "towerpro-mg996r",
       "envelope": { "kind": "box", "sizeMm": [40.7, 19.7, 42.9] },
       "leads": { "exit": "end", "connectors": [
@@ -251,13 +261,17 @@
       "facts": [["Voltage", "4.8 to 7.2 V"], ["Stall current", "2.5 A at 6 V"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.922, "label": "Stall torque at 4.8 V", "basis": "Stall torque, 9.4 kgf·cm. Not a continuous rating.", "sourceId": "towerpro-mg996r", "stall": true },
-        { "quantity": "speedRpm", "limit": 58.8, "label": "Speed at 4.8 V", "basis": "0.17 s per 60° with no load.", "sourceId": "towerpro-mg996r" }
+        { "quantity": "speedRpm", "limit": 58.8, "label": "Speed at 4.8 V", "basis": "0.17 s per 60° with no load.", "sourceId": "towerpro-mg996r" },
+        { "quantity": "voltageV", "min": 4.8, "limit": 7.2, "label": "Operating voltage", "basis": "Published operating range.", "sourceId": "towerpro-mg996r" },
+        { "quantity": "currentA", "limit": 0.9, "label": "Running current at 6 V", "basis": "Published as 500 mA to 900 mA at 6 V; the upper figure is recorded. The datasheet does not say under what load.", "sourceId": "towerpro-mg996r" },
+        { "quantity": "currentA", "limit": 2.5, "label": "Stall current at 6 V", "basis": "Published stall current. Not a continuous rating.", "sourceId": "towerpro-mg996r", "stall": true },
+        { "quantity": "powerW", "limit": 15, "label": "Stall power at 6 V", "basis": "Worked out here: 6 V × 2.5 A. At stall the servo does no work, so this is all heat. Not a continuous rating.", "sourceId": "towerpro-mg996r", "derived": true, "stall": true }
       ],
       "sourceIds": ["towerpro-mg996r"],
       "price": null
     },
     {
-      "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "2", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
+      "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "3", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
       "massG": 900, "massSourceId": "teknic-2321s",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 59.2, "lengthMm": 103.9, "shaftMm": 9.52, "shaftLengthMm": null },
       "leads": { "exit": "rear", "connectors": [
@@ -270,7 +284,9 @@
         { "quantity": "speedRpm", "limit": 3240, "label": "Maximum speed", "basis": "At 75 V. Lower supply voltages reduce it.", "sourceId": "teknic-2321s" },
         { "quantity": "radialN", "limit": 111.2, "label": "Shaft radial load", "basis": "Published maximum.", "sourceId": "teknic-2321s" },
         { "quantity": "axialN", "limit": 22.2, "label": "Shaft thrust load", "basis": "Published maximum.", "sourceId": "teknic-2321s" },
-        { "quantity": "temperatureC", "min": -40, "limit": 70, "label": "Ambient temperature", "basis": "Published range.", "sourceId": "teknic-2321s" }
+        { "quantity": "temperatureC", "min": -40, "limit": 70, "label": "Ambient temperature", "basis": "Published range.", "sourceId": "teknic-2321s" },
+        { "quantity": "voltageV", "min": 24, "limit": 75, "label": "Input (bus) voltage", "basis": "Published input voltage range, 24 to 75 V DC. The model page gives 90 V DC as the most it takes.", "sourceId": "teknic-2321s" },
+        { "quantity": "voltageV", "min": 4, "limit": 28, "label": "Controller signal I/O voltage", "basis": "Published range for the controller signals, not for the power input.", "sourceId": "teknic-2321s" }
       ],
       "sourceIds": ["teknic-2321s"],
       "price": { "amountUsd": 315, "sourceId": "teknic-2321s", "note": "Motor only, quantity 1 to 9.", "retrievedOn": "2026-12-16" }

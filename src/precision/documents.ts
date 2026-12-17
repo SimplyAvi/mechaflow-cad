@@ -287,7 +287,7 @@ export interface PartReference {
   // Optional project-local backing; embedded snapshots remain exact, never latest-version links.
   managed?: ManagedReference;
 }
-/** What the design asks of a placed library part, as its author states it. The margin
+/** What the design asks of a placed library part (a load, a speed or a temperature; the electrical ratings are not stated as a demand), as its author states it. The margin
  * against the part's rating is computed, never stored. A quantity left out is not checked. */
 export interface InstanceDemand {
   axialN?: number; shearN?: number; radialN?: number; torqueNm?: number; speedRpm?: number; temperatureC?: number;

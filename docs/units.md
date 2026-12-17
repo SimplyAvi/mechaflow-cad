@@ -16,7 +16,9 @@ Every stored value stays in one fixed unit per quantity, so a saved project open
 | stress | MPa | MPa, GPa from 1000 MPa | psi |
 | temperature | °C | °C | °F |
 | temperatureRise | °C | °C | °F |
-| current | A | A | A |
+| current | A | mA below 0.1 A, A | mA below 0.1 A, A |
+| voltage | V | mV below 1 V, V, kV from 1000 V | the same |
+| power | W | mW below 1 W, W, kW from 1000 W | the same |
 | density | kg/m³ | kg/m³ | lb/in³ |
 | acceleration | m/s² | m/s² | ft/s² |
 | distance between places (shops) | km | km | mi |
