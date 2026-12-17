@@ -412,6 +412,7 @@ describe('what a project is for', () => {
     expect(screen.getByRole('textbox', { name: 'Payload' })).toHaveValue('2');
     expect(screen.getByRole('textbox', { name: 'Payload' })).toHaveAccessibleDescription('From the project charter');
     fireEvent.click(screen.getByRole('button', { name: 'Create blank design' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Requirements' }));
     expect(screen.getByRole('region', { name: 'Requirements' })).toHaveTextContent('Payload');
     expect(screen.getByRole('region', { name: 'Requirements' })).toHaveTextContent('2 kg');
     command('Save');

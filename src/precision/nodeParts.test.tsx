@@ -105,8 +105,14 @@ const command = (name: string) => fireEvent.click(commands().getByRole('button',
 const click = (name: string, region?: string) => fireEvent.click(
   (region ? within(screen.getByRole('region', { name: region })) : screen).getByRole('button', { name }),
 );
-const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
-const nodeRow = (name: string) => within(tree().getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name });
+/** Brings a tab of the design tree forward. */
+const showTab = (name: string) => {
+  // A part has only the tree, so it offers no tabs.
+  const found = screen.queryByRole('tab', { name });
+  if (found && found.getAttribute('aria-selected') !== 'true') fireEvent.click(found);
+};
+const tree = () => { showTab('Tree'); return within(screen.getByRole('navigation', { name: 'Feature tree' })); };
+const nodeRow = (name: string) => { showTab('Plan'); return within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name }); };
 const select = (name: string) => fireEvent.keyDown(nodeRow(name), { key: 'Enter' });
 const panel = () => screen.getByRole('region', { name: 'Selected node' });
 const card = () => screen.getByRole('region', { name: 'Active document' });
@@ -227,6 +233,7 @@ describe('from a breakdown to placed parts', () => {
     click('Place in assembly', 'Selected node');
     command('Save');
     await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    // The plan and the tree each mark it, one tab at a time.
     const marks = () => screen.queryAllByText('Newer revision available');
     const updates = () => screen.queryAllByRole('button', { name: `Update to revision 3 for ${name}` });
     expect(marks()).toHaveLength(0);
@@ -243,7 +250,7 @@ describe('from a breakdown to placed parts', () => {
       command('Save');
       await waitFor(() => expect(screen.getByText(`Saved ${name} · revision 3`)).toBeInTheDocument());
       click('Back to design', 'Active document');
-      await waitFor(() => expect(marks()).toHaveLength(2));
+      await waitFor(() => expect(marks()).toHaveLength(1));
     };
     await editAndSave();
     // Both places say so with nothing selected, and saying so has changed nothing.
@@ -251,6 +258,7 @@ describe('from a breakdown to placed parts', () => {
     expect(nodeRow(name)).toHaveAccessibleDescription(/Newer revision available/);
     const row = () => tree().getByRole('button', { name: new RegExp(`^${name},`) });
     expect(row()).toHaveAccessibleDescription('Newer revision available');
+    expect(marks()).toHaveLength(1);
     expect(card()).not.toHaveTextContent('Unsaved changes');
     const pinned = async () => ((await documents.open(accepted.id))!.file.document as AssemblyDocument).instances[0].reference.revision;
     expect(await pinned()).toBe(2);
@@ -279,11 +287,14 @@ describe('from a breakdown to placed parts', () => {
 
     // The update is one step, and the component list offers it too.
     command('Undo');
-    expect(marks()).toHaveLength(2);
+    expect(marks()).toHaveLength(1);
     row().focus();
+    // Right opens the component's features, then reaches its study, then its update.
     fireEvent.keyDown(row(), { key: 'ArrowRight' });
+    expect(row()).toHaveAttribute('aria-expanded', 'true');
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
-    const inList = updates()[1];
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    const [inList] = updates();
     expect(inList).toHaveFocus();
     fireEvent.click(inList);
     expect(marks()).toHaveLength(0);

@@ -263,6 +263,7 @@ describe('assembly in the workspace', () => {
     await mount();
     command('Open…');
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Open a document' })).getByRole('button', { name: /^Design/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Plan' }));
     await screen.findByRole('tree', { name: 'System tree' });
 
     command('Insert component');
@@ -271,6 +272,7 @@ describe('assembly in the workspace', () => {
     fireEvent.click(within(screen.getByRole('tree', { name: 'System tree' })).getByText('Base plate'));
     expect(screen.getByRole('region', { name: 'Selected node' })).toBeVisible();
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
     fireEvent.click(tree().getByRole('button', { name: /^Base,\s*Grounded$/ }));
     expect(screen.queryByRole('region', { name: 'Selected node' })).not.toBeInTheDocument();
     command('Remove');

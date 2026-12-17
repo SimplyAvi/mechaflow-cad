@@ -15,6 +15,11 @@ import { clearanceThread, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
 
 export const FASTENER_RECIPE = 'standard-fasteners';
+
+/** Whether a part is a screw, nut or washer from the standard library. */
+export const isFastenerPart = (part: PartDocument): boolean =>
+  part.source.kind === 'library' && ['screw', 'nut', 'washer'].includes(itemById(part.source.itemId)?.category ?? '');
+
 export const HOLE_RECIPE = 'standard-holes';
 
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`. */

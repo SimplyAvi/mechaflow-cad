@@ -92,6 +92,10 @@ Each component, and each modeled part, can have a [study](document-schema.md#stu
 
 ![A study of a mated component, with its fixtures, loads and status](screenshots/study-defined.png)
 
+### Design tree
+
+The left panel is one **Design tree** with a tab strip, and one tab shows at a time under it so none pushes another out of sight. **Tree** is what the open document is made of: for a part its features, for an assembly its components (a custom part opens to its features with Right or its arrow, and Left closes it), then its fasteners (the standard screws, nuts and washers), then its mates. **Plan** is the system tree the design was broken down into, and comes forward when a breakdown is accepted. **Requirements** are what the design has to meet. A document that has no plan and no requirements shows the Tree alone, without tabs. Each document keeps the tab it was left on. The strip of open documents above the workspace is labelled **Open**. A row's end is left free for a check result.
+
 ### Part tree
 
 Starting a design of a kind with a template (industrial arm, human or prosthetic arm, anatomical hand, robot gripper) also proposes its system tree; `Part tree` in the ribbon proposes it for a design that has none. The queue shows it as one tree: accept a node, a node with everything below it, or the whole tree, and set each node's fidelity target. Every node names the template and requirements that produced it. Accepted nodes appear in the model tree as empty parts and subassemblies; standard parts are marked, and each can be filled from the [standard parts](standard-parts.md#the-part-tree) library. Accepting shapes, places and analyzes nothing else.

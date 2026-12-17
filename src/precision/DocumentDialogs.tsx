@@ -24,6 +24,8 @@ export function DocumentTabs({ documents, locked = false, onClose }: { documents
   // The strip scrolls on narrow screens; the active tab must stay in sight.
   useEffect(() => { current.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [activeId]);
   return <nav className="document-tabs" aria-label="Open documents">
+    {/* Named so the strip of documents is not taken for the design tree below it. */}
+    <span className="document-tabs-label" aria-hidden="true">Open</span>
     {!tabs.length && <span className="document-tabs-empty">No document open</span>}
     <ul>
       {tabs.map(tab => {

@@ -66,6 +66,7 @@ export const humanHand: Journey = {
     shared.sketchConstraints('hand'),
     shared.assemblyInsert('hand', 'Hand linkage', links),
     shared.mateMovesChain('hand', 'Hand linkage', chain, 'Index distal'),
+    shared.designTree('hand', 'Hand linkage', chain),
     shared.motionSemantics('hand', 'Hand linkage', 'Palm', 'Index distal', 'Free'),
     shared.modelTreeNode('hand', sentence, anatomical, { name: 'Palm', size: [70, 60, 16] }),
     shared.placeTreeNodes('hand', sentence, anatomical,

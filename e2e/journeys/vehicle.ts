@@ -30,7 +30,7 @@ const startCar = async (context: StepContext, kind = combustion, statement = sen
 
 const acceptTree = async ({ page }: StepContext): Promise<Locator> => {
   await page.getByRole('region', { name: /proposed (part|system) tree/i }).getByRole('button', { name: /^Accept all \d+$/ }).click();
-  return page.getByRole('navigation', { name: 'Feature tree' }).getByRole('tree', { name: 'System tree' });
+  return shared.systemTree(page);
 };
 
 const openAnalyses = async ({ page, expect }: StepContext): Promise<Locator> => {
@@ -166,7 +166,7 @@ const crossReference: Step = {
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
-    const requirements = page.getByRole('region', { name: 'Requirements' });
+    const requirements = await shared.requirementList(page);
     await requirements.getByRole('button', { name: 'Link a reference to Design type' }).click();
     const panel = page.getByRole('complementary', { name: 'References' });
     await panel.getByRole('searchbox', { name: 'Search references' }).fill('emissions 86');
@@ -181,6 +181,7 @@ const crossReference: Step = {
     const judged = requirements.getByRole('button', { name: `${rule}: Does not meet` });
     await expect(judged).toBeVisible();
     await shared.saveAndReload(context);
+    await shared.showTab(page, 'Requirements');
     await judged.click();
     await expect(panel.getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue(reason);
     await shared.leaveForCockpit(context);
