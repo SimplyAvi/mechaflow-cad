@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { runChecks } from '../checks/run';
 import type { CheckEntry, CheckInput } from '../checks/types';
-import type { AssemblyDocument } from '../precision/documents';
-import { updateNet } from '../precision/wiring';
+import type { AssemblyDocument, NetPin } from '../precision/documents';
+import { connectPins, updateNet } from '../precision/wiring';
 import { wireRating } from '../precision/wireRatings';
 import { chosen, node, placedArm } from '../test/armFixtures';
 import { METRIC, US_CUSTOMARY } from '../units/units';
@@ -57,11 +57,10 @@ describe('the power budget of a rail', () => {
     const document = armed();
     const motor = rail(document, /Power supply/);
     // Two windings at 3.2 V and 2.0 A make 12.8 W; with the allowance of 2 over 24 V that is 1.0667 A, against the 4 A of the phase currents added.
-    const winding = windingVoltage(itemById(NEMA17)!)!;
-    expect(winding.limit).toBeCloseTo(3.2);
-    expect(winding.limit * 2.0).toBeCloseTo(1.6 * 2.0 * 2.0 / 2 * 2);
-    const hand = STEPPER_ALLOWANCE * 2 * 3.2 * 2.0 / 24;
-    expect(hand).toBeCloseTo(1.0667, 3);
+    // The datasheet (maritex-17hs19-datasheet) gives 2.00 A and 1.60 ohm a phase: 2.00 A x 1.60 ohm = 3.2 V.
+    expect(windingVoltage(itemById(NEMA17)!)!.limit).toBeCloseTo(3.2);
+    expect(STEPPER_ALLOWANCE).toBe(2);
+    const hand = 2 * (2 * 3.2 * 2.0) / 24;
     const steps = motor.working!.steps.join('\n');
     expect(steps).toMatch(/Method\. Each load is counted at what it can draw from this rail, not at the current of its own parts/);
     expect(steps).toMatch(/takes far less from its supply than the sum of its phase currents/);
@@ -187,13 +186,28 @@ describe('the fuse against the wire', () => {
   });
 
   it('counts the wires bundled in one cable against the ampacity, as the table says', () => {
-    // Seven wires carrying current in one cable are allowed 0.7 of the table: 18 AWG, 17 A, becomes 11.9 A, so a 10 A fuse still protects it,
-    // but a 20 AWG wire (13 A) in the same cable would be allowed 9.1 A.
-    expect(wireRating(18, 105)! * 0.7).toBeCloseTo(11.9);
-    expect(wireRating(20, 105)! * 0.7).toBeCloseTo(9.1);
+    // The table allows 20 AWG at 105 °C 13 A, times 0.8 with four to six current-carrying wires in one cable: 10.4 A, under an 11 A fuse.
+    const eleven = changed('fuse-eaton-atc-10', rated(/^rated current$/i, 11));
+    const thinGround = (assembly: AssemblyDocument) => updateNet(assembly, assembly.nets.find(net => net.name === 'Ground (0 V)')!.id, { gaugeAwg: 20 });
+    const ground = (entry: CheckEntry) => entry.figures!.rows.find(row => row.name.startsWith('Ground (0 V)'))!;
+    const alone = fuse(armed([], {}, thinGround), eleven);
+    expect(alone.state).toBe('pass');
+    expect(ground(alone)).toMatchObject({ limit: '13 A allowed', note: expect.not.stringMatching(/wires in the cable/) });
+    // Three more wires from the converter's pads to the controller run in the ground's cable between the two.
+    const bundled = armed([], {}, assembly => {
+      const pins = assembly.nets.find(net => net.name === 'Ground (0 V)')!.pins;
+      const converter = pins.find(pin => pin.pin === 'GND' && /converter/.test(pin.portId))!;
+      const controller = pins.find(pin => pin.pin === 'GND' && /digital/.test(pin.portId))!;
+      return thinGround(connectPins(assembly, ['EN', 'PG', 'VRP'].map((pad, index): [NetPin, NetPin] =>
+        [{ ...converter, pin: pad }, { ...controller, pin: ['D10 (SS)', 'D11 (MOSI)', 'D12 (MISO)'][index]! }])));
+    });
+    const entry = fuse(bundled, eleven);
+    expect(ground(entry)).toMatchObject({ limit: '10.4 A allowed', note: expect.stringMatching(/13 A in the table, times 0\.8 for 4 wires in the cable/) });
+    expect(entry.state).toBe('fail');
+    expect(entry.why).toMatch(/Ground \(0 V\) is 20 AWG, and the table allows it 10\.4 A with 4 wires in its cable, while Motor rail fuse is rated 11 A/);
   });
 
-  it('fails a fuse the load behind it would open, and reads a faster fuse as fine for it', () => {
+  it('fails a fuse the load behind it would open in normal use', () => {
     const entry = fuse(armed(), changed('fuse-eaton-atc-10', rated(/^rated current$/i, 2.5)));
     expect(entry.state).toBe('fail');
     expect(entry.why).toMatch(/can draw 2\.94 A at worst, more than its 2\.5 A: it would open in normal use/);
