@@ -5101,3 +5101,75 @@ export const armWiring = (id: string, sentence: string, kind: RegExp): Step => (
     await leaveWorkspace(context);
   },
 });
+
+/** The voltage and pin rules of the wired arm: not checked until asked, Pass once checked, the servo moved onto the 24 V net Fails
+ * naming the net, the pin and its range, a changed net reads Out of date, and undoing the changes reads Pass again. */
+export const pinRules = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.pin-rules`,
+  title: 'Voltage and pin rules: Not checked until asked, Pass for the wired arm, the MG996R on a 24 V net fails with the net, the pin and its range, a changed net is Out of date, and correcting it passes',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const design = await breakDown(context, sentence, kind);
+    for (const { node, option } of [...electronicsLayout, ...armMoving]) await chooseForNode(context, node, option);
+
+    await ribbonTab(page, 'Assembly');
+    const panel = await openWiring(context);
+    const arm = panel.getByRole('region', { name: /The arm.s wiring/ });
+    await arm.getByRole('button', { name: 'Wire the arm' }).click();
+    await expect(arm.getByRole('button', { name: 'The arm is wired' })).toBeDisabled();
+
+    // Wired is not checked: the rules are only worked out when asked for.
+    const rules = panel.getByRole('region', { name: /^Voltage and pin rules/ });
+    await expect(rules).toContainText('Not checked');
+    await expect(rules.getByRole('status')).toContainText('have not been checked yet');
+    await rules.getByRole('button', { name: 'Check the rules' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(rules).toContainText('Pass');
+    await expect(rules.getByRole('status')).toContainText('inside the range the part takes');
+    await expect(rules.getByRole('button', { name: 'The rules are checked' })).toBeDisabled();
+    await rules.getByText('How it was worked out').click();
+    await expect(rules).toContainText('does not simulate voltage drop');
+    await rules.getByText('How it was worked out').click();
+
+    // The servo off its own 6 V net and onto the 24 V the relay switches: the net changed, so the answer is out of date.
+    await panel.getByRole('button', { name: 'Remove net Servo 6 V' }).click();
+    await expect(rules).toContainText('Out of date');
+    await expect(rules.getByRole('button', { name: 'Check the rules again' })).toBeEnabled();
+    const connect = panel.getByRole('form', { name: 'Connect pins' });
+    const pick = async (end: 'From' | 'To', part: RegExp): Promise<void> => {
+      const select = connect.getByRole('combobox', { name: end });
+      await select.selectOption(await select.locator('option').filter({ hasText: part }).first().getAttribute('value') ?? '');
+    };
+    await pick('From', /^Gripper actuator/);
+    await pick('To', /^Motor power relay .*Contacts/);
+    for (const pin of ['SIGNAL', 'GND']) await connect.getByRole('combobox', { name: `Pin for ${pin}` }).selectOption('');
+    await connect.getByRole('combobox', { name: 'Pin for V+' }).selectOption('NO');
+    await connect.getByRole('button', { name: /^Connect 1 pin$/ }).click();
+    await rules.getByRole('button', { name: 'Check the rules again' }).click();
+    await expect(rules).toContainText('Fail');
+    const finding = rules.getByRole('list', { name: 'Voltage and pin findings' }).getByRole('listitem').first();
+    await expect(finding).toContainText('Gripper actuator V+');
+    await expect(finding).toContainText('\u201c24 V switched\u201d');
+    await expect(finding).toContainText('4.8 V to 7.2 V');
+    await expect(finding).toContainText('DC-DC converter');
+    await rules.getByRole('heading', { name: /^Voltage and pin rules/ }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: outputPath('pin-rules.png') });
+
+    // The Checks panel says the same, and a Fail is counted for the ribbon.
+    await panel.getByRole('button', { name: 'Close wiring' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const row = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Voltage and pin rules' }) });
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText('4.8 V to 7.2 V');
+
+    // Undo takes back the check, the wire and the removed net: the arm is wired as it was and the check stands.
+    for (let step = 0; step < 3; step += 1) await documentCommand(page, 'Undo').click();
+    await expect(row).toContainText('Pass');
+    await expect(row).toContainText('inside the range the part takes');
+
+    await saveDocumentNamed(context, design);
+    await leaveWorkspace(context);
+  },
+});

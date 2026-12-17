@@ -17,6 +17,7 @@ import type { Documents } from './useDocuments';
 import { isLibraryPart } from '../library/part';
 import { PassagePanel } from './PassagePanel';
 import { ArmWiring } from './ArmWiring';
+import { PinRules } from './PinRules';
 import type { LibraryView } from '../library/view';
 import {
   connectorName, connectorsOf, connectPins, netOf, pairPins, pinName, removeNet, setRoute, signalNames, updateNet, type Connector,
@@ -368,6 +369,7 @@ export function WiringPanel({ documents, assembly, library, checks, units, selec
       </div>)}
       {problem?.base === assembly && <p className="wiring-problem" role="alert">{problem.text}</p>}
       <ArmWiring assembly={assembly} library={library} apply={apply} />
+      <PinRules assembly={assembly} library={library} apply={apply} />
       {!assembly.instances.length ? <p className="wiring-empty">Insert components first. Wires run between their connectors.</p>
         : connectors.length < 2 ? <p className="wiring-empty">
           {connectors.length ? 'Only one connector so far. A wire needs two.' : 'No component has a connector yet.'} Open a part, add one with Connector, save it, then use the new revision here.

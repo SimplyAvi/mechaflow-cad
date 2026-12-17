@@ -38,6 +38,8 @@ The plan has: the supply to the fuse; the fuse to the relay's common contact and
 
 The harness bill, its CSV and the WireViz file list every net and connector made this way, the cables through the upper arm link and the forearm get openings sized for their bundles ([openings for cables](#openings-for-cables)), and the flex over the yaw and elbow joints is checked like any run. Where a cable's two ends move relative to each other it is checked for the bend over the joint, and the cable's length, bend radius and waypoints are yours to set. Not modeled: an electrical simulation, a schematic, the mains side, or which pins of two controller grounds are one node.
 
+Under it, **Voltage and pin rules** has **Check the rules**, which records the [voltage and pin rules](checks.md#voltage-and-pin-rules) check against the wiring as it is (one Undo). It reads Not checked until then, lists what it found with a fix for each, and says **Out of date** once a net, a pin left alone or a part changes, when the button asks to check again. The same row is in the Checks panel.
+
 [The Wiring panel with the arm wired](screenshots/arm-wiring-1440x900.png).
 
 ### How a route is made and checked

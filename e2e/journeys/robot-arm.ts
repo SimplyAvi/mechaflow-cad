@@ -102,6 +102,7 @@ export const robotArm: Journey = {
     shared.wirePassage('arm', 'Controller', 'Shoulder motor'),
     shared.wireHeat('arm', 'Heat controller', 'Heat motor'),
     shared.armWiring('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
+    shared.pinRules('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.printProcess('arm', 'Elbow'),
     shared.printFile('arm', 'Elbow'),
     shared.unitSystem('arm', 'Wrist'),
