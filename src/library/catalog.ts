@@ -226,14 +226,3 @@ export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId);
-
-/** Every word of the query must appear in the item's name, designation or category. */
-export function searchItems(query: string, category: Category | 'all' = 'all'): LibraryItem[] {
-  const words = query.toLowerCase().replace(/×/g, 'x').split(/\s+/).filter(Boolean);
-  return items.filter(item => {
-    if (category !== 'all' && item.category !== category) return false;
-    const text = [item.name, item.designation, item.frame ?? '', categoryLabels[item.category], item.thread && item.lengthMm ? `${item.thread}x${item.lengthMm}` : '']
-      .join(' ').toLowerCase().replace(/×/g, 'x');
-    return words.every(word => text.includes(word));
-  });
-}

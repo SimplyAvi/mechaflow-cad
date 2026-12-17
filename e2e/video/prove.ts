@@ -292,13 +292,15 @@ export const prove: Actions = {
   },
   S20: {
     actions: async (context) => {
-      const { page } = context;
+      const { page, expect } = context;
       await treeNode(page, 'Shoulder motor').click();
       await beat(page);
       await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
       const parts = page.getByRole('complementary', { name: 'Standard parts' });
-      await type(parts.getByRole('searchbox', { name: 'Search parts' }), 'NEMA 17');
-      await parts.getByRole('option', { name: /NEMA 17/ }).first().click();
+      await type(parts.getByRole('searchbox', { name: 'Search parts' }), 'stepper');
+      const found = parts.getByRole('option', { name: /NEMA 17/ }).first();
+      await expect(found.locator('svg.part-picture')).toBeVisible();
+      await found.click();
       await said(page, 0.85);
       await parts.getByRole('button', { name: 'Use this part' }).click();
     },

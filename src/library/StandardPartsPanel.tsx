@@ -6,7 +6,7 @@ import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
 import { unfilledNodes } from './breakdown';
 import {
-  categoryLabels, LIBRARY_ID, LIBRARY_NOTE, quantities, searchItems, usd, type Category, type LibraryItem, type Quantity,
+  categoryLabels, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type Quantity,
 } from './catalog';
 import { removeInstance } from '../precision/mates';
 import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
@@ -14,6 +14,11 @@ import type { UserRecord } from './records';
 import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
+import { aliasesOf, searchItems } from './find';
+import { useUnits } from '../units/UnitsContext';
+import type { Units } from '../units/units';
+import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
+import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
 import './library.css';
 
@@ -57,6 +62,7 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
   onInsert: (count: number) => void;
 }) {
   const id = useId();
+  const units = useUnits();
   const [count, setCount] = useState('1');
   const [problem, setProblem] = useState('');
   const submit = (event: FormEvent) => {
@@ -71,11 +77,16 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
   return <section className="parts-detail" aria-labelledby={`${id}-title`}>
     <div className="parts-detail-scroll" tabIndex={0} role="group" aria-label={`Details of ${item.name}`}>
       <h3 id={`${id}-title`}>{item.name}</h3>
+      <figure className="parts-figure">
+        <PartDrawing item={item} />
+        <figcaption className="parts-basis">{drawingNote(units)}</figcaption>
+      </figure>
       <p className="parts-basis">Version {item.version}{held && held !== item.version && `. This project builds with version ${held}, and inserting keeps to it.`}</p>
       <dl className="parts-facts">
         {item.facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         {!item.mass && <div><dt>Mass</dt><dd>No published mass</dd></div>}
       </dl>
+      <p className="parts-basis parts-aliases">Also called {aliasesOf(item).join(', ')}.</p>
       {item.mass && <p className="parts-basis">Mass from <Source id={item.mass.sourceId} />. {item.mass.note}</p>}
       <h4>Rated limits</h4>
       {item.ratings.length ? <ul className="parts-ratings">
@@ -104,6 +115,48 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
   </section>;
 }
 
+const needQuantities: readonly NeedQuantity[] = ['torqueNm', 'speedRpm', 'axialN', 'radialN', 'shearN'];
+interface FilterFields { hole: string; shaft: string; length: string; need: NeedQuantity; atLeast: string }
+const noFilter: FilterFields = { hole: '', shaft: '', length: '', need: 'torqueNm', atLeast: '' };
+const filterOf = (fields: FilterFields, units: Units): PartFilter => {
+  const atLeast = needFromInput(fields.need, fields.atLeast, units);
+  return {
+    holeMm: lengthFromInput(fields.hole, units), shaftMm: lengthFromInput(fields.shaft, units), lengthMm: lengthFromInput(fields.length, units),
+    need: atLeast === undefined ? undefined : { quantity: fields.need, atLeast },
+  };
+};
+const activeFilters = (filter: PartFilter) => Object.values(filter).filter(value => value !== undefined).length;
+/** The unit a need is typed in: torque and load follow the unit system, speed is always rpm. */
+const needUnit = (quantity: NeedQuantity, units: Units) => quantity === 'speedRpm' ? 'rpm' : units.unit(quantity === 'torqueNm' ? 'torque' : 'force');
+
+function Filters({ fields, onChange, active }: { fields: FilterFields; onChange: (next: FilterFields) => void; active: number }) {
+  const units = useUnits();
+  const set = (key: keyof FilterFields) => (event: { target: { value: string } }) => onChange({ ...fields, [key]: event.target.value });
+  const lengthUnit = units.unit('length');
+  const measure = (key: 'hole' | 'shaft' | 'length', short: string, full: string, hint: string) => <label title={hint}>
+    <span aria-hidden="true">{short}</span>
+    {/* Text, so a unit can be typed with the number: "0.25 in" in a metric project. */}
+    <input type="text" inputMode="decimal" name={`part-${key}`} aria-label={units.label(full, 'length')} placeholder={lengthUnit}
+      aria-invalid={fields[key].trim() !== '' && lengthFromInput(fields[key], units) === undefined || undefined} value={fields[key]} onChange={set(key)} />
+  </label>;
+  const unit = needUnit(fields.need, units);
+  return <details className="parts-filters">
+    <summary title={`Sizes match within ${lengthText(TOLERANCE_MM, units)}`}>Filter by size or need{active > 0 && <span className="parts-filter-count"> · {active} on</span>}</summary>
+    <div className="parts-filter-grid">
+      {measure('hole', 'Hole Ø', 'Hole diameter', 'The part’s own hole: bearings, washers and nuts')}
+      {measure('shaft', 'Shaft Ø', 'Shaft diameter', 'The part’s shaft or thread: screws and motors')}
+      {measure('length', 'Length', 'Length', 'A screw’s length under the head, or the thickness or body length of the others')}
+      <div className="parts-need">
+        <select name="part-need" aria-label="Rated for at least" title="The part’s rating must reach this, before any safety factor" value={fields.need} onChange={set('need')}>
+          {needQuantities.map(quantity => <option key={quantity} value={quantity}>{quantities[quantity].label} at least</option>)}
+        </select>
+        <input type="text" inputMode="decimal" name="part-need-amount" aria-label={`${quantities[fields.need].label} needed (${unit})`} placeholder={unit}
+          aria-invalid={fields.atLeast.trim() !== '' && needFromInput(fields.need, fields.atLeast, units) === undefined || undefined} value={fields.atLeast} onChange={set('atLeast')} />
+      </div>
+    </div>
+  </details>;
+}
+
 function LibraryView({ assembly, request, locked, choosing, heldVersion, onInsert, onBrowse }: {
   assembly: AssemblyDocument | null; request: number; locked: boolean; choosing: Choosing | null;
   heldVersion: (itemId: string) => string | undefined;
@@ -112,6 +165,8 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
   const id = useId();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category | 'all'>('all');
+  const [fields, setFields] = useState<FilterFields>(noFilter);
+  const [layout, setLayout] = useState<'pictures' | 'list'>('pictures');
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -122,13 +177,18 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
     if (choosing) {
       setQuery('');
       setCategory('all');
+      setFields(noFilter);
       setChosen(null);
     }
   }
-  const results = searchItems(query, category).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
-  const item = results.find(entry => entry.itemId === chosen) ?? (query.trim() ? results[0] : undefined);
+  const units = useUnits();
+  const filter = filterOf(fields, units);
+  const filters = activeFilters(filter);
+  const results = searchItems(query, category, filter).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
+  const item = results.find(entry => entry.itemId === chosen) ?? (query.trim() || filters ? results[0] : undefined);
   /** The option Tab lands on: the chosen one, or the first. */
   const tabStop = item?.itemId ?? results[0]?.itemId;
+  const clearAll = () => { setQuery(''); setCategory('all'); setFields(noFilter); search.current?.focus(); };
 
   useEffect(() => {
     if (request) search.current?.focus();
@@ -140,10 +200,20 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
     option?.focus();
     option?.scrollIntoView?.({ block: 'nearest' });
   };
+  /** How many pictures sit in one row of the grid; a plain list has one column. */
+  const columns = () => {
+    if (layout === 'list') return 1;
+    const options = [...list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []];
+    const inFirstRow = options.filter(option => option.offsetTop === options[0]?.offsetTop).length;
+    // One row, or no layout to measure: Down and Up simply step on.
+    return inFirstRow === options.length ? 1 : Math.max(1, inFirstRow);
+  };
   const onKey = (event: KeyboardEvent) => {
     const at = results.findIndex(entry => entry.itemId === (event.target as HTMLElement).dataset.item);
-    const next = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1
-      : event.key === 'Home' ? 0 : event.key === 'End' ? results.length - 1 : null;
+    const across = layout === 'pictures' ? columns() : 1;
+    const next = event.key === 'ArrowDown' ? at + across : event.key === 'ArrowUp' ? at - across
+      : event.key === 'ArrowRight' && layout === 'pictures' ? at + 1 : event.key === 'ArrowLeft' && layout === 'pictures' ? at - 1
+        : event.key === 'Home' ? 0 : event.key === 'End' ? results.length - 1 : null;
     if (next !== null) {
       event.preventDefault();
       if (results[next]) choose(results[next]);
@@ -159,7 +229,7 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
       <button type="button" onClick={onBrowse}>Browse all</button>
     </div>}
     <div className="parts-find">
-      <input ref={search} type="search" name="part-search" aria-label="Search parts" placeholder="M5, 608, NEMA 17" value={query}
+      <input ref={search} type="search" name="part-search" aria-label="Search parts" placeholder="bolt, M5, wheel bearing" value={query}
         aria-controls={`${id}-list`} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
           if (event.key !== 'ArrowDown' || !results.length) return;
@@ -170,17 +240,28 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
         <option value="all">All types</option>
         {Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
-      <p className="parts-count" role="status">{results.length} {results.length === 1 ? 'part' : 'parts'}</p>
+      <Filters fields={fields} onChange={setFields} active={filters} />
+      <div className="parts-count-row">
+        <p className="parts-count" role="status">{results.length} {results.length === 1 ? 'part' : 'parts'}</p>
+        {filters > 0 && <button type="button" className="parts-clear" onClick={() => setFields(noFilter)}>Clear filters</button>}
+        <div className="parts-layout" role="group" aria-label="Browse as">
+          {(['pictures', 'list'] as const).map(value => <button key={value} type="button" aria-pressed={layout === value} onClick={() => setLayout(value)}>{value === 'pictures' ? 'Pictures' : 'List'}</button>)}
+        </div>
+      </div>
     </div>
-    {results.length ? <ul ref={list} id={`${id}-list`} className="parts-list" role="listbox" aria-label="Parts" onKeyDown={onKey}>
+    {results.length ? <ul ref={list} id={`${id}-list`} className={`parts-list is-${layout}`} role="listbox" aria-label="Parts" onKeyDown={onKey}>
       {results.map(entry => <li key={entry.itemId} role="option" data-item={entry.itemId} aria-selected={entry === item}
-        tabIndex={entry.itemId === tabStop ? 0 : -1} onClick={() => choose(entry)}>
-        <span className="parts-name">{entry.name}</span>
-        <span className="parts-meta">{entry.designation} · {entry.price ? usd(entry.price.amountUsd) : 'not priced'}</span>
+        tabIndex={entry.itemId === tabStop ? 0 : -1} title={layout === 'pictures' ? entry.name : undefined} onClick={() => choose(entry)}>
+        <PartThumbnail item={entry} />
+        <span className="parts-text">
+          <span className="parts-name">{entry.name}</span>
+          <span className="parts-meta">{entry.designation} · {entry.price ? usd(entry.price.amountUsd) : 'not priced'}</span>
+        </span>
       </li>)}
     </ul> : <div id={`${id}-list`} className="parts-empty">
-      <p>No standard part matches. The library is a starting set: fasteners M3 to M8, common ball bearings and a few motors and servos.</p>
-      <button type="button" onClick={() => { setQuery(''); setCategory('all'); search.current?.focus(); }}>Show all parts</button>
+      <p>{query.trim() || filters ? 'No standard part matches.' : 'No standard part is here.'} The library is a starting set: fasteners M3 to M8, common ball bearings and a few motors and servos.</p>
+      <p className="parts-basis">Try everyday words such as bolt, nut, washer, bearing, stepper or servo, a size such as M5 or 8mm, or loosen a filter.</p>
+      <button type="button" onClick={clearAll}>Show all parts</button>
     </div>}
     {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} held={heldVersion(item.itemId)} onInsert={count => onInsert(item, count)} />
       : results.length > 0 && <p className="parts-hint">Choose a part to see its ratings and insert it. {LIBRARY_NOTE}</p>}

@@ -11,9 +11,10 @@
 .shared-library-find input { flex: 1; min-width: 0; }
 .shared-library-dialog :is(input, select) { min-height: 32px; padding: 3px 8px; border: 1px solid #2b3d57; border-radius: 5px; background: #0b1424; color: inherit; font: inherit; }
 .shared-library-list { max-height: 260px; margin: 4px 0; padding: 0; border: 1px solid #2b3d57; border-radius: 6px; list-style: none; overflow: auto; }
-.shared-library-list li { display: block; padding: 5px 10px; border-bottom: 1px solid #1e2c44; overflow-wrap: anywhere; }
+.shared-library-list li { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-bottom: 1px solid #1e2c44; overflow-wrap: anywhere; }
 .shared-library-list li:last-child { border-bottom: 0; }
 .shared-library-list span, .shared-library-list small { display: block; }
 .shared-library-list small { color: #9fb4cc; }
+.shared-library-list .part-picture { width: 36px; height: 36px; border-radius: 5px; background: #f7f9fb; }
 .shared-library-close { min-height: 34px; margin-top: 12px; padding: 4px 14px; border: 1px solid #2b3d57; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .shared-library-close:hover { background: #1a2a44; }

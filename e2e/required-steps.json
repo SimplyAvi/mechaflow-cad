@@ -27,6 +27,7 @@
     "arm.nets",
     "arm.node-modeled",
     "arm.node-placed",
+    "arm.part-pictures",
     "arm.parts",
     "arm.print-file",
     "arm.print-process",

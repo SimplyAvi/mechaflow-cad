@@ -17,6 +17,16 @@ Open the library with **Standard parts** (`P`) on the 3D workspace ribbon, or **
 
 An item is pinned by `itemId` and `version`, and a design keeps a copy of everything that version says: sizes, ratings, mass and price. Change any of them only together with a new version, then record it (see [pinned versions](part-libraries.md#pinned-versions)).
 
+## Seeing and finding a part
+
+Every item has a picture and a dimensioned outline, drawn in the browser from the same geometry the workspace inserts (`src/library/outline.ts`, `src/library/PartPicture.tsx`). No maker photographs are used. The library opens as a grid of pictures, with a list beside it; the detail shows the side and the end of the chosen part with the sizes that decide fit (thread or shaft, head, length, hole, outside, across flats). A part that hides behind a wider one in the end view, such as a screw's thread, is dimensioned on the side only. A box has no more to draw than its envelope, so a servo is a block: the picture says what is modeled, nothing more.
+
+Search reads the catalog name, designation, category, thread and frame, and also the everyday words in `src/library/find.ts`: a socket head cap screw is also a bolt, an allen screw or a cap screw, a deep groove ball bearing is also a wheel bearing, a NEMA frame motor is also a stepper. The detail lists the words that find the part. Add a word there, not to the seed data, so the pinned version of an item does not change. Plurals are read as singular, and a size with its unit (`5mm` or `5 mm`) finds every part with a thread, bore, shaft or outside of that size.
+
+**Filter by size or need** narrows the list by what the part measures (`src/library/measure.ts`): the diameter of its own hole (bearings, washers, nuts), of its shaft or thread (screws, motors), or its length (a screw's under the head; the thickness, width or body length of the others). Sizes match within 0.5 mm. A need keeps parts whose published rating reaches an amount of torque, speed or axial, radial or shear load. It compares the rating itself, before any safety factor; **Check** applies the safety factor to a stated load.
+
+Every length the library shows or takes goes through the shared [units module](units.md): `useUnits()` in the panel and drawings, with the helpers in `src/library/measure.ts` (`lengthNumber`, `lengthText`, `lengthFromInput`, `needFromInput`). The outline's figures, its words and caption, and the filter fields are in the project's unit system, a filter accepts a unit typed with the number (`0.25 in`, `5 lbf`), and a size such as `0.2in` finds parts like `5mm` does. Sizes are compared in millimetres whatever is shown. The catalog's own fact lines (for example `Head Ø8.5 × 5 mm`) and ratings are still the metric text from the seed data; the library stays metric, with a US size shown beside it as a later step.
+
 ## In a design
 
 Inserting an item (the first component of an assembly is grounded) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings, mass and price are not written into the document; the project keeps them in its pinned copy of that version.
