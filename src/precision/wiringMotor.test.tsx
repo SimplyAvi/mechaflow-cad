@@ -15,7 +15,7 @@ const show = (assembly: AssemblyDocument) => {
   const documents = { apply: vi.fn(), announce: vi.fn(), savedDocuments: [] } as unknown as Documents;
   const checks = checkHarness(assembly, cableRuns(assembly), mm => `${mm} mm`);
   render(<WiringPanel documents={documents} assembly={assembly} checks={checks} units="mm" selected={null}
-    onSelect={() => {}} onUpdate={() => {}} onOpenPart={() => {}} onClose={() => {}} />);
+    onSelect={() => {}} against={{ entries: [], running: false, onCheck: () => {}, onShow: () => {} }} onUpdate={() => {}} onOpenPart={() => {}} onClose={() => {}} />);
   return within(screen.getByRole('complementary', { name: 'Wiring' }));
 };
 
