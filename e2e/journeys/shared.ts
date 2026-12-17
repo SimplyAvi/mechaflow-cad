@@ -735,6 +735,130 @@ export const standardFasteners = (id: string): Step => ({
   },
 });
 
+/** A screw and the holes it fills are judged against each other, and changing the screw is one review
+ * of the holes, the hardware and the drawing callouts that accepts and undoes as one. */
+export const screwHoles = (id: string): Step => ({
+  id: `${id}.screw-holes`,
+  title: 'A screw is checked against the holes it fills, and changing its size is one review of the holes, hardware and drawings',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A joint with a NEMA 17 motor mount');
+    for (const title of ['Motor mount plate', 'Output link']) await proposal(queue, title).press('Accept');
+    for (const title of [/motor from the library/, /motor screws with washers/]) await queue.getByRole('article', { name: title }).getByRole('button', { name: 'Reject' }).click();
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    await queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+
+    // Each screw is checked against its holes in the one Checks panel.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const joints = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'and its holes' });
+    await expect(joints).toHaveCount(4);
+    await expect(joints.first()).toContainText('Pass');
+    await expect(joints.first()).toContainText(/through Ø3\.4 mm hole in Motor mount plate, the standard size for M3\./);
+
+    // Another size is asked for on the screw, and proposed as one review.
+    await ribbonTab(page, 'Assembly');
+    await page.getByRole('button', { name: 'Standard parts', exact: true }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    await parts.getByRole('list', { name: 'Standard parts in this assembly' }).getByRole('button', { name: /socket head cap screw/ }).first().click();
+    const joint = parts.getByRole('region', { name: 'Joint' });
+    await joint.getByRole('combobox', { name: 'Screw size' }).selectOption('M4');
+    await joint.getByRole('checkbox', { name: /All 4 M3 screws/ }).check();
+    await joint.getByRole('button', { name: 'Review the change' }).click();
+
+    const review = queue.getByRole('article', { name: /^Change 4 screws from M3 to M4 × \d+, with their holes and drawings$/ });
+    await expect(review).toBeVisible();
+    const changes = review.getByRole('list', { name: 'Changes' });
+    // Every hole, hardware and drawing callout change, and nothing is applied yet.
+    await expect(changes).toContainText('4 holes: Ø3.4 becomes Ø4.5 mm');
+    await expect(changes).toContainText('Its drawing: hole callout 4× Ø3.4 THRU becomes 4× Ø4.5 THRU');
+    await expect(changes).toContainText(/4 × “M3 plain washer”: ISO 7089 M3 becomes ISO 7089 M4/);
+    await expect(changes).toContainText(/4 × “M3 × \d+ socket head cap screw.*”: ISO 4762 M3 × \d+ 8\.8 becomes ISO 4762 M4 × \d+ 8\.8/);
+    await expect(review).toContainText('Undo takes the whole change back');
+    await expect(joints.first()).toBeHidden();
+    const tree = await featureTree(page);
+    await expect(tree).not.toContainText('M4');
+
+    await review.getByRole('button', { name: 'Accept' }).click();
+    await expect(tree).toContainText('M4 plain washer');
+    await expect(tree).not.toContainText('M3 plain washer');
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(joints).toHaveCount(4);
+    await expect(joints.first()).toContainText('Pass');
+    await expect(joints.first()).toContainText(/through Ø4\.5 mm hole in Motor mount plate, the standard size for M4\./);
+
+    // One undo takes the holes, the hardware and the callouts back together.
+    await page.getByRole('button', { name: /^Proposals/ }).click();
+    await review.getByRole('button', { name: 'Undo accept' }).click();
+    await expect(tree).toContainText('M3 plain washer');
+    await expect(tree).not.toContainText('M4');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+/** A hole widened after its screw was chosen no longer matches it: the Checks panel says Fail and offers
+ * the fix as a review. */
+export const screwHoleMismatch = (id: string): Step => ({
+  id: `${id}.screw-hole-mismatch`,
+  title: 'A hole changed to a size its screw does not fit reads Fail in Checks, and the fix is one review',
+  run: async (context) => {
+    const { page, expect } = context;
+    const queue = await propose(context, 'A mounting plate 40 x 30 mm with M4 holes, 3 mm thick');
+    await proposal(queue, 'Mounting plate with M4 holes').press('Accept');
+    await saveDocumentNamed(context, 'Mounting plate');
+
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, 'Bracket');
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    await dialog.getByRole('button', { name: /^Mounting plate/ }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
+    await assemblyQueue.getByRole('article', { name: /^4 × M4 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const joints = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'and its holes' });
+    await expect(joints).toHaveCount(4);
+    await expect(joints.first()).toContainText('Pass');
+
+    // The plate's holes are made M5 clearance holes, and the assembly takes the new revision.
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Mounting plate/ }).click();
+    await page.getByRole('button', { name: /^Proposals/ }).click();
+    await proposal(queue, 'Mounting plate with M4 holes').press('Undo accept');
+    await proposal(queue, 'Mounting plate with M4 holes').press('Edit');
+    await queue.getByRole('combobox', { name: 'Screw' }).selectOption('M5');
+    await proposal(queue, 'Mounting plate with M4 holes').press('Update proposal');
+    await queue.getByRole('article').first().getByRole('button', { name: 'Accept' }).click();
+    await saveDocumentNamed(context, 'Mounting plate');
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Bracket/ }).click();
+    await page.getByRole('button', { name: /^Update to revision \d+ for Mounting plate/ }).click();
+
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(joints.first()).toContainText('Fail');
+    await expect(joints.first()).toContainText('Mounting plate 1 has a Ø5.5 mm hole where M4 needs a Ø4.3 to 4.8 mm clearance hole, ISO 273 medium Ø4.5 mm.');
+    await expect(joints.first()).toContainText('Suggested fix');
+    await expect(checks).toContainText(/\d+ to fix/);
+    await joints.first().getByRole('button', { name: /^Review: change the screw to M5/ }).click();
+    const review = page.getByRole('complementary', { name: 'Proposals' }).getByRole('article', { name: /^Change 4 screws from M4 to M5/ });
+    await expect(review).toBeVisible();
+    await review.getByRole('button', { name: 'Accept' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(joints.first()).toContainText('Pass');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const jointSizing = (id: string): Step => ({
   id: `${id}.joint-sizing`,
   title: 'Standard parts are weighed and priced, and a screwed joint is sized against its screws’ ratings in the review queue',

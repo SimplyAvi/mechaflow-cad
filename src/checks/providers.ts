@@ -3,20 +3,23 @@
  * and the printer fit of a part, and the weight of the placed parts. None of them does a
  * calculation of its own beyond comparing against the project's required safety factor. */
 
-import { quantities, type Quantity as RatingQuantity } from '../library/catalog';
-import { LOADS_FROM, LOADS_FROM_SIZING } from '../library/loadMark';
+import { itemById, quantities, type Quantity as RatingQuantity } from '../library/catalog';
+import { holeSizes } from '../library/holeSizes';
+import { jointsOf, misfits, threadsFitting, type Joint } from '../library/joints';
+import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
 import { resolvePart, type AssemblyDocument } from '../precision/documents';
+import { exportKinds, staleExports } from '../precision/exports';
 import { massRollUp } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
 import { processes } from '../precision/processRules';
 import { checkStudy, studiesOf, subjectOf } from '../precision/studies';
 import { prepareStudy } from '../solver/spec';
 import { toStored, type Quantity as UnitQuantity, type Units } from '../units/units';
-import type { CheckEntry, CheckInput, CheckProvider, NeedId } from './types';
+import type { CheckEntry, CheckInput, CheckProvider, NeedId, Remedy } from './types';
 
 const factorText = (value: number) => Number(value.toPrecision(3)).toString();
 const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
@@ -60,6 +63,14 @@ function outdatedLoads(assembly: AssemblyDocument, rebuilt: Rebuilt, library: Li
   const out = new Map<string, string>();
   if (!sized.length) return out;
   const reason = 'The loads recorded on it were worked out from the design as it was. The design has changed since.';
+  // A screw of another size than the one the loads were worked out for.
+  for (const instance of sized) {
+    const worked = instance.metadata[LOADS_SCREW];
+    const now = itemFor(resolvePart(assembly, instance.reference), library);
+    if (typeof worked === 'string' && now && worked !== now.itemId) {
+      out.set(instance.id, `The loads recorded on it were worked out for ${itemById(worked)?.name ?? 'another screw'}. It is now ${now.name}.`);
+    }
+  }
   try {
     const next = proposeFastenerSizing(assembly, rebuilt, library);
     for (const proposal of next.proposals.filter(item => item.status === 'pending' && item.source.recipeId === SIZING_RECIPE)) {
@@ -293,4 +304,69 @@ const motors: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, manufacturing, weight, motors];
+
+const mmText = (value: number) => `Ø${Number(value.toFixed(2))} mm`;
+
+/** What each fix of a joint that does not hold together would do, as a review. */
+function remediesOf(joint: Joint): Remedy[] {
+  const bad = misfits(joint);
+  const toFit = threadsFitting(joint).map((thread): Remedy => ({
+    label: `Review: change the screw to ${thread}`, action: { kind: 'joint-thread', jointIds: [joint.id], thread },
+  }));
+  const holes = bad.some(item => item.kind === 'hole'), hardware = bad.some(item => item.kind === 'hardware');
+  const keep: Remedy[] = holes || hardware ? [{
+    label: holes ? `Review: set the holes to ${joint.thread} size` : `Review: set the washer and nut to ${joint.thread}`,
+    action: { kind: 'joint-thread', jointIds: [joint.id], thread: joint.thread },
+  }] : [];
+  return [...toFit, ...keep];
+}
+
+/* A screw agrees with the hole in every part it joins, and with its washer and nut. Changing either is
+ * proposed for review, never done. */
+const screwHoles: CheckProvider = {
+  id: 'screw-holes',
+  run({ document, library, units }) {
+    if (document.kind !== 'assembly') return [];
+    // Written in metric, shown in the project's system.
+    const shown = (text: string) => units.prose(text);
+    return jointsOf(document, library).flatMap((joint): CheckEntry[] => {
+      if (!joint.holes.length) return [];
+      const base = {
+        id: `joint:${joint.id}`, title: `${joint.screw.name} and its holes`, needs: [] as NeedId[],
+        components: [joint.id, ...joint.holes.map(hole => hole.instanceId), ...[...joint.washers, ...joint.nuts].map(entry => entry.instance.id)],
+        show: { kind: 'component', instanceId: joint.id } as const, source: 'ISO 273 clearance and tapping hole sizes',
+      };
+      const bad = misfits(joint);
+      if (bad.length) {
+        const size = holeSizes[joint.thread], remedies = remediesOf(joint);
+        const fits = threadsFitting(joint);
+        return [{
+          ...base, state: 'fail', why: shown(bad.map(item => item.text).join(' ')),
+          fix: shown(`${fits.length ? `Change the screw to ${fits.join(' or ')}, which these holes take, or ` : 'Set '}${bad.some(item => item.kind === 'hole') ? `the holes to ${mmText(size.holeMm)} (${mmText(size.tapMm)} to thread into), the standard ${joint.thread} sizes` : `the washer and nut to ${joint.thread}`}. Each is one review that changes the holes, hardware and drawings together.`),
+          remedies,
+        }];
+      }
+      const sizes = [...new Set(joint.holes.map(hole => mmText(hole.diameterMm)))];
+      return [{
+        ...base, state: 'pass',
+        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${joint.holes.map(hole => hole.partName).join(' and ')}, the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}.`),
+      }];
+    });
+  },
+};
+
+/* Files handed to the user, which nothing keeps current. */
+const downloads: CheckProvider = {
+  id: 'downloads',
+  run({ parts }) {
+    return parts.flatMap(({ part, instanceId }) => staleExports(part).map((record): CheckEntry => ({
+      id: `download:${part.id}:${record.kind}`, title: `${part.name}: downloaded ${exportKinds[record.kind].label}`, state: 'out-of-date', needs: [],
+      components: instanceId ? [instanceId] : [], source: 'What the file was made from',
+      why: `${record.file} was downloaded on ${record.at.slice(0, 10)}, from the part as it was. The part has changed since, so that file no longer matches it.`,
+      fix: `Download it again, from ${exportKinds[record.kind].of === 'drawing' ? 'the drawing' : 'Print file'}. Anything made from the old file is made from the old part.`,
+      show: { kind: 'setup', partId: part.id, instanceId },
+    })));
+  },
+};
+
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, downloads];

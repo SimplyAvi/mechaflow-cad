@@ -43,6 +43,8 @@
     "arm.rationale-report",
     "arm.rename-delete-project",
     "arm.save-reopen",
+    "arm.screw-hole-mismatch",
+    "arm.screw-holes",
     "arm.selection-check",
     "arm.shared-library",
     "arm.sketch-circle",

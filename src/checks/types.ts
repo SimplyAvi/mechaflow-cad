@@ -45,6 +45,12 @@ export type ShowTarget =
 /** Something extra a row carries beyond the one line. */
 export type Detail = { kind: 'findings'; versionId: string; instanceId: string | null };
 
+/** A fix the check can put in the review queue instead of only describing. Nothing changes until it is accepted. */
+export interface Remedy {
+  label: string;
+  action: { kind: 'joint-thread'; jointIds: string[]; thread: string };
+}
+
 export interface CheckEntry {
   /** Stable across runs, so a row keeps its place and its marks. */
   id: string;
@@ -54,6 +60,8 @@ export interface CheckEntry {
   why: string;
   /** What to do about it. Only where there is something to do. */
   fix?: string;
+  /** Fixes it can propose for review. */
+  remedies?: Remedy[];
   show: ShowTarget;
   /** The needs this check bears on. */
   needs: NeedId[];

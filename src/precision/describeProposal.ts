@@ -7,6 +7,8 @@ import type {
 } from './documents';
 import { quantities } from '../library/catalog';
 import { amount } from '../library/selection';
+import { holeKey, holesOf } from '../library/fasteners';
+import { holeCallouts } from '../library/joints';
 import { itemFor } from '../library/view';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
@@ -94,6 +96,26 @@ function describeStudyChange(document: CadDocument, change: StudyChange): DiffLi
   };
 }
 
+/** What a revised part changes that the user sees: each hole size, and the callouts of its drawing. */
+function describeRevision(before: PartDocument, after: PartDocument, units: AuthoringUnit): DiffLine[] {
+  const was = new Map(holesOf(before).map(hole => [holeKey(hole.ref), hole.diameterMm]));
+  const moves = new Map<string, number>();
+  for (const hole of holesOf(after)) {
+    const old = was.get(holeKey(hole.ref));
+    if (old !== undefined && Math.abs(old - hole.diameterMm) > 1e-9) moves.set(`${old}>${hole.diameterMm}`, (moves.get(`${old}>${hole.diameterMm}`) ?? 0) + 1);
+  }
+  const sizes = [...moves].map(([key, count]): DiffLine => {
+    const [from, to] = key.split('>').map(Number);
+    return { kind: 'change', text: `${count} ${count === 1 ? 'hole' : 'holes'}: Ø${lengthText(from, units)} becomes Ø${lengthText(to, units)} ${units}` };
+  });
+  const callouts = [holeCallouts(before, units), holeCallouts(after, units)];
+  const gone = callouts[0].filter(text => !callouts[1].includes(text)), made = callouts[1].filter(text => !callouts[0].includes(text));
+  const drawing: DiffLine[] = gone.length || made.length ? [{
+    kind: 'change', text: `Its drawing: hole ${gone.length === 1 ? 'callout' : 'callouts'} ${gone.join(', ') || 'none'} ${made.length === 1 && gone.length <= 1 ? 'becomes' : 'become'} ${made.join(', ') || 'none'} (${units})`,
+  }] : [];
+  return [...sizes, ...drawing];
+}
+
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {
   if (document.kind === 'part') {
     const changes = proposal.changes as PartChange[];
@@ -133,15 +155,46 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
     ...assembly.proposals.flatMap(item => item.changes).flatMap(change => change.collection === 'instances' && change.after ? [[change.after.id, change.after.name] as const] : []),
     ...assembly.instances.map(instance => [instance.id, instance.name] as const),
   ]);
+  // A part a change brings in is named by what the proposal says, before it is in the assembly.
+  const pinned = new Map([...assembly.parts, ...changes.flatMap(change => change.collection === 'parts' && change.after ? [change.after] : [])].map(part => [part.versionId, part] as const));
+  const designation = (part: PartDocument | undefined) => part ? itemFor(part)?.designation ?? part.name : 'a missing part';
+  // Components that change the same way read as one line: four screws, not four lines.
+  const grouped = new Map<string, { line: DiffLine; names: string[]; text: (names: string[]) => string }>();
+  const together = (key: string, name: string, kind: DiffLine['kind'], text: (names: string[]) => string): DiffLine[] => {
+    const found = grouped.get(key);
+    if (found) {
+      found.names.push(name);
+      found.line.text = found.text(found.names);
+      return [];
+    }
+    const entry = { line: { kind, text: text([name]) }, names: [name], text };
+    grouped.set(key, entry);
+    return [entry.line];
+  };
+  const subjects = (names: string[]) => names.length === 1 ? `“${names[0]}”`
+    : names.length <= 3 ? names.map(name => `“${name}”`).join(', ') : `${names.length} × “${names[0].replace(/ \(\d+\)$/, '')}”`;
   return changes.flatMap((change): DiffLine[] => {
     if (change.collection === 'studyLoads' || change.collection === 'studyFixtures') return [describeStudyChange(document, change)];
     const kind = verb(change.before, change.after);
     if (change.collection === 'parts') {
       const part = (change.after ?? change.before)!;
+      // A part with a new revision: what of it changes.
+      if (change.before && change.after && part.source.kind === 'custom') {
+        return [{ kind, text: `Part “${part.name}”: revision ${change.before.revision} becomes ${change.after.revision}`, detail: describeRevision(change.before, change.after, units) }];
+      }
       return [{ kind, text: `Part “${part.name}”`, detail: change.after ? partDetail(change.after, units) : undefined }];
     }
     if (change.collection === 'instances') {
       const instance = (change.after ?? change.before)!;
+      // Another part in the same place: hardware of another size, or a part's new revision.
+      if (change.before && change.after && change.before.reference.versionId !== change.after.reference.versionId) {
+        const [was, now] = [pinned.get(change.before.reference.versionId), pinned.get(change.after.reference.versionId)];
+        const moved = change.after.positionMm.some((value, i) => Math.abs(value - change.before!.positionMm[i]) > 1e-6);
+        return now?.source.kind === 'library'
+          ? together(`${change.before.reference.versionId}>${change.after.reference.versionId}>${moved}`, change.before.name, kind,
+            names => `${subjects(names)}: ${designation(was)} becomes ${designation(now)}${moved ? ', moved to keep the parts clamped' : ''}`)
+          : together(`follows>${change.after.reference.versionId}`, change.before.name, kind, names => `${subjects(names)} ${names.length === 1 ? 'follows' : 'follow'} the revised part to revision ${now?.revision}`);
+      }
       // Sizing changes only what is asked of a part that is already placed.
       const demand = change.before && change.after && change.after.demand;
       if (demand) {
@@ -153,8 +206,11 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
     }
     if (change.collection === 'nodes') {
       const node = (change.after ?? change.before)!;
+      if (change.before && change.after) return together(`node>${change.after.part?.versionId}`, node.name, kind, names => `${subjects(names)} in the system tree ${names.length === 1 ? 'follows' : 'follow'} the revised part`);
       return [{ kind, text: `${node.kind === 'part' ? 'Part' : 'Subassembly'} “${node.name}” in the system tree` }];
     }
+    // A joint renamed for the part it fastens says nothing the part's own line does not.
+    if (change.before && change.after) return [];
     return [{ kind, text: describeMate((change.after ?? change.before)!, names) }];
   });
 }

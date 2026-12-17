@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
+import { proposeThreadChange } from '../library/joints';
 import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
 import { itemById, LIBRARY_ID } from '../library/catalog';
@@ -75,6 +76,7 @@ import { DecisionPanel } from './DecisionPanel';
 import { editDocument } from './documentFile';
 import { projectDocuments } from './decisions';
 import { DrawingView } from '../drawing/DrawingView';
+import { withExport } from './exports';
 import { acceptedFacts, ReportView } from '../report/ReportView';
 import { AnalysisPanel } from '../analysis/AnalysisPanel';
 import { ProposeForm } from './ProposeForm';
@@ -700,6 +702,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }
   };
   const proposeFasteners = () => queueStandard('Propose standard parts', proposeStandardParts);
+  const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   // Mounted only while open, like the design dialog, so it starts empty and focused.
@@ -1197,7 +1200,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
-        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates}
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
@@ -1219,12 +1222,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onSourcing={() => openOverlay('sourcing')}
         onPrintFile={openPrintFile} onClose={closeSetup} />}
       {exported && <PrintFilePanel key={exported.id} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
-        announce={documents.announce} onSetup={openSetup} onClose={closeSetup} />}
+        announce={documents.announce} onExported={(kind, file) => documents.apply(withExport(exported, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)}
+        onSetup={openSetup} onClose={closeSetup} />}
       {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
         safetyFactor={safetyFactor} canSetSafetyFactor={Boolean(projects.active && charter)}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
           current => current && withRequiredSafetyFactor(current, value))}
-        onShow={showCheck} onShowFace={showFace}
+        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
@@ -1269,7 +1273,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   </div>
     {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
       undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}
-      onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)} />}
+      onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)}
+      onExported={(kind, file) => documents.apply(withExport(drawn, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)} />}
     {overlay === 'fabrication' && <FabricationView documents={projectWide()} evaluate={modeling.evaluate} locked={sketching} onClose={closeOverlay}
       onRecommend={recommendFabrication} printers={machineProfiles.own} onOpen={target => { closeOverlay(); void documents.openPart(target); }} />}
     {overlay === 'report' && <ReportView evaluate={modeling.evaluate} onClose={closeOverlay} shared={sharedDirectory} input={{

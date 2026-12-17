@@ -105,6 +105,10 @@ function groups<T>(items: T[], key: (item: T) => string): T[][] {
 }
 const times = (count: number) => count > 1 ? `${count}× ` : '';
 
+/** The callout of `count` alike round holes, as the sheet writes it: through, or `blindMm` deep. */
+export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null): string =>
+  `${times(count)}Ø${figure(diameterMm, units)}${blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`}`;
+
 export interface PlanInput {
   geometry: DrawingGeometry;
   features: PartFeature[];

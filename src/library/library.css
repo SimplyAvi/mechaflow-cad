@@ -105,6 +105,12 @@
 .precision-app .parts-placed button:focus-visible { outline-offset: -2px; }
 .parts-check { padding: 10px 12px 14px; }
 .parts-check > .parts-basis, .parts-check > details { margin-top: 8px !important; }
+.parts-joint { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--pw-line); }
+.parts-joint h4 { margin: 0 0 4px; font-size: 12px; }
+.parts-joint-form { display: grid; gap: 6px; margin-top: 8px; }
+.parts-joint-form label { display: grid; grid-template-columns: minmax(0, 1fr) 160px; align-items: center; gap: 8px; font-size: 12px; }
+.parts-joint-form .parts-joint-all { grid-template-columns: auto minmax(0, 1fr); justify-content: start; }
+.parts-joint-form button { justify-self: start; min-width: 96px; }
 .parts-demand { display: grid; gap: 6px; margin-top: 8px; }
 .parts-demand label { display: grid; grid-template-columns: minmax(0, 1fr) 112px; align-items: center; gap: 8px; font-size: 12px; }
 .precision-app .parts-panel .parts-demand input { width: 100%; }

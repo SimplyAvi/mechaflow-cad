@@ -193,13 +193,15 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce }:
   </>;
 }
 
-export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlicerApi, announce, onSetup, onClose }: {
+export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlicerApi, announce, onExported, onSetup, onClose }: {
   part: PartDocument;
   meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>;
   /** A sketch is in progress, so the part is between shapes. */
   locked: boolean;
   createApi?: () => SlicerApi;
   announce: (text: string) => void;
+  /** A print file was saved, so the part can say when it goes out of date. */
+  onExported?: (kind: '3mf' | 'stl', file: string) => void;
   /** Open the print setup, to change how the part stands. */
   onSetup: () => void;
   onClose: () => void;
@@ -218,7 +220,10 @@ export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlic
     try {
       const bytes = kind === 'stl' ? stlBytes(file.mesh, file.placement, part.name) : threeMfBytes(file.mesh, file.placement, part.name);
       const done = await saveFile(`${stem}.${kind}`, bytes, kind === 'stl' ? 'model/stl' : 'model/3mf');
-      if (done) announce(done);
+      if (done) {
+        announce(done);
+        onExported?.(kind, `${stem}.${kind}`);
+      }
     } catch (cause) {
       setProblem(`Could not save the file. ${message(cause)}`);
     }

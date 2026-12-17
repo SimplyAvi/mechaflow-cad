@@ -47,6 +47,25 @@ An assembly's mass and center of mass include its standard parts at their publis
 - Proposed hardware comes with a `fastened` [mate](document-schema.md#mates) to the component it sits on, so it moves with it.
 - On a part, a hole close to a standard clearance size is proposed at that size.
 
+## A screw and its holes
+
+A **joint** is a screw with its washer, nut and the hole in every part it joins. Add fasteners makes each screw remember them (`joint` on the screw's metadata, `jointOf` on its washer and nut; `src/library/joints.ts`). A design made before that is read from where its hardware sits, and remembers from the first change. The holes are those along the extrusion that [`holesOf`](../src/library/fasteners.ts) reads: circles of the base sketch, round cuts and hole features, each named by where it is made so that it is still found after the part is revised.
+
+Whether they agree is judged in the [Checks panel](checks.md): one row per joint, **Pass** while every hole is a standard size for its screw and every washer and nut is its size, **Fail** with the figures when one is not. A clearance hole is any ISO 273 size from fine to coarse (M5: 5.3 to 5.8 mm, medium 5.5); a hole the screw threads into is the tapping drill, 4.2 mm for M5. Widening the hole of an M5 joint to 6.6 mm, the M6 size, reads Fail, and says so on the screw, both plates and their tree rows.
+
+A row that fails offers its fixes as buttons: **change the screw** to the size the holes already are, or **set the holes** to the screw's size. In **Standard parts, Check**, a placed screw has a **Screw size** control for any change, for this joint or all the screws like it. Each puts **one review** in the queue (`proposeThreadChange`), not an automatic change:
+
+- the hole in every part the joints join is resized to the standard size, with the diameter dimension that drives it; each part gets its next revision once, under every component of it and its tree node;
+- the screw, washer and nut are replaced by the library parts of the new size, in the length the stack needs, and moved so the washer and the nut stay against the parts;
+- the drawings are made from the parts, so each hole callout follows; the review lists them (`4× Ø5.5 THRU` becomes `4× Ø6.6 THRU`);
+- screws that share a hole size (an equal constraint, or one part placed twice) are in the same review, so no joint is left behind.
+
+Accepting does it all as one step and the saved part documents follow, unsaved, when they still hold the shape the assembly pinned. Undo takes the assembly back whole. Threads in a part that is not modeled, such as a motor, are not changed: the review says so.
+
+What the change makes **Out of date** is listed in the review and shown in Checks: the study of a revised part (its fingerprint no longer matches), screw loads that Size fasteners recorded (they name the screw they were worked out for), and files downloaded from a part (a drawing PDF, DXF or SVG, a 3MF or STL), which each part records when downloaded (`exports` in the part's metadata, `src/precision/exports.ts`) and compares with what it is now.
+
+Not here: the strength of the bolt and of the plastic under its head is a separate check.
+
 ## Sizing a joint
 
 **Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Accepting records the two loads as each screw's `demand`; nothing else changes. Run it again after the design changes, since recorded loads are not updated.

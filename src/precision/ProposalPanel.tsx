@@ -11,6 +11,7 @@ import {
 } from './proposals';
 import { BasisList } from '../fabrication/BasisList';
 import { isFabrication, proposedDecision } from '../fabrication/propose';
+import { SCREW_RECIPE, savedPartEdits } from '../library/joints';
 import { SIZING_RECIPE } from '../library/sizing';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import { studyProvenanceLabels } from './studies';
@@ -115,9 +116,17 @@ function Card({ documents, document, proposal, units, locked }: {
 
   /** Each decision is one step Undo can take back. Buttons come and go with the
    * status, so focus stays on the card itself. */
-  const run = (step: () => CadDocument, label: string, message: string): boolean => {
+  const run = (step: () => CadDocument, label: string, message: string, direction?: 'apply' | 'revert'): boolean => {
     try {
-      documents.apply(step(), label, message);
+      const next = step();
+      // A screw change revises parts the project saves as documents of their own; they follow, unsaved.
+      // First, because it replaces the open documents wholesale and the next step reads what it left.
+      const copies = direction && proposal.source.recipeId === SCREW_RECIPE ? savedPartEdits(proposal, [
+        ...documents.savedDocuments.map(item => item.file.document).filter(item => !documents.tabs.some(tab => tab.file.document.id === item.id)),
+        ...documents.tabs.map(tab => tab.file.document),
+      ], direction) : [];
+      if (copies.length) documents.revise(copies, label, '');
+      documents.apply(next, label, copies.length ? `${message} ${copies.map(item => item.name).join(', ')} changed too: save to keep it.` : message);
       setProblem('');
       card.current?.focus({ preventScroll: true });
       return true;
@@ -153,11 +162,11 @@ function Card({ documents, document, proposal, units, locked }: {
             {pending ? <>
               <button type="button" className={blocked ? undefined : 'is-primary'} aria-disabled={blocked ? true : undefined}
                 aria-describedby={blocked ? `${id}-blocked` : undefined}
-                onClick={() => { if (!blocked) run(() => acceptProposal(document, proposal.id), `Accept ${proposal.title}`, `Accepted ${proposal.title}.`); }}>Accept</button>
+                onClick={() => { if (!blocked) run(() => acceptProposal(document, proposal.id), `Accept ${proposal.title}`, `Accepted ${proposal.title}.`, 'apply'); }}>Accept</button>
               {canEdit(proposal) && <button type="button" disabled={locked} onClick={() => { setEditing(true); setProblem(''); }}>Edit</button>}
               <button type="button" disabled={locked} onClick={() => run(() => rejectProposal(document, proposal.id), `Reject ${proposal.title}`, `Rejected ${proposal.title}. The model is unchanged.`)}>Reject</button>
             </> : <button type="button" aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? `${id}-blocked` : undefined}
-              onClick={() => { if (!blocked) run(() => reopenProposal(document, proposal.id), `Reopen ${proposal.title}`, `${proposal.title} is to review again.`); }}>
+              onClick={() => { if (!blocked) run(() => reopenProposal(document, proposal.id), `Reopen ${proposal.title}`, `${proposal.title} is to review again.`, proposal.status === 'accepted' ? 'revert' : undefined); }}>
               {proposal.status === 'accepted' ? 'Undo accept' : 'Undo reject'}</button>}
           </div>
           {blocked && <p id={`${id}-blocked`} className="proposal-blocked">{blocked}</p>}

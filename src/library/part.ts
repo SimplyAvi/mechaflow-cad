@@ -11,7 +11,7 @@ import {
 import { featureSize, type Vec3 } from '../precision/model';
 import { systemTemplates } from '../precision/systemTemplates';
 import { LIBRARY_ID, type LibraryItem } from './catalog';
-import { LOADS_FROM } from './loadMark';
+import { LOADS_FROM, LOADS_SCREW } from './loadMark';
 import { compareVersions, partFromRecord, standardRecord } from './records';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -107,5 +107,6 @@ export function setDemand(assembly: AssemblyDocument, instanceId: string, demand
     else delete instance.demand;
     // What is stated by hand is the user's, whatever it replaces.
     delete instance.metadata[LOADS_FROM];
+    delete instance.metadata[LOADS_SCREW];
   });
 }

@@ -166,7 +166,7 @@ jobs:
   design-acceptance:
     name: Design acceptance gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
 
     steps:
       - name: Check out repository
@@ -222,9 +222,11 @@ jobs:
           fi
 
       - name: Drive the design journeys in a real browser
-        timeout-minutes: 10
+        # The journeys grow with every step that gets built: on main they already took 8.1 of
+        # the 9 minutes before this limit was raised. Keep it about a quarter above the usual time.
+        timeout-minutes: 13
         env:
-          GATE_GLOBAL_TIMEOUT_MS: '540000'
+          GATE_GLOBAL_TIMEOUT_MS: '720000'
         run: |
           mkdir -p ci-logs
           npm run gate 2>&1 | tee ci-logs/design-gate.log
