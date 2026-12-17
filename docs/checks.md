@@ -21,6 +21,7 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | --- | --- | --- |
 | Standard part against its ratings | what the design asks of a placed standard part, at the larger of its own safety factor and the project's | safety factor, and payload for screws sized from it |
 | Screw loads | loads recorded by Size fasteners, compared with the loads worked out now | out of date when the design or payload changed |
+| Bolted joints | every screwed joint: the tension and shear each screw takes at the worst pose, from the weight it holds up and the payload, against the screw's rating, and the material under the head, washer and nut (crushing and pull-through, a rough estimate), at the required safety factor; worked out from the design as it is, so never old ([bolt check](bolt-check.md)) | payload, safety factor |
 | Study | the safety factor of a solved study, and its fingerprint | safety factor |
 | Process rules, printer fit | the rules of how each part of your own is made | none |
 | Parts fit together | the placed parts of an assembly, compared in pairs: material they share, and holes of parts that meet which are not on one axis ([Assembly fit](assembly-fit.md)) | none |
@@ -33,6 +34,6 @@ Reach and budget have no check yet and read Not checked, and so does the cycle t
 
 ## Adding a check
 
-Checks register in `src/checks/registry.ts`. A provider is a pure function of `CheckInput` (the open document, the units, the library, the stated needs, the study and process-rule results) returning `CheckEntry` rows; give each a stable `id`, the `needs` it bears on, the `components` it concerns (for tree marks) and a `show` target. Register it once with `registerChecks`; the panel, the ribbon count, the tree marks and the report pick it up. A provider that throws shows as a Not checked row, never as Pass. Bolt joints are meant to be added this way; the fit check and the motor check were. A check may also offer `remedies`, fixes that put one review in the queue when pressed; the screw and hole check does.
+Checks register in `src/checks/registry.ts`. A provider is a pure function of `CheckInput` (the open document, the units, the library, the stated needs, the study and process-rule results) returning `CheckEntry` rows; give each a stable `id`, the `needs` it bears on, the `components` it concerns (for tree marks) and a `show` target. Register it once with `registerChecks`; the panel, the ribbon count, the tree marks and the report pick it up. A provider that throws shows as a Not checked row, never as Pass. The fit check, the motor check and the bolt check were. A check may also offer `remedies`, fixes that put one review in the queue when pressed; the screw and hole check does.
 
 Every figure goes through `src/units`, so the panel follows the project's unit system.

@@ -64,11 +64,11 @@ Accepting does it all as one step and the saved part documents follow, unsaved, 
 
 What the change makes **Out of date** is listed in the review and shown in Checks: the study of a revised part (its fingerprint no longer matches), screw loads that Size fasteners recorded (they name the screw they were worked out for), and files downloaded from a part (a drawing PDF, DXF or SVG, a 3MF or STL), which each part records when downloaded (`exports` in the part's metadata, `src/precision/exports.ts`) and compares with what it is now.
 
-Not here: the strength of the bolt and of the plastic under its head is a separate check.
+Not here: the strength of the bolt and of the plastic under its head is the [bolt check](bolt-check.md), which is worked out on its own and needs no button.
 
 ## Sizing a joint
 
-**Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Accepting records the two loads as each screw's `demand`; nothing else changes. Run it again after the design changes, since recorded loads are not updated.
+**Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Accepting records the two loads as each screw's `demand`, for the selection check and the bill of materials; nothing else changes. Recorded loads are not updated by the design, but Checks marks them Out of date when it changes. The pass or fail of each joint does not wait for this button: see the [bolt check](bolt-check.md).
 
 A joint is the screws that hold the same components: the one each is fastened to, those with a hole it passes through, and a standard part, such as a motor, whose thread its tip reaches.
 

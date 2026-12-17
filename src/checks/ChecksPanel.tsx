@@ -3,7 +3,7 @@ import { FindingList } from '../precision/FindingList';
 import type { Finding } from '../precision/findings';
 import type { PartCheck } from '../precision/useChecks';
 import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
-import { stateLabels, type CheckEntry, type CheckedPart, type ChecksReport, type NeedEntry, type Remedy, type ShowTarget } from './types';
+import { stateLabels, type CheckEntry, type CheckFigure, type CheckedPart, type ChecksReport, type NeedEntry, type Remedy, type ShowTarget } from './types';
 import './checks.css';
 
 const summaryText = (report: ChecksReport): string => {
@@ -20,11 +20,37 @@ export function StateTag({ state }: { state: CheckEntry['state'] }) {
   return <span className={`check-state is-${state}`}><span className="check-glyph" aria-hidden="true" />{stateLabels[state]}</span>;
 }
 
+/** The working behind a verdict: each limit with what it takes, what it can take and how much of it is used. */
+function Figures({ title, figures }: { title: string; figures: NonNullable<CheckEntry['figures']> }) {
+  const share = (row: CheckFigure) => !Number.isFinite(row.share) ? 'over' : row.share > 0 && row.share < 0.005 ? 'under 1%' : `${Math.round(row.share * 100).toLocaleString('en-US')}%`;
+  const over = (row: CheckFigure) => row.share > 1 + 1e-9;
+  // Lines that rest on the same thing stand together under its heading.
+  const sections: { group?: string; rows: CheckFigure[] }[] = [];
+  for (const row of figures.rows) {
+    const last = sections[sections.length - 1];
+    if (last && last.group === row.group) last.rows.push(row);
+    else sections.push({ group: row.group, rows: [row] });
+  }
+  return <table className="check-figures" aria-label={`Figures: ${title}`}>
+    <caption>{figures.caption}</caption>
+    <thead><tr><th scope="col">Limit</th><th scope="col">Takes / can take</th><th scope="col">Uses</th></tr></thead>
+    {sections.map(section => <tbody key={section.group ?? ''}>
+      {section.group && <tr className="check-figures-group"><th colSpan={3} scope="rowgroup">{section.group}</th></tr>}
+      {section.rows.map(row => <tr key={row.name} className={over(row) ? 'is-over' : undefined}>
+        <th scope="row">{row.name}{row.note && <span className="check-figure-note">{row.note}</span>}</th>
+        <td className="check-figure-numbers">{row.takes ? <><span>{row.takes}</span><span className="check-figure-of">of {row.limit}</span></> : null}</td>
+        <td className="check-figure-uses">{share(row)}{over(row) && Number.isFinite(row.share) && <span className="check-over"> over</span>}</td>
+      </tr>)}
+    </tbody>)}
+  </table>;
+}
+
 export interface RowProps {
   title: string;
   state: CheckEntry['state'];
   why: string;
   fix?: string;
+  figures?: CheckEntry['figures'];
   remedies?: Remedy[];
   onRemedy?: (remedy: Remedy) => void;
   show: ShowTarget;
@@ -36,7 +62,7 @@ export interface RowProps {
   children?: React.ReactNode;
 }
 
-export function Row({ title, state, why, fix, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
+export function Row({ title, state, why, fix, figures, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
   return <li className={`check-row is-${state}${pressed ? ' is-shown' : ''}`}>
     <div className="check-head">
       <h4>{title}</h4>
@@ -44,6 +70,7 @@ export function Row({ title, state, why, fix, remedies, onRemedy, show, onShow, 
     </div>
     {meta && <p className="check-meta">{meta}</p>}
     <p className="check-why">{why}</p>
+    {figures && <Figures title={title} figures={figures} />}
     {fix && <p className="check-fix"><strong>Suggested fix</strong> {fix}</p>}
     {onRemedy && remedies && remedies.length > 0 && <div className="check-remedies">
       {remedies.map(remedy => <button key={remedy.label} type="button" aria-label={`${remedy.label} (${title})`} onClick={() => onRemedy(remedy)}>{remedy.label}</button>)}
@@ -152,7 +179,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
         {report.checks.length > 0 && <>
           <h3>Checks</h3>
           <ul className="check-list" aria-label="Checks">
-            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
+            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} figures={entry.figures} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
               onShow={onShow} source={entry.source}>{detail(entry)}</Row>)}
           </ul>
         </>}

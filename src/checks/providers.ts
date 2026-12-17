@@ -4,6 +4,7 @@
  * calculation of its own beyond comparing against the project's required safety factor. */
 
 import { itemById, quantities, type Quantity as RatingQuantity } from '../library/catalog';
+import { judgeBolts, ROUGH_LABEL } from '../library/bolts';
 import { holeSizes } from '../library/holeSizes';
 import { jointsOf, misfits, threadsFitting, type Joint } from '../library/joints';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
@@ -354,6 +355,26 @@ const screwHoles: CheckProvider = {
   },
 };
 
+/* Every screwed joint against what it carries: each screw's tension and shear, and the material under its head,
+ * washer and nut, at the project's required safety factor. Worked out from the design as it is, so it is never
+ * older than the design. The material figures are a rough estimate and say so. */
+const bolts: CheckProvider = {
+  id: 'bolts',
+  run({ document, library, units, rebuilt, safetyFactor, stated }) {
+    if (document.kind !== 'assembly') return [];
+    return judgeBolts(document, { library, units, rebuilt, safetyFactor: safetyFactor.value }).map((result): CheckEntry => ({
+      id: result.id, title: `${result.title} (bolted joint)`, state: result.state, why: result.why, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
+      ...result.remedyThreads.length && {
+        remedies: result.remedyThreads.map((thread): Remedy => ({ label: `Review: change the screw to ${thread}`, action: { kind: 'joint-thread', jointIds: result.screwIds, thread } })),
+      },
+      // A joint that could not be judged all the way bears on nothing: the need is not met by it.
+      needs: result.state === 'not-checked' ? [] : ['safety-factor', ...result.usesPayload && stated.has('payload') ? ['payload' as const] : []],
+      components: result.components, source: `Screw ratings; the material under the screws is a ${ROUGH_LABEL}`,
+      show: result.screwIds[0] ? { kind: 'component', instanceId: result.screwIds[0] } : { kind: 'design' },
+    }));
+  },
+};
+
 /* Files handed to the user, which nothing keeps current. */
 const downloads: CheckProvider = {
   id: 'downloads',
@@ -438,4 +459,4 @@ const fit: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, fit, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, bolts, fit, downloads];

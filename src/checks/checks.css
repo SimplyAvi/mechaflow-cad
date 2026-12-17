@@ -16,6 +16,19 @@
 .precision-app .check-why { margin: 3px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .precision-app .check-fix { margin: 3px 0 0; color: var(--pw-graphite); overflow-wrap: anywhere; }
 .precision-app .check-fix strong { margin-right: 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.precision-app .check-figures { width: 100%; margin: 6px 0 0; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.precision-app .check-figures caption { padding: 0 0 3px; color: var(--pw-muted); font-size: 11px; text-align: left; }
+.precision-app .check-figures th, .precision-app .check-figures td { padding: 4px 0 4px 6px; border-top: 1px solid var(--pw-line); vertical-align: top; text-align: right; }
+.precision-app .check-figures thead th { padding-top: 0; border-top: 0; color: var(--pw-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.precision-app .check-figures th[scope='row'], .precision-app .check-figures thead th:first-child { padding-left: 0; text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+.precision-app .check-figures th[scope='rowgroup'] { padding: 8px 0 2px; color: var(--pw-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-align: left; text-transform: uppercase; }
+.precision-app .check-figure-numbers, .precision-app .check-figure-uses { width: 1%; white-space: nowrap; }
+.precision-app .check-figure-numbers span { display: block; }
+.precision-app .check-figure-of { color: var(--pw-muted); }
+.precision-app .check-figure-uses { min-width: 44px; }
+.precision-app .check-figures tr.is-over th[scope='row'], .precision-app .check-figures tr.is-over .check-figure-uses { color: #9c1f13; font-weight: 600; }
+.precision-app .check-figure-note { display: block; color: var(--pw-muted); font-size: 10px; font-weight: 400; }
+.precision-app .check-over { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
 .precision-app .check-problem { margin: 4px 0 0; color: var(--pw-over); font-size: 11px; }
 .precision-app .check-remedies { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .precision-app .check-remedies button { min-height: 28px; padding: 0 10px; border-color: var(--pw-accent, var(--pw-line)); background: white; font-size: 12px; }

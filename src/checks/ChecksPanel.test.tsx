@@ -36,6 +36,29 @@ describe('the Checks panel', () => {
     expect(needs[0]).not.toHaveTextContent('Pass');
   });
 
+  it('shows the working of a check as a table, with what is over its limit in words', () => {
+    const figures = {
+      caption: 'With the safety factor of 2, what each takes against what it can take',
+      rows: [
+        { name: 'Screw tension', takes: '61.4 N', limit: '5,100 N', share: 0.012, note: 'proof load of the screw' },
+        { name: 'Plate under the washer: crushing', takes: '32.3 MPa', limit: '30 MPa', share: 1.08, group: 'Material under the screws: a rough estimate', note: 'PETG, 3 mm thick' },
+        { name: 'Plate under the washer: nothing to press on', takes: '', limit: '', share: Infinity, group: 'Material under the screws: a rough estimate' },
+      ],
+    };
+    panel({ report: { ...report, checks: [{ ...report.checks[0], title: 'Joint (bolted joint)', figures }] } });
+    const table = screen.getByRole('table', { name: 'Figures: Joint (bolted joint)' });
+    expect(within(table).getByText(figures.caption)).toBeInTheDocument();
+    expect(within(table).getAllByRole('columnheader').map(item => item.textContent)).toEqual(['Limit', 'Takes / can take', 'Uses']);
+    // The heading appears once, where the rows change what they rest on.
+    expect(within(table).getAllByText('Material under the screws: a rough estimate')).toHaveLength(1);
+    expect(within(table).getAllByRole('row')).toHaveLength(1 + 3 + 1);
+    expect(within(table).getByRole('rowheader', { name: /^Screw tension/ })).toHaveTextContent('proof load of the screw');
+    expect(table).toHaveTextContent('1%');
+    expect(table).toHaveTextContent('108% over');
+    // A line with nothing to bear it reads over as well, in words.
+    expect(within(within(table).getByRole('rowheader', { name: /nothing to press on/ }).closest('tr')!).getByText('over')).toBeInTheDocument();
+  });
+
   it('sets the required safety factor, and refuses one that is not usable', () => {
     const onSafetyFactor = vi.fn();
     panel({ onSafetyFactor });

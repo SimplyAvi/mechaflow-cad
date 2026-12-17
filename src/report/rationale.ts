@@ -34,7 +34,7 @@ import {
 } from '../precision/studies';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { Labelled } from '../precision/topologyLabels';
-import { stateLabels as checkStateLabels, type ChecksReport } from '../checks/types';
+import { figuresText, stateLabels as checkStateLabels, type ChecksReport } from '../checks/types';
 
 export type Cell = string | { text: string; href: string };
 export type Block =
@@ -394,14 +394,14 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     table('Needs and what judges them', ['Need', 'Stated', 'Source', 'State', 'Why', 'Suggested fix'],
       checks.needs.map(need => [need.label, need.stated, need.basis, checkStateLabels[need.state], need.why, need.fix ?? '']), 'No needs are stated.');
     table('Checks', ['Check', 'State', 'Why', 'Suggested fix', 'Source'],
-      checks.checks.map(check => [check.title, checkStateLabels[check.state], check.why, check.fix ?? '', check.source]), 'No check applies yet.');
+      checks.checks.map(check => [check.title, checkStateLabels[check.state], check.figures ? `${check.why} ${figuresText(check.figures)}` : check.why, check.fix ?? '', check.source]), 'No check applies yet.');
   }
 
   // Open items
   heading(2, 'Open items and assumptions');
   const open: string[] = [...tooLarge];
   for (const check of checks?.checks.filter(item => item.state === 'fail' || item.state === 'out-of-date') ?? []) {
-    open.push(`${check.title}: ${checkStateLabels[check.state].toLowerCase()}. ${check.why}`);
+    open.push(`${check.title}: ${checkStateLabels[check.state].toLowerCase()}. ${check.why}${check.figures ? ` ${figuresText(check.figures)}` : ''}`);
   }
   for (const { design, requirement, ref } of requirements) {
     if (requirement.provenance === 'defaulted') open.push(`${ref} ${requirement.label} of ${design.name} is assumed (${requirementText(requirement)}), not stated.`);

@@ -6,6 +6,7 @@
     "arm.assembly-fit",
     "arm.assembly-insert",
     "arm.blank-project",
+    "arm.bolt-check",
     "arm.checks-panel",
     "arm.cross-reference",
     "arm.decomposes",
