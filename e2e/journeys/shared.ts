@@ -805,9 +805,10 @@ export const motorCheck = (id: string, sentence: string, kind: RegExp): Step => 
     await parts.getByRole('button', { name: 'Close standard parts' }).click();
     await documentCommand(page, 'Mate').click();
     const form = page.getByRole('region', { name: 'New mate' });
-    await form.getByRole('combobox', { name: 'Base component' }).selectOption({ index: 0 });
+    // The motor is the base; the bearing, the part just placed, is already the one that moves.
+    await form.getByRole('combobox', { name: 'Base component' }).selectOption({ index: 1 });
+    await expect(form.getByRole('combobox', { name: 'Moving component' }).locator('option:checked')).toContainText('608ZZ');
     await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
-    await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ index: 1 });
     await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
     await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Revolute' });
     await form.getByRole('combobox', { name: 'Axis' }).selectOption({ label: 'Y' });
