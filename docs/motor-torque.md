@@ -30,7 +30,7 @@ The required torque is the sum, multiplied by the project's required safety fact
 
 Everything fastened beyond a joint is counted: the tool flange, the gripper body, its servo, the pinion and the jaws weigh on the shoulder and on the elbow at their own lever, so a gripper fastened to the forearm raises both figures by exactly its mass times g times its lever (a unit test holds that to the hand arithmetic). A **motor placed beyond a joint is counted too**: it is a part of the chain, so the elbow motor mounted on the upper arm is carried by the shoulder, and the result names it (`counting the weight of Elbow motor`). **The motor that drives the joint is never added to that joint**, wherever it is mated, and the result says that too. Give each joint its own motor to have each judged: every motor has its own row in the Checks panel, under its own name, worked out about its own joint.
 
-![The Checks panel with a row for the shoulder motor and one for the elbow motor, each worked out from the grasp point on the gripper body](screenshots/motor-gripper-1440x900.png)
+![The Checks panel with a row for the shoulder motor and one for the elbow motor, the shoulder holding the payload at the stated reach, longer than its distance to the grasp point, and the elbow reading it from the grasp point on the gripper body](screenshots/motor-gripper-1440x900.png)
 
 ## What the motor gives
 
