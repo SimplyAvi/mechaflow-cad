@@ -249,6 +249,14 @@ def retry_decision(verdicts: list[Verdict], attempt: int) -> tuple[bool, list[st
     return True, ["Retrying automatically, once, with fresh time limits, because:", *reasons]
 
 
+def annotation(level: str, title: str, message: str) -> str:
+    """A workflow command, escaped as GitHub's runner reads it: `%`, CR and LF in both parts, `:` and `,` in the title."""
+    def data(text: str) -> str:
+        return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+    return f"::{level} title={data(title).replace(':', '%3A').replace(',', '%2C')}::{data(message)}"
+
+
 def retry_warnings(verdicts: list[Verdict], notes: list[str], retrying: bool, first: list[str]) -> list[str]:
     """Run annotations for an automatic retry, so that it shows on the run page of a run that ends green.
 
@@ -256,11 +264,11 @@ def retry_warnings(verdicts: list[Verdict], notes: list[str], retrying: bool, fi
     run's page and in the pull request's checks. A time limit that a retry hid would otherwise only show as slower CI.
     """
     if retrying:
-        return [f"::warning title=Retrying a failed run automatically::{note}" for note in notes[1:]]
+        return [annotation("warning", "Retrying a failed run automatically", note) for note in notes[1:]]
     if first:
         outcome = "and it passed" if all(v.passed for v in verdicts) else "and it did not pass"
         stopped = "; ".join(first)
-        return [f"::warning title=This run is the automatic retry, {outcome}::The first attempt stopped because: {stopped}"]
+        return [annotation("warning", f"This run is the automatic retry, {outcome}", f"The first attempt stopped because: {stopped}")]
     return []
 
 
@@ -397,7 +405,7 @@ def main() -> int:
     for verdict in verdicts:
         if not verdict.passed:
             level = "notice" if verdict.headline.startswith("Replaced") else "error"
-            print(f"::{level} title={verdict.job}::{verdict.headline}")
+            print(annotation(level, verdict.job, verdict.headline))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:

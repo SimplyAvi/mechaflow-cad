@@ -209,7 +209,17 @@ def test_a_retried_time_limit_is_an_annotation_on_the_run_page():
     ]
     ended_green = explain_run.retry_warnings([passed], [], False, first)
     assert ended_green == [
-        "::warning title=This run is the automatic retry, and it passed::The first attempt stopped because: " + first[0]
+        "::warning title=This run is the automatic retry%2C and it passed::The first attempt stopped because: " + first[0]
     ]
     assert explain_run.retry_warnings([passed], [], False, []) == []
+
+
+def test_annotations_are_escaped_as_github_reads_workflow_commands():
+    # GitHub's workflow-command contract (actions/toolkit escapeProperty and escapeData): a property escapes
+    # % CR LF : and , ; the message escapes % CR LF. An unescaped comma would end the title there.
+    assert explain_run.annotation("error", "Gate journey - arm, model: 100%", "a, b: 5%\r\nnext") == (
+        "::error title=Gate journey - arm%2C model%3A 100%25::a, b: 5%25%0D%0Anext"
+    )
+    stopped = explain_run.retry_warnings([timed_out("ok")], ["Retrying:", "The retry could not be started (HTTP 403\nForbidden)."], True, [])
+    assert stopped == ["::warning title=Retrying a failed run automatically::The retry could not be started (HTTP 403%0AForbidden)."]
 
