@@ -38,11 +38,31 @@ Both act on the active project.
     versions/                  immutable document revisions
     references/                this project's imported references and attached files
     cockpit/session.json       the classic cockpit's design and reference images
+    recovery/drafts.json       recovery copies of unsaved work (see Autosave); never a revision
 ```
 
 The index is `{format: "mechaflow-cad.workspace", schema_version: "1.0", activeProjectId, projects, deleted}`. Each project entry holds `id` (the same as its manifest's), `name`, `folder`, `open` and `lastOpenedAt`. A `folder` is `""` (the workspace root) or `projects/<name>`; anything else is refused. A `deleted` entry also holds `deletedAt` and `trashed`; an index without the list has none. `movingTo` is present only while a rename is moving files, and the next launch uses it to find them if the rename was interrupted.
 
 In the browser the workspace is this origin's private storage (OPFS), so it is separate per origin and port. On the desktop it is a folder on disk, and the files of each location above, except the [organized folders](part-libraries.md#project-folder), sit inside a `.mechaflow/` directory: `<workspace>/.mechaflow/workspace.mfworkspace.json` and `<workspace>/projects/<name>/.mechaflow/...`.
+
+## Autosave
+
+Saving makes a numbered revision, and assemblies track revisions, so autosave never makes one. A moment after each change (1.5 seconds) the page writes a **recovery copy** of every document with unsaved changes to `recovery/drafts.json` in the project's folder: the whole document, when it was copied, and the saved version it started from. Documents never saved are copied too. The saved documents, their heads and their revision numbers are not touched.
+
+The status bar shows the state beside an **Autosave** switch, which is on by default and remembered in the browser (`mechaflow.autosave`):
+
+| Status bar | Meaning |
+| --- | --- |
+| `Autosaving…` | A change is waiting to be copied |
+| `Autosaved 14:32` | The copy of what is on screen was made at that time |
+| `Autosave on` | Nothing is unsaved, or no copy has been needed yet |
+| `Autosave off` | The switch is off; turning it off takes back the copies it made |
+| `Autosave failed. Save to keep your work` | The copy could not be written; it is tried again every ten seconds and after each change |
+| `Not autosaving` | The project has no storage, so there is nowhere to copy to |
+
+Open the page again after a crash, a reload or a closed tab and, when a copy holds something the saved document does not, a notice says **Recovered unsaved changes from 14:32** and names the documents. **Restore** brings them back as unsaved edits; **Discard** throws the copies away and leaves what was saved. Nothing is restored until asked. Undo history is not kept in a copy and is not restored, and the notice says so. **Save** makes revision N+1 as always and removes the copy; closing a document without saving removes it too. A copy that holds nothing new, such as one left when a page was lost just after saving, is removed without asking.
+
+The leave-page warning stays only while autosave is off or has failed, plus the moment between a change and its copy. Switching to another project copies its unsaved work as it leaves, so it does not hold the page back either.
 
 ## Project charter
 

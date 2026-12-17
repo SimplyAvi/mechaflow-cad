@@ -59,6 +59,7 @@ export const robotArm: Journey = {
     shared.crossReference('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Payload'),
     shared.proposedJoint('arm'),
     shared.workspaceDocument('arm', 'Elbow'),
+    shared.autosave('arm'),
     shared.featureHistory('arm', 'Elbow'),
     shared.sketchConstraints('arm'),
     shared.sketchCircle('arm'),

@@ -1264,6 +1264,51 @@ export const workspaceDocument = (id: string, name: string): Step => ({
   },
 });
 
+export const autosave = (id: string): Step => ({
+  id: `${id}.autosave`,
+  title: 'Unsaved work is copied without making a revision, offered back after a reload, and Save makes the next revision',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New part' }).first().click();
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    const document = page.getByRole('region', { name: 'Active document' });
+    await title.fill('Autosave bracket');
+    await title.press('Enter');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(document).toContainText('revision 1');
+    await expect(document).toContainText('Saved');
+
+    await title.fill('Autosave bracket B');
+    await title.press('Enter');
+    await expect(document).toContainText('Unsaved changes');
+    await expect(page.getByText(/^Autosaved \d\d:\d\d$/)).toBeVisible();
+    await expect(document).toContainText('revision 1');
+    await expect(page.getByRole('switch', { name: 'Autosave' })).toBeChecked();
+
+    // The page is lost without saving: the old name is what was saved, and the new one is offered back.
+    await page.reload();
+    const recovered = page.getByRole('region', { name: 'Recovered unsaved changes' });
+    await expect(recovered).toContainText(/Recovered unsaved changes from \d\d:\d\d/);
+    await expect(recovered).toContainText('Autosave bracket B');
+    await expect(recovered).toContainText('Undo history is not restored.');
+    await expect(title).toHaveValue('Autosave bracket');
+    await recovered.getByRole('button', { name: 'Restore' }).click();
+    await expect(title).toHaveValue('Autosave bracket B');
+    await expect(document).toContainText('Unsaved changes');
+    await expect(document).toContainText('revision 1');
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(document).toContainText('revision 2');
+    await page.reload();
+    await expect(title).toHaveValue('Autosave bracket B');
+    await expect(page.getByRole('region', { name: 'Recovered unsaved changes' })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 /** Ask the workspace for proposals. The request starts its own blank document. */
 const propose = async (context: StepContext, request: string): Promise<Locator> => {
   const { page, expect } = context;
