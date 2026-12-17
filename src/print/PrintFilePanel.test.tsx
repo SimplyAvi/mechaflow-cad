@@ -7,7 +7,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import { createSlicerApi, SlicerUnreachable, type SliceResult, type SlicerApi, type SlicerStatus } from './slicerApi';
 
 vi.mock('../precision/SceneController', () => ({ SceneController: class {
-  setWiring() {} setParts() {} setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setCenterOfMass() {} setResult() {} setStudyMarks() {}
+  setWiring() {} setParts() {} setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setResult() {} setStudyMarks() {}
   reveal() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {}
   setFilter() {} fit() {} setExploded() {} dispose() {}
 } }));

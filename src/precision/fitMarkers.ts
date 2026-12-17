@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, TorusGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import type { Vec3 } from './model';
 
 /* What does not fit, drawn over the assembly where it is: the region two parts share, in red,
@@ -38,6 +38,23 @@ export function fitMarkers({ overlaps, holes, focus }: FitView): Group {
     ring.renderOrder = 9;
     ring.userData.fitId = hole.id;
     group.add(ring);
+  }
+  return group;
+}
+
+/** Where a point was pinned on a part to give a cable a way through: a ring lying on the surface and a dot at its middle, in amber. */
+export interface PinView { at: Vec3; normal: Vec3 }
+const AMBER = '#e09a2b';
+export function pinMarker({ at, normal }: PinView): Group {
+  const group = new Group();
+  const material = () => new MeshBasicMaterial({ color: AMBER, depthTest: false, depthWrite: false });
+  const ring = new Mesh(new TorusGeometry(3.2, 0.5, 8, 40), material());
+  ring.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...normal).normalize());
+  const dot = new Mesh(new SphereGeometry(0.9, 12, 8), material());
+  for (const mark of [ring, dot]) {
+    mark.position.set(...at);
+    mark.renderOrder = 10;
+    group.add(mark);
   }
   return group;
 }

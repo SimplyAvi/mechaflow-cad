@@ -68,6 +68,7 @@ import { assemblyNotes, exportNotes } from '../checks/exportNotes';
 import { FitPanel } from './FitPanel';
 import { fitStanding, useFit } from './useFit';
 import { useWireFit } from './useWireFit';
+import { proposePassage } from './wirePassage';
 import type { FitView } from './fitMarkers';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { markedComponents, runChecks } from '../checks/run';
@@ -104,6 +105,7 @@ import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
+import { componentBounds } from './useAssembly';
 import { UnitsProvider } from '../units/UnitsContext';
 import { DEFAULT_UNIT_SYSTEM, unitSystemNames, unitsFor, type UnitSystem } from '../units/units';
 import type { AuthoringUnit } from '../types';
@@ -479,6 +481,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onFreeDrag = useEffectEvent(assembling.freeDrag);
   const onDragEnd = useEffectEvent(assembling.dragEnd);
   const onMatePick = useEffectEvent(assembling.pickMate);
+  const onPin = useEffectEvent((found: { instanceId: string; at: Vec3; normal: Vec3 }) => {
+    if (!wired) return;
+    setPin({ docId: wired.id, ...found });
+    setPinning(false);
+  });
   const [menu, setMenu] = useState<{ id: string; at: Point } | null>(null);
   // A part is picked up by its own menu too: right-click, or the menu key on the selected part.
   const onContextMenu = useEffectEvent((id: string, at: Point) => {
@@ -501,7 +508,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onProbe: probe => onProbe(probe),
         onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: commit => onDragEnd(commit),
-        onMatePick: target => onMatePick(target), onContextMenu: (id, at) => onContextMenu(id, at),
+        onMatePick: target => onMatePick(target), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -789,6 +796,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const wireState = fitAssembly ? wireFit.stateOf(fitAssembly) : undefined;
   /** The crossing on show in the assembly, if any. */
   const [wireFocus, setWireFocus] = useState<string | null>(null);
+  /** A point pinned on a part, to give a cable a way through it, and whether the next click pins one. */
+  const [pin, setPin] = useState<{ docId: string; instanceId: string; at: Vec3; normal: Vec3 } | null>(null);
+  const [pinning, setPinning] = useState(false);
   /** The finding on show in the assembly, if any. */
   const [fitFocus, setFitFocus] = useState<string | null>(null);
   /** How the open part, or a part about to be exported, was checked. */
@@ -916,6 +926,31 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const run = fitState?.run;
   // While Wiring is open the same marks show the material a cable goes through.
   const wireRun = wiringOpen && wireState && wireState.run?.fingerprint === wireState.current ? wireState.run : undefined;
+  // A pin belongs to the assembly it was made in, and to the time Wiring is open.
+  const pinned = wiringOpen && pin && pin.docId === wired.id ? pin : null;
+  const pinnedAt = pinned?.at.join(',');
+  const pinNow = useEffectEvent(() => {
+    scene.current?.setPinning(wiringOpen && pinning);
+    scene.current?.setPin(pinned && { at: pinned.at, normal: pinned.normal });
+  });
+  useEffect(() => {
+    pinNow();
+  }, [wiringOpen, pinning, pinnedAt, solidKey]);
+  /** The open assembly as the review of an opening for a cable last saw it, so a change made while it was prepared is not overwritten. */
+  const latestDocument = useRef(activeDocument);
+  useEffect(() => {
+    latestDocument.current = activeDocument;
+  });
+  /** Put a hole or groove for a cable in the review queue. Throws what stops it. */
+  const proposeOpening = async (crossingId: string, kind: 'hole' | 'groove') => {
+    if (!wired || !wireRun) throw Error('The cables have not been checked against the parts since the wiring last changed.');
+    const next = await proposePassage(wired, wireRun, crossingId, kind, { evaluate: part => modeling.evaluate(part), wires: { kernel: fitKernel, rebuilt: assembling.rebuilt } });
+    if (latestDocument.current !== wired) throw Error('The assembly changed while this was being prepared. Pin the point again.');
+    documents.apply(next, 'Review an opening for a cable', '1 proposal added. Nothing is applied until you accept.');
+    reviewNext.current = true;
+    setPreview(true);
+    setQueueOpen(true);
+  };
   const fitView = useMemo((): FitView | null => {
     if (wireRun) {
       const blocked = wireRun.runs.flatMap(item => item.crossings).filter(crossing => crossing.kind === 'blocked');
@@ -1326,6 +1361,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
       {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
         against={{ entries: wireEntries, running: wireState?.running ?? false, onCheck: () => { wireSolids.current = solidKey; void wireFit.check(wired); }, onShow: showCheck }}
+        openings={{ result: wireRun, pinning, pin: pinned, onPinning: setPinning, onClear: () => { setPin(null); setPinning(false); },
+          onPinPart: instanceId => {
+            const middle = componentBounds(wired, instanceId, assembling.rebuilt).getCenter(new Vector3());
+            setPin({ docId: wired.id, instanceId, at: middle.toArray(), normal: [0, 0, 1] });
+            setPinning(false);
+          }, evaluate: part => modeling.evaluate(part), onPropose: proposeOpening }}
         onUpdate={(instanceId, saved) => assembling.update(instanceId, saved)}
         onOpenPart={instanceId => void documents.openPart(resolvePart(wired, wired.instances.find(item => item.id === instanceId)!.reference))}
         onClose={() => { setSide(null); focusViewport(); }} />}

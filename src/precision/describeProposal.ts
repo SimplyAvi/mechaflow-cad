@@ -18,6 +18,7 @@ import { choiceName } from '../fabrication/recommend';
 import { processes } from './processRules';
 import type { Vec3 } from './model';
 import { lengthText } from './useModeling';
+import { WIRE_PASSAGE, type PassageMark } from './wirePassage';
 import type { AuthoringUnit } from '../types';
 
 export interface DiffLine {
@@ -108,12 +109,22 @@ function describeRevision(before: PartDocument, after: PartDocument, units: Auth
     const [from, to] = key.split('>').map(Number);
     return { kind: 'change', text: `${count} ${count === 1 ? 'hole' : 'holes'}: Ø${lengthText(from, units)} becomes Ø${lengthText(to, units)} ${units}` };
   });
+  // What it gives a cable: a hole through a wall, or a straight groove along a surface.
+  const openings = after.features.flatMap((feature): DiffLine[] => {
+    const mark = feature.metadata?.[WIRE_PASSAGE] as PassageMark | undefined;
+    if (!mark || before.features.some(old => old.id === feature.id)) return [];
+    return [{
+      kind: 'add',
+      text: feature.kind === 'hole' ? `${feature.name}: Ø${lengthText(feature.diameterMm, units)} ${units}, ${feature.depthMm === null ? 'through the part' : `${lengthText(feature.depthMm, units)} ${units} deep`}, for the cable`
+        : `${feature.name}: a straight cut along the part, for the cable`,
+    }];
+  });
   const callouts = [holeCallouts(before, units), holeCallouts(after, units)];
   const gone = callouts[0].filter(text => !callouts[1].includes(text)), made = callouts[1].filter(text => !callouts[0].includes(text));
   const drawing: DiffLine[] = gone.length || made.length ? [{
     kind: 'change', text: `Its drawing: hole ${gone.length === 1 ? 'callout' : 'callouts'} ${gone.join(', ') || 'none'} ${made.length === 1 && gone.length <= 1 ? 'becomes' : 'become'} ${made.join(', ') || 'none'} (${units})`,
   }] : [];
-  return [...sizes, ...drawing];
+  return [...openings, ...sizes, ...drawing];
 }
 
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {
