@@ -83,7 +83,7 @@ export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExp
     </>,
     analyze: () => <>
       {tabbed('Studies', ['study', 'analyses'])}
-      {tabbed('Check', assembly ? ['problems', 'sizing'] : ['problems'])}
+      {tabbed('Check', assembly ? ['checks', 'sizing'] : ['checks'])}
       {tabbed('Rationale', ['decisions', 'report'])}
     </>,
   };
@@ -93,7 +93,7 @@ export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExp
     // Arrows open the tab they land on.
     if (event.defaultPrevented) (window.document.activeElement as HTMLElement).click();
   };
-  const problems = commands.problems.badge;
+  const toFix = commands.checks.badge;
 
   const standard = <div key="standard" className="ribbon-side">
     {sketching ? group('Edit', ['undo', 'redo', 'delete']) : <>
@@ -107,7 +107,7 @@ export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExp
         aria-selected={name === tab} aria-controls={name === tab ? `${id}-panel` : undefined}
         onClick={() => setChosen({ context, tab: name })}>
         {tabNames[name]}
-        {name === 'analyze' && problems && <><span className="ribbon-badge" aria-hidden="true">{problems.count}</span><span className="sr-only">, {problems.label}</span></>}
+        {name === 'analyze' && toFix && <><span className="ribbon-badge" aria-hidden="true">{toFix.count}</span><span className="sr-only">, {toFix.label}</span></>}
       </button>)}
     </div>
     <div className="ribbon-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>{panels[tab]()}</div>

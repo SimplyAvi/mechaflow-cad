@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { CheckMark, type CheckMarkData } from '../checks/CheckMark';
 import { NewerRevision } from './NewerRevision';
 import type { TreeEntry } from './systemTree';
 
@@ -6,7 +7,7 @@ const fidelityShort = { placeholder: '', approximate: 'Approx.', detailed: 'Deta
 
 /** The system tree as one tab stop: arrows move and open branches, Home and End jump.
  * Moving with the keyboard or clicking selects; tabbing in selects nothing by itself. */
-export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, progress, newer, review = false }: {
+export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, progress, newer, checks, review = false }: {
   entries: TreeEntry[];
   label: string;
   selectedId: string | null;
@@ -17,6 +18,8 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
   progress?: ReadonlyMap<string, string>;
   /** Nodes whose placed part has a newer saved version, by node id. */
   newer?: ReadonlyMap<string, { revision: number; busy: boolean; onUpdate: () => void }>;
+  /** What the checks say about each node, by node id. */
+  checks?: ReadonlyMap<string, CheckMarkData>;
   /** Show what has been decided about each node. */
   review?: boolean;
 }) {
@@ -114,6 +117,7 @@ export function SystemTreeView({ entries, label, selectedId, onSelect, onOpen, p
           {progress?.has(node.id) && <span className="system-progress">{progress.get(node.id)}</span>}
           {branch && !open && newerBelow(node.id) && <span className="system-newer-inside">Newer revision inside</span>}
           {fidelityShort[node.fidelity] && !review && <span>{fidelityShort[node.fidelity]}</span>}
+          {checks?.has(node.id) && <CheckMark mark={checks.get(node.id)!} className="system-check" />}
           {review && <span className={status === 'pending' ? 'sr-only' : `system-status is-${status}`}>
             {{ pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' }[status]}
           </span>}

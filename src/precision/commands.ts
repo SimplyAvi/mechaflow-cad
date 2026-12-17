@@ -64,10 +64,10 @@ export interface CommandContext {
   decisionsOpen: boolean;
   analysesOpen: boolean;
   onToggleAnalyses: () => void;
-  problemsOpen: boolean;
-  /** Process rules broken by the parts on screen. */
-  problems: number;
-  onToggleProblems: () => void;
+  checksOpen: boolean;
+  /** Checks that fail or are out of date, across the open design. */
+  toFix: number;
+  onToggleChecks: () => void;
   onToggleDecisions: (instanceId: string | null) => void;
   onFabrication: () => void;
   onReport: () => void;
@@ -103,7 +103,7 @@ export interface CommandContext {
 
 const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
 
-export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, problemsOpen, problems, onToggleProblems, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -286,10 +286,10 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       reason: locked || noDocument || analysisProblem(assembling.assembly ?? null),
       run: onToggleAnalyses,
     },
-    problems: {
-      label: 'Problems', expanded: problemsOpen, hint: 'Check parts against the limits of how they are made',
-      reason: locked || noDocument, run: onToggleProblems,
-      badge: problems ? { count: problems, label: `${problems} to check` } : undefined,
+    checks: {
+      label: 'Checks', expanded: checksOpen, hint: 'Every need you stated and every check, each passing, failing, not checked or out of date',
+      reason: locked || noDocument, run: onToggleChecks,
+      badge: toFix ? { count: toFix, label: `${toFix} to fix` } : undefined,
     },
     fabrication: {
       label: 'Fabrication lookup', hint: 'Every custom part by its process label: what each code means and why it was chosen',

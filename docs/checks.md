@@ -1,0 +1,34 @@
+# Checks
+
+The **Checks** panel (Analyze tab, Check group) is the one place that says whether the open design works. It lists every need the user stated and every check that has been worked out, each as one of four states:
+
+| State | Meaning |
+| --- | --- |
+| Pass | Worked out against the current design, and it holds. |
+| Fail | Worked out against the current design, and it does not hold. |
+| Not checked | Nothing has judged it yet, or what judges it could not run. |
+| Out of date | It was worked out before the design changed, so it says nothing now. |
+
+Every row says why, has a **Show me** action that takes the user to the component, face, study or panel concerned, and a suggested fix where there is one. The Analyze tab and the Checks button carry a count of the checks that fail or are out of date. A failing or out-of-date check marks the component's row in the tree, and the system tree node standing for it. The design rationale report carries the same states in its Checks section and its open items.
+
+## Needs and checks
+
+A **need** is something the user stated: the design brief's requirements and what the project accepted from its purpose. A **check** is something worked out about the design. Each check names the needs it bears on, and a need is the worst of its checks: with none it is Not checked, and it is Pass only when every check that bears on it passes. A need with no check never reads Pass.
+
+Judged now: payload, reach, cycle time, weight limit (the stated mass budget), budget, and the project's required safety factor (default 2, kept in the project charter and set in the Checks or study panel). Any other stated number is listed too, as Not checked.
+
+| Check | Reads | Bears on |
+| --- | --- | --- |
+| Standard part against its ratings | what the design asks of a placed standard part, at the larger of its own safety factor and the project's | safety factor, and payload for screws sized from it |
+| Screw loads | loads recorded by Size fasteners, compared with the loads worked out now | out of date when the design or payload changed |
+| Study | the safety factor of a solved study, and its fingerprint | safety factor |
+| Process rules, printer fit | the rules of how each part of your own is made | none |
+| Weight | the placed parts against the stated weight limit | weight limit |
+
+Reach, cycle time and budget have no check yet and read Not checked. A load typed in by hand on a screw is never called out of date; only loads that Size fasteners recorded are (`loadsFrom` in the instance metadata).
+
+## Adding a check
+
+Checks register in `src/checks/registry.ts`. A provider is a pure function of `CheckInput` (the open document, the units, the library, the stated needs, the study and process-rule results) returning `CheckEntry` rows; give each a stable `id`, the `needs` it bears on, the `components` it concerns (for tree marks) and a `show` target. Register it once with `registerChecks`; the panel, the ribbon count, the tree marks and the report pick it up. A provider that throws shows as a Not checked row, never as Pass. Fit and interference, screw and hole match, motor torque and bolt joints are meant to be added this way.
+
+Every figure goes through `src/units`, so the panel follows the project's unit system.

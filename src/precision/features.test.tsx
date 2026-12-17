@@ -190,7 +190,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
     expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc'] });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
-    expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Problems'], Rationale: ['Decisions', 'Report'] });
+    expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
 
     command('New assembly');
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);
@@ -199,7 +199,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
-    expect(groups()).toMatchObject({ Check: ['Problems', 'Size fasteners'] });
+    expect(groups()).toMatchObject({ Check: ['Checks', 'Size fasteners'] });
   });
 
   it('starts a sketch with the tool picked on the Sketch tab', async () => {

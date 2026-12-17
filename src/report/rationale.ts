@@ -34,6 +34,7 @@ import {
 } from '../precision/studies';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { Labelled } from '../precision/topologyLabels';
+import { stateLabels as checkStateLabels, type ChecksReport } from '../checks/types';
 
 export type Cell = string | { text: string; href: string };
 export type Block =
@@ -67,6 +68,8 @@ export interface ReportInput {
   shops?: Shop[] | null;
   /** The project's unit system: every figure in the report is shown in it. Metric unless said. */
   units?: Units;
+  /** What the Checks panel says of the open design, so the report carries the same states. */
+  checks?: ChecksReport;
 }
 
 export interface SolvedRun { fingerprint: string; result: SolveResult; notes: string[] }
@@ -105,7 +108,7 @@ export function buildReport({ units = METRIC, ...input }: ReportInput): Report {
       : { ...block, caption: units.prose(block.caption), head: block.head.map(units.prose), rows: block.rows.map(row => row.map(cell)) }) };
 }
 
-function reportOf({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null }: Omit<ReportInput, 'units'>, units: Units): Report {
+function reportOf({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null, checks }: Omit<ReportInput, 'units'>, units: Units): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -384,9 +387,22 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   table('Standard parts, their checks and where the ratings come from', ['Design', 'Qty', 'Part', 'Designation', 'Selection check', 'Demand against rating', 'Rating source'],
     bought, 'No standard parts are placed in any design.');
 
+  // Checks
+  if (checks) {
+    heading(2, 'Checks');
+    text(`${checks.documentName}: ${checks.toFix > 0 ? `${checks.toFix} to fix` : 'nothing to fix'}, ${checks.counts['not-checked']} not checked, ${checks.counts.pass} passing. A need that nothing checks is Not checked, never Pass.`);
+    table('Needs and what judges them', ['Need', 'Stated', 'Source', 'State', 'Why', 'Suggested fix'],
+      checks.needs.map(need => [need.label, need.stated, need.basis, checkStateLabels[need.state], need.why, need.fix ?? '']), 'No needs are stated.');
+    table('Checks', ['Check', 'State', 'Why', 'Suggested fix', 'Source'],
+      checks.checks.map(check => [check.title, checkStateLabels[check.state], check.why, check.fix ?? '', check.source]), 'No check applies yet.');
+  }
+
   // Open items
   heading(2, 'Open items and assumptions');
   const open: string[] = [...tooLarge];
+  for (const check of checks?.checks.filter(item => item.state === 'fail' || item.state === 'out-of-date') ?? []) {
+    open.push(`${check.title}: ${checkStateLabels[check.state].toLowerCase()}. ${check.why}`);
+  }
   for (const { design, requirement, ref } of requirements) {
     if (requirement.provenance === 'defaulted') open.push(`${ref} ${requirement.label} of ${design.name} is assumed (${requirementText(requirement)}), not stated.`);
   }

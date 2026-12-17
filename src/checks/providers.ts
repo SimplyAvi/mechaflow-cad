@@ -1,0 +1,272 @@
+/* The checks that exist today, each reading what an analysis already works out: the ratings
+ * of standard parts, the loads recorded by Size fasteners, a solved study, the process rules
+ * and the printer fit of a part, and the weight of the placed parts. None of them does a
+ * calculation of its own beyond comparing against the project's required safety factor. */
+
+import { quantities, type Quantity as RatingQuantity } from '../library/catalog';
+import { LOADS_FROM, LOADS_FROM_SIZING } from '../library/loadMark';
+import { checkSelection, type Check } from '../library/selection';
+import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
+import { itemFor, type LibraryView } from '../library/view';
+import { resolvePart, type AssemblyDocument } from '../precision/documents';
+import { massRollUp } from '../precision/massProperties';
+import type { Rebuilt } from '../precision/partSolid';
+import { processes } from '../precision/processRules';
+import { checkStudy, studiesOf, subjectOf } from '../precision/studies';
+import { prepareStudy } from '../solver/spec';
+import { toStored, type Quantity as UnitQuantity, type Units } from '../units/units';
+import type { CheckEntry, CheckInput, CheckProvider, NeedId } from './types';
+
+const factorText = (value: number) => Number(value.toPrecision(3)).toString();
+const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
+const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** The library's quantity in the units module's terms. Speed has no unit to convert. */
+const unitQuantity: Partial<Record<RatingQuantity, UnitQuantity>> = {
+  axialN: 'force', shearN: 'force', radialN: 'force', torqueNm: 'torque', temperatureC: 'temperature',
+};
+const figure = (units: Units, quantity: RatingQuantity, value: number): string => {
+  const kind = unitQuantity[quantity];
+  return kind ? units.text(kind, value) : `${Number(value.toPrecision(4)).toLocaleString('en-US')} ${quantities[quantity].unit}`;
+};
+
+/** Figures that are compared with each other, all in the project's one base unit so none reads in a different unit from the next. */
+const compared = (units: Units, quantity: RatingQuantity, value: number): string => {
+  const kind = unitQuantity[quantity];
+  return kind ? units.fixed(kind, value) : figure(units, quantity, value);
+};
+
+/** One check of a standard part in words, with the figures in the project's units. */
+function ratingText(check: Check, units: Units, factor: number): string {
+  const { quantity, rating, demand, factored, utilization, margin } = check;
+  const label = quantities[quantity].label.toLowerCase();
+  if (quantity === 'temperatureC') {
+    const range = rating!.min === undefined ? figure(units, quantity, rating!.limit) : `${figure(units, quantity, rating!.min)} to ${figure(units, quantity, rating!.limit)}`;
+    return `${figure(units, quantity, demand!)} is ${check.state === 'within' ? 'inside' : 'outside'} the rated ${range}.`;
+  }
+  if (quantity === 'speedRpm') return `${figure(units, quantity, demand!)} against a rated ${figure(units, quantity, rating!.limit)}.`;
+  const load = `${label} ${compared(units, quantity, demand!)} × safety factor ${factorText(factor)} = ${compared(units, quantity, factored!)}`;
+  const spare = margin === undefined ? 'no load' : margin >= 0 ? `${percent(margin)} to spare` : `short by ${percent(-margin)}`;
+  return `${load}, against ${rating!.label.toLowerCase()} ${compared(units, quantity, rating!.limit)}: uses ${percent(utilization!)}, ${spare}.`;
+}
+
+const payloadStated = (input: CheckInput) => input.stated.has('payload');
+
+/** Screws whose loads were worked out by Size fasteners and no longer match the design. */
+function outdatedLoads(assembly: AssemblyDocument, rebuilt: Rebuilt, library: LibraryView): Map<string, string> {
+  const sized = assembly.instances.filter(instance => instance.metadata[LOADS_FROM] === LOADS_FROM_SIZING);
+  const out = new Map<string, string>();
+  if (!sized.length) return out;
+  const reason = 'The loads recorded on it were worked out from the design as it was. The design has changed since.';
+  try {
+    const next = proposeFastenerSizing(assembly, rebuilt, library);
+    for (const proposal of next.proposals.filter(item => item.status === 'pending' && item.source.recipeId === SIZING_RECIPE)) {
+      for (const change of proposal.changes) if (change.collection === 'instances' && change.before && sized.some(item => item.id === change.before!.id)) out.set(change.before.id, reason);
+    }
+  } catch (cause) {
+    // A sizing already waiting for review means the recorded loads are not the current ones.
+    if (cause instanceof Error && /already waiting/.test(cause.message)) {
+      for (const instance of sized) out.set(instance.id, 'A newer sizing of the fasteners is waiting in the review queue.');
+    }
+    // Anything else says the loads cannot be worked out right now, which says nothing about the recorded ones.
+  }
+  return out;
+}
+
+/* Standard parts against what the design asks of them, at the project's safety factor. */
+const ratings: CheckProvider = {
+  id: 'ratings',
+  run(input) {
+    const { document, library, units, safetyFactor } = input;
+    if (document.kind !== 'assembly') return [];
+    const outdated = outdatedLoads(document, input.rebuilt, library);
+    const entries: CheckEntry[] = [];
+    const unstated: string[] = [];
+    for (const instance of document.instances) {
+      const item = itemFor(resolvePart(document, instance.reference), library);
+      if (!item) continue;
+      const { demand } = instance;
+      if (!demand || (Object.keys(demand) as (keyof typeof demand)[]).every(key => key === 'safetyFactor' || demand[key] === undefined)) {
+        unstated.push(instance.name);
+        continue;
+      }
+      // The project's factor is the least asked; a part may have been given a higher one.
+      const factor = Math.max(demand.safetyFactor, safetyFactor.value);
+      const result = checkSelection(item, { ...demand, safetyFactor: factor });
+      const over = result.checks.filter(check => check.state === 'over');
+      const stated = result.checks.filter(check => check.state === 'within' || check.state === 'over');
+      const needs: NeedId[] = [];
+      if (result.checks.some(check => check.factored !== undefined)) needs.push('safety-factor');
+      if (instance.metadata[LOADS_FROM] === LOADS_FROM_SIZING && payloadStated(input)) needs.push('payload');
+      const base = {
+        id: `rating:${instance.id}`, title: `${instance.name} against its ratings`, needs, components: [instance.id],
+        show: { kind: 'component', instanceId: instance.id } as const, source: 'Published ratings of the standard part',
+      };
+      const stale = outdated.get(instance.id);
+      if (stale) {
+        entries.push({ ...base, state: 'out-of-date', why: stale, fix: 'Run Size fasteners again and accept the new loads.' });
+      } else if (over.length) {
+        const kinds = [...new Set(over.map(check => quantities[check.quantity].label.toLowerCase()))];
+        entries.push({
+          ...base, state: 'fail', why: over.map(check => ratingText(check, units, factor)).join(' '),
+          fix: `Choose ${item.category === 'motor' ? 'a motor' : 'a part'} rated for more ${listed(kinds)}, use more of them, or lower what the design asks of it.`,
+        });
+      } else if (stated.length) {
+        entries.push({ ...base, state: 'pass', why: stated.map(check => ratingText(check, units, factor)).join(' ') });
+      } else {
+        entries.push({
+          ...base, state: 'not-checked', why: result.checks.filter(check => check.state === 'no-rating').map(check => `The library has no ${quantities[check.quantity].label.toLowerCase()} rating for it, so ${figure(units, check.quantity, check.demand!)} is not checked.`).join(' ')
+            || 'No load is stated for it.',
+        });
+      }
+    }
+    if (unstated.length) {
+      entries.push({
+        id: 'rating:none', title: `${plural(unstated.length, 'standard part')} with no load stated`, state: 'not-checked', needs: [], components: [],
+        why: `${listed(unstated)} ${unstated.length === 1 ? 'has' : 'have'} no stated load, so ${unstated.length === 1 ? 'it is' : 'they are'} not compared with ${unstated.length === 1 ? 'its' : 'their'} ratings.`,
+        fix: 'State what the design asks of each under Standard parts, Check, or run Size fasteners for the screws.',
+        show: { kind: 'ratings' }, source: 'Published ratings of the standard part',
+      });
+    }
+    return entries;
+  },
+};
+
+/* A study's result, against the required safety factor, and whether it is still of this design. */
+const studies: CheckProvider = {
+  id: 'studies',
+  run(input) {
+    const { document, units, safetyFactor } = input;
+    return studiesOf(document).flatMap((study): CheckEntry[] => {
+      const subject = subjectOf(document, study.instanceId);
+      if (!subject) return [];
+      const base = {
+        id: `study:${study.id}`, title: `${subject.name}: stress under its study`, needs: ['safety-factor'] as NeedId[],
+        components: study.instanceId ? [study.instanceId] : [], show: { kind: 'study', instanceId: study.instanceId } as const, source: 'Finite element solve of the part',
+      };
+      const faces = input.facesOf(subject.part);
+      const defined = checkStudy(document, study, faces.known);
+      if (defined.state === 'not-analyzed') return [];
+      if (defined.state !== 'defined') {
+        return [{ ...base, state: 'not-checked', why: defined.state === 'checking' ? 'The part is being rebuilt, so its study cannot be read yet.' : `The study is not complete. ${defined.issues[0] ?? ''}`.trim(),
+          fix: defined.state === 'checking' ? undefined : 'Finish the study: what holds the part and what loads it.' }];
+      }
+      const solved = input.solvedRun(study);
+      if (!solved) return [{ ...base, state: 'not-checked', why: 'The study is defined but has not been solved.', fix: 'Solve it from the study panel.' }];
+      const prepared = prepareStudy(document, study, faces);
+      const current = prepared && 'spec' in prepared ? prepared.spec.fingerprint : null;
+      if (current !== solved.fingerprint) {
+        return [{ ...base, state: 'out-of-date', why: 'The part, its material, its loads or what holds it changed after this was solved.', fix: 'Solve the study again.' }];
+      }
+      const factor = solved.result.summary.min_safety_factor;
+      if (factor === null) {
+        return [{ ...base, state: 'not-checked', why: `${solved.result.material.name} has no yield strength on record, so the solve gives no safety factor.`, fix: 'Choose a material with a yield strength.' }];
+      }
+      const stress = units.text('stress', solved.result.summary.max_von_mises_mpa);
+      const shown = factor > 100 ? 'over 100' : factorText(factor);
+      return [factor >= safetyFactor.value
+        ? { ...base, state: 'pass', why: `Safety factor ${shown} against the ${factorText(safetyFactor.value)} required. Peak stress ${stress}.` }
+        : {
+          ...base, state: 'fail', why: `Safety factor ${shown} against the ${factorText(safetyFactor.value)} required. Peak stress ${stress}.`,
+          fix: 'Make the part thicker where it is stressed, choose a stronger material, or lower the load. Then solve again.',
+        }];
+    });
+  },
+};
+
+/* The process rules of each part, and whether it fits the printer. */
+const manufacturing: CheckProvider = {
+  id: 'manufacturing',
+  run(input) {
+    const entries: CheckEntry[] = [];
+    for (const { part, instanceId } of input.parts) {
+      if (!part.manufacturing) continue;
+      const check = input.partChecks.get(part.versionId);
+      const component = instanceId ? [instanceId] : [];
+      const process = processes[part.manufacturing.process].name;
+      const base = { components: component, needs: [] as NeedId[], source: `${process} limits` };
+      const setup = { kind: 'setup', partId: part.id, instanceId } as const;
+      if (!check || check.state === 'building') {
+        entries.push({ ...base, id: `process:${part.versionId}`, title: `${part.name}: ${process} rules`, state: 'not-checked', why: 'Checking the solid…', show: setup });
+        continue;
+      }
+      if (check.state === 'problem') {
+        entries.push({ ...base, id: `process:${part.versionId}`, title: `${part.name}: ${process} rules`, state: 'not-checked', why: check.problem, show: setup });
+        continue;
+      }
+      const fit = check.findings.find(finding => finding.id === 'fit');
+      const rules = check.findings.filter(finding => finding !== fit);
+      const face = (findings: typeof rules) => {
+        const found = findings.find(finding => finding.faces.length);
+        return found ? { kind: 'face', partId: part.id, instanceId, faceKey: found.faces[0]! } as const : setup;
+      };
+      if (fit) {
+        entries.push({
+          ...base, id: `fit:${part.versionId}`, title: `${part.name} fits the printer`,
+          state: fit.state === 'warning' ? 'fail' : fit.state === 'ok' ? 'pass' : 'not-checked', why: fit.detail,
+          ...fit.state === 'warning' && { fix: 'Choose a larger printer, turn the part, or split it into pieces.' },
+          show: face([fit]), source: 'Printer build volume',
+        });
+      }
+      const broken = rules.filter(rule => rule.state === 'warning'), unchecked = rules.filter(rule => rule.state === 'not-checked');
+      const judged = rules.filter(rule => rule.state === 'ok' || rule.state === 'warning');
+      entries.push({
+        ...base, id: `process:${part.versionId}`, title: `${part.name}: ${process} rules`,
+        state: broken.length ? 'fail' : unchecked.length || !judged.length ? 'not-checked' : 'pass',
+        why: broken.length ? `${plural(broken.length, 'rule')} to fix: ${listed(broken.map(rule => rule.title.toLowerCase()))}.`
+          : unchecked.length ? `${plural(unchecked.length, 'rule')} cannot be checked yet: ${listed(unchecked.map(rule => rule.title.toLowerCase()))}.`
+            : judged.length ? `${plural(judged.length, 'rule')} checked against the limits, none broken.` : 'No rule applies yet.',
+        ...broken.length && { fix: 'Change the part where the rule is broken, or choose a process whose limits it meets.' },
+        show: face(broken), detail: { kind: 'findings', versionId: part.versionId, instanceId },
+      });
+    }
+    if (input.unchosen > 0) {
+      entries.push({
+        id: 'process:none', title: `${plural(input.unchosen, 'modeled part')} with no manufacturing process`, state: 'not-checked', needs: [], components: [],
+        why: `${input.unchosen === 1 ? 'It is' : 'They are'} not checked against any process limits until one is chosen.`,
+        fix: 'Open the part and choose how it will be made.', show: { kind: 'design' }, source: 'Process rules',
+      });
+    }
+    return entries;
+  },
+};
+
+/* The placed parts against the weight limit. */
+const weight: CheckProvider = {
+  id: 'weight',
+  run(input) {
+    const { document, units, stated } = input;
+    const need = stated.get('weight-limit') ?? stated.get('mass-budget');
+    if (document.kind !== 'assembly' || !need) return [];
+    let limitKg: number;
+    try { limitKg = toStored('mass', Number(need.value), need.unit ?? 'kg'); } catch { return []; }
+    const mass = massRollUp(document, input.rebuilt, input.library);
+    const planned = document.nodes.filter(node => node.kind === 'part');
+    const unweighed = new Set([...mass.missing, ...mass.unbuilt]);
+    const notWeighed = planned.filter(node => !document.instances.some(instance => !unweighed.has(instance.name)
+      && (instance.id === `${node.id}:instance` || (node.part && instance.reference.documentId === node.part.documentId)))).length;
+    const base = {
+      id: 'weight:limit', title: 'Placed parts against the weight limit', needs: ['weight-limit'] as NeedId[], components: [],
+      show: { kind: 'design' } as const, source: 'Mass of placed parts from their volume and material',
+    };
+    const placed = `The ${plural(mass.counted, 'placed part')} weigh${mass.counted === 1 ? 's' : ''} ${units.text('mass', mass.massKg)}`;
+    const limit = units.text('mass', limitKg);
+    if (mass.massKg > limitKg) {
+      return [{ ...base, state: 'fail', why: `${placed}, already over the limit of ${limit}${mass.missing.length || notWeighed ? ' before the parts with no mass yet' : ''}.`,
+        fix: 'Use less material, a lighter material or lighter parts.' }];
+    }
+    if (mass.unbuilt.length) return [{ ...base, state: 'not-checked', why: `${listed(mass.unbuilt)} ${mass.unbuilt.length === 1 ? 'is' : 'are'} still being built, so the weight is not known yet.` }];
+    if (!mass.counted) return [{ ...base, state: 'not-checked', why: 'No placed part has a mass yet.', fix: 'Give each placed part a material.' }];
+    const left = [
+      ...mass.missing.length ? [`${listed(mass.missing)} ${mass.missing.length === 1 ? 'has' : 'have'} no mass`] : [],
+      ...notWeighed > 0 ? [`${plural(notWeighed, 'planned part')} in the tree ${notWeighed === 1 ? 'is' : 'are'} not weighed`] : [],
+    ];
+    if (left.length) {
+      return [{ ...base, state: 'not-checked', why: `${placed}, under the limit of ${limit}, but ${left.join(' and ')}, so the total is only a floor.`, fix: 'Give each part a material and place the planned parts.' }];
+    }
+    return [{ ...base, state: 'pass', why: `${placed}, under the limit of ${limit}.` }];
+  },
+};
+
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, manufacturing, weight];

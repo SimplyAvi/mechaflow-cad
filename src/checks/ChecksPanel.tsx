@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { FindingList } from '../precision/FindingList';
+import type { Finding } from '../precision/findings';
+import type { PartCheck } from '../precision/useChecks';
+import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
+import { stateLabels, type CheckEntry, type CheckedPart, type ChecksReport, type NeedEntry, type ShowTarget } from './types';
+import './checks.css';
+
+const summaryText = (report: ChecksReport): string => {
+  const { counts, toFix } = report;
+  const parts = [
+    toFix > 0 ? `${toFix} to fix` : 'Nothing to fix',
+    ...counts['not-checked'] ? [`${counts['not-checked']} not checked`] : [],
+    ...counts.pass ? [`${counts.pass} ${counts.pass === 1 ? 'passes' : 'pass'}`] : [],
+  ];
+  return parts.join(' · ');
+};
+
+function StateTag({ state }: { state: CheckEntry['state'] }) {
+  return <span className={`check-state is-${state}`}><span className="check-glyph" aria-hidden="true" />{stateLabels[state]}</span>;
+}
+
+interface RowProps {
+  title: string;
+  state: CheckEntry['state'];
+  why: string;
+  fix?: string;
+  show: ShowTarget;
+  onShow: (target: ShowTarget) => void;
+  meta?: string;
+  source?: string;
+  children?: React.ReactNode;
+}
+
+function Row({ title, state, why, fix, show, onShow, meta, source, children }: RowProps) {
+  return <li className={`check-row is-${state}`}>
+    <div className="check-head">
+      <h4>{title}</h4>
+      <StateTag state={state} />
+    </div>
+    {meta && <p className="check-meta">{meta}</p>}
+    <p className="check-why">{why}</p>
+    {fix && <p className="check-fix"><strong>Suggested fix</strong> {fix}</p>}
+    {children}
+    <div className="check-actions">
+      {source && <span className="check-source">{source}</span>}
+      <button type="button" aria-label={`Show me: ${title}`} onClick={() => onShow(show)}>Show me</button>
+    </div>
+  </li>;
+}
+
+/** The process rules of one part: the rules to fix first, the rest one disclosure away. */
+function Findings({ subject, check, assembly, onShowFace, onOpen }: {
+  subject: CheckedPart; check: PartCheck | undefined; assembly: boolean;
+  onShowFace: (subject: CheckedPart, faceKey: string) => void;
+  onOpen: (subject: CheckedPart) => void;
+}) {
+  const { part } = subject;
+  const findings = check?.state === 'checked' ? check.findings : [];
+  const open = findings.filter(finding => finding.state === 'warning' || finding.state === 'not-checked');
+  const rest = findings.filter(finding => !open.includes(finding));
+  const show = (finding: Finding) => onShowFace(subject, finding.faces[0]!);
+  return <div className="check-detail">
+    {open.length > 0 && <FindingList findings={open} label={`To check in ${part.name}`} showWhere={assembly ? part.name : undefined} onShow={show} />}
+    {rest.length > 0 && <details className="problems-passed">
+      <summary>{rest.length} other {rest.length === 1 ? 'rule' : 'rules'}</summary>
+      <FindingList findings={rest} label={`Passed in ${part.name}`} showWhere={assembly ? part.name : undefined} onShow={show} />
+    </details>}
+    <button type="button" className="check-setup" aria-label={`${assembly ? 'Open' : 'Set up'} ${part.name}`} onClick={() => onOpen(subject)}>{assembly ? 'Open part' : 'Setup'}</button>
+  </div>;
+}
+
+/** The project's required safety factor, which every check that works one out is held to. */
+function SafetyFactor({ value, basis, editable, onChange }: {
+  value: number; basis: 'default' | 'set'; editable: boolean; onChange: (value: number) => void;
+}) {
+  const [problem, setProblem] = useState('');
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const typed = String(new FormData(event.currentTarget).get('required-safety-factor') ?? '').trim();
+    const next = Number(typed);
+    const found = typed ? requiredSafetyFactorProblem(next) : 'Type a number.';
+    if (found) { setProblem(found); return; }
+    setProblem('');
+    if (next !== value) onChange(next);
+  };
+  return <form className="checks-factor" noValidate onSubmit={submit} aria-label="Required safety factor">
+    <label>
+      <span>Required safety factor</span>
+      <input key={value} name="required-safety-factor" inputMode="decimal" defaultValue={String(value)} disabled={!editable}
+        aria-describedby="checks-factor-note" aria-invalid={problem ? true : undefined} />
+    </label>
+    <button type="submit" disabled={!editable}>Set</button>
+    {basis === 'set' && editable && <button type="button" className="checks-factor-reset" onClick={() => { setProblem(''); onChange(DEFAULT_REQUIRED_SAFETY_FACTOR); }}>Use {DEFAULT_REQUIRED_SAFETY_FACTOR}</button>}
+    <p id="checks-factor-note" className="check-meta">
+      {editable ? `${basis === 'set' ? 'Set for this project.' : 'The default.'} Every study, rating and joint is held to it.` : 'The default. Say what this project is for to change it.'}
+    </p>
+    {problem && <p className="check-problem" role="alert">{problem}</p>}
+  </form>;
+}
+
+export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, onShow, onShowFace, onOpenPart, onClose }: {
+  report: ChecksReport;
+  parts: CheckedPart[];
+  partChecks: ReadonlyMap<string, PartCheck>;
+  assembly: boolean;
+  safetyFactor: { value: number; basis: 'default' | 'set' };
+  canSetSafetyFactor: boolean;
+  onSafetyFactor: (value: number) => void;
+  onShow: (target: ShowTarget) => void;
+  onShowFace: (subject: CheckedPart, faceKey: string) => void;
+  onOpenPart: (subject: CheckedPart) => void;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
+  const building = [...partChecks.values()].some(item => item.state === 'building');
+  const empty = !report.needs.length && !report.checks.length;
+  const detail = (entry: CheckEntry) => {
+    if (entry.detail?.kind !== 'findings') return null;
+    const subject = parts.find(item => item.part.versionId === entry.detail!.versionId);
+    return subject ? <Findings subject={subject} check={partChecks.get(subject.part.versionId)} assembly={assembly} onShowFace={onShowFace} onOpen={onOpenPart} /> : null;
+  };
+  const need = (item: NeedEntry) => <Row key={item.id} title={item.label} state={item.state} why={item.why} fix={item.fix} show={item.show} onShow={onShow}
+    meta={`${item.stated} · ${item.basis}`} />;
+
+  return <section ref={panel} className="precision-queue study-panel checks-panel" aria-label="Checks" tabIndex={-1} aria-busy={building || undefined}>
+    <div className="queue-heading">
+      <h2>Checks</h2>
+      <button type="button" className="panel-close" aria-label="Close checks" onClick={onClose}>×</button>
+    </div>
+    <div className="study-body">
+      <p className={`checks-summary${report.toFix > 0 ? ' has-fixes' : ''}`} role="status">
+        <span className="sr-only">{report.documentName}: </span>{summaryText(report)}
+      </p>
+      {building && <p className="check-meta" role="status">Some checks are still reading the solid.</p>}
+      <SafetyFactor value={safetyFactor.value} basis={safetyFactor.basis} editable={canSetSafetyFactor} onChange={onSafetyFactor} />
+      {empty ? <p className="study-empty">Nothing is checked yet. State what the design has to do, place parts, and the checks that apply appear here.</p> : <>
+        {report.needs.length > 0 && <>
+          <h3>Needs</h3>
+          <ul className="check-list" aria-label="Needs">{report.needs.map(need)}</ul>
+        </>}
+        {report.checks.length > 0 && <>
+          <h3>Checks</h3>
+          <ul className="check-list" aria-label="Checks">
+            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} show={entry.show}
+              onShow={onShow} source={entry.source}>{detail(entry)}</Row>)}
+          </ul>
+        </>}
+      </>}
+    </div>
+  </section>;
+}

@@ -673,6 +673,40 @@ export const selectionCheck = (id: string): Step => ({
   },
 });
 
+/** One Checks panel: a motor asked for more than it is rated for reads Fail, with its numbers, a
+ * suggested fix and a mark on its tree row, and a need that nothing checks never reads Pass. */
+export const checksPanel = (id: string): Step => ({
+  id: `${id}.checks-panel`,
+  title: 'Every check reads Pass, Fail, Not checked or Out of date in one panel, with why, a suggested fix and a mark on the part',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parts = await openLibrary(context);
+    await insertFromLibrary(parts, 'NEMA 17', /NEMA 17/);
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    await parts.getByRole('textbox', { name: /^Torque/ }).fill('5');
+    await parts.getByRole('button', { name: 'Check against rating' }).click();
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+
+    await ribbonTab(page, 'Analyze');
+    await expect(page.getByRole('button', { name: /^Checks/ })).toHaveAccessibleName(/1 to fix/);
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    await expect(checks).toContainText('1 to fix');
+    const motor = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'against its ratings' });
+    await expect(motor).toContainText('Fail');
+    await expect(motor).toContainText(/torque 5 N·m × safety factor 2 = 10 N·m, against holding torque .*short by/);
+    await expect(motor).toContainText('Suggested fix');
+    // The safety factor is held to what the project requires, and fails with the motor.
+    await expect(checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ hasText: 'Required safety factor' })).toContainText('Fail');
+    await expect(page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^NEMA 17 stepper motor/ })).toHaveAccessibleDescription(/Fail/);
+
+    await motor.getByRole('button', { name: /^Show me/ }).click();
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toBeVisible();
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const standardFasteners = (id: string): Step => ({
   id: `${id}.standard-fasteners`,
   title: 'Standard screws for the holes of a design are proposed, and added only when accepted',
@@ -1741,8 +1775,8 @@ export const processLimits = (id: string, part: string): Step => ({
     await process.selectOption({ label: 'FDM 3D printing' });
 
     await ribbonTab(page, 'Analyze');
-    await page.getByRole('button', { name: /^Problems/ }).click();
-    const problems = page.getByRole('region', { name: 'Problems', exact: true });
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const problems = page.getByRole('region', { name: 'Checks', exact: true });
     const toCheck = problems.getByRole('list', { name: `To check in ${name}` }).getByRole('listitem');
     const wall = toCheck.filter({ hasText: 'Wall thickness' });
     await expect(wall).toContainText(/Measured\s*0\.5 mm/);
@@ -1778,7 +1812,7 @@ export const processLimits = (id: string, part: string): Step => ({
     await expect(milled.filter({ hasText: 'Wall thickness' })).toContainText(/Check.*Limit\s*at least 1\.5 mm/s);
     await process.selectOption({ label: 'Injection molding' });
     await ribbonTab(page, 'Analyze');
-    await page.getByRole('button', { name: /^Problems/ }).click();
+    await page.getByRole('button', { name: /^Checks/ }).click();
     await expect(toCheck.filter({ hasText: 'Draft' })).toContainText(/Measured\s*0°\s*Limit\s*at least 0\.5°/);
     await expect(toCheck.filter({ hasText: 'Draft' }).getByRole('link', { name: /Protolabs/ })).toBeVisible();
     await leaveWorkspace(context);

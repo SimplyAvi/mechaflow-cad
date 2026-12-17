@@ -1,4 +1,5 @@
 import { useEffect, useId } from 'react';
+import { CheckMark, type CheckMarkData } from '../checks/CheckMark';
 import { jointText } from './AssemblyPanels';
 import { isModifier, isStandardPart, resolvePart, type AssemblyInstance } from './documents';
 import { NewerRevision } from './NewerRevision';
@@ -30,14 +31,16 @@ interface RowProps {
   study?: { status: string; onOpen: () => void };
   /** The component's part has been saved since it was placed. */
   newer?: { revision: number; busy: boolean; onUpdate: () => void };
+  /** A check of the component fails or is out of date. */
+  check?: CheckMarkData;
   locked: boolean;
 }
 
-function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, locked }: RowProps) {
-  const newerId = useId();
+function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, check, locked }: RowProps) {
+  const newerId = useId(), checkId = useId();
   return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}${failed ? ' is-failed' : ''}`}>
     <button type="button" className="tree-item" data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
-      aria-describedby={newer && newerId} onClick={onSelect} onDoubleClick={onOpen}>
+      aria-describedby={[check && checkId, newer && newerId].filter(Boolean).join(' ') || undefined} onClick={onSelect} onDoubleClick={onOpen}>
       <span className={`tree-glyph glyph-${glyph}`} aria-hidden="true" />
       <span className="tree-label">{label}</span>
       {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
@@ -48,6 +51,7 @@ function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed
       aria-label={`Hide ${subject}`} title={`${visible ? 'Hide' : 'Show'} ${subject} (H when selected)`} onClick={onToggle}>
       {visible ? 'Hide' : 'Show'}
     </button>}
+    {check && <CheckMark id={checkId} mark={check} className="tree-check" />}
     {study && <button type="button" className={`tree-toggle tree-study ${studyClass(study.status)}`} disabled={locked}
       aria-label={`Study of ${label}: ${study.status}`} title={`Study of ${label}: ${study.status}`} onClick={study.onOpen}>{study.status}</button>}
     {newer && <NewerRevision id={newerId} name={label} revision={newer.revision} disabled={locked || newer.busy}
@@ -64,7 +68,7 @@ const roleState = (role: ComponentMotion['role']) =>
 const studyClass = (status: string) => `is-${status.toLowerCase().replaceAll(' ', '-')}`;
 
 /** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onOpenNode, treeParts, progress, solved }: {
+export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onOpenNode, treeParts, progress, solved, checks, nodeChecks }: {
   modeling: Modeling; loading: boolean;
   /** A document is being read or written. */
   busy: boolean;
@@ -78,6 +82,10 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
   progress: ReadonlyMap<string, string>;
   /** The studied components, or null for the open part, with a current solver result. */
   solved: ReadonlySet<string | null>;
+  /** What the checks say about each component, by component id. */
+  checks: ReadonlyMap<string, CheckMarkData>;
+  /** The same for each system tree node, by node id. */
+  nodeChecks: ReadonlyMap<string, CheckMarkData>;
 }) {
   const { document, part, units, extrusion, visibility, selection, failure, sketching: locked, assembling } = modeling;
   const assembly = assembling.shown;
@@ -114,7 +122,7 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
     <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show, Hide, the row’s study or its update.</span>
     {built.length > 0 && <>
       <h2>System tree</h2>
-      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} newer={outdatedNodes} />
+      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} newer={outdatedNodes} checks={nodeChecks} />
     </>}
     {(!built.length || (document?.kind === 'assembly' && document.instances.length > 0))
       && <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>}
@@ -184,7 +192,7 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
 
     {assembly && (assembly.instances.length
       ? <ul>{assembly.instances.map(instance => <li key={instance.id}>
-        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)} newer={newerThan(instance.id)}
+        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)} newer={newerThan(instance.id)} check={checks.get(instance.id)}
           detail={[roleState(motions!.get(instance.id)!.role), isStandard(instance) && 'standard'].filter(Boolean).join(' · ') || undefined}
           onSelect={() => modeling.select({ kind: 'solid', id: instance.id })}
           // A standard part has nothing to analyze, so it offers no way in unless a study is left over.

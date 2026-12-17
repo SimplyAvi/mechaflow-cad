@@ -14,6 +14,9 @@ import { prepareStudy } from '../solver/spec';
 import { printedResult, solverResult } from '../solver/testResult';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { unitsFor } from '../units/units';
+import { runChecks } from '../checks/run';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import { sharedView } from '../library/view';
 import { buildReport, toMarkdown, type Block, type Report, type ReportInput } from './rationale';
 
 const design = () => openDocument(decided).document as AssemblyDocument;
@@ -31,6 +34,28 @@ function section(report: Report, title: string): Block[] {
 }
 const tables = (blocks: Block[]) => blocks.filter(block => block.kind === 'table');
 const words = (blocks: Block[]) => JSON.stringify(blocks);
+
+describe('the Checks section', () => {
+  const checked = () => {
+    const document = design();
+    const units = unitsFor('metric');
+    return runChecks({
+      document, units, library: sharedView, rebuilt: () => null, safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(document, null),
+      facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts: [], partChecks: new Map(), unchosen: 0,
+    });
+  };
+
+  it('carries the states the panel shows, and never a Pass for a need nothing checks', () => {
+    const checks = checked();
+    const report = buildReport(input({ checks }));
+    const blocks = section(report, 'Checks');
+    expect(words(blocks)).toContain(checks.toFix > 0 ? `${checks.toFix} to fix` : 'nothing to fix');
+    const [needs] = tables(blocks);
+    for (const row of needs.rows) if (!/Pass|Fail|Out of date/.test(JSON.stringify(row[3]))) expect(JSON.stringify(row[3])).toContain('Not checked');
+    expect(report.blocks.some(block => block.kind === 'heading' && block.text === 'Checks')).toBe(true);
+    expect(buildReport(input()).blocks.some(block => block.kind === 'heading' && block.text === 'Checks')).toBe(false);
+  });
+});
 
 describe('rationale report', () => {
   it('lists what was considered for each decision, chosen and rejected with reasons', () => {

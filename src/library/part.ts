@@ -11,6 +11,7 @@ import {
 import { featureSize, type Vec3 } from '../precision/model';
 import { systemTemplates } from '../precision/systemTemplates';
 import { LIBRARY_ID, type LibraryItem } from './catalog';
+import { LOADS_FROM } from './loadMark';
 import { compareVersions, partFromRecord, standardRecord } from './records';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -104,5 +105,7 @@ export function setDemand(assembly: AssemblyDocument, instanceId: string, demand
     if (!instance) throw Error('That part is no longer in the assembly.');
     if (demand) instance.demand = demand;
     else delete instance.demand;
+    // What is stated by hand is the user's, whatever it replaces.
+    delete instance.metadata[LOADS_FROM];
   });
 }
