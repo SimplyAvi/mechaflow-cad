@@ -101,6 +101,7 @@ For each *Motor supply* pin of a driver, and the input of each converter that fe
 ![The same row with a normally closed stop in series with the relay coil](screenshots/checks-stop-present.png)
 
 Fail here is advice, not a verdict on the machine: it is Fail because a stop is not in the wiring, and a design with no motor power has no row. The working names what it does not look at: whether the stop is wired to the controller, how fast the arm comes to rest, whether releasing the stop restarts motion on its own, which stop category the machine needs, and whether the contacts can break the load. It points to two standards by name, read on 2026-12-17, and does not reproduce them: ISO 13850, *Safety of machinery, Emergency stop function, Principles for design* (https://www.iso.org/standard/59970.html), and IEC 60204-1, *Safety of machinery, Electrical equipment of machines, General requirements* (https://webstore.iec.ch/en/publication/26037).
+
 ## Power budget and fuse
 
 `src/checks/power.ts`, with the working in `src/library/powerBudget.ts`. One row for each **rail** (a library supply's `+V` or a DC-DC converter's `VOUT` that is wired to something) and one for each **fuse** that is wired.
