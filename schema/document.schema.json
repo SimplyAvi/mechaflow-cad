@@ -233,6 +233,15 @@
         "graspPoint": {
           "$ref": "#/$defs/GraspPoint",
           "default": null
+        },
+        "unusedPins": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/UnusedPin"
+          },
+          "maxItems": 5000,
+          "title": "Unusedpins",
+          "type": "array"
         }
       },
       "required": [
@@ -5844,6 +5853,47 @@
       ],
       "title": "SystemNode",
       "type": "object"
+    },
+    "UnusedPin": {
+      "additionalProperties": false,
+      "description": "A pin the design leaves unconnected on purpose, and why (2.25).",
+      "properties": {
+        "instanceId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Instanceid",
+          "type": "string"
+        },
+        "portId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Portid",
+          "type": "string"
+        },
+        "pin": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pin",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instanceId",
+        "portId",
+        "pin",
+        "reason"
+      ],
+      "title": "UnusedPin",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -5855,7 +5905,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.24",
+      "const": "2.25",
       "title": "Schema Version",
       "type": "string"
     },

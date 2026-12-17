@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.24",
+  "schema_version": "2.25",
   "document": {
     "kind": "assembly",
     "id": "joint",
@@ -625,6 +625,9 @@
         "minBendRadiusMm": null,
         "metadata": {}
       }
+    ],
+    "unusedPins": [
+      {"instanceId": "servo-1", "portId": "lead", "pin": "5V", "reason": "The servo is powered from the arm's 6 V rail, not this header."}
     ],
     "nodes": [
       {

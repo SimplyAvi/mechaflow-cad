@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.24"
+DOCUMENT_SCHEMA_VERSION = "2.25"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1468,6 +1468,18 @@ class NetPin(PortEnd):
     pin: Text
 
 
+class UnusedPin(NetPin):
+    """A pin the design leaves unconnected on purpose, and why (2.25)."""
+
+    reason: Annotated[str, Field(min_length=1, max_length=500)]
+
+    @model_validator(mode="after")
+    def check_reason(self) -> UnusedPin:
+        if not self.reason.strip():
+            raise ValueError("an unused pin says why")
+        return self
+
+
 class Net(DocumentModel):
     """Pins that are electrically one. With more than two, each is wired from the first."""
 
@@ -1545,6 +1557,8 @@ class AssemblyDocument(DocumentModel):
     decisions: list[Decision] = Field(default=None, max_length=1000)
     # Optional (2.24): where the gripper holds what it picks up.
     grasp_point: GraspPoint = Field(default=None)
+    # Optional (2.25): pins left unconnected on purpose, each with its reason.
+    unused_pins: list[UnusedPin] = Field(default=None, max_length=5000)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -1628,6 +1642,16 @@ class AssemblyDocument(DocumentModel):
                     raise ValueError("a net takes one pin from each connector")
                 wired.add((end.instance_id, end.port_id, end.pin))
                 connectors.add((end.instance_id, end.port_id))
+        unused: set[tuple[str, str, str]] = set()
+        for left in self.unused_pins or []:
+            if left.pin not in electrical_port(left, "unused pin").pins:
+                raise ValueError("unused pin refers to a missing pin")
+            key = (left.instance_id, left.port_id, left.pin)
+            if key in wired:
+                raise ValueError("a pin on a net is not unused")
+            if key in unused:
+                raise ValueError("a pin is marked unused once")
+            unused.add(key)
         _unique(self.routes, "cable route")
         runs: set[frozenset[tuple[str, str]]] = set()
         for route in self.routes:
@@ -1683,7 +1707,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.24"] = Field(alias="schema_version")
+    schema_version: Literal["2.25"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1762,7 +1786,8 @@ def upgrade_document(data: Any) -> Any:
     (2.19), the optional one-piece requirement on a part (2.20), its optional measured
     mass (2.21), the optional evidence a decision rests on (2.22), the optional current and
     insulation rating of a net (2.23) and the optional pinion coupling of a slider with the
-    assembly's grasp point (2.24). Every change is deterministic, so a part and the copy
+    assembly's grasp point (2.24) and the optional pins an assembly leaves unconnected on
+    purpose (2.25). Every change is deterministic, so a part and the copy
     pinned inside an assembly stay identical.
     """
 
