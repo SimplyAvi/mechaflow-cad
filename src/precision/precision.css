@@ -760,9 +760,8 @@
 .precision-app .document-home button { min-height: 30px; padding: 3px 9px; border-color: var(--pw-line); }
 
 /* How the design uses this part: read-only, under the part's own properties. */
-.part-use { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--pw-line); font-size: 12px; }
-.part-use > summary { min-height: 28px; cursor: pointer; color: var(--pw-graphite); font-size: 12px; font-weight: 600; }
-.part-use > summary:focus-visible, .part-use-assembly button:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.part-use { font-size: 12px; }
+.part-use-assembly button:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
 .part-use-assembly { margin-top: 8px; padding: 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
 .part-use-assembly-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .precision-app .part-use h4 { margin: 0; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }

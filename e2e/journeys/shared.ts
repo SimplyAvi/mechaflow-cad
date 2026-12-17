@@ -1282,10 +1282,11 @@ export const partRollup = (id: string, sentence: string, kind: RegExp): Step => 
     await page.getByRole('button', { name: 'Open part', exact: true }).click();
     const card = page.getByRole('region', { name: 'Active document' });
     const revision = await card.getByText(/^Isolated part · revision \d+$/).textContent();
-    await expect(card.getByText('How the design uses this part')).toBeVisible();
-    const held = card.getByRole('region', { name: 'In Rollup rig' });
+    await card.getByRole('button', { name: 'How the design uses this part' }).click();
+    const rollup = page.getByRole('region', { name: 'How the design uses Rollup plate' });
+    const held = rollup.getByRole('region', { name: 'In Rollup rig' });
     await expect(held.getByRole('heading', { name: 'Which material and process for Rollup plate?' })).toBeVisible();
-    await expect(held).toContainText('Chose Generic PETG printed polymer, FDM 3D printing of 2');
+    await expect(held).toContainText('Chose Generic PETG printed polymer, FDM 3D printing of 2 considered');
     await expect(held).toContainText('Chosen by you, not analyzed.');
     await expect(held).toContainText('Printable in a classroom and light enough for the motor.');
     await expect(held.getByRole('list', { name: /^Needs this part serves/ })).toContainText('Payload:');

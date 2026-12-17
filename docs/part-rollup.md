@@ -2,7 +2,7 @@
 
 A part is reused, and what the design says about it is recorded where it was decided: a decision about the Upper arm link's material is on the assembly, in the Decisions panel of that component. The part's own document holds only what is true of the part itself.
 
-So the part's page, the card at the top of the left rail while a part is open, carries a read-only **How the design uses this part**. It is read from the project each time and copied into nothing, so it cannot go stale and cannot contradict a second assembly that uses the same part.
+So the part's page, the card at the top of the left rail while a part is open, has a **How the design uses this part** button that opens a read-only panel beside the part. It is read from the project each time and copied into nothing, so it cannot go stale and cannot contradict a second assembly that uses the same part.
 
 ## What it lists
 
@@ -28,4 +28,4 @@ Below those, **Recorded on this part** lists decisions recorded on the part itse
 
 Facts about the part itself are part data, as before: its material and process, and the feature a wire needs to pass. The decision form's **Also set it on the part** (when it is made from the part) applies a chosen material or dimension. A decision recorded from an assembly stays in the assembly and the form says so: it shows on the part's page and does not change the part's material or process.
 
-The code is `src/precision/partRollup.ts` (what is read) and `src/precision/UsedByDesign.tsx` (the card section), under `DocumentCard`.
+The code is `src/precision/partRollup.ts` (what is read) and `src/precision/UsedByDesign.tsx` (the panel), opened from `DocumentCard`.

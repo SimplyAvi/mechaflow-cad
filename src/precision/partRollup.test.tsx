@@ -172,16 +172,16 @@ describe('the roll-up on the part page', () => {
   const documents = (part: PartDocument, assemblies: AssemblyDocument[]) => ({
     savedDocuments: assemblies.map(document => ({ file: { document } })), tabs: [{ file: { document: part } }], busy: false,
   }) as unknown as Documents;
+  const onClose = vi.fn();
   const show = (part: PartDocument, assemblies: AssemblyDocument[], onOpen = vi.fn(), checks: ChecksReport | null = null) => {
-    render(<UnitsProvider units="mm" system="metric"><UsedByDesign part={part} documents={documents(part, assemblies)} checks={checks} onOpenAssembly={onOpen} onShow={vi.fn()} /></UnitsProvider>);
+    render(<UnitsProvider system="metric"><UsedByDesign part={part} documents={documents(part, assemblies)} checks={checks} onOpenAssembly={onOpen} onShow={vi.fn()} onClose={onClose} /></UnitsProvider>);
     return onOpen;
   };
 
   it('reads "How the design uses this part" with the decision, its state, the need, the assembly and the wire, and opens the assembly', () => {
     const assembly = arm();
     const onOpen = show(link, [assembly]);
-    const section = screen.getByText('How the design uses this part').closest('details')!;
-    expect(section.open).toBe(true);
+    const section = screen.getByRole('region', { name: 'How the design uses Upper arm link' });
     const arms = within(section).getByRole('region', { name: 'In Pick-and-place arm' });
     expect(within(arms).getByRole('heading', { name: 'Which material and process for Upper arm link?' })).toBeTruthy();
     expect(within(arms).getByText(/Chosen by you, not analyzed\./)).toBeTruthy();
@@ -190,6 +190,8 @@ describe('the roll-up on the part page', () => {
     expect(arms.textContent).not.toMatch(/approved/i);
     fireEvent.click(within(arms).getByRole('button', { name: 'Open Pick-and-place arm' }));
     expect(onOpen).toHaveBeenCalledWith(assembly.id);
+    fireEvent.click(within(section).getByRole('button', { name: 'Close how the design uses this part' }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('says where to read a decision whose analysis is judged in the assembly, and never reads it as unanalyzed', () => {

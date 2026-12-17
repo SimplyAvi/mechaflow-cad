@@ -248,7 +248,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -312,6 +312,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   /** The component whose decisions are shown, or null for the document itself. */
   const [deciding, setDeciding] = useState<string | null>(null);
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
+  /** How the design uses the open part, beside it. */
+  const useOpen = side === 'use' && activeDocument?.kind === 'part';
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** The full-screen view over the workspace: the rationale report, sourcing, the fabrication
@@ -453,7 +455,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setShownDocument(activeDocument?.id);
     setExploded(false);
     // A study, decisions, analyses, process setup or print file belong to the document being left; references, parts and checks do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' || current === 'fit' ? null : current);
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' || current === 'fit' || current === 'use' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -1170,7 +1172,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {documents.recovery && <RecoveryNotice {...documents.recovery} onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || checksOpen || fitOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -1184,8 +1186,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
             onRecommend={sketching ? undefined : recommendFabrication}
             awaitingAnalysis={openPartNow !== null && awaitsAnalysis(openPartNow, projectWide())}
-            partRollup={activeDocument?.kind === 'part' ? <UsedByDesign part={activeDocument} documents={documents} checks={checkReport}
-              onOpenAssembly={id => void documents.openSaved(id)} onShow={showCheck} /> : undefined} />
+            partRollup={activeDocument?.kind === 'part'
+              ? <button type="button" className="document-print" aria-expanded={useOpen} onClick={() => setSide(current => current === 'use' ? null : 'use')}>How the design uses this part</button> : undefined} />
           <DesignTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts} checks={componentChecks} nodeChecks={nodeChecks}
             tab={treeTabs[activeId] ?? 'tree'} onTab={tab => setTreeTabs(current => ({ ...current, [activeId]: tab }))}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}
@@ -1351,6 +1353,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
+      {useOpen && activeDocument.kind === 'part' && <UsedByDesign part={activeDocument} documents={documents} checks={checkReport}
+        onOpenAssembly={id => void documents.openSaved(id)} onShow={showCheck} onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
         checks={checkReport} onShow={showCheck} instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
       {analyzed && <AnalysisPanel key={analyzed.id} documents={documents} assembly={analyzed} rebuilt={assembling.rebuilt} library={assembling.library}

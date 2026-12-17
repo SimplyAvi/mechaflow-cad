@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { StateTag } from '../checks/ChecksPanel';
 import { stateLabels, type ChecksReport, type ShowTarget } from '../checks/types';
 import { useUnits } from '../units/UnitsContext';
@@ -22,7 +22,7 @@ function Decision({ used, where, learning }: { used: UsedDecision; where: string
   const kinds = reading.rows.filter(row => row.kind !== 'your-word' && (readable || row.kind !== 'analysis'));
   return <li className="part-use-decision">
     <h5>{decision.question}</h5>
-    <p className="part-use-chosen">Chose <strong>{units.prose(used.chosen)}</strong> of {decision.options.length}</p>
+    <p className="part-use-chosen">Chose <strong>{units.prose(used.chosen)}</strong> of {decision.options.length} considered</p>
     {readable
       ? <p className={`decision-standing-line is-${reading.standing}`}><strong>{standingLabels[reading.standing]}.</strong> {units.prose(reading.sentence)}{learning && reading.standing === 'not-analyzed' && ` ${LEARNING_NOT_ANALYZED}`}</p>
       // Its analysis is judged in the assembly's Checks, which are not open: say so rather than guess.
@@ -78,7 +78,7 @@ function Assembly({ use, partRevision, learning, busy, onOpen }: {
   </section>;
 }
 
-export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow }: {
+export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow, onClose }: {
   part: PartDocument;
   /** The project's saved documents and the open tabs, which may be newer. */
   documents: Documents;
@@ -86,7 +86,10 @@ export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow }
   checks: ChecksReport | null;
   onOpenAssembly: (assemblyId: string) => void;
   onShow: (target: ShowTarget) => void;
+  onClose: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
   const [learning] = useLearning();
   const use = useMemo(
     () => partRollup(part, projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)), checks),
@@ -94,8 +97,12 @@ export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow }
   );
   const own = checks && checks.documentId === part.id ? checks.checks : [];
   const empty = !use.assemblies.length && !use.own.length;
-  return <details className="part-use" open={!empty || undefined}>
-    <summary>How the design uses this part</summary>
+  return <section ref={panel} className="precision-queue study-panel part-use" aria-label={`How the design uses ${part.name}`} tabIndex={-1}>
+    <div className="queue-heading">
+      <h2>How the design uses this part</h2>
+      <button type="button" className="panel-close" aria-label="Close how the design uses this part" onClick={onClose}>×</button>
+    </div>
+    <div className="study-body">
     {empty && <p className="part-use-empty">No assembly of this project uses this part yet, and nothing is recorded on it. Place it in an assembly to see what the design says about it.</p>}
     {use.assemblies.map(item => <Assembly key={item.assemblyId} use={item} partRevision={part.revision} learning={learning} busy={documents.busy} onOpen={onOpenAssembly} />)}
     {use.own.length > 0 && <section className="part-use-assembly" aria-label="Recorded on this part">
@@ -113,5 +120,6 @@ export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow }
         </li>)}
       </ul>
     </section>}
-  </details>;
+    </div>
+  </section>;
 }
