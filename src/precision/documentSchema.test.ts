@@ -338,4 +338,12 @@ describe('earlier saved documents', () => {
     expect(openDocument(before).document).not.toHaveProperty('onePiece');
     expect(() => openDocument(patched(file, { '/document/onePiece': { why: 'x' } }))).toThrow();
   });
+
+  it('keeps the mass a part was weighed at, opens a 2.20 document without one, and refuses a mass that is not positive', () => {
+    const file = saveDocument({ ...newPart(), measuredMassKg: 0.083 });
+    expect(openDocument(JSON.parse(JSON.stringify(file))).document).toMatchObject({ measuredMassKg: 0.083 });
+    const before = { ...saveDocument(newPart()), schema_version: '2.20' };
+    expect(openDocument(before).document).not.toHaveProperty('measuredMassKg');
+    expect(() => openDocument(patched(file, { '/document/measuredMassKg': 0 }))).toThrow();
+  });
 });

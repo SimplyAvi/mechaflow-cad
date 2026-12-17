@@ -4136,6 +4136,13 @@
         "onePiece": {
           "$ref": "#/$defs/OnePiece",
           "default": null
+        },
+        "measuredMassKg": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 1000000.0,
+          "title": "Measuredmasskg",
+          "type": "number"
         }
       },
       "required": [
@@ -5684,7 +5691,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.20",
+      "const": "2.21",
       "title": "Schema Version",
       "type": "string"
     },

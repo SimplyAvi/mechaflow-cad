@@ -130,6 +130,11 @@ export const prove: Actions = {
     check: async ({ page, expect }) => {
       await expect(page.getByText('FDM-PETG-0-0-MI').first()).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Manufacturing process' })).toHaveValue('fdm');
+      // Printed at 20% infill it weighs about half of the solid 81 g it was counted at before.
+      const weight = page.getByRole('group', { name: 'Weight', exact: true });
+      await expect(weight).toContainText('Printed estimate');
+      await expect(weight).toContainText(/[34]\d\.\d+ g/);
+      await expect(weight).toContainText(/8\d\.\d+ g if solid/);
     },
   },
   S15c: {
@@ -261,6 +266,8 @@ export const prove: Actions = {
     },
     check: async ({ page, expect }) => {
       for (const name of ['Base plate', 'Upper arm link', 'Forearm link']) await expect(await treeNode(page, name)).toContainText('Placed');
+      // The total says how much of the plan it stands for.
+      await expect(await assemblySummary(page)).toContainText(/Counts 3 of \d+ planned parts/);
     },
   },
   S17: {

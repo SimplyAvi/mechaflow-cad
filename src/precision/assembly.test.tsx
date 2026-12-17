@@ -104,7 +104,7 @@ describe('assembly in the workspace', () => {
     expect(tree().getByRole('button', { name: /^Base,\s*Grounded$/ })).toBeVisible();
     expect(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ })).toBeVisible();
     expect(summary()).toHaveTextContent('Degrees of freedom6');
-    expect(summary()).toHaveTextContent('Mass108 g');
+    expect(summary()).toHaveTextContent('Weight108 g');
 
     mate();
     expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 0°$/ })).toHaveAttribute('aria-current', 'true');

@@ -242,13 +242,10 @@ const weight: CheckProvider = {
     let limitKg: number;
     try { limitKg = toStored('mass', Number(need.value), need.unit ?? 'kg'); } catch { return []; }
     const mass = massRollUp(document, input.rebuilt, input.library);
-    const planned = document.nodes.filter(node => node.kind === 'part');
-    const unweighed = new Set([...mass.missing, ...mass.unbuilt]);
-    const notWeighed = planned.filter(node => !document.instances.some(instance => !unweighed.has(instance.name)
-      && (instance.id === `${node.id}:instance` || (node.part && instance.reference.documentId === node.part.documentId)))).length;
+    const notWeighed = mass.plan?.notCounted.length ?? 0;
     const base = {
       id: 'weight:limit', title: 'Placed parts against the weight limit', needs: ['weight-limit'] as NeedId[], components: [],
-      show: { kind: 'design' } as const, source: 'Mass of placed parts from their volume and material',
+      show: { kind: 'design' } as const, source: 'Weight of placed parts, each on the basis it shows: solid, printed estimate, published or measured',
     };
     const placed = `The ${plural(mass.counted, 'placed part')} weigh${mass.counted === 1 ? 's' : ''} ${units.text('mass', mass.massKg)}`;
     const limit = units.text('mass', limitKg);

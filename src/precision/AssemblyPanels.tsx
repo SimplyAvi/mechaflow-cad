@@ -4,7 +4,8 @@ import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
 import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { itemFor } from '../library/view';
-import { densityOf, massRollUp, partMassKg } from './massProperties';
+import { densityOf, massRollUp, partWeight } from './massProperties';
+import { basisSummary, PlanCoverageNote, WeightValue, weightNote } from './WeightFigure';
 import { processes } from './processRules';
 import {
   anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
@@ -345,17 +346,19 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
   const part = partOf(assembly, instanceId);
   const bounds = componentBounds(assembly, instanceId, assembling.rebuilt);
   const center = bounds.min.clone().add(bounds.max).multiplyScalar(0.5).toArray();
-  const mass = partMassKg(part, assembling.rebuilt, assembling.library);
+  const weight = partWeight(part, assembling.rebuilt, assembling.library);
   const role = componentMotions(assembly).get(instanceId)!.role;
   const published = itemFor(part, assembling.library)?.mass;
   const newer = assembling.newer.get(instanceId);
   return <>
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
-      <div><dt>Mass</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
-        mass !== null ? massText(mass, system) : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+      <div><dt>Weight</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
+        weight ? <WeightValue weight={weight} units={system} />
+          : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
       {part.manufacturing && <div><dt>Process</dt><dd>{processes[part.manufacturing.process].name}</dd></div>}
     </dl>
+    {weight && <p className="panel-note weight-note">{weightNote(weight, system)}</p>}
     <label className="panel-field">Motion role
       <select value={role ?? ''} aria-describedby="motion-role-note" onChange={event => assembling.setRole(instanceId, event.target.value as MotionRole)}>
         {role === null && <option value="" disabled>Not solved</option>}
@@ -392,9 +395,11 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>
       <div><dt>Degrees of freedom</dt><dd>{dof ?? 'Not solved'}</dd></div>
-      <div><dt>Mass</dt><dd>{waiting ?? (mass.counted ? massText(mass.massKg, system) : 'Unknown')}</dd></div>
+      <div><dt>Weight</dt><dd>{waiting ?? (mass.counted ? massText(mass.massKg, system) : 'Unknown')}</dd></div>
       <div><dt>Center of mass</dt><dd>{mass.centerMm ? `${mass.centerMm.map(value => coordinate(value, units)).join(', ')}\u00a0${units}` : waiting ?? 'Unknown'}</dd></div>
     </dl>
+    {mass.counted > 0 && !waiting && <p>{basisSummary(mass)}</p>}
+    <PlanCoverageNote rollUp={mass} />
     {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No mass is known for'} {mass.missing.length} of {assembly.instances.length}.
       {mass.missing.length > mass.unpublished.length && ' Materials come from saved part documents: set one there, then insert or update the component.'}
       {mass.unpublished.length > 0 && ` No published mass: ${[...new Set(mass.unpublished)].join(', ')}.`}</p>}

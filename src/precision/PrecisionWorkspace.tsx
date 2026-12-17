@@ -1031,7 +1031,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
           onReview={reviewUpdates} /> : <>
-          <DocumentCard documents={documents} home={backToDesign} size={checkedPart?.state === 'checked' ? checkedPart.size : null} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
+          <DocumentCard documents={documents} home={backToDesign} rebuilt={assembling.rebuilt} size={checkedPart?.state === 'checked' ? checkedPart.size : null} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
             onRecommend={sketching ? undefined : recommendFabrication}
             awaitingAnalysis={openPartNow !== null && awaitsAnalysis(openPartNow, projectWide())} />

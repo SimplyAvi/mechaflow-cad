@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.20"
+DOCUMENT_SCHEMA_VERSION = "2.21"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1144,6 +1144,8 @@ class PartDocument(DocumentModel):
     drawing: DrawingSetup = Field(default=None)
     # Optional in the same way: absent unless the user requires one piece.
     one_piece: OnePiece = Field(default=None)
+    # Optional in the same way: the mass, in kilograms, of the real part on a scale.
+    measured_mass_kg: Annotated[float, Field(gt=0, le=1e6)] = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -1208,6 +1210,9 @@ class PartDocument(DocumentModel):
         if (self.one_piece is not None and self.source.kind == "library"
                 and self.source.library_id != USER_LIBRARY_ID):
             raise ValueError("a standard part is bought, not made")
+        if (self.measured_mass_kg is not None and self.source.kind == "library"
+                and self.source.library_id != USER_LIBRARY_ID):
+            raise ValueError("a standard part weighs what its library publishes")
         if self.fabrication and self.source.kind == "library" and self.source.library_id != USER_LIBRARY_ID:
             raise ValueError("a standard part is bought, not made")
         _unique(self.fabrication or [], "fabrication step")
@@ -1604,7 +1609,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.20"] = Field(alias="schema_version")
+    schema_version: Literal["2.21"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1680,7 +1685,8 @@ def upgrade_document(data: Any) -> Any:
     assumptions (2.15) and other processes and machine profiles on a part's process setup
     (2.16), a part's optional drawing setup (2.17) and its optional fabrication steps, with
     decision records and proposed changes for them (2.18), the saved solver result of a study
-    (2.19) and the optional one-piece requirement on a part (2.20). Every change is deterministic, so a
+    (2.19), the optional one-piece requirement on a part (2.20) and its optional measured
+    mass (2.21). Every change is deterministic, so a
     part and the copy pinned inside an assembly stay identical.
     """
 
