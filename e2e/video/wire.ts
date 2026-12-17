@@ -88,9 +88,12 @@ export const wire: Actions = {
       await (await treeNode(page, 'Electronics plate')).click();
       await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
       await page.getByRole('region', { name: 'Active document' }).getByText('Isolated part').waitFor();
-      await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+      const material = page.getByRole('combobox', { name: 'Material' });
+      await material.selectOption({ label: 'Generic PETG printed polymer' });
+      await expect(material.locator('option:checked')).toHaveText('Generic PETG printed polymer');
       await said(page, 0.2);
       await extrudeBlock(context, [260, 150, 6]);
+      await expect(await featureTree(page)).toContainText('6 mm');
       await said(page, 0.45);
       for (const [made, [x, y]] of [[10, 10], [250, 10], [10, 140], [250, 140]].entries()) {
         await documentCommand(page, 'Hole').click();
@@ -101,6 +104,7 @@ export const wire: Actions = {
         await page.getByRole('button', { name: 'Create hole' }).click();
         await expect(await featureTree(page)).toContainText(`Hole ${made + 1}`);
       }
+      await expect((await featureTree(page)).getByText('\u2300 3.4 mm')).toHaveCount(4);
       await saveDocumentNamed(context, 'Electronics plate');
       await rest(page);
       await said(page, 0.8);
@@ -109,6 +113,10 @@ export const wire: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(await component(page, 'Electronics plate')).toBeVisible();
+      // 260 by 150 by 6 mm less four 3.4 mm holes, to the four figures the working gives.
+      const volume = Number((260 * 150 * 6 - 4 * Math.PI * 1.7 ** 2 * 6).toPrecision(4));
+      await (await treeNode(page, 'Electronics plate')).press('Enter');
+      await expect(nodePanel(page).getByRole('group', { name: 'Weight of Electronics plate' })).toContainText(`Volume of the modeled solid: ${volume} mm\u00b3.`);
     },
   },
   W3: {
@@ -120,10 +128,12 @@ export const wire: Actions = {
     },
     check: async ({ page, expect }) => {
       for (const { node } of electronics) await expect(await treeNode(page, node)).toContainText('Placed');
-      // The fuse and the stop have no published weight: they are named as left out of the weight, not guessed.
+      // The fuse and the stop have no weight in the library: each says it is not counted yet, not guessed.
       for (const node of ['Motor rail fuse', 'Emergency stop']) {
         await (await treeNode(page, node)).press('Enter');
-        await expect(nodePanel(page).getByRole('group', { name: `Weight of ${node}` })).toContainText(/no weight|Not counted|left out|not known|No published mass/i);
+        const weight = nodePanel(page).getByRole('group', { name: `Weight of ${node}` });
+        await expect(weight).toContainText('Not counted yet');
+        await expect(weight).toContainText('so the assembly leaves it out.');
       }
     },
   },
@@ -380,13 +390,16 @@ export const wire: Actions = {
       if (!await parts.isVisible()) await documentCommand(page, 'Standard parts').click();
       await parts.getByRole('button', { name: 'Check', exact: true }).click();
       const list = parts.getByRole('list', { name: 'Standard parts in this assembly' });
-      const timing = { 'Yaw motor driver': [0.1, 0.32], 'Elbow motor driver': [0.45, 0.62] } as const;
-      for (const [driver, [read, fix]] of Object.entries(timing)) {
+      const timing = {
+        'Yaw motor driver': [0.1, 0.32, /Shoulder motor is rated 2 A per phase and A4988 .* gives 1 A on the bare board: it needs cooling/],
+        'Elbow motor driver': [0.45, 0.62, /is rated [\d.]+ A per phase and DRV8825 .* gives 1\.5 A on the bare board: it needs cooling\. With a heat sink or fan the maker gives up to 2\.2 A/],
+      } as const;
+      for (const [driver, [read, fix, bare]] of Object.entries(timing)) {
         await list.getByRole('button', { name: new RegExp(`^${driver}`) }).click();
         const section = parts.getByRole('region', { name: new RegExp(`^What cools ${driver.split(' ')[0]}`) });
         const result = section.getByRole('status', { name: /^Driver check for/ });
         await expect(result).toContainText('Fail');
-        await expect(result).toContainText('it needs cooling');
+        await expect(result).toContainText(bare);
         await said(page, read);
         // Saying what cools it re-checks the driver at once.
         const cooling = section.getByRole('combobox', { name: 'Cooling' });
@@ -394,6 +407,7 @@ export const wire: Actions = {
         await said(page, fix);
         await cooling.selectOption('extra');
         await expect(result).toContainText('Pass');
+        await expect(result).toContainText(/gives 24 V, inside its .* motor supply range/);
       }
     },
     check: async ({ page, expect }) => {

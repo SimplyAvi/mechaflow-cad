@@ -796,8 +796,6 @@ export const prove: Actions = {
       await parts.getByRole('button', { name: 'Close standard parts' }).click();
       await chooseStandardPart(page, 'Gripper actuator', 'MG996R', /MG996R/);
       await parts.getByRole('button', { name: 'Use this part' }).click();
-      const place = nodePanel(page).getByRole('button', { name: 'Place in assembly' });
-      if (await place.isVisible()) await place.click();
       await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
       await joinFaces(page, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
       const strong = await checkStandardPart(page, /^Gripper actuator/);
