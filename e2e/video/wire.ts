@@ -1,11 +1,10 @@
-/* Episode 3, Wire: a cable at real size from the controller connector to the motor, checked against the parts,
- * given a hole where it needs one, its heat estimated, and the work kept safe by autosave. */
-import type { Locator, Page } from '@playwright/test';
-import { assemblySummary, documentCommand, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
+/* Episode 3, Wire: the arm's electronics are put in the design, mounted, wired through the arm, and judged. */
+import { expect, type Locator, type Page } from '@playwright/test';
+import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, ribbonTab, saveDocumentNamed, showTab, treeNode } from '../journeys/shared';
 import { assembly } from './design';
-import { beat, rest, said, type, type Actions } from './film';
-
-const motor = 'Shoulder motor';
+import { rest, said, scrollAlong, type, type Actions } from './film';
+import { armPlanSize } from './plan';
+import { chooseStandardPart, joinFaces } from './prove';
 
 const viewportOf = (page: Page): Locator => page.getByRole('application', { name: '3D viewport' });
 const wiringPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Wiring' });
@@ -23,174 +22,439 @@ const openWiring = async (page: Page): Promise<Locator> => {
   return panel;
 };
 
-/** Brings the cable up close: zoom in on the middle of the view, then slide the scene across. */
-const closeOnCable = async (page: Page): Promise<void> => {
-  const box = (await viewportOf(page).boundingBox())!;
-  await page.mouse.move(box.x + 400, box.y + 300);
-  for (let notch = 0; notch < 3; notch++) {
-    await page.mouse.wheel(0, -250);
-    await beat(page, 250);
-  }
-  await page.keyboard.down('Shift');
-  await page.mouse.move(box.x + 300, box.y + 400);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 500, box.y + 340, { steps: 14 });
-  await page.mouse.up();
-  await page.keyboard.up('Shift');
-  await beat(page, 600);
-};
-
 /** Puts away the card that a design node leaves over the view when the design is opened again. */
 export const clearNode = async (page: Page): Promise<void> => {
   const clear = nodePanel(page).getByRole('button', { name: 'Clear selection' });
   if (await clear.isVisible()) await clear.click();
 };
 
-const currentOf = (panel: Locator): Locator => panel.getByRole('textbox', { name: /^Current of / });
+/** The card of the cable run between two parts, in the Wiring panel's list of runs. */
+const runCard = (page: Page, runs: Locator, from: string, to: string): Locator =>
+  runs.locator('li.run').filter({ has: page.locator('.run-title', { hasText: new RegExp(`${from} \u00b7[\\s\\S]*${to} \u00b7`) }) }).first();
 
-const setCurrents = async (page: Page, panel: Locator, amps: string, first?: 'type'): Promise<void> => {
-  const fields = currentOf(panel);
-  for (let index = 0; index < await fields.count(); index++) {
-    if (first === 'type' && index === 0) await type(fields.nth(0), amps);
-    else await fields.nth(index).fill(amps);
-    await fields.nth(index).press('Enter');
-  }
-  await page.waitForTimeout(600);
+/** Opens the Checks panel on the Analyze tab, unless it is open already. */
+const openChecks = async (page: Page): Promise<void> => {
+  await ribbonTab(page, 'Analyze');
+  if (!await page.getByRole('region', { name: 'Checks', exact: true }).isVisible()) await page.getByRole('button', { name: /^Checks/ }).click();
+};
+
+/** The row of the Checks panel with this heading. */
+const checkRow = (page: Page, title: RegExp): Locator =>
+  page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: title }) });
+
+/** The arm's electronics as the plan lists them: the node, the word a person would type to find the part, the library part that fills it,
+ * and where it sits on the plate, in millimetres from the plate's middle. */
+const electronics: { node: string; search: string; option: RegExp; at: [number, number] }[] = [
+  { node: 'Power supply', search: 'power supply', option: /LRS-150-24/, at: [-48, -20] },
+  { node: 'Controller', search: 'controller', option: /Arduino Uno/, at: [75, -40] },
+  { node: 'Yaw motor driver', search: 'driver', option: /A4988/, at: [60, 20] },
+  { node: 'Elbow motor driver', search: 'driver', option: /DRV8825/, at: [85, 20] },
+  { node: 'Servo converter', search: 'converter', option: /D36V50F6/, at: [110, 20] },
+  { node: 'Motor power relay', search: 'relay', option: /G2R-1-E/, at: [-70, 55] },
+  { node: 'Motor rail fuse', search: 'fuse', option: /ATC-10/, at: [-30, 55] },
+  { node: 'Yaw end stop', search: 'limit switch', option: /SS-5GL-F/, at: [10, 55] },
+  { node: 'Elbow end stop', search: 'limit switch', option: /SS-5GL-F/, at: [40, 55] },
+  { node: 'Emergency stop', search: 'emergency stop', option: /PBS113/, at: [110, 55] },
+];
+
+/** Chooses the library part for a node and waits until the node says it is placed. */
+const choosePart = async (page: Page, { node, search, option }: typeof electronics[number]): Promise<void> => {
+  await chooseStandardPart(page, node, search, option);
+  await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Use this part' }).click();
+  await expect(await treeNode(page, node)).toContainText('Placed');
 };
 
 export const wire: Actions = {
-  S23: {
-    actions: async (context) => {
-      const { page } = context;
-      await (await treeNode(page, 'Base plate')).click();
-      await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
-      await page.getByRole('region', { name: 'Active document' }).getByText('Isolated part').waitFor();
-      await said(page, 0.12);
-      await documentCommand(page, 'Connector').click();
-      const form = page.getByRole('region', { name: 'New connector' });
-      await form.getByRole('combobox', { name: /^Kind/ }).selectOption({ label: 'Stepper motor phases' });
-      await form.getByRole('combobox', { name: /^Face/ }).selectOption({ label: 'Bottom face' });
-      await said(page, 0.45);
-      await type(form.getByRole('textbox', { name: /^Position/ }).first(), '20');
-      await form.getByRole('button', { name: 'Add connector' }).click();
-      await page.getByRole('region', { name: 'Selected connector' }).waitFor();
-      await said(page, 0.8);
-      // Seen from below, where it sits.
-      await page.getByRole('button', { name: 'Bottom', exact: true }).click();
-      await saveDocumentNamed(context, 'Base plate');
-      await rest(page);
-      await said(page, 1);
-      await page.getByRole('button', { name: 'Back to design', exact: true }).click();
-      await clearNode(page);
-      // The motion labels crowd the picture of the cable, so they go.
-      await (await assemblySummary(page)).getByRole('checkbox', { name: 'Show motion labels' }).uncheck();
-    },
-    check: async ({ page, expect }) => {
-      await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Assembly');
-    },
-  },
-  S24: {
+  W1: {
     actions: async ({ page }) => {
-      const panel = await openWiring(page);
+      await showTab(page, 'Plan');
+      const plan = page.getByRole('tabpanel', { name: 'Plan' });
+      await (await treeNode(page, 'Electrical')).scrollIntoViewIfNeeded();
       await said(page, 0.15);
-      // Both motors list their leads; the shoulder motor's are the first.
-      await panel.getByText('Motor leads: A+, A-, B+, B-').first().scrollIntoViewIfNeeded();
-      await said(page, 0.64);
-      // With two motors there is more than one pair to join, so the two ends are chosen.
-      const form = panel.getByRole('form', { name: 'Connect pins' });
-      for (const [end, connector] of [[0, 'Base plate \u00b7 Phases'], [1, `${motor} \u00b7 Motor leads`]] as const) {
-        await form.getByRole('combobox').nth(end).selectOption({ label: connector });
+      await scrollAlong(page, plan, 0.15, 0.9);
+    },
+    check: async ({ page, expect }) => {
+      // A part to buy says Standard and, once it is placed, Placed; a part to make says neither until it is modeled and placed.
+      for (const { node } of electronics) {
+        await expect(await treeNode(page, node)).toContainText('Standard');
+        await expect(await treeNode(page, node)).not.toContainText('Placed');
       }
-      await panel.getByRole('button', { name: 'Connect 4 pins' }).click();
-      await panel.getByRole('table', { name: 'Nets' }).waitFor();
-      await said(page, 0.78);
-      await closeOnCable(page);
-    },
-    check: async ({ page, expect }) => {
-      const panel = wiringPanel(page);
-      for (const net of [/A\+/, /A-/, /B\+/, /B-/]) await expect(panel.getByRole('table', { name: 'Nets' }).getByRole('row', { name: net }).first()).toBeVisible();
-      await expect(panel).toContainText(`${motor} · Motor leads`);
-      await expect(panel).toContainText('Generic pinout, check the maker’s datasheet');
+      for (const node of ['Electronics plate', 'Cable harness']) await expect(await treeNode(page, node)).not.toContainText(/Standard|Placed/);
     },
   },
-  S24b: {
-    actions: async ({ page, expect }) => {
-      const panel = wiringPanel(page);
-      const runs = panel.getByRole('list', { name: 'Cable runs' });
-      await runs.scrollIntoViewIfNeeded();
-      await said(page, 0.1);
-      await panel.getByRole('button', { name: 'Check against the parts' }).click();
-      await expect(runs.getByText(/Base plate has no opening there/)).toBeVisible();
-      await said(page, 0.7);
-      await runs.getByRole('button', { name: /^Show me: .*goes through Base plate/ }).first().click();
-      await expect(viewportOf(page)).toHaveAttribute('data-fit-marks', /^[1-9]/);
-    },
-    check: async ({ page, expect }) => {
-      await expect(wiringPanel(page).getByRole('list', { name: 'Cable runs' })).toContainText(/cable runs through .* of Base plate/);
-    },
-  },
-  S24c: {
+  W2: {
     actions: async (context) => {
       const { page, expect } = context;
-      const panel = wiringPanel(page);
-      const openings = panel.getByRole('region', { name: 'Openings for cables' });
-      const queue = page.getByRole('complementary', { name: 'Proposals' });
-      await openings.scrollIntoViewIfNeeded();
-      await openings.getByRole('combobox').selectOption({ label: 'Base plate' });
-      await expect(viewportOf(page)).toHaveAttribute('data-pinned', 'true');
-      const here = openings.getByRole('group', { name: 'Where cables cross Base plate' });
-      await here.scrollIntoViewIfNeeded();
-      await said(page, 0.43);
-      await here.getByRole('button', { name: /^Review a [\d.]+ mm hole$/ }).click();
-      const hole = queue.getByRole('article', { name: /Drill a hole for the .* cable in Base plate/ });
-      await hole.waitFor();
-      await said(page, 0.57);
-      await hole.getByRole('button', { name: 'Accept', exact: true }).click();
-      await said(page, 0.63);
-      await openWiring(page);
-      await expect(panel.getByRole('list', { name: 'Cable runs' })).toContainText(/goes through the [\d.]+ mm hole in Base plate/);
-      await said(page, 0.76);
-      // The plate's own drawing carries the callout, with no edit.
-      await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Base plate/ }).click();
-      await saveDocumentNamed(context, 'Base plate');
+      await (await treeNode(page, 'Electronics plate')).click();
+      await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
+      await page.getByRole('region', { name: 'Active document' }).getByText('Isolated part').waitFor();
+      await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+      await said(page, 0.2);
+      await extrudeBlock(context, [260, 150, 6]);
+      await said(page, 0.45);
+      for (const [made, [x, y]] of [[10, 10], [250, 10], [10, 140], [250, 140]].entries()) {
+        await documentCommand(page, 'Hole').click();
+        await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+        await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
+        await page.getByRole('textbox', { name: /Center Y/ }).fill(String(y));
+        await page.getByRole('textbox', { name: /Diameter/ }).fill('3.4');
+        await page.getByRole('button', { name: 'Create hole' }).click();
+        await expect(await featureTree(page)).toContainText(`Hole ${made + 1}`);
+      }
+      await saveDocumentNamed(context, 'Electronics plate');
       await rest(page);
-      await documentCommand(page, '2D drawing').click();
-      await expect(page.getByRole('region', { name: '2D drawing Base plate' }).getByRole('img', { name: '2D drawing of Base plate' })).toContainText(/Ø[\d.]+ THRU/);
+      await said(page, 0.8);
+      await page.getByRole('button', { name: 'Back to design', exact: true }).click();
+      await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
     },
     check: async ({ page, expect }) => {
-      await said(page, 0.97);
-      await page.getByRole('button', { name: 'Close drawing' }).click();
-      await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Pick-and-place arm/ }).click();
-      await openWiring(page);
-      await expect(wiringPanel(page).getByRole('list', { name: 'Cable runs' })).not.toContainText('has no opening there');
-      await closeOnCable(page);
+      await expect(await component(page, 'Electronics plate')).toBeVisible();
     },
   },
-  S24d: {
+  W3: {
+    actions: async ({ page }) => {
+      await said(page, 0.12);
+      for (const part of electronics) {
+        await choosePart(page, part);
+      }
+    },
+    check: async ({ page, expect }) => {
+      for (const { node } of electronics) await expect(await treeNode(page, node)).toContainText('Placed');
+      // The fuse and the stop have no published weight: they are named as left out of the weight, not guessed.
+      for (const node of ['Motor rail fuse', 'Emergency stop']) {
+        await (await treeNode(page, node)).press('Enter');
+        await expect(nodePanel(page).getByRole('group', { name: `Weight of ${node}` })).toContainText(/no weight|Not counted|left out|not known|No published mass/i);
+      }
+    },
+  },
+  W4: {
+    actions: async ({ page }) => {
+      await ribbonTab(page, 'Assembly');
+      await said(page, 0.1);
+      // The plate is held to the base plate, on the side the arm does not sweep, and each part is fastened to the plate where it sits.
+      await joinFaces(page, ['Base plate', '\u2212X face'], ['Electronics plate', '+X face'], 'Fastened');
+      const form = page.getByRole('region', { name: 'New mate' });
+      for (const { node, at: [x, y] } of electronics) {
+        await documentCommand(page, 'Mate').click();
+        await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Electronics plate' });
+        await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+        await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: node });
+        await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '\u2212Z face' });
+        await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
+        await form.getByRole('textbox', { name: 'Offset X' }).fill(String(x));
+        await form.getByRole('textbox', { name: 'Offset Y' }).fill(String(y));
+        await form.getByRole('button', { name: 'Create mate' }).click();
+        await form.waitFor({ state: 'hidden' });
+      }
+      await (await assemblySummary(page)).getByRole('checkbox', { name: 'Show motion labels' }).uncheck();
+      await documentCommand(page, 'Fit').click();
+      await said(page, 0.7);
+      // Screws go through the plate's four holes, and are proposed for review, not added.
+      await expect(page.getByText('Building the solid…')).toBeHidden();
+      const queue = page.getByRole('complementary', { name: 'Proposals' });
+      await documentCommand(page, 'Add fasteners').click();
+      await queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+      await queue.getByRole('article', { name: /^4 × M3 nuts$/ }).getByRole('button', { name: 'Accept' }).click();
+    },
+    check: async ({ page, expect }) => {
+      const properties = await assemblySummary(page);
+      // Fastened parts add no freedom: still the shoulder, the elbow and the pinion. The plate and the nine parts with a published weight are counted.
+      await expect(properties).toContainText(/Degrees of freedom\s*3/);
+      await expect(properties).toContainText(`Counts 20 of ${armPlanSize()} planned parts.`);
+      await expect(properties).toContainText('No published mass: Motor rail fuse, Emergency stop.');
+      await expect(await featureTree(page)).toContainText('socket head cap screw');
+    },
+  },
+  W5: {
+    actions: async ({ page }) => {
+      const panel = await openWiring(page);
+      const section = panel.getByRole('region', { name: /The arm.s wiring/ });
+      await section.scrollIntoViewIfNeeded();
+      await said(page, 0.35);
+      await section.getByRole('button', { name: 'Wire the arm' }).click();
+      await expect(section.getByRole('button', { name: 'The arm is wired' })).toBeDisabled();
+    },
+    check: async ({ page, expect }) => {
+      const section = wiringPanel(page).getByRole('region', { name: /The arm.s wiring/ });
+      await expect(section).toContainText('67 pins wired · 17 left alone · 0 open');
+      await expect(section).not.toContainText('Not placed yet');
+      await expect(section.getByText('Review the 26 wires')).toBeVisible();
+      await expect(section.getByRole('status')).toHaveText('Every pin that matters is connected or marked unused.');
+    },
+  },
+  W5b: {
+    actions: async ({ page }) => {
+      const section = wiringPanel(page).getByRole('region', { name: /The arm.s wiring/ });
+      await section.getByText(/^Review the \d+ wires$/).click();
+      const wires = section.getByRole('table', { name: 'Wires the arm calls for' });
+      await wires.scrollIntoViewIfNeeded();
+      await expect(wires).toContainText('18 AWG, 6.5 A per wire. Rated output current, from the library');
+      await expect(wires).toContainText('20 AWG, 2.5 A per wire. Stall current at 6 V, from the library');
+      await expect(wires).toContainText('20 AWG, 2 A per wire. Rated current per phase, from the library');
+      await expect(wires).toContainText('24 AWG, 50 mA per wire. Assumed');
+      await said(page, 0.2);
+      await scrollAlong(page, wires, 0.2, 0.62);
+      await section.getByText(/^Review the \d+ wires$/).click();
+      await section.getByText(/pins? left alone on purpose$/).click();
+      await section.getByRole('list', { name: 'Unused pins' }).scrollIntoViewIfNeeded();
+      await said(page, 0.7);
+    },
+    check: async ({ page, expect }) => {
+      const section = wiringPanel(page).getByRole('region', { name: /The arm.s wiring/ });
+      const unused = section.getByRole('list', { name: 'Unused pins' });
+      await expect(unused).toContainText('Mains side: the wall cord and its inlet are not part of this harness.');
+      await expect(unused).toContainText('The board is powered over its USB cable, which is not part of this harness.');
+    },
+  },
+  W6: {
     actions: async ({ page }) => {
       const panel = await openWiring(page);
       const runs = panel.getByRole('list', { name: 'Cable runs' });
-      await currentOf(panel).first().scrollIntoViewIfNeeded();
-      await said(page, 0.03);
-      await setCurrents(page, panel, '2', 'type');
       await runs.scrollIntoViewIfNeeded();
-      await said(page, 0.44);
-      await runs.locator('details.figure-working').first().locator('summary').click();
-      await said(page, 0.58);
-      await currentOf(panel).first().scrollIntoViewIfNeeded();
-      await setCurrents(page, panel, '10');
-      await runs.scrollIntoViewIfNeeded();
+      await said(page, 0.08);
+      await panel.getByRole('button', { name: 'Check against the parts' }).click();
+      await page.waitForTimeout(2500);
+      const trunk = runCard(page, runs, 'Motor rail fuse', 'Motor power relay');
+      await trunk.scrollIntoViewIfNeeded();
+      await said(page, 0.22);
+      const servo = runCard(page, runs, 'Servo converter', 'Gripper actuator');
+      await servo.scrollIntoViewIfNeeded();
+      await said(page, 0.4);
+      await servo.getByRole('button', { name: /^Show me: .*goes through Upper arm link/ }).first().click();
+      await expect(viewportOf(page)).toHaveAttribute('data-fit-marks', /^[1-9]/);
+      await said(page, 0.6);
+      // A hole is offered where a cable crosses a wall square on, and only then.
+      const openings = panel.getByRole('region', { name: 'Openings for cables' });
+      await openings.scrollIntoViewIfNeeded();
+      await openings.getByRole('combobox').selectOption({ label: 'Upper arm link' });
+      await expect(openings).toContainText('Upper arm link pinned.');
+      await said(page, 0.72);
     },
     check: async ({ page, expect }) => {
       const panel = wiringPanel(page);
       const runs = panel.getByRole('list', { name: 'Cable runs' });
-      await expect(runs).toContainText(/an opening at least [\d.]+ mm across where it goes through Base plate/);
-      await expect(runs).toContainText('estimate');
-      await said(page, 0.94);
-      await currentOf(panel).first().scrollIntoViewIfNeeded();
-      await setCurrents(page, panel, '2');
-      await expect(runs).toContainText(/stays 10 °C under its heat limit/);
-      await runs.scrollIntoViewIfNeeded();
+      await expect(runCard(page, runs, 'Motor rail fuse', 'Motor power relay'))
+        .toContainText('The 1.82 mm cable runs through 6 mm of Electronics plate in at its top face and out at its bottom face. Electronics plate has no opening there.');
+      await expect(runCard(page, runs, 'Servo converter', 'Gripper actuator'))
+        .toContainText('The 2.92 mm cable runs through 178 mm of Upper arm link. Upper arm link has no opening there.');
+      const openings = panel.getByRole('region', { name: 'Openings for cables' });
+      await expect(openings).toContainText(/The Elbow motor driver to Elbow motor cable already goes through the 14 mm hole in Upper arm link, [\d.]+ mm to spare, .* from your pin\. Nothing to add\./);
+      await expect(openings).toContainText('The cable does not go in at a flat face of Upper arm link that a hole could start from. Move a waypoint so it goes in square to a flat face.');
+    },
+  },
+  W7: {
+    actions: async ({ page }) => {
+      const panel = await openWiring(page);
+      const trunk = runCard(page, panel.getByRole('list', { name: 'Cable runs' }), 'Motor rail fuse', 'Motor power relay');
+      await trunk.scrollIntoViewIfNeeded();
+      await said(page, 0.12);
+      await trunk.locator('details.figure-working').first().locator('summary').click();
+      await said(page, 0.4);
+      // More current than the supply gives: the wire runs hotter than the plastic allows.
+      const current = panel.getByRole('textbox', { name: /^Current of 24 V fused/ });
+      await current.scrollIntoViewIfNeeded();
+      await said(page, 0.55);
+      await type(current, '10');
+      await current.press('Enter');
+      await trunk.scrollIntoViewIfNeeded();
+    },
+    check: async ({ page, expect }) => {
+      const panel = wiringPanel(page);
+      const trunk = runCard(page, panel.getByRole('list', { name: 'Cable runs' }), 'Motor rail fuse', 'Motor power relay');
+      await expect(trunk).toContainText('24 V fused is estimated at 62.5 °C. Electronics plate is Generic PETG printed polymer, whose heat deflection temperature is 70 °C, and a wire is kept 10 °C under that: 60 °C.');
+      await expect(trunk).toContainText('Give the cable an opening at least 2.2 mm across where it goes through Electronics plate (the cable is 1.82 mm), or a sleeve or grommet rated for at least 63 °C.');
+      await expect(trunk).toContainText('The opening is an estimate: treat it as a minimum.');
+      await said(page, 0.9);
+      // Back to what the supply gives, and the first reading returns.
+      const current = panel.getByRole('textbox', { name: /^Current of 24 V fused/ });
+      await current.scrollIntoViewIfNeeded();
+      await type(current, '6.5');
+      await current.press('Enter');
+      const heat = trunk.getByRole('status').filter({ hasText: /warmest wire/ });
+      await expect(heat).toContainText('The warmest wire, 24 V fused, is estimated at 49.5 °C, 9.5 °C above 40 °C air. It goes through Generic PETG printed polymer, and stays 10 °C under its heat limit.');
+      await expect(heat).toContainText('An estimate, not a thermal simulation.');
+      await trunk.scrollIntoViewIfNeeded();
+    },
+  },
+  W8: {
+    actions: async ({ page }) => {
+      const panel = await openWiring(page);
+      const rules = panel.getByRole('region', { name: /^Voltage and pin rules/ });
+      await rules.scrollIntoViewIfNeeded();
+      await expect(rules).toContainText('Not checked');
+      await said(page, 0.14);
+      await rules.getByRole('button', { name: 'Check the rules' }).click();
+      await expect(rules.getByRole('button', { name: 'The rules are checked' })).toBeDisabled();
+      await expect(rules).toContainText('Pass');
+      await expect(rules).toContainText('10 pins on a rail are inside the range the part takes, every pin the 13 parts need are connected or left alone with a reason, and the parts that have a ground share one.');
+      await said(page, 0.32);
+      await rules.getByText('How it was worked out').click();
+      await expect(rules).toContainText('It does not simulate voltage drop, ripple, load or the order of switching on.');
+      await said(page, 0.42);
+      await rules.getByText('How it was worked out').click();
+      // The servo moved off its own 6 V net onto the 24 V the relay switches: the net changed, so the answer is out of date.
+      await panel.getByRole('button', { name: 'Remove net Servo 6 V' }).click();
+      await expect(rules).toContainText('Out of date');
+      const connect = panel.getByRole('form', { name: 'Connect pins' });
+      const pick = async (end: 'From' | 'To', part: RegExp): Promise<void> => {
+        const select = connect.getByRole('combobox', { name: end });
+        await select.selectOption(await select.locator('option').filter({ hasText: part }).first().getAttribute('value') ?? '');
+      };
+      await said(page, 0.55);
+      await pick('From', /^Gripper actuator/);
+      await pick('To', /^Motor power relay .*Contacts/);
+      for (const pin of ['SIGNAL', 'GND']) await connect.getByRole('combobox', { name: `Pin for ${pin}` }).selectOption('');
+      await connect.getByRole('combobox', { name: 'Pin for V+' }).selectOption('NO');
+      await connect.getByRole('button', { name: /^Connect 1 pin$/ }).click();
+      await rules.getByRole('button', { name: 'Check the rules again' }).click();
+      await rules.getByRole('heading', { name: /^Voltage and pin rules/ }).scrollIntoViewIfNeeded();
+      await said(page, 0.72);
+    },
+    check: async ({ page, expect }) => {
+      const panel = wiringPanel(page);
+      const rules = panel.getByRole('region', { name: /^Voltage and pin rules/ });
+      await expect(rules).toContainText('Fail');
+      const finding = rules.getByRole('list', { name: 'Voltage and pin findings' }).getByRole('listitem').first();
+      await expect(finding).toContainText('Gripper actuator V+');
+      await expect(finding).toContainText('\u201c24 V switched\u201d');
+      await expect(finding).toContainText('it takes 4.8 V to 7.2 V (too high: it can damage the part)');
+      await expect(finding).toContainText('a DC-DC converter between this net and the supply');
+      await said(page, 0.88);
+      // Undo takes back the check, the wire and the removed net: the arm is wired as it was and the check stands.
+      for (let step = 0; step < 3; step += 1) await documentCommand(page, 'Undo').click();
+      await expect(rules).toContainText('Pass');
+      await expect(rules).toContainText('inside the range the part takes');
+    },
+  },
+  W9: {
+    actions: async ({ page }) => {
+      await wiringPanel(page).getByRole('button', { name: 'Close wiring' }).click();
+      await openChecks(page);
+      const supply = checkRow(page, /^Power supply: 24 V power budget$/);
+      await supply.scrollIntoViewIfNeeded();
+      await said(page, 0.12);
+      await supply.getByText('How it was worked out').click();
+      await said(page, 0.4);
+      const converter = checkRow(page, /^Servo converter: 6 V power budget$/);
+      await converter.scrollIntoViewIfNeeded();
+      await said(page, 0.58);
+      const fuse = checkRow(page, /^Motor rail fuse: fuse against the wire it protects$/);
+      await fuse.scrollIntoViewIfNeeded();
+      await said(page, 0.7);
+      await fuse.getByText('How it was worked out').click();
+      await expect(fuse).toContainText('Allied Wire & Cable');
+      // A thinner wire than the fuse protects fails the fuse, naming the wire and what to use.
+      await said(page, 0.8);
+      await ribbonTab(page, 'Assembly');
+      await documentCommand(page, 'Wiring').click();
+      await wiringPanel(page).getByRole('combobox', { name: 'Wire gauge of Stop to relay coil' }).selectOption('22');
+      await wiringPanel(page).getByRole('button', { name: 'Close wiring' }).click();
+      await openChecks(page);
+      await expect(fuse).toContainText('Fail');
+      await expect(fuse).toContainText('Stop to relay coil is 22 AWG, and the table allows it 9 A, while Motor rail fuse is rated 10 A');
+      await expect(fuse).toContainText('Use a fuse rated at most 9 A, or a thicker wire (20 AWG or thicker for Stop to relay coil)');
+      await fuse.scrollIntoViewIfNeeded();
+      await said(page, 0.93);
+      await ribbonTab(page, 'Assembly');
+      await documentCommand(page, 'Wiring').click();
+      await wiringPanel(page).getByRole('combobox', { name: 'Wire gauge of Stop to relay coil' }).selectOption('20');
+      await wiringPanel(page).getByRole('button', { name: 'Close wiring' }).click();
+      await openChecks(page);
+    },
+    check: async ({ page, expect }) => {
+      const supply = checkRow(page, /^Power supply: 24 V power budget$/);
+      await expect(supply).toContainText('Pass');
+      await expect(supply).toContainText('2.94 A at worst, of 6.5 A rated, which keeps 55 % free (this check asks for 20 %)');
+      await expect(supply.getByRole('table', { name: /^Figures: Power supply/ })).toContainText('adding the phase currents would count 4 A');
+      await expect(supply).toContainText('It is an estimate, not a simulation');
+      await expect(checkRow(page, /^Servo converter: 6 V power budget$/)).toContainText('2.5 A at worst, of 5.5 A rated, which keeps 55 % free');
+      const fuse = checkRow(page, /^Motor rail fuse: fuse against the wire it protects$/);
+      await expect(fuse).toContainText('Pass');
+      await expect(fuse).toContainText('the thinnest wire behind it, Stop to relay coil at 20 AWG, may carry 13 A');
+    },
+  },
+  W10: {
+    actions: async ({ page }) => {
+      await ribbonTab(page, 'Assembly');
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      if (!await parts.isVisible()) await documentCommand(page, 'Standard parts').click();
+      await parts.getByRole('button', { name: 'Check', exact: true }).click();
+      const list = parts.getByRole('list', { name: 'Standard parts in this assembly' });
+      const timing = { 'Yaw motor driver': [0.1, 0.32], 'Elbow motor driver': [0.45, 0.62] } as const;
+      for (const [driver, [read, fix]] of Object.entries(timing)) {
+        await list.getByRole('button', { name: new RegExp(`^${driver}`) }).click();
+        const section = parts.getByRole('region', { name: new RegExp(`^What cools ${driver.split(' ')[0]}`) });
+        const result = section.getByRole('status', { name: /^Driver check for/ });
+        await expect(result).toContainText('Fail');
+        await expect(result).toContainText('it needs cooling');
+        await said(page, read);
+        // Saying what cools it re-checks the driver at once.
+        const cooling = section.getByRole('combobox', { name: 'Cooling' });
+        await cooling.focus();
+        await said(page, fix);
+        await cooling.selectOption('extra');
+        await expect(result).toContainText('Pass');
+      }
+    },
+    check: async ({ page, expect }) => {
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      const list = parts.getByRole('list', { name: 'Standard parts in this assembly' });
+      await list.getByRole('button', { name: /^Yaw motor driver/ }).click();
+      await expect(parts.getByRole('status', { name: /^Driver check for/ })).toContainText('runs Shoulder motor at 2 A per phase');
+      await expect(parts.getByRole('status', { name: /^Driver check for/ })).toContainText('with the cooling you stated');
+      await list.getByRole('button', { name: /^Elbow motor driver/ }).click();
+      await expect(parts.getByRole('status', { name: /^Driver check for/ })).toContainText('Pass');
+      await said(page, 0.8);
+      await parts.getByRole('button', { name: 'Close standard parts' }).click();
+      // The Checks panel says the same, with the working and where each figure comes from.
+      await openChecks(page);
+      const row = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem')
+        .filter({ has: page.getByRole('heading', { name: /motor current and supply voltage/ }) }).first();
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toContainText('Pass');
+      await row.getByText('How it was worked out').click();
+      await expect(row).toContainText('does not check that a heat sink or fan is big enough');
+      await expect(row).toContainText('Source:');
+      await expect(row).toContainText('not a thermal or electrical simulation');
+    },
+  },
+  W11: {
+    actions: async ({ page }) => {
+      await openChecks(page);
+      const row = checkRow(page, /^Stop in the motor power path \(advisory\)$/);
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toContainText('Pass');
+      await expect(row).toContainText('A stop is present: Emergency stop opens the motor power of Yaw motor driver, Elbow motor driver and Servo converter (it feeds Gripper actuator)');
+      await expect(row).toContainText('Emergency stop is in series with the coil of Motor power relay, whose normally open contact is the motor supply.');
+      await expect(row).toContainText('It does not certify that the arm stops, or how quickly, or that releasing the stop will not restart it.');
+      await said(page, 0.25);
+      await row.getByText('How it was worked out').click();
+      await expect(row).toContainText('ISO 13850');
+      await expect(row).toContainText('IEC 60204-1');
+      await expect(row).toContainText('named here and not reproduced');
+      await said(page, 0.5);
+      // Take the stop out, and the check says so, with what to add.
+      await ribbonTab(page, 'Assembly');
+      await documentCommand(page, 'Standard parts').click();
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      await parts.getByRole('button', { name: 'Check', exact: true }).click();
+      await parts.getByRole('list', { name: 'Standard parts in this assembly' }).getByRole('button', { name: /^Emergency stop/ }).click();
+      await parts.getByRole('button', { name: 'Remove from assembly' }).click();
+      await parts.getByRole('button', { name: 'Close standard parts' }).click();
+      await openChecks(page);
+      await expect(row).toContainText('Fail');
+      await expect(row).toContainText('No stop in the power path: Yaw motor driver, Elbow motor driver and Servo converter (it feeds Gripper actuator) can be fed from a power supply with nothing a stop would open.');
+      await expect(row).toContainText('Add a latching emergency stop with a normally closed contact');
+      await row.scrollIntoViewIfNeeded();
+      await said(page, 0.8);
+      await documentCommand(page, 'Undo').click();
+    },
+    check: async ({ page, expect }) => {
+      const row = checkRow(page, /^Stop in the motor power path \(advisory\)$/);
+      await expect(row).toContainText('A stop is present');
+      // Nothing it says claims the arm is safe or certified, apart from the standards' own titles and the words that it does not certify.
+      const text = (await row.innerText()).replaceAll('Safety of machinery', '').replaceAll('does not certify', '');
+      expect(text).not.toMatch(/\bsafe|certif|complian|approved|guarantee/i);
     },
   },
   A1: {

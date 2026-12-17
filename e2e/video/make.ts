@@ -10,7 +10,6 @@ import { clearNode } from './wire';
 const shops = 'tests/fixtures/shops/synthetic-shops.json';
 const hardware = 'tests/fixtures/shops/synthetic-hardware-store.json';
 const rule = 'Prompt for an explicit safety factor target';
-const motor = 'Shoulder motor';
 
 const download = async (page: Page, press: () => Promise<void>, name: string): Promise<string> => {
   const started = page.waitForEvent('download');
@@ -169,16 +168,7 @@ export const make: Actions = {
       await expect(rollup).toContainText('Which material and process for Upper arm link?');
       await expect(rollup).toContainText('Shoulder motor: torque for the joint it drives');
       await expect(rollup.getByRole('button', { name: 'Open Pick-and-place arm' })).toBeVisible();
-      await said(page, 0.78);
-      await page.getByRole('button', { name: 'Back to design', exact: true }).click();
-      // The wire that ends on the base plate is on its page too.
-      await (await component(page, 'Base plate')).click();
-      await page.getByRole('region', { name: 'Selected solid' }).getByRole('button', { name: 'Open part', exact: true }).click();
-      await page.getByRole('region', { name: 'Active document' }).getByRole('button', { name: 'How the design uses this part' }).click();
-      const plate = page.getByRole('region', { name: 'How the design uses Base plate' });
-      await expect(plate).toContainText(`Base plate · Phases to ${motor} · Motor leads`);
-      await plate.getByText(`Base plate · Phases to ${motor} · Motor leads`).scrollIntoViewIfNeeded();
-      await said(page, 0.97);
+      await said(page, 0.9);
       await page.getByRole('button', { name: 'Back to design', exact: true }).click();
       await clearNode(page);
     },

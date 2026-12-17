@@ -83,7 +83,7 @@ export const mate = async (page: Page, base: [string, string], moving: [string, 
 };
 
 /** A mate of any kind between two faces, as the Mate form takes it. A turning or sliding joint is driven by an actuator. */
-const joinFaces = async (
+export const joinFaces = async (
   page: Page, base: [string, string], moving: [string, string], kind: 'Fastened' | 'Revolute' | 'Slider',
   more: { axis?: 'X' | 'Y' | 'Z'; limits?: [string, string] } = {},
 ): Promise<void> => {
@@ -117,10 +117,11 @@ const gripperParts: [string, [number, number, number]][] = [
 ];
 
 /** Chooses a library part for a node of the plan from what a person would type to find it. */
-const chooseStandardPart = async (page: Page, node: string, search: string, option: RegExp): Promise<void> => {
+export const chooseStandardPart = async (page: Page, node: string, search: string, option: RegExp): Promise<void> => {
   await (await treeNode(page, node)).click();
   await beat(page);
-  await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
+  // A node that has had a part chosen and then taken out offers to change it.
+  await nodePanel(page).getByRole('button', { name: /^(Choose a standard part|Change standard part)$/ }).click();
   const parts = page.getByRole('complementary', { name: 'Standard parts' });
   await type(parts.getByRole('searchbox', { name: 'Search parts' }), search);
   const found = parts.getByRole('option', { name: option }).first();
@@ -695,7 +696,7 @@ export const prove: Actions = {
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Fail');
       // The payload is held at the 500 mm the brief asks for, longer than the 292 mm to the grasp point between the jaws, and says so; the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
-      await expect(result).toContainText('Revolute 1 needs 6.09 N·m at its worst pose: 0.65 N·m for the 849 g beyond it, counting the weight of Elbow motor, MG996R metal gear servo (TowerPro),');
+      await expect(result).toContainText('Revolute 1 needs 6.09 N·m at its worst pose: 0.65 N·m for the 849 g beyond it, counting the weight of Elbow motor, Gripper actuator,');
       await expect(result).toContainText('4.9 N·m for the 1 kg payload at 500 mm, the stated reach, longer than the 292 mm to the grasp point on Gripper body, 0.539 N·m to speed it up');
       await expect(result).toContainText("6.09 N·m × safety factor 2 = 12.2 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by 95%");
       await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
@@ -743,7 +744,7 @@ export const prove: Actions = {
       await expect(result).toContainText('1.88 N·m for the 1 kg payload at 192 mm, read from the grasp point on Gripper body, 0.0893 N·m to speed it up');
       await expect(result).toContainText('2.37 N·m × safety factor 2 = 4.74 N·m, against the motor\'s holding torque of 0.59 N·m, through 10:1 at 90% efficiency: 5.31 N·m, 12% to spare');
       // The elbow is nearer the grasp point than the shoulder, carries no motor, and so needs a smaller reduction.
-      await expect(result).toContainText(/counting the weight of MG996R metal gear servo \(TowerPro\), /);
+      await expect(result).toContainText(/counting the weight of Gripper actuator, /);
       await expect(result).not.toContainText('Elbow motor,');
       await expect(result).toContainText('for the 1 kg payload at 192 mm, read from the grasp point on Gripper body');
     },
@@ -790,31 +791,32 @@ export const prove: Actions = {
       await expect(short).toContainText(/Each jaw has to press with 18 N/);
       await expect(short).toContainText(/that is 5\.36 N on each jaw: short by 70%/);
       await expect(grip.getByRole('list', { name: 'Library servos that carry the grip' })).toContainText(/MG996R.*20\.2 N per jaw/);
-      // The stronger servo takes the place of the small one.
+      // The stronger servo takes the place of the small one, in the same place of the plan, so the plan still names it.
       await parts.getByRole('button', { name: 'Remove from assembly' }).click();
-      await parts.getByRole('button', { name: 'Library', exact: true }).click();
-      await type(parts.getByRole('searchbox', { name: 'Search parts' }), 'MG996R');
-      await parts.getByRole('option', { name: /MG996R/ }).first().click();
-      await parts.getByRole('button', { name: 'Insert', exact: true }).click();
       await parts.getByRole('button', { name: 'Close standard parts' }).click();
-      await joinFaces(page, ['Gripper body', '+X face'], ['MG996R metal gear servo (TowerPro)', '\u2212X face'], 'Fastened');
-      const strong = await checkStandardPart(page, /^MG996R/);
-      const holds = strong.getByRole('region', { name: /^The grip of MG996R/ });
+      await chooseStandardPart(page, 'Gripper actuator', 'MG996R', /MG996R/);
+      await parts.getByRole('button', { name: 'Use this part' }).click();
+      const place = nodePanel(page).getByRole('button', { name: 'Place in assembly' });
+      if (await place.isVisible()) await place.click();
+      await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
+      await joinFaces(page, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
+      const strong = await checkStandardPart(page, /^Gripper actuator/);
+      const holds = strong.getByRole('region', { name: /^The grip of Gripper actuator/ });
       await holds.scrollIntoViewIfNeeded();
       await said(page, 0.7);
       await type(holds.getByRole('combobox', { name: 'Pad friction (\u03bc)' }), '0.6');
       await type(holds.getByRole('textbox', { name: /^Width of the part/ }), '50');
       await holds.getByRole('button', { name: 'Check the grip' }).click();
-      await holds.getByRole('status', { name: /^Grip force for MG996R/ }).scrollIntoViewIfNeeded();
+      await holds.getByRole('status', { name: /^Grip force for Gripper actuator/ }).scrollIntoViewIfNeeded();
     },
     check: async (context) => {
       const { page, expect } = context;
-      const holds = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The grip of MG996R/ });
-      const force = holds.getByRole('status', { name: /^Grip force for MG996R/ });
+      const holds = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The grip of Gripper actuator/ });
+      const force = holds.getByRole('status', { name: /^Grip force for Gripper actuator/ });
       await expect(force).toContainText('Pass');
       await expect(force).toContainText(/Each jaw has to press with 18 N/);
       await expect(force).toContainText(/that is 20\.2 N on each jaw: 12% to spare/);
-      await expect(holds.getByRole('status', { name: /^Jaw travel for MG996R/ })).toContainText('Pass');
+      await expect(holds.getByRole('status', { name: /^Jaw travel for Gripper actuator/ })).toContainText('Pass');
       await beat(page, 2500);
       await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Close standard parts' }).click();
       await savedNamed(context, assembly);
@@ -1000,7 +1002,7 @@ export const prove: Actions = {
       // The payload rests on the torque of both motors and on the grip, and grip force is a need of its own.
       const needs = checks.getByRole('list', { name: 'Needs' }).getByRole('listitem');
       const payload = needs.filter({ has: page.getByRole('heading', { name: 'Payload', exact: true }) });
-      await expect(payload).toContainText(/All 3 checks that bear on it pass: Shoulder motor: torque for the joint it drives, Elbow motor: torque for the joint it drives, MG996R metal gear servo \(TowerPro\): grip force against the payload/);
+      await expect(payload).toContainText(/All 3 checks that bear on it pass: Shoulder motor: torque for the joint it drives, Elbow motor: torque for the joint it drives, Gripper actuator: grip force against the payload/);
       await expect(needs.filter({ has: page.getByRole('heading', { name: 'Grip force', exact: true }) })).toContainText('Pass');
       await expect(checks.getByRole('list', { name: 'Checks' })).toContainText(/bolted joint[\s\S]*Not checked/);
     },
