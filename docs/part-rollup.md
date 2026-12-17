@@ -20,7 +20,7 @@ Below those, **Recorded on this part** lists decisions recorded on the part itse
 
 ## A bought part
 
-A library part (a screw, a motor, a servo, a driver) is bought as it is, so there is no document of it to open. Its component's panel in the assembly has the same **How the design uses this part** button instead, and the page opens beside the assembly with the part's name at the top. It lists the same rows, read from the same project, for the assembly on screen: how the part is used, the decisions about it with what they rest on, the needs they serve, the checks they link and the wires that end on it. The assembly is the one in front of you, so it has no **Open** button. A decision or wire not yet saved is read as it stands. Reading it changes nothing.
+A library part (a screw, a motor, a servo, a driver) is bought as it is, so there is no document of it to open. Its component's panel in the assembly has the same **How the design uses this part** button instead, and the page opens beside the assembly with the part's name at the top. It lists the same rows, read from the same project, for every assembly of the project that places the part: how the part is used, the decisions about it with what they rest on, the needs they serve, the checks they link and the wires that end on it. The assembly on screen is already open, so its rows have no **Open** button; any other assembly that places the part has one. A decision or wire not yet saved is read as it stands. Reading it changes nothing.
 
 ![The page of a bought stepper driver, read beside the assembly: its decision backed by the driver check, the check it rests on, and the wires that end on it](screenshots/part-rollup-bought-part-1440x900.png)
 

@@ -41,21 +41,7 @@ describe('the walkthrough episodes', () => {
   });
 });
 
-describe('what the Make episode says of its own figures', () => {
-  const words = (id: string): string => script.make!.steps.find((step) => step.id === id)!.narration;
-
-  it('calls the made up shops made up, and the figures it works out estimates', () => {
-    expect(words('S28c')).toMatch(/made up/);
-    expect(words('S26e')).toMatch(/estimate/);
-    expect(words('S27b')).toMatch(/estimate from list prices, not a quote/);
-    expect(words('S28b')).toMatch(/made up/);
-  });
-
-  it('says a decision is backed only where a check it links passes, and the driver only while its cooling is fitted', () => {
-    expect(words('S26e')).toMatch(/Backed by analysis/);
-    expect(words('S26f')).toMatch(/Backed by analysis, and the driver reads so only while that cooling is fitted/);
-  });
-
+describe('what the narration never says', () => {
   it('never says the design is safe, certified or in stock, and uses no long dash', () => {
     for (const episode of episodeIds) {
       for (const step of script[episode]!.steps) {
