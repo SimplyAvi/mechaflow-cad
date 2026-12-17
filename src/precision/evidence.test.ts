@@ -227,6 +227,10 @@ describe('working the user did, and where a check cannot be read', () => {
     const reading = read(arm, checksOf(arm));
     expect(reading.rows[0]).toMatchObject({ state: 'pass', caution: expect.stringMatching(/^Releasing the stop can bring motor power back on its own/) });
     expect(evidenceLine(reading.rows)).toMatch(/^Analysis result: Stop in the motor power path \(advisory\), Pass - read first; /);
+
+    const markdown = toMarkdown(buildReport(reportInput(arm, checksOf(arm))));
+    expect(markdown).toMatch(/\| Stop in the motor power path \(advisory\) \| Pass - read first \|/);
+    expect(markdown).toContain('Stop in the motor power path (advisory), Pass - read first. Releasing the stop');
   });
 
   it('offers only checks whose identity survives editing the design', () => {
