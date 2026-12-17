@@ -93,8 +93,14 @@ export const wire: Actions = {
     actions: async ({ page }) => {
       const panel = await openWiring(page);
       await said(page, 0.15);
-      await panel.getByText('Motor leads: A+, A-, B+, B-').scrollIntoViewIfNeeded();
+      // Both motors list their leads; the shoulder motor's are the first.
+      await panel.getByText('Motor leads: A+, A-, B+, B-').first().scrollIntoViewIfNeeded();
       await said(page, 0.64);
+      // With two motors there is more than one pair to join, so the two ends are chosen.
+      const form = panel.getByRole('form', { name: 'Connect pins' });
+      for (const [end, connector] of [[0, 'Base plate \u00b7 Phases'], [1, `${motor} \u00b7 Motor leads`]] as const) {
+        await form.getByRole('combobox').nth(end).selectOption({ label: connector });
+      }
       await panel.getByRole('button', { name: 'Connect 4 pins' }).click();
       await panel.getByRole('table', { name: 'Nets' }).waitFor();
       await said(page, 0.78);

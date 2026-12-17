@@ -30,6 +30,24 @@ export function componentBounds(assembly: AssemblyDocument, instanceId: string, 
   return new Box3(new Vector3(...min), new Vector3(...max)).applyMatrix4(poseMatrix(instance));
 }
 
+/** How far a component's solid reaches along a world direction, low and high, from the eight corners of its box in
+ * place. Unlike the world bounding box, it stays exact when the component is turned out of line with the axes. */
+export function componentSpanAlong(assembly: AssemblyDocument, instanceId: string, direction: Vector3, rebuilt?: Rebuilt): [number, number] {
+  const instance = assembly.instances.find(item => item.id === instanceId)!;
+  const part = partOf(assembly, instanceId);
+  const { min, max } = solidExtent((solidFeature(part, rebuilt) ?? baseFeature(part))!);
+  const pose = poseMatrix(instance);
+  const along = [0, 1].flatMap(x => [0, 1].flatMap(y => [0, 1].map(z =>
+    new Vector3(x ? max[0] : min[0], y ? max[1] : min[1], z ? max[2] : min[2]).applyMatrix4(pose).dot(direction))));
+  return [Math.min(...along), Math.max(...along)];
+}
+
+/** A component's own size in millimetres, the sides of its solid's box. It does not change as the component is turned or carried. */
+export function componentSize(assembly: AssemblyDocument, instanceId: string, rebuilt?: Rebuilt): Vec3 {
+  const { min, max } = solidExtent((solidFeature(partOf(assembly, instanceId), rebuilt) ?? baseFeature(partOf(assembly, instanceId)))!);
+  return [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+}
+
 const INSERT_GAP_MM = 20;
 
 /** A part carried to where it would mate: what the mate is, and what it is called. */
