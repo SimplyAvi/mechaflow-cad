@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { runChecks } from '../checks/run';
 import type { CheckEntry, CheckInput } from '../checks/types';
-import { insertPart, type AssemblyDocument, type NetPin } from '../precision/documents';
+import { insertPart, resolvePart, type AssemblyDocument, type NetPin } from '../precision/documents';
 import { connectPins, updateNet } from '../precision/wiring';
 import { wireRating } from '../precision/wireRatings';
 import { chosen, node, placedArm } from '../test/armFixtures';
@@ -12,6 +12,7 @@ import { plate } from '../test/wiringFixtures';
 import { METRIC, US_CUSTOMARY } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { choosePart } from './breakdown';
+import { libraryPartDocument } from './part';
 import { itemById, sourceById, type LibraryItem, type Rating } from './catalog';
 import { lowestEfficiency, railHeads, STEPPER_ALLOWANCE, windingVoltage } from './powerBudget';
 import { standardRecord } from './records';
@@ -263,6 +264,24 @@ describe('the fuse against the wire', () => {
     expect(entry.state).toBe('not-checked');
     expect(entry.why).toMatch(/Terminal block is not a library part, so the wires beyond it and what it draws are not known/);
     expect(entry.why).not.toMatch(/may carry 13 A/);
+  });
+
+  it('is Not checked, never Pass, when a library part it cannot follow the rail through sends the motor supply on to a thinner wire', () => {
+    // A 5 A limit switch cuts the motor supply on over-travel: the supply in on its common, out on a 22 AWG wire (9 A in the table) from its NO terminal.
+    const document = armed([], {}, assembly => {
+      let next = insertPart(assembly, libraryPartDocument('limit-switch-omron-ss-5gl-f'));
+      next = insertPart(next, plate('Fan', [40, 40, 10], [{ id: 'power', pins: ['V+', 'GND'], face: 'end' }]));
+      const cut = next.instances.at(-2)!;
+      const fan = next.instances.find(instance => instance.name === 'Fan')!;
+      const contacts = resolvePart(next, cut.reference).ports.find(port => port.pins.includes('NO'))!.id;
+      const vin = next.nets.find(entry => entry.name === '24 V switched')!.pins.find(entry => entry.pin === 'VIN')!;
+      next = connectPins(next, [[vin, { instanceId: cut.id, portId: contacts, pin: 'C' }], [{ instanceId: cut.id, portId: contacts, pin: 'NO' }, { instanceId: fan.id, portId: 'power', pin: 'V+' }]]);
+      return updateNet(next, next.nets.find(entry => entry.pins.some(pin => pin.instanceId === fan.id))!.id, { gaugeAwg: 22 });
+    });
+    const entry = fuse(document);
+    expect(entry.state).toBe('not-checked');
+    expect(entry.why).toMatch(/The library gives no current for .*limit switch.*, and the rail is not followed through it, so the wires beyond it are not known/i);
+    expect(entry.why).not.toMatch(/may carry 17 A/);
   });
 
   it('is Not checked when the fuse is not between a supply and its loads, or the library gives it no rating', () => {

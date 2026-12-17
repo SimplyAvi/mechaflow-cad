@@ -51,6 +51,8 @@ export interface Load {
   steps: string[];
   /** What the library does not give, so that the load cannot be counted. */
   missing: string[];
+  /** A part of a kind the budget does not know how to count: what it draws, and what it passes the rail on to, are not known. */
+  opaque?: true;
 }
 
 const stepNames = (names: string[]) => names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -180,7 +182,7 @@ function loadOf(context: Context, found: RailLoadPin, railV: number | null, dept
     return done('servo or motor', running?.limit ?? worst.limit, worst.limit, stall ? 'stall current' : 'rated current', steps);
   }
 
-  return done(item.name, null, null, '', [], [`The library gives no current for ${instance.name} on this rail`]);
+  return { ...done(item.name, null, null, '', [], [`The library gives no current for ${instance.name} on this rail`]), opaque: true };
 }
 
 /** A rail: its source, the loads on it and what the source is rated for. */
@@ -417,8 +419,13 @@ export function judgeFuse(assembly: AssemblyDocument, instance: AssemblyInstance
     return result('fail', reasons.join(' '), fix, wires, rows, steps);
   }
   const strangers = [...new Set(out.walk.unknown.map(found => found.instance.name))];
-  if (strangers.length) {
-    return result('not-checked', `${stepNames(strangers)} ${strangers.length > 1 ? 'are not library parts' : 'is not a library part'}, so the wires beyond ${strangers.length > 1 ? 'them' : 'it'} and what ${strangers.length > 1 ? 'they draw' : 'it draws'} are not known. A fuse is not passed while a wire it protects is not known.`,
+  const opaque = [...new Set(loads.filter(load => load.opaque).map(load => load.name))];
+  if (strangers.length || opaque.length) {
+    const reasons = [
+      ...strangers.length ? [`${stepNames(strangers)} ${strangers.length > 1 ? 'are not library parts' : 'is not a library part'}, so the wires beyond ${strangers.length > 1 ? 'them' : 'it'} and what ${strangers.length > 1 ? 'they draw' : 'it draws'} are not known.`] : [],
+      ...opaque.length ? [`The library gives no current for ${stepNames(opaque)}, and the rail is not followed through ${opaque.length > 1 ? 'them' : 'it'}, so the wires beyond ${opaque.length > 1 ? 'them' : 'it'} are not known.`] : [],
+    ];
+    return result('not-checked', `${reasons.join(' ')} A fuse is not passed while a wire it protects is not known.`,
       'Choose a library part for it, or check the wires beyond it by hand.', wires, rows, steps);
   }
   if (unrated.length) {
