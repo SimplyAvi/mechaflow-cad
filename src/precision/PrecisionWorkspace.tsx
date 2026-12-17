@@ -57,12 +57,16 @@ import { probeChannel, ResultLegend } from '../solver/ResultLegend';
 import type { ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, useSolver } from '../solver/useSolver';
-import { ProblemsPanel, type CheckedPart } from './ProblemsPanel';
+import { ChecksPanel } from '../checks/ChecksPanel';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import { markedComponents, runChecks } from '../checks/run';
+import type { CheckMarkData } from '../checks/CheckMark';
+import type { CheckedPart, ShowTarget } from '../checks/types';
 import { ProcessPanel } from './ProcessPanel';
 import { PrintFilePanel } from '../print/PrintFilePanel';
 import type { SlicerApi } from '../print/slicerApi';
 import { ProfilesDialog } from './ProfilesDialog';
-import { useChecks, warningCount } from './useChecks';
+import { useChecks } from './useChecks';
 import { useMachineProfiles } from './useMachineProfiles';
 import { DecisionPanel } from './DecisionPanel';
 import { editDocument } from './documentFile';
@@ -227,7 +231,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'problems' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -431,7 +435,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   if (shownDocument !== activeDocument?.id) {
     setShownDocument(activeDocument?.id);
     setExploded(false);
-    // A study, decisions, analyses, process setup or print file belong to the document being left; references, parts and problems do not.
+    // A study, decisions, analyses, process setup or print file belong to the document being left; references, parts and checks do not.
     setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
@@ -722,7 +726,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const exported = side === 'print-file' && part?.body && !isStandardPart(part) ? part : undefined;
   const openPrintFile = () => { setSide('print-file'); if (!roomForTree()) setTreeOpen(false); };
 
-  // The parts of your own on screen, once each, for the Problems panel and its count.
+  // The parts of your own on screen, once each, for the Checks panel and its count.
   const shownAssembly = assembling.assembly;
   const onScreen: CheckedPart[] = part ? [{ part, instanceId: null }] : (shownAssembly?.instances ?? []).flatMap(instance => {
     const used = resolvePart(shownAssembly!, instance.reference);
@@ -732,7 +736,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const checkable = distinct.filter(item => item.part.manufacturing);
   const machineProfiles = useMachineProfiles(sharedDirectory);
   const processChecks = useChecks(checkable.map(item => item.part), assembling.rebuilt, machineProfiles.own);
-  const problemsOpen = side === 'problems' && activeDocument !== undefined;
+  const checksOpen = side === 'checks' && activeDocument !== undefined;
   /** How the open part, or a part about to be exported, was checked. */
   const checkedPart = part ? processChecks.get(part.versionId) : undefined;
   /** The profile the editor opens on, or the printer it is to add, while it is open. */
@@ -776,6 +780,62 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const solvedRun = (documentId: string, study: Study) => {
     const state = solver.states.get(solveKey(documentId, study.id));
     return state?.phase === 'solved' ? state : study.solvedResult;
+  };
+  const safetyFactor = requiredSafetyFactor(charter);
+  // Every provider reads the open design; the answer is kept until something it reads changes.
+  const checkStamp = activeDocument ? [
+    ...distinct.map(item => assembling.rebuilt(item.part)?.revision ?? ''),
+    ...studiesOf(activeDocument).map(study => {
+      const studied = subjectOf(activeDocument, study.instanceId);
+      return studied ? Object.keys(modeling.facesOf(studied.part).known)[0] : '';
+    }),
+    ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
+  ].join() : '';
+  const checkReport = useMemo(() => activeDocument ? runChecks({
+    document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, safetyFactor,
+    stated: statedNeeds(activeDocument, charter), facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
+    unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
+    solvedRun: study => solvedRun(activeDocument.id, study),
+  }) : null,
+  // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [activeDocument, charter, system, library.view, safetyFactor.value, solver.states, checkStamp]);
+  const componentChecks = useMemo(() => checkReport ? markedComponents(checkReport) : new Map<string, CheckMarkData>(), [checkReport]);
+  // A node stands for the components placed for it; it is marked as the worst of them.
+  const nodeChecks = new Map(treeParts.flatMap(({ entry, model }) => {
+    const found = model.instances.flatMap(instance => componentChecks.get(instance.id) ?? []);
+    if (!found.length) return [];
+    return [[entry.node.id, { state: found.some(mark => mark.state === 'fail') ? 'fail' as const : 'out-of-date' as const, titles: found.flatMap(mark => mark.titles) }] as const];
+  }));
+  /** Take the user to what a check is about. */
+  const showFace = (subject: CheckedPart, element: string) => modeling.select({ kind: 'solid', id: subject.instanceId ?? subject.part.body!.id, element });
+  const showCheck = (target: ShowTarget) => {
+    switch (target.kind) {
+      case 'component': modeling.select({ kind: 'solid', id: target.instanceId }); break;
+      case 'face': {
+        const subject = distinct.find(item => item.part.id === target.partId && item.instanceId === target.instanceId);
+        if (subject) showFace(subject, target.faceKey);
+        break;
+      }
+      case 'study':
+        if (target.instanceId) modeling.select({ kind: 'solid', id: target.instanceId });
+        modeling.setStudying({ instanceId: target.instanceId });
+        break;
+      case 'ratings':
+        openParts('check');
+        break;
+      case 'setup': {
+        const subject = distinct.find(item => item.part.id === target.partId && item.instanceId === target.instanceId);
+        if (!subject) break;
+        if (subject.instanceId) void documents.openPart(subject.part);
+        else openSetup();
+        break;
+      }
+      case 'design':
+        setDock('model');
+        setTreeOpen(true);
+        break;
+    }
   };
   const projectWide = () => projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document));
   /** Put fabrication recommendations in the part's own queue, opening the part if need be. */
@@ -826,8 +886,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       documents.announce('');
       openOverlay({ drawing: modeling.part.id });
     },
-    problemsOpen, problems: warningCount(processChecks), onToggleProblems: () => {
-      setSide(problemsOpen ? null : 'problems');
+    checksOpen, toFix: checkReport?.toFix ?? 0, onToggleChecks: () => {
+      setSide(checksOpen ? null : 'checks');
       if (!roomForTree()) setTreeOpen(false);
     },
     analysesOpen: analyzed !== null, onToggleAnalyses: () => {
@@ -958,7 +1018,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || problemsOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || checksOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -977,7 +1037,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
             onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
           }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts}
+          <FeatureTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts} checks={componentChecks} nodeChecks={nodeChecks}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}
             onOpenNode={id => {
               const found = treeParts.find(item => item.entry.node.id === id);
@@ -1117,10 +1177,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onPrintFile={openPrintFile} onClose={closeSetup} />}
       {exported && <PrintFilePanel key={exported.id} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
         announce={documents.announce} onSetup={openSetup} onClose={closeSetup} />}
-      {problemsOpen && <ProblemsPanel parts={checkable} unchosen={distinct.filter(item => !item.part.manufacturing && item.part.body).length}
-        assembly={activeDocument.kind === 'assembly'} checks={processChecks}
-        onShow={(subject, element) => modeling.select({ kind: 'solid', id: subject.instanceId ?? subject.part.body!.id, element })}
-        onOpen={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
+      {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
+        safetyFactor={safetyFactor} canSetSafetyFactor={Boolean(projects.active && charter)}
+        onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
+          current => current && withRequiredSafetyFactor(current, value))}
+        onShow={showCheck} onShowFace={showFace}
+        onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
         instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
@@ -1173,7 +1235,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         const study = document && studiesOf(document).find(item => item.id === studyId);
         return study && solvedRun(documentId, study);
       },
-      printers: machineProfiles.own,
+      printers: machineProfiles.own, checks: checkReport ?? undefined,
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectWide(), date: new Date().toISOString().slice(0, 10), units: unitsFor(system),
     }} />}

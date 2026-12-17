@@ -90,8 +90,8 @@ export const prove: Actions = {
       await expect(print.getByRole('list', { name: 'Printability checks' }).getByRole('listitem').first()).toBeVisible();
       await expect(print.getByRole('region', { name: 'Print estimate' })).toContainText('Estimate, not a quote');
       await ribbonTab(page, 'Analyze');
-      await page.getByRole('button', { name: /^Problems/ }).click();
-      await expect(page.getByRole('region', { name: 'Problems', exact: true })).toContainText(/nothing to fix/i);
+      await page.getByRole('button', { name: /^Checks/ }).click();
+      await expect(page.getByRole('region', { name: 'Checks', exact: true })).toContainText(/nothing to fix/i);
       await beat(page, 2000);
       await page.getByRole('button', { name: 'Print setup and checks' }).click();
     },

@@ -1,0 +1,48 @@
+/* The Checks panel and its marks. Scoped to .precision-app like the rest of the workspace.
+ * The state is always in words and a glyph as well as colour. */
+.precision-app .checks-summary { margin: 0 0 8px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.precision-app .checks-summary.has-fixes { color: var(--pw-over); }
+.precision-app .checks-panel .study-body h3 { margin: 14px 0 6px; }
+
+.check-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.check-row { padding: 7px 9px; border: 1px solid var(--pw-line); border-left-width: 3px; border-radius: 8px; background: white; }
+.check-row.is-fail { border-left-color: var(--pw-over); }
+.check-row.is-out-of-date { border-left-color: var(--pw-amber); }
+.check-row.is-pass { border-left-color: #2c7a63; }
+.check-row.is-not-checked { border-left-color: var(--pw-muted); }
+.check-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.precision-app .check-head h4 { min-width: 0; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .check-meta { margin: 2px 0 0; color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.precision-app .check-why { margin: 3px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.precision-app .check-fix { margin: 3px 0 0; color: var(--pw-graphite); overflow-wrap: anywhere; }
+.precision-app .check-fix strong { margin-right: 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.precision-app .check-problem { margin: 4px 0 0; color: var(--pw-over); font-size: 11px; }
+.check-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; }
+.precision-app .check-source { color: var(--pw-muted); font-size: 11px; }
+.precision-app .check-actions button, .precision-app .check-setup { min-height: 24px; margin-left: auto; padding: 0 8px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.check-detail { margin-top: 6px; }
+.check-detail .study-records { margin-top: 4px; }
+.precision-app .check-setup { display: block; margin: 6px 0 0; }
+
+/* One tag for every state, here, in the tree and in the ribbon. */
+.check-state { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid var(--pw-muted); border-radius: 999px; color: var(--pw-graphite); font-size: 10px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.check-glyph::before { content: '○'; }
+.check-state.is-pass { border-color: #2c7a63; color: #1d5a48; }
+.check-state.is-pass .check-glyph::before { content: '✓'; }
+.check-state.is-fail { border-color: var(--pw-over); background: #fdeceb; color: #9c1f13; }
+.check-state.is-fail .check-glyph::before { content: '✕'; }
+.check-state.is-out-of-date { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
+.check-state.is-out-of-date .check-glyph::before { content: '↻'; }
+.check-state.is-not-checked { border-style: dotted; color: var(--pw-muted); }
+
+.checks-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 4px 6px; margin: 0 0 4px; padding: 8px 9px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }
+.checks-factor label { display: grid; gap: 2px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .checks-factor input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 30px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-variant-numeric: tabular-nums; }
+.precision-app .checks-factor input:disabled { opacity: 0.6; }
+.precision-app .checks-factor button { min-height: 30px; border-color: var(--pw-line); background: white; }
+.checks-factor .check-meta, .checks-factor .check-problem { grid-column: 1 / -1; }
+
+/* A mark on a row of the tree: the glyph alone, for the state is also in the row's description. */
+.check-state.is-compact { box-sizing: border-box; justify-content: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; }
+.precision-app .tree-row .tree-check { flex: none; margin-right: 4px; pointer-events: none; }
+.precision-app .system-check { margin-left: 6px; }

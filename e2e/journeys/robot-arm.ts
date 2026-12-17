@@ -76,6 +76,7 @@ export const robotArm: Journey = {
     shared.standardParts('arm'),
     shared.partPictures('arm'),
     shared.selectionCheck('arm'),
+    shared.checksPanel('arm'),
     shared.standardFasteners('arm'),
     shared.jointSizing('arm'),
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),

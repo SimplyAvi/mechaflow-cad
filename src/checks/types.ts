@@ -1,0 +1,127 @@
+/* The one vocabulary the Checks panel speaks. A need is something the user stated; a check
+ * is something that was worked out about the design. Each check says which needs it bears
+ * on, and a need is only as good as its checks: with none it is Not checked, never Pass.
+ * Nothing here is stored. See docs/checks.md. */
+
+import type { PartDocument, Study } from '../precision/documents';
+import type { StudyFaces } from '../solver/spec';
+import type { CadDocument } from '../precision/documents';
+import type { Rebuilt } from '../precision/partSolid';
+import type { LibraryView } from '../library/view';
+import type { PartCheck } from '../precision/useChecks';
+import type { SolveResult } from '../solver/api';
+import type { Units } from '../units/units';
+
+export type CheckState = 'pass' | 'fail' | 'not-checked' | 'out-of-date';
+
+/** The words the user sees, and the order the worst comes first. */
+export const stateLabels: Record<CheckState, string> = {
+  pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date',
+};
+export const stateOrder: readonly CheckState[] = ['fail', 'out-of-date', 'not-checked', 'pass'];
+export const worstOf = (states: readonly CheckState[]): CheckState | null =>
+  stateOrder.find(state => states.includes(state)) ?? null;
+
+/** What a need is judged by. Checks name the needs they bear on by these. */
+export type NeedId = 'payload' | 'reach' | 'cycle-time' | 'weight-limit' | 'budget' | 'safety-factor';
+
+/** Where "Show me" goes. The workspace decides how each is done. */
+export type ShowTarget =
+  /** A component of the open assembly. */
+  | { kind: 'component'; instanceId: string }
+  /** A part's face that broke a rule, opening the component if it is in an assembly. */
+  | { kind: 'face'; partId: string; instanceId: string | null; faceKey: string }
+  /** A component's study, with its result. */
+  | { kind: 'study'; instanceId: string | null }
+  /** The standard parts and what each is rated for. */
+  | { kind: 'ratings' }
+  /** The part's own process setup. */
+  | { kind: 'setup'; partId: string; instanceId: string | null }
+  /** The requirements and the mass of the open design, in the model panel. */
+  | { kind: 'design' };
+
+/** Something extra a row carries beyond the one line. */
+export type Detail = { kind: 'findings'; versionId: string; instanceId: string | null };
+
+export interface CheckEntry {
+  /** Stable across runs, so a row keeps its place and its marks. */
+  id: string;
+  title: string;
+  state: CheckState;
+  /** Why it has this state, in a sentence or two, with the figures. */
+  why: string;
+  /** What to do about it. Only where there is something to do. */
+  fix?: string;
+  show: ShowTarget;
+  /** The needs this check bears on. */
+  needs: NeedId[];
+  /** Components it concerns, so the tree can mark them. */
+  components: string[];
+  /** Where the answer comes from, such as "Rated limits". */
+  source: string;
+  detail?: Detail;
+}
+
+export interface NeedEntry {
+  id: string;
+  /** The requirement's id as the user stated it, or the setting. */
+  label: string;
+  /** What was stated: "1 kg". */
+  stated: string;
+  /** Where it came from: "You said", "Assumed", "Project setting". */
+  basis: string;
+  state: CheckState;
+  why: string;
+  fix?: string;
+  show: ShowTarget;
+  /** The checks that judge it. */
+  checks: string[];
+}
+
+/** A solved study: the saved result, or the one from this session, and what it was solved from. */
+export interface SolvedRun { fingerprint: string; result: SolveResult }
+
+/** Everything a check may read, so a provider is a pure function of it. */
+export interface CheckInput {
+  /** The open document. */
+  document: CadDocument;
+  units: Units;
+  library: LibraryView;
+  rebuilt: Rebuilt;
+  /** The project's required safety factor, and whether it is the default. */
+  safetyFactor: { value: number; basis: 'default' | 'set' };
+  /** What the design and the project state, by requirement id. */
+  stated: ReadonlyMap<string, StatedNeed>;
+  facesOf: (part: PartDocument) => StudyFaces;
+  solvedRun: (study: Study) => SolvedRun | undefined;
+  /** The parts of your own on screen, once each, with how their process rules came out. */
+  parts: CheckedPart[];
+  partChecks: ReadonlyMap<string, PartCheck>;
+  /** Modeled parts of your own with no process chosen. */
+  unchosen: number;
+}
+
+export interface StatedNeed { id: string; label: string; value: number | string; unit: string | null; basis: string }
+
+export interface CheckedPart {
+  part: PartDocument;
+  /** The first component that is this part, when an assembly is open. */
+  instanceId: string | null;
+}
+
+/** A source of checks. It registers itself once; later checks (fit, screw holes, motor
+ * torque, bolt joints) are added the same way and appear in the panel with no other change. */
+export interface CheckProvider {
+  id: string;
+  run: (input: CheckInput) => CheckEntry[];
+}
+
+export interface ChecksReport {
+  /** The open document the checks are of. */
+  documentName: string;
+  needs: NeedEntry[];
+  checks: CheckEntry[];
+  /** How many checks are Fail or Out of date: what the ribbon counts. */
+  toFix: number;
+  counts: Record<CheckState, number>;
+}

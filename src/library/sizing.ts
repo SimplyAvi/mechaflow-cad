@@ -16,6 +16,7 @@ import { componentBounds } from '../precision/useAssembly';
 import { items, type LibraryItem } from './catalog';
 import { holesOf } from './fasteners';
 import { checkSelection, checkText, DEFAULT_SAFETY_FACTOR, type Check } from './selection';
+import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const SIZING_RECIPE = 'fastener-sizing';
@@ -252,7 +253,7 @@ function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], 
   });
   const changes: AssemblyChange[] = results
     .filter(({ screw, demand }) => screw.instance.demand?.axialN !== demand.axialN || screw.instance.demand?.shearN !== demand.shearN)
-    .map(({ screw, demand }) => ({ collection: 'instances', before: screw.instance, after: { ...screw.instance, demand } }));
+    .map(({ screw, demand }) => ({ collection: 'instances', before: screw.instance, after: { ...screw.instance, demand, metadata: { ...screw.instance.metadata, [LOADS_FROM]: LOADS_FROM_SIZING } } }));
   if (!changes.length) return null;
 
   const checksOf = (quantity: 'axialN' | 'shearN') => worstOf(results.flatMap(({ result }) => result.checks.filter(check => check.quantity === quantity)));

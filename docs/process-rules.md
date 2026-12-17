@@ -1,6 +1,6 @@
 # Printer and machine profiles, and process rules
 
-A custom part can be given a manufacturing process: FDM, SLA or SLS 3D printing, CNC milling, sheet metal, sand casting or injection molding. The process setup on the part and the **Problems** panel, which covers every part of your own in the open document, list each rule with the value measured on the solid, the limit, and where the limit comes from.
+A custom part can be given a manufacturing process: FDM, SLA or SLS 3D printing, CNC milling, sheet metal, sand casting or injection molding. The process setup on the part and the **Checks** panel (see [checks.md](checks.md)), which covers every part of your own in the open document, list each rule with the value measured on the solid, the limit, and where the limit comes from.
 
 ## Limits and their sources
 
