@@ -275,6 +275,8 @@ export class SceneController {
   private invalidate = () => {
     if (this.disposed) return;
     this.canvas.dataset.sceneReady = 'false';
+    // Where the selection can be grabbed belongs to the frame drawn; until the next one it is not known.
+    delete this.canvas.dataset.grabPoint;
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;

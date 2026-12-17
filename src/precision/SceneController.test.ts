@@ -100,6 +100,26 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('never reports where the previous selection can be grabbed once the selection has changed', () => {
+    const w = workspace();
+    w.scene.setSelected('left');
+    w.flush();
+    const left = w.canvas.dataset.grabPoint;
+    expect(left).toMatch(/^[\d.]+,[\d.]+$/);
+    // Until the scene is drawn again the readout is absent, not the old part's point.
+    w.scene.setSelected('right');
+    expect(w.canvas.dataset.grabPoint).toBeUndefined();
+    w.flush();
+    expect(w.canvas.dataset.grabPoint).toMatch(/^[\d.]+,[\d.]+$/);
+    expect(w.canvas.dataset.grabPoint).not.toBe(left);
+    // The same goes for a view that is about to change.
+    w.resize(900, 700);
+    w.scene.setSelected('right');
+    w.scene.fit();
+    expect(w.canvas.dataset.grabPoint).toBeUndefined();
+    w.scene.dispose();
+  });
+
   it('steps through solids from either end and clears with Escape', () => {
     const w = workspace();
     w.press(']');
