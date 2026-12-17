@@ -1233,6 +1233,78 @@ export const decisionEvidence = (id: string, sentence: string, kind: RegExp): St
   },
 });
 
+/** What the assembly says about a part is on the part's own page: a decision recorded about a component in the assembly, with what it
+ * rests on, the need it serves and the assembly that holds it, listed under "How the design uses this part". Reading it changes
+ * neither the part nor its revision. */
+export const partRollup = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.part-rollup`,
+  title: 'A part\'s page lists what the assembly says about it: the decision about it with its state, the need it serves and the assembly, without changing the part',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const queue = await propose(context, 'A mounting plate 40 x 30 mm with M4 holes, 3 mm thick');
+    await proposal(queue, 'Mounting plate with M4 holes').press('Accept');
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+    await nameDocument(context, 'Rollup plate');
+    await saveDocumentNamed(context, 'Rollup plate');
+
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const design = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(design, sentence, 'Continue');
+    await design.getByRole('radio', { name: kind }).check();
+    await design.getByRole('button', { name: 'Create blank design' }).click();
+    await expect(design).toBeHidden();
+    await nameDocument(context, 'Rollup rig');
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    await dialog.getByRole('button', { name: /^Rollup plate/ }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+
+    // The choice is recorded in the assembly, about the plate's component, and the form says where it will show.
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Decisions').click();
+    const panel = page.getByRole('region', { name: 'Decisions for Rollup plate' });
+    await panel.getByRole('button', { name: 'Compare materials' }).click();
+    await panel.getByRole('checkbox', { name: /Aluminum 6061-T6\s*CNC/ }).check();
+    await panel.getByRole('checkbox', { name: /PETG.*\s*FDM/ }).check();
+    await panel.getByRole('group', { name: /^Generic PETG.*, FDM/ }).getByRole('radio', { name: 'Choose this' }).check();
+    await panel.getByRole('textbox', { name: 'Why this choice' }).fill('Printable in a classroom and light enough for the motor.');
+    await panel.getByRole('textbox', { name: /^Why not Aluminum 6061-T6/ }).fill('Needs a machine shop.');
+    await panel.getByRole('checkbox', { name: /^Payload:.*Rollup rig/ }).check();
+    await expect(panel).toContainText('shows on the part\'s page, under How the design uses this part');
+    await expect(panel).toContainText('It does not change the part\'s material or process');
+    await panel.getByRole('button', { name: 'Record decision' }).click();
+    await expect(panel.getByRole('list', { name: 'Recorded decisions' })).toContainText('Which material and process for Rollup plate?');
+    await saveDocumentNamed(context, 'Rollup rig');
+
+    // The part's own page says so, though nothing was recorded on the part.
+    await page.getByRole('button', { name: 'Open part', exact: true }).click();
+    const card = page.getByRole('region', { name: 'Active document' });
+    const revision = await card.getByText(/^Isolated part · revision \d+$/).textContent();
+    await card.getByRole('button', { name: 'How the design uses this part' }).click();
+    const rollup = page.getByRole('region', { name: 'How the design uses Rollup plate' });
+    const held = rollup.getByRole('region', { name: 'In Rollup rig' });
+    await expect(held.getByRole('heading', { name: 'Which material and process for Rollup plate?' })).toBeVisible();
+    await expect(held).toContainText('Chose Generic PETG printed polymer, FDM 3D printing of 2 considered');
+    await expect(held).toContainText('Chosen by you, not analyzed.');
+    await expect(held).toContainText('Printable in a classroom and light enough for the motor.');
+    await expect(held.getByRole('list', { name: /^Needs this part serves/ })).toContainText('Payload:');
+    await expect(held.getByRole('button', { name: 'Open Rollup rig' })).toBeVisible();
+    await expect(held).not.toContainText(/approved/i);
+    // Viewing it did not change the part: same revision, still saved.
+    await expect(card.getByText(/^Isolated part · revision \d+$/)).toHaveText(revision!);
+    await expect(card.getByText('Saved', { exact: true })).toBeVisible();
+
+    // It leads back to the assembly where the decision is.
+    await held.getByRole('button', { name: 'Open Rollup rig' }).click();
+    await expect(page.getByRole('region', { name: 'Active document' }).getByRole('textbox', { name: 'Document name' })).toHaveValue('Rollup rig');
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const standardNode = (id: string, sentence: string, kind: RegExp, node: string): Step => ({
   id: `${id}.standard-node`,
   title: 'A standard part in the part tree is filled from the parts library',

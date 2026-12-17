@@ -759,6 +759,28 @@
 .precision-app .document-home p { min-width: 0; color: var(--pw-muted); font-size: 11px; overflow-wrap: anywhere; }
 .precision-app .document-home button { min-height: 30px; padding: 3px 9px; border-color: var(--pw-line); }
 
+/* How the design uses this part: read-only, under the part's own properties. */
+.part-use { font-size: 12px; }
+.part-use-assembly button:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.part-use-assembly { margin-top: 8px; padding: 8px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; }
+.part-use-assembly-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.precision-app .part-use h4 { margin: 0; min-width: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.precision-app .part-use h5 { margin: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.precision-app .part-use h5.part-use-label { margin: 8px 0 2px; color: var(--pw-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.precision-app .part-use p { margin: 2px 0 0; color: var(--pw-graphite); font-size: 11px; overflow-wrap: anywhere; }
+.precision-app .part-use .part-use-note, .precision-app .part-use .part-use-empty { color: var(--pw-muted); }
+.part-use-list, .part-use-evidence { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.part-use-list > li { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.part-use-list small { display: block; color: var(--pw-muted); font-size: 11px; }
+.part-use-decision { padding: 4px 0 6px; border-bottom: 1px solid #eef1f4; }
+.part-use-decision:last-child { border-bottom: 0; }
+.part-use-evidence { margin-top: 4px; font-size: 11px; }
+.part-use-evidence li { overflow-wrap: anywhere; }
+.precision-app .part-use .decision-standing-line.is-unread { border-left-color: var(--pw-muted); color: var(--pw-muted); }
+.precision-app .part-use .decision-standing-line { margin-top: 3px; }
+.precision-app .part-use-assembly button { min-height: 28px; padding: 2px 10px; border-color: var(--pw-line); background: white; font-size: 11px; }
+.precision-app .part-use-assembly .part-use-show { margin-left: 6px; min-height: 24px; padding: 0 8px; }
+
 /* Review: the tree scrolls above the node being decided, which stays in sight. */
 .precision-queue.has-tree { overflow: hidden; }
 .precision-queue.has-tree .queue-heading, .precision-queue.has-tree .queue-note { flex: none; }

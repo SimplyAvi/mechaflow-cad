@@ -436,7 +436,7 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
             <input type="checkbox" checked={applyChoice} onChange={event => setApplyChoice(event.target.checked)} />
             Also set it on the part
           </label>}
-          {document.kind === 'assembly' && !design && mode !== 'other' && <p className="study-empty">Recording changes no part. Open the part to set what you chose.</p>}
+          {document.kind === 'assembly' && !design && mode !== 'other' && <p className="study-empty">This is kept in the assembly and shows on the part's page, under How the design uses this part. It does not change the part's material or process: open the part to set what you chose.</p>}
         </>}
 
         {problem && <p className="study-problem" role="alert">{problem}</p>}

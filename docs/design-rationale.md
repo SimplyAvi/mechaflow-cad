@@ -10,7 +10,7 @@ Open a part, or select a component in an assembly, and choose **Decisions** on t
 | Sweep a dimension | 2 to 8 sizes of one extrusion depth, hole diameter, fillet radius or chamfer distance, each rebuilt by the geometry kernel. |
 | Record another choice | Options you name yourself, with no figures. |
 
-Choose one option, say why, and say why not each of the others. A decision links to the requirements it serves and the references it relies on. **Also set it on the part** (open parts only) applies the choice; recording from an assembly changes no part.
+Choose one option, say why, and say why not each of the others. A decision links to the requirements it serves and the references it relies on. **Also set it on the part** (open parts only) applies the choice; recording from an assembly changes no part, and the decision shows on that part's page under [How the design uses this part](part-rollup.md).
 
 Revising keeps the earlier choices in the record's history. A record whose part, material or study has changed since is marked, not silently updated. The record format is in the [document schema](document-schema.md#decisions).
 
