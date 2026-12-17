@@ -426,7 +426,7 @@ export function judgeFuse(assembly: AssemblyDocument, instance: AssemblyInstance
       ...opaque.length ? [`The library gives no current for ${stepNames(opaque)}, and the rail is not followed through ${opaque.length > 1 ? 'them' : 'it'}, so the wires beyond ${opaque.length > 1 ? 'them' : 'it'} are not known.`] : [],
     ];
     return result('not-checked', `${reasons.join(' ')} A fuse is not passed while a wire it protects is not known.`,
-      'Choose a library part for it, or check the wires beyond it by hand.', wires, rows, steps);
+      [...strangers.length ? [`Choose a library part for ${stepNames(strangers)}.`] : [], ...opaque.length ? [`Wire ${stepNames(opaque)} off the fused rail.`] : [], 'Or check the wires beyond by hand.'].join(' '), wires, rows, steps);
   }
   if (unrated.length) {
     return result('not-checked', `${stepNames(unrated.map(wire => `${wire.name} is ${wire.gaugeAwg} AWG at ${wire.insulationC} °C, which the ampacity table has no rating for`))}. A fuse is not passed while a wire it protects has no rating.`,

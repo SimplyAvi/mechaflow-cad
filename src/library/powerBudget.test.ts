@@ -263,6 +263,7 @@ describe('the fuse against the wire', () => {
     const entry = fuse(document);
     expect(entry.state).toBe('not-checked');
     expect(entry.why).toMatch(/Terminal block is not a library part, so the wires beyond it and what it draws are not known/);
+    expect(entry.fix).toBe('Choose a library part for Terminal block. Or check the wires beyond by hand.');
     expect(entry.why).not.toMatch(/may carry 13 A/);
   });
 
@@ -282,6 +283,7 @@ describe('the fuse against the wire', () => {
     expect(entry.state).toBe('not-checked');
     expect(entry.why).toMatch(/The library gives no current for .*limit switch.*, and the rail is not followed through it, so the wires beyond it are not known/i);
     expect(entry.why).not.toMatch(/may carry 17 A/);
+    expect(entry.fix).toMatch(/^Wire .*limit switch.* off the fused rail\. Or check the wires beyond by hand\.$/i);
   });
 
   it('is Not checked when the fuse is not between a supply and its loads, or the library gives it no rating', () => {
