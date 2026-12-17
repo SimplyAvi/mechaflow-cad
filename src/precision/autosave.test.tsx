@@ -148,6 +148,23 @@ describe('autosave of unsaved changes (plan A1)', () => {
     expect(recovery()).toBeNull();
   });
 
+  it('names the documents, the one worked on last first, and shows it after Restore', async () => {
+    const store = project(), first = await store.mount();
+    ribbon('New part');
+    rename('Older');
+    await autosaved();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    ribbon('New part');
+    rename('Newer');
+    await waitFor(() => expect(store.copied()).toContain('Newer'), { timeout: 4000 });
+    first.unmount();
+
+    await store.mount();
+    expect(recovery()).toHaveTextContent(/in Newer and Older\./);
+    fireEvent.click(within(recovery()!).getByRole('button', { name: 'Restore' }));
+    expect(screen.getByLabelText('Document name')).toHaveValue('Newer');
+  });
+
   it('makes no copy of a part nothing has been done to, and does not hold the page back for it', async () => {
     const store = project();
     await store.mount();

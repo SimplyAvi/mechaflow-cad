@@ -1270,6 +1270,13 @@ export const autosave = (id: string): Step => ({
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
+    // Earlier steps may have left unsaved work that is offered back; this step is about its own.
+    await expect(page.getByRole('switch', { name: 'Autosave' })).toBeVisible();
+    const offered = page.getByRole('region', { name: 'Recovered unsaved changes' });
+    if (await offered.count()) {
+      await offered.getByRole('button', { name: 'Discard' }).click();
+      await expect(offered).toHaveCount(0);
+    }
     await page.getByRole('button', { name: 'New part' }).first().click();
     const title = page.getByRole('textbox', { name: 'Document name' });
     const document = page.getByRole('region', { name: 'Active document' });

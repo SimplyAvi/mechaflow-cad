@@ -4,7 +4,7 @@ import { clockTime } from './useAutosave';
 export function RecoveryNotice({ at, names, onRestore, onDiscard }: {
   at: number; names: string[]; onRestore(): void; onDiscard(): void;
 }) {
-  const what = names.length === 1 ? names[0] : `${names.length} documents`;
+  const what = names.length <= 2 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
   return <section className="precision-recovery" aria-label="Recovered unsaved changes">
     <p>
       <strong>Recovered unsaved changes from {clockTime(at)}</strong> in {what}. Undo history is not restored.

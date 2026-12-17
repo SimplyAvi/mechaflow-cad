@@ -20,6 +20,7 @@ const draftOf = (tab: DocumentTab, savedAt: number): Draft => ({
   documentId: idOf(tab), savedAt, base: tab.token?.sha256 ?? null, baseline: tab.token ? null : tab.saved, file: tab.file,
 });
 
+interface Made { file: DocumentFile | null; at: number }
 export type AutosaveState = 'off' | 'idle' | 'pending' | 'saved' | 'failed';
 export interface Autosave {
   on: boolean;
@@ -44,19 +45,19 @@ export function useAutosave(
 ): Autosave {
   const [on, setOnState] = useState(storedOn);
   const [result, setResult] = useState<{ state: 'idle' | 'saved' | 'failed'; at: number | null; problem: string }>({ state: 'idle', at: null, problem: '' });
-  /** The file each copy was made from; null for a copy found waiting, which is ours to take away once the work is saved. */
-  const written = useRef(new Map<string, DocumentFile | null>());
+  /** What each copy was made from, and when that change was made; no file for a copy found waiting, which is ours to take away once the work is saved. */
+  const written = useRef(new Map<string, Made>());
   // What the screen shows of `written`, which changes only when a copy is made.
-  const [made, setMade] = useState<ReadonlyMap<string, DocumentFile | null>>(new Map());
+  const [made, setMade] = useState<ReadonlyMap<string, Made>>(new Map());
   const latest = useRef({ tabs, on, ready });
   useLayoutEffect(() => { latest.current = { tabs, on, ready }; });
   const report = useRef(settled);
   useLayoutEffect(() => { report.current = settled; });
 
   /** Whether the copies on disk differ from what is on screen. */
-  const differs = (current: DocumentTab[], enabled: boolean, made: ReadonlyMap<string, DocumentFile | null>) => {
+  const differs = (current: DocumentTab[], enabled: boolean, made: ReadonlyMap<string, Made>) => {
     const wanted = enabled ? current.filter(worthCopying) : [];
-    return wanted.some(tab => made.get(idOf(tab)) !== tab.file) || [...made.keys()].some(id => !wanted.some(tab => idOf(tab) === id));
+    return wanted.some(tab => made.get(idOf(tab))?.file !== tab.file) || [...made.keys()].some(id => !wanted.some(tab => idOf(tab) === id));
   };
 
   const copy = useCallback(() => {
@@ -66,10 +67,11 @@ export function useAutosave(
     const { tabs: current, on: enabled } = latest.current;
     const wanted = enabled ? current.filter(worthCopying) : [];
     const mine = new Set([...written.current.keys(), ...wanted.map(idOf)]);
-    const next = new Map(wanted.map(tab => [idOf(tab), tab.file]));
-    if (!differs(current, enabled, written.current)) return;
     const now = Date.now();
-    store.update(all => [...all.filter(draft => !mine.has(draft.documentId)), ...wanted.map(tab => draftOf(tab, now))])
+    // A copy keeps the time of the change it holds, so the newest work can be told apart.
+    const next = new Map<string, Made>(wanted.map(tab => [idOf(tab), { file: tab.file, at: written.current.get(idOf(tab))?.file === tab.file ? written.current.get(idOf(tab))!.at : now }]));
+    if (!differs(current, enabled, written.current)) return;
+    store.update(all => [...all.filter(draft => !mine.has(draft.documentId)), ...wanted.map(tab => draftOf(tab, next.get(idOf(tab))!.at))])
       .then(() => {
         written.current = next;
         setMade(next);
@@ -84,7 +86,7 @@ export function useAutosave(
   // A change is copied a moment after it, and removals at once: a document just saved needs no copy.
   useEffect(() => {
     if (!ready || !differs(tabs, on, written.current)) return;
-    const removing = !on || tabs.filter(worthCopying).every(tab => written.current.get(idOf(tab)) === tab.file);
+    const removing = !on || tabs.filter(worthCopying).every(tab => written.current.get(idOf(tab))?.file === tab.file);
     const timer = setTimeout(copy, removing ? 0 : AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [tabs, on, ready, copy]);
@@ -102,7 +104,7 @@ export function useAutosave(
   }, [copy]);
   useEffect(() => () => copy(), [copy]);
 
-  const adopt = (ids: string[]) => { for (const id of ids) if (!written.current.has(id)) written.current.set(id, null); };
+  const adopt = (ids: string[]) => { for (const id of ids) if (!written.current.has(id)) written.current.set(id, { file: null, at: Date.now() }); };
   const setOn = (value: boolean) => {
     try { window.localStorage.setItem(PREFERENCE, value ? 'on' : 'off'); } catch { /* kept for this visit */ }
     setOnState(value);

@@ -107,7 +107,8 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         }
         if (found) {
           const back = found.drafts.map(draft => ({ draft, tab: recoveredTab(draft, list.documents) }));
-          const offered = back.flatMap(({ draft, tab }) => tab ? [{ draft, tab }] : []);
+          // The one worked on last first: it is the one shown after Restore.
+          const offered = back.flatMap(({ draft, tab }) => tab ? [{ draft, tab }] : []).sort((a, b) => b.draft.savedAt - a.draft.savedAt);
           // A copy that holds nothing new is only clutter.
           const empty = new Set(back.filter(({ tab }) => !tab).map(({ draft }) => draft.documentId));
           if (empty.size) void copies.update(all => all.filter(draft => !empty.has(draft.documentId))).catch(() => {});
