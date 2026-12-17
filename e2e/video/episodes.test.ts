@@ -31,6 +31,10 @@ describe('the walkthrough episodes', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it('has Design look over the plan right after it accepts the breakdown', () => {
+    expect(script.design!.steps.map((step) => step.id)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S05b', 'S06', 'S07', 'S08', 'S09']);
+  });
+
   it('puts the wiring steps in Wire and the justification and shops in Make', () => {
     expect(script.wire!.steps.map((step) => step.id)).toEqual(['S23', 'S24', 'S24b', 'S24c', 'S24d', 'A1']);
     expect(script.make!.steps.map((step) => step.id)).toEqual(['S25', 'S26', 'S26b', 'S26c', 'S26d', 'S27', 'S28', 'S28b', 'S29', 'S30', 'S31', 'K1', 'K1b']);

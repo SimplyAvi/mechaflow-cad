@@ -9,7 +9,7 @@ import { acceptProposals } from '../precision/proposals';
 import { acceptableIds, builtTree, proposeSystemTree } from '../precision/systemTree';
 import { insertComponent } from '../precision/useAssembly';
 import { systemTemplates } from '../precision/systemTemplates';
-import { armPlanSize, spoken } from '../../e2e/video/plan';
+import { armPlanCounts, armPlanParts, armPlanSize, spoken } from '../../e2e/video/plan';
 import { planSize } from '../precision/DesignTree';
 import { choosePart, partsFitting, templateItemOf, unfilledNodes } from './breakdown';
 import { itemById } from './catalog';
@@ -141,5 +141,23 @@ describe('how many parts the plan has', () => {
     // Episode 1 states it, and so does the episode that counts parts against it.
     expect(statements.some(statement => statement.episode === 'design')).toBe(true);
     expect(statements.some(statement => statement.episode === 'prove')).toBe(true);
+  });
+
+  it('is split the way the Plan tab splits it, and the plan glance in episode 1 says that split and names the groups it shows', () => {
+    const { standard, made } = armPlanCounts();
+    expect(`${armPlanSize()} planned parts: ${standard} standard, ${made} to make.`).toBe(planSize(builtTree(tree())));
+    expect(standard + made).toBe(armPlanSize());
+    const glance = (JSON.parse(readFileSync(resolve(process.cwd(), 'e2e/video/script.json'), 'utf8')) as Record<string, { steps: { id: string; narration: string; expected: string }[] }>)
+      .design!.steps.find(step => step.id === 'S05b')!;
+    expect(glance.narration).toContain(`${spoken(standard)} of them standard parts to buy and ${spoken(made)} to make`);
+    expect(glance.expected).toContain(`${armPlanSize()} planned parts: ${standard} standard, ${made} to make`);
+    // The glance names what each group has, as the plan lists it: every part it names is in the template's group, and the other way round.
+    const said = (name: string) => glance.narration.toLowerCase().includes(name.toLowerCase());
+    const groupOf = (group: string) => armPlanParts().filter(part => part.group === group).map(part => part.name);
+    expect(groupOf('Wrist')).toEqual(['Wrist housing', 'Wrist pitch actuator', 'Wrist roll actuator', 'Tool flange']);
+    expect(groupOf('Gripper')).toEqual(['Gripper body', 'Gripper actuator', 'Drive pinion', 'Drive bearing', 'Left jaw', 'Right jaw', 'Left pad', 'Right pad']);
+    expect(groupOf('Electrical')).toEqual(electrical.map(([name]) => name));
+    for (const word of ['wrist', 'housing', 'two actuators', 'tool flange', 'gripper', 'body', 'finger drive', 'servo', 'pinion', 'bearing', 'two jaws', 'two pads',
+      'controller', 'two motor drivers', 'supply', 'converter', 'fuse', 'stop', 'relay', 'two end stops', 'plate', 'cable harness']) expect(said(word), word).toBe(true);
   });
 });

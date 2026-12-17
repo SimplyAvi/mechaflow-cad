@@ -2,6 +2,8 @@
 
 A script that is also a test: it builds a robot arm in the real app, one approved step at a time, and records it in four episodes (Design, Prove, Wire, Make). Each step is `{ id, narration, actions, expected result }`. The words are in [`e2e/video/script.json`](../e2e/video/script.json); the actions and checks are in `e2e/video/design.ts`, `prove.ts`, `wire.ts` and `make.ts`. The order of the episodes is the order of the keys in `script.json`, and the episodes are numbered from it. A step whose expectation fails stops the take and leaves a screenshot in `<out>/failures/`.
 
+The Design episode goes from the first sentence to a modeled base plate: a project with a purpose (the box that says every part will be 3D printed stays unticked), the charter accepted, the part breakdown proposed and accepted, then a look over the Plan tab. The plan glance (`S05b`) says what the tab counts, which is the count the Prove episode counts against, with how many parts are standard parts to buy and how many are made, and scrolls down the wrist, the gripper and the electronics as the words reach them. Last, the base plate is sketched, extruded and given a hole.
+
 The Prove episode is assembly-first: place, anchor, drag and mate the parts, check that they fit and export the assembly, then analyze the plate, check the motor and the screws, fix the one fit failure the bigger screw causes, and last print and draw the part. The first screws are M5 and a review changes them to M6, which is why the fit check fails once on camera.
 
 The Wire episode wires the arm. A controller connector goes on the underside of the base plate, and the library motor is wired to it through its own pins. The cable is drawn at its real size and checked against the parts: it fails where the plate has no opening, a pinned point gets a hole proposed and accepted, and the plate's drawing shows the callout. A current entered per wire gives a heat estimate, with its working. Autosave is shown by reloading with unsaved changes.
@@ -40,7 +42,7 @@ Step 3 is the exception. It opens the recorded slice in PrusaSlicer's G-code vie
 
 - **Words:** edit `script.json`, then run steps 1, 2 and 4. Only changed lines are spoken again. Read the narration against the screen: figures and claims must match what is shown, and estimates must be called estimates.
 - **Your own voice:** put `<out>/own-voice/<step id>.wav` next to the output and run step 1. It is used in place of the synthetic line, and the step is held for as long as it lasts.
-- **The plan's size:** the number of planned parts the episodes say (the Design episode names it, the Prove episode counts against it) is read from the arm template by `e2e/video/plan.ts`; a test (`src/library/electronicsPlan.test.ts`) fails if the narration says another number, so change the words when the template changes.
+- **The plan's size:** the number of planned parts the episodes say, and how many of them are standard and how many are made (the Design episode names them, the Prove episode counts against the total), are read from the arm template by `e2e/video/plan.ts`; a test (`src/library/electronicsPlan.test.ts`) fails if the narration says another number or leaves out a part the plan glance shows, so change the words when the template changes.
 - **A step:** give it an entry in `script.json` and an `actions` and `check` pair under the same id. Reuse the helpers in `e2e/journeys/shared.ts`.
 
 Sharp edges:
