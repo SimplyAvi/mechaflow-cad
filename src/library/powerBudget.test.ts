@@ -146,7 +146,8 @@ describe('the power budget of a rail', () => {
     expect(motor.state).toBe('not-checked');
     expect(motor.why).toMatch(/Fan is not a library part, so what it draws from the rail is not known/);
     const protecting = fuse(switched);
-    expect(protecting.state).toBe('pass');
+    expect(protecting.state).toBe('not-checked');
+    expect(protecting.why).toMatch(/Fan is not a library part, so the wires beyond it and what it draws are not known/);
     expect(protecting.figures!.rows.map(row => row.name)).not.toContain('What it carries');
     // The converter's only load is the fan: neither the converter's rail nor the supply that feeds it counts it at 0 A.
     const converted = armed(['Gripper actuator'], {}, assembly => {
@@ -244,6 +245,24 @@ describe('the fuse against the wire', () => {
     expect(entry.state).toBe('fail');
     expect(entry.why).toMatch(/can draw 2\.94 A at worst, more than its 2\.5 A: it would open in normal use/);
     expect(entry.fix).toMatch(/Use a fuse rated above 2\.94 A/);
+  });
+
+  it('is Not checked, never Pass, when a part of the user\u2019s own passes the rail on to a wire thinner than the fuse protects', () => {
+    // A terminal block of the user's own takes the motor supply in on one terminal and sends it out on a 22 AWG wire (9 A in the table) to a fan.
+    const document = armed([], {}, assembly => {
+      let next = insertPart(assembly, plate('Terminal block', [40, 20, 10], [{ id: 'in', pins: ['T1'], face: 'end' }, { id: 'out', pins: ['T2'], face: 'start' }]));
+      next = insertPart(next, plate('Fan', [40, 40, 10], [{ id: 'power', pins: ['V+', 'GND'], face: 'end' }]));
+      const block = next.instances.find(instance => instance.name === 'Terminal block')!;
+      const fan = next.instances.find(instance => instance.name === 'Fan')!;
+      const vin = next.nets.find(entry => entry.name === '24 V switched')!.pins.find(entry => entry.pin === 'VIN')!;
+      next = connectPins(next, [[vin, { instanceId: block.id, portId: 'in', pin: 'T1' }], [{ instanceId: block.id, portId: 'out', pin: 'T2' }, { instanceId: fan.id, portId: 'power', pin: 'V+' }]]);
+      const thin = next.nets.find(entry => entry.pins.some(pin => pin.instanceId === fan.id))!;
+      return updateNet(next, thin.id, { gaugeAwg: 22 });
+    });
+    const entry = fuse(document);
+    expect(entry.state).toBe('not-checked');
+    expect(entry.why).toMatch(/Terminal block is not a library part, so the wires beyond it and what it draws are not known/);
+    expect(entry.why).not.toMatch(/may carry 13 A/);
   });
 
   it('is Not checked when the fuse is not between a supply and its loads, or the library gives it no rating', () => {

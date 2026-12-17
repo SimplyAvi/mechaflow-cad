@@ -416,6 +416,11 @@ export function judgeFuse(assembly: AssemblyDocument, instance: AssemblyInstance
     ].join(' ');
     return result('fail', reasons.join(' '), fix, wires, rows, steps);
   }
+  const strangers = [...new Set(out.walk.unknown.map(found => found.instance.name))];
+  if (strangers.length) {
+    return result('not-checked', `${stepNames(strangers)} ${strangers.length > 1 ? 'are not library parts' : 'is not a library part'}, so the wires beyond ${strangers.length > 1 ? 'them' : 'it'} and what ${strangers.length > 1 ? 'they draw' : 'it draws'} are not known. A fuse is not passed while a wire it protects is not known.`,
+      'Choose a library part for it, or check the wires beyond it by hand.', wires, rows, steps);
+  }
   if (unrated.length) {
     return result('not-checked', `${stepNames(unrated.map(wire => `${wire.name} is ${wire.gaugeAwg} AWG at ${wire.insulationC} °C, which the ampacity table has no rating for`))}. A fuse is not passed while a wire it protects has no rating.`,
       'Choose a gauge and insulation the ampacity table lists.', wires, rows, steps);
