@@ -134,10 +134,9 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
     {!isStandardPart(part) && part.body && <div className="document-weight" role="group" aria-label="Weight">
       <p className="document-weight-line"><span>Weight</span><span>{weight ? <WeightValue weight={weight} units={units} />
         : densityOf(part) === null ? 'Unknown. Choose a material.' : 'Not built yet'}</span></p>
-      {weight && <p className="document-process-note">{weightNote(weight, units)}</p>}
-      {weight?.basis === 'solid' && !part.manufacturing && <p className="document-process-note">Counted solid until you say how it is made.</p>}
+      {weight && <p className="document-process-note">{weight.basis === 'solid' && !part.manufacturing ? 'Counted solid until you say how it is made.' : weightNote(weight, units)}</p>}
       <label>{units.system === 'us' ? 'Measured weight (oz)' : 'Measured weight (g)'}
-        <input key={`${part.versionId}:${part.measuredMassKg ?? ''}`} name="measured-weight" inputMode="decimal" autoComplete="off" disabled={documents.busy}
+        <input key={`${part.versionId}:${part.measuredMassKg ?? ''}:${units.system}`} name="measured-weight" inputMode="decimal" autoComplete="off" disabled={documents.busy}
           defaultValue={part.measuredMassKg === undefined ? '' : units.value('mass', part.measuredMassKg, units.system === 'us' ? 'oz' : 'g')}
           placeholder="Weigh the real part" aria-describedby={`${weighId}-hint`} aria-invalid={Boolean(weighProblem)}
           onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { event.currentTarget.value = part.measuredMassKg === undefined ? '' : units.value('mass', part.measuredMassKg, units.system === 'us' ? 'oz' : 'g'); setWeighProblem(''); event.currentTarget.blur(); } }}
@@ -151,9 +150,8 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
             if (read.value !== part.measuredMassKg) documents.apply(editDocument(part, draft => { draft.measuredMassKg = read.value; }), 'Set measured weight', `${part.name} weighs ${units.text('mass', read.value, { digits: 4 })}, as you measured it.`);
           }} />
       </label>
-      <p id={`${weighId}-hint`} className={weighProblem ? 'document-material-problem' : 'document-process-note'} role={weighProblem ? 'alert' : undefined}>
-        {weighProblem || 'What you read off a scale replaces the estimate. Leave it empty to use the estimate.'}
-      </p>
+      {weighProblem ? <p className="document-material-problem" role="alert">{weighProblem}</p>
+        : <span id={`${weighId}-hint`} className="sr-only">What you read off a scale replaces the estimate. Leave it empty to use the estimate.</span>}
     </div>}
     {unprintable && <p className="document-material-problem" role="alert">{unprintable}</p>}
     {part.source.kind === 'custom' && <label>Manufacturing process

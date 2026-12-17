@@ -1713,7 +1713,8 @@ export const partWeights = (id: string, part: string): Step => ({
     // In US customary the same part reads in ounces, and the figure typed in either system is read as typed.
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
     await expect(weight).toContainText(/2\.92\d* oz\s*Measured/);
-    await expect(weight.getByRole('textbox', { name: 'Measured weight (oz)' })).toBeVisible();
+    // The field shows the stored mass in the shown unit, not the digits typed before.
+    await expect(weight.getByRole('textbox', { name: 'Measured weight (oz)' })).toHaveValue(/^2\.927/);
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
 
     // Clearing it goes back to the estimate.

@@ -14,7 +14,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
 const command = (name: string) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name }));
 const press = (name: string, inside: string) => fireEvent.click(within(screen.getByRole('region', { name: inside })).getByRole('button', { name }));
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const weight = () => within(screen.getByRole('group', { name: 'Weight', exact: true }));
+const weight = () => within(screen.getByRole('group', { name: /^Weight$/ }));
 
 /** A 100 × 80 × 8 mm plate of PETG, which is 81.28 g solid. */
 async function plate() {
