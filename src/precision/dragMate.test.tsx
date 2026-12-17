@@ -21,7 +21,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setMatePicking = spies.setMatePicking;
   setPinning() {} setPin() {}
   setJoint() {}
-  setCenterOfMass() {}
+  setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
   setStudyMarks() {}
   setWiring() {}

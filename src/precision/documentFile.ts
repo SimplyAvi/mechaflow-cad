@@ -271,7 +271,16 @@ function assembly(doc: AssemblyDocument): void {
     for (const range of [mate.drive?.translationMm, mate.drive?.rotationRad]) {
       if (range && range[0] > range[1]) fail('A drive range must be [minimum, maximum].');
     }
+    if (mate.coupling && mate.kind !== 'slider') fail('Only a slider follows a pinion.');
+    if (mate.coupling && mate.coupling.mateId === mate.id) fail('A mate cannot follow itself.');
   }
+  for (const mate of doc.mates) {
+    if (!mate.coupling) continue;
+    const leader = doc.mates.find(item => item.id === mate.coupling!.mateId);
+    if (!leader || leader.kind !== 'revolute') fail('A slider follows the turn of a revolute mate in this assembly.');
+    if (leader!.coupling) fail('The mate a slider follows is not itself a follower.');
+  }
+  if (doc.graspPoint && !placed.has(doc.graspPoint.instanceId)) fail('The grasp point is on a component of this assembly.');
   wiring(doc, placed);
   unique(doc.nodes);
   const subassemblies = new Set<string>();

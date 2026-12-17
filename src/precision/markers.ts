@@ -71,6 +71,14 @@ export function centerOfMassMarker(at: Vec3): Group {
   return group;
 }
 
+/** Where the gripper holds a part: a ring with a cross, in the gripper's own colour so it is not taken for the center of mass. */
+export function graspPointMarker(at: Vec3): Group {
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const group = draw([ring(0.9), dot(v(0, 0, 0), 0.18), rod(v(-1.3, 0, 0), v(-0.6, 0, 0)), rod(v(0.6, 0, 0), v(1.3, 0, 0)), rod(v(0, -1.3, 0), v(0, -0.6, 0)), rod(v(0, 0.6, 0), v(0, 1.3, 0))], '#b3261e');
+  group.position.set(...at);
+  return group;
+}
+
 /** A load: an arrow of unit length along +Z, its tip at z = 1. A torque has a head at each end. */
 export function loadArrowMarker(kind: 'force' | 'moment' | 'gravity', color: string): Group {
   const v = (a: number, b: number, c: number) => new Vector3(a, b, c);

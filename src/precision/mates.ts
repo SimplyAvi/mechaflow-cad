@@ -31,8 +31,14 @@ export const mateKinds: { kind: Exclude<MateKind, 'unspecified'>; label: string;
 /** An unspecified mate records a connection but constrains nothing. */
 export const mateDofs = (kind: MateKind): Dof[] => mateKinds.find(item => item.kind === kind)?.dofs ?? [];
 const solves = (mate: Mate) => mate.kind !== 'unspecified';
-/** The freedom that can actually move: none while the joint is held static. */
-export const movableDofs = (mate: Mate): Dof[] => mate.motion === 'static' ? [] : mateDofs(mate.kind);
+/** The freedom that can actually move: none while the joint is held static, and none for a slider that
+ * follows a pinion, which goes where the pinion's turn takes it. */
+export const movableDofs = (mate: Mate): Dof[] => mate.motion === 'static' || mate.coupling ? [] : mateDofs(mate.kind);
+
+/** How far a slider is carried by a pinion that has turned `turnRad`, in millimetres: the arc the
+ * pinion's pitch circle rolls. A slider mated the other way round carries the opposite sign. */
+export const coupledTravelMm = (coupling: NonNullable<Mate['coupling']>, turnRad: number): number =>
+  (coupling.opposite ? -1 : 1) * coupling.pinionRadiusMm * turnRad;
 
 export const isRotation = (dof: Dof): boolean => dof === 'rz';
 export const limitsOf = (mate: Mate, dof: Dof): [number, number] | null =>
@@ -193,6 +199,16 @@ export function mateTree(assembly: AssemblyDocument, hold?: string): MateTree {
   return tree;
 }
 
+/** A slider that follows a pinion, with its travel taken from the turn of the revolute mate it names:
+ * that mate's value in `turns` if it is being solved, else where it stands now. */
+function followedValues(assembly: AssemblyDocument, mate: Mate, values: JointValues, turns: ReadonlyMap<string, number>): JointValues {
+  const { coupling } = mate;
+  if (!coupling) return values;
+  const leader = assembly.mates.find(item => item.id === coupling.mateId);
+  const turn = turns.get(coupling.mateId) ?? (leader ? clampValues(leader, mateValues(assembly, leader)).rz : 0);
+  return clampValues(mate, { ...values, tz: coupledTravelMm(coupling, turn) });
+}
+
 /** Place every mated component from the current joint values, or the given ones. */
 export function solvePoses(assembly: AssemblyDocument, drive: Record<string, Partial<JointValues>> = {}, hold?: string): Map<string, Pose> {
   const poses = new Map<string, Pose>(assembly.instances.map(instance => [instance.id, instance]));
@@ -203,6 +219,8 @@ export function solvePoses(assembly: AssemblyDocument, drive: Record<string, Par
     // A held joint ignores what it is asked to do.
     values: clampValues(joint.mate, { ...mateValues(assembly, joint.mate), ...(movableDofs(joint.mate).length ? drive[joint.mate.id] : {}) }),
   }));
+  const turns = new Map(moves.map(move => [move.mate.id, move.values.rz]));
+  for (const move of moves) if (move.mate.coupling) move.values = followedValues(assembly, move.mate, move.values, turns);
   for (const { parentId, childId, reversed, frames, values } of moves) {
     const motion = new Matrix4().makeRotationZ(values.rz).setPosition(values.tx, values.ty, values.tz);
     const [first, second] = frames.map(frameMatrix);
@@ -229,8 +247,9 @@ export function jointSweep(assembly: AssemblyDocument) {
     links,
     at(values: ReadonlyMap<string, JointValues>): Map<string, Matrix4> {
       const world = new Map(base);
+      const turns = new Map(links.map(link => [link.mate.id, (values.get(link.mate.id) ?? link.values).rz]));
       for (const { mate, parentId, childId, reversed, near, far, values: current } of links) {
-        const { rz, tx, ty, tz } = values.get(mate.id) ?? current;
+        const { rz, tx, ty, tz } = mate.coupling ? followedValues(assembly, mate, values.get(mate.id) ?? current, turns) : values.get(mate.id) ?? current;
         const motion = new Matrix4().makeRotationZ(rz).setPosition(tx, ty, tz);
         if (reversed) motion.invert();
         world.set(childId, world.get(parentId)!.clone().multiply(near).multiply(motion).multiply(far));
@@ -379,14 +398,25 @@ export function setMateLimits(assembly: AssemblyDocument, mateId: string, limits
   });
 }
 
+/** A slider whose pinion mate has gone moves on its own again. */
+function releaseFollowers(draft: AssemblyDocument): void {
+  const ids = new Set(draft.mates.map(mate => mate.id));
+  for (const mate of draft.mates) if (mate.coupling && !ids.has(mate.coupling.mateId)) delete mate.coupling;
+}
+
 export function removeMate(assembly: AssemblyDocument, mateId: string): AssemblyDocument {
-  return editDocument(assembly, draft => { draft.mates = draft.mates.filter(mate => mate.id !== mateId); });
+  return editDocument(assembly, draft => {
+    draft.mates = draft.mates.filter(mate => mate.id !== mateId);
+    releaseFollowers(draft);
+  });
 }
 
 export function removeInstance(assembly: AssemblyDocument, instanceId: string): AssemblyDocument {
   return editDocument(assembly, draft => {
     draft.instances = draft.instances.filter(instance => instance.id !== instanceId);
     draft.mates = draft.mates.filter(mate => mate.ends.every(end => end.instanceId !== instanceId));
+    releaseFollowers(draft);
+    if (draft.graspPoint?.instanceId === instanceId) delete draft.graspPoint;
     pruneWiring(draft);
     draft.relationships = draft.relationships
       .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))

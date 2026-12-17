@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.23';
+export const DOCUMENT_SCHEMA_VERSION = '2.24';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -305,6 +305,10 @@ export interface MateDrive {
   rotationRadPerS: number | null; translationMmPerS: number | null;
   rotationRad: [number, number] | null; translationMm: [number, number] | null;
 }
+/** A slider that rides a rack turned by a pinion: its travel is the pinion's turn times its radius.
+ * `mateId` is the revolute mate of the pinion. `opposite` slides the other way, so the two jaws of a
+ * parallel gripper open and close together on one pinion. */
+export interface MateCoupling { mateId: string; pinionRadiusMm: number; opposite?: boolean }
 /** A joint between two instances, solved by `mates.ts`. */
 export interface Mate {
   id: string; name: string;
@@ -315,6 +319,8 @@ export interface Mate {
   limits: { translationMm: [number, number] | null; rotationRad: [number, number] | null } | null;
   /** Only a driven mate carries one. */
   drive?: MateDrive;
+  /** Only a slider carries one: it follows the turn of another mate instead of being moved on its own. */
+  coupling?: MateCoupling;
   metadata: Metadata;
 }
 /** `frame` is in part coordinates. Null takes the port's frame, or keeps the saved placement. */
@@ -384,6 +390,8 @@ export interface ReferenceLink {
 }
 /** A value an analysis rests on that the user set, in place of the built-in one. */
 export interface Assumption { id: string; label: string; value: number; unit: string | null; reason: string }
+/** Where a gripper holds what it picks up, in one instance's part coordinates, so it moves with it. */
+export interface GraspPoint { instanceId: string; atMm: Vec3; basis: 'between-jaws' | 'entered' }
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
@@ -398,6 +406,8 @@ export interface AssemblyDocument extends DocumentBase {
   proposals: Proposal<AssemblyChange>[];
   studies?: Study[];
   decisions?: Decision[];
+  /** Where the gripper holds a part: what the motor check reads the payload lever from. */
+  graspPoint?: GraspPoint;
 }
 export type CadDocument = PartDocument | AssemblyDocument;
 export interface DocumentFile {

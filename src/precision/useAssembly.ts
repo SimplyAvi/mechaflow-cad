@@ -4,7 +4,8 @@ import { editDocument } from './documentFile';
 import { nodeInstanceId, templateItemOf } from '../library/breakdown';
 import type { LibraryView } from '../library/view';
 import { isLibraryPart } from '../library/part';
-import { insertPart, referenceTo, sameReference, type AssemblyDocument, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { insertPart, referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag } from './jointDrag';
 import type { FreeMove } from './SceneController';
 import { fitTargets, targetName, type Target } from './snap';
@@ -13,7 +14,7 @@ import {
   movedValues, partOf, poseMatrix, removeInstance, removeMate, setGrounded, setMateLimits, type Joint, type JointValues, type MateInput, type SnapMateInput,
 } from './mates';
 import {
-  previewAssembly, previewDuration, previewSlowed, roleNames, setMateDrive, setMateMotion, setMotionRole, type MotionRole,
+  previewAssembly, previewDuration, previewSlowed, roleNames, setMateCoupling, setMateDrive, setMateMotion, setMotionRole, type MotionRole,
 } from './motion';
 import type { Vec3 } from './model';
 import { followPart, newerParts } from './nodeParts';
@@ -232,6 +233,25 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     setDrive(mateId: string, drive: MateDrive | null) {
       edit(`Edit drive`, current => setMateDrive(current, mateId, drive), 'Drive updated.');
     },
+    /** A slider rides a rack turned by a pinion, or (null) moves on its own again. */
+    setCoupling(mateId: string, coupling: MateCoupling | null) {
+      edit(coupling ? `Make ${mateName(mateId)} follow a pinion` : `Release ${mateName(mateId)} from its pinion`,
+        current => setMateCoupling(current, mateId, coupling),
+        coupling ? `${mateName(mateId)} follows ${mateName(coupling.mateId)}.` : `${mateName(mateId)} moves on its own.`);
+    },
+    /** Where the gripper holds a part, given in the assembly's coordinates and kept on the component that holds it. */
+    setGrasp(instanceId: string, worldMm: Vec3, basis: GraspPoint['basis']) {
+      edit('Set grasp point', current => setGraspPoint(current, { instanceId, atMm: localPoint(current, instanceId, worldMm), basis }), 'Grasp point set.');
+    },
+    /** The middle between the jaws, where the pads meet the part. */
+    graspBetweenJaws() {
+      if (!assembly) return;
+      const gripper = gripperOf(assembly);
+      if (!gripper || gripper.jawIds.length < 2) { attempt(() => { throw Error('Two jaws that follow a pinion are needed to find the middle between them.'); }); return; }
+      const centers = gripper.jawIds.map(id => componentBounds(assembly, id, rebuilt).getCenter(new Vector3()).toArray() as Vec3);
+      edit('Set grasp point', current => setGraspPoint(current, { instanceId: gripper.bodyId, atMm: localPoint(current, gripper.bodyId, midpoint(centers)), basis: 'between-jaws' }), 'Grasp point set between the jaws.');
+    },
+    clearGrasp() { edit('Clear grasp point', current => setGraspPoint(current, null), 'Grasp point cleared.'); },
     createMate(input: MateInput) {
       attempt(() => {
         if (!assembly) return;

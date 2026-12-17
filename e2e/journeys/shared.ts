@@ -3414,7 +3414,7 @@ export const treeNode = async (page: StepContext['page'], name: string) =>
 export const nodePanel = (page: StepContext['page']) => page.getByRole('region', { name: 'Selected node' });
 
 /** From a node of the design, open its empty part, model it, save it and come back. */
-const modelNode = async (context: StepContext, name: string, size: LinkSpec['size'], material?: string): Promise<void> => {
+const modelNode = async (context: StepContext, name: string, size: LinkSpec['size'], material?: string, more?: () => Promise<void>): Promise<void> => {
   const { page, expect } = context;
   await (await treeNode(page, name)).press('Enter');
   await expect(nodePanel(page)).toContainText('No geometry yet');
@@ -3422,6 +3422,7 @@ const modelNode = async (context: StepContext, name: string, size: LinkSpec['siz
   await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(name);
   await expect(page.getByRole('region', { name: 'Active document' })).toContainText('Isolated part');
   await extrudeBlock(context, size);
+  await more?.();
   if (material) await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: material });
   await saveDocumentNamed(context, name);
   await page.getByRole('button', { name: 'Back to design', exact: true }).click();
@@ -3513,6 +3514,180 @@ export const gripperTree = (id: string): Step => ({
     await expect(await treeNode(page, 'Finger 3')).toHaveCount(0);
     await (await treeNode(page, 'Gripper actuator')).press('Enter');
     await expect(nodePanel(page)).toContainText('Standard part: Servo actuator');
+    await leaveWorkspace(context);
+  },
+});
+
+/** A mate between two placed components, made in the Mate form as a user would. */
+const mateParts = async (
+  { page, expect }: StepContext, base: [string, string], moving: [string, string], kind: 'Fastened' | 'Revolute' | 'Slider',
+  more: { axis?: 'X' | 'Y' | 'Z'; limits?: [string, string] } = {},
+): Promise<void> => {
+  await documentCommand(page, 'Mate').click();
+  const form = page.getByRole('region', { name: 'New mate' });
+  await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: base[0] });
+  await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: base[1] });
+  await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: moving[0] });
+  await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: moving[1] });
+  await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: kind });
+  if (more.axis) await form.getByRole('combobox', { name: 'Axis' }).selectOption({ label: more.axis });
+  if (kind !== 'Fastened') await form.getByRole('combobox', { name: 'Motion' }).selectOption({ label: 'Driven: an actuator moves it' });
+  if (more.limits) {
+    const name = kind === 'Revolute' ? 'Rotation limit' : 'Travel limit';
+    await form.getByRole('textbox', { name: `${name} minimum` }).fill(more.limits[0]);
+    await form.getByRole('textbox', { name: `${name} maximum` }).fill(more.limits[1]);
+  }
+  await form.getByRole('button', { name: 'Create mate' }).click();
+  await expect(form).toBeHidden();
+};
+
+/** A clearance hole through the open part, from its top face. */
+const drillHole = async ({ page, expect }: StepContext, [x, y]: [number, number], diameter: number, nth: number): Promise<void> => {
+  await documentCommand(page, 'Hole').click();
+  await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+  await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
+  await page.getByRole('textbox', { name: /Center Y/ }).fill(String(y));
+  await page.getByRole('textbox', { name: /Diameter/ }).fill(String(diameter));
+  await page.getByRole('button', { name: 'Create hole' }).click();
+  // The status line still says so from the hole before, so the part's own tree is what shows this one is in.
+  await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText(`Hole ${nth}`);
+};
+
+/** The gripper in the arm's hand: a printed tool flange screwed to the end of the forearm, a body with a servo and
+ * a pinion, and two jaws that ride the pinion's racks, so one turn opens and closes both. */
+export const gripperInHand = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.gripper-in-hand`,
+  title: 'A gripper in the arm\u2019s hand: flange screwed to the forearm, body, servo and two jaws on one pinion open and close in the motion preview, and the grasp point is set',
+  run: async (context) => {
+    const { page, expect } = context;
+    await breakDown(context, sentence, kind);
+    const bolts: [number, number][] = [[6, 10], [6, 50]];
+    const holes = async () => { for (const [n, at] of bolts.entries()) await drillHole(context, at, 4.5, n + 1); };
+    const place = async (name: string) => {
+      await (await treeNode(page, name)).press('Enter');
+      await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+      await expect(await component(page, name)).toBeVisible();
+    };
+    const aluminum = 'Aluminum 6061-T6';
+    // The forearm is the anchor, and carries the flange; the rest is the gripper's own group of the plan.
+    await modelNode(context, 'Forearm link', [80, 60, 16], aluminum, holes);
+    await place('Forearm link');
+    await modelNode(context, 'Tool flange', [80, 60, 3], aluminum, holes);
+    await place('Tool flange');
+    for (const [name, size] of [['Gripper body', [56, 40, 30]], ['Drive pinion', [16, 16, 6]], ['Left jaw', [50, 8, 10]], ['Right jaw', [50, 8, 10]]] as [string, LinkSpec['size']][]) {
+      await modelNode(context, name, size, aluminum);
+      await place(name);
+    }
+    // The servo is a library part, chosen for the actuator node of the gripper's drive.
+    await (await treeNode(page, 'Gripper actuator')).press('Enter');
+    await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('option', { name: /SG92R/ }).click();
+    await parts.getByRole('button', { name: 'Use this part' }).click();
+    await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
+
+    // The parts are millimeters long, and the assembly opens in meters.
+    await page.getByRole('combobox', { name: 'Display units' }).selectOption({ label: 'Millimeters' });
+    await mateParts(context, ['Forearm link', '+Z face'], ['Tool flange', '\u2212Z face'], 'Fastened');
+    await mateParts(context, ['Tool flange', '+Z face'], ['Gripper body', '\u2212Z face'], 'Fastened');
+    await mateParts(context, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
+    await mateParts(context, ['Gripper body', '+Z face'], ['Drive pinion', '\u2212Z face'], 'Revolute', { axis: 'Z', limits: ['0', '90'] });
+    await mateParts(context, ['Gripper body', '+Y face'], ['Left jaw', '\u2212Y face'], 'Slider', { axis: 'Y', limits: ['0', '20'] });
+    await mateParts(context, ['Gripper body', '\u2212Y face'], ['Right jaw', '+Y face'], 'Slider', { axis: 'Y', limits: ['-20', '0'] });
+    const mates = await featureTree(page);
+    const rack = page.getByRole('form', { name: 'Rack and pinion' });
+    // Each jaw rides the one pinion, the right one the other way, so a single turn opens both.
+    await mates.getByRole('button', { name: /^Slider 1\b/ }).click();
+    await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('8');
+    await rack.getByRole('button', { name: 'Follow the pinion' }).click();
+    await expect(rack).toContainText('Moved by the turn of Revolute 1');
+    await expect(rack).toContainText(/Its stroke over the pinion.s limits: 0 to 12\.57 mm\./);
+    await expect(page.getByRole('textbox', { name: 'Travel (mm)' })).toHaveAttribute('readonly', '');
+    await mates.getByRole('button', { name: /^Slider 2\b/ }).click();
+    await rack.getByRole('textbox', { name: 'Pinion radius' }).fill('8');
+    await rack.getByRole('checkbox', { name: 'Slides the other way' }).check();
+    await rack.getByRole('button', { name: 'Follow the pinion' }).click();
+    await expect(rack).toContainText(/Its stroke over the pinion.s limits: -12\.57 to 0 mm\./);
+    await page.screenshot({ path: context.outputPath('gripper-rack.png') });
+    // The body is held by the forearm: the pinion's turn is the one freedom the gripper has.
+    await expect(await assemblySummary(page)).toContainText('Degrees of freedom1');
+
+    // One turn of the pinion moves both jaws, the same distance each way, and nothing else of the gripper.
+    const centerOf = async (name: string): Promise<[number, number, number]> => {
+      await (await component(page, name)).click();
+      const text = await page.getByRole('region', { name: 'Selected solid' }).getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
+      return text.replace(/\s*mm\s*$/, '').split(',').map(Number) as [number, number, number];
+    };
+    const closed = { left: await centerOf('Left jaw'), right: await centerOf('Right jaw'), body: await centerOf('Gripper body') };
+    await mates.getByRole('button', { name: /^Revolute 1\b/ }).click();
+    const rotation = page.getByRole('textbox', { name: 'Rotation (\u00b0)' });
+    await rotation.fill('45');
+    await rotation.press('Enter');
+    const opened = { left: await centerOf('Left jaw'), right: await centerOf('Right jaw'), body: await centerOf('Gripper body') };
+    expect(opened.left[1] - closed.left[1], 'the left jaw opens by the pinion radius times the turn').toBeCloseTo(8 * Math.PI / 4, 1);
+    expect(opened.right[1] - closed.right[1], 'the right jaw opens the same way round').toBeCloseTo(-8 * Math.PI / 4, 1);
+    expect(opened.body, 'the body stays where the forearm holds it').toEqual(closed.body);
+    await mates.getByRole('button', { name: /^Revolute 1\b/ }).click();
+    await rotation.fill('0');
+    await rotation.press('Enter');
+    expect(await centerOf('Left jaw')).toEqual(closed.left);
+
+    // The motion preview opens and closes the jaws from the one control.
+    await documentCommand(page, 'Preview motion').click();
+    const strip = page.getByRole('region', { name: 'Motion preview' });
+    await expect(strip).toContainText('Kinematic only');
+    const travel = async () => (await strip.locator('.motion-gripper').innerText()).match(/Gripper: ([\d.]+) mm and ([\d.]+) mm/)!.slice(1).map(Number) as [number, number];
+    await strip.getByRole('slider', { name: 'Preview time' }).fill('0');
+    const start = await travel();
+    await strip.getByRole('slider', { name: 'Preview time' }).fill('1');
+    const later = await travel();
+    expect(later[0], 'the jaws move in the preview').not.toBe(start[0]);
+    expect(later[0], 'both jaws travel the same distance').toBeCloseTo(later[1], 1);
+    await strip.getByRole('button', { name: 'Stop preview' }).click();
+    await expect(strip).toBeHidden();
+    expect(await centerOf('Left jaw'), 'the preview saves nothing').toEqual(closed.left);
+
+    // The grasp point is set between the jaws, on the body, and drawn in the view.
+    await (await component(page, 'Gripper body')).click();
+    const grasp = page.getByRole('region', { name: 'Grasp point' });
+    await expect(grasp).toContainText('Not set yet.');
+    await grasp.getByRole('button', { name: 'Set between the jaws' }).click();
+    await expect(grasp).toContainText(/Set between the jaws, at /);
+    await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-grasp-point', /^-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+    await page.screenshot({ path: context.outputPath('gripper-coupled.png') });
+    // The wrist screws are proposed for the holes the flange shares with the forearm, and added when accepted.
+    await documentCommand(page, 'Add fasteners').click();
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+    const screws = queue.getByRole('article', { name: /^2 × M4 × \d+ screws with washers$/ });
+    await expect(screws).toContainText('ISO 4762');
+    await screws.getByRole('button', { name: 'Accept' }).click();
+    await queue.getByRole('article', { name: '2 × M4 nuts' }).getByRole('button', { name: 'Accept' }).click();
+    await expect(mates).toContainText('M4 plain washer');
+
+    // The fit check passes with the screws in their holes, and counts every part placed so far.
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Check fit').click();
+    const fit = page.getByRole('region', { name: 'Assembly fit' }).getByRole('list', { name: 'Fit' });
+    await expect(fit).toContainText(/Parts fit together\s*Pass/);
+    await expect(fit).toContainText(/\d+ parts compared/);
+    const compared = Number(/(\d+) parts compared/.exec(await fit.innerText())![1]);
+    // Forearm, flange, body, pinion, two jaws and the servo, with a washer, screw and nut at each of the two holes.
+    expect(compared, 'the new parts are among those compared').toBe(7 + 3 * 2);
+
+    // The bolt check lists the wrist screws: each against its holes, and the joint they make against the payload.
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const rows = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem');
+    await expect(rows.filter({ hasText: 'and its holes' })).toHaveCount(2);
+    await expect(rows.filter({ hasText: 'and its holes' }).first()).toContainText('Pass');
+    const joint = rows.filter({ hasText: 'bolted joint' });
+    await expect(joint).toHaveCount(1);
+    await expect(joint).toContainText('Forearm link \u2013 Tool flange: 2 \u00d7 M4 (bolted joint)');
+    await expect(joint).toContainText(/Each screw takes [\d.]+ N of tension and [\d.]+ N of shear at the worst pose, from .*Gripper body.*plus the 2\.27 kg payload of the brief/);
+
+    // The plan counts the seven placed parts out of the plan's twenty-seven.
+    await expect(await assemblySummary(page)).toContainText('Counts 7 of 27 planned parts');
+    await page.screenshot({ path: context.outputPath('gripper-in-hand.png') });
+    await saveDocumentNamed(context, 'Pick-and-place arm');
     await leaveWorkspace(context);
   },
 });

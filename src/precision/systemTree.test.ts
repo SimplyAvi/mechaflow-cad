@@ -81,12 +81,30 @@ describe('generating a tree', () => {
     const entries = proposedTree(document);
     expect(entries.filter(entry => entry.node.parentId === null).map(entry => entry.node.name))
       .toEqual(['Base', 'Shoulder', 'Elbow', 'Wrist', 'Gripper', 'Electrical']);
-    expect(under(document, 'Gripper')).toEqual(['Gripper body', 'Gripper actuator', 'Left jaw', 'Right jaw']);
+    expect(under(document, 'Gripper')).toEqual(['Gripper body', 'Finger drive', 'Left jaw', 'Right jaw', 'Left pad', 'Right pad']);
     const motor = entries.find(entry => entry.node.name === 'Shoulder motor')!;
     expect(motor.item).toBe('joint-motor');
     expect(motor.node.kind).toBe('part');
     // Names are unique, so a part is never ambiguous.
     expect(new Set(names(document)).size).toBe(entries.length);
+  });
+
+  it('plans the arm\'s gripper as a servo-driven rack and pinion, from the same drive as the robot gripper template', () => {
+    const arm = design(industrial());
+    expect(under(arm, 'Finger drive')).toEqual(['Gripper actuator', 'Drive pinion', 'Drive bearing']);
+    expect(under(arm, 'Wrist')).toContain('Tool flange');
+    const actuator = proposedTree(arm).find(entry => entry.node.name === 'Gripper actuator')!;
+    expect(actuator.item).toBe('servo');
+    expect(actuator.node.origin).toMatchObject({ templateId: 'arm-industrial', templateVersion: 2, nodeKey: 'gripper/drive/actuator' });
+    // The same drive in both templates: one source for the gripper.
+    const single = design(gripper('A robot gripper'));
+    const drive = (document: AssemblyDocument) => proposedTree(document).filter(entry => /^(Finger drive|Gripper actuator|Drive pinion|Drive bearing)$/.test(entry.node.name))
+      .map(entry => [entry.node.name, entry.node.role, entry.item]);
+    expect(drive(arm)).toEqual(drive(single));
+    // The plan the Plan tab counts: the arm's leaves are twenty seven.
+    expect(proposedTree(arm).filter(entry => entry.node.kind === 'part')).toHaveLength(27);
+    // A pinion is a made part: it is modeled, placed and mated like the jaws, and counts like them.
+    expect(proposedTree(arm).find(entry => entry.node.name === 'Drive pinion')!.item).toBeNull();
   });
 
   it('labels every finger segment of a human arm', () => {
@@ -129,7 +147,7 @@ describe('generating a tree', () => {
     const top = proposedTree(document).filter(entry => entry.node.parentId === null).map(entry => entry.node.name);
     const expected = Array.from({ length: fingers }, (_, i) => `Finger ${i + 1}`);
     expect(top).toEqual(['Mounting flange', 'Gripper body', 'Finger drive', ...expected, 'Electrical']);
-    expect(under(document, 'Finger drive')).toEqual(['Gripper actuator', 'Drive linkage', 'Drive bearing']);
+    expect(under(document, 'Finger drive')).toEqual(['Gripper actuator', 'Drive pinion', 'Drive bearing']);
     expect(under(document, 'Finger 1')).toEqual(['Finger 1 link', 'Finger 1 pad']);
     const last = proposedTree(document).find(entry => entry.node.name === `Finger ${fingers}`)!;
     expect(last.node.origin!.requirementIds).toEqual(['kind', 'grip-force', 'digits']);
@@ -148,8 +166,8 @@ describe('generating a tree', () => {
   it('records which template and requirements produced each node', () => {
     const document = design(industrial());
     const entry = proposedTree(document).find(item => item.node.name === 'Upper arm link')!;
-    expect(entry.node.origin).toEqual({ templateId: 'arm-industrial', templateVersion: 1, nodeKey: 'shoulder/upper-link', requirementIds: ['kind', 'reach', 'payload'] });
-    expect(entry.proposal!.rationale.join(' ')).toContain('arm-industrial, version 1');
+    expect(entry.node.origin).toEqual({ templateId: 'arm-industrial', templateVersion: 2, nodeKey: 'shoulder/upper-link', requirementIds: ['kind', 'reach', 'payload'] });
+    expect(entry.proposal!.rationale.join(' ')).toContain('arm-industrial, version 2');
     expect(entry.proposal!.rationale.join(' ')).toContain('Reach: 0.5 m (You said)');
   });
 

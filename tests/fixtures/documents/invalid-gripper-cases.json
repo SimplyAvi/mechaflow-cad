@@ -1,0 +1,12 @@
+[
+  {"name": "a pinion radius of zero", "set": {"/document/mates/1/coupling/pinionRadiusMm": 0}},
+  {"name": "a pinion radius no gripper has", "set": {"/document/mates/1/coupling/pinionRadiusMm": 100000}},
+  {"name": "a pinion radius that is not a number", "set": {"/document/mates/1/coupling/pinionRadiusMm": "8 mm"}},
+  {"name": "a slider that follows a mate that is not there", "set": {"/document/mates/1/coupling/mateId": "gone"}},
+  {"name": "a slider that follows another slider", "set": {"/document/mates/1/coupling/mateId": "$mates/2/id"}},
+  {"name": "a slider that follows itself", "set": {"/document/mates/1/coupling/mateId": "$mates/1/id"}},
+  {"name": "a revolute mate that follows a pinion", "set": {"/document/mates/0/coupling": {"mateId": "$mates/0/id", "pinionRadiusMm": 8}}},
+  {"name": "a grasp point on a component that is not there", "set": {"/document/graspPoint/instanceId": "gone"}},
+  {"name": "a grasp point of two numbers", "set": {"/document/graspPoint/atMm": [1, 2]}},
+  {"name": "a grasp point found some other way", "set": {"/document/graspPoint/basis": "guess"}}
+]

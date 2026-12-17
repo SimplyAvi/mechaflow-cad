@@ -22,6 +22,7 @@ import { SceneController, type ViewOrientation, type WiringOverlay } from './Sce
 import ViewCube from './ViewCube';
 import { CommandButton } from './CommandButton';
 import { AssemblySummary, InsertDialog } from './AssemblyPanels';
+import { graspWorld } from './grasp';
 import { ComponentMenu } from './ComponentMenu';
 import { anchorRefusal } from './mates';
 import type { Point } from './jointDrag';
@@ -392,6 +393,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const jointKey = JSON.stringify(assembling.marker(modeling.selection));
   const wiringKey = JSON.stringify(wiringOverlay);
   const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
+  const graspKey = JSON.stringify(assembling.shown ? graspWorld(assembling.shown) : null);
   const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
@@ -573,6 +575,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     scene.current?.setCenterOfMass(JSON.parse(centerKey));
   }, [centerKey]);
+
+  useEffect(() => {
+    scene.current?.setGraspPoint(JSON.parse(graspKey));
+  }, [graspKey]);
 
   useEffect(() => {
     scene.current?.setWiring(JSON.parse(wiringKey) as WiringOverlay);

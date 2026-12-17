@@ -11,12 +11,13 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import type { SceneEvents } from './SceneController';
 import { SavedDocuments } from './savedDocuments';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setPoses: vi.fn(), setGlyphs: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(), setPoses: vi.fn(), setGlyphs: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setSelected = spies.setSelected;
   setJoint = spies.setJoint;
   setCenterOfMass = spies.setCenterOfMass;
+  setGraspPoint = spies.setGraspPoint;
   setResult() {}
   setStudyMarks() {}
   setPoses = spies.setPoses;
@@ -397,6 +398,111 @@ describe('assembly in the workspace', () => {
     scrub();
     command('Undo');
     expect(bar()).not.toBeInTheDocument();
+  });
+
+  it('rides two jaws on one pinion: one turn opens and closes the gripper, the preview shows it, and the grasp point is kept between the jaws', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
+    const memory = memoryProject(), documents = new SavedDocuments(memory.directory);
+    const parts: [string, [number, number, number]][] = [['Gripper body', [60, 40, 30]], ['Drive pinion', [16, 16, 6]], ['Left jaw', [50, 8, 10]], ['Right jaw', [50, 8, 10]]];
+    for (const [name, size] of parts) {
+      const part = bar(name, 'mat-aluminum-6061-t6');
+      part.features = [{ id: `${name}-box`, kind: 'imported-primitive', name: 'Box', primitive: { kind: 'box', size }, metadata: {} }];
+      await documents.save(saveDocument(part), null);
+    }
+    render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
+    await screen.findByRole('button', { name: /^Switch project/ });
+    await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
+    command('New assembly');
+    command('Insert component');
+    const insert = within(screen.getByRole('dialog', { name: 'Insert a component' }));
+    for (const [name] of parts) fireEvent.click(insert.getByRole('button', { name: new RegExp(`^${name}`) }));
+    fireEvent.click(insert.getByRole('button', { name: 'Done' }));
+
+    const mateTo = (base: string, basePoint: string, moving: string, movingPoint: string, kind: string, axis: string, limit: [string, string], label: string) => {
+      command('Mate');
+      choose('Base component', base);
+      choose('Base point', basePoint);
+      choose('Moving component', moving);
+      choose('Moving point', movingPoint);
+      choose('Mate type', kind);
+      choose('Axis', axis);
+      choose('Motion', 'Driven: an actuator moves it');
+      fireEvent.change(screen.getByRole('textbox', { name: label + ' minimum' }), { target: { value: limit[0] } });
+      fireEvent.change(screen.getByRole('textbox', { name: label + ' maximum' }), { target: { value: limit[1] } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create mate' }));
+    };
+    mateTo('Gripper body', '+Z face', 'Drive pinion', '−Z face', 'Revolute', 'Z', ['0', '90'], 'Rotation limit');
+    mateTo('Gripper body', '+Y face', 'Left jaw', '−Y face', 'Slider', 'Y', ['0', '20'], 'Travel limit');
+    // Before it follows a pinion, a jaw is moved on its own, and its panel says how to change that.
+    const rack = () => screen.getByRole('form', { name: 'Rack and pinion' });
+    expect(within(rack()).getByRole('button', { name: 'Follow the pinion' })).toBeVisible();
+    fireEvent.change(within(rack()).getByRole('textbox', { name: 'Pinion radius' }), { target: { value: '0' } });
+    fireEvent.click(within(rack()).getByRole('button', { name: 'Follow the pinion' }));
+    expect(rack()).toHaveTextContent('The pinion radius must be a number above zero.');
+    fireEvent.change(within(rack()).getByRole('textbox', { name: 'Pinion radius' }), { target: { value: '8' } });
+    fireEvent.click(within(rack()).getByRole('button', { name: 'Follow the pinion' }));
+    expect(rack()).toHaveTextContent('Moved by the turn of Revolute 1');
+    expect(rack()).toHaveTextContent('Its stroke over the pinion\'s limits: 0 to 12.57 mm.');
+    // It has no freedom of its own now: its travel is read only.
+    expect(screen.getByRole('textbox', { name: 'Travel (mm)' })).toHaveAttribute('readonly');
+    expect(screen.getByRole('slider', { name: 'Travel slider' })).toBeDisabled();
+    expect(screen.queryByRole('form', { name: 'Drive' })).not.toBeInTheDocument();
+
+    mateTo('Gripper body', '−Y face', 'Right jaw', '+Y face', 'Slider', 'Y', ['-20', '0'], 'Travel limit');
+    fireEvent.click(within(rack()).getByRole('checkbox', { name: 'Slides the other way' }));
+    fireEvent.change(within(rack()).getByRole('textbox', { name: 'Pinion radius' }), { target: { value: '8' } });
+    fireEvent.click(within(rack()).getByRole('button', { name: 'Follow the pinion' }));
+    // The body is anchored: one freedom is left, the pinion's turn.
+    expect(summary()).toHaveTextContent('Degrees of freedom1');
+
+    const centerOf = (name: RegExp) => {
+      fireEvent.click(tree().getByRole('button', { name }));
+      return within(screen.getByRole('region', { name: 'Selected solid' })).getByText('Center X, Y, Z').nextSibling!.textContent!.split(',').map(Number);
+    };
+    const closed = [centerOf(/^Left jaw(,\s*\w+)?$/)[1]!, centerOf(/^Right jaw(,\s*\w+)?$/)[1]!];
+    fireEvent.click(tree().getByRole('button', { name: /^Revolute 1/ }));
+    const turn = screen.getByRole('textbox', { name: 'Rotation (°)' });
+    fireEvent.change(turn, { target: { value: '45' } });
+    fireEvent.keyDown(turn, { key: 'Enter' });
+    const open = [centerOf(/^Left jaw(,\s*\w+)?$/)[1]!, centerOf(/^Right jaw(,\s*\w+)?$/)[1]!];
+    expect(open[0]! - closed[0]!).toBeCloseTo(Math.PI * 2, 1);
+    expect(open[1]! - closed[1]!).toBeCloseTo(-Math.PI * 2, 1);
+
+    // The grasp point is on the body that holds the jaws, set between them and shown in the view.
+    fireEvent.click(tree().getByRole('button', { name: /^Gripper body(,\s*\w+)?$/ }));
+    const grasp = () => screen.getByRole('region', { name: 'Grasp point' });
+    expect(grasp()).toHaveTextContent('Not set yet.');
+    expect(spies.setGraspPoint).toHaveBeenLastCalledWith(null);
+    fireEvent.click(within(grasp()).getByRole('button', { name: 'Set between the jaws' }));
+    expect(grasp()).toHaveTextContent(/Set between the jaws, at -?[\d.]+, -?[\d.]+, -?[\d.]+ mm\./);
+    expect(spies.setGraspPoint).toHaveBeenLastCalledWith([expect.any(Number), expect.any(Number), expect.any(Number)]);
+    fireEvent.change(within(grasp()).getByRole('textbox', { name: 'Grasp point Z' }), { target: { value: 'tall' } });
+    fireEvent.click(within(grasp()).getByRole('button', { name: 'Set position' }));
+    expect(grasp()).toHaveTextContent('The grasp point needs a number for each of X, Y and Z.');
+    fireEvent.change(within(grasp()).getByRole('textbox', { name: 'Grasp point Z' }), { target: { value: '55' } });
+    fireEvent.click(within(grasp()).getByRole('button', { name: 'Set position' }));
+    expect(grasp()).toHaveTextContent('Set by hand');
+    expect(spies.setGraspPoint).toHaveBeenLastCalledWith([expect.any(Number), expect.any(Number), 55]);
+    // A jaw offers no grasp point of its own.
+    fireEvent.click(tree().getByRole('button', { name: /^Left jaw(,\s*\w+)?$/ }));
+    expect(screen.queryByRole('region', { name: 'Grasp point' })).not.toBeInTheDocument();
+
+    // The preview opens and closes both jaws from the one pinion, and says so.
+    command('Preview motion');
+    const scrub = (seconds: number) => fireEvent.change(screen.getByRole('slider', { name: 'Preview time' }), { target: { value: String(seconds) } });
+    const strip = screen.getByRole('region', { name: 'Motion preview' });
+    scrub(0);
+    // It starts where the gripper is, a turn of 45°, and sweeps the pinion's range: both jaws, the same distance.
+    expect(strip).toHaveTextContent('Gripper: 6.28 mm and 6.28 mm of travel on its jaws from closed.');
+    scrub(1);
+    expect(strip).toHaveTextContent('Gripper: 12.6 mm and 12.6 mm of travel on its jaws from closed.');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }));
+
+    // One Undo takes back the grasp point, and another lets the right jaw move on its own again.
+    command('Undo');
+    command('Undo');
+    fireEvent.click(tree().getByRole('button', { name: /^Gripper body(,\s*\w+)?$/ }));
+    expect(grasp()).toHaveTextContent('Set between the jaws');
   });
 
   it('sets a material on a part, with no mass to claim until it has a solid', async () => {

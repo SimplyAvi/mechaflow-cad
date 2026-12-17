@@ -3,12 +3,13 @@ import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
 import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { graspWorld, gripperOf } from './grasp';
 import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partWeight } from './massProperties';
 import { basisSummary, PlanCoverageNote, WeightValue, WeightWorking, weightNote } from './WeightFigure';
 import { processes } from './processRules';
 import {
-  anchorsOf, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
+  anchorsOf, coupledTravelMm, isRotation, limitsOf, mateDofs, mateKinds, mateRefusal, mateValues, mobility, movableDofs, partOf,
   type Axis, type Dof, type MateInput,
 } from './mates';
 import {
@@ -287,6 +288,56 @@ function DriveForm({ mate, units, assembling }: { mate: Mate; units: AuthoringUn
   </form>;
 }
 
+/** A slider that rides a rack turned by a pinion. The jaws of a parallel gripper are two of these on one pinion, so one turn opens and closes both. */
+function PinionForm({ mate, units, assembling }: { mate: Mate; units: AuthoringUnit; assembling: Assembling }) {
+  const assembly = assembling.shown!;
+  const { coupling } = mate;
+  const turns = assembly.mates.filter(item => item.kind === 'revolute' && !item.coupling);
+  const [leaderId, setLeaderId] = useState(coupling?.mateId ?? turns[0]?.id ?? '');
+  const [radius, setRadius] = useState(coupling ? String(shown('tz', coupling.pinionRadiusMm, units)) : '');
+  const [opposite, setOpposite] = useState(Boolean(coupling?.opposite));
+  const [invalid, setInvalid] = useState('');
+  const leader = assembly.mates.find(item => item.id === leaderId);
+  const apply = (event: FormEvent) => {
+    event.preventDefault();
+    setInvalid('');
+    const value = stored('tz', Number(radius), units);
+    if (!radius.trim() || !(value > 0) || !Number.isFinite(value)) { setInvalid('The pinion radius must be a number above zero.'); return; }
+    if (!leader) { setInvalid('Choose the revolute joint that carries the pinion.'); return; }
+    assembling.setCoupling(mate.id, { mateId: leader.id, pinionRadiusMm: value, ...opposite ? { opposite: true } : {} });
+  };
+  // What the limits of the pinion's turn give: the stroke this jaw has.
+  const turn = coupling ? assembly.mates.find(item => item.id === coupling.mateId)?.limits?.rotationRad : null;
+  const reach = coupling && turn ? [turn[0], turn[1]].map(angle => coupledTravelMm(coupling, angle)).sort((a, b) => a - b) : null;
+  const travel = reach ? mate.limits?.translationMm ? [Math.max(reach[0]!, mate.limits.translationMm[0]), Math.min(reach[1]!, mate.limits.translationMm[1])] : reach : null;
+  return <form className="pinion-form" aria-label="Rack and pinion" onSubmit={apply}>
+    <h3>Rack and pinion</h3>
+    <p className="panel-note">{coupling
+      ? `Moved by the turn of ${assembly.mates.find(item => item.id === coupling.mateId)?.name ?? 'a pinion'}, which slides it the pinion radius times the turn. Turn the pinion to open and close the gripper.`
+      : 'Let a pinion move this jaw instead of moving it on its own. Give two jaws the same pinion and one turn opens and closes both.'}</p>
+    {coupling && travel && <p className="panel-note" role="status">Its stroke over the pinion's limits: {number(shown('tz', travel[0]!, units))} to {number(shown('tz', travel[1]!, units))} {units}.</p>}
+    {!turns.length && !coupling ? <p className="panel-note">No revolute joint is free to be a pinion yet. Mate the pinion to the body with a revolute joint first.</p> : <>
+      <label className="panel-field">Turned by
+        <select aria-label="Pinion joint" value={leaderId} onChange={event => setLeaderId(event.target.value)}>
+          {(coupling ? assembly.mates.filter(item => item.id === coupling.mateId || turns.includes(item)) : turns).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <label className="panel-field">Pinion radius ({units})
+        <input aria-label="Pinion radius" inputMode="decimal" placeholder="for example 8" value={radius} onChange={event => setRadius(event.target.value)} />
+      </label>
+      <label className="panel-check">
+        <input type="checkbox" checked={opposite} onChange={event => setOpposite(event.target.checked)} />
+        Slides the other way
+      </label>
+      <div className="panel-actions">
+        <button type="submit">{coupling ? 'Update rack and pinion' : 'Follow the pinion'}</button>
+        {coupling && <button type="button" onClick={() => assembling.setCoupling(mate.id, null)}>Move on its own</button>}
+      </div>
+    </>}
+    {invalid && <p className="panel-problem" role="alert">{invalid}</p>}
+  </form>;
+}
+
 export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mate: Mate; onClose: () => void }) {
   const { assembling, units } = modeling;
   const assembly = assembling.shown!;
@@ -333,7 +384,8 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
     </fieldset>}
     {motion === 'static' && dofs.length > 0 && <p className="panel-note">Held at this position. Choose Driven or Free to move it.</p>}
     {dofs.map(dof => <DofControl key={dof} mate={mate} dof={dof} value={values[dof]} units={units} assembling={assembling} />)}
-    {motion === 'driven' && <DriveForm key={JSON.stringify([mate.drive, units])} mate={mate} units={units} assembling={assembling} />}
+    {motion === 'driven' && !mate.coupling && <DriveForm key={JSON.stringify([mate.drive, units])} mate={mate} units={units} assembling={assembling} />}
+    {mate.kind === 'slider' && <PinionForm key={JSON.stringify([mate.coupling, units, assembly.mates.length])} mate={mate} units={units} assembling={assembling} />}
     {dofs.length > 0 && <details className="mate-limits">
       <summary>Limits</summary>
       <form onSubmit={apply}>
@@ -387,7 +439,50 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
     {newer && <div className="panel-actions">
       <button type="button" onClick={() => assembling.update(instanceId, newer)}>Update to revision {newer.revision}</button>
     </div>}
+    <GraspPointSection assembling={assembling} instanceId={instanceId} units={units} />
   </>;
+}
+
+/** Where the gripper holds a part. It is on the component the jaws slide on and moves with it. */
+function GraspPointSection({ assembling, instanceId, units }: { assembling: Assembling; instanceId: string; units: AuthoringUnit }) {
+  const assembly = assembling.shown!;
+  const gripper = gripperOf(assembly);
+  const point = assembly.graspPoint;
+  const world = graspWorld(assembly);
+  const here = point?.instanceId === instanceId;
+  const holds = gripper?.bodyId === instanceId;
+  const [text, setText] = useState<string[] | null>(null);
+  const [invalid, setInvalid] = useState('');
+  if (!here && !holds) return null;
+  const name = assembly.instances.find(item => item.id === instanceId)?.name ?? 'this component';
+  const current = world ? world.map(value => String(shown('tz', value, units))) : ['', '', ''];
+  const fields = text ?? current;
+  const apply = (event: FormEvent) => {
+    event.preventDefault();
+    setInvalid('');
+    const values = fields.map(value => value.trim() ? stored('tz', Number(value), units) : NaN);
+    if (!values.every(Number.isFinite)) { setInvalid('The grasp point needs a number for each of X, Y and Z.'); return; }
+    assembling.setGrasp(instanceId, values as [number, number, number], 'entered');
+    setText(null);
+  };
+  return <section className="grasp-point" aria-label="Grasp point">
+    <h3>Grasp point</h3>
+    <p className="panel-note">Where the gripper holds a part. It stays on {name} and moves with it, and the payload's reach is read from it.</p>
+    <p role="status">{point && here && world
+      ? `Set ${point.basis === 'between-jaws' ? 'between the jaws' : 'by hand'}, at ${world.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} ${units}.`
+      : point && !here ? 'It is set on another component.' : 'Not set yet.'}</p>
+    {holds && <div className="panel-actions">
+      <button type="button" disabled={gripper!.jawIds.length < 2} onClick={() => assembling.graspBetweenJaws()}>Set between the jaws</button>
+      {here && <button type="button" onClick={() => assembling.clearGrasp()}>Clear</button>}
+    </div>}
+    {holds && <form className="grasp-fields" aria-label="Grasp point position" onSubmit={apply}>
+      {(['X', 'Y', 'Z'] as const).map((axis, i) => <label key={axis}>{axis} ({units})
+        <input aria-label={`Grasp point ${axis}`} inputMode="decimal" value={fields[i]} onChange={event => setText(fields.map((value, at) => at === i ? event.target.value : value))} />
+      </label>)}
+      <div className="panel-actions"><button type="submit">Set position</button></div>
+    </form>}
+    {invalid && <p className="panel-problem" role="alert">{invalid}</p>}
+  </section>;
 }
 
 /** Freedom, mass and center of mass of the whole assembly, under the tree. */

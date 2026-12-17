@@ -68,6 +68,16 @@
         ]
       }
     ],
+    "finger-drive": [
+      {
+        "key": "drive", "name": "Finger drive", "role": "Turns one servo into matched finger or jaw motion.", "requirements": ["grip-force", "payload"],
+        "children": [
+          { "key": "actuator", "name": "Gripper actuator", "role": "Opens and closes the fingers or jaws.", "item": "servo", "requirements": ["grip-force", "payload", "cycle-time"] },
+          { "key": "pinion", "name": "Drive pinion", "role": "Turns with the servo and carries the fingers or jaws along their racks, together.", "fidelity": "approximate", "requirements": ["grip-force", "payload"] },
+          { "key": "bearing", "name": "Drive bearing", "role": "Carries the load on the drive shaft.", "item": "bearing", "requirements": ["grip-force", "payload"] }
+        ]
+      }
+    ],
     "finger-actuators": [
       { "key": "thumb-actuator", "name": "Thumb actuator", "digit": "thumb", "role": "Drives the thumb tendon.", "item": "micro-actuator", "requirements": ["grip-force"] },
       { "key": "index-actuator", "name": "Index actuator", "digit": "index", "role": "Drives the index tendon.", "item": "micro-actuator", "requirements": ["grip-force"] },
@@ -79,7 +89,7 @@
   "templates": [
     {
       "id": "arm-industrial",
-      "version": 1,
+      "version": 2,
       "label": "Industrial pick-and-place arm",
       "appliesTo": ["arm-industrial"],
       "nodes": [
@@ -116,16 +126,18 @@
             { "key": "housing", "name": "Wrist housing", "role": "Holds the wrist actuators.", "fidelity": "approximate" },
             { "key": "pitch", "name": "Wrist pitch actuator", "role": "Tilts the gripper.", "item": "servo", "requirements": ["payload", "cycle-time"] },
             { "key": "roll", "name": "Wrist roll actuator", "role": "Turns the gripper about its own axis.", "item": "servo", "requirements": ["cycle-time"] },
-            { "key": "flange", "name": "Tool flange", "role": "Mounting face for the gripper.", "fidelity": "approximate" }
+            { "key": "flange", "name": "Tool flange", "role": "Mounting face for the gripper: a printed plate screwed to the end of the forearm.", "fidelity": "approximate", "requirements": ["payload"] }
           ]
         },
         {
-          "key": "gripper", "name": "Gripper", "role": "Picks up and releases the part.", "requirements": ["payload"],
+          "key": "gripper", "name": "Gripper", "role": "Picks up and releases the part.", "requirements": ["payload", "grip-force"],
           "children": [
-            { "key": "body", "name": "Gripper body", "role": "Guides the two jaws.", "fidelity": "approximate" },
-            { "key": "actuator", "name": "Gripper actuator", "role": "Opens and closes the jaws.", "item": "servo", "requirements": ["payload", "cycle-time"] },
-            { "key": "left-jaw", "name": "Left jaw", "role": "One contact face on the part.", "requirements": ["payload"] },
-            { "key": "right-jaw", "name": "Right jaw", "role": "The opposite contact face.", "requirements": ["payload"] }
+            { "key": "body", "name": "Gripper body", "role": "Carries the drive and guides the two jaws.", "fidelity": "approximate", "requirements": ["payload", "grip-force"] },
+            { "use": "finger-drive" },
+            { "key": "left-jaw", "name": "Left jaw", "role": "Slides on the body, carries the left pad and rides one rack of the pinion.", "fidelity": "approximate", "requirements": ["payload", "grip-force"] },
+            { "key": "right-jaw", "name": "Right jaw", "role": "The opposite jaw, on the other rack of the pinion.", "fidelity": "approximate", "requirements": ["payload", "grip-force"] },
+            { "key": "left-pad", "name": "Left pad", "role": "Contact face that presses on the part.", "requirements": ["payload", "grip-force"] },
+            { "key": "right-pad", "name": "Right pad", "role": "The opposite contact face.", "requirements": ["payload", "grip-force"] }
           ]
         },
         {
@@ -215,20 +227,13 @@
     },
     {
       "id": "hand-robot",
-      "version": 1,
+      "version": 2,
       "label": "Robot gripper",
       "appliesTo": ["hand-robot"],
       "nodes": [
         { "key": "mount", "name": "Mounting flange", "role": "Bolts the gripper to the robot.", "fidelity": "approximate" },
         { "key": "body", "name": "Gripper body", "role": "Houses the drive and guides the fingers.", "fidelity": "approximate", "requirements": ["grip-force"] },
-        {
-          "key": "drive", "name": "Finger drive", "role": "Turns one actuator into matched finger motion.", "requirements": ["grip-force"],
-          "children": [
-            { "key": "actuator", "name": "Gripper actuator", "role": "Opens and closes the fingers.", "item": "servo", "requirements": ["grip-force"] },
-            { "key": "linkage", "name": "Drive linkage", "role": "Shares the actuator's motion between the fingers.", "fidelity": "approximate", "requirements": ["grip-force"] },
-            { "key": "bearing", "name": "Drive bearing", "role": "Carries the load on the drive shaft.", "item": "bearing", "requirements": ["grip-force"] }
-          ]
-        },
+        { "use": "finger-drive" },
         {
           "key": "finger-1", "name": "Finger 1", "finger": 1, "role": "First contact point of the grasp.", "requirements": ["grip-force"],
           "children": [
