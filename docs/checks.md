@@ -15,7 +15,7 @@ Every row says why, has a **Show me** action that takes the user to the componen
 
 A **need** is something the user stated: the design brief's requirements and what the project accepted from its purpose. A **check** is something worked out about the design. Each check names the needs it bears on, and a need is the worst of its checks: with none it is Not checked, and it is Pass only when every check that bears on it passes. A need with no check never reads Pass.
 
-Judged now: payload, reach, cycle time, weight limit (the stated mass budget), budget, and the project's required safety factor (default 2, kept in the project charter and set in the Checks or study panel). Any other stated number is listed too, as Not checked.
+Judged now: payload, reach, cycle time, weight limit (the stated mass budget), budget, grip force, and the project's required safety factor (default 2, kept in the project charter and set in the Checks or study panel). Any other stated number is listed too, as Not checked.
 
 | Check | Reads | Bears on |
 | --- | --- | --- |
@@ -30,6 +30,8 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Weight | the placed parts against the stated weight limit | weight limit |
 | Motor torque | the torque the joint a motor drives needs, from the weight beyond it at its worst pose, the payload at its reach and an acceleration allowance from the cycle time, against the motor's rating through its gear ratio and the required safety factor; Out of date when what it was worked out from changes ([motor torque](motor-torque.md)) | payload, cycle time, safety factor |
 | Driver | a stepper driver wired to a motor and a supply: the motor's rated current per phase against what the driver gives bare and with the cooling you say it has, and the supply's voltage against the driver's motor supply range; Not checked until it is wired to both ([below](#stepper-drivers)) | none |
+| Grip force | the force each jaw of a gripper needs to hold the payload by friction, against what the gripper's servo gives through the pinion ([grip check](grip-check.md)), a hand calculation and an estimate; Out of date when what it was worked out from changes | grip force, payload and safety factor once worked out |
+| Jaw travel | whether the jaws open wide enough and close far enough for the stated part width | none |
 | Screw and holes | each screw against the hole in every part it joins and its washer and nut ([standard parts](standard-parts.md#a-screw-and-its-holes)) | none |
 | Downloaded files | a drawing or print file downloaded from a part, against the part now | out of date when the part changed since |
 

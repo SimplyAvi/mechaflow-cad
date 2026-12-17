@@ -26,7 +26,7 @@ export const worstOf = (states: readonly CheckState[]): CheckState | null =>
   stateOrder.find(state => states.includes(state)) ?? null;
 
 /** What a need is judged by. Checks name the needs they bear on by these. */
-export type NeedId = 'payload' | 'reach' | 'cycle-time' | 'weight-limit' | 'budget' | 'safety-factor';
+export type NeedId = 'payload' | 'reach' | 'cycle-time' | 'weight-limit' | 'budget' | 'grip-force' | 'safety-factor';
 
 /** Where "Show me" goes. The workspace decides how each is done. */
 export type ShowTarget =
@@ -38,7 +38,7 @@ export type ShowTarget =
   | { kind: 'study'; instanceId: string | null }
   /** The standard parts and what each is rated for. */
   | { kind: 'ratings' }
-  /** A motor's drive: the joint it turns and the torque the joint needs, in the standard parts. */
+  /** A motor's drive: the joint it turns and the torque the joint needs, or a gripper servo's grip, in the standard parts. */
   | { kind: 'motor'; instanceId: string }
   /** A stepper driver's cooling and its check, in the standard parts. */
   | { kind: 'driver'; instanceId: string }

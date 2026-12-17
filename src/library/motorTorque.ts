@@ -94,24 +94,40 @@ export interface TorqueNeed {
 
 export type Need = { ok: true; need: TorqueNeed } | { ok: false; why: string };
 
-const stated = (needs: ReadonlyMap<string, StatedNeed>, id: string): StatedNeed | undefined => {
+export const stated = (needs: ReadonlyMap<string, StatedNeed>, id: string): StatedNeed | undefined => {
   const need = needs.get(id);
   return need && typeof need.value === 'number' && need.value > 0 ? need : undefined;
 };
-const kilograms = (need: StatedNeed | undefined): number | null => {
+export const kilograms = (need: StatedNeed | undefined): number | null => {
   if (!need) return null;
   try { return toStored('mass', Number(need.value), need.unit ?? 'kg'); } catch { return null; }
 };
-const metres = (need: StatedNeed | undefined): number | null => {
+export const metres = (need: StatedNeed | undefined): number | null => {
   if (!need) return null;
   try { return toStored('length', Number(need.value), need.unit ?? 'm') / 1000; } catch { return null; }
 };
-const seconds = (need: StatedNeed | undefined): number | null => {
+export const seconds = (need: StatedNeed | undefined): number | null => {
   if (!need) return null;
   const factor: Record<string, number> = { s: 1, sec: 1, ms: 0.001, min: 60 };
   const scale = factor[need.unit ?? 's'];
   return scale === undefined ? null : scale * Number(need.value);
 };
+
+/** How a joint is allowed to swing: the span of its move, the cycle it is made in and the angular acceleration that implies.
+ * One move takes half of the cycle, speeding up for half of it and slowing down for the rest, so `α = 16 × span / cycle²`.
+ * The span is the drive's angle range, else the joint's limits, else a quarter turn; the cycle is the stated one, else 5 s. */
+export function swingOf(mate: Mate, needs: ReadonlyMap<string, StatedNeed>) {
+  const range = mate.drive?.rotationRad ?? null, limits = mate.limits?.rotationRad ?? null;
+  const [spanRad, span] = range ? [Math.abs(range[1] - range[0]), 'drive' as const]
+    : limits ? [Math.abs(limits[1] - limits[0]), 'limits' as const] : [ASSUMED_SPAN_RAD, 'assumed' as const];
+  const stateCycle = seconds(stated(needs, 'cycle-time'));
+  const cycleS = stateCycle ?? ASSUMED_CYCLE_S;
+  const moveS = cycleS / 2;
+  return {
+    spanRad, span, cycleS, moveS, cycle: stateCycle === null ? 'assumed' as const : 'stated' as const,
+    accelerationRadS2: spanRad > 0 ? 4 * spanRad / (moveS * moveS) : 0,
+  };
+}
 
 /** The torque a joint has to give, worked out from the design as it is now. */
 export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView): Need {
@@ -164,14 +180,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
   const weightNm = moment.length() * STANDARD_GRAVITY;
 
-  const range = mate.drive?.rotationRad ?? null, limits = mate.limits?.rotationRad ?? null;
-  const [spanRad, span] = range ? [Math.abs(range[1] - range[0]), 'drive' as const]
-    : limits ? [Math.abs(limits[1] - limits[0]), 'limits' as const] : [ASSUMED_SPAN_RAD, 'assumed' as const];
-  const cycle = seconds(stated(needs, 'cycle-time'));
-  const cycleS = cycle ?? ASSUMED_CYCLE_S;
-  // One move takes half the cycle, speeding up for half of it and slowing down for the rest.
-  const moveS = cycleS / 2;
-  const accelerationRadS2 = spanRad > 0 ? 4 * spanRad / (moveS * moveS) : 0;
+  const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf(mate, needs);
   const accelerationNm = inertia * accelerationRadS2;
   const driven = mate.drive?.rotationRadPerS ?? null;
   const peakRadPerS = driven !== null && driven > 0 ? driven : 2 * spanRad / moveS;
@@ -181,7 +190,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     need: {
       mateId, jointName: mate.name, weightNm, payloadNm, accelerationNm, totalNm: weightNm + payloadNm + accelerationNm,
       beyondKg, beyond, missing, payloadKg, leverM, lever: reach !== null && reach > modeledM ? 'stated reach' : 'modeled',
-      inertiaKgM2: inertia, spanRad, span, cycleS, cycle: cycle === null ? 'assumed' : 'stated', accelerationRadS2,
+      inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
       vertical: Math.abs(axis.z) > 0.99,
     },

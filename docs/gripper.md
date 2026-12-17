@@ -22,4 +22,4 @@ A following slider's `coupling` and the assembly's `graspPoint` are in schema ve
 
 ## What this does not do yet
 
-The pads, the bearing and the servo's travel are planned or placed but their data is not read: the library records no stroke or torque for the servos. Nothing yet checks that the jaws' stroke is enough for the payload's size, that the servo can supply the grip force, or that the grasp point is reachable. Those are later steps, and they read the grasp point and the couplings stored here.
+The pads, the bearing and the servo's travel are planned or placed but their data is not read: the library records no stroke for the servos. The [grip check](grip-check.md) judges that the servo can press the jaws hard enough for the payload and that the jaws' stroke suits a part's width, reading the couplings stored here and the grasp point for how far the part swings. Nothing yet checks that the grasp point is reachable.
