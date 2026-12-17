@@ -1,0 +1,32 @@
+[
+  {
+    "name": "an analysis that names no check",
+    "set": {
+      "/document/decisions/0/evidence/0/check": null
+    }
+  },
+  {
+    "name": "a hand calculation that shows no steps",
+    "set": {
+      "/document/decisions/0/evidence/1/steps": []
+    }
+  },
+  {
+    "name": "a rule of thumb that names a check",
+    "set": {
+      "/document/decisions/0/evidence/2/check": "study:x"
+    }
+  },
+  {
+    "name": "evidence with a repeated identity",
+    "set": {
+      "/document/decisions/0/evidence/1/id": "evidence-study"
+    }
+  },
+  {
+    "name": "an empty evidence list",
+    "set": {
+      "/document/decisions/0/evidence": []
+    }
+  }
+]

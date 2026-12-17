@@ -26,7 +26,7 @@ export function runChecks(input: CheckInput): ChecksReport {
   const counts: Record<CheckState, number> = { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0 };
   for (const check of checks) counts[check.state]++;
   const needs = judgeNeeds(input.stated, input.safetyFactor, checks, input.units);
-  return { documentName: input.document.name, needs, checks, toFix: counts.fail + counts['out-of-date'], counts };
+  return { documentId: input.document.id, documentName: input.document.name, needs, checks, toFix: counts.fail + counts['out-of-date'], counts };
 }
 
 /** The checks that concern each component, for marking the tree: only what needs the user. */

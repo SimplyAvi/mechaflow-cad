@@ -107,6 +107,8 @@ export const make: Actions = {
     check: async (context) => {
       const { page, expect } = context;
       await expect(page.getByRole('list', { name: 'Recorded decisions' })).toContainText('Generic PETG');
+      // Nothing is linked to it yet, so the app says it rests on the user's word and not on analysis.
+      await expect(page.getByRole('list', { name: 'Recorded decisions' })).toContainText('Chosen by you, not analyzed');
       await beat(page, 2000);
       await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Decisions').click();

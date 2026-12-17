@@ -1295,7 +1295,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}
-        instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
+        checks={checkReport} onShow={showCheck} instanceId={deciding} locked={sketching} onClose={() => { setSide(null); focusViewport(); }} />}
       {analyzed && <AnalysisPanel key={analyzed.id} documents={documents} assembly={analyzed} rebuilt={assembling.rebuilt} library={assembling.library}
         locked={sketching} onReport={() => openOverlay('report')} onClose={() => { setSide(null); focusViewport(); }} />}
     </main>

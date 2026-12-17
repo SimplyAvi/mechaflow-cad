@@ -551,3 +551,20 @@ def test_a_part_may_carry_the_mass_it_was_weighed_at_and_a_2_20_document_opens_w
                  if part["source"]["kind"] == "library" and part["source"]["libraryId"] != "mechaflow-user")
     with pytest.raises(ValueError, match="publishes"):
         read_document(patched(standard, {f"/document/parts/{index}/measuredMassKg": 0.01}))
+
+
+def test_a_decision_may_carry_its_evidence_and_a_2_21_document_opens_without_it() -> None:
+    saved = load("evidenced.mfassembly.json")
+    assert [item["kind"] for item in saved["document"]["decisions"][0]["evidence"]] == ["analysis", "hand-calculation", "rule-of-thumb"]
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    plain = load("decided.mfassembly.json")
+    assert all("evidence" not in decision for decision in plain["document"]["decisions"])
+    assert dump_document(read_document({**plain, "schema_version": "2.21"})) == plain
+
+
+@pytest.mark.parametrize("case", load("invalid-evidence-cases.json"), ids=lambda case: case["name"])
+def test_invalid_evidence_is_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("evidenced.mfassembly.json"), case["set"]))

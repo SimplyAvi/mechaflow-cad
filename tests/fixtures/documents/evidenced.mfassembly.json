@@ -1,0 +1,1172 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.22",
+  "document": {
+    "kind": "assembly",
+    "id": "joint",
+    "revision": 1,
+    "versionId": "joint-v1",
+    "name": "Elbow joint",
+    "units": "mm",
+    "metadata": {},
+    "brief": {
+      "statement": "Industrial pick and place robot arm, 5 lb payload",
+      "templateId": "arm-industrial",
+      "requirements": [
+        {
+          "id": "kind",
+          "label": "Kind",
+          "value": "Industrial pick-and-place",
+          "unit": null,
+          "provenance": "inferred"
+        },
+        {
+          "id": "payload",
+          "label": "Payload",
+          "value": 5,
+          "unit": "lb",
+          "provenance": "user-stated"
+        },
+        {
+          "id": "reach",
+          "label": "Reach",
+          "value": 0.8,
+          "unit": "m",
+          "provenance": "defaulted"
+        }
+      ]
+    },
+    "referenceLinks": [
+      {
+        "id": "link-payload",
+        "requirementId": "payload",
+        "reference": {
+          "entryId": "regulation|example agency|ex-100|2024",
+          "kind": "regulation",
+          "issuingBody": "Example Agency",
+          "identifier": "EX-100",
+          "edition": "2024",
+          "title": "Example lifting rule",
+          "url": "https://example.org/ex-100"
+        },
+        "state": "does-not-meet",
+        "reason": "The servo is rated below the payload."
+      },
+      {
+        "id": "link-reach",
+        "requirementId": "reach",
+        "reference": {
+          "entryId": "advisory-rule|mechaflow cad project|advisory-safety-factor-prompt|",
+          "kind": "advisory-rule",
+          "issuingBody": "MechaFlow CAD project",
+          "identifier": "advisory-safety-factor-prompt",
+          "edition": null,
+          "title": "Prompt for an explicit safety factor target",
+          "url": null
+        },
+        "state": "not-checked",
+        "reason": ""
+      }
+    ],
+    "parts": [
+      {
+        "kind": "part",
+        "id": "link",
+        "definitionId": "link-def",
+        "revision": 1,
+        "versionId": "link-v1",
+        "name": "Link",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "link-XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "link-XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "link-YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "sketch",
+            "kind": "sketch",
+            "name": "Sketch",
+            "planeId": "link-XY",
+            "points": [
+              {
+                "id": "a",
+                "uv": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "b",
+                "uv": [
+                  40,
+                  0
+                ]
+              },
+              {
+                "id": "c",
+                "uv": [
+                  40,
+                  20
+                ]
+              },
+              {
+                "id": "d",
+                "uv": [
+                  0,
+                  20
+                ]
+              },
+              {
+                "id": "o",
+                "uv": [
+                  40,
+                  10
+                ]
+              }
+            ],
+            "entities": [
+              {
+                "id": "ab",
+                "kind": "line",
+                "start": "a",
+                "end": "b"
+              },
+              {
+                "id": "bc",
+                "kind": "arc",
+                "start": "b",
+                "end": "c",
+                "center": "o",
+                "clockwise": false
+              },
+              {
+                "id": "cd",
+                "kind": "line",
+                "start": "c",
+                "end": "d"
+              },
+              {
+                "id": "da",
+                "kind": "line",
+                "start": "d",
+                "end": "a"
+              }
+            ],
+            "dimensions": [
+              {
+                "id": "width",
+                "kind": "distance",
+                "start": "a",
+                "end": "b",
+                "valueMm": 40
+              },
+              {
+                "id": "end-round",
+                "kind": "diameter",
+                "entityId": "bc",
+                "valueMm": 20
+              }
+            ],
+            "constraints": [
+              {
+                "id": "anchored",
+                "kind": "coincident",
+                "refs": [
+                  "a",
+                  "origin"
+                ]
+              },
+              {
+                "id": "level",
+                "kind": "horizontal",
+                "refs": [
+                  "ab"
+                ]
+              },
+              {
+                "id": "level-ends",
+                "kind": "horizontal",
+                "refs": [
+                  "d",
+                  "c"
+                ]
+              },
+              {
+                "id": "upright",
+                "kind": "vertical",
+                "refs": [
+                  "da"
+                ]
+              },
+              {
+                "id": "same-way",
+                "kind": "parallel",
+                "refs": [
+                  "ab",
+                  "cd"
+                ]
+              },
+              {
+                "id": "square",
+                "kind": "perpendicular",
+                "refs": [
+                  "ab",
+                  "da"
+                ]
+              },
+              {
+                "id": "matched",
+                "kind": "equal",
+                "refs": [
+                  "ab",
+                  "cd"
+                ]
+              },
+              {
+                "id": "smooth",
+                "kind": "tangent",
+                "refs": [
+                  "ab",
+                  "bc"
+                ]
+              }
+            ],
+            "metadata": {}
+          },
+          {
+            "id": "extrude",
+            "kind": "extrude",
+            "name": "Extrude",
+            "sketchId": "sketch",
+            "depthMm": 6,
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "body",
+          "featureId": "extrude",
+          "color": "#356caa"
+        },
+        "ports": [
+          {
+            "id": "pivot",
+            "name": "Pivot bore",
+            "kind": "mechanical",
+            "frame": {
+              "originMm": [
+                40,
+                10,
+                6
+              ],
+              "zAxis": [
+                0,
+                0,
+                1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "face": {
+              "featureId": "extrude",
+              "face": "end"
+            },
+            "pins": [],
+            "metadata": {}
+          }
+        ],
+        "material": {
+          "materialId": "mat-aluminum-6061-t6",
+          "name": "Aluminum 6061-T6"
+        },
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": [
+          {
+            "id": "cable-guide",
+            "title": "Cable guide sketch",
+            "status": "rejected",
+            "source": {
+              "recipeId": "fixture-guide",
+              "recipeVersion": 1,
+              "groupId": "request-1",
+              "prompt": null,
+              "parameters": [
+                {
+                  "name": "width",
+                  "label": "Width",
+                  "value": 8,
+                  "unit": "mm",
+                  "basis": "defaulted"
+                }
+              ]
+            },
+            "rationale": [
+              "Holds the servo lead against the link."
+            ],
+            "requires": [],
+            "changes": [
+              {
+                "collection": "features",
+                "before": null,
+                "after": {
+                  "id": "guide-sketch",
+                  "kind": "sketch",
+                  "name": "Guide",
+                  "planeId": "link-XZ",
+                  "points": [
+                    {
+                      "id": "g",
+                      "uv": [
+                        0,
+                        0
+                      ]
+                    }
+                  ],
+                  "entities": [
+                    {
+                      "id": "guide-circle",
+                      "kind": "circle",
+                      "center": "g",
+                      "radius": 4
+                    }
+                  ],
+                  "dimensions": [],
+                  "constraints": [],
+                  "metadata": {}
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "part",
+        "id": "servo",
+        "definitionId": "servo-def",
+        "revision": 1,
+        "versionId": "servo-v1",
+        "name": "Servo",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "servo-XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "servo-XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "servo-YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "horn-sketch",
+            "kind": "sketch",
+            "name": "Horn layout",
+            "planeId": "servo-XY",
+            "points": [
+              {
+                "id": "hub",
+                "uv": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "arm",
+                "uv": [
+                  12,
+                  0
+                ]
+              },
+              {
+                "id": "up",
+                "uv": [
+                  0,
+                  12
+                ]
+              }
+            ],
+            "entities": [
+              {
+                "id": "bore",
+                "kind": "circle",
+                "center": "hub",
+                "radius": 3
+              },
+              {
+                "id": "reach",
+                "kind": "line",
+                "start": "hub",
+                "end": "arm"
+              },
+              {
+                "id": "rise",
+                "kind": "line",
+                "start": "hub",
+                "end": "up"
+              }
+            ],
+            "dimensions": [
+              {
+                "id": "bore-size",
+                "kind": "diameter",
+                "entityId": "bore",
+                "valueMm": 6
+              },
+              {
+                "id": "swing",
+                "kind": "angle",
+                "a": "reach",
+                "b": "rise",
+                "flipA": false,
+                "flipB": false,
+                "sign": 1,
+                "valueDeg": 90
+              }
+            ],
+            "constraints": [
+              {
+                "id": "centred",
+                "kind": "coincident",
+                "refs": [
+                  "hub",
+                  "origin"
+                ]
+              },
+              {
+                "id": "same-reach",
+                "kind": "equal",
+                "refs": [
+                  "reach",
+                  "rise"
+                ]
+              }
+            ],
+            "metadata": {}
+          },
+          {
+            "id": "block",
+            "kind": "imported-primitive",
+            "name": "Imported primitive",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                40,
+                20,
+                36
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "body",
+          "featureId": "block",
+          "color": "#111111"
+        },
+        "ports": [
+          {
+            "id": "output",
+            "name": "Output shaft",
+            "kind": "mechanical",
+            "frame": null,
+            "face": null,
+            "pins": [],
+            "metadata": {}
+          },
+          {
+            "id": "lead",
+            "name": "Servo lead",
+            "kind": "electrical",
+            "frame": null,
+            "face": null,
+            "pins": [
+              "5V",
+              "GND",
+              "SIG"
+            ],
+            "metadata": {}
+          }
+        ],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "standard-servos",
+          "itemId": "micro-9g",
+          "version": "1"
+        },
+        "proposals": []
+      }
+    ],
+    "instances": [
+      {
+        "id": "servo-1",
+        "name": "Servo",
+        "reference": {
+          "documentId": "servo",
+          "definitionId": "servo-def",
+          "revision": 1,
+          "versionId": "servo-v1"
+        },
+        "positionMm": [
+          0,
+          0,
+          18
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": true,
+        "metadata": {}
+      },
+      {
+        "id": "link-1",
+        "name": "Link",
+        "reference": {
+          "documentId": "link",
+          "definitionId": "link-def",
+          "revision": 1,
+          "versionId": "link-v1"
+        },
+        "positionMm": [
+          20,
+          0,
+          36
+        ],
+        "rotationRad": [
+          0,
+          0,
+          1.5707963267948966
+        ],
+        "grounded": false,
+        "metadata": {}
+      }
+    ],
+    "mates": [
+      {
+        "id": "elbow",
+        "name": "Elbow",
+        "kind": "revolute",
+        "ends": [
+          {
+            "instanceId": "servo-1",
+            "portId": "output",
+            "frame": {
+              "originMm": [
+                20,
+                0,
+                18
+              ],
+              "zAxis": [
+                0,
+                0,
+                1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "instanceId": "link-1",
+            "portId": "pivot",
+            "frame": {
+              "originMm": [
+                0,
+                0,
+                0
+              ],
+              "zAxis": [
+                0,
+                0,
+                1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        ],
+        "motion": "driven",
+        "limits": {
+          "translationMm": null,
+          "rotationRad": [
+            -1.5,
+            1.5
+          ]
+        },
+        "metadata": {}
+      }
+    ],
+    "nodes": [
+      {
+        "id": "arm",
+        "parentId": null,
+        "kind": "subassembly",
+        "name": "Elbow",
+        "role": "Extends and folds the arm.",
+        "fidelity": "placeholder",
+        "fidelitySource": "template",
+        "part": null,
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 1,
+          "nodeKey": "elbow",
+          "requirementIds": [
+            "kind",
+            "payload"
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "forearm",
+        "parentId": "arm",
+        "kind": "part",
+        "name": "Forearm link",
+        "role": "Spans from elbow to wrist.",
+        "fidelity": "detailed",
+        "fidelitySource": "user",
+        "part": {
+          "documentId": "link",
+          "definitionId": "link-def",
+          "revision": 1,
+          "versionId": "link-v1"
+        },
+        "origin": null,
+        "metadata": {}
+      }
+    ],
+    "relationships": [
+      {
+        "id": "pair",
+        "kind": "reference",
+        "instanceIds": [
+          "servo-1",
+          "link-1"
+        ],
+        "metadata": {}
+      }
+    ],
+    "proposals": [
+      {
+        "id": "propose-elbow",
+        "title": "Revolute elbow",
+        "status": "accepted",
+        "source": {
+          "recipeId": "fixture-elbow",
+          "recipeVersion": 1,
+          "groupId": "request-1",
+          "prompt": "an elbow that rotates",
+          "parameters": [
+            {
+              "name": "joint",
+              "label": "Joint type",
+              "value": "revolute",
+              "unit": null,
+              "basis": "stated"
+            }
+          ]
+        },
+        "rationale": [
+          "The link turns about the servo output."
+        ],
+        "requires": [],
+        "changes": [
+          {
+            "collection": "mates",
+            "before": null,
+            "after": {
+              "id": "elbow",
+              "name": "Elbow",
+              "kind": "revolute",
+              "ends": [
+                {
+                  "instanceId": "servo-1",
+                  "portId": "output",
+                  "frame": {
+                    "originMm": [
+                      20,
+                      0,
+                      18
+                    ],
+                    "zAxis": [
+                      0,
+                      0,
+                      1
+                    ],
+                    "xAxis": [
+                      1,
+                      0,
+                      0
+                    ]
+                  }
+                },
+                {
+                  "instanceId": "link-1",
+                  "portId": "pivot",
+                  "frame": {
+                    "originMm": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "zAxis": [
+                      0,
+                      0,
+                      1
+                    ],
+                    "xAxis": [
+                      1,
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "motion": "driven",
+              "limits": {
+                "translationMm": null,
+                "rotationRad": [
+                  -1.5,
+                  1.5
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "propose-second-link",
+        "title": "Second link",
+        "status": "pending",
+        "source": {
+          "recipeId": "fixture-link",
+          "recipeVersion": 1,
+          "groupId": "request-1",
+          "prompt": null,
+          "parameters": []
+        },
+        "rationale": [],
+        "requires": [
+          "propose-elbow"
+        ],
+        "changes": [
+          {
+            "collection": "instances",
+            "before": null,
+            "after": {
+              "id": "link-2",
+              "name": "Second link",
+              "reference": {
+                "documentId": "link",
+                "definitionId": "link-def",
+                "revision": 1,
+                "versionId": "link-v1"
+              },
+              "positionMm": [
+                20,
+                0,
+                60
+              ],
+              "rotationRad": [
+                0,
+                0,
+                1.5707963267948966
+              ],
+              "grounded": false,
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "propose-wrist",
+        "title": "Wrist",
+        "status": "pending",
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 1,
+          "groupId": "tree",
+          "prompt": null,
+          "parameters": []
+        },
+        "rationale": [
+          "From a template."
+        ],
+        "requires": [],
+        "changes": [
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "wrist",
+              "parentId": null,
+              "kind": "subassembly",
+              "name": "Wrist",
+              "role": "Points the gripper.",
+              "fidelity": "placeholder",
+              "fidelitySource": "template",
+              "part": null,
+              "origin": null,
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "suggest-moment",
+        "title": "Load: joint moment",
+        "status": "pending",
+        "requires": [],
+        "rationale": [
+          "Weight acts away from the joint."
+        ],
+        "source": {
+          "recipeId": "study-setup",
+          "recipeVersion": 1,
+          "groupId": "g",
+          "prompt": null,
+          "parameters": []
+        },
+        "changes": [
+          {
+            "collection": "studyLoads",
+            "studyId": "study-link",
+            "before": null,
+            "after": {
+              "id": "moment-1",
+              "name": "Joint moment at elbow",
+              "kind": "moment",
+              "target": {
+                "kind": "mate",
+                "mateId": "elbow"
+              },
+              "momentNm": [
+                0,
+                1.5,
+                0
+              ],
+              "provenance": "estimated",
+              "reason": "Weight beyond the joint."
+            }
+          }
+        ]
+      }
+    ],
+    "studies": [
+      {
+        "id": "study-link",
+        "name": "Link study",
+        "instanceId": "link-1",
+        "metadata": {},
+        "fixtures": [
+          {
+            "id": "held",
+            "name": "Held at elbow",
+            "target": {
+              "kind": "mate",
+              "mateId": "elbow"
+            },
+            "provenance": "inferred",
+            "reason": "The ground-side mate holds it."
+          }
+        ],
+        "loads": [
+          {
+            "id": "gravity",
+            "name": "Gravity",
+            "kind": "gravity",
+            "accelerationMS2": [
+              0,
+              0,
+              -9.80665
+            ],
+            "provenance": "defaulted",
+            "reason": "Standard gravity."
+          },
+          {
+            "id": "push",
+            "name": "Push on top",
+            "kind": "force",
+            "target": {
+              "kind": "face",
+              "face": {
+                "featureId": "extrude",
+                "face": "end"
+              }
+            },
+            "forceN": [
+              0,
+              0,
+              -12.5
+            ],
+            "provenance": "user-stated",
+            "reason": "Set by you."
+          },
+          {
+            "id": "open",
+            "name": "Payload",
+            "kind": "force",
+            "target": {
+              "kind": "face",
+              "face": {
+                "featureId": "extrude",
+                "face": "end"
+              }
+            },
+            "forceN": null,
+            "provenance": "user-stated",
+            "reason": "Set by you."
+          }
+        ]
+      }
+    ],
+    "decisions": [
+      {
+        "id": "decision-material",
+        "kind": "material-process",
+        "question": "Which material and process for Link?",
+        "instanceId": "link-1",
+        "subject": "Link",
+        "parameter": null,
+        "options": [
+          {
+            "id": "mat-aluminum-6061-t6|cnc_machining",
+            "label": "Aluminum 6061-T6, CNC machining",
+            "material": {
+              "materialId": "mat-aluminum-6061-t6",
+              "name": "Aluminum 6061-T6"
+            },
+            "process": "cnc_machining",
+            "valueMm": null,
+            "metrics": [
+              {
+                "key": "mass",
+                "label": "Mass",
+                "value": 54,
+                "unit": "g",
+                "basis": "estimate",
+                "method": "Modeled volume × catalog density.",
+                "source": null
+              },
+              {
+                "key": "stress",
+                "label": "Peak stress under the study",
+                "value": 3.2,
+                "unit": "MPa",
+                "basis": "estimate",
+                "method": "Modeled volume × catalog density.",
+                "source": null
+              }
+            ],
+            "rejectedReason": null
+          },
+          {
+            "id": "mat-petg-generic|additive_fdm",
+            "label": "Generic PETG printed polymer, FDM 3D printing",
+            "material": {
+              "materialId": "mat-petg-generic",
+              "name": "Generic PETG printed polymer"
+            },
+            "process": "additive_fdm",
+            "valueMm": null,
+            "metrics": [
+              {
+                "key": "mass",
+                "label": "Mass",
+                "value": 25.4,
+                "unit": "g",
+                "basis": "estimate",
+                "method": "Modeled volume × catalog density.",
+                "source": null
+              },
+              {
+                "key": "stress",
+                "label": "Peak stress under the study",
+                "value": null,
+                "unit": "MPa",
+                "basis": "estimate",
+                "method": "Modeled volume × catalog density.",
+                "source": null
+              }
+            ],
+            "rejectedReason": "Too flexible for the reach."
+          }
+        ],
+        "chosenId": "mat-aluminum-6061-t6|cnc_machining",
+        "reason": "Stiff enough at this reach and easy to machine.",
+        "requirements": [
+          {
+            "documentId": "joint",
+            "requirementId": "kind",
+            "label": "Kind",
+            "value": "Industrial pick-and-place"
+          }
+        ],
+        "references": [
+          {
+            "entryId": "regulation|example agency|ex-100|2024",
+            "kind": "regulation",
+            "issuingBody": "Example Agency",
+            "identifier": "EX-100",
+            "edition": "2024",
+            "title": "Example lifting rule",
+            "url": "https://example.org/ex-100"
+          }
+        ],
+        "author": "user",
+        "history": [
+          {
+            "at": "2026-12-16T10:00:00.000Z",
+            "chosen": "Aluminum 6061-T6, CNC machining",
+            "reason": "Stiff enough at this reach and easy to machine.",
+            "author": "user"
+          }
+        ],
+        "inputs": null,
+        "metadata": {},
+        "evidence": [
+          {
+            "id": "evidence-study",
+            "kind": "analysis",
+            "check": "study:link-study",
+            "title": "Link: stress under its study",
+            "steps": []
+          },
+          {
+            "id": "evidence-hand",
+            "kind": "hand-calculation",
+            "check": null,
+            "title": "Tip deflection of the link",
+            "steps": [
+              "I = b h^3 / 12 = 1666.7 mm^4",
+              "d = F L^3 / (3 E I) = 0.1 mm"
+            ]
+          },
+          {
+            "id": "evidence-rule",
+            "kind": "rule-of-thumb",
+            "check": null,
+            "title": "Keep walls at least three nozzle widths",
+            "steps": []
+          }
+        ]
+      },
+      {
+        "id": "decision-depth",
+        "kind": "parameter",
+        "question": "How thick should it be?",
+        "instanceId": null,
+        "subject": "Elbow joint",
+        "parameter": {
+          "featureId": "feature-gone",
+          "field": "depthMm",
+          "label": "Extrude depth"
+        },
+        "options": [
+          {
+            "id": "10",
+            "label": "10 mm",
+            "material": null,
+            "process": null,
+            "valueMm": 10,
+            "metrics": [
+              {
+                "key": "mass",
+                "label": "Mass",
+                "value": 30,
+                "unit": "g",
+                "basis": "estimate",
+                "method": "Modeled volume × catalog density.",
+                "source": null
+              }
+            ],
+            "rejectedReason": "Deflects too much."
+          },
+          {
+            "id": "16",
+            "label": "16 mm",
+            "material": null,
+            "process": null,
+            "valueMm": 16,
+            "metrics": [
+              {
+                "key": "mass",
+                "label": "Mass",
+                "value": 48,
+                "unit": "g",
+                "basis": "result",
+                "method": "Solver run.",
+                "source": "study-run-1"
+              }
+            ],
+            "rejectedReason": null
+          }
+        ],
+        "chosenId": "16",
+        "reason": "Meets the deflection target.",
+        "requirements": [],
+        "references": [],
+        "author": "automation",
+        "history": [
+          {
+            "at": "2026-12-16T10:05:00.000Z",
+            "chosen": "16 mm",
+            "reason": "Meets the deflection target.",
+            "author": "automation"
+          }
+        ],
+        "inputs": "0011aabb",
+        "metadata": {}
+      }
+    ],
+    "nets": [],
+    "routes": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

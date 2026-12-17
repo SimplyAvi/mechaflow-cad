@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.21"
+DOCUMENT_SCHEMA_VERSION = "2.22"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -989,6 +989,30 @@ class DecisionBasis(DocumentModel):
         return self
 
 
+class DecisionEvidence(DocumentModel):
+    """Something a decision rests on besides the user's word, which is its ``reason``. An
+    ``analysis`` names the entry of the Checks panel that judges it (a study's is
+    ``study:<id>``): its state is read from that entry, never stored. A hand calculation
+    shows its working step by step; a rule of thumb says so."""
+
+    id: Text
+    kind: Literal["analysis", "hand-calculation", "rule-of-thumb"]
+    # The Checks entry an analysis is read from. Null for the other kinds.
+    check: Text | None
+    # What it is: the check as it was titled when linked, what was calculated, or the rule.
+    title: Text
+    # The working of a hand calculation, one step each. Empty for the other kinds.
+    steps: Annotated[list[Text], Field(max_length=20)]
+
+    @model_validator(mode="after")
+    def check_kind(self) -> DecisionEvidence:
+        if (self.kind == "analysis") != (self.check is not None):
+            raise ValueError("an analysis names its check, and nothing else does")
+        if (self.kind == "hand-calculation") != bool(self.steps):
+            raise ValueError("a hand calculation shows its steps, and nothing else does")
+        return self
+
+
 class Decision(DocumentModel):
     id: Text
     kind: Literal["material-process", "parameter", "fabrication", "other"]
@@ -1012,11 +1036,14 @@ class Decision(DocumentModel):
     # the choice rests on.
     aspect: FabricationAspect = Field(default=None)
     basis: list[DecisionBasis] = Field(default=None, min_length=1, max_length=20)
+    # Optional in the same way: what the choice rests on besides the user's word.
+    evidence: list[DecisionEvidence] = Field(default=None, min_length=1, max_length=40)
     metadata: Metadata
 
     @model_validator(mode="after")
     def check_options(self) -> Decision:
         ids = _unique(self.options, "decision option")
+        _unique(self.evidence or [], "decision evidence")
         if self.chosen_id not in ids:
             raise ValueError("the chosen option must be one of those considered")
         if any((option.id == self.chosen_id) != (option.rejected_reason is None) for option in self.options):
@@ -1609,7 +1636,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.21"] = Field(alias="schema_version")
+    schema_version: Literal["2.22"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1685,8 +1712,8 @@ def upgrade_document(data: Any) -> Any:
     assumptions (2.15) and other processes and machine profiles on a part's process setup
     (2.16), a part's optional drawing setup (2.17) and its optional fabrication steps, with
     decision records and proposed changes for them (2.18), the saved solver result of a study
-    (2.19), the optional one-piece requirement on a part (2.20) and its optional measured
-    mass (2.21). Every change is deterministic, so a
+    (2.19), the optional one-piece requirement on a part (2.20), its optional measured
+    mass (2.21) and the optional evidence a decision rests on (2.22). Every change is deterministic, so a
     part and the copy pinned inside an assembly stay identical.
     """
 

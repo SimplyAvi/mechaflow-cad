@@ -14,6 +14,7 @@ import { basisKinds } from '../fabrication/basisKinds';
 import { segmentKeys, segmentNames } from '../fabrication/label';
 import { lookupRows } from '../fabrication/lookup';
 import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
+import { evidenceKindLabels, evidenceLine, readEvidence, standingLabels, type Reading } from '../precision/evidence';
 import type { Rebuilt } from '../precision/partSolid';
 import {
   isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
@@ -79,7 +80,7 @@ const sources: Record<Provenance, string> = { 'user-stated': 'You said', inferre
 /** A part decided about or studied: a part document, or a component of a design. */
 interface Subject { document: CadDocument; instanceId: string | null; part: PartDocument | undefined; name: string }
 
-interface Numbered extends Subject { ref: string; decision: Decision }
+interface Numbered extends Subject { ref: string; decision: Decision; reading: Reading }
 
 function subjectFor(document: CadDocument, instanceId: string | null, recorded: string): Subject {
   const found = subjectOf(document, instanceId);
@@ -121,7 +122,9 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   const all = withPinned([...documents].sort((a, b) => a.name.localeCompare(b.name)));
   const designs = all.filter((document): document is AssemblyDocument => document.kind === 'assembly');
   const decisions: Numbered[] = all.flatMap(document => decisionsOf(document).map(decision => ({ document, decision })))
-    .map(({ document, decision }, index) => ({ ref: `D${index + 1}`, decision, ...subjectFor(document, decision.instanceId, decision.subject) }));
+    .map(({ document, decision }, index) => ({
+      ref: `D${index + 1}`, decision, reading: readEvidence(document, decision, checks), ...subjectFor(document, decision.instanceId, decision.subject),
+    }));
 
   const requirements = designs.flatMap(design => (design.brief?.requirements ?? []).map(requirement => ({ design, requirement })))
     .map((entry, index) => ({ ...entry, ref: `R${index + 1}` }));
@@ -210,7 +213,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   // Decisions
   heading(2, 'Decisions and options considered');
   if (!decisions.length) text('No decisions have been recorded yet. Open a part or select a component, choose Decisions, and record what you considered.');
-  for (const { ref, decision, document, instanceId, part, name } of decisions) {
+  for (const { ref, decision, document, instanceId, part, name, reading } of decisions) {
     const chosen = chosenOption(decision);
     const last = decision.history[decision.history.length - 1];
     heading(3, `${ref}. ${decision.question}`);
@@ -232,6 +235,12 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
       ]),
     });
     text(`Why: ${decision.reason}`);
+    text(`Standing: ${standingLabels[reading.standing]}. ${reading.sentence}`);
+    list(reading.rows.filter(row => row.kind !== 'your-word').flatMap(row => [
+      `${evidenceKindLabels[row.kind]}: ${row.kind === 'analysis' ? `${row.title}, ${row.state ? checkStateLabels[row.state] : 'not read here'}. ${row.text}` : row.title}${row.derived ? ' (worked out from the figures above)' : ''}`,
+      ...row.steps.map((step, index) => `Step ${index + 1}: ${step}`),
+    ]));
+    list(reading.needs.map(need => `It serves ${need.label} (${need.stated}), which reads ${checkStateLabels[need.state]} in the Checks section.`));
     if (decision.basis) {
       text('Based on:');
       list(decision.basis.map(item => {
@@ -258,6 +267,13 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
       list(decision.history.map(event => `${event.at.slice(0, 10)}, ${event.author === 'user' ? 'you' : 'automation'} chose ${event.chosen}: ${event.reason}`));
     }
     list(staleness(document, decision, instanceId, part).map(note => `Check this record: ${note}`));
+  }
+
+  if (decisions.length) {
+    heading(2, 'Evidence behind the decisions');
+    text('A decision reads Backed by analysis only while a check or study it links to passes and is current. Otherwise it reads Chosen by you, not analyzed, and says so. Analysis is never required: a hand calculation, a rule of thumb or your own word is listed as what it is.');
+    table('Decisions and the evidence each rests on', ['No.', 'Decision', 'Chosen', 'Standing', 'Evidence'],
+      decisions.map(({ ref, decision, reading }) => [ref, decision.question, chosenOption(decision).label, standingLabels[reading.standing], evidenceLine(reading.rows)]), '');
   }
 
   heading(2, 'Rejected alternatives');
@@ -440,8 +456,10 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
       open.push(`${study.name} (${subject.name}): the solver’s figures have not settled between meshes and should not be relied on.`);
     }
   }
-  for (const { ref, decision, document, instanceId, part } of decisions) {
+  for (const { ref, decision, document, instanceId, part, reading } of decisions) {
     if (staleness(document, decision, instanceId, part).length) open.push(`${ref} ${decision.question} no longer matches its part and should be checked.`);
+    if (reading.standing === 'contradicted') open.push(`${ref} ${decision.question} is contradicted: ${reading.sentence}`);
+    if (reading.standing === 'out-of-date') open.push(`${ref} ${decision.question} rests on analysis that is out of date: ${reading.sentence}`);
   }
   if (open.length) list(open);
   else text('Nothing is open in what has been recorded.');

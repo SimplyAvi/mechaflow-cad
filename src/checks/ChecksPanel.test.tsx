@@ -4,7 +4,7 @@ import { ChecksPanel } from './ChecksPanel';
 import type { ChecksReport } from './types';
 
 const report: ChecksReport = {
-  documentName: 'Arm', toFix: 2, counts: { pass: 1, fail: 1, 'not-checked': 1, 'out-of-date': 1 },
+  documentId: 'arm', documentName: 'Arm', toFix: 2, counts: { pass: 1, fail: 1, 'not-checked': 1, 'out-of-date': 1 },
   needs: [
     { id: 'payload', label: 'Payload', stated: '1 kg', basis: 'You said', state: 'not-checked', why: 'Nothing has been checked against the payload yet.', show: { kind: 'design' }, checks: [] },
     { id: 'safety-factor', label: 'Required safety factor', stated: 'at least 2', basis: 'Assumed', state: 'fail', why: 'Fails in Motor against its ratings.', fix: 'Choose a stronger motor.', show: { kind: 'component', instanceId: 'm' }, checks: ['rating:m'] },

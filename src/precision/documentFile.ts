@@ -112,6 +112,11 @@ function decisions(items: Decision[]): void {
       if ((basis.kind === 'standard' || basis.kind === 'published') && basis.source === null) fail('A standard or a published basis names its source.');
       if ((basis.kind === 'rule-of-thumb' || basis.kind === 'your-choice') && basis.source !== null) fail('A rule of thumb or your own choice cites no source.');
     }
+    unique(decision.evidence ?? []);
+    for (const item of decision.evidence ?? []) {
+      if ((item.kind === 'analysis') !== (item.check !== null)) fail('An analysis names its check, and nothing else does.');
+      if ((item.kind === 'hand-calculation') !== (item.steps.length > 0)) fail('A hand calculation shows its steps, and nothing else does.');
+    }
     if (decision.options.some(option => option.metrics.some(metric => (metric.basis === 'result') !== (metric.source !== null)))) {
       fail('A result names the run it came from and an estimate has none.');
     }

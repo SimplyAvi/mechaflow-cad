@@ -37,3 +37,7 @@ Reach and budget have no check yet and read Not checked, and so does the cycle t
 Checks register in `src/checks/registry.ts`. A provider is a pure function of `CheckInput` (the open document, the units, the library, the stated needs, the study and process-rule results) returning `CheckEntry` rows; give each a stable `id`, the `needs` it bears on, the `components` it concerns (for tree marks) and a `show` target. Register it once with `registerChecks`; the panel, the ribbon count, the tree marks and the report pick it up. A provider that throws shows as a Not checked row, never as Pass. The fit check, the motor check and the bolt check were. A check may also offer `remedies`, fixes that put one review in the queue when pressed; the screw and hole check does.
 
 Every figure goes through `src/units`, so the panel follows the project's unit system.
+
+## Decisions that rest on a check
+
+A [decision](design-rationale.md) can link to any check listed here, a study's included. It then reads Backed by analysis while the check passes, Out of date when the check goes out of date and Contradicted when it fails; see [what a decision rests on](decision-evidence.md). Only checks whose id survives edits to the design can be linked.

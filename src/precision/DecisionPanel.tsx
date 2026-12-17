@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
+import { StateTag } from '../checks/ChecksPanel';
+import { stateLabels, type ChecksReport, type ShowTarget } from '../checks/types';
 import { kernelPart, type KernelSolid } from '../kernel/types';
 import { BasisList } from '../fabrication/BasisList';
 import type { AuthoringUnit } from '../types';
@@ -6,7 +8,8 @@ import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
 import { isLibraryPart } from '../library/part';
 import { editDocument } from './documentFile';
-import { identity, isStandardPart, type CadDocument, type Decision, type DecisionOption, type PartDocument } from './documents';
+import { identity, isStandardPart, type CadDocument, type Decision, type DecisionEvidence, type DecisionOption, type PartDocument } from './documents';
+import { evidenceKindLabels, linkableCheck, readEvidence, standingLabels, type EvidenceRow } from './evidence';
 import {
   basisLabels, chosenOption, decisionsOf, inputsKey, linkable, materialChoices, methodNotes, metricText, optionMetrics, outdated,
   processLabels, projectDocuments, recordDecision, removeDecision, sweepParameters, withParameter,
@@ -34,9 +37,13 @@ const first = (selector: string) => (panel: HTMLElement) => panel.querySelector<
 const byData = (name: string, value: string) => (panel: HTMLElement) =>
   [...panel.querySelectorAll<HTMLElement>(`[data-${name}]`)].find(element => element.dataset[name] === value);
 
-export function DecisionPanel({ modeling, documents, instanceId, locked, onClose }: {
+export function DecisionPanel({ modeling, documents, checks, instanceId, locked, onShow, onClose }: {
   modeling: Modeling;
   documents: Documents;
+  /** What the Checks panel says of the open design: the analysis a decision can rest on. */
+  checks: ChecksReport | null;
+  /** Take the user to the check or study a piece of evidence is. */
+  onShow: (target: ShowTarget) => void;
   /** The component decided about; null for the open part, or for the design itself. */
   instanceId: string | null;
   /** A sketch is in progress, so the document cannot change. */
@@ -60,6 +67,10 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
   const [requirements, setRequirements] = useState<string[]>([]);
   const [references, setReferences] = useState<string[]>([]);
   const [applyChoice, setApplyChoice] = useState(true);
+  /** The Checks entries the decision rests on, and the hand calculations and rules of thumb written for it. */
+  const [linked, setLinked] = useState<string[]>([]);
+  const [notes, setNotes] = useState<DecisionEvidence[]>([]);
+  const [note, setNote] = useState<{ kind: 'hand-calculation' | 'rule-of-thumb'; title: string; steps: string }>({ kind: 'hand-calculation', title: '', steps: '' });
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
   /** What takes focus once the panel has changed under it. */
@@ -107,10 +118,18 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
   const records = decisionsOf(document).filter(decision => decision.instanceId === instanceId);
   const links = linkable(projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document)));
   const requirementKey = (item: { documentId: string; requirementId: string }) => JSON.stringify([item.documentId, item.requirementId]);
+  /** The checks of this design a decision can rest on: those of its component first, then the rest; and any it already links that are gone. */
+  const here = checks && checks.documentId === document.id ? checks.checks.filter(linkableCheck) : [];
+  const checkOffers: { id: string; title: string; state: ChecksReport['checks'][number]['state'] | null }[] = [
+    ...[...here].sort((a, b) => Number(Boolean(instanceId) && b.components.includes(instanceId!)) - Number(Boolean(instanceId) && a.components.includes(instanceId!)))
+      .map(entry => ({ id: entry.id, title: entry.title, state: entry.state })),
+    ...(editing?.evidence ?? []).filter(item => item.check && !here.some(entry => entry.id === item.check)).map(item => ({ id: item.check!, title: item.title, state: null })),
+  ];
 
   const reset = () => {
     setMode(null); setEditing(null); setQuestion(''); setConsidered([]); setParameterKey(''); setValues(''); setVariants(null);
     setOthers([]); setChosenId(''); setReason(''); setRejected({}); setRequirements([]); setReferences([]); setApplyChoice(true); setProblem('');
+    setLinked([]); setNotes([]); setNote({ kind: 'hand-calculation', title: '', steps: '' });
   };
   const defaultQuestion = (next: Mode): string => next === 'material-process' ? `Which material and process for ${name}?`
     : next === 'parameter' ? `What size for ${name}?` : '';
@@ -137,6 +156,8 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
     setRejected(Object.fromEntries(decision.options.flatMap(option => option.rejectedReason ? [[option.id, option.rejectedReason]] : [])));
     setRequirements(decision.requirements.map(requirementKey));
     setReferences(decision.references.map(reference => reference.entryId));
+    setLinked((decision.evidence ?? []).flatMap(item => item.check ? [item.check] : []));
+    setNotes((decision.evidence ?? []).filter(item => item.check === null));
     setApplyChoice(false);
     if (decision.kind === 'material-process') setConsidered(decision.options.map(option => option.id));
     if (decision.kind === 'parameter') {
@@ -220,6 +241,11 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
         requirements: links.requirements.filter(item => requirements.includes(requirementKey(item)))
           .map(({ design: _design, ...requirement }) => requirement),
         references: links.references.filter(reference => references.includes(reference.entryId)),
+        evidence: [
+          ...linked.map((check): DecisionEvidence => editing?.evidence?.find(item => item.check === check)
+            ?? { id: identity(), kind: 'analysis', check, title: checkOffers.find(offer => offer.id === check)?.title ?? check, steps: [] }),
+          ...notes,
+        ],
         inputs: after ? inputsKey(next, instanceId, after) : null,
         metadata: editing?.metadata ?? {},
       }, new Date().toISOString());
@@ -246,7 +272,7 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
         return <li key={decision.id}>
           <div className="study-record-head"><h4>{decision.question}</h4></div>
           <p className="study-binding">Chose <strong>{units.prose(chosenOption(decision).label)}</strong> of {decision.options.length}</p>
-          <p className="study-reason">{units.prose(decision.reason)}</p>
+          <Standing reading={readEvidence(document, decision, checks)} onShow={onShow} />
           {decision.basis && <BasisList basis={decision.basis} />}
           {stale.map(note => <p key={note} className="decision-stale">{note}</p>)}
           <div className="study-record-actions">
@@ -346,6 +372,41 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
           <label>Why this choice
             <textarea name="reason" rows={3} value={reason} onChange={event => { setReason(event.target.value); setProblem(''); }} />
           </label>
+          <fieldset className="decision-checks decision-evidence-form">
+            <legend>Analysis it rests on</legend>
+            {checkOffers.length ? checkOffers.map(offer => <label key={offer.id}>
+              <input type="checkbox" checked={linked.includes(offer.id)} onChange={event => toggle(linked, setLinked, offer.id, event.target.checked)} />
+              <span>{units.prose(offer.title)}<small>{offer.state ? stateLabels[offer.state] : 'No longer listed in Checks'}</small></span>
+            </label>) : <p className="study-empty">Nothing in Checks to link yet. Without a link this stays your choice, labelled not analyzed.</p>}
+            <p className="study-empty">Analysis is optional. Linking a check or a study means this reads Backed by analysis only while it passes and is current.</p>
+          </fieldset>
+          <fieldset className="decision-checks decision-evidence-form">
+            <legend>Working you did yourself</legend>
+            {notes.length > 0 && <ul className="decision-notes" aria-label="Working added">{notes.map(item => <li key={item.id}>
+              <span><strong>{evidenceKindLabels[item.kind]}:</strong> {units.prose(item.title)}{item.steps.length > 0 && <ol>{item.steps.map((step, i) => <li key={i}>{units.prose(step)}</li>)}</ol>}</span>
+              <button type="button" aria-label={`Remove ${item.title}`} onClick={() => setNotes(notes.filter(other => other.id !== item.id))}>Remove</button>
+            </li>)}</ul>}
+            <label className="decision-note-field">Kind
+              <select value={note.kind} onChange={event => setNote({ ...note, kind: event.target.value as typeof note.kind })}>
+                <option value="hand-calculation">{evidenceKindLabels['hand-calculation']}</option>
+                <option value="rule-of-thumb">{evidenceKindLabels['rule-of-thumb']}</option>
+              </select>
+            </label>
+            <label className="decision-note-field">{note.kind === 'hand-calculation' ? 'What it works out' : 'The rule'}
+              <input value={note.title} onChange={event => { setNote({ ...note, title: event.target.value }); setProblem(''); }} />
+            </label>
+            {note.kind === 'hand-calculation' && <label className="decision-note-field">Steps, one per line
+              <textarea rows={3} value={note.steps} onChange={event => { setNote({ ...note, steps: event.target.value }); setProblem(''); }} />
+            </label>}
+            <button type="button" onClick={() => {
+              const steps = note.kind === 'hand-calculation' ? note.steps.split('\n').map(line => line.trim()).filter(Boolean) : [];
+              if (!note.title.trim()) return setProblem(note.kind === 'hand-calculation' ? 'Say what the calculation works out.' : 'Write the rule.');
+              if (note.kind === 'hand-calculation' && !steps.length) return setProblem('Show the calculation step by step, one step to a line.');
+              setNotes([...notes, { id: identity(), kind: note.kind, check: null, title: note.title.trim(), steps }]);
+              setNote({ kind: note.kind, title: '', steps: '' });
+              setProblem('');
+            }}>Add this working</button>
+          </fieldset>
           {links.requirements.length > 0 && <fieldset className="decision-checks">
             <legend>Requirements it serves</legend>
             {links.requirements.map(item => <label key={requirementKey(item)}>
@@ -375,6 +436,39 @@ export function DecisionPanel({ modeling, documents, instanceId, locked, onClose
       </div>}
     </div>
   </section>;
+}
+
+/** What a decision rests on: how far it is backed, the sentence why, and each piece of evidence with its kind and state. */
+function Standing({ reading, onShow }: { reading: ReturnType<typeof readEvidence>; onShow: (target: ShowTarget) => void }) {
+  const units = useUnits();
+  return <div className="decision-standing">
+    <p className={`decision-standing-line is-${reading.standing}`}><strong>{standingLabels[reading.standing]}.</strong> {units.prose(reading.sentence)}</p>
+    <ul className="decision-evidence" aria-label="Evidence">
+      {reading.rows.map(row => <EvidenceItem key={row.id} row={row} onShow={onShow} />)}
+    </ul>
+    {reading.needs.length > 0 && <p className="decision-needs">It serves: {reading.needs.map((need, index) => <span key={need.id}>{index ? '; ' : ''}{need.label} {units.prose(need.stated)}, {stateLabels[need.state]}</span>)}</p>}
+  </div>;
+}
+
+/** The first sentence of a check's words is its verdict; the rest is its working, kept one click away. */
+function splitVerdict(words: string): [string, string] {
+  const end = words.search(/[.!?](\s|$)/);
+  return end < 0 ? [words, ''] : [words.slice(0, end + 1), words.slice(end + 1).trim()];
+}
+
+function EvidenceItem({ row, onShow }: { row: EvidenceRow; onShow: (target: ShowTarget) => void }) {
+  const units = useUnits();
+  const [verdict, working] = row.kind === 'analysis' ? splitVerdict(row.text) : [row.text, ''];
+  return <li className={`decision-evidence-item is-${row.kind}`}>
+    <span className="decision-evidence-kind">{evidenceKindLabels[row.kind]}</span>
+    <span className="decision-evidence-body">
+      {row.kind === 'your-word' ? <q>{units.prose(row.text)}</q> : <>{units.prose(row.title)}{row.state && <> <StateTag state={row.state} /></>}</>}
+      {row.kind === 'analysis' && <small>{units.prose(verdict)}</small>}
+      {working && <details><summary>How it was worked out</summary><p>{units.prose(working)}</p></details>}
+      {row.steps.length > 0 && <ol aria-label={`Steps of ${row.title}`}>{row.steps.map((step, i) => <li key={i}>{units.prose(step)}</li>)}</ol>}
+      {row.show && <button type="button" onClick={() => onShow(row.show!)} aria-label={`Show me ${row.title}`}>Show me</button>}
+    </span>
+  </li>;
 }
 
 /** Half again each way, rounded, around what the part has now, in the length unit shown. */

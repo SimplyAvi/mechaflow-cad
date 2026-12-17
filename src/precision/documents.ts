@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.21';
+export const DOCUMENT_SCHEMA_VERSION = '2.22';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -148,6 +148,22 @@ export interface DecisionBasis {
   text: string;
   source: LimitSource | null;
 }
+/** What a decision rests on besides your word, which is its `reason`. The kinds are the ladder a
+ * learner sees: an analysis result, a hand calculation shown step by step, a rule of thumb, and
+ * your word. */
+export type EvidenceKind = 'analysis' | 'hand-calculation' | 'rule-of-thumb' | 'your-word';
+/** One thing a decision rests on. An analysis names the Checks entry that judges it (a study's
+ * is `study:<id>`) and its state is read from there, never stored. A hand calculation shows its
+ * working in `steps`. The user's word is the decision's `reason` and is not stored here. */
+export interface DecisionEvidence {
+  id: string; kind: Exclude<EvidenceKind, 'your-word'>;
+  /** The Checks entry an analysis is read from. Null for the other kinds. */
+  check: string | null;
+  /** The check as titled when linked, what was calculated, or the rule. */
+  title: string;
+  /** The working of a hand calculation, one step each. Empty for the other kinds. */
+  steps: string[];
+}
 /** What fabrication decides about a part besides its material. */
 export type FabricationAspect = 'process' | StepAspect;
 /** A design choice: what was chosen, what else was considered and why not. */
@@ -167,6 +183,8 @@ export interface Decision {
   /** Only a fabrication decision has these. */
   aspect?: FabricationAspect;
   basis?: DecisionBasis[];
+  /** What it rests on besides your word. Absent when nothing is linked. */
+  evidence?: DecisionEvidence[];
   metadata: Metadata;
 }
 /** The library holding the user's own reusable custom parts, shared by every project. */

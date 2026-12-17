@@ -1113,6 +1113,16 @@
           "title": "Basis",
           "type": "array"
         },
+        "evidence": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/DecisionEvidence"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -1259,6 +1269,69 @@
         "author"
       ],
       "title": "DecisionEvent",
+      "type": "object"
+    },
+    "DecisionEvidence": {
+      "additionalProperties": false,
+      "description": "Something a decision rests on besides the user's word, which is its ``reason``. An\n``analysis`` names the entry of the Checks panel that judges it (a study's is\n``study:<id>``): its state is read from that entry, never stored. A hand calculation\nshows its working step by step; a rule of thumb says so.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "analysis",
+            "hand-calculation",
+            "rule-of-thumb"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Check"
+        },
+        "title": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "check",
+        "title",
+        "steps"
+      ],
+      "title": "DecisionEvidence",
       "type": "object"
     },
     "DecisionMetric": {
@@ -5691,7 +5764,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.21",
+      "const": "2.22",
       "title": "Schema Version",
       "type": "string"
     },

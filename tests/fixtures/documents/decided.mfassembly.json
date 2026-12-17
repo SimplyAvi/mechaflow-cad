@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.21",
+  "schema_version": "2.22",
   "document": {
     "kind": "assembly",
     "id": "joint",
