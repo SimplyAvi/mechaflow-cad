@@ -3,7 +3,6 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, ribbonTab, saveDocumentNamed, showTab, treeNode } from '../journeys/shared';
 import { assembly } from './design';
 import { rest, said, scrollAlong, type, type Actions } from './film';
-import { armPlanSize } from './plan';
 import { chooseStandardPart, joinFaces } from './prove';
 
 const viewportOf = (page: Page): Locator => page.getByRole('application', { name: '3D viewport' });
@@ -170,7 +169,7 @@ export const wire: Actions = {
       const properties = await assemblySummary(page);
       // Fastened parts add no freedom: still the shoulder, the elbow and the pinion. The plate and the nine parts with a published weight are counted.
       await expect(properties).toContainText(/Degrees of freedom\s*3/);
-      await expect(properties).toContainText(`Counts 20 of ${armPlanSize()} planned parts.`);
+      await expect(properties).toContainText('Counts 20 of 36 planned parts.');
       await expect(properties).toContainText('No published mass: Motor rail fuse, Emergency stop.');
       await expect(await featureTree(page)).toContainText('socket head cap screw');
     },

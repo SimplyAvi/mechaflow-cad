@@ -7,7 +7,6 @@ import { assemblySummary, component, documentCommand, featureTree, nodePanel, ri
 import { assembly } from './design';
 import { beat, outputDirectory, recording, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
-import { armPlanSize } from './plan';
 
 /** Accepts every suggestion waiting in the queue, top one first. */
 const acceptAll = async (page: Page): Promise<void> => {
@@ -395,7 +394,7 @@ export const prove: Actions = {
     check: async ({ page, expect }) => {
       for (const name of ['Base plate', 'Upper arm link', 'Forearm link']) await expect(await treeNode(page, name)).toContainText('Placed');
       // The total says how much of the plan it stands for.
-      await expect(await assemblySummary(page)).toContainText(`Counts 3 of ${armPlanSize()} planned parts`);
+      await expect(await assemblySummary(page)).toContainText('Counts 3 of 36 planned parts');
     },
   },
   S16b: {
@@ -559,7 +558,7 @@ export const prove: Actions = {
     },
     check: async ({ page, expect }) => {
       for (const [name] of gripperParts) await expect(await treeNode(page, name)).toContainText('Placed');
-      await expect(await assemblySummary(page)).toContainText(`Counts 10 of ${armPlanSize()} planned parts`);
+      await expect(await assemblySummary(page)).toContainText('Counts 10 of 36 planned parts');
     },
   },
   G2: {
@@ -571,7 +570,7 @@ export const prove: Actions = {
     check: async (context) => {
       const { page, expect } = context;
       await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
-      await expect(await assemblySummary(context.page)).toContainText(`Counts 11 of ${armPlanSize()} planned parts`);
+      await expect(await assemblySummary(context.page)).toContainText('Counts 11 of 36 planned parts');
       await savedNamed(context, assembly);
     },
   },
