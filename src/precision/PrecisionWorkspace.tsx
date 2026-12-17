@@ -5,7 +5,7 @@ import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
 import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
-import { itemById, LIBRARY_ID } from '../library/catalog';
+import { itemById, LIBRARY_ID, type Category } from '../library/catalog';
 import { downloadBundle } from '../library/bundleFiles';
 import { isLibraryPart } from '../library/part';
 import { ProjectBrowser } from '../library/ProjectBrowser';
@@ -258,6 +258,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const partsOpen = side === 'parts';
   const [partsView, setPartsView] = useState<PartsView>('library');
   const [partsRequest, setPartsRequest] = useState(0);
+  /** A kind of part a check asked to be shown, so the library opens on it. */
+  const [partsAsk, setPartsAsk] = useState<{ category: Category; request: number } | null>(null);
   /** The system tree node a library part is being chosen for. */
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const partsOpener = useRef<HTMLElement | null>(null);
@@ -1006,6 +1008,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       case 'ratings':
         openParts('check');
         break;
+      case 'library':
+        setPartsAsk(last => ({ category: target.category, request: (last?.request ?? 0) + 1 }));
+        openParts('library');
+        break;
       case 'motor':
       case 'driver':
         modeling.select({ kind: 'solid', id: target.instanceId });
@@ -1368,7 +1374,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
-      <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
+      <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
         choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />

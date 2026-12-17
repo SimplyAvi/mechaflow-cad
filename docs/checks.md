@@ -30,6 +30,7 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Weight | the placed parts against the stated weight limit | weight limit |
 | Motor torque | the torque the joint a motor drives needs, from the weight beyond it at its worst pose (gripper and other motors included), the payload at its reach (the grasp point's, once one is set) and an acceleration allowance from the cycle time, against the motor's rating through its gear ratio and the required safety factor; one row for each motor, so an arm's shoulder and elbow are each judged; Out of date when what it was worked out from changes ([motor torque](motor-torque.md)) | payload, cycle time, safety factor |
 | Driver | a stepper driver wired to a motor and a supply: the motor's rated current per phase against what the driver gives bare and with the cooling you say it has, and the supply's voltage against the driver's motor supply range; Not checked until it is wired to both ([below](#stepper-drivers)) | none |
+| Stop | advisory: whether a stop is present in the motor power path of the model's wiring, with no claim that the arm is safe or certified; Fail reads "No stop in the power path" and Show me opens the Emergency stops to add; Not checked until the motor supplies are wired to a power supply ([below](#the-stop-in-the-power-path)) | none |
 | Grip force | the force each jaw of a gripper needs to hold the payload by friction, against what the gripper's servo gives through the pinion ([grip check](grip-check.md)), a hand calculation and an estimate; Out of date when what it was worked out from changes | grip force, payload and safety factor once worked out |
 | Jaw travel | whether the jaws open wide enough and close far enough for the stated part width | none |
 | Screw and holes | each screw against the hole in every part it joins and its washer and nut ([standard parts](standard-parts.md#a-screw-and-its-holes)) | none |
@@ -62,6 +63,24 @@ Each row shows the two figures with the share used and, under **How it was worke
 ![A 6 V converter feeding a driver whose motor supply starts at 8.2 V: Fail with the figure over 100%](screenshots/checks-driver-voltage.png)
 
 ![Standard parts, Check, for the driver: the cooling choice, and the verdict](screenshots/standard-parts-driver-cooling.png)
+
+## The stop in the power path
+
+`src/checks/stop.ts`, with the working in `src/library/stopCheck.ts`. One advisory row, **Stop in the motor power path (advisory)**, for an assembly that has a stepper driver or a converter that feeds a motor or servo. It reads the wiring drawn in the model and says whether a stop is in it. It never says the arm is safe or certified, and it does not certify that it stops.
+
+For each *Motor supply* pin of a driver, and the input of each converter that feeds a motor, it follows the nets through a fuse, an emergency stop's contact, a relay's contacts and a converter to a power supply (`+V`), as the [driver check](#stepper-drivers) does. A stop counts for a pin when opening its normally closed contact alone leaves no route to a supply: either its contact (`NC-1` to `NC-2`) is in the route, or it is in series with the coil (`Coil 1`, `Coil 2`) of a relay whose normally open contact (`C` to `NO`) is. A relay's normally closed contact does not count, and a wire round the stop defeats it.
+
+| State | When |
+| --- | --- |
+| Fail | some motor supply can be fed from a power supply with no stop to open it. The row reads "No stop in the power path", names the driver or converter, says a stop is in the design but not on that path when one is, and the fix says to add a latching emergency stop with a normally closed contact from Standard parts (Emergency stops) in series with the motor supply or the relay coil. Show me opens the library on that type. |
+| Pass | every motor supply is behind a stop. The row says how, for example "in series with the coil of Motor power relay, whose normally open contact is the motor supply", and Show me selects the stop. |
+| Not checked | a motor supply pin is not wired to a power supply, so its path cannot be followed. Never Pass. |
+
+![The stop row with no stop in the wiring, at 1440 by 900](screenshots/checks-stop-absent.png)
+
+![The same row with a normally closed stop in series with the relay coil](screenshots/checks-stop-present.png)
+
+Fail here is advice, not a verdict on the machine: it is Fail because a stop is not in the wiring, and a design with no motor power has no row. The working names what it does not look at: whether the stop is wired to the controller, how fast the arm comes to rest, whether releasing the stop restarts motion on its own, which stop category the machine needs, and whether the contacts can break the load. It points to two standards by name, read on 2026-12-17, and does not reproduce them: ISO 13850, *Safety of machinery, Emergency stop function, Principles for design* (https://www.iso.org/standard/59970.html), and IEC 60204-1, *Safety of machinery, Electrical equipment of machines, General requirements* (https://webstore.iec.ch/en/publication/26037).
 
 ## Adding a check
 

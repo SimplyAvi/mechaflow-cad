@@ -125,6 +125,7 @@ export const robotArm: Journey = {
     shared.electronicsShops('arm'),
     shared.budgetRate('arm'),
     shared.driverCheck('arm'),
+    shared.stopCheck('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',

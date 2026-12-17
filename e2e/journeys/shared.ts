@@ -4932,6 +4932,76 @@ export const driverCheck = (id: string): Step => ({
   },
 });
 
+/** The stop check is advisory: an arm wired with no stop reads "No stop in the power path" and its Show me opens the Emergency stops;
+ * the same arm with a normally closed stop in series with the relay reads present; neither says safe or certified. */
+export const stopCheck = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.stop-check`,
+  title: 'An arm wired with no stop reads "No stop in the power path" and shows the emergency stops to add, a normally closed stop in series with the relay reads present, and neither says safe or certified',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const design = await breakDown(context, sentence, kind);
+    for (const { node, option } of [...electronicsLayout.filter(item => item.node !== 'Emergency stop'), ...armMoving]) await chooseForNode(context, node, option);
+
+    const wireTheArm = async () => {
+      await ribbonTab(page, 'Assembly');
+      const panel = await openWiring(context);
+      await panel.getByRole('region', { name: /The arm.s wiring/ }).getByRole('button', { name: 'Wire the arm' }).click();
+      await panel.getByRole('button', { name: 'Close wiring' }).click();
+    };
+    const stopRow = async () => {
+      await ribbonTab(page, 'Analyze');
+      await page.getByRole('button', { name: /^Checks/ }).click();
+      const checks = page.getByRole('region', { name: 'Checks', exact: true });
+      return { checks, row: checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Stop in the motor power path (advisory)' }) }) };
+    };
+    /** The row says nothing is safe or certified: only the standards' own titles and "does not certify" use those words. */
+    const neverClaims = async (text: string) => {
+      expect(text.replaceAll('Safety of machinery', '').replaceAll('does not certify', '')).not.toMatch(/\bsafe|certif|complian|approved|guarantee/i);
+    };
+
+    // Wired with no stop in the design: absent, said plainly, with what to add.
+    await wireTheArm();
+    const first = await stopRow();
+    await expect(first.row).toContainText('Fail');
+    await expect(first.row).toContainText('No stop in the power path');
+    await expect(first.row).toContainText('This is advisory');
+    await expect(first.row).toContainText('Add a latching emergency stop with a normally closed contact');
+    await first.row.getByText('How it was worked out').click();
+    await expect(first.row).toContainText('ISO 13850');
+    await expect(first.row).toContainText('IEC 60204-1');
+    await expect(first.row).toContainText('named here and not reproduced');
+    await neverClaims(await first.row.innerText());
+    await page.screenshot({ path: outputPath('stop-check-absent.png') });
+
+    // Show me, by keyboard, opens the Standard parts on the emergency stops.
+    const showMe = first.row.getByRole('button', { name: 'Show me: Stop in the motor power path (advisory)' });
+    await showMe.focus();
+    await page.keyboard.press('Enter');
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await expect(library.getByRole('combobox', { name: 'Part type' })).toHaveValue('estop');
+    await expect(library.getByRole('status').filter({ hasText: /parts?$/ })).toHaveText('1 part');
+    await expect(library.getByRole('option', { name: /PBS113/ })).toBeVisible();
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+
+    // Place the stop and wire the arm again: a normally closed stop in series with the relay coil reads present.
+    await chooseForNode(context, 'Emergency stop', /PBS113/);
+    await wireTheArm();
+    const second = await stopRow();
+    await expect(second.row).toContainText('Pass');
+    await expect(second.row).toContainText('A stop is present');
+    await expect(second.row).toContainText('in series with the coil of Motor power relay, whose normally open contact is the motor supply');
+    await expect(second.row).toContainText('It does not certify that the arm stops');
+    await second.row.getByText('How it was worked out').click();
+    await expect(second.row).toContainText('releasing the stop restarts motion on its own');
+    await neverClaims(await second.row.innerText());
+    await second.row.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: outputPath('stop-check-present.png') });
+
+    await saveDocumentNamed(context, design);
+    await leaveWorkspace(context);
+  },
+});
+
 /** The motors and servo of the arm, each for its node, beside the electronics of `electronicsLayout`. */
 const armMoving: { node: string; option: RegExp }[] = [
   { node: 'Shoulder motor', option: /17HS19/ },

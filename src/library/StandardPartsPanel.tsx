@@ -42,6 +42,8 @@ interface Props {
   onView: (view: PartsView) => void;
   /** Goes up each time the panel is asked for, so the search box takes focus again. */
   request: number;
+  /** A kind of part asked for by name, such as from a check that says what to add; `request` goes up each time. */
+  ask: { category: Category; request: number } | null;
   /** The instance selected in the model, if any. */
   selectedId: string | null;
   onSelect: (instanceId: string) => void;
@@ -186,15 +188,15 @@ function Filters({ fields, onChange, active }: { fields: FilterFields; onChange:
   </details>;
 }
 
-function LibraryView({ assembly, request, locked, choosing, heldVersion, onInsert, onBrowse }: {
-  assembly: AssemblyDocument | null; request: number; locked: boolean; choosing: Choosing | null;
+function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, onInsert, onBrowse }: {
+  assembly: AssemblyDocument | null; request: number; ask: { category: Category; request: number } | null; locked: boolean; choosing: Choosing | null;
   heldVersion: (itemId: string) => string | undefined;
   onInsert: (item: LibraryItem, count: number) => void; onBrowse: () => void;
 }) {
   const id = useId();
   const units = useUnits();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [category, setCategory] = useState<Category | 'all'>(ask?.category ?? 'all');
   const [fields, setFields] = useState<FilterFields>(noFilter);
   const [layout, setLayout] = useState<'pictures' | 'list'>('pictures');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -210,6 +212,15 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
       setFields(noFilter);
       setChosen(null);
     }
+  }
+  // A kind of part asked for by name shows on its own, whatever was searched before.
+  const [asked, setAsked] = useState(ask?.request);
+  if (ask && asked !== ask.request) {
+    setAsked(ask.request);
+    setQuery('');
+    setCategory(ask.category);
+    setFields(noFilter);
+    setChosen(null);
   }
   const filter = filterOf(fields, units);
   const filters = activeFilters(filter);
@@ -542,7 +553,7 @@ function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocum
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews }: Props) {
+export function StandardPartsPanel({ documents, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
@@ -550,6 +561,11 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
   const [tier, setTier] = useState<'standard' | 'user'>('standard');
   // A part being chosen for the tree comes from the standard library.
   const shownTier = choosing ? 'standard' : tier;
+  const [askedTier, setAskedTier] = useState(ask?.request);
+  if (ask && askedTier !== ask.request) {
+    setAskedTier(ask.request);
+    setTier('standard');
+  }
   const heldVersion = (itemId: string) => {
     const source = library.projectPart(LIBRARY_ID, itemId)?.source;
     return source?.kind === 'library' ? source.version : undefined;
@@ -639,7 +655,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
       </div>}
       <div className="parts-tier-body" hidden={shownTier !== 'standard'}>
         <p className="parts-shared">Shared by every project · read-only</p>
-        <LibraryView assembly={assembly} request={request} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onBrowse={onBrowse} />
+        <LibraryView assembly={assembly} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onBrowse={onBrowse} />
       </div>
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
     </div>
