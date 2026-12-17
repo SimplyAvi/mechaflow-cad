@@ -3686,8 +3686,8 @@ export const gripperInHand = (id: string, sentence: string, kind: RegExp): Step 
     await expect(joint).toContainText('Forearm link \u2013 Tool flange: 2 \u00d7 M4 (bolted joint)');
     await expect(joint).toContainText(/Each screw takes [\d.]+ N of tension and [\d.]+ N of shear at the worst pose, from .*Gripper body.*plus the 2\.27 kg payload of the brief/);
 
-    // The plan counts the seven placed parts out of the plan's twenty-seven.
-    await expect(await assemblySummary(page)).toContainText('Counts 7 of 27 planned parts');
+    // The plan counts the seven placed parts out of the plan.
+    await expect(await assemblySummary(page)).toContainText(`Counts 7 of ${armPlanSize()} planned parts`);
     await page.screenshot({ path: context.outputPath('gripper-in-hand.png') });
     await saveDocumentNamed(context, 'Pick-and-place arm');
     await leaveWorkspace(context);

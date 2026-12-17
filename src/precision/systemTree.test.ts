@@ -101,8 +101,8 @@ describe('generating a tree', () => {
     const drive = (document: AssemblyDocument) => proposedTree(document).filter(entry => /^(Finger drive|Gripper actuator|Drive pinion|Drive bearing)$/.test(entry.node.name))
       .map(entry => [entry.node.name, entry.node.role, entry.item]);
     expect(drive(arm)).toEqual(drive(single));
-    // The plan the Plan tab counts: the arm's leaves are twenty seven.
-    expect(proposedTree(arm).filter(entry => entry.node.kind === 'part')).toHaveLength(27);
+    // The plan the Plan tab counts: the arm's leaves are thirty six: twenty seven with the gripper, and the twelve electrical parts in place of three.
+    expect(proposedTree(arm).filter(entry => entry.node.kind === 'part')).toHaveLength(36);
     // A pinion is a made part: it is modeled, placed and mated like the jaws, and counts like them.
     expect(proposedTree(arm).find(entry => entry.node.name === 'Drive pinion')!.item).toBeNull();
   });
