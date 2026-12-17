@@ -1,0 +1,37 @@
+# Units: metric or US customary
+
+A project is shown and typed in one unit system, Metric or US customary. It is a view: nothing stored changes with it.
+
+## What is stored
+
+Every stored value stays in one fixed unit per quantity, so a saved project opens unchanged in either system and switching to US customary and back moves no number:
+
+| Quantity | Stored in | Metric shows | US customary shows |
+| --- | --- | --- | --- |
+| length | mm | mm, m from 10 m | in, ft from 10 ft |
+| area, volume | mm², mm³ | mm², m² / mm³, cm³ | in², ft² / in³, ft³ |
+| mass | kg | g below 1 kg, kg | oz below 1 lb, lb |
+| force | N | N, kN from 10 kN | lbf |
+| torque | N·m | N·m | lbf·in, lbf·ft from 100 lbf·in |
+| stress | MPa | MPa, GPa from 1000 MPa | psi |
+| temperature | °C | °C | °F |
+| density | kg/m³ | kg/m³ | lb/in³ |
+| acceleration | m/s² | m/s² | ft/s² |
+
+The choice is the `unitSystem` field of the project's manifest (`project.mfproject.json`), written by `Workspace.updateUnitSystem` and carried in a project bundle. A project that has not chosen one is metric.
+
+## Showing and typing a number
+
+All of it goes through `src/units/units.ts`; do not format a quantity by hand in a component.
+
+```ts
+const units = useUnits();                      // from UnitsContext, the project's system
+units.text('force', 20);                       // "20 N", or "4.5 lbf" in US customary
+units.label('Size', 'force');                  // "Size (N)" or "Size (lbf)"
+units.read('force', input, original);          // what was typed, as newtons
+```
+
+- A stored value is passed in its stored unit. `text` picks the unit that fits its size; `figure` gives the number alone in the system's base unit, for a column or a label that names the unit.
+- Typed values accept a unit of either system: `5 lbf`, `2 in`, `3/4 in`, `5 ft 6 in`, `1 lb 8 oz`, `44 lbf in`, `1800 psi`, `70 °F`. A bare number is read in the unit on the field's label.
+- A field prefilled with a stored value reads back as that stored value when it is left as it was (`readField`), so opening a field and pressing Apply does not move the number by rounding.
+- Standard parts stay metric (ISO); a US size is shown beside the nearest one. An inch-series library is not part of this.

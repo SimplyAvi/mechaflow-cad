@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { baseUnit, convert, effectiveLengthUnit, fieldLabel, fieldValue, figure, format, fromStored, parse, readField, text, toStored, unitFor, type Quantity, type UnitSystem } from './units';
+
+const stored = (quantity: Quantity, input: string, system: UnitSystem = 'metric') => {
+  const result = parse(quantity, input, system);
+  if (!result.ok) throw Error(result.reason);
+  return result.value;
+};
+
+describe('showing a stored value', () => {
+  it('shows metric as stored, with the unit that fits its size', () => {
+    expect(text('length', 5.5, 'metric')).toBe('5.5 mm');
+    expect(text('length', 12_000, 'metric')).toBe('12 m');
+    expect(text('mass', 0.25, 'metric')).toBe('250 g');
+    expect(text('mass', 2, 'metric')).toBe('2 kg');
+    expect(text('force', 20, 'metric')).toBe('20 N');
+    expect(text('torque', 5, 'metric')).toBe('5 N·m');
+    expect(text('stress', 12.5, 'metric')).toBe('12.5 MPa');
+    expect(text('temperature', 21, 'metric')).toBe('21 °C');
+    expect(text('density', 1270, 'metric')).toBe('1,270 kg/m³');
+    expect(text('acceleration', 9.80665, 'metric')).toBe('9.81 m/s²');
+  });
+
+  it('shows US customary in inches, ounces and pounds, pounds-force, lbf in, psi and Fahrenheit', () => {
+    expect(text('length', 25.4, 'us')).toBe('1 in');
+    expect(text('length', 5.5, 'us')).toBe('0.217 in');
+    expect(text('length', 3048, 'us')).toBe('10 ft');
+    expect(text('mass', 0.45359237, 'us')).toBe('1 lb');
+    expect(text('mass', 0.25, 'us')).toBe('8.82 oz');
+    expect(text('force', 20, 'us')).toBe('4.5 lbf');
+    expect(text('force', 4.4482216152605, 'us')).toBe('1 lbf');
+    expect(text('torque', 5, 'us')).toBe('44.3 lbf·in');
+    expect(text('torque', 20, 'us')).toBe('14.8 lbf·ft');
+    expect(text('stress', 12.5, 'us')).toBe('1,810 psi');
+    expect(text('temperature', 21, 'us')).toBe('69.8 °F');
+    expect(text('temperature', 0, 'us')).toBe('32 °F');
+    expect(text('density', 1270, 'us')).toBe('0.0459 lb/in³');
+    expect(text('acceleration', 9.80665, 'us')).toBe('32.2 ft/s²');
+  });
+
+  it('shows no metric unit in US customary and no US unit in metric', () => {
+    const metric = /\b(mm|cm|kg|g|N|MPa|GPa|°C|N·m|m)\b/;
+    const us = /\b(in|ft|oz|lb|lbf|psi|°F)\b/;
+    for (const quantity of ['length', 'mass', 'force', 'torque', 'stress', 'temperature', 'density', 'acceleration', 'area', 'volume'] as Quantity[]) {
+      for (const value of [0.001, 0.5, 7, 250, 40_000, 3_000_000]) {
+        expect(text(quantity, value, 'us'), `${quantity} ${value}`).not.toMatch(metric);
+        expect(text(quantity, value, 'metric'), `${quantity} ${value}`).not.toMatch(us);
+      }
+    }
+  });
+
+  it('can be told which unit, how many figures and whether to group', () => {
+    expect(format('length', 25.4, 'metric', { unit: 'in' })).toEqual({ value: 1, unit: 'in', text: '1 in' });
+    expect(text('force', 12345, 'metric', { digits: 6, grouping: false, unit: 'N' })).toBe('12345 N');
+    expect(text('force', 12345, 'metric', { digits: 6, unit: 'N' })).toBe('12,345 N');
+    expect(figure('force', 20, 'us')).toBe('4.5');
+    expect(text('length', -0.0001, 'metric')).toBe('-0.0001 mm');
+    expect(text('length', Number.NaN, 'us')).toBe('-');
+  });
+
+  it('keeps a negative temperature in its own sign', () => {
+    expect(text('temperature', -40, 'us')).toBe('-40 °F');
+    expect(unitFor('temperature', -300, 'metric')).toBe('°C');
+  });
+});
+
+describe('typed values', () => {
+  it('reads a bare number in the system’s own unit', () => {
+    expect(stored('force', '5')).toBe(5);
+    expect(stored('force', '5', 'us')).toBeCloseTo(22.2411, 3);
+    expect(stored('length', '2', 'us')).toBeCloseTo(50.8, 10);
+    expect(stored('temperature', '70', 'us')).toBeCloseTo(21.1111, 3);
+  });
+
+  it('reads a unit of either system, in either system', () => {
+    for (const system of ['metric', 'us'] as const) {
+      expect(stored('force', '5 lbf', system)).toBeCloseTo(22.2411, 3);
+      expect(stored('force', '5 N', system)).toBe(5);
+      expect(stored('length', '2 in', system)).toBeCloseTo(50.8, 10);
+      expect(stored('length', '2in', system)).toBeCloseTo(50.8, 10);
+      expect(stored('length', '2"', system)).toBeCloseTo(50.8, 10);
+      expect(stored('length', '3 cm', system)).toBe(30);
+      expect(stored('mass', '2 lb', system)).toBeCloseTo(0.907185, 5);
+      expect(stored('mass', '8 oz', system)).toBeCloseTo(0.226796, 5);
+      expect(stored('torque', '44.3 lbf in', system)).toBeCloseTo(5.005, 2);
+      expect(stored('torque', '5 N m', system)).toBe(5);
+      expect(stored('torque', '5 Nm', system)).toBe(5);
+      expect(stored('torque', '2 lbf ft', system)).toBeCloseTo(2.7116, 3);
+      expect(stored('stress', '1810 psi', system)).toBeCloseTo(12.48, 1);
+      expect(stored('stress', '12 MPa', system)).toBe(12);
+      expect(stored('temperature', '70 °F', system)).toBeCloseTo(21.1111, 3);
+      expect(stored('temperature', '21 C', system)).toBe(21);
+    }
+  });
+
+  it('reads fractions, feet and inches, and pounds and ounces together', () => {
+    expect(stored('length', '1/2 in')).toBeCloseTo(12.7, 10);
+    expect(stored('length', '1 1/2 in')).toBeCloseTo(38.1, 10);
+    expect(stored('length', '5 ft 6 in')).toBeCloseTo(1676.4, 8);
+    expect(stored('length', `5'6"`)).toBeCloseTo(1676.4, 8);
+    expect(stored('mass', '1 lb 8 oz')).toBeCloseTo(0.680389, 5);
+    expect(stored('length', '-2 in')).toBeCloseTo(-50.8, 10);
+    expect(stored('length', '−2 in')).toBeCloseTo(-50.8, 10);
+  });
+
+  it('turns away what is not a number, or a unit of another kind', () => {
+    for (const bad of ['', 'five', '5 kg', '5 widgets', '5 6', '1/0 in', '1,5 mm']) {
+      expect(parse('length', bad, 'metric'), bad).toMatchObject({ ok: false });
+    }
+    expect(parse('force', '5 kg', 'metric')).toMatchObject({ ok: false, reason: expect.stringContaining('force') });
+    expect(parse('length', '5 in in', 'metric')).toMatchObject({ ok: false });
+  });
+
+  it('reads a bare lb in a force field as pounds-force', () => {
+    expect(stored('force', '5 lb')).toBeCloseTo(22.2411, 3);
+  });
+
+  it('says whether a unit was typed', () => {
+    expect(parse('force', '5', 'metric')).toMatchObject({ ok: true, typedUnit: false, unit: 'N' });
+    expect(parse('force', '5 lbf', 'metric')).toMatchObject({ ok: true, typedUnit: true, unit: 'lbf' });
+  });
+});
+
+describe('no stored value moves', () => {
+  it('goes from metric to US customary and back to the same number', () => {
+    for (const quantity of ['length', 'mass', 'force', 'torque', 'stress', 'temperature', 'density', 'acceleration'] as Quantity[]) {
+      for (const value of [0.37, 5, 12.34567, 99_999.9]) {
+        const unit = baseUnit(quantity, 'us');
+        expect(toStored(quantity, fromStored(quantity, value, unit), unit)).toBeCloseTo(value, 9);
+        expect(convert(quantity, convert(quantity, value, baseUnit(quantity, 'metric'), unit), unit, baseUnit(quantity, 'metric'))).toBeCloseTo(value, 9);
+      }
+    }
+  });
+
+  it('keeps the stored number when a prefilled field is left as it was', () => {
+    for (const system of ['metric', 'us'] as const) {
+      for (const [quantity, original] of [['length', 5.5], ['length', 12.3456789], ['force', 20], ['torque', 0.123456789], ['mass', 0.31337], ['stress', 12.5]] as const) {
+        const prefilled = fieldValue(quantity, original, system);
+        const result = readField(quantity, prefilled, original, system);
+        expect(result).toMatchObject({ ok: true, value: original });
+      }
+    }
+  });
+
+  it('reads an edited field as typed', () => {
+    expect(readField('length', '3', 5.5, 'us')).toMatchObject({ ok: true, value: 76.2 });
+    expect(readField('length', '3 in', 76.2, 'us')).toMatchObject({ ok: true, value: 76.2 });
+  });
+
+  it('labels a field with the unit it is read in', () => {
+    expect(fieldLabel('Size', 'force', 'metric')).toBe('Size (N)');
+    expect(fieldLabel('Size', 'force', 'us')).toBe('Size (lbf)');
+    expect(fieldLabel('Torque', 'torque', 'us')).toBe('Torque (lbf·in)');
+  });
+});
+
+describe('the ribbon’s length choice', () => {
+  it('keeps the document’s own unit when the system has it', () => {
+    expect(effectiveLengthUnit('metric', 'cm')).toBe('cm');
+    expect(effectiveLengthUnit('us', 'in')).toBe('in');
+  });
+  it('shows the system’s usual unit when the document’s is from the other', () => {
+    expect(effectiveLengthUnit('us', 'mm')).toBe('in');
+    expect(effectiveLengthUnit('metric', 'in')).toBe('mm');
+  });
+});

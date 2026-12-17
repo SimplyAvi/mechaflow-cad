@@ -3,6 +3,7 @@
 import { projectFolder } from '../precision/managedPaths';
 import { encode, MAX_FILE_BYTES, PROJECT_MANIFEST, type LayoutDirectory, type ProjectDirectory } from '../precision/projectDirectory';
 import { DOCUMENT_INDEX, manifestFields, manifestId, newManifest, REFERENCE_INDEX } from '../precision/projectManifest';
+import { isUnitSystem, type UnitSystem } from '../units/units';
 import { readCharter, type Charter } from './charter';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
@@ -111,10 +112,10 @@ function manifestFacts(bytes: Uint8Array | null): { id: string; name: string } |
 }
 
 /** Write a manifest unless the folder already has one, and say who the project is. */
-async function ensureManifest(directory: ProjectDirectory, name: string, charter?: Charter): Promise<{ id: string; name: string }> {
+async function ensureManifest(directory: ProjectDirectory, name: string, charter?: Charter, unitSystem?: UnitSystem): Promise<{ id: string; name: string }> {
   const found = manifestFacts(await directory.read(PROJECT_MANIFEST));
   if (found) return found;
-  const manifest = { ...newManifest(name), ...charter && { charter } };
+  const manifest = { ...newManifest(name), ...charter && { charter }, ...unitSystem && { unitSystem } };
   try { await directory.write(PROJECT_MANIFEST, encode(manifest), null); }
   catch (cause) {
     // Another writer created it first; its identity wins.
@@ -281,6 +282,31 @@ export class Workspace {
     return readCharter(manifestFields(await this.project(id).read(PROJECT_MANIFEST))?.charter);
   }
 
+  /** The unit system the project's numbers are shown and typed in; undefined until one is chosen. */
+  async unitSystem(id: string): Promise<UnitSystem | undefined> {
+    const { unitSystem } = manifestFields(await this.project(id).read(PROJECT_MANIFEST)) ?? {};
+    return isUnitSystem(unitSystem) ? unitSystem : undefined;
+  }
+
+  /** Choose the unit system. Only what is shown and typed changes; nothing stored does, and the rest of the manifest is left as found. */
+  async updateUnitSystem(id: string, unitSystem: UnitSystem): Promise<UnitSystem | undefined> {
+    const entry = this.entry(this.current, id), directory = this.project(id);
+    for (let attempt = 1; ; attempt++) {
+      const bytes = await directory.read(PROJECT_MANIFEST);
+      const found = manifestFields(bytes);
+      if (found && found.id !== entry.id) throw Error('This folder now holds a different project. Reload to see it.');
+      if (!found && await directory.read(DOCUMENT_INDEX)) throw Error('This project’s identity file is missing. Nothing was written.');
+      const manifest = found ?? newManifest(entry.name, entry.id) as Record<string, unknown>;
+      const before = isUnitSystem(manifest.unitSystem) ? manifest.unitSystem : undefined;
+      try {
+        await directory.write(PROJECT_MANIFEST, encode({ ...manifest, unitSystem }), bytes);
+        return before;
+      } catch (cause) {
+        if (attempt === 3) throw cause;
+      }
+    }
+  }
+
   /** Change the charter as it is on disk now; null removes it. The rest of the
    * manifest is left as found. Answers what it was and what it became. */
   async updateCharter(id: string, change: (charter: Charter | null) => Charter | null): Promise<{ before: Charter | null; after: Charter | null }> {
@@ -303,7 +329,7 @@ export class Workspace {
   }
 
   /** A new project in its own folder. It becomes the active one unless `open` is false. */
-  create(name: string, { open = true, charter }: { open?: boolean; charter?: Charter } = {}): Promise<ProjectEntry> {
+  create(name: string, { open = true, charter, unitSystem }: { open?: boolean; charter?: Charter; unitSystem?: UnitSystem } = {}): Promise<ProjectEntry> {
     // Alone, so no rename in another window is moving into the folder chosen here.
     return folderLock('exclusive', async () => {
       const current = await this.read();
@@ -315,7 +341,7 @@ export class Workspace {
         // A folder that already holds a project is left to that project.
         if (!reserved(next, current) && await this.directory.project(next).read(PROJECT_MANIFEST) === null) { folder = next; break; }
       }
-      const { id } = await ensureManifest(this.directory.project(folder), wanted, charter);
+      const { id } = await ensureManifest(this.directory.project(folder), wanted, charter, unitSystem);
       const entry: ProjectEntry = { id, name: wanted, folder, open, lastOpenedAt: Date.now() };
       await this.update(state => {
         const taken = projectNameProblem(wanted, state);
