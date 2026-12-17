@@ -58,3 +58,9 @@
 @media (max-width: 760px) {
   .shop-map-body { grid-template-columns: minmax(0, 1fr); }
 }
+
+.shop-source { margin: 4px 0; color: #596a7c; font-size: 12px; overflow-wrap: anywhere; }
+.shop-source a { color: #225f9f; }
+.shop-source-badge { display: inline-block; padding: 0 6px; border: 1px solid #e4c798; border-radius: 999px; background: #fdf6ec; color: #8a4c06; font-size: 11px; font-weight: 700; }
+.shop-source-badge.is-confirmed { border-color: #a9cdb4; background: #eef7f0; color: #1f6b3a; }
+.shop-source-licence { display: block; margin-top: 2px; }

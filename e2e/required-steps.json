@@ -34,6 +34,7 @@
     "arm.motion-semantics",
     "arm.motor-check",
     "arm.multi-project",
+    "arm.nearby-stores",
     "arm.nets",
     "arm.node-modeled",
     "arm.node-placed",

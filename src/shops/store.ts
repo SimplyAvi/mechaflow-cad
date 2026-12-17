@@ -6,7 +6,7 @@
 
 import { encode, MAX_FILE_BYTES, type ProjectDirectory } from '../precision/projectDirectory';
 import {
-  list, object, readLeadLimit, readLocation, readPartSourcing, readShops, type PartSourcing, type ShopDirectory, type SourcingPlan,
+  list, object, readLeadLimit, readLocation, readNearbyLookup, readPartSourcing, readShops, type PartSourcing, type ShopDirectory, type SourcingPlan,
 } from './schema';
 
 export const SHOP_DIRECTORY = 'shops/directory.json';
@@ -57,8 +57,11 @@ class JsonFile<T extends object> {
 }
 
 export const shopStore = (shared: ProjectDirectory) => new JsonFile<ShopDirectory>(shared, {
-  path: SHOP_DIRECTORY, format: DIRECTORY_FORMAT, keys: ['location', 'shops'], empty: { location: null, shops: [] },
-  read: fields => ({ location: readLocation(fields.location), shops: readShops(fields.shops) }),
+  path: SHOP_DIRECTORY, format: DIRECTORY_FORMAT, keys: ['location', 'shops', 'lookup'], empty: { location: null, shops: [] },
+  read: fields => {
+    const lookup = readNearbyLookup(fields.lookup);
+    return { location: readLocation(fields.location), shops: readShops(fields.shops), ...lookup && { lookup } };
+  },
   unreadable: 'Your shop directory could not be read.',
 });
 

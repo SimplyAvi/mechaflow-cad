@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, nativeImage, ipcMain, dialog, shell } = require('electron');
+const { identifyStoreSearches } = require('./request-identity.cjs');
 
 const appName = process.env.MECHAFLOW_DESKTOP_APP_NAME || 'MechaFlow CAD';
 const desktopUrl = process.env.MECHAFLOW_DESKTOP_URL;
@@ -94,6 +95,7 @@ const createWindow = async () => {
     },
   });
 
+  identifyStoreSearches(window.webContents.session);
   const { registerProjectIPC } = await import('./project-ipc.mjs');
   // Smoke opens only the throwaway workspace its launcher made, never a user's.
   const root = smokeMode ? process.env.MECHAFLOW_WORKSPACE_ROOT : startingFolder(process.env, rememberedWorkspace());

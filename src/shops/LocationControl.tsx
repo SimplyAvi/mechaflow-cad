@@ -87,8 +87,8 @@ export function LocationControl({ shops, label, children }: {
     {children}
     <p id={`${id}-note`} className={problem ? 'shop-where-problem' : 'shop-where-hint'} role={problem ? 'alert' : 'status'}>
       {problem || status || (shops.location
-        ? 'Straight-line distance; roads are longer. Your location stays on this computer.'
-        : `Set your location to see distances. Copy it from any map, such as 40.015, -105.27${canAskDevice() ? ', or let your device say once' : ''}. It stays on this computer.`)}
+        ? 'Straight-line distance; roads are longer. Your exact location stays on this computer.'
+        : `Set your location to see distances. Copy it from any map, such as 40.015, -105.27${canAskDevice() ? ', or let your device say once' : ''}. Your exact location stays on this computer.`)}
     </p>
   </form>;
 }

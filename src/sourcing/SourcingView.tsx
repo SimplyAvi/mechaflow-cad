@@ -22,6 +22,7 @@ import { LocationControl } from '../shops/LocationControl';
 import { matchProblem, type ShopFit } from '../shops/match';
 import { pickupState, shopKindNames, shopKinds, type Handover, type Range, type Shop, type ShopKind } from '../shops/schema';
 import { ShopContact } from '../shops/ShopContact';
+import { SourceNote } from '../shops/SourceNote';
 import { ShopDirectoryDialog } from '../shops/ShopDirectoryDialog';
 import { ShopMap } from '../shops/ShopMap';
 import { useShops } from '../shops/useShops';
@@ -30,6 +31,7 @@ import { designNeeds, sourcingDocuments, type DesignNeeds, type SourcedPart } fr
 import { currentPlan, orderOf, rankNames, rankShops, shopsForDesign, suggestBatch, type Batch, type Order, type PartMatches, type RankBy } from './rank';
 import { useMatches, type MatchRow, type PartState } from './useMatches';
 import { useSourcingPlan, type SourcingChoices } from './useSourcingPlan';
+import { WhereToBuy } from './WhereToBuy';
 import './sourcing.css';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -186,7 +188,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
     </header>
 
     <div className="sourcing-page">
-      <p className="sourcing-note">Prices and lead times are estimates from figures you recorded, with their dates. Nothing here is a quote, and nothing is sent anywhere.</p>
+      <p className="sourcing-note">Prices and lead times are estimates from figures you recorded, with their dates. Nothing here is a quote. Nothing is sent anywhere unless you turn on Find nearby stores online, which sends only a rounded location and says so first.</p>
       <p className="sourcing-status" role="status">{status}</p>
       {problem && <p className="sourcing-problem" role="alert">{problem}</p>}
       {choices.problem && <p className="sourcing-problem" role="alert">{choices.problem}</p>}
@@ -240,6 +242,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
                         </span>
                       </div>
                       <ShopContact shop={record} />
+                      <SourceNote shop={record} />
                       <dl>
                         {record.supplies.length > 0 && <Fact label="Supplies" value={record.supplies.join(', ')} />}
                         <Fact label="Pick up" value={pickupText(record)} />
@@ -270,6 +273,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
         </section>
 
         <StandardParts needs={needs} today={today} />
+        <WhereToBuy needs={needs} shops={shops} today={today} />
       </>}
     </div>
     {/* The dialog takes the workspace's own look, which is scoped to that class. */}
