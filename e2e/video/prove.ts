@@ -694,12 +694,12 @@ export const prove: Actions = {
       const drive = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint .* drives$/ });
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Fail');
-      // The payload hangs from the grasp point between the jaws, and the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
-      await expect(result).toContainText('Revolute 1 needs 3.72 N·m at its worst pose: 0.65 N·m for the 849 g beyond it, counting the weight of Elbow motor, MG996R metal gear servo (TowerPro),');
-      await expect(result).toContainText('2.86 N·m for the 1 kg payload at 292 mm, read from the grasp point on Gripper body, 0.208 N·m to speed it up');
-      await expect(result).toContainText("3.72 N·m × safety factor 2 = 7.44 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by 92%");
+      // The payload is held at the 500 mm the brief asks for, longer than the 292 mm to the grasp point between the jaws, and says so; the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
+      await expect(result).toContainText('Revolute 1 needs 6.09 N·m at its worst pose: 0.65 N·m for the 849 g beyond it, counting the weight of Elbow motor, MG996R metal gear servo (TowerPro),');
+      await expect(result).toContainText('4.9 N·m for the 1 kg payload at 500 mm, the stated reach, longer than the 292 mm to the grasp point on Gripper body, 0.539 N·m to speed it up');
+      await expect(result).toContainText("6.09 N·m × safety factor 2 = 12.2 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by 95%");
       await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
-      await expect(drive).toContainText('Use a reduction of at least 15:1');
+      await expect(drive).toContainText('Use a reduction of at least 23:1');
     },
   },
   M1b: {
@@ -716,7 +716,7 @@ export const prove: Actions = {
       const drive = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint .* drives$/ });
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Pass');
-      await expect(result).toContainText('through 30:1 at 90% efficiency: 15.9 N·m, 114% to spare');
+      await expect(result).toContainText('through 30:1 at 90% efficiency: 15.9 N·m, 31% to spare');
       await result.scrollIntoViewIfNeeded();
       await beat(page, 2500);
     },
