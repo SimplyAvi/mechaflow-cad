@@ -20,23 +20,32 @@ The **Pick up / Deliver** switch changes the figures. Delivered, a shop's lead t
 
 ### Shop map
 
-**Your location**, typed or **Use my location** (see [location](shop-directory.md#location-and-distance)), puts the shops on an offline map: distance and direction from you, no network, no map data. **Show** narrows the map and the cards to fabrication shops or hardware stores. Choosing a shop in the list beside the map marks it on the map and on its card.
+**Your location**, typed or **Use my location** (see [location](shop-directory.md#location-and-distance)), puts the shops on an offline map: distance and direction from you, no network, no map data. **Show** narrows the map and the cards to fabrication shops, hardware stores, and the electronics or electrical suppliers you keep. Choosing a shop in the list beside the map marks it on the map and on its card.
 
 **Needed within, days** is when the whole build is needed. It is a lead time limit on every part, on top of each part's own.
 
 ## Where to buy
 
-For the standard parts a design places, **Where to buy** (after **Standard parts to buy**) says what kinds of store may sell each kind of part and lists the nearest stores in your [shop directory](shop-directory.md) of those kinds, nearest first, each with its phone, email and website and *call to confirm*:
+For the standard parts a design places, and the wire and connectors of its wiring, **Where to buy** (after **Standard parts to buy**) says what kinds of store may sell each kind of part and lists the nearest stores in your [shop directory](shop-directory.md) of those kinds, nearest first, each with its phone, email and website and *call to confirm*:
 
 | Part | May be sold at |
 | --- | --- |
 | Screws, nuts, washers | hardware stores, home-improvement stores, trade suppliers |
 | Bearings | trade suppliers, hardware stores |
-| Motors | trade suppliers (a stepper or servo is rarely a hardware-store item, and the lookup does not search for electronics suppliers) |
+| Motors | trade suppliers, electronics suppliers (a stepper or servo is rarely a hardware-store item) |
+| Controller boards, stepper drivers, DC-DC converters | electronics suppliers |
+| Power supplies, relays | electronics suppliers, electrical suppliers |
+| Emergency stops | electrical suppliers, electronics suppliers, trade suppliers |
+| Limit switches | electronics suppliers, electrical suppliers, hardware stores |
+| Fuses | electrical suppliers, hardware stores, electronics suppliers |
+| Wire | electronics suppliers, electrical suppliers, hardware stores |
+| Connectors | electronics suppliers, electrical suppliers |
 
-This is guidance about where to ask. It never says a store has a part, how many, or what it costs: no list here knows. A store you keep as a hardware store counts as one of those kinds, and a note that its supplies mention the part is shown as your own note.
+**Wire and connectors** come from the wiring (see [wiring and electronics](wiring-electronics.md#the-harness-as-things-to-buy)): wire by gauge and colour with its cut length in the project's units, and connectors by type and pin count. They join the standard parts in this list and in **Materials** in the Standard parts panel, where they are marked *Not priced* (the library has no wire or connector prices) and the CSV carries them as `harness` rows, wire in metres. Wire for a run with no route yet cannot be cut to length and is not counted; the list says so.
 
-**Find nearby stores online** in the same section fills the directory from OpenStreetMap when you ask. It is off until you turn it on; it says what is sent and to whom, offers your location rounded to about 10 km or about 1 km, and shows the three requests exactly as they will be made before any is. What it finds is marked **Unverified**, with its source and the day, and is editable. See [Finding stores online](shop-directory.md#finding-stores-online) for what is sent, how the service's usage policy is followed, and what it does not do.
+This is guidance about where to ask. It never says a store has a part, how many, or what it costs: no list here knows. A store you keep as a hardware store, an electronics supplier or an electrical supplier counts as that kind, and a note that its supplies mention the part is shown as your own note.
+
+**Find nearby stores online** in the same section fills the directory from OpenStreetMap when you ask. It is off until you turn it on; it says what is sent and to whom, offers your location rounded to about 10 km or about 1 km, and shows the five requests exactly as they will be made before any is. What it finds is marked **Unverified**, with its source and the day, and is editable. See [Finding stores online](shop-directory.md#finding-stores-online) for what is sent, how the service's usage policy is followed, and what it does not do.
 
 ## Shops for custom parts
 
@@ -92,3 +101,5 @@ Ordering and payment are out of scope.
 ## Code
 
 `src/sourcing/`: `parts.ts` (what a design needs), `rank.ts` (ordering, orders, batching), `packet.ts` (quote packets), `providers.ts`, `osmStores.ts` (the OpenStreetMap lookup), `NearbyStores.tsx`, `WhereToBuy.tsx` and `soldAt.ts` (store types for each part), and `SourcingView.tsx`. `src/shops/`: `ShopMap.tsx` and `mapLayout.ts` (the map), `ShopContact.tsx`, `LocationControl.tsx`.
+
+Screenshots at 1440x900: [where to buy electronics, wire and connectors](screenshots/sourcing-where-to-buy-electronics.png) and [Materials with the wiring's wire and connectors](screenshots/standard-parts-materials-wire.png). The suppliers shown are the synthetic test data. The budget rate: [not entered](screenshots/checks-budget-rate.png) and [entered](screenshots/checks-budget-pass.png), in [checks](checks.md).

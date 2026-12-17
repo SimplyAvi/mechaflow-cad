@@ -1,6 +1,6 @@
 /* The standard-parts dock: find an existing part and insert it, check what the design
  * asks of it against its rating, and read the bill of materials. */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
 import { nearestUsThread } from '../units/nearestUs';
@@ -11,6 +11,7 @@ import { unfilledNodes } from './breakdown';
 import {
   categoryLabels, isElectrical, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type LoadQuantity,
 } from './catalog';
+import { harnessBill } from '../precision/harness';
 import { removeInstance } from '../precision/mates';
 import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
 import { MotorDriveSection, type MotorContext } from './MotorDrive';
@@ -474,7 +475,9 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
 }
 
 function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocument; view: PinnedView; onDownload: (csv: string) => void }) {
+  const units = useUnits();
   const bom = billOfMaterials(assembly, view);
+  const { lines: harness, unrouted } = useMemo(() => harnessBill(assembly), [assembly]);
   const unfilled = unfilledNodes(assembly).length;
   const sections = [
     { title: 'Buy', note: 'Standard parts', lines: bom.lines.filter(line => !line.made) },
@@ -498,16 +501,30 @@ function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocum
           <td>{price(line)}</td>
         </tr>)}
       </tbody>)}
+      {harness.length > 0 && <tbody>
+        <tr className="parts-section"><th scope="rowgroup" colSpan={3}>Wire and connectors<span>From your wiring</span></th></tr>
+        {harness.map(line => <tr key={line.description}>
+          <td>{line.unit === 'mm' ? <span aria-label="by length">-</span> : line.quantity}</td>
+          <th scope="row">
+            <span className="parts-name">{line.description}</span>
+            <span className="parts-meta">{line.unit === 'mm' ? `${units.text('length', line.quantity)} cut length` : 'Connector'}</span>
+          </th>
+          <td><span className="parts-unpriced">Not priced</span></td>
+        </tr>)}
+      </tbody>}
       <tfoot><tr><td>{bom.quantity}</td><th scope="row">Priced total</th><td>{usd(bom.pricedUsd)}</td></tr></tfoot>
     </table>
     {bom.unpricedLines > 0 && <p className="parts-hint">
       The total leaves out {bom.unpricedQuantity} {bom.unpricedQuantity === 1 ? 'piece' : 'pieces'} on {bom.unpricedLines} {bom.unpricedLines === 1 ? 'line' : 'lines'} with no price. Custom parts are not priced.
     </p>}
+    {harness.length > 0 && <p className="parts-hint">
+      Wire and connectors are listed from the wiring and are not priced. {unrouted > 0 && `Wire for ${unrouted} ${unrouted === 1 ? 'run' : 'runs'} with no route yet is not counted. `}Wire is by cut length: buy a little more.
+    </p>}
     {unfilled > 0 && <p className="parts-hint">
       {unfilled} standard {unfilled === 1 ? 'part' : 'parts'} in the part tree {unfilled === 1 ? 'has' : 'have'} no library part chosen yet and {unfilled === 1 ? 'is' : 'are'} not listed.
     </p>}
     <p className="parts-basis parts-padded">List prices on the dates in the library, without shipping or tax. Pack prices are divided per piece.</p>
-    <p className="parts-padded"><button type="button" onClick={() => onDownload(bomCsv(bom))}>Download CSV</button></p>
+    <p className="parts-padded"><button type="button" onClick={() => onDownload(bomCsv(bom, harness))}>Download CSV</button></p>
   </div>;
 }
 

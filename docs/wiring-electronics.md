@@ -24,6 +24,10 @@ Each pinout says how far to trust it. **Pinout from the maker's listing** means 
 
 A project that pinned the first version of a motor keeps it, with no connectors; the Files view offers **Version 2 available**, and **Review** then **Update** brings the pins in.
 
+### The harness as things to buy
+
+The wire and connectors of the wiring are also in **Materials** (Standard parts) and in **Where to buy** (Sourcing), beside the parts, so the parts list is not split in two: `harnessBill` in `src/precision/harness.ts` counts connectors by type and pin count and wire by gauge and colour in millimetres of cut length, from the same routes the Wiring panel's bill uses. Wire for a run with no route cannot be cut to length and is counted apart. The lines carry no price, because the library records none for wire or connectors, and say so. The Materials CSV adds them as `harness` rows, wire in metres of cut length. [Where to buy](sourcing.md#where-to-buy) names electronics and electrical suppliers for them.
+
 ### How a route is made and checked
 
 The automatic route leaves each connector straight, loops out if the connector faces away, and crosses a revolute or cylindrical joint on its axis when that neither bends the wire harder than going straight across nor makes the route more than half again as long. It is computed with every movable joint at zero, so it does not depend on the pose the assembly was saved in. A joint held [static](document-schema.md#motion) stays where it is.

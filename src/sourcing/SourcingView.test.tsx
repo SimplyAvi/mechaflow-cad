@@ -3,12 +3,15 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import electronicsPack from '../../tests/fixtures/shops/synthetic-electronics-suppliers.json';
 import hardwarePack from '../../tests/fixtures/shops/synthetic-hardware-store.json';
 import pack from '../../tests/fixtures/shops/synthetic-shops.json';
 import { insertItem } from '../library/part';
 import { sharedView } from '../library/view';
 import { insertPart, newAssembly, newPart, type CadDocument, type PartDocument } from '../precision/documents';
+import { connectPins } from '../precision/wiring';
 import { setProcess } from '../precision/printing';
+import { assemblyOf, plate } from '../test/wiringFixtures';
 import { readShops } from '../shops/schema';
 import { shopStore, sourcingStore } from '../shops/store';
 import { memoryProject } from '../test/memoryDirectory';
@@ -282,7 +285,7 @@ describe('where to buy the standard parts', () => {
     expect(bearings).toHaveTextContent('2 pieces');
     expect(bearings).toHaveTextContent('May be sold at trade suppliers and hardware stores.');
     const motors = within(buy).getByRole('article', { name: 'Where to buy motors' });
-    expect(motors).toHaveTextContent('May be sold at trade suppliers.');
+    expect(motors).toHaveTextContent('May be sold at trade suppliers and electronics suppliers.');
     expect(buy).toHaveTextContent('Nothing here says a store has a part in stock or what it costs: call to confirm.');
     expect(buy.textContent).not.toMatch(/in stock\b(?! or)|available|\$\d/i);
     // The made-up hardware counter is a hardware store: listed for bearings, not for motors, which want a trade supplier.
@@ -316,5 +319,60 @@ describe('where to buy the standard parts', () => {
     await located([...readShops(pack.shops), OSM_PIN]);
     const card = (await screen.findAllByRole('listitem')).find(entry => /Example Hardware \(made up\)/.test(entry.textContent ?? '') && entry.closest('ol[aria-labelledby]'))!;
     expect(card).toHaveTextContent('Unverified');
+  });
+});
+
+describe('where to buy electronics, wire and connectors', () => {
+  const electronics = () => ['controller-arduino-uno-r3', 'driver-pololu-a4988', 'driver-pololu-drv8825', 'supply-meanwell-lrs-150-24']
+    .reduce((assembly, itemId) => insertItem(assembly, itemId, 1), newAssembly('Electronics'));
+  /** Two plates joined by three wires, so the wiring has wire to cut and connectors to buy. */
+  const wiredRig = () => {
+    const motor = plate('Motor', [40, 40, 30], [{ id: 'drive', name: 'Drive', pins: ['V+', 'GND', 'PWM'], connector: 'JST XH', face: 'end' }]);
+    const board = plate('Controller', [60, 40, 10], [{ id: 'out', name: 'Motor output', pins: ['V+', 'GND', 'PWM'], face: 'end' }]);
+    return connectPins(assemblyOf([motor, [0, 0, 0]], [board, [200, 0, 0]]),
+      ['V+', 'GND', 'PWM'].map(name => [{ instanceId: 'Motor', portId: 'drive', pin: name }, { instanceId: 'Controller', portId: 'out', pin: name }]));
+  };
+
+  it('names electronics and electrical suppliers for the controller, the drivers and the supply, and lists the made-up ones with contacts and pickup or delivery', async () => {
+    const asked = vi.spyOn(globalThis, 'fetch');
+    const { user } = await open([electronics()], readShops(electronicsPack.shops));
+    await user.type(await screen.findByRole('textbox', { name: 'Your location' }), '40.015, -105.27');
+    await user.click(screen.getByRole('button', { name: 'Set' }));
+    const buy = await screen.findByRole('region', { name: 'Where to buy' });
+    const controller = within(buy).getByRole('article', { name: 'Where to buy controller boards' });
+    expect(controller).toHaveTextContent('May be sold at electronics suppliers.');
+    expect(within(buy).getByRole('article', { name: 'Where to buy stepper drivers' })).toHaveTextContent('2 pieces');
+    const supply = within(buy).getByRole('article', { name: 'Where to buy power supplies' });
+    expect(supply).toHaveTextContent('May be sold at electronics suppliers and electrical suppliers.');
+    const stores = within(supply).getByRole('list', { name: 'Nearest stores for power supplies' });
+    expect(within(stores).getAllByRole('listitem').map(entry => within(entry).getByRole('strong').textContent))
+      .toEqual(['Synthetic Board and Driver Supply (test data)', 'Synthetic Switch and Fuse Counter (test data)']);
+    const supplier = within(stores).getAllByRole('listitem')[0]!;
+    expect(supplier).toHaveTextContent('Electronics supplier');
+    expect(within(supplier).getByRole('link', { name: 'Call +1 555 0103' })).toHaveAttribute('href', 'tel:+15550103');
+    expect(within(supplier).getByRole('link', { name: 'Email orders@boards.example.invalid' })).toHaveAttribute('href', 'mailto:orders@boards.example.invalid');
+    expect(supplier).toHaveTextContent('Your note on this store lists it among what it supplies.');
+    // The same suppliers are ranked with how an order reaches you.
+    const ranked = await screen.findByRole('list', { name: 'Shops ranked for this design' });
+    const card = within(ranked).getAllByRole('listitem').find(entry => /Board and Driver Supply/.test(entry.textContent ?? ''))!;
+    expect(card).toHaveTextContent('Electronics supplier');
+    expect(card).toHaveTextContent('Sold over the counter, not matched to your custom parts');
+    expect(card).toHaveTextContent('yes, Weekdays 10 to 17');
+    expect(card).toHaveTextContent('Delivery');
+    expect(buy.textContent).not.toMatch(/in stock\b(?! or)|available now/i);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('lists the wire by gauge and colour with its cut length, and the connectors, from the wiring', async () => {
+    await open([wiredRig()], readShops(electronicsPack.shops));
+    const buy = await screen.findByRole('region', { name: 'Where to buy' });
+    const wire = within(buy).getByRole('article', { name: 'Where to buy wire' });
+    expect(wire).toHaveTextContent(/cut length/);
+    const lines = within(wire).getByRole('list', { name: 'Wire to buy' });
+    expect(within(lines).getAllByRole('listitem').map(entry => entry.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/^\d+ AWG (red|black|yellow) wire: [\d.]+ (mm|m)$/)]));
+    expect(wire).toHaveTextContent('May be sold at electronics suppliers, electrical suppliers and hardware stores.');
+    const connectors = within(buy).getByRole('article', { name: 'Where to buy connectors' });
+    expect(within(connectors).getByRole('list', { name: 'Connectors to buy' })).toHaveTextContent(/JST XH, 3 pins: 1 piece/);
+    expect(within(wire).getByRole('list', { name: 'Nearest stores for wire' })).toHaveTextContent('Synthetic Board and Driver Supply (test data)');
   });
 });

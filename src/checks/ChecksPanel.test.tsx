@@ -72,6 +72,32 @@ describe('the Checks panel', () => {
     expect(onSafetyFactor).toHaveBeenCalledWith(3);
   });
 
+  it('asks for the budget rate only for a budget in another currency, keeps what is typed, and refuses what is not a rate', () => {
+    expect(screen.queryByRole('form', { name: 'Budget rate' })).toBeNull();
+    const onBudgetRate = vi.fn();
+    panel({ budget: { currency: 'EUR', amount: 300, rate: null }, onBudgetRate });
+    const form = screen.getByRole('form', { name: 'Budget rate' });
+    expect(form).toHaveTextContent('There is no built-in rate: until you enter one, the budget is not checked.');
+    const field = within(form).getByRole('textbox', { name: '1 EUR is how many US dollars' });
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: '-1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Set' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('Enter what 1 EUR is in US dollars, as a number above 0.');
+    expect(onBudgetRate).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: '1.08' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Set' }));
+    expect(onBudgetRate).toHaveBeenCalledWith(1.08);
+  });
+
+  it('shows the rate that was entered, and clears it', () => {
+    const onBudgetRate = vi.fn();
+    panel({ budget: { currency: 'EUR', amount: 300, rate: 1.08 }, onBudgetRate });
+    const form = screen.getByRole('form', { name: 'Budget rate' });
+    expect(within(form).getByRole('textbox')).toHaveValue('1.08');
+    fireEvent.click(within(form).getByRole('button', { name: 'Clear' }));
+    expect(onBudgetRate).toHaveBeenCalledWith(null);
+  });
+
   it('says so, rather than showing nothing, when there is nothing to check', () => {
     panel({ report: { ...report, needs: [], checks: [], toFix: 0, counts: { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0 } } });
     expect(screen.getByText(/Nothing is checked yet/)).toBeInTheDocument();

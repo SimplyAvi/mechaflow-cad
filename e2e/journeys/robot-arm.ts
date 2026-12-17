@@ -116,6 +116,8 @@ export const robotArm: Journey = {
     shared.sourcing('arm', 'Elbow'),
     shared.shopMap('arm', 'Elbow'),
     shared.nearbyStores('arm', 'Elbow'),
+    shared.electronicsShops('arm'),
+    shared.budgetRate('arm'),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',

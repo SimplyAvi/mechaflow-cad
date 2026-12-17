@@ -11,7 +11,7 @@
 
 import type { Coordinates, CoarseArea } from '../shops/schema';
 import { coarseAreas } from '../shops/schema';
-import { storeTags, storeTypeNames, type StoreType } from '../shops/storeTypes';
+import { listOf, storeTags, storeTypeNames, storeTypes, type StoreType } from '../shops/storeTypes';
 import type { LookupProblem, StoreLookupProvider, StoreLookupRequest } from './providers';
 
 export const OSM_PROVIDER_ID = 'openstreetmap-nominatim';
@@ -105,7 +105,7 @@ export function osmStoreProvider({ serviceUrl, fetch: request = (...args) => fet
   return {
     id: OSM_PROVIDER_ID,
     name: `Find nearby stores (${host})`,
-    sends: `Your location, rounded to about 10 km or about 1 km as you choose, as the area to search, and the words hardware, home-improvement and trade store, to ${host}, ${operator}. `
+    sends: `Your location, rounded to about 10 km or about 1 km as you choose, as the area to search, and the kinds of store asked for (${listOf(storeTypes.map(type => storeTypeNames[type].many))}), to ${host}, ${operator}. `
       + 'Nothing about your designs, parts, shops, name or exact location is sent. Like any web request it carries your IP address and the address of this page.',
     attribution: OSM_ATTRIBUTION,
 

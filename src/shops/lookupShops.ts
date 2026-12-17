@@ -4,19 +4,22 @@
 
 import type { NearbyStore } from '../sourcing/providers';
 import { distanceKm } from './estimate';
-import { MAX_SHOPS, readShop, type Coordinates, type Shop } from './schema';
+import { MAX_SHOPS, readShop, type Coordinates, type Shop, type ShopKind } from './schema';
 
 /** Stores kept from one lookup: the nearest, so a big town does not fill the directory. */
 export const MAX_FOUND = 30;
 
 const SERVICES = { 'openstreetmap-nominatim': 'openstreetmap' } as const;
 
+/** What a store found under this tag is kept as: an electronics or electrical supplier, or else a store that sells over the counter. */
+const kindOfTag = (tag: string): ShopKind => tag === 'shop=electronics' ? 'electronics' : tag === 'shop=electrical' ? 'electrical' : 'hardware';
+
 export function shopFromStore(store: NearbyStore): Shop {
   const service = SERVICES[store.providerId as keyof typeof SERVICES];
   if (!service) throw Error(`${store.providerId} is not a provider this version can record.`);
   return readShop({
     id: `osm-${store.reference.replace('/', '-')}`,
-    name: store.name, kind: 'hardware', place: store.address,
+    name: store.name, kind: kindOfTag(store.tag), place: store.address,
     location: { latitudeDeg: store.location.latitudeDeg, longitudeDeg: store.location.longitudeDeg },
     url: store.website, email: store.email, phone: store.phone,
     asOf: store.fetchedOn, validUntil: null, provenance: 'imported',

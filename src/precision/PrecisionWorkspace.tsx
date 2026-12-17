@@ -41,7 +41,7 @@ import { RecoveryNotice } from './RecoveryNotice';
 import { NoProject } from '../workspace/NoProject';
 import { ProjectCharter } from '../workspace/ProjectCharter';
 import { ProjectSwitcher } from '../workspace/ProjectSwitcher';
-import { intentDefaults, pendingSuggestions, requiredSafetyFactorOf, withRequiredSafetyFactor } from '../workspace/charter';
+import { budgetRateFor, intentDefaults, pendingSuggestions, requiredSafetyFactorOf, withBudgetRate, withRequiredSafetyFactor } from '../workspace/charter';
 import { useWorkspace, type Projects } from '../workspace/useWorkspace';
 import { openDefaultWorkspace, type WorkspaceDirectory } from '../workspace/workspaceDirectory';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
@@ -857,13 +857,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
+  // A budget in a currency other than US dollars needs a rate, which the user enters in the Checks panel.
+  const statedBudget = useMemo(() => {
+    const need = statedFor.get('budget'), currency = need?.unit?.trim().toUpperCase();
+    return need && currency && currency !== 'USD' && /^[A-Z]{3}$/.test(currency) ? { currency, amount: Number(need.value) } : null;
+  }, [statedFor]);
   const fitStamp = fitState ? `${fitState.current}|${fitState.run?.fingerprint ?? ''}|${fitState.run?.findings.length ?? ''}|${fitState.running}|${fitState.error ?? ''}` : '';
   const wireStamp = wireState ? `${wireState.current}|${wireState.run?.fingerprint ?? ''}|${wireState.running}|${wireState.error ?? ''}` : '';
   const checkReport = useMemo(() => activeDocument ? runChecks({
     document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, safetyFactor,
     stated: statedFor, facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
     unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
-    solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState, wires: wireState,
+    solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState, wires: wireState, budgetRate: charter?.budgetRate ?? null,
   }) : null,
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1393,6 +1398,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
       {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
         safetyFactor={safetyFactor} canSetSafetyFactor={Boolean(projects.active && charter)}
+        budget={statedBudget ? { ...statedBudget, rate: budgetRateFor(charter, statedBudget.currency) } : null}
+        onBudgetRate={rate => statedBudget && void projects.changeCharter(id, 'Budget rate', rate === null ? `The rate for ${statedBudget.currency} was cleared.` : `1 ${statedBudget.currency} is now ${rate} US dollars in this project.`,
+          current => current && withBudgetRate(current, statedBudget.currency, rate))}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
           current => current && withRequiredSafetyFactor(current, value))}
         onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => changeScrews(action.jointIds, action.thread)}

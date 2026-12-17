@@ -2,6 +2,7 @@
  * Standard parts are priced from the library; custom parts have no price here, and the
  * totals say how much is missing. */
 import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
+import type { HarnessLine } from '../precision/harness';
 import { processes } from '../precision/processRules';
 import { isUnchosen } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -85,12 +86,18 @@ const cell = (value: string | number): string => {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
-export function bomCsv(bom: Bom): string {
+/** The harness's lines as rows of the same sheet: connectors by the piece, wire in metres of cut length. They carry no price. */
+const harnessRows = (harness: readonly HarnessLine[]): (string | number)[][] => harness.map(line => [
+  line.unit === 'mm' ? decimal.format(line.quantity / 1000) : line.quantity, line.description,
+  line.unit === 'mm' ? 'Harness wire, quantity in metres of cut length' : 'Harness connector', 'harness', '', '', '', '', '', '', 'buy', '', '',
+]);
+
+export function bomCsv(bom: Bom, harness: readonly HarnessLine[] = []): string {
   const header = ['Quantity', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check', 'Buy or make', 'Process', 'Material'];
   const rows = bom.lines.map(line => [
     line.quantity, line.name, line.designation, line.kind, line.price ? decimal.format(line.price.amountUsd) : '', line.totalUsd === null ? '' : decimal.format(line.totalUsd),
     line.price?.retrievedOn ?? '', line.price?.url ?? '', line.price?.note ?? '', line.check,
     line.made ? 'make' : 'buy', line.made?.process ?? '', line.made?.material ?? '',
   ]);
-  return [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return [header, ...rows, ...harnessRows(harness)].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }

@@ -97,6 +97,18 @@ describe('asking the service', () => {
     expect(lines[0]).toMatch(/^GET https:\/\/nominatim\.openstreetmap\.org\/search\?/);
   });
 
+  it('searches electronics and electrical stores under their own tags, and says it does', () => {
+    const around = { latitudeDeg: 40, longitudeDeg: -105.3 };
+    expect(new URL(searchAddress(OSM_SERVICE_URL, around, 'electronics')).searchParams.get('q')).toBe('[shop=electronics]');
+    expect(new URL(searchAddress(OSM_SERVICE_URL, around, 'electrical')).searchParams.get('q')).toBe('[shop=electrical]');
+    const { provider } = service({});
+    expect(provider.sends).toMatch(/electronics suppliers and electrical suppliers/);
+    expect(storeFromResult({ osm_type: 'node', osm_id: 5, category: 'shop', type: 'electronics', lat: '40.1', lon: '-105.3', name: 'Example Electronics (made up)' }, 'electronics'))
+      .toMatchObject({ reference: 'node/5', tag: 'shop=electronics' });
+    // A result under another tag than the one asked about is not taken for it.
+    expect(storeFromResult({ osm_type: 'node', osm_id: 6, category: 'shop', type: 'electrical', lat: '40.1', lon: '-105.3', name: 'Example (made up)' }, 'electronics')).toBeNull();
+  });
+
   it('can be pointed at another server, which it then names instead', () => {
     const own = osmStoreProvider({ serviceUrl: 'https://geo.example.invalid/nominatim' });
     expect(own.sends).toContain('geo.example.invalid');

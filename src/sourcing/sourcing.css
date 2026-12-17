@@ -92,6 +92,7 @@
 .buy-group h4 { font-size: 13px; }
 .buy-group h4 span { color: #596a7c; font-size: 12px; font-weight: 400; }
 .buy-group > p { margin-top: 2px; }
+.buy-lines { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #33414f; }
 .buy-stores { margin: 8px 0 0; padding: 0; list-style: none; }
 .buy-stores > li { padding: 8px 0; border-top: 1px solid #e6ebf0; overflow-wrap: anywhere; }
 
