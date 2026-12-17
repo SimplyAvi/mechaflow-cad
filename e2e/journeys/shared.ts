@@ -2915,8 +2915,7 @@ export const unitSystem = (id: string, part: string): Step => ({
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Unit system' })).toHaveValue('us');
     // The rest of the journey reads in metric, so the project goes back to it.
-    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
-    await expect(page.getByRole('combobox', { name: 'Unit system' })).toHaveValue('metric');
+    await backToMetric(context);
     await leaveWorkspace(context);
   },
 });
@@ -3949,6 +3948,16 @@ export const sourcing = (id: string, part: string): Step => ({
   },
 });
 
+/** Puts the project back to metric for the steps after it, and waits until that is what the project has kept:
+ * leaving at once can take the page away before the choice is written, and the journey then reads in US units. */
+const backToMetric = async ({ page, expect }: StepContext): Promise<void> => {
+  const system = page.getByRole('combobox', { name: 'Unit system' });
+  await system.selectOption({ label: 'Metric' });
+  await expect(system).toHaveValue('metric');
+  await page.reload();
+  await expect(system).toHaveValue('metric');
+};
+
 const syntheticHardware = 'tests/fixtures/shops/synthetic-hardware-store.json';
 
 /** The shop directory's own dialog, opened from the sourcing view, bringing in a made-up shop pack. */
@@ -4041,7 +4050,7 @@ export const shopMap = (id: string, part: string): Step => ({
     page.off('request', watch);
     await page.keyboard.press('Escape');
     await expect(view).toHaveCount(0);
-    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
+    await backToMetric(context);
     await leaveWorkspace(context);
   },
 });
