@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from '../precision/commandStack';
+import type { UnitSystem } from '../units/units';
 import { migrateRecentProjects, settleCockpitSaves } from './cockpitSession';
 import { newCharter, purposeProblem, withPrintEverything, type Charter, type PurposeSource } from './charter';
 import { openProjects, projectNameProblem, Workspace, type OpenProjects, type ProjectEntry, type WorkspaceState } from './workspace';
@@ -19,11 +20,15 @@ const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
 /** Each project's charter. Missing for one that could not be read, which is left alone. */
 type Charters = Readonly<Record<string, Charter | null | undefined>>;
 
+/** Each project's unit system, where one has been chosen. */
+type UnitSystems = Readonly<Record<string, UnitSystem | undefined>>;
+
 interface Loaded {
   status: 'opening' | 'ready' | 'unavailable';
   workspace: Workspace | null;
   state: WorkspaceState;
   charters: Charters;
+  unitSystems: UnitSystems;
   unavailable?: string;
   /** The announcement of a folder the user just chose, which this page shows. */
   arrival?: { text: string };
@@ -37,6 +42,10 @@ interface Loaded {
 async function readCharters(workspace: Workspace): Promise<Charters> {
   return Object.fromEntries(await Promise.all(workspace.state.projects.map(async ({ id }) =>
     [id, await workspace.charter(id).catch(() => undefined)] as const)));
+}
+async function readUnitSystems(workspace: Workspace): Promise<UnitSystems> {
+  return Object.fromEntries(await Promise.all(workspace.state.projects.map(async ({ id }) =>
+    [id, await workspace.unitSystem(id).catch(() => undefined)] as const)));
 }
 
 /** The libraries every project shares, with the user's own as it is now. */
@@ -59,7 +68,7 @@ export const FOLDER_ARRIVAL = 'mechaflow.opened-workspace-folder';
 
 /** The open workspace, its projects and the undo history of changes to them. */
 export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty, charters: {} });
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'opening', workspace: null, state: empty, charters: {}, unitSystems: {} });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // Held here so that switching projects does not bring a dismissed notice back.
@@ -88,16 +97,16 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         const workspace = await Workspace.open(directory);
         try { await migrateRecentProjects(workspace); }
         catch (cause) { if (live) setError(`An earlier cockpit design could not be moved into a project and was kept. ${reason(cause)}`); }
-        const charters = await readCharters(workspace);
+        const [charters, unitSystems] = [await readCharters(workspace), await readUnitSystems(workspace)];
         if (!live) return;
         const arrival = arrived && folder ? { text: `Opened workspace folder ${folder.name}.` } : undefined;
-        setLoaded({ status: 'ready', workspace, state: workspace.state, charters, folder, trashes, arrival });
+        setLoaded({ status: 'ready', workspace, state: workspace.state, charters, unitSystems, folder, trashes, arrival });
         sessionStorage.removeItem(FOLDER_ARRIVAL);
         if (arrival) setAnnouncement(arrival);
       } catch (cause) {
         if (!live) return;
         sessionStorage.removeItem(FOLDER_ARRIVAL);
-        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, folder, unavailable: reason(cause) });
+        setLoaded({ status: 'unavailable', workspace: null, state: empty, charters: {}, unitSystems: {}, folder, unavailable: reason(cause) });
       }
     });
     return () => { live = false; };
@@ -117,8 +126,8 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     setError('');
     try {
       await change(workspace);
-      const charters = await readCharters(workspace);
-      setLoaded(current => ({ ...current, state: workspace.state, charters }));
+      const [charters, unitSystems] = [await readCharters(workspace), await readUnitSystems(workspace)];
+      setLoaded(current => ({ ...current, state: workspace.state, charters, unitSystems }));
       return true;
     } catch (cause) {
       setError(reason(cause));
@@ -208,6 +217,12 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     /** Where the libraries every project shares are kept. */
     shared: () => workspace!.shared(),
     charters: loaded.charters,
+    /** Each project's unit system, where one was chosen; the others are shown in metric. */
+    unitSystems: loaded.unitSystems,
+    /** Choose how numbers are shown and typed in a project. Nothing stored changes. */
+    changeUnitSystem: (projectId: string, unitSystem: UnitSystem) => lasting(
+      () => `Showing ${unitSystem === 'us' ? 'US customary' : 'metric'} units.`,
+      async current => { await current.updateUnitSystem(projectId, unitSystem); }),
     createdId: loaded.createdId,
     changeCharter,
     nameProblem: (name: string, renaming?: string) => projectNameProblem(name, state, renaming),
@@ -232,7 +247,7 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
       return lasting(() => summary, async current => {
         const [{ exportBundle }, shared] = await Promise.all([import('../library/bundle'), sharedView(current)]);
         await settleCockpitSaves(project.id);
-        const result = await exportBundle({ projectId: project.id, name: project.name, charter: await current.charter(project.id), directory: current.project(project.id), shared });
+        const result = await exportBundle({ projectId: project.id, name: project.name, charter: await current.charter(project.id), unitSystem: await current.unitSystem(project.id), directory: current.project(project.id), shared });
         const file = save(project.name, result.bytes);
         summary = `Exported ${file}: ${result.documents} ${result.documents === 1 ? 'document' : 'documents'}, ${result.parts} library ${result.parts === 1 ? 'part' : 'parts'}.`
           + (result.missing.length ? ` ${result.missing.length} library ${result.missing.length === 1 ? 'version has' : 'versions have'} no copy and ${result.missing.length === 1 ? 'is' : 'are'} not in it.` : '');

@@ -12,6 +12,7 @@ import { readAttachedFile, readEntry, type ReferenceEntry } from '../references/
 import { ReferenceLibrary } from '../references/library';
 import { readLeadLimit, readPartSourcing, type SourcingPlan } from '../shops/schema';
 import { sourcingStore } from '../shops/store';
+import { isUnitSystem, type UnitSystem } from '../units/units';
 import { readCharter, type Charter } from '../workspace/charter';
 import { readSnapshot, snapshotFrom, writeSnapshot, type CockpitSnapshot } from '../workspace/cockpitSession';
 import { freeName, type ProjectEntry, type Workspace } from '../workspace/workspace';
@@ -27,6 +28,7 @@ export const MAX_BUNDLE_BYTES = 200 * 1024 * 1024;
 export interface Bundle {
   name: string;
   charter: Charter | null;
+  unitSystem?: UnitSystem;
   activeDocumentId: string | null;
   documents: DocumentFile[];
   library: LibraryRecord[];
@@ -53,8 +55,8 @@ export interface Exported {
   parts: number;
 }
 
-export async function exportBundle({ projectId, name, charter, directory, shared, now = new Date() }: {
-  projectId: string; name: string; charter: Charter | null; directory: ProjectDirectory; shared: LibraryView; now?: Date;
+export async function exportBundle({ projectId, name, charter, unitSystem, directory, shared, now = new Date() }: {
+  projectId: string; name: string; charter: Charter | null; unitSystem?: UnitSystem; directory: ProjectDirectory; shared: LibraryView; now?: Date;
 }): Promise<Exported> {
   await syncProject(projectId, directory, shared);
   const saved = await new SavedDocuments(directory).list();
@@ -81,7 +83,7 @@ export async function exportBundle({ projectId, name, charter, directory, shared
 
   const bytes = encode({
     format: 'mechaflow-cad.bundle', schema_version: '1.0', exportedAt: now.toISOString(),
-    project: { name, ...charter && { charter } },
+    project: { name, ...charter && { charter }, ...unitSystem && { unitSystem } },
     activeDocumentId: saved.activeDocumentId,
     documents: await Promise.all(files.map(async file => ({ path: paths.get(file.document.id) ?? null, sha256: await hashOf(file), file }))),
     library,
@@ -156,13 +158,13 @@ export async function readBundle(bytes: Uint8Array): Promise<Bundle> {
     parts: value.sourcing === undefined ? [] : list(value.sourcing).map(readPartSourcing),
     ...neededWithinDays !== null && { neededWithinDays },
   };
-  return { name, charter: readCharter(project.charter), activeDocumentId: active, documents, library: await libraryRecords(value.library), references: entries, attachments, cockpit, sourcing };
+  return { name, charter: readCharter(project.charter), ...isUnitSystem(project.unitSystem) && { unitSystem: project.unitSystem }, activeDocumentId: active, documents, library: await libraryRecords(value.library), references: entries, attachments, cockpit, sourcing };
 }
 
 /** A new project holding what the bundle holds. A failure leaves no project behind. */
 export async function importBundle(workspace: Workspace, bundle: Bundle, shared: LibraryView): Promise<ProjectEntry> {
   const name = freeName(bundle.name, workspace.state);
-  const entry = await workspace.create(name, { ...bundle.charter && { charter: bundle.charter } });
+  const entry = await workspace.create(name, { ...bundle.charter && { charter: bundle.charter }, ...bundle.unitSystem && { unitSystem: bundle.unitSystem } });
   try {
     const directory = workspace.project(entry.id);
     // Copies first, so no document is ever saved without what it depends on.
