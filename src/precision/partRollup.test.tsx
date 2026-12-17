@@ -1,4 +1,4 @@
-/* R1: the part's page says what the design says about it. The Upper arm link of episode 3 had the
+/* R1: the part's page says what the design says about it. The Upper arm link of episode 4 (Make) had the
  * decision about its material recorded in the assembly and none of its own, so its page showed none of
  * it. The roll-up reads the assemblies, lists a part used in two assemblies under both, and never
  * changes the part or its revision. */

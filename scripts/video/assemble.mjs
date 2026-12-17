@@ -8,8 +8,9 @@ import { join, resolve } from 'node:path';
 
 const flag = process.argv.indexOf('--out');
 const out = resolve(flag > 0 ? process.argv[flag + 1] : 'video-out');
-const titles = { design: '1-design', prove: '2-prove', make: '3-make' };
 const script = JSON.parse(readFileSync(new URL('../../e2e/video/script.json', import.meta.url), 'utf8'));
+// The episodes are script.json's keys, in order, apart from the clips filmed outside the browser: 1-design, 2-prove, 3-wire, 4-make.
+const titles = Object.fromEntries(Object.keys(script).filter((key) => key !== 'inserts').map((episode, index) => [episode, `${index + 1}-${episode}`]));
 
 const ffmpeg = (args, options = {}) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { maxBuffer: 1 << 26, ...options });
 const seconds = (file) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString());

@@ -5,8 +5,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test, type Locator, type Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
+import type { EpisodeId } from './episodes';
 
-export type EpisodeId = 'design' | 'prove' | 'make';
+export { episodeIds, wantedEpisodes, type EpisodeId } from './episodes';
 
 export interface FilmStep {
   id: string;

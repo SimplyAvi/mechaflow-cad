@@ -1,4 +1,4 @@
-/* The narrated walkthrough: three episodes on one project, run as a test and,
+/* The narrated walkthrough: four episodes on one project, run as a test and,
  * unless VIDEO_RECORD=0, recorded. See docs/walkthrough-video.md. */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,17 +8,18 @@ import { workspacePath } from '../gate/environment';
 import { readProjectStorage, writeProjectStorage } from '../gate/projectStorage';
 import type { StepContext } from '../gate/types';
 import { design } from './design';
-import { episodeSteps, outputDirectory, recording, runEpisode, syncFlash, type Actions, type EpisodeId } from './film';
+import { episodeSteps, outputDirectory, recording, runEpisode, syncFlash, wantedEpisodes, type Actions, type EpisodeId } from './film';
 import { make } from './make';
 import { glideBeforeActions, showPointer } from './pointer';
 import { prove } from './prove';
+import { wire } from './wire';
 
-const episodes: [EpisodeId, Actions][] = [['design', design], ['prove', prove], ['make', make]];
+const episodes: [EpisodeId, Actions][] = [['design', design], ['prove', prove], ['wire', wire], ['make', make]];
 const size = { width: 1440, height: 900 };
 
 test('the walkthrough, step by step', async ({ browser, baseURL }) => {
   test.setTimeout(60 * 60_000);
-  const wanted = (process.env.VIDEO_EPISODES || 'design,prove,make').split(',');
+  const wanted = wantedEpisodes();
   for (const folder of ['raw', 'exports', 'failures', 'storage']) mkdirSync(join(outputDirectory, folder), { recursive: true });
   const stop = await startBackend(join(outputDirectory, 'api-artifacts'));
   const context = await browser.newContext({

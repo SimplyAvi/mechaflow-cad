@@ -1,10 +1,12 @@
 # Narrated walkthrough video
 
-A script that is also a test: it builds a robot arm in the real app, one approved step at a time, and records it in three episodes (Design, Prove, Make). Each step is `{ id, narration, actions, expected result }`. The words are in [`e2e/video/script.json`](../e2e/video/script.json); the actions and checks are in `e2e/video/design.ts`, `prove.ts` and `make.ts`. A step whose expectation fails stops the take and leaves a screenshot in `<out>/failures/`.
+A script that is also a test: it builds a robot arm in the real app, one approved step at a time, and records it in four episodes (Design, Prove, Wire, Make). Each step is `{ id, narration, actions, expected result }`. The words are in [`e2e/video/script.json`](../e2e/video/script.json); the actions and checks are in `e2e/video/design.ts`, `prove.ts`, `wire.ts` and `make.ts`. The order of the episodes is the order of the keys in `script.json`, and the episodes are numbered from it. A step whose expectation fails stops the take and leaves a screenshot in `<out>/failures/`.
 
 The Prove episode is assembly-first: place, anchor, drag and mate the parts, check that they fit and export the assembly, then analyze the plate, check the motor and the screws, fix the one fit failure the bigger screw causes, and last print and draw the part. The first screws are M5 and a review changes them to M6, which is why the fit check fails once on camera.
 
-The Make episode wires the arm and justifies it. A controller connector goes on the underside of the base plate, and the library motor is wired to it through its own pins. The cable is drawn at its real size and checked against the parts: it fails where the plate has no opening, a pinned point gets a hole proposed and accepted, and the plate's drawing shows the callout. A current entered per wire gives a heat estimate, with its working. Autosave is shown by reloading with unsaved changes. A decision reads "Chosen by you, not analyzed" until a linked check passes, the Learning switch is shown on a second decision, and the parts' own pages list what the assembly says about them. Last come the shops on the offline map with their contacts, the optional store lookup, the fabrication lookup, the quote packet and the project bundle, and the car coda.
+The Wire episode wires the arm. A controller connector goes on the underside of the base plate, and the library motor is wired to it through its own pins. The cable is drawn at its real size and checked against the parts: it fails where the plate has no opening, a pinned point gets a hole proposed and accepted, and the plate's drawing shows the callout. A current entered per wire gives a heat estimate, with its working. Autosave is shown by reloading with unsaved changes.
+
+The Make episode justifies the arm and finds who makes it. A decision reads "Chosen by you, not analyzed" until a linked check passes, the Learning switch is shown on a second decision, and the parts' own pages list what the assembly says about them. Last come the shops on the offline map with their contacts, the optional store lookup, the fabrication lookup, the quote packet and the project bundle, and the car coda.
 
 No video, audio or model weights are committed. Everything below is regenerated.
 
@@ -25,10 +27,10 @@ export VIDEO_OUT=video-out                                  # where the media go
 python scripts/video/narrate.py --out "$VIDEO_OUT"          # 1. speak every line
 npm run video                                               # 2. record; a step lasts as long as its line, and its result stays up
 node scripts/video/prusaslicer.mjs --out "$VIDEO_OUT"       # 3. the slicer clip (macOS, see below)
-node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. 1-design.mp4, 2-prove.mp4, 3-make.mp4 and .srt
+node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. 1-design.mp4, 2-prove.mp4, 3-wire.mp4, 4-make.mp4 and .srt
 ```
 
-`VIDEO_EPISODES=prove,make` records only those episodes. A later episode starts from the project as the one before it left it, saved in `<out>/storage/`.
+`VIDEO_EPISODES=wire,make` records only those episodes (a name that is not an episode stops the run). A later episode starts from the project as the one before it left it, saved in `<out>/storage/`, so the Wire episode needs `<out>/storage/prove.json` from an earlier run.
 
 The recording is headless, 1440x900, with a drawn pointer and click rings; nothing appears on screen.
 
