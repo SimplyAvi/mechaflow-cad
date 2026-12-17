@@ -1,0 +1,59 @@
+/* Pieces shared by the shop directory and the sourcing page: contact links, the location
+ * line, and the offline map. They use their own class names and plain colours so they read
+ * the same inside either one. */
+
+.shop-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0; font-size: 13px; }
+.shop-contact a { color: #225f9f; font-weight: 600; overflow-wrap: anywhere; }
+.shop-contact .shop-contact-site { font-weight: 400; }
+.shop-contact-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shop-contact-item > button { min-height: 24px !important; padding: 0 8px !important; font-size: 12px; }
+.shop-contact-none { color: #596a7c; font-size: 12px; }
+.shop-contact-said { flex-basis: 100%; min-height: 0; color: #596a7c; font-size: 12px; }
+.shop-contact-said:empty { display: none; }
+
+.shop-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shop-where > p { flex: 1 1 100%; margin: 0; }
+.shop-where-hint { color: #596a7c; font-size: 12px; }
+.shop-where-problem { padding-left: 8px; border-left: 3px solid #a65d09; color: #8a4c06; font-size: 12px; overflow-wrap: anywhere; }
+
+.shop-map { margin: 10px 0 0; padding: 12px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.shop-map > figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.shop-map > figcaption span { color: #596a7c; font-size: 12px; }
+.shop-map-body { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.shop-map svg { display: block; width: 100%; height: auto; }
+.shop-map-sheet { fill: #f6f8fa; stroke: #d4dce4; }
+.shop-map-ring { fill: none; stroke: #b9c5d2; stroke-dasharray: 3 4; }
+.shop-map-axis { stroke: #d4dce4; }
+.shop-map-scale, .shop-map-north { fill: #596a7c; font: 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.shop-map-north { font-weight: 700; }
+.shop-map-pin { cursor: pointer; }
+.shop-map-pin :is(circle, rect):not(.shop-map-halo) { fill: #263444; stroke: white; stroke-width: 2; }
+.shop-map-pin text { fill: white; font: 700 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; pointer-events: none; }
+.shop-map-pin.is-selected :is(circle, rect):not(.shop-map-halo) { fill: #225f9f; }
+.shop-map-halo { fill: none; stroke: #225f9f; stroke-width: 2; }
+.shop-map-you path { fill: #a65d09; stroke: white; stroke-width: 1.5; }
+.shop-map-you text { fill: #8a4c06; font: 700 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.shop-map-empty { margin: 0; padding: 24px 12px; border: 1px dashed #b9c5d2; border-radius: 6px; color: #596a7c; text-align: center; }
+.shop-map-key ol { margin: 0; padding: 0; list-style: none; }
+.shop-map-key li + li { margin-top: 4px; }
+.shop-map-key button { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 8px; width: 100%; padding: 5px 10px; text-align: left; }
+.shop-map-number { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 22px; height: 22px; border-radius: 50%; background: #263444; color: white; font-size: 12px; font-weight: 700; }
+.shop-map-number.is-square { border-radius: 4px; }
+.shop-map-key-name { font-weight: 600; overflow-wrap: anywhere; }
+.shop-map-key-meta { color: #596a7c; font-size: 12px; }
+.shop-map-apart { margin-top: 12px; padding: 8px 12px; border: 1px solid #e4c798; border-radius: 6px; background: #fdf6ec; font-size: 12px; }
+.shop-map-apart h4 { margin: 0 0 2px; font-size: 12px; }
+.shop-map-apart ul { margin: 0; padding-left: 18px; }
+
+.shop-switch { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.shop-switch > legend { float: left; padding: 0; margin-right: 8px; color: #596a7c; font-size: 12px; }
+.shop-switch-options { display: inline-flex; overflow: hidden; border: 1px solid #b9c5d2; border-radius: 6px; background: white; }
+.shop-switch label { position: relative; display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; color: #263444; font-size: 13px; cursor: pointer; }
+.shop-switch label + label { border-left: 1px solid #b9c5d2; }
+.shop-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.shop-switch label:has(input:checked) { background: #263444; color: white; }
+.shop-switch label:has(input:focus-visible) { outline: 2px solid #225f9f; outline-offset: -2px; }
+
+@media (max-width: 760px) {
+  .shop-map-body { grid-template-columns: minmax(0, 1fr); }
+}

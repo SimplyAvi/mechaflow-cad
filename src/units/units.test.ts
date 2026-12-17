@@ -44,12 +44,30 @@ describe('showing a stored value', () => {
   it('shows no metric unit in US customary and no US unit in metric', () => {
     const metric = /\b(mm|cm|kg|g|N|MPa|GPa|°C|N·m|m)\b/;
     const us = /\b(in|ft|oz|lb|lbf|psi|°F)\b/;
-    for (const quantity of ['length', 'mass', 'force', 'torque', 'stress', 'temperature', 'density', 'acceleration', 'area', 'volume'] as Quantity[]) {
+    for (const quantity of ['length', 'mass', 'force', 'torque', 'stress', 'temperature', 'density', 'acceleration', 'area', 'volume', 'distance'] as Quantity[]) {
       for (const value of [0.001, 0.5, 7, 250, 40_000, 3_000_000]) {
         expect(text(quantity, value, 'us'), `${quantity} ${value}`).not.toMatch(metric);
         expect(text(quantity, value, 'metric'), `${quantity} ${value}`).not.toMatch(us);
       }
     }
+  });
+
+  it('shows straight-line distance in kilometres or miles, to two figures up to 100 and three above', () => {
+    expect(units('metric').distance(5.57)).toBe('5.6 km');
+    expect(units('metric').distance(40.3)).toBe('40 km');
+    expect(units('metric').distance(1234)).toBe('1,230 km');
+    expect(units('us').distance(1.609344)).toBe('1 mi');
+    expect(units('us').distance(50)).toBe('31 mi');
+    expect(units('us').unit('distance')).toBe('mi');
+    expect(stored('distance', '10 mi')).toBeCloseTo(16.09344, 6);
+    expect(stored('distance', '5', 'us')).toBeCloseTo(8.04672, 5);
+    expect(stored('distance', '5 km', 'us')).toBe(5);
+  });
+
+  it('writes a distance in a metric sentence as miles on a US screen, and leaves speed alone', () => {
+    expect(localizeText('12 km away in a straight line; 20 km at most asked.', 'us')).toBe('7.46 mi away in a straight line; 12.4 mi at most asked.');
+    expect(localizeText('Delivery over 3.2 km in a straight line', 'metric')).toBe('Delivery over 3.2 km in a straight line');
+    expect(localizeText('0 to 100 km/h in 8 s', 'us')).toBe('0 to 100 km/h in 8 s');
   });
 
   it('can be told which unit, how many figures and whether to group', () => {

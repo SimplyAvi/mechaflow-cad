@@ -1,0 +1,22 @@
+{
+  "format": "mechaflow-cad.shop-pack",
+  "schema_version": "1.0",
+  "name": "Synthetic test data. None of these businesses exist.",
+  "shops": [
+    {
+      "id": "syn-hardware",
+      "name": "Synthetic Hardware Counter (test data)",
+      "kind": "hardware",
+      "place": "Testville (fictional)",
+      "location": { "latitudeDeg": 40.02, "longitudeDeg": -105.3 },
+      "url": "https://hardware.example.invalid",
+      "email": "counter@hardware.example.invalid",
+      "phone": "+1 555 0102",
+      "supplies": ["Fasteners", "Bearings", "Small motors", "Wire and connectors"],
+      "pickup": { "offered": true, "hours": "Daily 8 to 18" },
+      "delivery": { "flatUsd": [5, 9], "perKmUsd": [0.05, 0.1], "transitDays": [1, 3] },
+      "asOf": "2026-12-01",
+      "notes": "Synthetic record for tests."
+    }
+  ]
+}

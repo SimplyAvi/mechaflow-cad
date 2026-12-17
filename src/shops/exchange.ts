@@ -15,7 +15,7 @@ export const shopPack = (shops: Shop[]): string =>
 /* CSV */
 
 const SHOP_COLUMNS = [
-  'shop_id', 'shop_name', 'place', 'latitude', 'longitude', 'url', 'email', 'phone', 'as_of', 'valid_until',
+  'shop_id', 'shop_name', 'kind', 'supplies', 'pickup', 'pickup_hours', 'place', 'latitude', 'longitude', 'url', 'email', 'phone', 'as_of', 'valid_until',
   'lead_days_min', 'lead_days_max', 'quantity_min', 'quantity_max', 'services',
   'delivery_usd_min', 'delivery_usd_max', 'delivery_usd_per_km_min', 'delivery_usd_per_km_max', 'transit_days_min', 'transit_days_max', 'notes',
 ] as const;
@@ -41,7 +41,8 @@ const materialNames = (ids: string[]) => ids.join('; ');
 
 function shopRow(shop: Shop): Row {
   const row: Row = {
-    shop_id: shop.id, shop_name: shop.name, place: shop.place, latitude: shop.location?.latitudeDeg, longitude: shop.location?.longitudeDeg,
+    shop_id: shop.id, shop_name: shop.name, kind: shop.kind, supplies: shop.supplies.join('; '),
+    pickup: shop.pickup ? (shop.pickup.offered ? 'yes' : 'no') : '', pickup_hours: shop.pickup?.hours ?? '', place: shop.place, latitude: shop.location?.latitudeDeg, longitude: shop.location?.longitudeDeg,
     url: shop.url, email: shop.email, phone: shop.phone, as_of: shop.asOf, valid_until: shop.validUntil ?? '',
     services: shop.services.join('; '), notes: shop.notes,
   };
@@ -163,8 +164,12 @@ export function shopsFromCsv(text: string): Shop[] {
       return low === null && high === null ? null : [low ?? high!, high ?? low!];
     };
     const latitude = number('latitude'), longitude = number('longitude');
+    const said = value('pickup').toLowerCase();
+    if (said && !['yes', 'no', 'true', 'false'].includes(said)) fail(`${value('shop_name')}: pickup must be yes or no: ${value('pickup')}.`);
+    if (!said && value('pickup_hours')) fail(`${value('shop_name')}: pickup hours are given but pickup is not yes or no.`);
     return {
-      id: value('shop_id'), name: value('shop_name'), place: value('place'),
+      id: value('shop_id'), name: value('shop_name'), kind: value('kind').toLowerCase(), supplies: items(value('supplies')), place: value('place'),
+      pickup: said ? { offered: said === 'yes' || said === 'true', hours: value('pickup_hours') } : null,
       location: latitude === null && longitude === null ? null : { latitudeDeg: latitude, longitudeDeg: longitude },
       url: value('url'), email: value('email'), phone: value('phone'), services: items(value('services')), machines,
       leadTimeDays: span('lead_days_min', 'lead_days_max'), quantity: span('quantity_min', 'quantity_max'),

@@ -4,7 +4,7 @@
 
 import { sum } from '../shops/estimate';
 import { shopLead, type Matches, type ShopFit } from '../shops/match';
-import type { Range, Shop } from '../shops/schema';
+import { pickupState, type Handover, type PickupState, type Range, type Shop } from '../shops/schema';
 
 export type RankBy = 'lead' | 'price' | 'distance';
 export const rankNames: Record<RankBy, string> = { lead: 'Lead time', price: 'Price', distance: 'Distance' };
@@ -34,9 +34,13 @@ const by = (rank: RankBy, a: Parameters<typeof keys.lead>[0], b: Parameters<type
   order[rank].reduce((result, key) => result || compare(keys[key](a), keys[key](b)), 0);
 const figures = (fit: ShopFit) => ({ lead: fit.leadTimeDays, usd: fit.estimate?.totalUsd ?? null, km: fit.distanceKm });
 
+/** When the order is collected, a shop that says it does not offer pickup comes after those that do or have not said. */
+const PICKUP: Record<PickupState, number> = { offered: 0, 'not-stated': 0, 'not-offered': 1 };
+const afterNoPickup = (handover: Handover, a: PickupState, b: PickupState) => handover === 'pickup' ? PICKUP[a] - PICKUP[b] : 0;
+
 /** What fits before what is unsure before what cannot, then by what was asked for. */
-export const rankShops = (fits: readonly ShopFit[], rank: RankBy): ShopFit[] =>
-  [...fits].sort((a, b) => FIT[a.fit] - FIT[b.fit] || by(rank, figures(a), figures(b)) || a.shopName.localeCompare(b.shopName));
+export const rankShops = (fits: readonly ShopFit[], rank: RankBy, handover: Handover = 'deliver'): ShopFit[] =>
+  [...fits].sort((a, b) => FIT[a.fit] - FIT[b.fit] || afterNoPickup(handover, a.pickup, b.pickup) || by(rank, figures(a), figures(b)) || a.shopName.localeCompare(b.shopName));
 
 /* Orders */
 
@@ -140,6 +144,7 @@ export interface DesignShop {
   shopName: string;
   distanceKm: number | null;
   leadTimeDays: Range | null;
+  pickup: PickupState;
   /** Keys of the parts it matches, those to ask it about, and those it cannot make. */
   can: string[];
   ask: string[];
@@ -153,14 +158,14 @@ export interface DesignShop {
 /** Every shop, ranked by how much of the design it could take on, then as asked. */
 export function shopsForDesign(
   parts: readonly PartMatches[], shops: readonly Shop[], rank: RankBy, neededWithinDays: number | null,
-  distanceOf: (shop: Shop) => number | null,
+  distanceOf: (shop: Shop) => number | null, handover: Handover = 'deliver',
 ): DesignShop[] {
   return shops.map((shop): DesignShop => {
     const fits = parts.flatMap(part => part.matches.shops.filter(fit => fit.shopId === shop.id).map(fit => ({ key: part.key, fit })));
     const taken = fits.filter(item => item.fit.fit !== 'excluded');
-    const lead = shopLead(shop);
+    const lead = shopLead(shop, handover);
     return {
-      shopId: shop.id, shopName: shop.name, distanceKm: distanceOf(shop), leadTimeDays: lead,
+      shopId: shop.id, shopName: shop.name, distanceKm: distanceOf(shop), leadTimeDays: lead, pickup: pickupState(shop),
       can: fits.filter(item => item.fit.fit === 'match').map(item => item.key),
       ask: fits.filter(item => item.fit.fit === 'unknown').map(item => item.key),
       cannot: fits.filter(item => item.fit.fit === 'excluded').map(item => item.key),
@@ -169,6 +174,7 @@ export function shopsForDesign(
     };
   }).sort((a, b) => compare(b.can.length, a.can.length) || compare(b.ask.length, a.ask.length)
     || compare(Number(a.inTime === false), Number(b.inTime === false))
+    || afterNoPickup(handover, a.pickup, b.pickup)
     || by(rank, { lead: a.leadTimeDays, usd: a.order?.totalUsd ?? null, km: a.distanceKm }, { lead: b.leadTimeDays, usd: b.order?.totalUsd ?? null, km: b.distanceKm })
     || a.shopName.localeCompare(b.shopName));
 }

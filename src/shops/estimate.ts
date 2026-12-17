@@ -1,7 +1,8 @@
 /* What a shop's recorded rates come to, and how old they are. Always an estimate from
  * figures the user holds, with their date: never a quote, and never zero for unknown. */
 
-import type { Range, Shop, ShopMachine } from './schema';
+import { METRIC } from '../units/units';
+import type { Handover, Range, Shop, ShopMachine } from './schema';
 
 export interface Coordinate { latitudeDeg: number; longitudeDeg: number }
 const EARTH_KM = 6371.0088;
@@ -13,7 +14,16 @@ export function distanceKm(from: Coordinate, to: Coordinate): number {
   const half = Math.sin(latitude / 2) ** 2 + Math.cos(radians(from.latitudeDeg)) * Math.cos(radians(to.latitudeDeg)) * Math.sin(longitude / 2) ** 2;
   return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(half)));
 }
-export const kmText = (km: number): string => `${km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString('en-US')} km`;
+/* Sentences here are written in metric, as every saved or far-from-the-screen sentence is, and
+ * the screen shows them in the project's units with `units.prose` (see src/units). */
+
+/** What picking up an order comes to: no delivery charge, and a trip the user makes. */
+export function pickupNote({ name, pickup }: Pick<Shop, 'name' | 'pickup'>, km: number | null): string {
+  const trip = km === null ? '' : ` It is ${METRIC.distance(km)} away in a straight line.`;
+  if (!pickup) return `Picked up: no delivery charge is counted. ${name} has not said whether it offers pickup.${trip}`;
+  if (!pickup.offered) return `Picked up: no delivery charge is counted, but ${name} does not offer pickup.${trip}`;
+  return `Picked up: no delivery charge is counted.${pickup.hours ? ` Pickup: ${pickup.hours}.` : ''}${trip}`;
+}
 
 /** Facts with no end date are called old after this long. */
 export const STALE_AFTER_DAYS = 90;
@@ -48,9 +58,9 @@ export function localDay(now = new Date()): string {
 const times = ([low, high]: Range, [least, most]: Range): Range => [low * least, high * most];
 export const sum = (ranges: Range[]): Range => ranges.reduce<Range>(([low, high], [a, b]) => [low + a, high + b], [0, 0]);
 
-/** `hours` is machine time for one piece, or null when it is not known. */
+/** `hours` is machine time for one piece, or null when it is not known. Picking up leaves delivery out: the user makes the trip. */
 export function estimateShop(shop: Shop, machine: ShopMachine, requirement: { quantity: number },
-  hours: Range | null, km: number | null, today: string): Estimate {
+  hours: Range | null, km: number | null, today: string, handover: Handover = 'deliver'): Estimate {
   const age = freshness(shop, today), none = (note: string): Estimate => ({ lines: [], totalUsd: null, notes: [note], freshness: age });
   if (age.state === 'expired') return none(`These rates expired after ${shop.validUntil}.`);
   const { rate } = machine, count: Range = [requirement.quantity, requirement.quantity];
@@ -63,11 +73,12 @@ export function estimateShop(shop: Shop, machine: ShopMachine, requirement: { qu
   else notes.push('No setup charge is recorded.');
 
   const { flatUsd = null, perKmUsd = null } = shop.delivery ?? {};
-  if (perKmUsd && km === null) notes.push('Delivery is left out: it is priced by distance, which is unknown.');
+  if (handover === 'pickup') notes.push(pickupNote(shop, km));
+  else if (perKmUsd && km === null) notes.push('Delivery is left out: it is priced by distance, which is unknown.');
   else if (flatUsd || perKmUsd) {
     lines.push({
       kind: 'delivery',
-      label: perKmUsd ? `Delivery over ${kmText(km!)} in a straight line` : 'Delivery',
+      label: perKmUsd ? `Delivery over ${METRIC.distance(km!)} in a straight line` : 'Delivery',
       usd: sum([flatUsd ?? [0, 0], perKmUsd ? times(perKmUsd, [km!, km!]) : [0, 0]]),
     });
   } else notes.push('Delivery is not included.');

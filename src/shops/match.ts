@@ -9,8 +9,9 @@ import { materialOptions } from '../precision/massProperties';
 import { buildFit } from '../precision/printChecks';
 import { estimatePrint } from '../precision/printing';
 import { isMoldProcess, materialName, processes } from '../precision/processRules';
-import { distanceKm, estimateShop, kmText, type Estimate } from './estimate';
-import type { Coordinates, PartSourcing, Range, Shop, ShopMachine } from './schema';
+import { METRIC } from '../units/units';
+import { distanceKm, estimateShop, type Estimate } from './estimate';
+import { pickupState, type Coordinates, type Handover, type PartSourcing, type PickupState, type Range, type Shop, type ShopMachine } from './schema';
 
 export type Fit = 'match' | 'unknown' | 'excluded';
 export interface FitReason { field: string; state: Fit; note: string }
@@ -22,9 +23,11 @@ export interface ShopFit {
   fit: Fit;
   reasons: FitReason[];
   distanceKm: number | null;
-  /** Making and, where stated, transit. */
+  /** Making and, where stated, transit; with no transit when the order is picked up. */
   leadTimeDays: Range | null;
   estimate: Estimate | null;
+  /** What the shop has said about pickup. */
+  pickup: PickupState;
 }
 export interface Matches {
   shops: ShopFit[];
@@ -38,6 +41,8 @@ export interface MatchInput {
   requirement: PartSourcing & { quantity: number };
   location: Coordinates | null;
   today: string;
+  /** How the order reaches the user; delivery when not said. */
+  handover?: Handover;
 }
 
 /** The findings a shop's own limits decide; the rest are about the design. */
@@ -115,7 +120,7 @@ function orderReasons({ requirement, location }: MatchInput, shop: Shop, machine
   } else if (quantity > 1) add('quantity', 'unknown', `${shop.name} has not stated its order sizes.`);
   if (farthest !== null) {
     if (km === null) add('distance', 'unknown', location ? `${shop.name} has no recorded location.` : 'Your location is not set.');
-    else add('distance', km <= farthest ? 'match' : 'excluded', `${kmText(km)} away in a straight line; ${kmText(farthest)} at most asked.`);
+    else add('distance', km <= farthest ? 'match' : 'excluded', `${METRIC.text('distance', km, { digits: 3 })} away in a straight line; ${METRIC.text('distance', farthest, { digits: 6 })} at most asked.`);
   }
   if (longest !== null) {
     if (!lead) add('lead-time', 'unknown', `${shop.name} has not stated a lead time.`);
@@ -127,18 +132,18 @@ function orderReasons({ requirement, location }: MatchInput, shop: Shop, machine
   return reasons;
 }
 
-/** Making and, where stated, transit. */
-export function shopLead({ leadTimeDays, delivery }: Shop): Range | null {
-  const transit = delivery?.transitDays;
+/** Making and, where stated, transit. Picked up, there is no transit. */
+export function shopLead({ leadTimeDays, delivery }: Shop, handover: Handover = 'deliver'): Range | null {
+  const transit = handover === 'deliver' ? delivery?.transitDays : undefined;
   return leadTimeDays && [leadTimeDays[0] + (transit?.[0] ?? 0), leadTimeDays[1] + (transit?.[1] ?? 0)];
 }
 
 function fitFor(input: MatchInput, shop: Shop, own: Finding[]): ShopFit {
-  const { part, solid, requirement, location, today } = input;
+  const { part, solid, requirement, location, today, handover = 'deliver' } = input;
   const process: ProcessId = part.manufacturing!.process;
   const km = location && shop.location ? distanceKm(location, shop.location) : null;
-  const lead = shopLead(shop);
-  const base = { shopId: shop.id, shopName: shop.name, distanceKm: km, leadTimeDays: lead };
+  const lead = shopLead(shop, handover);
+  const base = { shopId: shop.id, shopName: shop.name, distanceKm: km, leadTimeDays: lead, pickup: pickupState(shop) };
 
   const offered = shop.machines.filter(machine => machine.process === process).map((machine): ShopFit => {
     const reasons = [...capabilityReasons(input, shop, machine, own), ...orderReasons(input, shop, machine, km, lead)];
@@ -146,7 +151,7 @@ function fitFor(input: MatchInput, shop: Shop, own: Finding[]): ShopFit {
     const fit = worst(reasons);
     return {
       ...base, machineId: machine.id, machineName: machine.name, fit, reasons,
-      estimate: fit === 'excluded' ? null : estimateShop(shop, machine, requirement, hours, km, today),
+      estimate: fit === 'excluded' ? null : estimateShop(shop, machine, requirement, hours, km, today, handover),
     };
   });
   if (offered.length) return offered.sort(compare)[0];
@@ -177,12 +182,15 @@ export function matchProblem(part: PartDocument): string | undefined {
   return undefined;
 }
 
+/** A hardware store sells what is on its shelves; it is not asked to make a part to order. */
+export const makesToOrder = (shop: Shop): boolean => shop.kind === 'fabrication';
+
 export function matchShops(input: MatchInput, shops: readonly Shop[]): Matches {
   const problem = matchProblem(input.part);
   if (problem) throw Error(problem);
   const own = findingsFor(input.part, input.solid);
   return {
-    shops: shops.map(shop => fitFor(input, shop, own)).sort(compare),
+    shops: shops.filter(makesToOrder).map(shop => fitFor(input, shop, own)).sort(compare),
     partWarnings: own.filter(finding => finding.state === 'warning' && !SHOP_RULES.has(finding.id)),
   };
 }

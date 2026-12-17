@@ -14,11 +14,11 @@ export const DEFAULT_UNIT_SYSTEM: UnitSystem = 'metric';
 
 export const isUnitSystem = (value: unknown): value is UnitSystem => value === 'metric' || value === 'us';
 
-export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'acceleration';
+export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'acceleration' | 'distance';
 
 /** What a value of each quantity is stored in. */
 export const stored: Readonly<Record<Quantity, string>> = {
-  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', acceleration: 'm/s²',
+  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', acceleration: 'm/s²', distance: 'km',
 };
 
 interface Unit {
@@ -31,6 +31,7 @@ interface Unit {
   spellings: readonly string[];
 }
 
+const MILE_KM = 1.609344;
 const INCH = 25.4, FOOT = 304.8, POUND = 0.45359237, POUND_FORCE = 4.4482216152605;
 const LBF_IN = POUND_FORCE * 0.0254, GRAVITY_FT = 0.3048;
 const PSI = POUND_FORCE / (INCH * INCH);
@@ -100,12 +101,17 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
     'm/s²': unit('m/s²', 1, ['m/s2', 'mps2']),
     'ft/s²': unit('ft/s²', GRAVITY_FT, ['ft/s2', 'fps2']),
   },
+  // Between places, in a straight line: stored in kilometres, not the millimetres of a length.
+  distance: {
+    km: unit('km', 1, ['kilometer', 'kilometers', 'kilometre', 'kilometres']),
+    mi: unit('mi', MILE_KM, ['mile', 'miles']),
+  },
 };
 
 /** The unit a figure is read in when nothing says otherwise: the one on a field's label. */
 const base: Readonly<Record<UnitSystem, Readonly<Record<Quantity, string>>>> = {
-  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', acceleration: 'm/s²' },
-  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', acceleration: 'ft/s²' },
+  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', acceleration: 'm/s²', distance: 'km' },
+  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', acceleration: 'ft/s²', distance: 'mi' },
 };
 
 /** The units a value is shown in as it grows: each is used from its `from`, in stored units. */
@@ -121,6 +127,7 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     stress: [['MPa', 0], ['GPa', 1000]],
     temperature: [['°C', -Infinity]],
     acceleration: [['m/s²', 0]],
+    distance: [['km', 0]],
   },
   us: {
     length: [['in', 0], ['ft', 3 * FOOT]],
@@ -133,6 +140,7 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     stress: [['psi', 0]],
     temperature: [['°F', -Infinity]],
     acceleration: [['ft/s²', 0]],
+    distance: [['mi', 0]],
   },
 };
 
@@ -327,6 +335,8 @@ export interface Units {
   label: (name: string, quantity: Quantity) => string;
   /** What a field is prefilled with for this stored value. */
   value: (quantity: Quantity, stored: number, unit?: string) => string;
+  /** "5.2 km" or "3.2 mi" for a straight-line distance stored in km: two figures below 100 in the unit shown, three above. */
+  distance: (km: number) => string;
   /** A sentence written in metric, with its figures shown in the system. */
   prose: (sentence: string) => string;
   /** What was typed, as a stored value; "5 lbf" and "2 in" work in either system. */
@@ -344,6 +354,7 @@ export const unitsFor = (system: UnitSystem): Units => ({
   unit: quantity => baseUnit(quantity, system),
   label: (name, quantity) => fieldLabel(name, quantity, system),
   value: (quantity, value, unit) => fieldValue(quantity, value, system, unit),
+  distance: km => text('distance', km, system, { digits: fromStored('distance', km, base[system].distance) < 100 ? 2 : 3 }),
   prose: sentence => localizeText(sentence, system),
   parse: (quantity, input, options) => parse(quantity, input, system, options),
   read: (quantity, input, original, options) => readField(quantity, input, original, system, options),
@@ -358,7 +369,7 @@ export const US_CUSTOMARY: Units = unitsFor('us');
 
 const proseUnits: ReadonlyArray<readonly [string, Quantity]> = [
   ['kg/m³', 'density'], ['g/cm³', 'density'], ['m/s²', 'acceleration'], ['N·m', 'torque'], ['N·mm', 'torque'], ['Nm', 'torque'],
-  ['mm²', 'area'], ['cm²', 'area'], ['m²', 'area'], ['mm³', 'volume'], ['cm³', 'volume'],
+  ['km', 'distance'], ['mm²', 'area'], ['cm²', 'area'], ['m²', 'area'], ['mm³', 'volume'], ['cm³', 'volume'],
   ['MPa', 'stress'], ['GPa', 'stress'], ['kPa', 'stress'], ['kN', 'force'], ['N', 'force'],
   ['kg', 'mass'], ['g', 'mass'], ['°C', 'temperature'], ['mm', 'length'], ['cm', 'length'], ['m', 'length'],
 ];

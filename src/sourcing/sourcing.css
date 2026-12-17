@@ -54,8 +54,14 @@
 .sourcing-shops dl { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 4px 0; }
 .sourcing-shops dt { color: #596a7c; font-size: 11px; }
 .sourcing-shops li > button { margin-top: 8px; }
+.sourcing-shop-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 10px; }
+.sourcing-shop-tools + p { margin-top: 6px; }
+.sourcing-view .shop-where { margin-top: 10px; }
+.sourcing-view .shop-where input { width: 200px; }
+.sourcing-view .shop-where > p { margin-top: 0; }
 .sourcing-badge { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; white-space: nowrap; }
 .sourcing-shop-head .sourcing-badge { margin-left: 0; }
+.sourcing-badge.is-kind { color: #596a7c; }
 .sourcing-badge.is-match { color: #1d6b3f; }
 .sourcing-badge.is-unknown { color: #8a4c06; }
 .sourcing-badge.is-excluded { color: #a3261a; }

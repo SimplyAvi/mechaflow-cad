@@ -2,7 +2,7 @@
  * makes is held to the same rules as a file. */
 
 import type { ProcessId } from '../precision/documents';
-import { fail, identityFrom, readShop, type Coordinates, type Range, type Shop, type ShopMachine } from './schema';
+import { fail, identityFrom, readShop, type Coordinates, type Range, type Shop, type ShopKind, type ShopMachine } from './schema';
 
 export type Pair = [string, string];
 export interface MachineDraft {
@@ -18,9 +18,16 @@ export interface MachineDraft {
   hour: Pair;
   piece: Pair;
 }
+/** Whether a shop collects orders: the form has a third answer for "not stated". */
+export type PickupAnswer = '' | 'yes' | 'no';
 export interface ShopDraft {
   id: string;
   name: string;
+  kind: ShopKind;
+  /** Comma separated, as services are. */
+  supplies: string;
+  pickup: PickupAnswer;
+  pickupHours: string;
   place: string;
   /** "latitude, longitude", as maps copy it. */
   position: string;
@@ -60,7 +67,7 @@ export const newMachine = (): MachineDraft => ({
 });
 
 export const newDraft = (today: string): ShopDraft => ({
-  id: `shop-${crypto.randomUUID()}`, name: '', place: '', position: '', url: '', email: '', phone: '', services: '', asOf: today, validUntil: '',
+  id: `shop-${crypto.randomUUID()}`, name: '', kind: 'fabrication', supplies: '', pickup: '', pickupHours: '', place: '', position: '', url: '', email: '', phone: '', services: '', asOf: today, validUntil: '',
   lead: ['', ''], quantity: ['', ''], flat: ['', ''], perKm: ['', ''], transit: ['', ''], notes: '', machines: [],
 });
 
@@ -72,7 +79,9 @@ const machineDraft = (machine: ShopMachine): MachineDraft => ({
 });
 
 export const draftOf = (shop: Shop): ShopDraft => ({
-  id: shop.id, name: shop.name, place: shop.place, position: positionText(shop.location), url: shop.url, email: shop.email, phone: shop.phone,
+  id: shop.id, name: shop.name, kind: shop.kind, supplies: shop.supplies.join(', '),
+  pickup: shop.pickup ? (shop.pickup.offered ? 'yes' : 'no') : '', pickupHours: shop.pickup?.hours ?? '',
+  place: shop.place, position: positionText(shop.location), url: shop.url, email: shop.email, phone: shop.phone,
   services: shop.services.join(', '), asOf: shop.asOf, validUntil: shop.validUntil ?? '',
   lead: pair(shop.leadTimeDays), quantity: pair(shop.quantity),
   flat: pair(shop.delivery?.flatUsd), perKm: pair(shop.delivery?.perKmUsd), transit: pair(shop.delivery?.transitDays),
@@ -110,7 +119,9 @@ function machineFrom(draft: MachineDraft, shop: string) {
 export function shopFrom(draft: ShopDraft): Shop {
   const name = draft.name.trim() || fail('Give the shop a name.');
   return readShop({
-    id: draft.id || identityFrom('shop', name), name, place: draft.place, location: parsePosition(draft.position, `${name}: location`),
+    id: draft.id || identityFrom('shop', name), name, kind: draft.kind, place: draft.place,
+    supplies: draft.supplies.split(/[,;]/).map(item => item.trim()).filter(Boolean),
+    pickup: draft.pickup ? { offered: draft.pickup === 'yes', hours: draft.pickupHours } : null, location: parsePosition(draft.position, `${name}: location`),
     url: draft.url.trim(), email: draft.email, phone: draft.phone,
     services: draft.services.split(/[,;]/).map(item => item.trim()).filter(Boolean),
     asOf: draft.asOf, validUntil: draft.validUntil || null,
