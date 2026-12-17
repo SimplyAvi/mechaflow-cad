@@ -1,3 +1,4 @@
+import { parse } from 'yaml';
 import type { Journey } from './types';
 
 /**
@@ -18,6 +19,23 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   car: 4.2,
 };
 
+/**
+ * What every job pays once, against the same limit, before its first test starts: Playwright builds the app and starts
+ * its preview server. Measured from `playwright test` starting to the first test starting: 3 to 5 s on CI runners (runs
+ * 50150858050, 50159099030 and 50162527394); this is twice the slowest. The backend starts inside each test, so the step
+ * and file times already hold it.
+ */
+export const STARTUP_SECONDS = 10;
+
+/**
+ * The matrix entries that run test files and no journey, by their `journey` id: the time those files take on a slow
+ * runner. The workspace scroll test took 3.5 s on a CI runner and the ratchet tests a few milliseconds; times 1.8,
+ * rounded up.
+ */
+export const SLOW_FILES_SECONDS: Record<string, number> = {
+  ratchet: 10,
+};
+
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */
 export const HEADROOM = 0.7;
 
@@ -25,49 +43,60 @@ export interface JobEntry {
   journey: string;
   limitMinutes: number;
   stepMinutes: number;
+  /** The test files the entry runs instead of a journey. */
+  files?: string;
 }
 
-/** The matrix entries of the journey job in ci.yml: `- journey: arm` followed by its `limit_minutes: 11`. */
+interface MatrixEntry {
+  journey?: unknown;
+  limit_minutes?: unknown;
+  step_minutes?: unknown;
+  files?: unknown;
+}
+
+/** The matrix entries of the `design-gate-journey` job in ci.yml. */
 export function journeyJobs(workflow: string): JobEntry[] {
-  const jobs: JobEntry[] = [];
-  // An entry runs to the next blank line; one with `files:` runs those test files and no journey.
-  for (const raw of workflow.split(/^\s*- journey:\s*/m).slice(1)) {
-    const block = raw.split(/\n\s*\n/)[0]!;
-    if (/^\s*files:/m.test(block)) continue;
-    const number = (key: string) => {
-      const found = new RegExp(`^\\s*${key}:\\s*(\\d+)`, 'm').exec(block);
-      return found ? Number(found[1]) : Number.NaN;
-    };
-    jobs.push({ journey: block.split(/\s/)[0]!, limitMinutes: number('limit_minutes'), stepMinutes: number('step_minutes') });
-  }
-  return jobs;
+  const include: unknown = parse(workflow)?.jobs?.['design-gate-journey']?.strategy?.matrix?.include;
+  if (!Array.isArray(include)) return [];
+  return include.map((entry: MatrixEntry) => ({
+    journey: String(entry.journey),
+    limitMinutes: Number(entry.limit_minutes),
+    stepMinutes: Number(entry.step_minutes),
+    files: typeof entry.files === 'string' ? entry.files : undefined,
+  }));
 }
 
-/** One message per journey that has no job, no measured step time, or too little room in its job's limit. */
+/** One message per journey without exactly one job, and per job with no measured time or too little room in its limit. */
 export function budgetProblems(journeys: Journey[], workflow: string): string[] {
   const jobs = journeyJobs(workflow);
   const problems: string[] = [];
   for (const journey of journeys) {
-    const job = jobs.filter((entry) => entry.journey === journey.id);
-    const seconds = SLOW_STEP_SECONDS[journey.id];
-    if (job.length !== 1) {
-      problems.push(`Journey ${journey.id} must have exactly one entry in the matrix of the design-gate-journey job in .github/workflows/ci.yml, and has ${job.length}.`);
-    } else if (seconds === undefined) {
-      problems.push(`Journey ${journey.id} has no measured step time in e2e/gate/budget.ts.`);
-    } else if (!(job[0]!.limitMinutes > 0)) {
-      problems.push(`The matrix entry of journey ${journey.id} has no limit_minutes.`);
-    } else if (!(job[0]!.stepMinutes > job[0]!.limitMinutes)) {
-      problems.push(`The step limit (step_minutes) of journey ${journey.id} must be above its limit_minutes, so that a slow run ends itself and keeps its traces.`);
-    } else {
-      const slow = journey.steps.length * seconds;
-      const room = job[0]!.limitMinutes * 60 * HEADROOM;
-      if (slow > room) {
-        problems.push(`Journey ${journey.id} would take ${Math.round(slow)} s on a slow runner, over ${HEADROOM * 100}% of its ${job[0]!.limitMinutes} minute limit (${Math.round(room)} s). Split it into two journeys; do not raise the limit.`);
-      }
+    const count = jobs.filter((job) => job.files === undefined && job.journey === journey.id).length;
+    if (count !== 1) {
+      problems.push(`Journey ${journey.id} must have exactly one entry in the matrix of the design-gate-journey job in .github/workflows/ci.yml, and has ${count}.`);
     }
   }
   for (const job of jobs) {
-    if (!journeys.some((journey) => journey.id === job.journey)) problems.push(`ci.yml runs journey ${job.journey}, which does not exist.`);
+    const name = job.files === undefined ? `journey ${job.journey}` : `entry ${job.journey} (${job.files})`;
+    const journey = job.files === undefined ? journeys.find((candidate) => candidate.id === job.journey) : undefined;
+    const step = SLOW_STEP_SECONDS[job.journey];
+    const seconds = job.files !== undefined ? SLOW_FILES_SECONDS[job.journey] : journey && step !== undefined ? journey.steps.length * step : undefined;
+    if (job.files === undefined && !journey) {
+      problems.push(`ci.yml runs journey ${job.journey}, which does not exist.`);
+    } else if (seconds === undefined) {
+      problems.push(`The matrix ${name} has no measured time in e2e/gate/budget.ts.`);
+    } else if (!(job.limitMinutes > 0)) {
+      problems.push(`The matrix ${name} has no limit_minutes.`);
+    } else if (!(job.stepMinutes > job.limitMinutes)) {
+      problems.push(`The step limit (step_minutes) of the matrix ${name} must be above its limit_minutes, so that a slow run ends itself and keeps its traces.`);
+    } else {
+      const slow = STARTUP_SECONDS + seconds;
+      const room = job.limitMinutes * 60 * HEADROOM;
+      if (slow > room) {
+        const fix = job.files === undefined ? 'Split it into two journeys' : 'Move a file to a job of its own';
+        problems.push(`The matrix ${name} would take ${Math.round(slow)} s on a slow runner with the app's start, over ${HEADROOM * 100}% of its ${job.limitMinutes} minute limit (${Math.round(room)} s). ${fix}; do not raise the limit.`);
+      }
+    }
   }
   return problems;
 }

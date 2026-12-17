@@ -24,7 +24,8 @@ export default class GateReporter implements Reporter {
   }
 
   onTestEnd(test: TestCase, result: TestResult): void {
-    this.timings.set(test.title, { ms: result.duration, limit: test.timeout });
+    // In CI the job's limit is Playwright's global time limit; a local run has only the test's own.
+    this.timings.set(test.title, { ms: result.duration, limit: Number(process.env.GATE_GLOBAL_TIMEOUT_MS) || test.timeout });
     const body = result.attachments.find((attachment) => attachment.name === RESULT_ATTACHMENT)?.body;
     if (body) this.journeys.push(JSON.parse(body.toString()) as JourneyResult);
   }

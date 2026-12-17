@@ -169,8 +169,8 @@ jobs:
   # Each design journey runs as a job of its own, so each has its own clock and a slow one cannot starve the others.
   # `limit_minutes` is Playwright's own time limit for the journey; `step_minutes`, the step's limit, sits two
   # minutes above it so a slow run ends itself and keeps its traces. The ratchet test (e2e/ratchet.gate.ts) fails a
-  # pull request that adds steps to a journey until it takes over 70% of its limit on a slow runner, or that has a
-  # journey with no entry here.
+  # pull request that adds steps to a journey until it, with the app's build and start, takes over 70% of its limit
+  # on a slow runner, or that has a journey with no entry here. It checks the entry that runs test files too.
   design-gate-journey:
     name: Gate journey - ${{ matrix.name }}
     runs-on: ubuntu-latest
