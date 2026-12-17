@@ -2376,6 +2376,84 @@ export const faceStudy = (id: string, part: string): Step => ({
 /** A part's weight in its left panel, with the basis it rests on: solid until the process is decided,
  * a shell-and-infill estimate with the solid figure beside it once it is 3D printed, and the mass
  * you weighed, labelled, instead of either. The basis and the figure follow the unit system. */
+/** E2: the decision table weighs a part as its panel does, every figure shows its working and what kind of source it is,
+ * and the Learning switch takes away the prompts for analysis without taking away a label or any working. */
+export const learningMode = (id: string, part: string): Step => ({
+  id: `${id}.learning-mode`,
+  title: `A decision weighs ${part} as the part panel does, each figure shows its working and its source, and Learning removes the prompts for analysis but not the "not analyzed" label`,
+  run: async (context) => {
+    const { page, expect } = context;
+    const name = `${part} learning`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, name);
+    await extrudeBlock(context, [100, 80, 20]);
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+
+    // The part panel weighs it as printed, with the solid figure beside it, and shows how.
+    const weight = page.getByRole('group', { name: 'Weight', exact: true });
+    await expect(weight).toContainText('Printed estimate');
+    await expect(weight).toContainText('203.2 g if solid');
+    const shown = (await weight.innerText()).match(/(\d+(?:\.\d+)?) g\s*Printed estimate/)![1];
+    await weight.getByText('How it was worked out').click();
+    await expect(weight).toContainText('Hand calculation');
+    await expect(weight).toContainText('If it were solid it would weigh 203.2 g.');
+
+    // The decision table says the same number, and each figure opens onto its working and its source.
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Decisions').click();
+    const panel = page.getByRole('region', { name: `Decisions for ${name}` });
+    await panel.getByRole('button', { name: 'Compare materials' }).click();
+    await panel.getByRole('checkbox', { name: /Aluminum 6061-T6\s*CNC/ }).check();
+    await panel.getByRole('checkbox', { name: /PETG.*\s*FDM/ }).check();
+    const petg = panel.getByRole('group', { name: /^Generic PETG.*, FDM/ });
+    await expect(petg).toContainText(new RegExp(`Mass\\s*${shown} g\\s*Estimate`));
+    await petg.getByText('How it was worked out').first().click();
+    await expect(petg).toContainText('Hand calculation');
+    await expect(petg).toContainText('the printed estimate');
+    await expect(petg).toContainText('If it were solid it would weigh 203.2 g.');
+    await petg.getByText('How it was worked out').nth(1).click();
+    await expect(petg).toContainText('Rule of thumb');
+    await expect(panel.getByRole('group', { name: /^Aluminum 6061-T6, CNC/ })).toContainText(/Mass\s*\d+(\.\d+)? g\s*Estimate/);
+
+    // Without Learning the panel still points at analysis; with it, nothing does, and nothing else changes.
+    await expect(panel).toContainText('Analysis it rests on');
+    await expect(panel).toContainText('With a study that fixes one end');
+    const learning = page.getByRole('button', { name: 'Learning', exact: true });
+    await expect(learning).toHaveAttribute('aria-pressed', 'false');
+    await learning.click();
+    await expect(learning).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel).not.toContainText('With a study that fixes one end');
+    await expect(panel).not.toContainText('Analysis it rests on');
+    await expect(panel.getByText('Link analysis (optional)')).toBeVisible();
+    await expect(petg).toContainText(`${shown} g`);
+
+    await petg.getByRole('radio', { name: 'Choose this' }).check();
+    await panel.getByRole('textbox', { name: 'Why this choice' }).fill('Printable in a classroom.');
+    await panel.getByRole('textbox', { name: /^Why not Aluminum 6061-T6/ }).fill('Needs a machine shop.');
+    await panel.getByRole('button', { name: 'Record decision' }).click();
+    const records = panel.getByRole('list', { name: 'Recorded decisions' });
+    await expect(records).toContainText('Chosen by you, not analyzed');
+    await expect(records).toContainText('Analysis is not needed here');
+    await expect(records).not.toContainText(/approved/i);
+
+    // The report keeps the label, the figure and its working, and says it is a learner's.
+    await documentCommand(page, 'Report').click();
+    const report = page.getByRole('article', { name: /design rationale/i });
+    await expect(report).toContainText('Learning is on');
+    await expect(report).toContainText('Chosen by you, not analyzed');
+    await expect(report).toContainText(`${shown} g (Estimate)`);
+    await expect(report).toContainText('How each figure was worked out, and what kind of source it is');
+    await expect(report).toContainText('hand calculation. Step 1: Volume of the modeled solid');
+    await page.getByRole('button', { name: 'Close report' }).click();
+
+    await learning.click();
+    await expect(learning).toHaveAttribute('aria-pressed', 'false');
+    await leaveWorkspace(context);
+  },
+});
+
 export const partWeights = (id: string, part: string): Step => ({
   id: `${id}.part-weights`,
   title: `Weigh ${part} solid, as a printed estimate with the solid figure beside it, and as a mass you measured`,

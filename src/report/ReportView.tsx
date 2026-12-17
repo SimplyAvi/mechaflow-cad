@@ -9,6 +9,7 @@ import { studiesOf, subjectOf } from '../precision/studies';
 import { faceLabels } from '../precision/topologyLabels';
 import { kernelKey } from '../precision/useKernel';
 import { acceptedSuggestions, suggestionTitle, type Charter } from '../workspace/charter';
+import { useLearning } from '../precision/learning';
 import { buildReport, toMarkdown, type Cell, type ReportInput } from './rationale';
 import './report.css';
 
@@ -74,8 +75,10 @@ export function ReportView({ input, shared, evaluate, onClose }: {
   }, [wanted]);
 
   const shops = useShops(shared);
+  const [learning] = useLearning();
   const report = !built || shops.status === 'loading' ? null : buildReport({
     ...input,
+    learning,
     shops: shops.status === 'ready' ? shops.shops : null,
     rebuilt: part => {
       const revision = kernelKey(kernelPart(part)), result = built.get(revision);

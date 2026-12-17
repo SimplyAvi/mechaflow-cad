@@ -14,6 +14,7 @@ import {
 } from './documents';
 import { poseMatrix } from './mates';
 import type { Vec3 } from './model';
+import { FDM_DEFAULT_INFILL_PERCENT, weighShape } from './printedMaterial';
 import { screenBlock } from './screening';
 import { matesOf, studyFor, type StudySubject } from './studies';
 
@@ -71,6 +72,10 @@ export interface MetricInput {
   solid: KernelSolid | null;
   /** The variant's volume, or null while it cannot be built. */
   volumeMm3: number | null;
+  /** The variant's surface area, which a printed weight needs for its shell. Null while it is not known. */
+  areaMm2?: number | null;
+  /** The process the option makes it by, in the catalog's names. Null when the option does not say: the part's own. */
+  process?: string | null;
 }
 
 const figure = (value: number) => Number(value.toPrecision(4));
@@ -79,15 +84,22 @@ const estimate = (key: string, label: string, value: number | string | null, uni
 
 /** What one option is compared by. A figure that cannot be worked out is kept, empty,
  * with the reason, so an option never looks compared on something it was not. */
-export function optionMetrics({ document, subject, materialId, solid, volumeMm3 }: MetricInput): DecisionMetric[] {
+export function optionMetrics({ document, subject, materialId, solid, volumeMm3, areaMm2 = solid?.areaMm2 ?? null, process = null }: MetricInput): DecisionMetric[] {
   const material = materials.find(item => item.materialId === materialId);
   const catalog = 'Typical value from the built-in material catalog, not a supplier certificate or coupon test.';
   const noMaterial = 'No material in the catalog is assigned.';
-  const mass = material && volumeMm3 !== null ? volumeMm3 * 1e-9 * material.densityKgM3 : null;
+  // The weight the part panel shows for the same shape: a printed estimate where it is FDM printed, and solid otherwise.
+  const setup = subject.part.manufacturing;
+  const printed = (process ?? (setup?.process === 'fdm' ? 'additive_fdm' : null)) === 'additive_fdm';
+  const infillPercent = !printed ? null : setup?.process === 'fdm' ? setup.infillPercent : FDM_DEFAULT_INFILL_PERCENT;
+  const weight = material && volumeMm3 !== null && (!printed || areaMm2 !== null)
+    ? weighShape({ volumeMm3, areaMm2: areaMm2 ?? 0, densityKgM3: material.densityKgM3, infillPercent }) : null;
+  // The study's own weight is the modeled solid, as the solver loads it.
+  const mass = weight ? weight.solidKg : null;
   const temperature = material?.maxServiceTempC ?? material?.heatDeflectionTempC ?? null;
   const metrics = [
-    estimate('mass', 'Mass', mass === null ? null : mass * 1000, 'g', !material ? noMaterial : volumeMm3 === null ? 'The solid does not build.'
-      : `Modeled volume ${figure(volumeMm3)} mm³ × catalog density ${material.densityKgM3} kg/m³.`),
+    estimate('mass', 'Mass', weight ? weight.kg * 1000 : null, 'g', !material ? noMaterial : volumeMm3 === null ? 'The solid does not build.'
+      : !weight ? 'The surface area is not known, so the printed weight cannot be worked out.' : weight.steps.join(' ')),
     estimate('modulus', 'Stiffness (elastic modulus)', material?.elasticModulusGpa ?? null, 'GPa', material ? catalog : noMaterial),
     estimate('yield', 'Yield strength', material?.yieldStrengthMpa ?? null, 'MPa', !material ? noMaterial : material.yieldStrengthMpa ? catalog : 'The catalog gives none.'),
     estimate('temperature', material?.maxServiceTempC ? 'Service temperature limit' : 'Heat deflection temperature', temperature, '°C',

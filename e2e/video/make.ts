@@ -90,7 +90,7 @@ export const make: Actions = {
     },
   },
   S26: {
-    actions: async ({ page }) => {
+    actions: async ({ page, expect }) => {
       await (await component(page, 'Upper arm link')).click();
       await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Decisions').click();
@@ -100,6 +100,10 @@ export const make: Actions = {
       await panel.getByRole('checkbox', { name: /Aluminum 6061-T6\s*CNC/ }).check();
       const printed = panel.getByRole('group', { name: /^Generic PETG.*, FDM/ });
       await beat(page, 2500);
+      // Each figure opens onto how it was worked out, and says what kind of source it is.
+      await printed.getByText('How it was worked out').first().click();
+      await expect(printed).toContainText('Hand calculation');
+      await beat(page, 3500);
       await printed.getByRole('radio', { name: 'Choose this' }).check();
       await type(panel.getByRole('textbox', { name: 'Why this choice' }), 'Printable in a classroom and light enough for the motor.');
       await type(panel.getByRole('textbox', { name: /^Why not Aluminum/ }), 'Needs a machine shop and costs more.');

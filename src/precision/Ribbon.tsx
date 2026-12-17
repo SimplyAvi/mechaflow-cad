@@ -4,6 +4,7 @@ import type { CommandId, Commands } from './commands';
 import { moveFocus, useToolbar } from './keyboard';
 import { constraintKinds } from './sketchConstraints';
 import type { AuthoringUnit } from '../types';
+import { useLearning } from './learning';
 import { lengthUnitsOf, UNIT_SYSTEMS, unitSystemNames, type UnitSystem } from '../units/units';
 import type { Modeling } from './useModeling';
 
@@ -35,6 +36,7 @@ export interface RibbonProps {
 }
 
 export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExplain }: RibbonProps) {
+  const [learning, setLearning] = useLearning();
   const { document, part, sketching } = modeling;
   const id = useId();
   const assembly = document?.kind === 'assembly';
@@ -125,6 +127,8 @@ export function Ribbon({ commands, modeling, singleKeys, system, onSystem, onExp
           <select name="unit-system" aria-label="Unit system" value={system} onChange={event => onSystem(event.target.value as UnitSystem)}>
             {UNIT_SYSTEMS.map(option => <option key={option} value={option}>{unitSystemNames[option]}</option>)}
           </select>
+          <button type="button" className="ribbon-switch" aria-pressed={learning} onClick={() => setLearning(!learning)}
+            title="Analysis is never required. Choices nobody analyzed say so, and every figure shows its working.">Learning</button>
           <select name="display-units" aria-label="Display units" value={modeling.units} disabled={!document || sketching}
             onChange={event => modeling.setUnits(event.target.value as AuthoringUnit)}>
             {lengthUnitsOf(system).map(unit => <option key={unit} value={unit}>{unitNames[unit]}</option>)}

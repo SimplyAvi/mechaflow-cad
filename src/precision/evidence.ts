@@ -7,7 +7,7 @@
 import { needIdOf } from '../checks/needs';
 import { stateLabels, type CheckEntry, type CheckState, type ChecksReport, type ShowTarget } from '../checks/types';
 import { chosenOption } from './decisions';
-import type { CadDocument, Decision, DecisionEvidence, EvidenceKind } from './documents';
+import type { CadDocument, Decision, DecisionEvidence, DecisionMetric, EvidenceKind } from './documents';
 
 /** The ladder a learner climbs: what was calculated, what was only a rule, and what was only said. */
 export const evidenceKindLabels: Record<EvidenceKind, string> = {
@@ -57,6 +57,17 @@ const listed = (names: string[]) => names.length > 2 ? `${names.slice(0, 2).join
 /** The figures that are worked out from the decision's chosen option by hand, as it recorded them. */
 const calculated = new Set(['mass', 'deflection', 'stress', 'margin']);
 
+/** A method written as sentences, one step each. A decimal point does not end a step. */
+export const workingSteps = (method: string): string[] => method.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/).map(step => step.trim()).filter(Boolean);
+
+/** Where a figure of an option comes from, on the ladder a learner climbs, and its working step by step. A catalog value
+ * is a typical figure looked up, so it sits at the rule of thumb: it was not calculated for this part. */
+export interface FigureSource { kind: EvidenceKind; label: string; steps: string[] }
+export function figureSource(metric: DecisionMetric): FigureSource {
+  const kind: EvidenceKind = metric.basis === 'result' ? 'analysis' : calculated.has(metric.key) ? 'hand-calculation' : 'rule-of-thumb';
+  return { kind, label: evidenceKindLabels[kind], steps: workingSteps(metric.method) };
+}
+
 function analysisRow(item: DecisionEvidence, document: CadDocument, entries: ReadonlyMap<string, CheckEntry> | null): EvidenceRow {
   const base = { id: item.id, kind: 'analysis' as const, steps: [], check: item.check, derived: false };
   if (!entries) {
@@ -80,7 +91,7 @@ export function readEvidence(document: CadDocument, decision: Decision, checks: 
     })),
     ...chosenOption(decision).metrics.filter(metric => calculated.has(metric.key) && metric.value !== null && metric.basis === 'estimate').map((metric): EvidenceRow => ({
       id: `figure:${metric.key}`, kind: 'hand-calculation', title: `${metric.label} of ${chosenOption(decision).label}`, state: null, text: `${metric.label} of ${chosenOption(decision).label}`,
-      steps: [metric.method], check: null, show: null, derived: true,
+      steps: workingSteps(metric.method), check: null, show: null, derived: true,
     })),
   ];
   const rules: EvidenceRow[] = linked.filter(item => item.kind === 'rule-of-thumb').map(item => ({
@@ -132,3 +143,23 @@ export const evidenceLine = (rows: readonly EvidenceRow[]): string => rows.map(r
 /** Whether a check can be linked to a decision: it keeps its identity while the design is edited. */
 export const linkableCheck = (entry: CheckEntry): boolean => !/^(process|download|rating:none|fit:unchecked)/.test(entry.id) && !entry.id.endsWith(':error')
   && !(entry.id.startsWith('fit:') && entry.id !== 'fit:run');
+
+/** How an option's figures were obtained, each working once: the figure, the options that used it, the kind of source
+ * it is and its steps. The decision's report lists these under its table. */
+export function figureNotes(options: { label: string; metrics: DecisionMetric[] }[]): string[] {
+  const notes = new Map<string, { figures: Set<string>; used: Set<string>; metric: DecisionMetric }>();
+  for (const option of options) {
+    for (const metric of option.metrics) {
+      if (metric.value === null && !metric.method) continue;
+      const note = notes.get(metric.method) ?? { figures: new Set<string>(), used: new Set<string>(), metric };
+      notes.set(metric.method, note);
+      note.figures.add(metric.label);
+      note.used.add(option.label);
+    }
+  }
+  return [...notes.values()].map(({ figures, used, metric }) => {
+    const source = figureSource(metric);
+    const steps = source.steps.map((step, index) => `Step ${index + 1}: ${step}`).join(' ');
+    return `${[...figures].join(', ')}${used.size < options.length ? ` (${[...used].join('; ')})` : ''}, ${source.label.toLowerCase()}. ${steps}`;
+  });
+}

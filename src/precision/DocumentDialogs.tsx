@@ -5,7 +5,7 @@ import { chooseProcess, processChoiceOf } from '../fabrication/userChoice';
 import { editDocument } from './documentFile';
 import { densityOf, materialOptions, partWeight } from './massProperties';
 import type { Rebuilt } from './partSolid';
-import { WeightValue, weightNote } from './WeightFigure';
+import { WeightValue, WeightWorking, weightNote } from './WeightFigure';
 import { isPrintSetup, isStandardPart, type PartDocument, type ProcessId } from './documents';
 import { fabricationLabel } from '../fabrication/label';
 import { printMaterialProblem, printProcesses, printsWith } from './printing';
@@ -135,6 +135,7 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
       <p className="document-weight-line"><span>Weight</span><span>{weight ? <WeightValue weight={weight} units={units} />
         : densityOf(part) === null ? 'Unknown. Choose a material.' : 'Not built yet'}</span></p>
       {weight && <p className="document-process-note">{weight.basis === 'solid' && !part.manufacturing ? 'Counted solid until you say how it is made.' : weightNote(weight, units)}</p>}
+      {weight && <WeightWorking weight={weight} units={units} />}
       <label>{units.system === 'us' ? 'Measured weight (oz)' : 'Measured weight (g)'}
         <input key={`${part.versionId}:${part.measuredMassKg ?? ''}:${units.system}`} name="measured-weight" inputMode="decimal" autoComplete="off" disabled={documents.busy}
           defaultValue={part.measuredMassKg === undefined ? '' : units.value('mass', part.measuredMassKg, units.system === 'us' ? 'oz' : 'g')}

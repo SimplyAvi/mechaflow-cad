@@ -3,7 +3,7 @@ import { partsFitting, templateItemOf } from '../library/breakdown';
 import { resolvePart, type AssemblyDocument, type SystemNode } from './documents';
 import { massRollUp, partWeight } from './massProperties';
 import { massText } from './AssemblyPanels';
-import { basisSummary, PlanCoverageNote, WeightValue, weightNote } from './WeightFigure';
+import { basisSummary, PlanCoverageNote, WeightValue, WeightWorking, weightNote } from './WeightFigure';
 import { useUnits } from '../units/UnitsContext';
 import { nodeInstances, type NodeModel } from './nodeParts';
 import { SystemNodeDetail } from './SystemNodeDetail';
@@ -70,6 +70,7 @@ function NodeWeight({ document, node, assembling }: { document: AssemblyDocument
     <dl><div><dt>Weight</dt><dd>{weight ? <WeightValue weight={weight} units={units} /> : 'Not counted yet'}</dd></div></dl>
     <p className="system-note">{weight ? weightNote(weight, units)
       : instance ? 'Its material or solid is not known yet, so the assembly leaves it out.' : 'Place the part in the assembly to count its weight.'}</p>
+    {weight && <WeightWorking weight={weight} units={units} />}
   </div>;
 }
 

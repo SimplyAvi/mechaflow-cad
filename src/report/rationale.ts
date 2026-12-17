@@ -13,8 +13,8 @@ import { shortName, stateLabels } from '../references/links';
 import { basisKinds } from '../fabrication/basisKinds';
 import { segmentKeys, segmentNames } from '../fabrication/label';
 import { lookupRows } from '../fabrication/lookup';
-import { basisLabels, chosenOption, decisionsOf, methodNotes, metricText, outdated } from '../precision/decisions';
-import { evidenceKindLabels, evidenceLine, readEvidence, standingLabels, type Reading } from '../precision/evidence';
+import { basisLabels, chosenOption, decisionsOf, metricText, outdated } from '../precision/decisions';
+import { evidenceKindLabels, evidenceLine, figureNotes, readEvidence, standingLabels, type Reading } from '../precision/evidence';
 import type { Rebuilt } from '../precision/partSolid';
 import {
   isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
@@ -71,6 +71,8 @@ export interface ReportInput {
   units?: Units;
   /** What the Checks panel says of the open design, so the report carries the same states. */
   checks?: ChecksReport;
+  /** The Learning switch: analysis is never asked for, anything not analyzed stays labelled, and figures keep their working. */
+  learning?: boolean;
 }
 
 export interface SolvedRun { fingerprint: string; result: SolveResult; notes: string[] }
@@ -109,7 +111,7 @@ export function buildReport({ units = METRIC, ...input }: ReportInput): Report {
       : { ...block, caption: units.prose(block.caption), head: block.head.map(units.prose), rows: block.rows.map(row => row.map(cell)) }) };
 }
 
-function reportOf({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null, checks }: Omit<ReportInput, 'units'>, units: Units): Report {
+function reportOf({ project, purpose, accepted, standards, documents, date, facesOf, solvedRun, library = sharedView, rebuilt, printers = [], shops = null, checks, learning = false }: Omit<ReportInput, 'units'>, units: Units): Report {
   const blocks: Block[] = [];
   const heading = (level: 2 | 3 | 4, text: string) => blocks.push({ kind: 'heading', level, text });
   const text = (value: string) => blocks.push({ kind: 'paragraph', text: value });
@@ -150,6 +152,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   list(accepted);
   text(`Every figure is labeled. A Result came from a solver run; an Estimate did not, and that includes catalog material values and hand calculations. ${
     hasResult ? '' : 'No solver has run for any decision here, so this report contains no analysis results. '}It does not certify that anything is safe or compliant.`);
+  if (learning) text('Learning is on. Analysis is not required: a choice nobody analyzed is labelled not analyzed, and every figure shows how it was worked out.');
 
   const analyzed: { design: AssemblyDocument; analyses: DesignAnalyses }[] = designs.flatMap(design => {
     const analyses = analyzeDesign(design, rebuilt, library);
@@ -257,9 +260,9 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
       ...decision.references.map(reference => citation(`Relies on ${shortName(reference)}${reference.edition ? ` (${reference.edition})` : ''}${shortName(reference) === reference.title ? '' : `: ${reference.title}`}`, reference.url)),
       ...(serves.length || decision.references.length ? [] : ['Linked to no requirement or reference.']),
     ]);
-    const methods = methodNotes(decision.options);
+    const methods = figureNotes(decision.options);
     if (methods.length) {
-      text('How the figures were obtained:');
+      text('How each figure was worked out, and what kind of source it is:');
       list(methods);
     }
     if (decision.history.length > 1) {
@@ -428,7 +431,8 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     for (const check of analyses.checks.filter(item => item.verdict !== 'within')) {
       open.push(`${check.analysis.label} of ${design.name}: ${check.verdictLabel.toLowerCase()} (${check.headline.toLowerCase()}${check.target ? `, target ${check.target}` : ''}).`);
     }
-    if (analyses.unsupported.length) {
+    // Under Learning the table above says what is not analyzed; it is not a to-do list.
+    if (analyses.unsupported.length && !learning) {
       open.push(`Not analyzed for ${design.name}: ${analyses.unsupported.map(item => item.label.toLowerCase()).join(', ')}. Nothing here says they are acceptable.`);
     }
   }

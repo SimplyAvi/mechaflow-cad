@@ -9,12 +9,15 @@ import { useUnits } from '../units/UnitsContext';
 import { isLibraryPart } from '../library/part';
 import { editDocument } from './documentFile';
 import { identity, isStandardPart, type CadDocument, type Decision, type DecisionEvidence, type DecisionOption, type PartDocument } from './documents';
-import { evidenceKindLabels, linkableCheck, readEvidence, standingLabels, type EvidenceRow } from './evidence';
+import { evidenceKindLabels, figureSource, linkableCheck, readEvidence, standingLabels, type EvidenceRow } from './evidence';
+import { FigureWorking } from './FigureWorking';
+import { LEARNING_NOT_ANALYZED, useLearning } from './learning';
 import {
-  basisLabels, chosenOption, decisionsOf, inputsKey, linkable, materialChoices, methodNotes, metricText, optionMetrics, outdated,
+  basisLabels, chosenOption, decisionsOf, inputsKey, linkable, materialChoices, metricText, optionMetrics, outdated,
   processLabels, projectDocuments, recordDecision, removeDecision, sweepParameters, withParameter,
 } from './decisions';
 import { volumeMm3 } from './model';
+import { surfaceAreaMm2 } from './massProperties';
 import { solidFeature } from './partSolid';
 import { studyFor, subjectOf } from './studies';
 import type { Documents } from './useDocuments';
@@ -27,7 +30,7 @@ import { lengthText, type Modeling } from './useModeling';
 /** Fabrication decisions are made through recommendations, not this form. */
 type Mode = Exclude<Decision['kind'], 'fabrication'>;
 /** A built candidate: the part, or the part with one dimension changed. */
-interface Built { solid: KernelSolid | null; volumeMm3: number | null; failure?: string }
+interface Built { solid: KernelSolid | null; volumeMm3: number | null; areaMm2?: number | null; failure?: string }
 interface Variant extends Built { valueMm: number }
 
 const modeLabels: Record<Mode, string> = { 'material-process': 'Compare materials', parameter: 'Sweep a dimension', other: 'Record another choice' };
@@ -57,6 +60,7 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   const [considered, setConsidered] = useState<string[]>([]);
   const [parameterKey, setParameterKey] = useState('');
   const units = useUnits();
+  const [learning] = useLearning();
   const [values, setValues] = useState('');
   const [variants, setVariants] = useState<{ key: string; inputs: string; list: Variant[] } | null>(null);
   const [current, setCurrent] = useState<(Built & { inputs: string }) | null>(null);
@@ -97,10 +101,10 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   const build = async (candidate: PartDocument): Promise<Built> => {
     if (candidate.features.some(feature => feature.kind === 'extrude')) {
       const { solid, failure } = await modeling.evaluate(kernelPart(candidate));
-      return solid && !failure ? { solid, volumeMm3: solid.volumeMm3 } : { solid: null, volumeMm3: null, failure: failure?.message ?? 'It does not build.' };
+      return solid && !failure ? { solid, volumeMm3: solid.volumeMm3, areaMm2: solid.areaMm2 } : { solid: null, volumeMm3: null, failure: failure?.message ?? 'It does not build.' };
     }
     const feature = solidFeature(candidate);
-    return { solid: null, volumeMm3: feature ? volumeMm3(feature) : null };
+    return { solid: null, volumeMm3: feature ? volumeMm3(feature) : null, areaMm2: feature ? surfaceAreaMm2(feature) : null };
   };
   const buildCurrent = useEffectEvent(() => build(part!));
   useEffect(() => {
@@ -168,8 +172,8 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
     focusNext.current = first('.decision-form :is(select, input, textarea)');
   };
 
-  const metrics = (materialId: string | null, built: Built) =>
-    optionMetrics({ document, subject: subject!, materialId, solid: built.solid, volumeMm3: built.volumeMm3 });
+  const metrics = (materialId: string | null, built: Built, process: string | null = null) =>
+    optionMetrics({ document, subject: subject!, materialId, solid: built.solid, volumeMm3: built.volumeMm3, areaMm2: built.areaMm2, process });
 
   const compare = async (event: FormEvent) => {
     event.preventDefault();
@@ -200,7 +204,7 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   const options: Draft[] = mode === 'material-process'
     ? built ? materialChoices.filter(choice => considered.includes(choice.key)).map(choice => ({
       id: choice.key, label: choice.label, material: { materialId: choice.materialId, name: choice.name }, process: choice.process, valueMm: null,
-      metrics: metrics(choice.materialId, built),
+      metrics: metrics(choice.materialId, built, choice.process),
     })) : []
     : mode === 'parameter'
       ? (compared ?? []).map(variant => ({
@@ -258,8 +262,15 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   };
 
   const toggle = (list: string[], set: (next: string[]) => void, key: string, on: boolean) => set(on ? [...list, key] : list.filter(item => item !== key));
-  const methods = methodNotes(options);
-  const noEstimate = part && !studyFor(document, instanceId) && (mode === 'material-process' || mode === 'parameter');
+  // Under Learning nothing nudges toward a study: the figures simply show their working.
+  const noEstimate = !learning && part && !studyFor(document, instanceId) && (mode === 'material-process' || mode === 'parameter');
+
+  /** The checks a decision can be linked to. Under Learning there is no word urging a link. */
+  const analysisLinks = checkOffers.length ? checkOffers.map(offer => <label key={offer.id}>
+    <input type="checkbox" checked={linked.includes(offer.id)} onChange={event => toggle(linked, setLinked, offer.id, event.target.checked)} />
+    <span>{units.prose(offer.title)}<small>{offer.state ? stateLabels[offer.state] : 'No longer listed in Checks'}</small></span>
+  </label>) : learning ? <p className="study-empty">Nothing in Checks to link.</p>
+    : <p className="study-empty">Nothing in Checks to link yet. Without a link this stays your choice, labelled not analyzed.</p>;
 
   return <section ref={panel} className="precision-queue study-panel decision-panel" aria-label={title} tabIndex={-1}>
     <div className="queue-heading">
@@ -272,7 +283,7 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
         return <li key={decision.id}>
           <div className="study-record-head"><h4>{decision.question}</h4></div>
           <p className="study-binding">Chose <strong>{units.prose(chosenOption(decision).label)}</strong> of {decision.options.length}</p>
-          <Standing reading={readEvidence(document, decision, checks)} onShow={onShow} />
+          <Standing reading={readEvidence(document, decision, checks)} learning={learning} onShow={onShow} />
           {decision.basis && <BasisList basis={decision.basis} />}
           {stale.map(note => <p key={note} className="decision-stale">{note}</p>)}
           <div className="study-record-actions">
@@ -345,10 +356,14 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
             {others.length > 2 && <button type="button" aria-label={`Remove ${option.label}`} onClick={() => setOthers(others.filter(item => item.id !== option.id))}>Remove</button>}
           </div>}
           {option.metrics.length > 0 && <dl className="decision-metrics">
-            {option.metrics.map(metric => <div key={metric.key}>
-              <dt>{metric.label}</dt>
-              <dd>{units.prose(metricText(metric))}{metric.value !== null && <span className={`decision-basis is-${metric.basis}`}>{basisLabels[metric.basis]}</span>}</dd>
-            </div>)}
+            {option.metrics.map(metric => {
+              const source = figureSource(metric);
+              return <div key={metric.key}>
+                <dt>{metric.label}</dt>
+                <dd>{units.prose(metricText(metric))}{metric.value !== null && <span className={`decision-basis is-${metric.basis}`}>{basisLabels[metric.basis]}</span>}</dd>
+                <dd className="decision-working"><FigureWorking source={source.label} steps={source.steps} units={units} /></dd>
+              </div>;
+            })}
           </dl>}
           {option.note && <p className="study-problem">Does not build: {option.note}</p>}
           <label className="decision-choose">
@@ -363,23 +378,19 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
           </label>}
         </fieldset>)}
         {mode === 'other' && <button type="button" onClick={() => setOthers([...others, { id: identity(), label: '' }])}>Add an option</button>}
-        {methods.length > 0 && <details className="decision-methods">
-          <summary>How these figures were worked out</summary>
-          <ul>{methods.map(method => <li key={method}>{units.prose(method)}</li>)}</ul>
-        </details>}
 
         {options.length > 0 && <>
           <label>Why this choice
             <textarea name="reason" rows={3} value={reason} onChange={event => { setReason(event.target.value); setProblem(''); }} />
           </label>
-          <fieldset className="decision-checks decision-evidence-form">
+          {learning ? <details className="decision-analysis-optional">
+            <summary>Link analysis (optional)</summary>
+            {analysisLinks}
+          </details> : <fieldset className="decision-checks decision-evidence-form">
             <legend>Analysis it rests on</legend>
-            {checkOffers.length ? checkOffers.map(offer => <label key={offer.id}>
-              <input type="checkbox" checked={linked.includes(offer.id)} onChange={event => toggle(linked, setLinked, offer.id, event.target.checked)} />
-              <span>{units.prose(offer.title)}<small>{offer.state ? stateLabels[offer.state] : 'No longer listed in Checks'}</small></span>
-            </label>) : <p className="study-empty">Nothing in Checks to link yet. Without a link this stays your choice, labelled not analyzed.</p>}
+            {analysisLinks}
             <p className="study-empty">Analysis is optional. Linking a check or a study means this reads Backed by analysis only while it passes and is current.</p>
-          </fieldset>
+          </fieldset>}
           <fieldset className="decision-checks decision-evidence-form">
             <legend>Working you did yourself</legend>
             {notes.length > 0 && <ul className="decision-notes" aria-label="Working added">{notes.map(item => <li key={item.id}>
@@ -439,10 +450,10 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
 }
 
 /** What a decision rests on: how far it is backed, the sentence why, and each piece of evidence with its kind and state. */
-function Standing({ reading, onShow }: { reading: ReturnType<typeof readEvidence>; onShow: (target: ShowTarget) => void }) {
+function Standing({ reading, learning, onShow }: { reading: ReturnType<typeof readEvidence>; learning: boolean; onShow: (target: ShowTarget) => void }) {
   const units = useUnits();
   return <div className="decision-standing">
-    <p className={`decision-standing-line is-${reading.standing}`}><strong>{standingLabels[reading.standing]}.</strong> {units.prose(reading.sentence)}</p>
+    <p className={`decision-standing-line is-${reading.standing}`}><strong>{standingLabels[reading.standing]}.</strong> {units.prose(reading.sentence)}{learning && reading.standing === 'not-analyzed' && ` ${LEARNING_NOT_ANALYZED}`}</p>
     <ul className="decision-evidence" aria-label="Evidence">
       {reading.rows.map(row => <EvidenceItem key={row.id} row={row} onShow={onShow} />)}
     </ul>

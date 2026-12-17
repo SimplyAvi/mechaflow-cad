@@ -22,6 +22,10 @@ The estimate of the printed weight is a generic profile's, as the print time and
 - **The assembly summary** under the tree: the total, how many components rest on each basis, and `Counts 3 of 23 planned parts`. The planned parts it leaves out (not placed yet, or placed with no weight) are listed under *Which parts*. A total over a few of the planned parts never reads as the whole.
 - A subassembly's total counts only the part nodes under it, with the same statement for them.
 
+## The working
+
+Under every weight is **How it was worked out**: its source (hand calculation, your word, or published by the library) and the steps, one each: the volume, the density, and for a printed estimate the surface area, the shell, the infill inside and the material laid, ending with what it would weigh solid. A decision's mass uses the same calculation (`weighShape`), so the decision table and the part panel always agree. See [decision evidence](decision-evidence.md#one-weight).
+
 ## What uses it
 
 `partWeight` gives the basis; `partMassKg` is its figure, so everything that sizes from mass reads the same number the part shows: the assembly roll-up and center of mass, motor and fastener sizing (`library/sizing.ts`), moments beyond a joint and gravity (`precision/studyAutomation.ts`) and the car mass check (`analysis/run.ts`).
