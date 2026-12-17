@@ -14,7 +14,7 @@ import { gripperOf, graspWorld, type Gripper } from '../precision/grasp';
 import { driveMates, jointFrame, mateDofs, mateTree } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
-import { componentBounds } from '../precision/useAssembly';
+import { componentSize, componentSpanAlong } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { items, ratingOf, sourceById, type LibraryItem, type Rating } from './catalog';
 import { kilograms, metres, stated, swingOf, type MotorState } from './motorTorque';
@@ -170,12 +170,11 @@ export function jawGapMm(assembly: AssemblyDocument, gripper: Gripper, rebuilt: 
   if (!joint) throw Error('The jaw is no longer on a slider.');
   const axis = new Vector3(...jointFrame(assembly, joint).axis).normalize();
   const posed = driveMates(assembly, { [gripper.pinionMateId]: { rz: turnRad } });
+  // Each jaw's reach along the way it slides is taken from its box in place, so a gripper turned with the arm is read
+  // as it is, not through the larger box that is square to the world.
   const spans = gripper.jawIds.map(id => {
-    const box = componentBounds(posed, id, rebuilt);
-    const centre = box.getCenter(new Vector3()), half = box.getSize(new Vector3()).multiplyScalar(0.5);
-    const reach = Math.abs(axis.x) * half.x + Math.abs(axis.y) * half.y + Math.abs(axis.z) * half.z;
-    const at = centre.dot(axis);
-    return { low: at - reach, high: at + reach };
+    const [low, high] = componentSpanAlong(posed, id, axis, rebuilt);
+    return { low, high };
   }).sort((a, b) => a.low - b.low);
   return spans[1]!.low - spans[0]!.high;
 }
@@ -325,7 +324,7 @@ export function judgeGrip(assembly: AssemblyDocument, context: GripContext): Gri
 
   const jawSignature = gripper.jawIds.map((id, index) => {
     const mate = assembly.mates.find(entry => entry.id === gripper.jawMateIds[index]);
-    return [componentBounds(assembly, id, context.rebuilt).getSize(new Vector3()).toArray().map(round), mate?.limits, mate?.coupling];
+    return [componentSize(assembly, id, context.rebuilt).map(round), mate?.limits, mate?.coupling];
   });
   const fingerprint = JSON.stringify([
     item.itemId, item.version, round(radius), round(payloadKg), round(swing.accelerationMS2), friction, efficiency, rating.stall ? stallShare : null, statedN, jawSignature,

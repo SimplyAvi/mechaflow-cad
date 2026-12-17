@@ -237,6 +237,22 @@ describe('the jaws\u2019 travel against the width of the part', () => {
     expect(row!.needs).toEqual([]);
   });
 
+  it('reads the same gap when the whole gripper is turned out of line with the axes, as on an arm that has swung, and is not out of date for it', () => {
+    const { assembly, ids } = gripper('servo-mg996r', 8);
+    const swing = (document: AssemblyDocument): AssemblyDocument => ({
+      ...document, instances: document.instances.map(item => item.id === ids.body ? { ...item, rotationRad: [0, 0, 0.61] as [number, number, number] } : item),
+    });
+    // The body is the anchor: turning it about the vertical carries the pinion, the jaws and the servo round with it.
+    const record = grip(0.3, { partWidthMm: 50, stallShare: 1 });
+    const row = rowOf(checked(swing(assembly), ids.servo, record), 'grip-travel:');
+    expect(row!.state).toBe('pass');
+    expect(row!.why).toMatch(/jaws open to 65\.1 mm and close to 40 mm, around the 50 mm part/);
+    // Swinging the arm after the grip was checked changes nothing that the grip rests on.
+    const swung = swing(checked(assembly, ids.servo, record));
+    expect(rowOf(swung, 'grip-travel:')!.state).toBe('pass');
+    expect(rowOf(swung, 'grip-force:')!.state).not.toBe('out-of-date');
+  });
+
   it('fails when the part is wider than the jaws open, and when the jaws never close on it', () => {
     expect(travel(70).row).toMatchObject({ state: 'fail' });
     expect(travel(70).row!.why).toMatch(/does not fit: it is 70 mm wide and the jaws open to 65\.1 mm/);
