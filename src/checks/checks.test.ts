@@ -132,6 +132,15 @@ describe('out of date', () => {
   const screws = (assembly: AssemblyDocument) => assembly.instances.filter(instance => /socket head/.test(instance.name));
   const stateOf = (report: ReturnType<typeof runChecks>, id: string) => report.checks.find(item => item.id === `rating:${id}`)!.state;
 
+  it('calls the loads out of date once a part is dragged to a new place, and not before', () => {
+    const current = sized();
+    const [screw] = screws(current);
+    expect(stateOf(runChecks(input(current)), screw.id)).toBe('pass');
+    // Moving the top plate sideways, as dragging a part does, changes what the screws hold.
+    const moved = { ...current, instances: current.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [40, 0, 5] as [number, number, number] } : instance) };
+    expect(stateOf(runChecks(input(moved)), screw.id)).toBe('out-of-date');
+  });
+
   it('keeps the loads of sized screws current until the design changes, then calls them out of date', () => {
     const current = sized();
     expect(screws(current).every(screw => screw.demand?.axialN !== undefined)).toBe(true);
