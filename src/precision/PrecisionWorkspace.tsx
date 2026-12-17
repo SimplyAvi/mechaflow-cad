@@ -1117,7 +1117,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     <Ribbon {...bar} modeling={modeling} />
 
-    <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
+    {/* One row of the page. The question sits in the flow, under the tabs, so it never covers the model or its controls. */}
+    <div className="precision-tabs-area">
+      <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
+      {documents.recovery && <RecoveryNotice {...documents.recovery} onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
+    </div>
 
     <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || analyzed || setupPart || exported || checksOpen || fitOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
@@ -1235,8 +1239,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           </div>
         </section>}
         {/* A failure just now is said first; the folder's notice returns once it is dismissed. */}
-        {documents.recovery && <RecoveryNotice {...documents.recovery} stacked={Boolean(documents.error || projects.folderNotice)}
-          onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
         {(documents.error || projects.folderNotice) && <div className="precision-notice" data-workspace-overlay="true" role="alert">
           <p>{documents.error || projects.folderNotice}</p>
           <button type="button" onClick={documents.error ? documents.dismissError : projects.dismissFolderNotice}>Dismiss</button>

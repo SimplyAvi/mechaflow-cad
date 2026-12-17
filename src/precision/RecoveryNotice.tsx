@@ -1,11 +1,11 @@
 import { clockTime } from './useAutosave';
 
 /** Unsaved work found after the page was left. Asked before anything is brought back. */
-export function RecoveryNotice({ at, names, stacked, onRestore, onDiscard }: {
-  at: number; names: string[]; stacked: boolean; onRestore(): void; onDiscard(): void;
+export function RecoveryNotice({ at, names, onRestore, onDiscard }: {
+  at: number; names: string[]; onRestore(): void; onDiscard(): void;
 }) {
   const what = names.length === 1 ? names[0] : `${names.length} documents`;
-  return <section className={`precision-recovery${stacked ? ' is-stacked' : ''}`} data-workspace-overlay="true" aria-label="Recovered unsaved changes">
+  return <section className="precision-recovery" aria-label="Recovered unsaved changes">
     <p>
       <strong>Recovered unsaved changes from {clockTime(at)}</strong> in {what}. Undo history is not restored.
     </p>

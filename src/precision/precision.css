@@ -261,7 +261,7 @@
 .view-cube .view-axis-y line { stroke: #3d7a45; } .view-cube .view-axis-y text { fill: #3d7a45; }
 .view-cube .view-axis-z line { stroke: #225f9f; } .view-cube .view-axis-z text { fill: #225f9f; }
 
-.precision-empty, .precision-error, .task-panel, .precision-notice, .precision-recovery {
+.precision-empty, .precision-error, .task-panel, .precision-notice {
   position: absolute;
   border: 1px solid var(--pw-line);
   border-radius: 8px;
@@ -292,9 +292,8 @@
 /* Centred, and wrapped before it reaches the view cube in the corner. */
 .precision-notice { z-index: 6; left: 50%; top: 12px; translate: -50% 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: max(min(280px, calc(100% - 24px)), calc(100% - 272px)); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-amber); }
 .precision-app .precision-notice button { flex: none; border-color: var(--pw-line); }
-/* Same place as the notice, below it when both are up. */
-.precision-recovery { z-index: 6; left: 50%; top: 12px; translate: -50% 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; width: max-content; max-width: max(min(280px, calc(100% - 24px)), calc(100% - 272px)); box-sizing: border-box; padding: 8px 8px 8px 14px; border-color: var(--pw-blue); }
-.precision-recovery.is-stacked { top: 68px; }
+/* A strip under the document tabs: in the flow, so nothing is covered. */
+.precision-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 12px; border-bottom: 1px solid var(--pw-line); border-left: 3px solid var(--pw-blue); background: var(--pw-surface); }
 .precision-recovery p { margin: 0; }
 .recovery-actions { display: flex; gap: 6px; }
 .precision-app .recovery-actions button { flex: none; border-color: var(--pw-line); }
@@ -959,8 +958,6 @@
   .precision-stage:has(.study-panel) .task-panel.is-selection { display: none; }
   .precision-stage.has-queue:has(.study-panel):has(.task-panel.is-selection) { grid-template-rows: minmax(0, 45%) minmax(0, 55%); }
   .precision-notice { top: 8px; }
-  .precision-recovery { top: 8px; }
-  .precision-recovery.is-stacked { top: 80px; }
   /* Below the view cube, which has no room beside it here. */
   .motion-bar { top: 100px; width: calc(100% - 16px); min-width: 0; }
   .precision-status #viewport-instructions { display: none; }
@@ -969,7 +966,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .precision-app button { transition: none; }
-  .precision-empty, .precision-error, .task-panel, .precision-notice, .precision-recovery, .proposal, .study-records li, .decision-panel fieldset.decision-option { animation: none; }
+  .precision-empty, .precision-error, .task-panel, .precision-notice, .proposal, .study-records li, .decision-panel fieldset.decision-option { animation: none; }
 }
 
 /* A part's process label, and the way to fabrication recommendations. */
