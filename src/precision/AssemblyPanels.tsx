@@ -89,27 +89,29 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
   const { assembling, units } = modeling;
   const assembly = assembling.assembly!;
   const components = assembly.instances;
-  const [movingId, setMovingId] = useState(() => assembling.mating?.movingId
-    ?? [...components].reverse().find(item => !item.grounded)?.id ?? components[components.length - 1].id);
-  // Prefer a base that can be mated, the grounded one first.
-  const [baseId, setBaseId] = useState(() => [...components].sort((a, b) => Number(b.grounded) - Number(a.grounded))
-    .find(item => !mateRefusal(assembly, item.id, movingId))?.id ?? components.find(item => item.id !== movingId)!.id);
+  // Only what was selected is chosen for the user. A pair picked for them is a guess about their design.
+  const [movingId, setMovingId] = useState(() => assembling.mating?.movingId ?? '');
+  const [baseId, setBaseId] = useState('');
   const [anchors, setAnchors] = useState({ base: 'center', moving: 'center' });
   const [kind, setKind] = useState<MateInput['kind']>('revolute');
   const [axis, setAxis] = useState<Axis>('Z');
   const [limits, setLimits] = useState(emptyLimits);
   const [motion, setMotion] = useState<MateMotion>('free');
   const [invalid, setInvalid] = useState('');
-  const refused = mateRefusal(assembly, baseId, movingId);
+  const first = assembling.matePick;
+  const nameOf = (id: string) => components.find(item => item.id === id)?.name ?? 'a component';
+  const chosenBoth = Boolean(baseId && movingId);
+  const refused = chosenBoth ? mateRefusal(assembly, baseId, movingId) : null;
   const chosen = mateKinds.find(item => item.kind === kind)!;
-  const pointsOf = (id: string) => anchorsOf(assembly, id, assembling.rebuilt);
+  const pointsOf = (id: string) => id ? anchorsOf(assembly, id, assembling.rebuilt) : [];
   // A part with cuts or holes has no points until the kernel has built it.
-  const unbuilt = !pointsOf(baseId).length || !pointsOf(movingId).length;
+  const unbuilt = chosenBoth && (!pointsOf(baseId).length || !pointsOf(movingId).length);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     try {
       setInvalid('');
+      if (!chosenBoth) throw Error('Choose the base and the moving component.');
       assembling.createMate({ kind, axis, motion: chosen.dofs.length ? motion : null, limits: readLimits(limits, chosen.dofs, units), base: { instanceId: baseId, anchorId: anchors.base }, moving: { instanceId: movingId, anchorId: anchors.moving } });
     } catch (cause) { setInvalid(cause instanceof Error ? cause.message : String(cause)); }
   };
@@ -118,14 +120,15 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
     const points = pointsOf(id);
     return <div className="mate-side">
       <label>{label} component
-        <select autoFocus={label === 'Base'} value={id} onChange={event => { choose(event.target.value); setAnchors(current => ({ ...current, [key]: 'center' })); }}>
+        <select autoFocus={label === 'Base' ? !movingId : Boolean(movingId)} value={id} onChange={event => { choose(event.target.value); setAnchors(current => ({ ...current, [key]: 'center' })); }}>
+          <option value="" disabled>Choose a component</option>
           {components.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
       <label>{label} point
         <select value={anchors[key]} disabled={!points.length} onChange={event => setAnchors(current => ({ ...current, [key]: event.target.value }))}>
           {points.length ? points.map(anchor => <option key={anchor.id} value={anchor.id}>{anchor.label}</option>)
-            : <option value={anchors[key]}>Building…</option>}
+            : <option value={anchors[key]}>{id ? 'Building…' : 'Choose a component first'}</option>}
         </select>
       </label>
     </div>;
@@ -136,6 +139,13 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
       <h2>New mate</h2>
       <button type="button" className="panel-close" aria-label="Cancel mate" onClick={onClose}>×</button>
     </div>
+    <div className="mate-pick" role="status">
+      <p><strong>Mate by clicking.</strong> {first
+        ? `${first.kind === 'face' ? 'A face' : first.hole ? 'A hole' : 'A round face'} on ${nameOf(first.instanceId)} is chosen. Now click a face or hole on the part it mates to.`
+        : 'Click a face or hole on the part that moves, then one on the part it mates to. The part turns to fit, and Undo takes it back. You can also drag a part toward another.'}</p>
+      {first && <button type="button" onClick={assembling.clearPick}>Choose again</button>}
+    </div>
+    <p className="panel-note">Or choose exactly, with the keyboard:</p>
     {side('Base', baseId, setBaseId)}
     {side('Moving', movingId, setMovingId)}
     <div className="mate-side">
@@ -158,7 +168,7 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
     </label>}
     <LimitInputs dofs={chosen.dofs} units={units} value={limits} onChange={setLimits} />
     <div className="panel-actions">
-      <button type="submit" className="is-primary" disabled={Boolean(refused) || unbuilt}>Create mate</button>
+      <button type="submit" className="is-primary" disabled={!chosenBoth || Boolean(refused) || unbuilt}>Create mate</button>
     </div>
     {(refused || invalid) && <p className="panel-problem" role="alert">{refused || invalid}</p>}
     <Problem modeling={modeling} />
@@ -404,7 +414,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
       {mass.missing.length > mass.unpublished.length && ' Materials come from saved part documents: set one there, then insert or update the component.'}
       {mass.unpublished.length > 0 && ` No published mass: ${[...new Set(mass.unpublished)].join(', ')}.`}</p>}
     {weighed > 0 && <p>Standard parts count their published mass, placed at the middle of their simplified shape.</p>}
-    {!grounded && <p>Nothing is grounded, so the whole assembly floats.</p>}
+    {!grounded && <p>Nothing is anchored, so the whole assembly floats.</p>}
     {loops > 0 && <p className="is-warning">A closed loop of mates keeps its saved placement. Only open chains move.</p>}
     <label className="panel-check">
       <input type="checkbox" checked={assembling.showCenterOfMass} disabled={!mass.centerMm} onChange={event => assembling.setShowCenterOfMass(event.target.checked)} />

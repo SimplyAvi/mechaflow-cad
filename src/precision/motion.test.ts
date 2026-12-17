@@ -64,7 +64,7 @@ describe('motion roles', () => {
   it('refuses a role the assembly cannot give', () => {
     const { assembly, ids } = chain(['fastened']);
     expect(() => setMotionRole(assembly, ids[1], 'free')).toThrow('fastened, so it cannot move');
-    expect(() => setMotionRole(assembly, ids[1], 'ground')).toThrow('already held by grounded Link 1');
+    expect(() => setMotionRole(assembly, ids[1], 'ground')).toThrow('already held by anchored Link 1');
     expect(() => setMotionRole(assembly, ids[0], 'driven')).toThrow('Link 1 has no mate to move against');
   });
 

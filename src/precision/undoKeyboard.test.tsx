@@ -23,6 +23,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPicking() {}
   setPoses() {}
   setJoint() {}
+  setMatePicking() {}
   setCenterOfMass() {}
   setResult() {}
   setStudyMarks() {}

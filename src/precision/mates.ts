@@ -281,7 +281,7 @@ export function mateRefusal(assembly: AssemblyDocument, baseId: string, movingId
   if (base === moving) return 'These components are already connected by mates. Closed loops are not solved yet.';
   const grounded = (group: string[]) => group.map(id => instanceOf(assembly, id)).find(instance => instance.grounded);
   const a = grounded(base), b = grounded(moving);
-  if (a && b) return `Both sides reach ground (${a.name} and ${b.name}). Unground one of them first.`;
+  if (a && b) return `Both sides are anchored (${a.name} and ${b.name}). Unanchor one of them first.`;
   return null;
 }
 
@@ -312,6 +312,60 @@ export function addMate(assembly: AssemblyDocument, input: MateInput, rebuilt?: 
   });
   // Zero is where the anchors meet; limits that exclude it then move to the nearest end.
   return { assembly: editDocument(next, draft => { draft.instances = driveMates(draft, { [mateId]: zero() }, base.instance.id).instances; }), mateId };
+}
+
+/** The components held together with this one by mates: they move as one when it is carried. */
+export function groupOf(assembly: AssemblyDocument, instanceId: string): string[] {
+  return mateTree(assembly).groups.get(instanceId) ?? [instanceId];
+}
+
+/** Why a component cannot be picked up and carried, or null when it can: nothing in its group is anchored. */
+export function carryRefusal(assembly: AssemblyDocument, instanceId: string): string | null {
+  const anchored = groupOf(assembly, instanceId).map(id => instanceOf(assembly, id)).find(instance => instance.grounded);
+  return anchored ? `${anchored.name} is anchored, so ${anchored.id === instanceId ? 'it' : 'what is mated to it'} stays put. Unanchor it to move it.` : null;
+}
+
+/** A world matrix applied to a component and everything mated to it. Returns an unvalidated copy,
+ * for showing a drag; the mates keep their place relative to the parts they join. */
+export function carryGroup(assembly: AssemblyDocument, instanceId: string, by: Matrix4): AssemblyDocument {
+  const group = new Set(groupOf(assembly, instanceId));
+  // A mate that records no frame reads one from where its parts are, so the frame is fixed before they move.
+  const mates = assembly.mates.map(mate => solves(mate) && !(mate.ends[0].frame && mate.ends[1].frame) && mate.ends.some(end => group.has(end.instanceId))
+    ? { ...mate, ends: mateFrames(assembly, mate).map((frame, i) => ({ ...mate.ends[i], frame })) as Mate['ends'] } : mate);
+  const instances = assembly.instances.map(instance => {
+    if (!group.has(instance.id)) return instance;
+    const pose = matrixPose(by.clone().multiply(poseMatrix(instance)));
+    return { ...instance, positionMm: pose.positionMm, rotationRad: pose.rotationRad };
+  });
+  return { ...assembly, instances, mates };
+}
+
+export interface SnapMateInput {
+  baseId: string;
+  movingId: string;
+  /** Faces meet in a plane that holds them; round faces share an axis they turn and slide on. */
+  kind: 'planar' | 'cylindrical';
+  /** The world matrix that brings the moving component to the fit. */
+  transform: Matrix4;
+  /** Where the two meet in the world after that, with z along the mate's axis. */
+  frame: Matrix4;
+}
+
+/** Carry a component to its fit and mate it there, in one edit. The mate holds it where it is;
+ * Motion on the mate lets it slide or turn. */
+export function addSnapMate(assembly: AssemblyDocument, input: SnapMateInput): { assembly: AssemblyDocument; mateId: string } {
+  const refused = mateRefusal(assembly, input.baseId, input.movingId);
+  if (refused) throw Error(refused);
+  const carried = carryGroup(assembly, input.movingId, input.transform);
+  const label = mateKinds.find(item => item.kind === input.kind)!.label;
+  let number = 1;
+  while (assembly.mates.some(mate => mate.name === `${label} ${number}`)) number++;
+  const mateId = identity();
+  const end = (instanceId: string): MateEnd => ({ instanceId, portId: null, frame: frameIn(instanceOf(carried, instanceId), input.frame) });
+  const next = editDocument(carried, draft => {
+    draft.mates.push({ id: mateId, name: `${label} ${number}`, kind: input.kind, ends: [end(input.baseId), end(input.movingId)], motion: 'static', limits: null, metadata: {} });
+  });
+  return { assembly: next, mateId };
 }
 
 export function setMateLimits(assembly: AssemblyDocument, mateId: string, limits: Mate['limits']): AssemblyDocument {
@@ -350,10 +404,16 @@ export function removeInstance(assembly: AssemblyDocument, instanceId: string): 
   });
 }
 
-export function setGrounded(assembly: AssemblyDocument, instanceId: string, grounded: boolean): AssemblyDocument {
+/** Why a component cannot be anchored, or null: something mated to it already is. */
+export function anchorRefusal(assembly: AssemblyDocument, instanceId: string): string | null {
   const group = mateTree(assembly).groups.get(instanceId) ?? [];
-  const other = grounded && group.map(id => instanceOf(assembly, id)).find(item => item.grounded && item.id !== instanceId);
-  if (other) throw Error(`This component is already held by grounded ${other.name}. Unground that first.`);
+  const other = group.map(id => instanceOf(assembly, id)).find(item => item.grounded && item.id !== instanceId);
+  return other ? `This component is already held by anchored ${other.name}. Unanchor that first.` : null;
+}
+
+export function setGrounded(assembly: AssemblyDocument, instanceId: string, grounded: boolean): AssemblyDocument {
+  const refused = grounded ? anchorRefusal(assembly, instanceId) : null;
+  if (refused) throw Error(refused);
   return editDocument(assembly, draft => { instanceOf(draft, instanceId).grounded = grounded; });
 }
 

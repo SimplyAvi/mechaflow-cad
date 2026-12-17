@@ -336,8 +336,8 @@ export function workspaceCommands({ documents, modeling, projects, sceneError, t
       run: () => assembling.startMate(component?.id),
     },
     ground: {
-      label: 'Ground', pressed: Boolean(component?.grounded), reason: needComponent,
-      hint: 'Fix the selected component where it is, or let it float again', run: () => assembling.ground(component!.id, !component!.grounded),
+      label: 'Anchor', pressed: Boolean(component?.grounded), reason: needComponent,
+      hint: 'Anchor the selected component where it is, so other parts are dragged to it, or let it move again', run: () => assembling.ground(component!.id, !component!.grounded),
     },
     removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
     openPart: {

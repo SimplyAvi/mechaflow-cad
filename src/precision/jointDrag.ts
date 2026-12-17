@@ -5,6 +5,8 @@ import type { Vec3 } from './model';
 /** The joint a component hangs from, in world coordinates. */
 export interface DragJoint { dofs: Dof[]; origin: Vec3; axis: Vec3; xAxis: Vec3; followPartId?: string }
 export interface Point { x: number; y: number }
+/** Dragging a part that no joint holds: it is carried, and everything mated to it with it. */
+export interface FreeDrag { free: true; carried: string[] }
 
 /** Radians per pixel when the rotation plane is seen edge-on. */
 const EDGE_ON_RADIANS_PER_PIXEL = 0.01;

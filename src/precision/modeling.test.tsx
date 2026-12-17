@@ -30,6 +30,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setExploded() {}
   setPoses() {}
   setJoint() {}
+  setMatePicking() {}
   setCenterOfMass() {}
   setResult() {}
   setStudyMarks() {}
@@ -388,7 +389,7 @@ describe('sketch and extrude a part', () => {
     expect(commands().getByRole('button', { name: 'New assembly' })).toHaveFocus();
 
     command('New assembly');
-    for (const name of ['Mate', 'Ground', 'Remove', 'Open part', 'Edit in context', 'Explode']) unavailable(name);
+    for (const name of ['Mate', 'Anchor', 'Remove', 'Open part', 'Edit in context', 'Explode']) unavailable(name);
     expect(commands().getByRole('button', { name: 'Insert component' })).not.toHaveAttribute('aria-disabled');
     expect(commands().queryByRole('button', { name: 'New sketch' })).not.toBeInTheDocument();
     command('Tree');

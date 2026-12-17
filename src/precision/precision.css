@@ -965,3 +965,18 @@
 .system-weight dl div { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
 .system-weight dt { color: var(--pw-muted); }
 .system-weight dd { margin: 0; text-align: right; }
+
+/* The menu of a part, at the pointer. */
+.component-menu { position: fixed; z-index: 40; min-width: 220px; padding: 6px; border: 1px solid #96a6b8; border-radius: 8px; background: #fbfcfd; box-shadow: 0 8px 24px #1b2a3b33; display: grid; gap: 2px; }
+.component-menu-title { margin: 0; padding: 2px 8px 6px; border-bottom: 1px solid #dbe1e7; color: var(--pw-graphite); font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.component-menu button { display: grid; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: #17202b; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.component-menu button span { color: #51606f; font-size: 11px; font-weight: 400; }
+.component-menu button:hover:not(:disabled), .component-menu button:focus-visible { background: #e6eef7; }
+.component-menu button:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: -2px; }
+.component-menu button:disabled { color: #6d7a88; cursor: not-allowed; }
+
+/* What releasing a dragged part would do. */
+.snap-chip { position: absolute; top: 10px; left: 50%; z-index: 5; max-width: calc(100% - 24px); transform: translateX(-50%); padding: 5px 12px; border: 1px solid #17a673; border-radius: 999px; background: #effaf5f5; color: #0d5a40; font-size: 13px; font-weight: 600; pointer-events: none; text-align: center; }
+.mate-pick { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid #b9c7d6; border-radius: 8px; background: #f2f6fa; }
+.mate-pick p { margin: 0; font-size: 13px; line-height: 1.4; }
+.mate-pick button { justify-self: start; }
