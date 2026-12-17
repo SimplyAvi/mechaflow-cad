@@ -14,6 +14,7 @@ Open the library with **Standard parts** (`P`) on the 3D workspace ribbon, or **
 - A price is a list price seen on `retrievedOn`, linked to its listing. Screws and washers are sold in packs; the price shown is per piece, worked out from the pack. An item with no recorded price shows as not priced: M3 × 25 screws, M4 to M8 nuts, three bearings and one servo.
 - A mass is a published figure and names its source. M5 × 8 and M8 × 12 screws have none, because the sheet used leaves those sizes blank. Washer masses are for DIN 125, whose M6 and M8 are slightly wider than ISO 7089.
 - The solid shown is a simplified envelope, not the maker's model.
+- A motor or servo lists its lead connectors (`leads` in the seed data): the pins, the plug fitted, where the leads leave the envelope, and whether the pinout is `published` (taken from the maker's listing) or `generic` (the usual pins of that kind of motor, the maker's colors and plug left out). Each carries what it rests on. They make the motor an end of a wire in the [Wiring panel](wiring-electronics.md#wiring-a-library-motor). Adding them made every motor and servo version 2.
 
 An item is pinned by `itemId` and `version`, and a design keeps a copy of everything that version says: sizes, ratings, mass and price. Change any of them only together with a new version, then record it (see [pinned versions](part-libraries.md#pinned-versions)).
 

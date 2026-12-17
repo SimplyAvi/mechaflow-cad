@@ -50,6 +50,7 @@ function facts(record: LibraryRecord): Map<string, string> {
     for (const rating of item.ratings) rows.set(rating.label, rating.min === undefined ? amount(rating.quantity, rating.limit) : `${rating.min} to ${amount(rating.quantity, rating.limit)}`);
     rows.set('Mass', item.mass ? `${item.mass.g} g` : 'no published mass');
     rows.set('Unit price', item.price ? usd(item.price.amountUsd) : 'not priced');
+    rows.set('Ports', part.ports.map(portText).join(', ') || NONE);
   } else {
     const mass = partMassKg(part);
     rows.set('Material', part.material?.name ?? NONE);

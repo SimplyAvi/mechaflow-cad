@@ -15,8 +15,8 @@ export const defaultGauge: Record<SignalType, number> = { power: 20, ground: 20,
 export function signalOf(pin: string): SignalType {
   const name = pin.toUpperCase().replace(/[\s_.]/g, '');
   if (/^(0V|V-|VSS|COM|-)$/.test(name) || /GND|GROUND/.test(name)) return 'ground';
-  // Supply rails, and the phases of a motor, which carry its current.
-  if (/^(\+|V\+|B\+|VCC|VDD|VIN|VBUS|VBAT|VM|VMOT|PWR|\+?\d+(\.\d+)?V\d*)$/.test(name) || /^(M[+-]|[AB][+-])$/.test(name)) return 'power';
+  // Supply rails, a sensor's supply, and the phases of a motor, which carry its current.
+  if (/^(\+|V\+|B\+|VCC|VDD|VIN|VBUS|VBAT|VM|VMOT|PWR|\+?\d+(\.\d+)?V\d*)$/.test(name) || /^(M[12+-]|[AB][+-])$/.test(name) || /^[A-Z]+(VCC|VDD)$/.test(name)) return 'power';
   if (/^(TX|RX|SDA|SCL|CANH|CANL|MOSI|MISO|SCK|D\+|D-|RS485[AB]?)\d*$/.test(name)) return 'data';
   return 'signal';
 }

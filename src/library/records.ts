@@ -8,7 +8,8 @@ import {
   canonicalJson, USER_LIBRARY_ID, type AssemblyDocument, type CadDocument, type PartDocument,
 } from '../precision/documents';
 import { sha256 } from '../precision/projectDirectory';
-import { categoryLabels, itemById, LIBRARY_ID, quantities, sourceById, type LibraryItem, type Source } from './catalog';
+import type { Port } from '../precision/documents';
+import { categoryLabels, itemById, LIBRARY_ID, quantities, sourceById, type LibraryConnector, type LibraryItem, type Source } from './catalog';
 
 export interface LibraryLicense {
   identifier: string;
@@ -51,6 +52,19 @@ export function standardRecord(itemId: string): StandardRecord | undefined {
   };
 }
 
+/** A way round the first axis that is not along `z`, to give a connector a frame. */
+const sideways = ([x, y]: readonly number[]): [number, number, number] => Math.abs(x) + Math.abs(y) > 0.5 ? [0, 0, 1] : [1, 0, 0];
+
+/** A wire end of a library part: free of any face, so it stays where the maker's body puts it. */
+function portOf(key: string, connector: LibraryConnector): Port {
+  return {
+    id: `${key}:${connector.id}`, name: connector.name, kind: 'electrical', face: null,
+    frame: { originMm: [...connector.atMm], zAxis: [...connector.directionAxis], xAxis: sideways(connector.directionAxis) },
+    pins: [...connector.pins], connector: connector.connector,
+    metadata: { pinout: connector.pinout, basis: connector.basis, ...connector.pinNotes ? { pinNotes: [...connector.pinNotes] } : {} },
+  };
+}
+
 /** The part a design holds for a record. Every copy of one version is identical. */
 export function partFromRecord(record: LibraryRecord): PartDocument {
   if (record.tier === 'user') return structuredClone(record.part);
@@ -63,7 +77,7 @@ export function partFromRecord(record: LibraryRecord): PartDocument {
     datumPlanes: (['XY', 'XZ', 'YZ'] as const).map(plane => ({ id: `${key}:${plane}`, name: plane, plane })),
     features: [{ id: featureId, kind: 'imported-primitive', name: 'Library envelope', primitive: structuredClone(item.geometry), metadata: {} }],
     body: { id: `${key}:body`, featureId, color: item.color },
-    ports: [], material: null,
+    ports: (item.connectors ?? []).map(connector => portOf(key, connector)), material: null,
     source: { kind: 'library', libraryId, itemId: item.itemId, version: item.version },
     proposals: [],
   };
@@ -110,6 +124,16 @@ function checkItem(item: LibraryItem): void {
       && (rating.min === undefined || finite(rating.min)) && label(rating.label) && typeof rating.basis === 'string' && label(rating.sourceId))
     && (item.price === null || (isRecord(item.price) && finite(item.price.amountUsd) && webUrl(item.price.url)
       && typeof item.price.note === 'string' && typeof item.price.retrievedOn === 'string'))
+    && (item.connectors === undefined || (Array.isArray(item.connectors) && item.connectors.every(connector => isRecord(connector)
+      && label(connector.id, 80) && label(connector.name) && label(connector.connector) && label(connector.basis, 4096) && label(connector.sourceId)
+      && Array.isArray(connector.pins) && connector.pins.length > 0 && connector.pins.every(pin => label(pin, 80))
+      && new Set(connector.pins).size === connector.pins.length
+      && (connector.pinNotes === undefined || (Array.isArray(connector.pinNotes) && connector.pinNotes.length === connector.pins.length
+        && connector.pinNotes.every(note => typeof note === 'string')))
+      && (connector.pinout === 'published' || connector.pinout === 'generic')
+      && [connector.atMm, connector.directionAxis].every(vector => Array.isArray(vector) && vector.length === 3 && vector.every(finite))
+      && Math.abs(Math.hypot(...connector.directionAxis) - 1) < 1e-6)
+      && new Set(item.connectors.map(connector => connector.id)).size === item.connectors.length))
     && (item.mass === null || (isRecord(item.mass) && finite(item.mass.g) && item.mass.g > 0 && label(item.mass.sourceId)
       && (item.mass.note === undefined || typeof item.mass.note === 'string')));
   if (!ok) fail();
