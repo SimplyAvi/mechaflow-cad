@@ -229,6 +229,10 @@
           "maxItems": 1000,
           "title": "Decisions",
           "type": "array"
+        },
+        "graspPoint": {
+          "$ref": "#/$defs/GraspPoint",
+          "default": null
         }
       },
       "required": [
@@ -2487,6 +2491,45 @@
       "title": "Frame",
       "type": "object"
     },
+    "GraspPoint": {
+      "additionalProperties": false,
+      "description": "Where a gripper holds a part, in one instance's part coordinates, so it moves with it.",
+      "properties": {
+        "instanceId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Instanceid",
+          "type": "string"
+        },
+        "atMm": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Atmm",
+          "type": "array"
+        },
+        "basis": {
+          "enum": [
+            "between-jaws",
+            "entered"
+          ],
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instanceId",
+        "atMm",
+        "basis"
+      ],
+      "title": "GraspPoint",
+      "type": "object"
+    },
     "GravityLoad": {
       "additionalProperties": false,
       "description": "Acts on the whole part through its mass, so it has no target.",
@@ -3249,6 +3292,10 @@
           "$ref": "#/$defs/MateDrive",
           "default": null
         },
+        "coupling": {
+          "$ref": "#/$defs/MateCoupling",
+          "default": null
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -3302,6 +3349,36 @@
         "after"
       ],
       "title": "MateChange",
+      "type": "object"
+    },
+    "MateCoupling": {
+      "additionalProperties": false,
+      "description": "A slider that rides a rack turned by a pinion: its travel is the pinion's turn times its radius.\n\n``mate_id`` names the revolute mate of the pinion. ``opposite`` slides the other way, so\nthe two jaws of a parallel gripper open and close together on one pinion.",
+      "properties": {
+        "mateId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Mateid",
+          "type": "string"
+        },
+        "pinionRadiusMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Pinionradiusmm",
+          "type": "number"
+        },
+        "opposite": {
+          "default": null,
+          "title": "Opposite",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mateId",
+        "pinionRadiusMm"
+      ],
+      "title": "MateCoupling",
       "type": "object"
     },
     "MateDrive": {
@@ -5778,7 +5855,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.23",
+      "const": "2.24",
       "title": "Schema Version",
       "type": "string"
     },

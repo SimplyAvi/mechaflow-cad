@@ -6,6 +6,8 @@ import featured from '../../tests/fixtures/documents/featured.mfpart.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
+import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
+import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
@@ -362,6 +364,25 @@ describe('earlier saved documents', () => {
     expect(opened.nets[0]).not.toHaveProperty('insulationC');
     expect(() => openDocument(patched(wired, { '/document/nets/0/currentA': -1 }))).toThrow();
     expect(() => openDocument(patched(wired, { '/document/nets/0/insulationC': 5 }))).toThrow();
+  });
+
+  it('keeps the pinion coupling of a slider and the grasp point, opens a 2.23 document without them, and refuses what cannot be', () => {
+    const kept = openDocument(JSON.parse(JSON.stringify(gripper))).document as AssemblyDocument;
+    expect(kept.mates.map(mate => mate.coupling?.pinionRadiusMm)).toEqual([undefined, 8, 8]);
+    expect(kept.mates[2]!.coupling!.opposite).toBe(true);
+    expect(kept.graspPoint).toMatchObject({ atMm: [30, 20, 45], basis: 'between-jaws' });
+    const before = JSON.parse(JSON.stringify(gripper));
+    before.schema_version = '2.23';
+    for (const mate of before.document.mates) delete mate.coupling;
+    delete before.document.graspPoint;
+    const opened = openDocument(before).document as AssemblyDocument;
+    expect(opened.graspPoint).toBeUndefined();
+    expect(opened.mates.some(mate => mate.coupling)).toBe(false);
+    // Each case names a mate by its position, since the fixture's ids are generated.
+    const resolve = (value: unknown) => typeof value === 'string' && value.startsWith('$mates/') ? gripper.document.mates[Number(value.split('/')[1])]!.id : value;
+    for (const { set } of invalidGripperCases) {
+      expect(() => openDocument(patched(gripper, Object.fromEntries(Object.entries(set).map(([path, value]) => [path, resolve(value)]))))).toThrow();
+    }
   });
 
   it('keeps the evidence of a decision, refuses what is not evidence, and opens a 2.21 document that has none', () => {

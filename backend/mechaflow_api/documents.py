@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.23"
+DOCUMENT_SCHEMA_VERSION = "2.24"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1336,6 +1336,18 @@ class MateDrive(DocumentModel):
         return self
 
 
+class MateCoupling(DocumentModel):
+    """A slider that rides a rack turned by a pinion: its travel is the pinion's turn times its radius.
+
+    ``mate_id`` names the revolute mate of the pinion. ``opposite`` slides the other way, so
+    the two jaws of a parallel gripper open and close together on one pinion.
+    """
+
+    mate_id: Text
+    pinion_radius_mm: Annotated[float, Field(gt=0, le=1000, allow_inf_nan=False)]
+    opposite: bool = Field(default=None)
+
+
 class Mate(DocumentModel):
     """A joint between two instances. The workspace solves open chains of these.
 
@@ -1356,12 +1368,19 @@ class Mate(DocumentModel):
     limits: MateLimits | None
     # Optional, so earlier mates stay as they were.
     drive: MateDrive = Field(default=None)
+    # Optional: a slider that follows the turn of another mate through a pinion (2.24).
+    coupling: MateCoupling = Field(default=None)
     metadata: Metadata
 
     @model_validator(mode="after")
     def check_drive(self) -> Mate:
         if self.drive is not None and self.motion != "driven":
             raise ValueError("only a driven mate carries a drive")
+        if self.coupling is not None:
+            if self.kind != "slider":
+                raise ValueError("only a slider follows a pinion")
+            if self.coupling.mate_id == self.id:
+                raise ValueError("a mate cannot follow itself")
         return self
 
 
@@ -1490,6 +1509,15 @@ class AssemblyProposal(ProposalModel):
     changes: Annotated[list[AssemblyDelta], Field(min_length=1, max_length=1000)]
 
 
+class GraspPoint(DocumentModel):
+    """Where a gripper holds a part, in one instance's part coordinates, so it moves with it."""
+
+    instance_id: Text
+    at_mm: Vec3
+    # How the point was found: the middle between the jaws, or typed.
+    basis: Literal["between-jaws", "entered"]
+
+
 class AssemblyDocument(DocumentModel):
     kind: Literal["assembly"]
     id: Text
@@ -1515,6 +1543,8 @@ class AssemblyDocument(DocumentModel):
     proposals: list[AssemblyProposal] = Records
     studies: list[Study] = Field(default=None, max_length=1000)
     decisions: list[Decision] = Field(default=None, max_length=1000)
+    # Optional (2.24): where the gripper holds what it picks up.
+    grasp_point: GraspPoint = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -1549,6 +1579,17 @@ class AssemblyDocument(DocumentModel):
                     raise ValueError("mate refers to a missing instance")
                 if end.port_id is not None and all(port.id != end.port_id for port in part.ports):
                     raise ValueError("mate refers to a missing port")
+        by_id = {mate.id: mate for mate in self.mates}
+        for mate in self.mates:
+            if mate.coupling is None:
+                continue
+            leader = by_id.get(mate.coupling.mate_id)
+            if leader is None or leader.kind != "revolute":
+                raise ValueError("a slider follows the turn of a revolute mate in this assembly")
+            if leader.coupling is not None:
+                raise ValueError("the mate a slider follows is not itself a follower")
+        if self.grasp_point is not None and self.grasp_point.instance_id not in placed:
+            raise ValueError("the grasp point is on a component of this assembly")
         self._check_wiring(placed)
         self._check_nodes(versions)
         _check_proposals(self.proposals)
@@ -1642,7 +1683,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.23"] = Field(alias="schema_version")
+    schema_version: Literal["2.24"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1719,8 +1760,9 @@ def upgrade_document(data: Any) -> Any:
     (2.16), a part's optional drawing setup (2.17) and its optional fabrication steps, with
     decision records and proposed changes for them (2.18), the saved solver result of a study
     (2.19), the optional one-piece requirement on a part (2.20), its optional measured
-    mass (2.21), the optional evidence a decision rests on (2.22) and the optional current and
-    insulation rating of a net (2.23). Every change is deterministic, so a part and the copy
+    mass (2.21), the optional evidence a decision rests on (2.22), the optional current and
+    insulation rating of a net (2.23) and the optional pinion coupling of a slider with the
+    assembly's grasp point (2.24). Every change is deterministic, so a part and the copy
     pinned inside an assembly stay identical.
     """
 

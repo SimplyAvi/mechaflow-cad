@@ -13,7 +13,7 @@ import { fitCamera, orientCamera, resizeCamera, type StandardView } from './came
 import type { EdgeReference, FaceReference } from './documents';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
 import { fitMarkers, pinMarker, type FitView, type PinView } from './fitMarkers';
-import { centerOfMassMarker, connectorMarker, jointMarker } from './markers';
+import { centerOfMassMarker, connectorMarker, graspPointMarker, jointMarker } from './markers';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
@@ -170,6 +170,7 @@ export class SceneController {
   private joint: ReturnType<typeof jointMarker> | null = null;
   private jointSpec: DragJoint | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
+  private graspPoint: ReturnType<typeof graspPointMarker> | null = null;
   private wiring: Group | null = null;
   private fitView: Group | null = null;
   private pinView: Group | null = null;
@@ -292,6 +293,7 @@ export class SceneController {
     const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
     this.joint?.scale.setScalar(millimetresPerPixel * 34);
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
+    this.graspPoint?.scale.setScalar(millimetresPerPixel * 22);
     this.overlay?.peak.scale.setScalar(millimetresPerPixel * 6);
     this.markLayer.update(this.camera, millimetresPerPixel, this.width, this.height);
     for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
@@ -377,6 +379,13 @@ export class SceneController {
 
   setCenterOfMass(point: Vec3 | null): void {
     this.centerOfMass = this.replaceMarker(this.centerOfMass, point && centerOfMassMarker(point));
+  }
+
+  setGraspPoint(point: Vec3 | null): void {
+    this.graspPoint = this.replaceMarker(this.graspPoint, point && graspPointMarker(point));
+    // Said on the canvas as well as drawn on it, so the place can be read without looking for the marker.
+    if (point) this.canvas.dataset.graspPoint = point.map(value => Math.round(value * 10) / 10).join(',');
+    else delete this.canvas.dataset.graspPoint;
   }
 
   setWiring({ wires, connectors }: WiringOverlay): void {

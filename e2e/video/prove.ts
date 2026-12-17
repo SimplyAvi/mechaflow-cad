@@ -338,7 +338,7 @@ export const prove: Actions = {
     check: async ({ page, expect }) => {
       for (const name of ['Base plate', 'Upper arm link', 'Forearm link']) await expect(await treeNode(page, name)).toContainText('Placed');
       // The total says how much of the plan it stands for.
-      await expect(await assemblySummary(page)).toContainText(/Counts 3 of \d+ planned parts/);
+      await expect(await assemblySummary(page)).toContainText(/Counts 3 of 27 planned parts/);
     },
   },
   S16b: {

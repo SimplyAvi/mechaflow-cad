@@ -11,7 +11,7 @@ import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
   fail: false, events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setGlyphs: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setGlyphs: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) {
@@ -36,6 +36,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPoses = spies.setPoses;
   setJoint = spies.setJoint;
   setCenterOfMass = spies.setCenterOfMass;
+  setGraspPoint = spies.setGraspPoint;
   setResult() {}
   setStudyMarks() {}
   dispose = spies.dispose;

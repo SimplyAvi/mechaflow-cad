@@ -1,5 +1,5 @@
 import { editDocument } from './documentFile';
-import type { AssemblyDocument, Mate, MateDrive, MateMotion } from './documents';
+import type { AssemblyDocument, Mate, MateCoupling, MateDrive, MateMotion } from './documents';
 import {
   clampValues, driveMates, isRotation, limitsOf, mateTree, mateValues, movableDofs, setGrounded,
   type Dof, type Joint, type JointValues, type MateTree,
@@ -99,6 +99,36 @@ export function setMateDrive(assembly: AssemblyDocument, mateId: string, drive: 
     const mate = mateById(draft, mateId);
     if (drive) mate.drive = drive;
     else delete mate.drive;
+  });
+}
+
+/** Why a slider cannot follow a pinion's turn, or null. */
+export function couplingRefusal(assembly: AssemblyDocument, mateId: string, leaderId: string): string | null {
+  const mate = assembly.mates.find(item => item.id === mateId), leader = assembly.mates.find(item => item.id === leaderId);
+  if (!mate || !leader) return 'That mate is no longer in the assembly.';
+  if (mate.kind !== 'slider') return `${mate.name} is not a slider. Only a slider can ride a rack.`;
+  if (leader.kind !== 'revolute') return `${leader.name} is not a revolute mate, so it has no turn for a pinion to carry.`;
+  if (leader.coupling) return `${leader.name} is itself a rack that follows another turn.`;
+  if (assembly.mates.some(item => item.coupling?.mateId === mateId)) return `${mate.name} is the turn of a pinion that other sliders follow.`;
+  return null;
+}
+
+/** A slider rides a rack turned by a pinion: its travel is the pinion radius times the turn of `coupling.mateId`.
+ * It is moved by that turn from then on, so it is Driven and has no drive of its own. Null lets it move on its own again. */
+export function setMateCoupling(assembly: AssemblyDocument, mateId: string, coupling: MateCoupling | null): AssemblyDocument {
+  return editDocument(assembly, draft => {
+    const mate = mateById(draft, mateId);
+    if (!coupling) { delete mate.coupling; return; }
+    if (!(coupling.pinionRadiusMm > 0) || !Number.isFinite(coupling.pinionRadiusMm)) throw Error('The pinion radius must be a number above zero.');
+    const refused = couplingRefusal(draft, mateId, coupling.mateId);
+    if (refused) throw Error(refused);
+    mate.coupling = { mateId: coupling.mateId, pinionRadiusMm: coupling.pinionRadiusMm, ...coupling.opposite ? { opposite: true } : {} };
+    mate.motion = 'driven';
+    delete mate.drive;
+    // The jaw goes where the pinion's turn puts it, now rather than at the next move.
+    const next = driveMates(draft);
+    draft.instances = next.instances;
+    draft.mates = next.mates;
   });
 }
 

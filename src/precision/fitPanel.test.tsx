@@ -11,7 +11,7 @@ const spies = vi.hoisted(() => ({ setFit: vi.fn(), frameRegion: vi.fn(), saved: 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setFit = spies.setFit;
   frameRegion = spies.frameRegion;
-  setSelected() {} setJoint() {} setCenterOfMass() {} setResult() {} setStudyMarks() {} setPoses() {} setWiring() {} setParts() {} setPicking() {}
+  setSelected() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setWiring() {} setParts() {} setPicking() {}
   setMatePicking() {} setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {} setFilter() {} setExploded() {}
   fit() {} reveal() {} uncover() {} dispose() {}
 } }));

@@ -583,4 +583,42 @@ def test_a_net_may_carry_the_current_of_its_wires_and_a_2_22_document_opens_with
     del earlier["document"]["nets"][0]["insulationC"]
     upgraded = dump_document(read_document(earlier))
     assert "currentA" not in upgraded["document"]["nets"][0]
-    assert upgraded["schema_version"] == "2.23"
+    assert upgraded["schema_version"] == "2.24"
+
+
+def test_a_slider_may_follow_a_pinion_and_an_assembly_may_hold_a_grasp_point_and_a_2_23_document_opens_without_them() -> None:
+    saved = load("gripper.mfassembly.json")
+    left, right = saved["document"]["mates"][1], saved["document"]["mates"][2]
+    assert left["coupling"] == {"mateId": saved["document"]["mates"][0]["id"], "pinionRadiusMm": 8}
+    assert right["coupling"]["opposite"] is True
+    assert saved["document"]["graspPoint"]["basis"] == "between-jaws"
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    earlier = copy.deepcopy(saved)
+    earlier["schema_version"] = "2.23"
+    for mate in earlier["document"]["mates"]:
+        mate.pop("coupling", None)
+    del earlier["document"]["graspPoint"]
+    upgraded = dump_document(read_document(earlier))
+    assert all("coupling" not in mate for mate in upgraded["document"]["mates"])
+    assert "graspPoint" not in upgraded["document"]
+    assert upgraded["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+def _resolved(saved: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """A case may name a mate's id as ``$mates/<index>/id``, since the fixture's ids are generated."""
+
+    def resolve(value: Any) -> Any:
+        if isinstance(value, str) and value.startswith("$mates/"):
+            return saved["document"]["mates"][int(value.split("/")[1])]["id"]
+        return value
+
+    return {path: resolve(value) for path, value in changes.items()}
+
+
+@pytest.mark.parametrize("case", load("invalid-gripper-cases.json"), ids=lambda case: case["name"])
+def test_an_invalid_pinion_coupling_or_grasp_point_is_rejected(case: dict[str, Any]) -> None:
+    saved = load("gripper.mfassembly.json")
+    with pytest.raises(ValueError):
+        read_document(patched(saved, _resolved(saved, case["set"])))
