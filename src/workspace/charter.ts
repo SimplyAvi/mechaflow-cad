@@ -37,7 +37,11 @@ export interface Charter {
   printEverything?: boolean;
   /** The safety factor every part of this project is held to. Absent means the default. */
   requiredSafetyFactor?: number;
+  /** What one unit of the budget's currency is in US dollars, as the user entered it, for judging a budget stated in another currency. */
+  budgetRate?: BudgetRate;
 }
+/** A rate the user entered: the budget's currency, and the US dollars one unit of it is worth. It is theirs, and has no source or date. */
+export interface BudgetRate { currency: string; usdPerUnit: number }
 
 export const normalizePurpose = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
@@ -204,6 +208,26 @@ export const withRequiredSafetyFactor = (charter: Charter, value: number): Chart
   return value === DEFAULT_REQUIRED_SAFETY_FACTOR ? rest : { ...rest, requiredSafetyFactor: value };
 };
 
+export const MAX_BUDGET_RATE = 1_000_000;
+/** Why this is not a usable rate of a currency to US dollars, or null. */
+export function budgetRateProblem(currency: string, usdPerUnit: number): string | null {
+  if (!/^[A-Z]{3}$/.test(currency)) return 'A currency is three capital letters, such as EUR.';
+  return Number.isFinite(usdPerUnit) && usdPerUnit > 0 && usdPerUnit <= MAX_BUDGET_RATE ? null : `Enter what 1 ${currency} is in US dollars, as a number above 0.`;
+}
+
+/** The rate entered for this currency, or null when none is, or when the one entered was for another currency. */
+export const budgetRateFor = (charter: Charter | null | undefined, currency: string): number | null =>
+  charter?.budgetRate && charter.budgetRate.currency === currency ? charter.budgetRate.usdPerUnit : null;
+
+/** The charter with a rate for a currency, or without one when `usdPerUnit` is null. */
+export const withBudgetRate = (charter: Charter, currency: string, usdPerUnit: number | null): Charter => {
+  const { budgetRate: _previous, ...rest } = charter;
+  if (usdPerUnit === null) return rest;
+  const problem = budgetRateProblem(currency, usdPerUnit);
+  if (problem) throw Error(problem);
+  return { ...rest, budgetRate: { currency, usdPerUnit } };
+};
+
 export const newCharter = (purpose: string, source: PurposeSource): Charter =>
   ({ version: 1, purpose: normalizePurpose(purpose), source, suggestions: suggestCharter(purpose) });
 
@@ -337,6 +361,12 @@ function sound(item: unknown): item is CharterSuggestion {
     && (record.unit === null || isText(record.unit)) && isText(record.provenance);
 }
 
+const isRate = (value: unknown): value is BudgetRate => {
+  const rate = value as Partial<BudgetRate> | null;
+  return typeof value === 'object' && rate !== null && typeof rate.currency === 'string' && typeof rate.usdPerUnit === 'number'
+    && Object.keys(rate).length === 2 && budgetRateProblem(rate.currency, rate.usdPerUnit) === null;
+};
+
 /** The charter stored in a manifest, or null when there is none. A charter that is
  * there but cannot be read is refused, so it is never written over. */
 export function readCharter(value: unknown): Charter | null {
@@ -345,7 +375,8 @@ export function readCharter(value: unknown): Charter | null {
   if (charter.version !== 1 || !isText(charter.purpose) || !charter.purpose.trim() || (charter.source !== 'typed' && charter.source !== 'voice')
     || !Array.isArray(charter.suggestions) || !charter.suggestions.every(sound)
     || (charter.printEverything !== undefined && typeof charter.printEverything !== 'boolean')
-    || (charter.requiredSafetyFactor !== undefined && (typeof charter.requiredSafetyFactor !== 'number' || requiredSafetyFactorProblem(charter.requiredSafetyFactor) !== null))) {
+    || (charter.requiredSafetyFactor !== undefined && (typeof charter.requiredSafetyFactor !== 'number' || requiredSafetyFactorProblem(charter.requiredSafetyFactor) !== null))
+    || (charter.budgetRate !== undefined && !(isRate(charter.budgetRate)))) {
     throw Error('This project’s purpose was saved in a form this version cannot read. It was left untouched.');
   }
   return charter as Charter;

@@ -5,6 +5,7 @@ import { billOfMaterials, type BomLine } from '../library/bom';
 import { isUnchosen } from '../library/part';
 import type { LibraryView } from '../library/view';
 import { isStandardPart, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
+import { harnessBill, type HarnessLine } from '../precision/harness';
 import { nodeModel } from '../precision/nodeParts';
 
 export interface SourcedPart {
@@ -22,6 +23,10 @@ export interface DesignNeeds {
   /** Parts of the tree with no solid yet, which no shop can be matched to. */
   notModeled: string[];
   standard: BomLine[];
+  /** The wire and connectors of the design's wiring, to buy as well. */
+  harness: HarnessLine[];
+  /** Runs with no route yet, whose wire cannot be counted. */
+  unroutedRuns: number;
   /** Standard parts the tree asks for with no library part chosen. */
   unchosen: string[];
 }
@@ -35,7 +40,7 @@ export const sourcingDocuments = (documents: CadDocument[]): CadDocument[] => [
 export function designNeeds(design: CadDocument, documents: CadDocument[], library?: LibraryView): DesignNeeds {
   if (design.kind === 'part') {
     const custom = isStandardPart(design) ? [] : [{ key: design.versionId, part: design, placed: 1, newer: null }];
-    return { custom: design.body ? custom : [], notModeled: design.body || !custom.length ? [] : [design.name], standard: [], unchosen: [] };
+    return { custom: design.body ? custom : [], notModeled: design.body || !custom.length ? [] : [design.name], standard: [], harness: [], unroutedRuns: 0, unchosen: [] };
   }
   const saved = new Map(documents.flatMap(document => document.kind === 'part' ? [[document.id, document] as const] : []));
   const custom = new Map<string, SourcedPart>();
@@ -61,5 +66,6 @@ export function designNeeds(design: CadDocument, documents: CadDocument[], libra
   }
 
   const standard = billOfMaterials(design, library).lines.filter(line => line.kind === 'standard');
-  return { custom: [...custom.values()].sort((a, b) => a.part.name.localeCompare(b.part.name)), notModeled, standard, unchosen };
+  const { lines: harness, unrouted: unroutedRuns } = harnessBill(design);
+  return { custom: [...custom.values()].sort((a, b) => a.part.name.localeCompare(b.part.name)), notModeled, standard, harness, unroutedRuns, unchosen };
 }

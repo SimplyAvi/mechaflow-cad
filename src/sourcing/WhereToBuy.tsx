@@ -17,10 +17,10 @@ const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? 
 export function WhereToBuy({ needs, shops, today, lookup }: { needs: DesignNeeds; shops: Shops; today: string; lookup?: Pick<NearbyStoresProps, 'makeProvider' | 'now'> }) {
   const id = useId();
   const units = useUnits();
-  const groups = buyGroups(needs.standard);
+  const groups = buyGroups(needs.standard, needs.harness);
   return <section aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>Where to buy</h3>
-    {!groups.length ? <p className="sourcing-empty">This design places no standard part to buy.</p> : <>
+    {!groups.length ? <p className="sourcing-empty">This design places no standard part or wire to buy.</p> : <>
       <p className="sourcing-quiet">
         The kinds of store that may sell each part, and the nearest ones you have listed. Nothing here says a store has a part in stock or what it costs: call to confirm.
       </p>
@@ -28,8 +28,12 @@ export function WhereToBuy({ needs, shops, today, lookup }: { needs: DesignNeeds
         const options = storesFor(group, shops.shops, shops.location);
         const types = listOf(group.types.map(type => storeTypeNames[type].many));
         return <article key={group.category} className="buy-group" aria-label={`Where to buy ${group.label.toLowerCase()}`}>
-          <h4>{group.label} <span>{count(group.pieces, 'piece')}</span></h4>
-          <p>May be sold at {types}. {group.note}</p>
+          <h4>{group.label} <span>{group.pieces === null ? `${units.text('length', group.lengthMm ?? 0)} cut length` : count(group.pieces, 'piece')}</span></h4>
+          <p>May be sold at {types}. {group.note}{group.category === 'wire' && needs.unroutedRuns > 0 && ` Wire for ${count(needs.unroutedRuns, 'run')} with no route yet is not counted.`}</p>
+          {(group.category === 'wire' || group.category === 'connector') && <ul className="buy-lines" aria-label={`${group.label} to buy`}>
+            {needs.harness.filter(line => line.item === (group.category === 'wire' ? 'Wire' : 'Connector')).map(line =>
+              <li key={line.description}>{line.description}: {line.unit === 'mm' ? units.text('length', line.quantity) : count(line.quantity, 'piece')}</li>)}
+          </ul>}
           {shops.status === 'loading' ? <p className="sourcing-quiet" role="status">Reading your shops…</p>
             : options.length ? <ol className="buy-stores" aria-label={`Nearest stores for ${group.label.toLowerCase()}`}>
               {options.map(({ shop, type, km, mentions }) => <li key={shop.id}>

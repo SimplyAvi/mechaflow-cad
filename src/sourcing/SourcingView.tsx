@@ -20,7 +20,7 @@ import { ChoiceSwitch } from '../shops/ChoiceSwitch';
 import { distanceKm, freshness } from '../shops/estimate';
 import { LocationControl } from '../shops/LocationControl';
 import { matchProblem, type ShopFit } from '../shops/match';
-import { pickupState, shopKindNames, shopKinds, type Handover, type Range, type Shop, type ShopKind } from '../shops/schema';
+import { pickupState, sellsOverCounter, shopKindNames, shopKinds, type Handover, type Range, type Shop, type ShopKind } from '../shops/schema';
 import { ShopContact } from '../shops/ShopContact';
 import { SourceNote } from '../shops/SourceNote';
 import { ShopDirectoryDialog } from '../shops/ShopDirectoryDialog';
@@ -96,7 +96,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
   const designs = sourcingDocuments(documents);
   const [designId, setDesignId] = useState(activeId);
   const design = designs.find(item => item.id === designId) ?? designs[0];
-  const needs: DesignNeeds = design ? designNeeds(design, documents, library) : { custom: [], notModeled: [], standard: [], unchosen: [] };
+  const needs: DesignNeeds = design ? designNeeds(design, documents, library) : { custom: [], notModeled: [], standard: [], harness: [], unroutedRuns: 0, unchosen: [] };
 
   const needed = choices.plan.neededWithinDays ?? null;
   const rows: Row[] = needs.custom.map(item => {
@@ -216,18 +216,18 @@ export function SourcingView({ documents, activeId, openProject, shared, library
                   <ChoiceSwitch label="Pick up or deliver" value={handover} onChange={setHandover}
                     options={(Object.keys(handoverNames) as Handover[]).map(value => ({ value, label: handoverNames[value] }))} />
                   <ChoiceSwitch label="Show" value={kind} onChange={setKind}
-                    options={[{ value: 'all', label: 'All' }, ...shopKinds.map(value => ({ value, label: `${shopKindNames[value]}s` }))]} />
+                    options={[{ value: 'all', label: 'All' }, ...shopKinds.filter(value => value === 'fabrication' || value === 'hardware' || shops.shops.some(shop => shop.kind === value)).map(value => ({ value, label: `${shopKindNames[value]}s` }))]} />
                 </div>
                 <p className="sourcing-quiet">{handover === 'pickup'
                   ? 'Figures below are for collecting the order yourself: no delivery charge and no days in transit. A shop that does not offer pickup is marked and listed last.'
                   : 'Figures below are for delivery: each shop’s delivery charge and its days in transit are counted.'}</p>
                 <LocationControl shops={shops} label="Your location" />
                 <ShopMap origin={shops.location} shops={visible} selectedId={selected} onSelect={id => setSelected(current => current === id ? null : id)} />
-                {!ranked.length && <p className="sourcing-empty">No {kind === 'hardware' ? 'hardware store' : 'fabrication shop'} in your directory yet. Add one with its kind in the shop directory.</p>}
+                {!ranked.length && <p className="sourcing-empty">No {kind === 'all' || kind === 'fabrication' ? 'fabrication shop' : shopKindNames[kind].toLowerCase()} in your directory yet. Add one with its kind in the shop directory.</p>}
                 <ol className="sourcing-shops" aria-labelledby={`${ids}-overview`}>
                   {ranked.map(shop => {
                     const record = shopById.get(shop.shopId)!, age = freshness(record, today);
-                    const takes = [...shop.can, ...shop.ask], hardware = record.kind === 'hardware';
+                    const takes = [...shop.can, ...shop.ask], hardware = sellsOverCounter(record.kind);
                     return <li key={shop.shopId} aria-current={shop.shopId === selected ? 'true' : undefined} className={shop.shopId === selected ? 'is-chosen' : undefined}>
                       <div className="sourcing-shop-head">
                         <strong>{shop.shopName}</strong>

@@ -5,6 +5,7 @@ import { useUnits } from '../units/UnitsContext';
 import type { Finding } from '../precision/findings';
 import type { PartCheck } from '../precision/useChecks';
 import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
+import { budgetRateProblem } from '../workspace/charter';
 import { stateLabels, type CheckEntry, type CheckFigure, type CheckedPart, type ChecksReport, type NeedEntry, type Remedy, type ShowTarget } from './types';
 import './checks.css';
 
@@ -142,7 +143,35 @@ function SafetyFactor({ value, basis, editable, onChange }: {
   </form>;
 }
 
-export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, onShow, onShowFace, onOpenPart, onRemedy, onClose }: {
+/** What one unit of the budget's currency is in US dollars. Kept in the project, entered by the user, never filled in for them. */
+function BudgetRate({ currency, rate, editable, onChange }: { currency: string; rate: number | null; editable: boolean; onChange: (rate: number | null) => void }) {
+  const [problem, setProblem] = useState('');
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const typed = String(new FormData(event.currentTarget).get('budget-rate') ?? '').trim();
+    const next = Number(typed);
+    const found = typed ? budgetRateProblem(currency, next) : 'Type a number.';
+    if (found) { setProblem(found); return; }
+    setProblem('');
+    if (next !== rate) onChange(next);
+  };
+  return <form className="checks-factor" noValidate onSubmit={submit} aria-label="Budget rate">
+    <label>
+      <span>1 {currency} is how many US dollars</span>
+      <input key={rate ?? 'none'} name="budget-rate" inputMode="decimal" defaultValue={rate === null ? '' : String(rate)} disabled={!editable} placeholder="not entered"
+        aria-describedby="checks-rate-note" aria-invalid={problem ? true : undefined} />
+    </label>
+    <button type="submit" disabled={!editable}>Set</button>
+    {rate !== null && editable && <button type="button" className="checks-factor-reset" onClick={() => { setProblem(''); onChange(null); }}>Clear</button>}
+    <p id="checks-rate-note" className="check-meta">
+      {editable ? 'The library’s list prices are in US dollars, and the budget is in this currency. There is no built-in rate: until you enter one, the budget is not checked.'
+        : 'Say what this project is for to keep a rate in it.'}
+    </p>
+    {problem && <p className="check-problem" role="alert">{problem}</p>}
+  </form>;
+}
+
+export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, budget, onBudgetRate, onShow, onShowFace, onOpenPart, onRemedy, onClose }: {
   report: ChecksReport;
   parts: CheckedPart[];
   partChecks: ReadonlyMap<string, PartCheck>;
@@ -150,6 +179,9 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
   safetyFactor: { value: number; basis: 'default' | 'set' };
   canSetSafetyFactor: boolean;
   onSafetyFactor: (value: number) => void;
+  /** The stated budget when it is in a currency other than US dollars, with the rate entered for it. */
+  budget?: { currency: string; amount: number; rate: number | null } | null;
+  onBudgetRate?: (rate: number | null) => void;
   onShow: (target: ShowTarget) => void;
   onShowFace: (subject: CheckedPart, faceKey: string) => void;
   onOpenPart: (subject: CheckedPart) => void;
@@ -180,6 +212,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
       </p>
       {building && <p className="check-meta" role="status">Some checks are still reading the solid.</p>}
       <SafetyFactor value={safetyFactor.value} basis={safetyFactor.basis} editable={canSetSafetyFactor} onChange={onSafetyFactor} />
+      {budget && onBudgetRate && <BudgetRate currency={budget.currency} rate={budget.rate} editable={canSetSafetyFactor} onChange={onBudgetRate} />}
       {empty ? <p className="study-empty">Nothing is checked yet. State what the design has to do, place parts, and the checks that apply appear here.</p> : <>
         {report.needs.length > 0 && <>
           <h3>Needs</h3>

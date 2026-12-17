@@ -5,7 +5,7 @@
 import { useId } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { compassPoint, layoutMap, placePins, ringsFor } from './mapLayout';
-import { shopKindNames, type Coordinates, type Shop } from './schema';
+import { sellsOverCounter, shopKindNames, type Coordinates, type Shop } from './schema';
 import './shopParts.css';
 
 const SIZE = 400, CENTRE = SIZE / 2, RADIUS = 168;
@@ -45,7 +45,7 @@ export function ShopMap({ origin, shops, selectedId, onSelect }: {
         <line className="shop-map-axis" x1={CENTRE - RADIUS - 8} y1={CENTRE} x2={CENTRE + RADIUS + 8} y2={CENTRE} />
         <text className="shop-map-north" x={CENTRE} y="14" textAnchor="middle">N</text>
         {badges.map(({ pin, x: east, y: north, atX, atY }, index) => {
-          const x = CENTRE + east, y = CENTRE - north, selected = pin.shop.id === selectedId, hardware = pin.shop.kind === 'hardware';
+          const x = CENTRE + east, y = CENTRE - north, selected = pin.shop.id === selectedId, hardware = sellsOverCounter(pin.shop.kind);
           const away = Math.hypot(east - atX, north - atY) > 3;
           return <g key={pin.shop.id} className={`shop-map-pin${selected ? ' is-selected' : ''}`} aria-hidden="true" onClick={() => onSelect(pin.shop.id)}>
             {away && <><line className="shop-map-leader" x1={CENTRE + atX} y1={CENTRE - atY} x2={x} y2={y} /><circle className="shop-map-spot" cx={CENTRE + atX} cy={CENTRE - atY} r="2.5" /></>}
@@ -65,7 +65,7 @@ export function ShopMap({ origin, shops, selectedId, onSelect }: {
         {pins.length > 0 && <ol aria-label="Shops on the map">
           {pins.map((pin, index) => <li key={pin.shop.id}>
             <button type="button" aria-pressed={pin.shop.id === selectedId} onClick={() => onSelect(pin.shop.id)}>
-              <span className={`shop-map-number${pin.shop.kind === 'hardware' ? ' is-square' : ''}`} aria-hidden="true">{index + 1}</span>
+              <span className={`shop-map-number${sellsOverCounter(pin.shop.kind) ? ' is-square' : ''}`} aria-hidden="true">{index + 1}</span>
               <span className="shop-map-key-name">{pin.shop.name}</span>
               <span className="shop-map-key-meta">{units.distance(pin.km)} {compassPoint(pin.bearingDeg)} · {shopKindNames[pin.shop.kind]}</span>
             </button>

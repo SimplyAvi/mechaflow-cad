@@ -76,6 +76,8 @@ The sentence is read, by rule, into suggestions: the design template (the intent
 
 A project holds all its parts to one safety factor, kept in the charter (`requiredSafetyFactor` in the manifest, 1 to 100, absent meaning the default of **2**). It is changed in the **Required safety factor** box of the study panel, with undo, and travels with the project in a bundle. A solver result is judged against it: the safety factor view's bands and the one-line verdict follow it (see [part solver](part-solver.md)). The value is read with `requiredSafetyFactorOf(charter)` in `src/workspace/charter.ts`. Screw and motor checks still read their own (`DEFAULT_SAFETY_FACTOR`, 1.5, in `src/library/selection.ts`) until their tasks switch to it. A project with no purpose has no charter to keep it in, so the box is disabled there.
 
+A project can also keep **one currency rate** for its budget (`budgetRate` in the manifest: a three-letter currency and the US dollars one unit of it is worth, as the user entered it, with no source or date because it is theirs). It is set in the **Budget rate** box of the Checks panel, which appears only when the stated budget is in a currency other than US dollars, and is used only for that currency: a rate for euros is not read against a budget in pounds. See [checks](checks.md).
+
 ![Suggestions waiting for review](screenshots/charter-review.png)
 
 The intent box names the project it works in. The part tree (see the [document schema](document-schema.md#system-tree)) follows from the design it starts.

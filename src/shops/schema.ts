@@ -42,10 +42,14 @@ export interface ShopDelivery {
   perKmUsd: Range | null;
   transitDays: Range | null;
 }
-/** What a shop does for the user: makes a part to order, or sells parts over a counter. */
-export type ShopKind = 'fabrication' | 'hardware';
-export const shopKinds: readonly ShopKind[] = ['fabrication', 'hardware'];
-export const shopKindNames: Readonly<Record<ShopKind, string>> = { fabrication: 'Fabrication shop', hardware: 'Hardware store' };
+/** What a shop does for the user: makes a part to order, or sells parts over a counter (hardware, electronics or electrical supplies). */
+export type ShopKind = 'fabrication' | 'hardware' | 'electronics' | 'electrical';
+export const shopKinds: readonly ShopKind[] = ['fabrication', 'hardware', 'electronics', 'electrical'];
+export const shopKindNames: Readonly<Record<ShopKind, string>> = {
+  fabrication: 'Fabrication shop', hardware: 'Hardware store', electronics: 'Electronics supplier', electrical: 'Electrical supplier',
+};
+/** A shop of this kind sells over a counter: it is shown, but never matched to the parts you have made to order. */
+export const sellsOverCounter = (kind: ShopKind): boolean => kind !== 'fabrication';
 /** Whether the user can collect an order. Hours are a note the shop gave, not a schedule the app reads. */
 export interface ShopPickup { offered: boolean; hours: string }
 /** What a shop has said about pickup, apart from the hours. */

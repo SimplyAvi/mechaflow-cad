@@ -1,0 +1,37 @@
+{
+  "format": "mechaflow-cad.shop-pack",
+  "schema_version": "1.0",
+  "name": "Synthetic test data. None of these businesses exist.",
+  "shops": [
+    {
+      "id": "syn-electronics",
+      "name": "Synthetic Board and Driver Supply (test data)",
+      "kind": "electronics",
+      "place": "Testville (fictional)",
+      "location": { "latitudeDeg": 40.025, "longitudeDeg": -105.28 },
+      "url": "https://boards.example.invalid",
+      "email": "orders@boards.example.invalid",
+      "phone": "+1 555 0103",
+      "supplies": ["Controller boards", "Stepper drivers", "Power supplies", "DC-DC converters", "Hookup wire", "Connectors and terminals"],
+      "pickup": { "offered": true, "hours": "Weekdays 10 to 17" },
+      "delivery": { "flatUsd": [4, 8], "perKmUsd": [0.03, 0.08], "transitDays": [2, 4] },
+      "asOf": "2026-12-17",
+      "notes": "Synthetic record for tests. No such business exists."
+    },
+    {
+      "id": "syn-electrical",
+      "name": "Synthetic Switch and Fuse Counter (test data)",
+      "kind": "electrical",
+      "place": "Testville (fictional)",
+      "location": { "latitudeDeg": 40.03, "longitudeDeg": -105.31 },
+      "url": "https://switches.example.invalid",
+      "email": "counter@switches.example.invalid",
+      "phone": "+1 555 0104",
+      "supplies": ["Emergency stops", "Relays", "Limit switches", "Fuses", "Cable"],
+      "pickup": { "offered": false, "hours": "" },
+      "delivery": { "flatUsd": [6, 10], "perKmUsd": [0.05, 0.1], "transitDays": [1, 3] },
+      "asOf": "2026-12-17",
+      "notes": "Synthetic record for tests. No such business exists."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
-/* Find nearby stores: an optional online lookup of hardware, home-improvement and trade
- * stores around the user, from OpenStreetMap. It is off until the user turns it on. Before and
+/* Find nearby stores: an optional online lookup of hardware, home-improvement, trade,
+ * electronics and electrical stores around the user, from OpenStreetMap. It is off until the user turns it on. Before and
  * after, the panel says exactly what is sent and to whom, shows the rounded location and the
  * requests as they will be made, and puts what comes back in the shop directory, marked as
  * from OpenStreetMap, dated and unverified. The exact location never leaves this computer. */
@@ -98,7 +98,7 @@ export function NearbyStores({ shops, today, makeProvider = serviceUrl => osmSto
       if (found.length) {
         setStatus(`${done ? done.replace(/^./, letter => letter.toUpperCase()) : 'Found nothing new'}. ${result.skipped ? `${count(result.skipped, 'more store')} did not fit in your directory. ` : ''}They are marked unverified: call to confirm they exist, their hours and what they stock.`);
       } else if (problems.length < storeTypes.length) {
-        setStatus('OpenStreetMap lists no hardware, home-improvement or trade store in this area. That does not mean there is none.');
+        setStatus(`OpenStreetMap lists no store of these kinds in this area: ${listOf(storeTypes.map(type => storeTypeNames[type].many))}. That does not mean there is none.`);
       }
       if (problems.length) setProblem(problems.map(item => `${storeTypeNames[item.type].many}: ${item.reason}`).join(' '));
     } catch (cause) {
@@ -128,7 +128,7 @@ export function NearbyStores({ shops, today, makeProvider = serviceUrl => osmSto
   return <section aria-labelledby={`${id}-title`} className="nearby">
     <h3 id={`${id}-title`}>Find nearby stores online</h3>
     <p className="sourcing-quiet">
-      {lookup.enabled ? 'On. Nothing is asked until you press the button below.' : 'Off. Nothing is sent: MechaFlow looks only at the shops you keep. Turn it on to look for hardware stores near you.'}
+      {lookup.enabled ? 'On. Nothing is asked until you press the button below.' : 'Off. Nothing is sent: MechaFlow looks only at the shops you keep. Turn it on to look for hardware, electronics and electrical stores near you.'}
     </p>
     <label className="nearby-switch">
       <input type="checkbox" role="switch" name="nearby-lookup" checked={lookup.enabled} disabled={!ready} onChange={event => void choose({ enabled: event.target.checked })} />
@@ -139,7 +139,7 @@ export function NearbyStores({ shops, today, makeProvider = serviceUrl => osmSto
       <div><dt>Sent to</dt><dd>{host}{publicServer ? ', run by the OpenStreetMap Foundation, which keeps its own record of requests.' : ', a server you chose.'}</dd></div>
       <div><dt>What is sent</dt><dd>
         A search area about {km(tall)} across, centred on your location rounded as chosen below, and the kinds of store asked for: {listOf(storeTypes.map(type => storeTypeNames[type].many))},
-        {' '}as three searches one second apart. Like any web request it also carries your IP address and the address of this page.
+        {' '}as {storeTypes.length} searches one second apart. Like any web request it also carries your IP address and the address of this page.
       </dd></div>
       <div><dt>Not sent</dt><dd>Your exact location, your designs and parts, your shops, your name or any account.</dd></div>
     </dl></div>

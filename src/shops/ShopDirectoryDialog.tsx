@@ -13,7 +13,7 @@ import { LocationControl } from './LocationControl';
 import { ShopContact } from './ShopContact';
 import { SourceNote } from './SourceNote';
 import { MAX_IMPORT_BYTES, mergeShops, readShopFile, shopPack, shopsCsv } from './exchange';
-import { shopKindNames, shopKinds, type Shop, type ShopKind } from './schema';
+import { sellsOverCounter, shopKindNames, shopKinds, type Shop, type ShopKind } from './schema';
 import { draftOf, newDraft, newMachine, shopFrom, type MachineDraft, type Pair, type PickupAnswer, type ShopDraft } from './shopDraft';
 import { useShops, type Shops } from './useShops';
 import './shops.css';
@@ -165,8 +165,8 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
       <input id={`${ids}-within`} name="within-distance" className="shops-km" inputMode="decimal" value={within} disabled={!shops.location} autoComplete="off"
         placeholder="any" onChange={event => setWithin(event.target.value)} />
       <span aria-hidden="true">{units.unit('distance')}</span>
-      {shops.shops.some(shop => shop.kind === 'hardware') && shops.shops.some(shop => shop.kind === 'fabrication')
-        && <ChoiceSwitch label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...shopKinds.map(item => ({ value: item, label: `${shopKindNames[item]}s` }))]} />}
+      {shops.shops.some(shop => sellsOverCounter(shop.kind)) && shops.shops.some(shop => shop.kind === 'fabrication')
+        && <ChoiceSwitch label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...shopKinds.filter(item => item === 'fabrication' || item === 'hardware' || shops.shops.some(shop => shop.kind === item)).map(item => ({ value: item, label: `${shopKindNames[item]}s` }))]} />}
     </LocationControl>
     <div className={shops.shops.length ? 'shops-body' : 'shops-body is-empty'}>
       {shops.shops.length > 0 && <div className="shops-list">

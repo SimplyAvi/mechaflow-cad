@@ -4,46 +4,64 @@
 
 import type { BomLine } from '../library/bom';
 import { categoryLabels, type Category } from '../library/catalog';
+import type { HarnessLine } from '../precision/harness';
 import { distanceKm } from '../shops/estimate';
 import type { Coordinates, Shop } from '../shops/schema';
 import { storeTypeOf, type StoreType } from '../shops/storeTypes';
 
+/** What a design buys: a library part's category, or the harness's wire and connectors, which are bought by the length and the piece. */
+export type BuyKind = Category | 'wire' | 'connector';
+export const buyKindLabels: Readonly<Record<BuyKind, string>> = { ...categoryLabels, wire: 'Wire', connector: 'Connectors' };
+
 /** What each kind of standard part is usually sold by, as general guidance and not as stock. */
-export const mayBeSoldAt: Readonly<Record<Category, { types: readonly StoreType[]; note: string; words: readonly string[] }>> = {
+export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]; note: string; words: readonly string[] }>> = {
   screw: { types: ['hardware', 'diy', 'trade'], note: 'Common sizes are sold loose or in boxes; a trade supplier sells them by the box.', words: ['screw', 'fastener', 'bolt'] },
   nut: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['nut', 'fastener', 'bolt'] },
   washer: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['washer', 'fastener'] },
   bearing: { types: ['trade', 'hardware'], note: 'Trade and industrial suppliers are the usual place; a hardware store may carry a few common sizes.', words: ['bearing'] },
-  motor: { types: ['trade'], note: 'Stepper and servo motors are usually bought from a trade or electronics supplier rather than a hardware store, and the online lookup does not search for electronics suppliers.', words: ['motor'] },
-  controller: { types: ['trade'], note: 'Boards are usually bought from an electronics supplier or a maker shop. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for electronics suppliers.', words: ['electronic', 'board', 'arduino'] },
-  driver: { types: ['trade'], note: 'Stepper drivers are usually bought from an electronics supplier or a maker shop. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for electronics suppliers.', words: ['electronic', 'driver', 'stepper'] },
-  supply: { types: ['trade'], note: 'Power supplies are usually bought from an electronics or electrical supplier. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for them.', words: ['electronic', 'electrical', 'power supply'] },
-  converter: { types: ['trade'], note: 'Converters are usually bought from an electronics supplier or a maker shop. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for electronics suppliers.', words: ['electronic', 'converter', 'regulator'] },
-  estop: { types: ['trade'], note: 'Emergency stops are usually bought from an electrical or industrial controls supplier. This list has no store type for those yet, so a trade supplier is the nearest.', words: ['electrical', 'switch', 'stop'] },
-  relay: { types: ['trade'], note: 'Relays are usually bought from an electronics or electrical supplier. This list has no store type for those yet, so a trade supplier is the nearest.', words: ['electronic', 'electrical', 'relay'] },
-  'limit-switch': { types: ['trade', 'hardware'], note: 'Limit switches are sold by electronics and electrical suppliers, and some by hardware stores. This list has no store type for the first yet, so a trade supplier is the nearest.', words: ['electronic', 'electrical', 'switch'] },
-  fuse: { types: ['hardware', 'trade'], note: 'Blade fuses are sold by hardware and auto parts stores and by electrical suppliers; the holder is bought with them.', words: ['fuse', 'electrical'] },
+  motor: { types: ['trade', 'electronics'], note: 'Stepper and servo motors are usually bought from a trade or electronics supplier rather than a hardware store.', words: ['motor'] },
+  controller: { types: ['electronics'], note: 'Boards are usually bought from an electronics supplier or a maker shop.', words: ['controller', 'board', 'arduino', 'electronic'] },
+  driver: { types: ['electronics'], note: 'Stepper drivers are usually bought from an electronics supplier or a maker shop.', words: ['electronic', 'driver', 'stepper'] },
+  supply: { types: ['electronics', 'electrical'], note: 'Power supplies are usually bought from an electronics or electrical supplier.', words: ['power suppl', 'electronic', 'electrical'] },
+  converter: { types: ['electronics'], note: 'Converters are usually bought from an electronics supplier or a maker shop.', words: ['converter', 'regulator', 'electronic'] },
+  estop: { types: ['electrical', 'electronics', 'trade'], note: 'Emergency stops are usually bought from an electrical or industrial controls supplier.', words: ['emergency stop', 'e-stop', 'electrical', 'switch'] },
+  relay: { types: ['electronics', 'electrical'], note: 'Relays are usually bought from an electronics or electrical supplier.', words: ['electronic', 'electrical', 'relay'] },
+  'limit-switch': { types: ['electronics', 'electrical', 'hardware'], note: 'Limit switches are sold by electronics and electrical suppliers, and some by hardware stores.', words: ['limit switch', 'end stop', 'switch', 'electronic', 'electrical'] },
+  fuse: { types: ['electrical', 'hardware', 'electronics'], note: 'Blade fuses are sold by hardware and auto parts stores and by electrical suppliers; the holder is bought with them.', words: ['fuse', 'electrical'] },
+  wire: { types: ['electronics', 'electrical', 'hardware'], note: 'Hookup wire is sold by the metre or foot, by gauge and colour, by electronics and electrical suppliers and some hardware stores. The lengths here are the cut lengths of your wiring, so buy a little more.', words: ['wire', 'cable', 'electronic', 'electrical'] },
+  connector: { types: ['electronics', 'electrical'], note: 'Connectors and crimp terminals are sold by electronics and electrical suppliers, by the piece or in assortments. Check the housing and pin pitch against the part’s datasheet.', words: ['connector', 'terminal', 'electronic', 'electrical'] },
 };
 
 export interface BuyGroup {
-  category: Category;
+  category: BuyKind;
   label: string;
-  pieces: number;
+  /** Pieces to buy; null for wire, which is bought by length. */
+  pieces: number | null;
+  /** Wire to buy, in millimetres of cut length, for the wire group only. */
+  lengthMm?: number;
   /** Names of the standard parts, as the bill of materials gives them. */
   parts: string[];
   types: readonly StoreType[];
   note: string;
 }
 
-const order: readonly Category[] = ['screw', 'nut', 'washer', 'bearing', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'bearing', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
 
-/** The standard parts of a design, grouped by what they are. */
-export function buyGroups(standard: readonly BomLine[]): BuyGroup[] {
-  return order.flatMap(category => {
+/** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
+export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {
+  return order.flatMap((category): BuyGroup[] => {
+    const { types, note } = mayBeSoldAt[category], label = buyKindLabels[category];
+    if (category === 'wire' || category === 'connector') {
+      const lines = harness.filter(line => line.item === (category === 'wire' ? 'Wire' : 'Connector'));
+      if (!lines.length) return [];
+      const total = lines.reduce((sum, line) => sum + line.quantity, 0);
+      return [category === 'wire'
+        ? { category, label, pieces: null, lengthMm: total, parts: lines.map(line => line.description), types, note }
+        : { category, label, pieces: total, parts: lines.map(line => line.description), types, note }];
+    }
     const lines = standard.filter(line => line.category === category);
     if (!lines.length) return [];
-    const { types, note } = mayBeSoldAt[category];
-    return [{ category, label: categoryLabels[category], pieces: lines.reduce((total, line) => total + line.quantity, 0), parts: lines.map(line => line.name), types, note }];
+    return [{ category, label, pieces: lines.reduce((total, line) => total + line.quantity, 0), parts: lines.map(line => line.name), types, note }];
   });
 }
 

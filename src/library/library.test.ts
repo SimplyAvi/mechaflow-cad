@@ -200,6 +200,17 @@ describe('bill of materials', () => {
     expect(billOfMaterials(assembly).lines[0].check).toBe('Over rating');
   });
 
+  it('adds the harness to the sheet: connectors by the piece and wire in metres of cut length, with no price', () => {
+    const bom = billOfMaterials(insertItem(newAssembly(), 'bearing-608zz'));
+    const rows = bomCsv(bom, [
+      { item: 'Connector', description: 'JST XH, 3 pins', quantity: 2, unit: 'pcs' },
+      { item: 'Wire', description: '20 AWG red wire', quantity: 1250, unit: 'mm' },
+    ]).split('\r\n');
+    expect(rows[2]).toBe('2,"JST XH, 3 pins",Harness connector,harness,,,,,,,buy,,');
+    expect(rows[3]).toBe('1.25,20 AWG red wire,"Harness wire, quantity in metres of cut length",harness,,,,,,,buy,,');
+    expect(bomCsv(bom)).toBe(bomCsv(bom, []));
+  });
+
   it('writes a CSV that a spreadsheet cannot run as a formula', () => {
     const assembly = insertItem(newAssembly(), 'bearing-608zz');
     const custom = newPart('=HYPERLINK("x"), inc');

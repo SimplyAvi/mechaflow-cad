@@ -2,8 +2,8 @@
  * and as a WireViz input file (https://github.com/wireviz/WireViz). WireViz itself is not
  * needed here; the file is plain YAML. */
 import type { AssemblyDocument, Net, PortEnd } from './documents';
-import type { RunCheck } from './routing';
-import { connectorAt, connectorName, endKey } from './wiring';
+import { checkHarness, type RunCheck } from './routing';
+import { cableRuns, connectorAt, connectorName, endKey } from './wiring';
 
 /** WireViz colour codes. Supply wires are red and ground black; others take turns. */
 const colors = { RD: 'Red', BK: 'Black', YE: 'Yellow', WH: 'White', OG: 'Orange', GN: 'Green', BU: 'Blue', VT: 'Violet', GY: 'Gray', BN: 'Brown' } as const;
@@ -78,6 +78,17 @@ export function billOfMaterials(harness: Harness): BomLine[] {
     for (const wire of cable.wires) if (cable.lengthMm !== null) add('Wire', `${cable.gaugeAwg} AWG ${colorName(wire.color).toLowerCase()} wire`, cable.lengthMm, 'mm');
   }
   return [...lines.values()];
+}
+
+/** One line of what the harness needs bought: a connector by the piece, or wire by gauge and colour in millimetres of cut length. */
+export type HarnessLine = BomLine;
+
+/** What an assembly's wiring takes, for the Materials list and where to buy. Wire for a run with no route cannot be cut to length, so it is counted apart. */
+export function harnessBill(assembly: AssemblyDocument): { lines: HarnessLine[]; unrouted: number } {
+  const runs = cableRuns(assembly);
+  if (!runs.length) return { lines: [], unrouted: 0 };
+  const checks = checkHarness(assembly, runs, mm => `${mm} mm`);
+  return { lines: billOfMaterials(harnessOf(assembly, checks)), unrouted: checks.filter(check => check.cutMm === null).length };
 }
 
 /** A cell a spreadsheet will not run as a formula. */

@@ -41,7 +41,7 @@ const unjudged: Record<NeedId, { why: string; fix?: string }> = {
     fix: 'Say which joint a motor drives, in Standard parts, Check: the torque to speed the move up inside the cycle is worked out from it.',
   },
   'weight-limit': { why: 'The weight limit is recorded, but the design has not been weighed against it.', fix: 'Place the parts and give each a material.' },
-  budget: { why: 'What the whole design costs is not estimated yet, so the budget cannot be judged.' },
+  budget: { why: 'Only an assembly of standard parts with list prices can be set against the budget, and none is open.' },
   'safety-factor': {
     why: 'Nothing has been checked against it yet.',
     fix: 'Solve a study of a part, or state the load a standard part carries and check it.',

@@ -60,8 +60,8 @@ describe('Find nearby stores online', () => {
     await open();
     const sends = screen.getByRole('group', { name: 'What is sent' }) ?? screen.getByLabelText('What is sent');
     expect(sends).toHaveTextContent('nominatim.openstreetmap.org, run by the OpenStreetMap Foundation');
-    expect(sends).toHaveTextContent('hardware stores, home-improvement stores and trade suppliers');
-    expect(sends).toHaveTextContent('three searches one second apart');
+    expect(sends).toHaveTextContent('hardware stores, home-improvement stores, trade suppliers, electronics suppliers and electrical suppliers');
+    expect(sends).toHaveTextContent('5 searches one second apart');
     expect(sends).toHaveTextContent('about 33 km across');
     expect(sends).toHaveTextContent('IP address');
     expect(sends).toHaveTextContent('Not sentYour exact location, your designs and parts, your shops, your name or any account');
@@ -101,7 +101,7 @@ describe('Find nearby stores online', () => {
     });
     await user.click(find());
     await waitFor(() => expect(screen.getByRole('status', { name: '' })).toHaveTextContent(/Added 3 stores/));
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(5);
     for (const [url] of fetch.mock.calls) {
       const sent = decodeURIComponent(String(url));
       expect(sent).not.toMatch(/40\.015|105\.269|40\.0151|-105\.27(?!\d)/);
@@ -121,23 +121,42 @@ describe('Find nearby stores online', () => {
     expect((await saved(memory)).location).toMatchObject({ latitudeDeg: 40.01512, longitudeDeg: -105.26987 });
   });
 
+  it('also looks for electronics and electrical suppliers, and keeps what it finds as that kind of store, unverified', async () => {
+    const { memory, user, fetch } = await open({
+      enabled: true,
+      answers: {
+        '[shop=electronics]': [result(7, { type: 'electronics', name: 'Example Electronics 7 (made up)' })],
+        '[shop=electrical]': [result(8, { type: 'electrical', name: 'Example Electrical 8 (made up)' })],
+      },
+    });
+    await user.click(screen.getByText('The requests, exactly'));
+    expect(screen.getByLabelText('The requests that would be made').textContent).toMatch(/shop%3Delectronics[\s\S]*shop%3Delectrical/);
+    await user.click(find());
+    await waitFor(() => expect(screen.getByRole('status', { name: '' })).toHaveTextContent(/Added 2 stores/));
+    expect(fetch).toHaveBeenCalledTimes(5);
+    const { shops } = await saved(memory);
+    expect(shops.find(shop => shop.id === 'osm-node-7')).toMatchObject({ kind: 'electronics', source: { tag: 'shop=electronics', confirmedOn: null } });
+    expect(shops.find(shop => shop.id === 'osm-node-8')).toMatchObject({ kind: 'electrical', source: { tag: 'shop=electrical', confirmedOn: null } });
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent('They are marked unverified');
+  });
+
   it('does not ask the same area twice in a day, as the service requires', async () => {
     const { user, fetch } = await open({ enabled: true, answers: { '[shop=hardware]': [result(1)] } });
     await user.click(find());
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
     await user.click(find());
     expect(await screen.findByText(/You already searched this area/)).toBeVisible();
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(5);
   });
 
   it('may ask again after a day', async () => {
     let clock = new Date('2026-12-17T10:00:00Z');
     const { user, fetch } = await open({ enabled: true, answers: { '[shop=hardware]': [result(1)] }, now: () => clock });
     await user.click(find());
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
     clock = new Date('2026-12-18T10:30:00Z');
     await user.click(find());
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(10));
   });
 
   it('leaves a store the user changed or confirmed as it was', async () => {
@@ -167,13 +186,13 @@ describe('Find nearby stores online', () => {
     expect((await saved(memory)).shops).toHaveLength(1);
     expect((await saved(memory)).lookup!.recent).toEqual([]);
     await user.click(find());
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(10));
   });
 
   it('says so when nothing is listed, without saying there is none', async () => {
     const { user } = await open({ enabled: true });
     await user.click(find());
-    expect(await screen.findByText(/lists no hardware, home-improvement or trade store in this area\. That does not mean there is none\./)).toBeVisible();
+    expect(await screen.findByText(/lists no store of these kinds in this area: hardware stores, home-improvement stores, trade suppliers, electronics suppliers and electrical suppliers\. That does not mean there is none\./)).toBeVisible();
   });
 
   it('removes only the stores nobody has checked, after asking', async () => {

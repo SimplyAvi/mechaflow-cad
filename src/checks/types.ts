@@ -13,6 +13,7 @@ import type { FitResult } from '../precision/fit';
 import type { WireFitResult } from '../precision/wireFit';
 import type { SolveResult } from '../solver/api';
 import type { Units } from '../units/units';
+import type { BudgetRate } from '../workspace/charter';
 
 export type CheckState = 'pass' | 'fail' | 'not-checked' | 'out-of-date';
 
@@ -163,6 +164,8 @@ export interface CheckInput {
   fit?: FitState;
   /** Absent for a part, which has no cables. */
   wires?: WireState;
+  /** What the user entered for the budget's currency in US dollars; absent or null until they do. */
+  budgetRate?: BudgetRate | null;
 }
 
 export interface StatedNeed { id: string; label: string; value: number | string; unit: string | null; basis: string }

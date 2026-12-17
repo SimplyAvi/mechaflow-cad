@@ -3879,6 +3879,12 @@ const nearbyAnswers: Record<string, unknown[]> = {
   '[shop=trade]': [
     { osm_type: 'node', osm_id: 9100003, category: 'shop', type: 'trade', lat: '40.0200', lon: '-105.2800', name: 'Stubbed Bearing Supply (test data)', address: {}, extratags: { phone: '+1 555 0178', email: 'sales@stub.example.invalid' } },
   ],
+  '[shop=electronics]': [
+    { osm_type: 'node', osm_id: 9100004, category: 'shop', type: 'electronics', lat: '40.0180', lon: '-105.2750', name: 'Stubbed Electronics Supply (test data)', address: { road: 'Test Avenue', city: 'Testville' }, extratags: { phone: '+1 555 0179', opening_hours: 'Mo-Sa 10:00-18:00' } },
+  ],
+  '[shop=electrical]': [
+    { osm_type: 'node', osm_id: 9100005, category: 'shop', type: 'electrical', lat: '40.0250', lon: '-105.2900', name: 'Stubbed Electrical Counter (test data)', address: {}, extratags: { phone: '+1 555 0180' } },
+  ],
 };
 
 export const nearbyStores = (id: string, part: string): Step => ({
@@ -3944,10 +3950,10 @@ export const nearbyStores = (id: string, part: string): Step => ({
     await expect(toggle).toBeChecked();
     expect(asked, 'turning it on asks nothing').toEqual([]);
     await panel.getByRole('button', { name: 'Find nearby stores' }).click();
-    await expect(panel.getByRole('status').filter({ hasText: 'Added 3 stores' })).toContainText('They are marked unverified');
+    await expect(panel.getByRole('status').filter({ hasText: 'Added 5 stores' })).toContainText('They are marked unverified');
 
-    // Three searches, one place only: the rounded point, as plain requests with no cookie, account or body.
-    expect(asked).toHaveLength(3);
+    // Five searches, one place only: the rounded point, as plain requests with no cookie, account or body.
+    expect(asked).toHaveLength(5);
     expect(preflights, 'a plain request needs no permission asked first').toEqual([]);
     for (const request of asked) {
       expect(request.method).toBe('GET');
@@ -3963,12 +3969,15 @@ export const nearbyStores = (id: string, part: string): Step => ({
     await expect(stores.getByRole('listitem').first()).toContainText('Call to confirm it exists, its hours and what it stocks.');
     await expect(stores.getByRole('listitem').first().getByRole('link', { name: 'Call +1 555 0177' })).toHaveAttribute('href', 'tel:+15550177');
     await expect(stores.getByRole('listitem').filter({ hasText: 'Stubbed Bearing Supply' })).toContainText('Trade supplier');
+    // The two new kinds of store are searched for too, and what they find is kept as that kind, unverified. No real request was made.
+    expect(asked.map(request => decodeURIComponent(new URL(request.url).searchParams.get('q') ?? '')).sort())
+      .toEqual(['[shop=doityourself]', '[shop=electrical]', '[shop=electronics]', '[shop=hardware]', '[shop=trade]']);
     await expect(buy).not.toContainText(/in stock\b(?! or)|available now/i);
 
     // Asking again the same day asks nothing more.
     await panel.getByRole('button', { name: 'Find nearby stores' }).click();
     await expect(panel).toContainText('You already searched this area');
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(5);
 
     // They are kept in the workspace folder, so they and the choice are there after a reload.
     await page.keyboard.press('Escape');
@@ -3989,20 +3998,207 @@ export const nearbyStores = (id: string, part: string): Step => ({
     const pack = readFileSync(file, 'utf8');
     expect(pack).toContain('© OpenStreetMap contributors');
     expect(pack).toContain('"reference": "node/9100001"');
+    expect(pack).toContain('"kind": "electronics"');
+    expect(pack).toContain('"tag": "shop=electrical"');
     expect(pack).not.toMatch(/40\.0151|105\.2699/);
     await directory.getByRole('button', { name: 'Close shop directory' }).click();
     await expect(directory).toHaveCount(0);
 
     // Put it back as found: the stores nobody checked go, and the lookup is off again.
-    await panel.getByRole('button', { name: /Remove 3 unverified stores/ }).click();
-    await panel.getByRole('button', { name: 'Remove 3 unverified stores' }).click();
-    await expect(panel).toContainText('Removed 3 unverified stores.');
+    await panel.getByRole('button', { name: /Remove 5 unverified stores/ }).click();
+    await panel.getByRole('button', { name: 'Remove 5 unverified stores' }).click();
+    await expect(panel).toContainText('Removed 5 unverified stores.');
     await toggle.click();
     await expect(toggle).not.toBeChecked();
     await expect(panel.getByRole('button', { name: 'Find nearby stores' })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(view).toHaveCount(0);
     await page.unroute('https://nominatim.openstreetmap.org/**');
+    await leaveWorkspace(context);
+  },
+});
+
+const syntheticElectronics = 'tests/fixtures/shops/synthetic-electronics-suppliers.json';
+
+/** Where to buy electronics: the controller, the drivers, the supply and the wire and connectors of the wiring name the stores that may sell them,
+ * and the made-up electronics and electrical suppliers show with contacts and how an order reaches you. Nothing leaves this computer. */
+export const electronicsShops = (id: string): Step => ({
+  id: `${id}.electronics-shops`,
+  title: 'Where to buy names electronics and electrical suppliers for the controller, drivers, supply, wire and connectors, with their contacts and pick up or delivery; Materials lists the wire and connectors',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const outside: string[] = [];
+    const watch = (request: { url: () => string }) => {
+      const { protocol, hostname } = new URL(request.url());
+      if (/^https?:$/.test(protocol) && !['127.0.0.1', 'localhost'].includes(hostname)) outside.push(request.url());
+    };
+    page.on('request', watch);
+    const board = `${id} buy board`, drive = `${id} buy drive`, name = `${id} buy electronics`;
+    await openWorkspace(context);
+    await modelLink(context, { name: board, size: [60, 40, 12] });
+    await addConnector(context, board, 'Controller motor output');
+    await modelLink(context, { name: drive, size: [42, 42, 30] });
+    await addConnector(context, drive, 'Servo or motor with driver');
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, name);
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    for (const part of [board, drive]) await dialog.getByRole('button', { name: new RegExp(`^${part}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    const wiring = await openWiring(context);
+    await wiring.getByRole('button', { name: 'Connect 3 pins' }).click();
+    await expect(wiring.getByRole('table', { name: /nets/i }).getByRole('row', { name: /power/i })).toBeVisible();
+    await wiring.getByRole('button', { name: 'Close wiring' }).click();
+
+    // Electronics from the library join the design: a controller, a driver and a supply.
+    await documentCommand(page, 'Standard parts').click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(library, 'arduino', /Arduino Uno/);
+    await insertFromLibrary(library, 'driver', /A4988/);
+    await insertFromLibrary(library, 'power supply', /LRS-150-24/);
+
+    // Materials lists them, then the wire by gauge and colour with its cut length, and the connectors, from the wiring.
+    await library.getByRole('button', { name: 'Materials', exact: true }).click();
+    const bill = library.getByRole('table', { name: new RegExp(`Bill of materials of ${name}`) });
+    await expect(bill).toContainText('Arduino Uno');
+    await expect(bill).toContainText('A4988');
+    await expect(bill).toContainText('Wire and connectors');
+    await expect(bill.getByRole('row').filter({ hasText: /\d+ AWG \w+ wire/ }).first()).toContainText(/cut length/);
+    await expect(bill.getByRole('row').filter({ hasText: /, 3 pins/ }).first()).toContainText('Not priced');
+    await expect(library).toContainText('Wire is by cut length: buy a little more.');
+    const csv = page.waitForEvent('download');
+    await library.getByRole('button', { name: 'Download CSV' }).click();
+    const file = outputPath(`${id}-materials.csv`);
+    await (await csv).saveAs(file);
+    const sheet = readFileSync(file, 'utf8');
+    expect(sheet).toMatch(/,Harness connector,harness,/);
+    expect(sheet).toMatch(/,"Harness wire, quantity in metres of cut length",harness,/);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+    await saveDocumentNamed(context, name);
+
+    const open = documentCommand(page, 'Sourcing');
+    await open.click();
+    const view = page.getByRole('region', { name: 'Sourcing', exact: true });
+    await importShopPack(context, syntheticElectronics, 'synthetic-electronics-suppliers\\.json');
+    // An earlier step may have said where you are already: it is kept in the workspace folder.
+    const where = view.getByRole('textbox', { name: 'Your location' });
+    if (!(await where.inputValue())) {
+      await where.fill('40.0151, -105.2699');
+      await view.getByRole('button', { name: 'Set' }).click();
+    }
+    await expect(view.getByRole('list', { name: 'Shops on the map' }).getByRole('listitem').first()).toContainText('Synthetic Board and Driver Supply');
+
+    // The kinds of store, from the parts and the wiring, and the stores of those kinds you keep.
+    const buy = view.getByRole('region', { name: 'Where to buy', exact: true });
+    const group = (label: string) => buy.getByRole('article', { name: `Where to buy ${label}` });
+    await expect(group('controller boards')).toContainText('May be sold at electronics suppliers.');
+    await expect(group('stepper drivers')).toContainText('May be sold at electronics suppliers.');
+    await expect(group('power supplies')).toContainText('May be sold at electronics suppliers and electrical suppliers.');
+    await expect(group('wire')).toContainText('May be sold at electronics suppliers, electrical suppliers and hardware stores.');
+    await expect(group('wire')).toContainText(/cut length/);
+    await expect(group('wire').getByRole('list', { name: 'Wire to buy' }).getByRole('listitem').first()).toContainText(/\d+ AWG \w+ wire: /);
+    await expect(group('connectors').getByRole('list', { name: 'Connectors to buy' })).toContainText(/, 3 pins: 2 pieces/);
+    const supply = group('power supplies').getByRole('list', { name: 'Nearest stores for power supplies' });
+    await expect(supply.getByRole('listitem').first()).toContainText('Synthetic Board and Driver Supply (test data)');
+    await expect(supply.getByRole('listitem').first()).toContainText('Electronics supplier');
+    await expect(supply.getByRole('listitem').first().getByRole('link', { name: 'Call +1 555 0103' })).toHaveAttribute('href', 'tel:+15550103');
+    await expect(supply.getByRole('listitem').nth(1)).toContainText('Synthetic Switch and Fuse Counter (test data)');
+    await expect(buy).not.toContainText(/in stock\b(?! or)|available now/i);
+
+    // Ranked with how an order reaches you: the electronics supplier offers pickup and delivery, the electrical one only delivery.
+    const ranked = view.getByRole('list', { name: /shops ranked/i });
+    const electronics = ranked.getByRole('listitem').filter({ hasText: 'Synthetic Board and Driver Supply' });
+    await expect(electronics).toContainText('Electronics supplier');
+    await expect(electronics.getByRole('link', { name: 'Email orders@boards.example.invalid' })).toHaveAttribute('href', 'mailto:orders@boards.example.invalid');
+    await expect(electronics.getByText('yes, Weekdays 10 to 17')).toBeVisible();
+    await expect(electronics).toContainText('Sold over the counter, not matched to your custom parts');
+    await expect(ranked.getByRole('listitem').filter({ hasText: 'Synthetic Switch and Fuse Counter' })).toContainText('Electrical supplier');
+    await view.getByRole('radio', { name: 'Electronics suppliers' }).check();
+    await expect(ranked.getByRole('listitem')).toHaveCount(1);
+    await view.getByRole('radio', { name: 'All' }).check();
+
+    expect(outside, 'finding where to buy must not reach outside this computer').toEqual([]);
+    page.off('request', watch);
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await leaveWorkspace(context);
+  },
+});
+
+/** The budget is Not checked until a rate is entered for its currency, then Pass or Fail from the list prices, labelled. */
+export const budgetRate = (id: string): Step => ({
+  id: `${id}.budget`,
+  title: 'A budget in euros reads Not checked until a rate is entered once for the project, then Pass or Fail from the list prices, labelled as an estimate',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const trigger = page.getByRole('button', { name: /^Switch project/ });
+    const menu = page.getByRole('menu', { name: 'Projects' });
+    const first = (await trigger.getAttribute('aria-label'))!.replace('Switch project, ', '');
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: 'New project…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill(`${id} budget`);
+    await dialog.getByRole('textbox', { name: 'Project purpose' }).fill('A bearing rig for a classroom with a budget of 5 EUR');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(trigger).toContainText(`${id} budget`);
+    const queue = page.getByRole('region', { name: 'Project charter' });
+    await queue.getByRole('article', { name: 'Budget: 5 EUR', exact: true }).getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(page.getByText('Accepted Budget: 5 EUR.').first()).toBeVisible();
+
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, `${id} budget rig`);
+    await documentCommand(page, 'Standard parts').click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(library, '608', /608ZZ/);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+    await saveDocumentNamed(context, `${id} budget rig`);
+
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const row = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Parts at list prices against the budget' }) });
+    const need = checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Budget', exact: true }) });
+    const form = checks.getByRole('form', { name: 'Budget rate' });
+
+    // No rate: not checked, never Pass, and it says where to enter one.
+    await expect(row).toContainText('Not checked');
+    await expect(row).toContainText('Nothing converts between them until you say what 1 EUR is in dollars');
+    await expect(need).toContainText('Not checked');
+    await expect(form).toContainText('There is no built-in rate');
+    const field = form.getByRole('textbox', { name: '1 EUR is how many US dollars' });
+    await field.fill('0');
+    await form.getByRole('button', { name: 'Set' }).click();
+    await expect(form.getByRole('alert')).toContainText('Enter what 1 EUR is in US dollars');
+    await expect(row).toContainText('Not checked');
+
+    // A rate of 1 makes the budget $5.00 and it passes; 0.25 makes it $1.25, under the $1.74 bearing, and it fails. The figures say what they rest on.
+    await field.fill('1');
+    await form.getByRole('button', { name: 'Set' }).click();
+    await expect(row).toContainText('Pass');
+    await expect(row).toContainText('$1.74 at list prices, within the budget of $5.00 (5 EUR)');
+    await expect(row).toContainText(/a floor/);
+    await expect(need).toContainText('Pass');
+    await row.getByText('How it was worked out').click();
+    await expect(row).toContainText('1 EUR = 1 US dollars');
+    await expect(row).toContainText('an estimate from list prices, not a quote');
+    await field.fill('0.25');
+    await form.getByRole('button', { name: 'Set' }).click();
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText('already over the budget of $1.25 (5 EUR)');
+    await expect(need).toContainText('Fail');
+
+    // The rate is kept in the project.
+    await page.reload();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(checks.getByRole('form', { name: 'Budget rate' }).getByRole('textbox')).toHaveValue('0.25');
+    await checks.getByRole('form', { name: 'Budget rate' }).getByRole('button', { name: 'Clear' }).click();
+    await expect(row).toContainText('Not checked');
+
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: first }).click();
+    await expect(trigger).toContainText(first);
     await leaveWorkspace(context);
   },
 });
