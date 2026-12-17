@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { stringify } from 'yaml';
-import { budgetProblems } from './gate/budget';
+import { budgetProblems, unrunGateFiles } from './gate/budget';
 import { ratchetProblems, requiredStepIds, type Ledger } from './gate/ratchet';
 import { journeys } from './journeys';
 
@@ -34,9 +34,26 @@ test('the ratchet rejects demotions, removals and unlisted promotions', () => {
   expect(ratchetProblems(fixture, ledger(['a'], { gone: 'a' }), ledger(['a', 'gone']))).toEqual([]);
 });
 
-test('every journey has a CI job with room to spare', () => {
+test('every journey and gate file has a CI job, with room to spare', () => {
   const workflow = readFileSync(resolve(import.meta.dirname, '../.github/workflows/ci.yml'), 'utf8');
   expect(budgetProblems(journeys, workflow)).toEqual([]);
+  const gateFiles = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.gate.ts'))
+    .map((file) => `e2e/${file.split(sep).join('/')}`);
+  expect(gateFiles).toContain('e2e/workspace-scroll.gate.ts');
+  expect(unrunGateFiles(gateFiles, workflow)).toEqual([]);
+});
+
+test('the gate file check names a gate file that no job runs', () => {
+  const workflow = stringify({ jobs: { 'design-gate-journey': { strategy: { matrix: { include: [
+    { journey: 'arm', limit_minutes: 11, step_minutes: 13 },
+    { journey: 'ratchet', limit_minutes: 3, step_minutes: 5, files: 'e2e/ratchet.gate.ts  e2e/workspace-scroll.gate.ts' },
+  ] } } } } });
+  const files = ['e2e/design-acceptance.gate.ts', 'e2e/ratchet.gate.ts', 'e2e/workspace-scroll.gate.ts'];
+
+  expect(unrunGateFiles(files, workflow)).toEqual([]);
+  expect(unrunGateFiles([...files, 'e2e/new/foo.gate.ts'], workflow)).toEqual([expect.stringContaining('e2e/new/foo.gate.ts')]);
+  expect(unrunGateFiles(files, 'name: CI\non: push\n')).toEqual([expect.stringContaining('e2e/ratchet.gate.ts'), expect.stringContaining('e2e/workspace-scroll.gate.ts')]);
 });
 
 test('the budget check names a missing job, a missing figure and a job without room', () => {

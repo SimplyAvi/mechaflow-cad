@@ -100,3 +100,14 @@ export function budgetProblems(journeys: Journey[], workflow: string): string[] 
   }
   return problems;
 }
+
+/** The gate file every journey entry runs (`GATE_FILES` in ci.yml when an entry names no `files`). */
+export const JOURNEY_FILE = 'e2e/design-acceptance.gate.ts';
+
+/** One message per gate file, as a path from the repository root, that no matrix entry of the journey job runs. */
+export function unrunGateFiles(gateFiles: string[], workflow: string): string[] {
+  const run = new Set([JOURNEY_FILE, ...journeyJobs(workflow).flatMap((job) => job.files?.split(/\s+/) ?? [])]);
+  return gateFiles
+    .filter((file) => !run.has(file))
+    .map((file) => `No job runs ${file}: name it in the files of a matrix entry of the design-gate-journey job in .github/workflows/ci.yml.`);
+}
