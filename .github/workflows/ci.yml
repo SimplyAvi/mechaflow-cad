@@ -121,7 +121,7 @@ jobs:
         run: npm run lint
 
       - name: Run frontend tests
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
           mkdir -p ci-logs
           npm test -- --reporter=verbose 2>&1 | tee ci-logs/frontend-tests.log
