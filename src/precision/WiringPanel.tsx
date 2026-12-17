@@ -396,7 +396,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
             <strong>{instance.name}</strong>
             <span>{ports.length ? ports.map(item => `${item.port.name}: ${item.port.pins.join(', ')}`).join(' · ') : 'No connectors'}</span>
             {ports.filter(item => pinoutOf(item.port)).map(item => <span key={item.portId} className="wiring-pinout">
-              {ports.length > 1 ? `${item.port.name}: ` : ''}{pinoutOf(item.port)!.pinout === 'published' ? 'Pinout from the maker’s listing' : 'Generic pinout, check your motor’s datasheet'}
+              {ports.length > 1 ? `${item.port.name}: ` : ''}{pinoutOf(item.port)!.pinout === 'published' ? 'Pinout from the maker’s listing' : 'Generic pinout, check the maker’s datasheet'}
               {' '}<button type="button" className="wiring-basis-toggle" aria-expanded={basis === item.portId} aria-label={`What the ${item.port.name} pinout of ${instance.name} rests on`}
                 onClick={() => setBasis(basis === item.portId ? null : item.portId)}>{basis === item.portId ? 'Hide' : 'Why'}</button>
               {basis === item.portId && <span role="note" className="wiring-basis">{pinoutOf(item.port)!.basis}

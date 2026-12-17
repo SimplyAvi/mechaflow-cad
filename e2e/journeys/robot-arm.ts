@@ -81,6 +81,7 @@ export const robotArm: Journey = {
     shared.standardParts('arm'),
     shared.partPictures('arm'),
     shared.electricalRatings('arm'),
+    shared.electronicsLibrary('arm'),
     shared.selectionCheck('arm'),
     shared.checksPanel('arm'),
     shared.standardFasteners('arm'),

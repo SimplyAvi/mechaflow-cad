@@ -34,7 +34,7 @@ describe('library motors in the Wiring panel', () => {
 
   it('says a stepper’s pinout is generic, and what it rests on when asked', () => {
     const panel = show(insertItem(assemblyOf([driver(), [0, 0, 0]]), 'motor-nema17-17hs19-2004s1'));
-    expect(panel.getByText(/Generic pinout, check your motor’s datasheet/)).toBeTruthy();
+    expect(panel.getByText(/Generic pinout, check the maker’s datasheet/)).toBeTruthy();
     const why = panel.getByRole('button', { name: /What the Motor leads pinout of .* rests on/ });
     expect(why.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(why);

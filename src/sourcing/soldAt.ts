@@ -15,6 +15,14 @@ export const mayBeSoldAt: Readonly<Record<Category, { types: readonly StoreType[
   washer: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['washer', 'fastener'] },
   bearing: { types: ['trade', 'hardware'], note: 'Trade and industrial suppliers are the usual place; a hardware store may carry a few common sizes.', words: ['bearing'] },
   motor: { types: ['trade'], note: 'Stepper and servo motors are usually bought from a trade or electronics supplier rather than a hardware store, and the online lookup does not search for electronics suppliers.', words: ['motor'] },
+  controller: { types: ['trade'], note: 'Boards are usually bought from an electronics supplier or a maker shop. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for electronics suppliers.', words: ['electronic', 'board', 'arduino'] },
+  driver: { types: ['trade'], note: 'Stepper drivers are usually bought from an electronics supplier or a maker shop. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for electronics suppliers.', words: ['electronic', 'driver', 'stepper'] },
+  supply: { types: ['trade'], note: 'Power supplies are usually bought from an electronics or electrical supplier. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for them.', words: ['electronic', 'electrical', 'power supply'] },
+  converter: { types: ['trade'], note: 'Converters are usually bought from an electronics supplier or a maker shop. This list has no store type for those yet, so a trade supplier is the nearest, and the online lookup does not search for electronics suppliers.', words: ['electronic', 'converter', 'regulator'] },
+  estop: { types: ['trade'], note: 'Emergency stops are usually bought from an electrical or industrial controls supplier. This list has no store type for those yet, so a trade supplier is the nearest.', words: ['electrical', 'switch', 'stop'] },
+  relay: { types: ['trade'], note: 'Relays are usually bought from an electronics or electrical supplier. This list has no store type for those yet, so a trade supplier is the nearest.', words: ['electronic', 'electrical', 'relay'] },
+  'limit-switch': { types: ['trade', 'hardware'], note: 'Limit switches are sold by electronics and electrical suppliers, and some by hardware stores. This list has no store type for the first yet, so a trade supplier is the nearest.', words: ['electronic', 'electrical', 'switch'] },
+  fuse: { types: ['hardware', 'trade'], note: 'Blade fuses are sold by hardware and auto parts stores and by electrical suppliers; the holder is bought with them.', words: ['fuse', 'electrical'] },
 };
 
 export interface BuyGroup {
@@ -27,7 +35,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly Category[] = ['screw', 'nut', 'washer', 'bearing', 'motor'];
+const order: readonly Category[] = ['screw', 'nut', 'washer', 'bearing', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse'];
 
 /** The standard parts of a design, grouped by what they are. */
 export function buyGroups(standard: readonly BomLine[]): BuyGroup[] {

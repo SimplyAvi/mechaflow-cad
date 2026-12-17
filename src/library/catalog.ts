@@ -64,8 +64,16 @@ export const usd = (value: number): string => new Intl.NumberFormat('en-US', {
 export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
-export type Category = 'screw' | 'nut' | 'washer' | 'bearing' | 'motor';
-export const categoryLabels: Record<Category, string> = { screw: 'Screws', nut: 'Nuts', washer: 'Washers', bearing: 'Bearings', motor: 'Motors' };
+export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse';
+export type Category = 'screw' | 'nut' | 'washer' | 'bearing' | 'motor' | ElectronicsCategory;
+export const categoryLabels: Record<Category, string> = {
+  screw: 'Screws', nut: 'Nuts', washer: 'Washers', bearing: 'Bearings', motor: 'Motors',
+  controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
+  estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
+};
+/** The parts that make an arm run rather than hold it together: boards, supplies, switches and protection. */
+export const electronicsCategories: readonly ElectronicsCategory[] = ['controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse'];
+export const isElectronics = (category: Category): category is ElectronicsCategory => (electronicsCategories as readonly string[]).includes(category);
 
 /** Where a motor's wires leave its body, and the pins at that point. A connector's pins
  * are the ends a wire can be run to; the point is where that wire meets the body. */
@@ -77,7 +85,7 @@ export interface LibraryConnector {
   pins: string[];
   /** What each pin is, in the maker's words, when it says. */
   pinNotes?: string[];
-  /** `published` when the maker's own listing gives these pins; `generic` when they are the usual ones for this kind of motor. */
+  /** `published` when the maker's own listing gives these pins; `generic` when they are the usual ones for this kind of part. */
   pinout: 'published' | 'generic';
   /** What the pinout rests on and what it leaves out. */
   basis: string;
@@ -102,7 +110,7 @@ export interface LibraryItem {
   facts: [string, string][];
   /** A simplified envelope: the sizes that matter for fit, not the maker's model. */
   geometry: PrimitiveFeature;
-  /** Where a wire can end on this part. Motors have them; screws, nuts and bearings do not. */
+  /** Where a wire can end on this part. Motors and electronics have them; screws, nuts and bearings do not. */
   connectors?: LibraryConnector[];
   color: string;
   ratings: Rating[];
@@ -290,7 +298,54 @@ function motors(): LibraryItem[] {
   });
 }
 
-export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...bearings(), ...motors()];
+interface ElectronicsData {
+  itemId: string; version: string; category: string; name: string; designation: string;
+  massG: number | null; massSourceId: string | null;
+  envelope: { kind: 'box'; sizeMm: number[]; note?: string } | { kind: 'stack'; baseMm: number; sections: [shape: 'circle' | 'hexagon' | 'square', sizeMm: number, lengthMm: number, boreMm?: number][]; note?: string };
+  facts: [string, string][];
+  ratings: Rating[];
+  connectors: (Omit<LibraryConnector, 'pinout' | 'atMm' | 'directionAxis'> & { pinout: string; atMm: number[]; directionAxis: number[] })[];
+  sourceIds: string[];
+  price: PriceData | null;
+}
+const BOARD = '#2f6b57', SUPPLY = '#8d98a6', SWITCH = '#3b4656', STOP = '#c0392b', FUSE = '#d4a017', RELAY = '#2b4a7a';
+const electronicsColor: Record<ElectronicsCategory, string> = {
+  controller: BOARD, driver: BOARD, supply: SUPPLY, converter: BOARD, estop: STOP, relay: RELAY, 'limit-switch': SWITCH, fuse: FUSE,
+};
+const vec3 = (values: number[]): Vec3 => [values[0], values[1], values[2]];
+const sizeText = (sizeMm: number[]) => `${sizeMm.join(' × ')} mm`;
+
+/** Boards, supplies, switches and protection. Each carries its connectors, with the pins the maker's own page or drawing
+ * gives, and a simplified envelope: a box centred on the origin, or a panel part drawn from its mounting plane. */
+function electronics(): LibraryItem[] {
+  return (data.electronics as unknown as ElectronicsData[]).map((part): LibraryItem => {
+    const { envelope } = part;
+    const geometry: PrimitiveFeature = envelope.kind === 'box'
+      ? { kind: 'box', size: vec3(envelope.sizeMm) }
+      : stack(envelope.baseMm, ...envelope.sections);
+    const category = part.category as ElectronicsCategory;
+    return withSources({
+      itemId: part.itemId, version: part.version, category,
+      name: part.name, designation: part.designation,
+      facts: [
+        ['Envelope', envelope.kind === 'box' ? sizeText(envelope.sizeMm) : envelope.sections.map(([shape, size, length]) => `${shape === 'circle' ? 'Ø' : ''}${size}${shape === 'square' ? ' square' : ''} × ${length} mm`).join(', then ')],
+        ...envelope.note ? [['Envelope basis', envelope.note] as [string, string]] : [],
+        ...part.facts,
+      ],
+      geometry,
+      connectors: part.connectors.map((connector): LibraryConnector => ({
+        ...connector, pinout: connector.pinout as LibraryConnector['pinout'], atMm: vec3(connector.atMm), directionAxis: vec3(connector.directionAxis),
+      })),
+      color: electronicsColor[category],
+      ratings: part.ratings,
+      price: price(part.price),
+      mass: part.massG === null ? null : massOf(part.massG, part.massSourceId!),
+      sourceIds: [...new Set([...part.sourceIds, ...part.connectors.map(connector => connector.sourceId)])],
+    });
+  });
+}
+
+export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...bearings(), ...motors(), ...electronics()];
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId);

@@ -112,7 +112,7 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
           {item.connectors.map(connector => <li key={connector.id}>
             <p><span>{connector.name}</span><strong>{connector.pins.join(', ')}</strong></p>
             <p className="parts-basis">
-              {connector.connector}. {connector.pinout === 'published' ? 'Pinout from the maker’s listing.' : 'Generic pinout, check your motor’s datasheet.'} {connector.basis} <Source id={connector.sourceId} />
+              {connector.connector}. {connector.pinout === 'published' ? 'Pinout from the maker’s listing.' : 'Generic pinout, check the maker’s datasheet.'} {connector.basis} <Source id={connector.sourceId} />
             </p>
           </li>)}
         </ul>
@@ -298,6 +298,9 @@ const asked: Record<LibraryItem['category'], LoadQuantity[]> = {
   washer: ['axialN'],
   bearing: ['radialN', 'axialN', 'speedRpm'],
   motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
+  // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
+  controller: ['temperatureC'], driver: ['temperatureC'], supply: ['temperatureC'], converter: ['temperatureC'],
+  estop: ['temperatureC'], relay: ['temperatureC'], 'limit-switch': ['temperatureC'], fuse: ['temperatureC'],
 };
 /** A field's label names the unit it is read in, in the project's unit system. */
 const fieldLabel = (quantity: LoadQuantity, units: Units) => {

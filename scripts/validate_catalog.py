@@ -28,6 +28,9 @@ STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
 SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
 RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC", "voltageV", "currentA", "powerW"}
 ELECTRICAL_QUANTITIES = {"voltageV", "currentA", "powerW"}
+ELECTRONICS_CATEGORIES = {"controller", "driver", "supply", "converter", "estop", "relay", "limit-switch", "fuse"}
+# A library records what a maker or distributor publishes about a part, never whether anyone has it to sell.
+STOCK_CLAIM_RE = re.compile(r"in stock|out of stock|stock level|back-?order|availability|available now|ships (today|in)|lead time", re.IGNORECASE)
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BACKEND_JOB_TYPES = {
@@ -309,6 +312,8 @@ def validate_standard_parts(errors: list[str]) -> None:
 
     parts = object_list(library.get("bearings"), "standard bearings", errors)
     parts += object_list(library.get("motors"), "standard motors", errors)
+    electronics = object_list(library.get("electronics"), "standard electronics", errors)
+    parts += electronics
     item_ids = [part.get("itemId") for part in parts]
     ensure(len(item_ids) == len(set(item_ids)), "standard parts lists an itemId twice", errors)
     for part in parts:
@@ -340,11 +345,55 @@ def validate_standard_parts(errors: list[str]) -> None:
                 ensure("peak" not in rating, f"{label} rating {rating.get('label')}: only a current or power is peak", errors)
         ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
 
+    sources_by_id = {source.get("id"): source for source in library.get("sources", []) if isinstance(source, dict)}
+    for part in electronics:
+        validate_electronics_part(part, sources_by_id, errors)
+
     kinds = load_json(SYSTEM_TEMPLATES).get("standardItems", {})
     for kind, fitting in library.get("templateItems", {}).items():
         ensure(kind in kinds, f"standard parts fill an unknown template item: {kind}", errors)
         for item_id in string_list(fitting, f"standard parts templateItems {kind}", errors):
             ensure(item_id in item_ids, f"template item {kind} names a missing part: {item_id}", errors)
+
+
+def validate_electronics_part(part: dict[str, Any], sources: dict[Any, Any], errors: list[str]) -> None:
+    """An electronics part carries a published source, a picture's envelope, and wired connectors that say what their pins rest on."""
+    label = f"standard electronics {part.get('itemId')}"
+    ensure(part.get("category") in ELECTRONICS_CATEGORIES, f"{label} has an unknown category: {part.get('category')}", errors)
+    string_value(part.get("name"), f"{label} name", errors)
+    string_value(part.get("designation"), f"{label} designation", errors)
+    # Every item cites a published page: its sources have a link and the day it was read.
+    cited = [sources.get(source_id) for source_id in part.get("sourceIds", [])]
+    ensure(bool(cited) and all(isinstance(source, dict) for source in cited), f"{label} cites no source", errors)
+    for source in cited:
+        if isinstance(source, dict):
+            ensure(str(source.get("url", "")).startswith("https://"), f"{label} source {source.get('id')} needs an https link", errors)
+            ensure(bool(DATE_RE.match(str(source.get("retrievedOn", "")))), f"{label} source {source.get('id')} needs a retrievedOn date", errors)
+    # An envelope the picture and the fit check are drawn from.
+    envelope = part.get("envelope") or {}
+    if envelope.get("kind") == "box":
+        size = envelope.get("sizeMm", [])
+        ensure(len(size) == 3 and all(isinstance(value, (int, float)) and value > 0 for value in size), f"{label} envelope needs three positive sizes", errors)
+    elif envelope.get("kind") == "stack":
+        ensure(bool(envelope.get("sections")), f"{label} envelope needs sections", errors)
+    else:
+        errors.append(f"{label} needs a box or stack envelope")
+    ensure(part.get("price") is None or isinstance(part.get("price"), dict), f"{label} price is a price or null", errors)
+    connectors = object_list(part.get("connectors"), f"{label} connectors", errors)
+    ensure(bool(connectors), f"{label} needs a connector with pins", errors)
+    for connector in connectors:
+        where = f"{label} connector {connector.get('id')}"
+        pins = string_list(connector.get("pins"), f"{where} pins", errors)
+        ensure(bool(pins) and len(pins) == len(set(pins)), f"{where} needs pins with distinct names", errors)
+        if "pinNotes" in connector:
+            ensure(len(connector["pinNotes"]) == len(pins), f"{where} has a note for every pin or none", errors)
+        ensure(connector.get("pinout") in {"published", "generic"}, f"{where} pinout is published or generic", errors)
+        string_value(connector.get("basis"), f"{where} basis", errors)
+        ensure(connector.get("sourceId") in sources, f"{where} names a missing source: {connector.get('sourceId')}", errors)
+        for field in ("atMm", "directionAxis"):
+            ensure(isinstance(connector.get(field), list) and len(connector[field]) == 3, f"{where} needs {field} as three numbers", errors)
+    # No stock claim anywhere in what is recorded.
+    ensure(not STOCK_CLAIM_RE.search(json.dumps(part, ensure_ascii=False)), f"{label} makes a stock or availability claim", errors)
 
 
 def validate_integration_adapters(errors: list[str]) -> tuple[set[str], dict[str, AdapterContract]]:

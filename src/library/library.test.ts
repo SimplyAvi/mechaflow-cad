@@ -22,8 +22,11 @@ const reopened = <T extends AssemblyDocument | PartDocument>(document: T) =>
   openDocument(JSON.parse(JSON.stringify(saveDocument(document)))).document;
 
 describe('loading the library', () => {
-  it('holds screws, nuts, washers, bearings and motors, each pinned by id and version', () => {
-    expect(new Set(items.map(entry => entry.category))).toEqual(new Set(['screw', 'nut', 'washer', 'bearing', 'motor']));
+  it('holds screws, nuts, washers, bearings, motors and electronics, each pinned by id and version', () => {
+    expect(new Set(items.map(entry => entry.category))).toEqual(new Set([
+      'screw', 'nut', 'washer', 'bearing', 'motor',
+      'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse',
+    ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
     expect(items.every(entry => entry.version && entry.name && entry.designation)).toBe(true);
   });
@@ -54,7 +57,10 @@ describe('loading the library', () => {
   it('carries a published mass, and none where the source leaves the size blank', () => {
     expect(item('iso4762-m5x16-8.8').mass).toEqual({ g: 3.45, sourceId: 'aspen-din912' });
     expect(item('motor-nema17-17hs19-2004s1').facts).toContainEqual(['Mass', '390 g']);
-    expect(items.filter(entry => !entry.mass).map(entry => entry.itemId)).toEqual(['iso4762-m5x8-8.8', 'iso4762-m8x12-8.8']);
+    // The emergency stop, one limit switch and the fuse have no mass on the sheets used; the electronics say so rather than guess.
+    expect(items.filter(entry => !entry.mass).map(entry => entry.itemId)).toEqual([
+      'iso4762-m5x8-8.8', 'iso4762-m8x12-8.8', 'estop-maple-pbs113', 'limit-switch-pololu-1403', 'fuse-eaton-atc-10',
+    ]);
   });
 
   it('expands fastener families from their size tables', () => {

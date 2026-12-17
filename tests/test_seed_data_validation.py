@@ -60,6 +60,35 @@ class SeedDataValidationTest(unittest.TestCase):
                     validate_catalog.validate_standard_parts(errors)
                 self.assertTrue(any(message in error for error in errors), errors)
 
+    def test_standard_electronics_must_be_sourced_pinned_and_free_of_stock_claims(self) -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import validate_catalog
+
+        library = self.load_json("data/standard-parts.seed.json")
+        part = lambda data: data["electronics"][0]
+        breakages = {
+            "cites no source": lambda data: part(data).update(sourceIds=[]),
+            "needs a retrievedOn date": lambda data: data["sources"][[s["id"] for s in data["sources"]].index(part(data)["sourceIds"][0])].pop("retrievedOn"),
+            "needs an https link": lambda data: data["sources"][[s["id"] for s in data["sources"]].index(part(data)["sourceIds"][0])].update(url="http://example.com/"),
+            "needs a box or stack envelope": lambda data: part(data).update(envelope={"kind": "sphere"}),
+            "needs a connector with pins": lambda data: part(data).update(connectors=[]),
+            "needs pins with distinct names": lambda data: part(data)["connectors"][0].update(pins=["D1", "D1"]),
+            "pinout is published or generic": lambda data: part(data)["connectors"][0].update(pinout="verified"),
+            "names a missing source": lambda data: part(data)["connectors"][0].update(sourceId="nowhere"),
+            "has an unknown category": lambda data: part(data).update(category="gadget"),
+            "makes a stock or availability claim": lambda data: part(data)["facts"].append(["Supply", "In stock at the maker"]),
+        }
+        for message, breakage in breakages.items():
+            with self.subTest(message), tempfile.TemporaryDirectory() as folder:
+                broken = copy.deepcopy(library)
+                breakage(broken)
+                path = Path(folder) / "standard-parts.json"
+                path.write_text(json.dumps(broken), encoding="utf-8")
+                errors: list[str] = []
+                with patch.object(validate_catalog, "STANDARD_PARTS", path):
+                    validate_catalog.validate_standard_parts(errors)
+                self.assertTrue(any(message in error for error in errors), errors)
+
     def test_handoff_preserves_catalog_license_gate(self) -> None:
         designs = {item["id"]: item for item in self.load_json("catalog/reference-designs/reference-designs.seed.json")}
         handoff = self.load_json("data/backend-frontend-handoff.seed.json")

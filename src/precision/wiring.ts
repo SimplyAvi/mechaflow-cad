@@ -14,9 +14,10 @@ export const defaultGauge: Record<SignalType, number> = { power: 20, ground: 20,
 /** What a pin label says the pin carries. A guess the user can change. */
 export function signalOf(pin: string): SignalType {
   const name = pin.toUpperCase().replace(/[\s_.]/g, '');
-  if (/^(0V|V-|VSS|COM|-)$/.test(name) || /GND|GROUND/.test(name)) return 'ground';
+  // A supply's own terminals (-V, FG for a frame ground) are named the way its maker names them.
+  if (/^(0V|V-|-V|VSS|COM|-|FG)$/.test(name) || /GND|GROUND/.test(name)) return 'ground';
   // Supply rails, a sensor's supply, and the phases of a motor, which carry its current.
-  if (/^(\+|V\+|B\+|VCC|VDD|VIN|VBUS|VBAT|VM|VMOT|PWR|\+?\d+(\.\d+)?V\d*)$/.test(name) || /^(M[12+-]|[AB][+-])$/.test(name) || /^[A-Z]+(VCC|VDD)$/.test(name)) return 'power';
+  if (/^(\+|\+V|V\+|B\+|VCC|VDD|VIN|VOUT|VRP|VBUS|VBAT|VM|VMOT|PWR|AC\/[LN]|\+?\d+(\.\d+)?V\d*)$/.test(name) || /^(M[12+-]|[AB][+-])$/.test(name) || /^[A-Z]+(VCC|VDD)$/.test(name)) return 'power';
   if (/^(TX|RX|SDA|SCL|CANH|CANL|MOSI|MISO|SCK|D\+|D-|RS485[AB]?)\d*$/.test(name)) return 'data';
   return 'signal';
 }
