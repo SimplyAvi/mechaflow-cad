@@ -4,16 +4,34 @@
  * would need a source and a day. Until a rate is entered the check reads Not checked, never Pass.
  *
  * What is counted is the priced standard parts, and the row says what it leaves out: pieces with no price,
- * the parts you make, the wire and connectors, shipping and tax. A total over the budget already fails;
- * one under it passes for what is counted, which the row says is a floor. */
+ * the parts you make, the wire and connectors, shipping and tax. A total over the budget already fails: a
+ * lower bound that is over the limit is a result. A total under it is only a lower bound until every planned
+ * standard part is placed and priced, so before that the row reads Not checked ("within budget so far"), never
+ * Pass. */
 
 import { billOfMaterials } from '../library/bom';
 import { usd } from '../library/catalog';
+import { isStandardPart, referenceTo, resolvePart, sameReference, type AssemblyDocument } from '../precision/documents';
+import { nodeInstances } from '../precision/nodeParts';
+import { plannedParts } from '../precision/massProperties';
+import { itemFor, type LibraryView } from '../library/view';
 import type { CheckEntry, CheckProvider, NeedId } from './types';
 
 const SOURCE = 'List prices in the library, in US dollars, without shipping or tax; the currency rate is the one you entered';
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const rate = (value: number) => Number(value.toPrecision(4)).toString();
+
+/** The planned standard parts that are not both placed and priced: a part node bought off the shelf, with no
+ * library part chosen, nothing placed for it, or a placed part the library has no price for. */
+function unpricedPlan(document: AssemblyDocument, library: LibraryView): { planned: number; left: string[]; unpricedPlaced: number } {
+  const nodes = plannedParts(document).filter(node => {
+    const pinned = document.parts.find(part => sameReference(referenceTo(part), node.part!));
+    return pinned && isStandardPart(pinned);
+  });
+  const unpriced = (node: (typeof nodes)[number]) => nodeInstances(document, node).filter(instance => !itemFor(resolvePart(document, instance.reference), library)?.price).length;
+  const left = nodes.filter(node => !nodeInstances(document, node).length || unpriced(node)).map(node => node.name);
+  return { planned: nodes.length, left, unpricedPlaced: nodes.reduce((sum, node) => sum + unpriced(node), 0) };
+}
 
 export const budget: CheckProvider = {
   id: 'budget',
@@ -63,11 +81,27 @@ export const budget: CheckProvider = {
         `Left out of the total: ${left.join('; ')}. It is an estimate from list prices, not a quote.`,
       ],
     };
+    const { planned, left: unplaced, unpricedPlaced } = unpricedPlan(document, library);
+    // Pieces with no price that stand for a planned part are already named above; these are the ones placed beyond the plan.
+    const unpricedStandard = standard.filter(line => line.totalUsd === null).reduce((sum, line) => sum + line.quantity, 0) - unpricedPlaced;
     const counted = `The priced standard parts come to ${usd(total)} at list prices`;
+    const against = `${usd(budgetUsd)}${currency === 'USD' ? '' : ` (${stateds})`}`;
     if (total > budgetUsd) {
-      return [{ ...base, state: 'fail', working, why: `${counted}, already over the budget of ${usd(budgetUsd)}${currency === 'USD' ? '' : ` (${stateds})`}, before what is left out.`,
+      return [{ ...base, state: 'fail', working, why: `${counted}, already over the budget of ${against}, before what is left out.`,
         fix: 'Choose cheaper standard parts, use fewer of them, or raise the budget.' }];
     }
-    return [{ ...base, state: 'pass', working, why: `${counted}, within the budget of ${usd(budgetUsd)}${currency === 'USD' ? '' : ` (${stateds})`}. That is a floor: ${left.join(' and ')} are not in it.` }];
+    // Under the budget is only a lower bound until every planned standard part is placed and priced.
+    if (unplaced.length || unpricedStandard > 0) {
+      const shown = unplaced.length > 3 ? `${unplaced.slice(0, 3).join(', ')} and ${unplaced.length - 3} more` : unplaced.join(', ');
+      const open = [
+        ...unplaced.length ? [`${unplaced.length} of ${plural(planned, 'planned standard part')} ${unplaced.length === 1 ? 'is' : 'are'} not placed and priced (${shown})`] : [],
+        ...unpricedStandard > 0 ? [`${plural(unpricedStandard, 'placed standard piece')} ${unpricedStandard === 1 ? 'has' : 'have'} no price`] : [],
+      ];
+      return [{ ...base, state: 'not-checked', working,
+        why: `Within budget so far: ${counted.replace(/^The/, 'the')}, under the budget of ${against}, but ${open.join(' and ')}. A total that leaves out parts says nothing yet about the whole design.`,
+        fix: 'Place and price every planned standard part; the check can pass only when none is missing.' }];
+    }
+    const every = planned ? `all ${plural(planned, 'planned standard part')} are` : 'every placed standard part is';
+    return [{ ...base, state: 'pass', working, why: `${counted}, within the budget of ${against}, and ${every} placed and priced. Not in it: ${left.join(' and ')}.` }];
   },
 };

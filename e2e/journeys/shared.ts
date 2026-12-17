@@ -4711,7 +4711,10 @@ export const budgetRate = (id: string): Step => ({
     await form.getByRole('button', { name: 'Set' }).click();
     await expect(row).toContainText('Pass');
     await expect(row).toContainText('$1.74 at list prices, within the budget of $5.00 (5 EUR)');
-    await expect(row).toContainText(/a floor/);
+    // The rig has no plan, and its one bearing is priced, so nothing placed or planned is missing from the total; the row says what is still left out.
+    await expect(row).toContainText('every placed standard part is placed and priced');
+    await expect(row).toContainText(/Not in it:.*shipping and tax/);
+    await expect(row).not.toContainText(/a floor/);
     await expect(need).toContainText('Pass');
     await row.getByText('How it was worked out').click();
     await expect(row).toContainText('1 EUR = 1 US dollars');
