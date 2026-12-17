@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { component, documentCommand, nodePanel, ribbonTab, saveDocumentNamed, treeNode } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, featureTree, nodePanel, ribbonTab, saveDocumentNamed, systemTree, treeNode } from '../journeys/shared';
 import { assembly } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
@@ -22,7 +22,7 @@ const acceptAll = async (page: Page): Promise<void> => {
 };
 
 const openNode = async (page: Page, name: string): Promise<void> => {
-  await treeNode(page, name).click();
+  await (await treeNode(page, name)).click();
   await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
   await page.getByRole('region', { name: 'Active document' }).getByText('Isolated part').waitFor();
 };
@@ -53,9 +53,9 @@ const modelBar = async (context: StepContext, name: string, [length, width, dept
 
 const place = async (context: StepContext, name: string): Promise<void> => {
   const { page, expect } = context;
-  await treeNode(page, name).click();
+  await (await treeNode(page, name)).click();
   await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
-  await expect(component(page, name)).toBeVisible();
+  await expect(await component(page, name)).toBeVisible();
   await beat(page);
 };
 
@@ -260,7 +260,7 @@ export const prove: Actions = {
       await saveDocumentNamed(context, assembly);
     },
     check: async ({ page, expect }) => {
-      for (const name of ['Base plate', 'Upper arm link', 'Forearm link']) await expect(treeNode(page, name)).toContainText('Placed');
+      for (const name of ['Base plate', 'Upper arm link', 'Forearm link']) await expect(await treeNode(page, name)).toContainText('Placed');
     },
   },
   S17: {
@@ -272,15 +272,15 @@ export const prove: Actions = {
       await saveDocumentNamed(context, assembly);
     },
     check: async ({ page, expect }) => {
-      await expect(page.getByRole('region', { name: 'Assembly properties' })).toContainText('Degrees of freedom2');
+      await expect(await assemblySummary(page)).toContainText('Degrees of freedom2');
     },
   },
   S18: {
     actions: async ({ page }) => {
-      await component(page, 'Upper arm link').click();
+      await (await component(page, 'Upper arm link')).click();
       await page.getByRole('combobox', { name: /motion role/i }).selectOption({ label: 'Driven' });
       await beat(page, 1500);
-      const tree = page.getByRole('navigation', { name: 'Feature tree' });
+      const tree = await featureTree(page);
       for (const [joint, degrees] of [['Revolute 1', '35'], ['Revolute 2', '-40']]) {
         await tree.getByRole('button', { name: new RegExp(`^${joint}\\b`) }).click();
         const rotation = page.getByRole('textbox', { name: 'Rotation (°)' });
@@ -314,7 +314,7 @@ export const prove: Actions = {
   S20: {
     actions: async (context) => {
       const { page, expect } = context;
-      await treeNode(page, 'Shoulder motor').click();
+      await (await treeNode(page, 'Shoulder motor')).click();
       await beat(page);
       await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
       const parts = page.getByRole('complementary', { name: 'Standard parts' });
@@ -326,7 +326,7 @@ export const prove: Actions = {
       await parts.getByRole('button', { name: 'Use this part' }).click();
     },
     check: async (context) => {
-      await context.expect(treeNode(context.page, 'Shoulder motor')).toContainText('Placed');
+      await context.expect(await treeNode(context.page, 'Shoulder motor')).toContainText('Placed');
       await saveDocumentNamed(context, assembly);
     },
   },
@@ -334,7 +334,7 @@ export const prove: Actions = {
     actions: async ({ page }) => {
       const parts = page.getByRole('complementary', { name: 'Standard parts' });
       if (!await parts.isVisible()) await documentCommand(page, 'Standard parts').click();
-      await component(page, 'Shoulder motor').click();
+      await (await component(page, 'Shoulder motor')).click();
       if (!await parts.isVisible()) await documentCommand(page, 'Standard parts').click();
       await parts.getByRole('button', { name: 'Check', exact: true }).click();
       await type(parts.getByRole('textbox', { name: /^Torque/ }), '5');
@@ -357,7 +357,7 @@ export const prove: Actions = {
     actions: async (context) => {
       const { page } = context;
       await openNode(page, 'Base plate');
-      await page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^Hole 1/ }).click();
+      await (await featureTree(page)).getByRole('button', { name: /^Hole 1/ }).click();
       await page.getByRole('region', { name: 'Selected feature' }).getByRole('button', { name: 'Edit', exact: true }).click();
       await type(page.getByRole('textbox', { name: /Diameter/ }), '5.5');
       await page.getByRole('button', { name: 'Apply', exact: true }).click();
@@ -366,7 +366,7 @@ export const prove: Actions = {
       await rest(page);
     },
     check: async ({ page, expect }) => {
-      await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('5.5 mm');
+      await expect(await featureTree(page)).toContainText('5.5 mm');
     },
   },
   S22b: {
@@ -374,7 +374,7 @@ export const prove: Actions = {
       const { page, expect } = context;
       await backToDesign(page);
       // The design still holds the older plate, and says so without being asked.
-      const newer = page.getByRole('tree', { name: 'System tree' }).getByRole('button', { name: /update/i }).first();
+      const newer = (await systemTree(page)).getByRole('button', { name: /update/i }).first();
       await expect(newer).toBeVisible();
       await newer.hover();
       await beat(page, 2500);
@@ -385,7 +385,7 @@ export const prove: Actions = {
     },
     check: async (context) => {
       const { page, expect } = context;
-      await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('M5');
+      await expect(await featureTree(page)).toContainText('M5');
       await saveDocumentNamed(context, assembly);
     },
   },

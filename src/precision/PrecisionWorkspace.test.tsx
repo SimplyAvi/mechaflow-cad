@@ -98,7 +98,10 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create blank design' }));
     expect(card()).toHaveTextContent('Assembly');
     expect(screen.getByLabelText('Document name')).toHaveValue('Robot gripper');
-    const requirements = () => screen.getByRole('region', { name: 'Requirements' });
+    const requirements = () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Requirements' }));
+      return screen.getByRole('region', { name: 'Requirements' });
+    };
     expect(requirements()).toHaveTextContent(/Fingers.*You said\s*3/);
     expect(requirements()).toHaveTextContent(/Grip force.*You said.*60 N/);
     click('Save');
@@ -299,7 +302,10 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     return { ...memory, view: await memory.mount() };
   };
   const panel = () => within(screen.getByRole('complementary', { name: 'References' }));
-  const requirements = () => within(screen.getByRole('region', { name: 'Requirements' }));
+  const requirements = () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Requirements' }));
+    return within(screen.getByRole('region', { name: 'Requirements' }));
+  };
   const rule = 'Prompt for an explicit safety factor target';
 
   it('cross-references a requirement, records a reasoned judgement and keeps it across a reload', async () => {

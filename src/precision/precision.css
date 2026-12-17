@@ -115,6 +115,7 @@
 .document-tab-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .precision-app .document-close { min-width: 28px; min-height: 28px; margin-right: 2px; padding: 0; font-size: 17px; line-height: 1; }
 .precision-app .document-tabs :focus-visible { outline-offset: -2px; }
+.document-tabs-label { align-self: center; flex: none; margin: 0 8px 4px 0; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .document-tabs-empty { align-self: center; padding: 0 4px 4px; color: var(--pw-muted); }
 .dirty-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--pw-amber); }
 /* A part is one solid block; an assembly is two. */
@@ -131,14 +132,21 @@
 .precision-dock { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--pw-line); background: var(--pw-surface); }
 
 /* Positioned, so each row's screen-reader text scrolls with its row instead of overflowing the workspace. */
-.feature-tree { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; }
-.precision-app .feature-tree h2 { margin: 0 4px 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.feature-tree { position: relative; padding: 8px 8px 4px; }
+.precision-app .feature-tree h3 { margin: 0 4px 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .feature-tree ul { margin: 0; padding: 0; list-style: none; }
 .feature-tree ul ul { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--pw-line); }
 .tree-row { display: flex; align-items: center; gap: 2px; border-radius: 5px; }
 .tree-row.is-selected { background: #fdf0db; box-shadow: inset 3px 0 0 var(--pw-amber); }
 .precision-app .tree-row .tree-item { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 30px; padding: 3px 6px 3px 8px; text-align: left; }
 .tree-toggle-space { flex: none; width: 40px; }
+/* Opens a component to its features. The row's own button names and selects it. */
+.precision-app .tree-row .tree-expander { display: grid; flex: none; place-items: center; width: 18px; min-height: 30px; padding: 0; color: var(--pw-muted); }
+.tree-expander-space { flex: none; width: 18px; }
+.tree-chevron { width: 0; height: 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid currentColor; transition: transform 90ms ease-out; }
+.tree-chevron.is-open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .tree-chevron { transition: none; } }
+.tree-row.tree-feature { gap: 8px; min-height: 26px; padding: 2px 6px 2px 8px; color: var(--pw-muted); }
 .precision-app .tree-row .tree-toggle { width: 40px; flex: none; min-height: 26px; padding: 1px 6px; color: var(--pw-muted); font-size: 11px; }
 .precision-app .tree-row .tree-toggle[aria-pressed="true"]:not(:hover) { background: transparent; }
 .precision-app .feature-tree :focus-visible { outline-offset: -2px; }
@@ -159,7 +167,7 @@
 .tree-row.is-failed .tree-detail { color: #8a4c06; font-weight: 600; }
 .tree-row.is-failed .tree-glyph { border-color: var(--pw-amber); }
 .precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
-.precision-app .feature-tree h2.tree-section { margin-top: 14px; }
+.precision-app .feature-tree h3.tree-section { margin-top: 14px; }
 .glyph-mate { border-radius: 50%; border-color: var(--pw-amber); }
 .tree-row:has(.glyph-mate) .tree-label { flex: none; }
 
@@ -303,9 +311,20 @@
 .precision-app .is-front-door .empty-actions button:hover { background: #e7edf3; }
 /* Once the questions are open they are the only thing to answer. */
 .is-front-door:has(.intent-questions) :is(.empty-or, .empty-actions) { display: none; }
-.precision-dock .intent-requirements { flex: 0 1 auto; min-height: 72px; max-height: 55%; overflow: auto; padding: 10px 12px; border-bottom: 1px solid var(--pw-line); }
-/* With components to work on, the tree gets the room and the requirements scroll. */
-.precision-dock:has(.assembly-summary) .intent-requirements { max-height: 32%; }
+/* The design tree: one heading and three tabs, with one panel at a time scrolling under them, so
+ * nothing pushes another out of sight. */
+.design-tree { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.precision-app .design-tree > h2 { flex: none; margin: 10px 12px 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.design-tree-tabs { display: flex; flex: none; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--pw-line); }
+.precision-app .design-tree-tabs button { min-height: 30px; padding: 2px 10px; border-radius: 5px 5px 0 0; color: var(--pw-muted); font-size: 12px; }
+.precision-app .design-tree-tabs button[aria-selected="true"] { color: var(--pw-graphite); box-shadow: inset 0 -2px 0 var(--pw-blue); }
+.precision-app .design-tree-tabs :focus-visible { outline-offset: -2px; }
+.design-tree-panel { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.design-tree-panel > .system-tree { padding: 8px 8px 16px; }
+/* The tab already names it. */
+.precision-app .design-tree-panel .intent-requirements { padding: 10px 12px 16px; }
+.precision-app .design-tree-panel .intent-requirements > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.design-tree-panel .assembly-summary { max-height: none; overflow: visible; margin-top: 8px; }
 
 .task-panel { right: 12px; bottom: 12px; width: 280px; max-height: calc(100% - 148px); box-sizing: border-box; overflow: auto; padding: 10px 12px 12px; border-top: 3px solid var(--pw-blue); }
 .task-panel.is-selection { border-top-color: var(--pw-amber); }
@@ -496,7 +515,7 @@
 .tree-joint .tree-label { flex: 1 0 auto; max-width: calc(100% - 24px); }
 .tree-joint .tree-detail { margin-left: auto; }
 .glyph-joint { border-radius: 50%; }
-.precision-app .feature-tree ul + h2 { margin-top: 14px; }
+.precision-app .feature-tree ul + h3 { margin-top: 14px; }
 
 /* Studies. A status in the tree, and the panel that defines one. */
 .precision-app .tree-row .tree-study { width: auto; padding: 1px 7px; border-color: var(--pw-line); border-radius: 999px; white-space: nowrap; }
@@ -505,6 +524,7 @@
 /* Beside a study's chip, how the component moves goes under its name, as a joint's does, so
  * the name is not squeezed away. */
 .precision-app .tree-row:has(.tree-study) .tree-item { flex-wrap: wrap; row-gap: 0; min-height: 40px; }
+.precision-app .tree-row:has(.tree-study) .tree-label { flex: 1 1 0; }
 .tree-row:has(.tree-study) .tree-detail { flex-basis: 100%; margin-left: 0; padding-left: 19px; text-align: left; }
 .glyph-study { border-style: dashed; border-radius: 50%; }
 .study-source { display: inline-block; flex: none; padding: 0 6px; border: 1px solid var(--pw-blue); border-radius: 999px; color: var(--pw-graphite); font-size: 10px; line-height: 16px; white-space: nowrap; }

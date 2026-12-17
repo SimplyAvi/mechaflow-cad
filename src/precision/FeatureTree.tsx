@@ -1,16 +1,16 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CheckMark, type CheckMarkData } from '../checks/CheckMark';
 import { jointText } from './AssemblyPanels';
-import { isModifier, isStandardPart, resolvePart, type AssemblyInstance } from './documents';
+import { isModifier, isStandardPart, resolvePart, type AssemblyInstance, type PartDocument } from './documents';
+import { isFastenerPart } from '../library/fasteners';
 import { NewerRevision } from './NewerRevision';
 import { stateNames } from './SketchBrowser';
-import { SystemTreeView } from './SystemTreeView';
-import { builtTree, type TreeEntry } from './systemTree';
-import type { NodeModel } from './nodeParts';
 import { studyFor, studyStatus, subjectOf } from './studies';
+import { useUnits } from '../units/UnitsContext';
 import { mateValues } from './mates';
 import { componentMotions, roleStates, type ComponentMotion } from './motion';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
+import type { AuthoringUnit } from '../types';
 import { useRovingTree } from './useRovingTree';
 
 interface RowProps {
@@ -31,18 +31,27 @@ interface RowProps {
   study?: { status: string; onOpen: () => void };
   /** The component's part has been saved since it was placed. */
   newer?: { revision: number; busy: boolean; onUpdate: () => void };
+  /** The row's features, shown below it when open. Keys open and close it. */
+  expand?: { open: boolean; onToggle: () => void };
+  /** Keeps the row's name in line with rows that can open. */
+  aligned?: boolean;
   /** A check of the component fails or is out of date. */
   check?: CheckMarkData;
   locked: boolean;
 }
 
-function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, check, locked }: RowProps) {
+function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, expand, aligned, check, locked }: RowProps) {
   const newerId = useId(), checkId = useId();
   return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}${failed ? ' is-failed' : ''}`}>
+    {/* The keyboard opens a row with Right and closes it with Left, so this is for the pointer. */}
+    {expand && <button type="button" className="tree-expander" tabIndex={-1} aria-hidden="true" disabled={locked} onClick={expand.onToggle}>
+      <span className={`tree-chevron${expand.open ? ' is-open' : ''}`} />
+    </button>}
+    {!expand && aligned && <span className="tree-expander-space" />}
     <button type="button" className="tree-item" data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
-      aria-describedby={[check && checkId, newer && newerId].filter(Boolean).join(' ') || undefined} onClick={onSelect} onDoubleClick={onOpen}>
+      aria-expanded={expand?.open} aria-describedby={[check && checkId, newer && newerId].filter(Boolean).join(' ') || undefined} onClick={onSelect} onDoubleClick={onOpen}>
       <span className={`tree-glyph glyph-${glyph}`} aria-hidden="true" />
-      <span className="tree-label">{label}</span>
+      <span className="tree-label" title={label}>{label}</span>
       {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
     </button>
     {/* Keeps a feature's value in the same column as its neighbours'. */}
@@ -67,25 +76,33 @@ const roleState = (role: ComponentMotion['role']) =>
   role ? roleStates[role] : 'Not solved';
 const studyClass = (status: string) => `is-${status.toLowerCase().replaceAll(' ', '-')}`;
 
-/** The model tree. Its selection is the viewport's selection. */
-export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onOpenNode, treeParts, progress, solved, checks, nodeChecks }: {
+/** A part's features, listed under the component that holds it. */
+function ComponentFeatures({ part, units, label }: { part: PartDocument; units: AuthoringUnit; label: string }) {
+  const system = useUnits();
+  return <ul className="tree-features" aria-label={`Features of ${label}`}>
+    {part.features.map(feature => {
+      const detail = feature.kind === 'sketch' ? undefined
+        : isModifier(feature) ? featureDetail(feature, units).split(', ')[0]
+          : feature.kind === 'extrude' ? system.text('length', feature.depthMm) : undefined;
+      return <li key={feature.id} className="tree-row tree-feature">
+        <span className={`tree-glyph glyph-${feature.kind === 'sketch' || isModifier(feature) ? feature.kind : 'solid'}`} aria-hidden="true" />
+        <span className="tree-label">{feature.name}</span>
+        {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
+      </li>;
+    })}
+  </ul>;
+}
+
+/** The model tree. Its selection is the viewport's selection. For a part it lists the features;
+ * for an assembly the components, the fasteners among them, and the mates. */
+export function FeatureTree({ modeling, loading, busy, solved, checks }: {
   modeling: Modeling; loading: boolean;
   /** A document is being read or written. */
   busy: boolean;
-  /** The selected system tree node of an assembly. */
-  nodeId: string | null;
-  onSelectNode: (id: string) => void;
-  onOpenNode: (id: string) => void;
-  /** The system tree nodes that stand for a part. */
-  treeParts: { entry: TreeEntry; model: NodeModel }[];
-  /** How far each node's part has come, by node id. */
-  progress: ReadonlyMap<string, string>;
   /** The studied components, or null for the open part, with a current solver result. */
   solved: ReadonlySet<string | null>;
   /** What the checks say about each component, by component id. */
   checks: ReadonlyMap<string, CheckMarkData>;
-  /** The same for each system tree node, by node id. */
-  nodeChecks: ReadonlyMap<string, CheckMarkData>;
 }) {
   const { document, part, units, extrusion, visibility, selection, failure, sketching: locked, assembling } = modeling;
   const assembly = assembling.shown;
@@ -94,6 +111,13 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
   const roving = useRovingTree<HTMLElement>(JSON.stringify(selection && [selection.kind, selection.id]));
   const is = (kind: 'solid' | 'sketch' | 'plane' | 'feature' | 'mate' | 'port', id: string) => selection?.kind === kind && selection.id === id;
   const connectors = part?.ports.filter(port => port.kind === 'electrical') ?? [];
+  // The components whose features are listed.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggleOpen = (id: string) => setOpened(current => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
 
   // A pick in the viewport may select a row that is scrolled out of sight.
   useEffect(() => {
@@ -101,31 +125,45 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
   }, [selection, roving.ref]);
 
   const motions = assembly && componentMotions(assembly);
-  const built = document?.kind === 'assembly' && document.nodes.length ? builtTree(document) : [];
-  const isStandard = (instance: AssemblyInstance) =>
-    document?.kind === 'assembly' && isStandardPart(resolvePart(document, instance.reference));
+  const partOf = (instance: AssemblyInstance) => document?.kind === 'assembly' ? resolvePart(document, instance.reference) : null;
+  const isStandard = (instance: AssemblyInstance) => {
+    const found = partOf(instance);
+    return found !== null && isStandardPart(found);
+  };
+  const isFastener = (instance: AssemblyInstance) => {
+    const found = partOf(instance);
+    return found !== null && isFastenerPart(found);
+  };
   const newerThan = (instanceId: string) => {
     const part = assembling.newer.get(instanceId);
     return part && { revision: part.revision, busy, onUpdate: () => assembling.update(instanceId, part) };
   };
-  // A node is marked when any component standing for it is behind.
-  const outdatedNodes = new Map(treeParts.flatMap(({ entry, model }) => {
-    const behind = model.instances.find(instance => assembling.newer.has(instance.id));
-    return behind ? [[entry.node.id, newerThan(behind.id)!] as const] : [];
-  }));
   const statusOf = (instanceId: string | null) => {
     const subject = document && subjectOf(document, instanceId);
     return subject ? studyStatus(document, instanceId, modeling.facesOf(subject.part).known, solved.has(instanceId)) : 'No study';
   };
+  const componentRows = (instances: AssemblyInstance[], group: 'components' | 'fasteners') => <ul aria-labelledby={`${group}-title`}>{instances.map(instance => {
+    const found = partOf(instance);
+    // A bought part has no features of the user's to list.
+    const listed = found && !isStandardPart(found) && found.features.length > 0 ? found : null;
+    const open = opened.has(instance.id);
+    return <li key={instance.id}>
+      <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)} newer={newerThan(instance.id)} check={checks.get(instance.id)} aligned
+        detail={[roleState(motions!.get(instance.id)!.role), isStandard(instance) && 'standard'].filter(Boolean).join(' · ') || undefined}
+        expand={listed ? { open, onToggle: () => toggleOpen(instance.id) } : undefined}
+        onSelect={() => modeling.select({ kind: 'solid', id: instance.id })}
+        // A standard part has nothing to analyze, so it offers no way in unless a study is left over.
+        study={isStandard(instance) && !studyFor(assembly!, instance.id) ? undefined
+          : { status: statusOf(instance.id), onOpen: () => { modeling.select({ kind: 'solid', id: instance.id }); modeling.setStudying({ instanceId: instance.id }); } }} />
+      {listed && open && <ComponentFeatures part={listed} units={units} label={instance.name} />}
+    </li>;
+  })}</ul>;
+  const fasteners = assembly?.instances.filter(isFastener) ?? [];
+  const components = assembly?.instances.filter(instance => !isFastener(instance)) ?? [];
 
   return <nav {...roving} className="feature-tree" aria-label="Feature tree" aria-describedby="tree-keys">
     <span id="tree-keys" className="sr-only">Up and down arrows move between rows. Right arrow reaches Show, Hide, the row’s study or its update.</span>
-    {built.length > 0 && <>
-      <h2>System tree</h2>
-      <SystemTreeView entries={built} label="System tree" selectedId={nodeId} onSelect={onSelectNode} onOpen={onOpenNode} progress={progress} newer={outdatedNodes} checks={nodeChecks} />
-    </>}
-    {(!built.length || (document?.kind === 'assembly' && document.instances.length > 0))
-      && <h2>{document?.kind === 'assembly' ? 'Components' : 'Features'}</h2>}
+    {document && (document.kind === 'assembly' ? assembly && <h3 id="components-title">Components</h3> : <h3>Features</h3>)}
     {!document && <p className="tree-empty">{loading ? 'Loading saved documents…' : 'Open or create a document to see its tree.'}</p>}
 
     {part && <ul>
@@ -175,7 +213,7 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
       ? 'No features yet. Accept a proposal or start with a sketch.' : 'No features yet. Start with a sketch.'}</p>}
 
     {connectors.length > 0 && <>
-      <h2 id="connectors-title" className="tree-section">Connectors</h2>
+      <h3 id="connectors-title" className="tree-section">Connectors</h3>
       <ul aria-labelledby="connectors-title">{connectors.map(port => <li key={port.id}>
         <Row glyph="port" label={port.name} detail={`${port.pins.length} ${port.pins.length === 1 ? 'pin' : 'pins'}`} locked={locked} selected={is('port', port.id)}
           onSelect={() => modeling.select({ kind: 'port', id: port.id })} onOpen={() => modeling.openConnector(port.id)} />
@@ -183,26 +221,24 @@ export function FeatureTree({ modeling, loading, busy, nodeId, onSelectNode, onO
     </>}
 
     {part?.body && <>
-      <h2 className="tree-section">Analysis</h2>
+      <h3 className="tree-section">Analysis</h3>
       <ul><li>
         <Row glyph="study" label="Study" detail={statusOf(null)} locked={locked}
           onSelect={() => modeling.setStudying({ instanceId: null })} />
       </li></ul>
     </>}
 
-    {assembly && (assembly.instances.length
-      ? <ul>{assembly.instances.map(instance => <li key={instance.id}>
-        <Row glyph="solid" label={instance.name} locked={locked} selected={is('solid', instance.id)} newer={newerThan(instance.id)} check={checks.get(instance.id)}
-          detail={[roleState(motions!.get(instance.id)!.role), isStandard(instance) && 'standard'].filter(Boolean).join(' · ') || undefined}
-          onSelect={() => modeling.select({ kind: 'solid', id: instance.id })}
-          // A standard part has nothing to analyze, so it offers no way in unless a study is left over.
-          study={isStandard(instance) && !studyFor(assembly, instance.id) ? undefined
-            : { status: statusOf(instance.id), onOpen: () => { modeling.select({ kind: 'solid', id: instance.id }); modeling.setStudying({ instanceId: instance.id }); } }} />
-      </li>)}</ul>
-      : !built.length && <p className="tree-empty">No components in this assembly.</p>)}
+    {assembly && (components.length
+      ? componentRows(components, 'components')
+      : <p className="tree-empty">{fasteners.length ? 'No components besides fasteners.' : 'No components in this assembly.'}</p>)}
+
+    {fasteners.length > 0 && <>
+      <h3 id="fasteners-title" className="tree-section">Fasteners</h3>
+      {componentRows(fasteners, 'fasteners')}
+    </>}
 
     {assembly && assembly.instances.length > 0 && <>
-      <h2 id="mates-title" className="tree-section">Mates</h2>
+      <h3 id="mates-title" className="tree-section">Mates</h3>
       {assembly.mates.length
         ? <ul aria-labelledby="mates-title" className="tree-mates">{assembly.mates.map(mate => <li key={mate.id}>
           <Row glyph="mate" label={mate.name} detail={jointText(mate, mateValues(assembly, mate), units)} locked={locked} selected={is('mate', mate.id)}

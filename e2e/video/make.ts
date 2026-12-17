@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { addConnector, component, documentCommand, expectRecorded, nodePanel, ribbonTab, saveDocumentNamed, stateSentence, treeNode } from '../journeys/shared';
+import { addConnector, component, documentCommand, expectRecorded, nodePanel, requirementList, ribbonTab, saveDocumentNamed, stateSentence, treeNode } from '../journeys/shared';
 import { assembly, project } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 
@@ -19,7 +19,7 @@ const download = async (page: Page, press: () => Promise<void>, name: string): P
 
 const connectorOn = async (context: StepContext, part: string, kind: string): Promise<void> => {
   const { page } = context;
-  await treeNode(page, part).click();
+  await (await treeNode(page, part)).click();
   await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
   await page.getByRole('region', { name: 'Active document' }).getByText('Isolated part').waitFor();
   await addConnector(context, part, kind);
@@ -70,7 +70,7 @@ export const make: Actions = {
   },
   S25: {
     actions: async ({ page }) => {
-      await page.getByRole('region', { name: 'Requirements' }).getByRole('button', { name: 'Link a reference to Payload' }).click();
+      await (await requirementList(page)).getByRole('button', { name: 'Link a reference to Payload' }).click();
       const panel = page.getByRole('complementary', { name: 'References' });
       await type(panel.getByRole('searchbox', { name: 'Search references' }), 'safety factor');
       await beat(page, 1500);
@@ -81,7 +81,7 @@ export const make: Actions = {
     },
     check: async (context) => {
       const { page, expect } = context;
-      await expect(page.getByRole('region', { name: 'Requirements' }).getByRole('button', { name: `${rule}: Does not meet` })).toBeVisible();
+      await expect((await requirementList(page)).getByRole('button', { name: `${rule}: Does not meet` })).toBeVisible();
       await beat(page, 2000);
       await documentCommand(page, 'References').click();
       await saveDocumentNamed(context, assembly);
@@ -89,7 +89,7 @@ export const make: Actions = {
   },
   S26: {
     actions: async ({ page }) => {
-      await component(page, 'Upper arm link').click();
+      await (await component(page, 'Upper arm link')).click();
       await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Decisions').click();
       const panel = page.getByRole('region', { name: 'Decisions for Upper arm link' });

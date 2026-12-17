@@ -80,7 +80,7 @@ import { NodeInspector } from './NodeInspector';
 import { designOf, nodeModel, nodeProgress, type NodeModel } from './nodeParts';
 import { builtTree, SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import type { RecipeId } from './recipes';
-import { FeatureTree } from './FeatureTree';
+import { DesignTree, type DesignTab } from './DesignTree';
 import { SketchBrowser } from './SketchBrowser';
 import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
@@ -197,9 +197,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // The project's own choice; one that has not chosen shows inches where its document is in inches, as before the choice existed.
   const documentUnits = documents.active?.file.document.units;
   const system: UnitSystem = projects.unitSystems[id] ?? (documentUnits === 'in' ? 'us' : DEFAULT_UNIT_SYSTEM);
+  /** The tab of the design tree each document was left on. */
+  const [treeTabs, setTreeTabs] = useState<Record<string, DesignTab>>({});
   /** The project's unit system, which what a result says is shown in (`units` below is the length the view is drawn in). */
   const quantities = unitsFor(system);
   const modeling = useModeling(documents, createKernel, library.view, system);
+  const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
     : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
@@ -1032,19 +1035,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
             onRecommend={sketching ? undefined : recommendFabrication}
             awaitingAnalysis={openPartNow !== null && awaitsAnalysis(openPartNow, projectWide())} />
-          {design?.brief && <RequirementList brief={design.brief} references={{
-            links: requirementId => linksFor(design, requirementId),
-            onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
-            onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
-          }} />}
-          <FeatureTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts} checks={componentChecks} nodeChecks={nodeChecks}
+          <DesignTree modeling={modeling} loading={storage === 'opening'} busy={documents.busy} nodeId={node?.node.id ?? null} treeParts={treeParts} progress={progress} solved={solvedParts} checks={componentChecks} nodeChecks={nodeChecks}
+            tab={treeTabs[activeId] ?? 'tree'} onTab={tab => setTreeTabs(current => ({ ...current, [activeId]: tab }))}
             onSelectNode={id => { assembling.cancelMate(); modeling.select(null); setNodeId(id); }}
             onOpenNode={id => {
               const found = treeParts.find(item => item.entry.node.id === id);
               if (found) openNodePart(found.model);
-            }} />
-          {assembling.shown && assembling.shown.instances.length > 0 && <AssemblySummary assembling={assembling} units={units} building={building}
-            showMotionLabels={showGlyphs} onShowMotionLabels={setShowGlyphs} />}
+            }}
+            requirements={design?.brief ? <RequirementList brief={design.brief} references={{
+              links: requirementId => linksFor(design, requirementId),
+              onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
+              onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
+            }} /> : null}
+            summary={assembling.shown && assembling.shown.instances.length > 0 ? <AssemblySummary assembling={assembling} units={units} building={building}
+              showMotionLabels={showGlyphs} onShowMotionLabels={setShowGlyphs} /> : null} />
         </>}
       </aside>}
       <div className="precision-viewport">

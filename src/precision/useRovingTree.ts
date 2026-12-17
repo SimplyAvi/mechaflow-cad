@@ -9,7 +9,12 @@ function treeKeys(event: KeyboardEvent<HTMLElement>): void {
   const row = target.closest('.tree-row');
   const item = row?.querySelector<HTMLElement>('[data-tree-item]');
   if (!item) return;
-  if (event.key === 'ArrowRight' && target === item) {
+  // A row that can list its features opens on Right and closes on Left.
+  const expanded = target === item ? item.getAttribute('aria-expanded') : null;
+  if ((event.key === 'ArrowRight' && expanded === 'false') || (event.key === 'ArrowLeft' && expanded === 'true')) {
+    event.preventDefault();
+    row!.querySelector<HTMLElement>('.tree-expander')?.click();
+  } else if (event.key === 'ArrowRight' && target === item) {
     const action = [...row!.querySelectorAll<HTMLElement>(ACTIONS)].find(found => found !== item);
     if (action) { event.preventDefault(); action.focus(); }
   } else if (event.key === 'ArrowRight') {

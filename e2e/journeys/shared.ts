@@ -27,7 +27,7 @@ export const stateSentence = async (scope: Locator, sentence: string, submit: st
 };
 
 export const expectRecorded = async ({ page, expect }: StepContext, recorded: Recorded[]): Promise<void> => {
-  const list = page.getByRole('region', { name: 'Requirements' });
+  const list = await requirementList(page);
   for (const [label, value, source] of recorded) {
     const row = list.getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
     await expect(row).toContainText(value);
@@ -119,7 +119,7 @@ export const crossReference = (id: string, sentence: string, kind: RegExp, requi
     await dialog.getByRole('radio', { name: kind }).check();
     await dialog.getByRole('button', { name: 'Create blank design' }).click();
 
-    const requirements = page.getByRole('region', { name: 'Requirements' });
+    const requirements = await requirementList(page);
     await requirements.getByRole('button', { name: `Link a reference to ${requirement}` }).click();
     const panel = page.getByRole('complementary', { name: 'References' });
     await panel.getByRole('searchbox', { name: 'Search references' }).fill('safety factor');
@@ -134,6 +134,8 @@ export const crossReference = (id: string, sentence: string, kind: RegExp, requi
     await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 
     await page.reload();
+    // A reloaded design opens on its tree.
+    await showTab(page, 'Requirements');
     await recorded.click();
     await expect(panel.getByRole('textbox', { name: `Reason for ${rule}` })).toHaveValue('No safety factor target is set yet.');
 
@@ -381,7 +383,7 @@ export const solveStudy = (id: string, part: string): Step => ({
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await tree.getByRole('button', { name: `Study of ${part}: Not solved` }).click();
     const study = page.getByRole('region', { name: new RegExp(`study.*${part}`, 'i') });
     const state = study.getByRole('status');
@@ -513,7 +515,7 @@ export const decompose = (id: string, sentence: string, kind: RegExp, root: stri
 
     const proposed = page.getByRole('region', { name: /proposed (part|system) tree/i });
     for (const label of labels) await expect(proposed.getByRole('treeitem', { name: label, exact: true })).toBeVisible();
-    const model = page.getByRole('navigation', { name: 'Feature tree' });
+    const model = await featureTree(page);
     await expect(model).toContainText('No components in this assembly');
     await expect(model.getByRole('treeitem')).toHaveCount(0);
 
@@ -524,7 +526,7 @@ export const decompose = (id: string, sentence: string, kind: RegExp, root: stri
     await expect(reviewed).toContainText(/Kind: /);
 
     await proposed.getByRole('button', { name: /^Accept all \d+$/ }).click();
-    const built = model.getByRole('tree', { name: 'System tree' });
+    const built = await systemTree(page);
     for (const label of labels) await expect(built.getByRole('treeitem', { name: label, exact: true })).toBeVisible();
 
     const target = built.getByRole('treeitem', { name: labels.at(-1)!, exact: true });
@@ -532,6 +534,8 @@ export const decompose = (id: string, sentence: string, kind: RegExp, root: stri
     const node = page.getByRole('region', { name: 'Selected node' });
     await node.getByRole('combobox', { name: 'Fidelity target' }).selectOption('detailed');
     await saveAndReload(context);
+    // A reloaded design opens on its tree.
+    await showTab(page, 'Plan');
     await expect(built.getByRole('treeitem')).not.toHaveCount(0);
     await target.press('Enter');
     await expect(node.getByRole('combobox', { name: 'Fidelity target' })).toHaveValue('detailed');
@@ -577,7 +581,7 @@ export const standardParts = (id: string): Step => ({
     await expect(detail.getByRole('link', { name: /Optimas/ }).first()).toHaveAttribute('href', /^https:/);
     await parts.getByRole('button', { name: 'Insert', exact: true }).click();
 
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await expect(tree).toContainText('M5 × 16 socket head cap screw');
     await expect(tree).toContainText('standard');
     await expect(page.getByRole('region', { name: 'Selected solid' })).toBeVisible();
@@ -698,7 +702,7 @@ export const checksPanel = (id: string): Step => ({
     await expect(motor).toContainText('Suggested fix');
     // The safety factor is held to what the project requires, and fails with the motor.
     await expect(checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ hasText: 'Required safety factor' })).toContainText('Fail');
-    await expect(page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^NEMA 17 stepper motor/ })).toHaveAccessibleDescription(/Fail/);
+    await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17 stepper motor/ })).toHaveAccessibleDescription(/Fail/);
 
     await motor.getByRole('button', { name: /^Show me/ }).click();
     await expect(page.getByRole('region', { name: 'Selected solid' })).toBeVisible();
@@ -715,7 +719,7 @@ export const standardFasteners = (id: string): Step => ({
     const queue = await propose(context, 'A joint with a NEMA 17 motor mount');
     for (const title of ['Motor mount plate', 'Output link']) await proposal(queue, title).press('Accept');
     for (const title of [/motor from the library/, /motor screws with washers/]) await queue.getByRole('article', { name: title }).getByRole('button', { name: 'Reject' }).click();
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await expect(tree).not.toContainText('washer');
 
     await page.getByRole('button', { name: 'Add fasteners' }).click();
@@ -742,7 +746,7 @@ export const jointSizing = (id: string): Step => ({
     for (const title of ['Output link', 'Revolute joint at the motor shaft']) await proposal(queue, title).press('Accept');
 
     // The motor, screws and washers count at their published masses; the made plates have no material yet.
-    const summary = page.getByRole('region', { name: 'Assembly properties' });
+    const summary = await assemblySummary(page);
     await expect(summary).toContainText('Standard parts count their published mass');
     await expect(summary).toContainText(/Mass39\d(\.\d+)? g/);
     await expect(summary).toContainText('Totals leave out 2 of');
@@ -791,7 +795,7 @@ export const standardNode = (id: string, sentence: string, kind: RegExp, node: s
     await dialog.getByRole('button', { name: 'Create blank design' }).click();
     await page.getByRole('region', { name: /proposed (part|system) tree/i }).getByRole('button', { name: /^Accept all \d+$/ }).click();
 
-    await page.getByRole('tree', { name: 'System tree' }).getByRole('treeitem', { name: node, exact: true }).press('Enter');
+    await (await treeNode(page, node)).press('Enter');
     const selected = page.getByRole('region', { name: 'Selected node' });
     await expect(selected).toContainText('Standard part: Joint motor');
     await selected.getByRole('button', { name: 'Choose a standard part' }).click();
@@ -800,7 +804,7 @@ export const standardNode = (id: string, sentence: string, kind: RegExp, node: s
     await parts.getByRole('option', { name: /NEMA 17/ }).click();
     await parts.getByRole('button', { name: 'Use this part' }).click();
     await expect(selected).toContainText(/Standard part: NEMA 17/);
-    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText(node);
+    await expect(await featureTree(page)).toContainText(node);
 
     await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
@@ -816,7 +820,7 @@ export const workspaceSolids = (id: string): Step => ({
     await page.getByRole('button', { name: 'Sample assembly' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
 
-    const components = page.getByRole('navigation', { name: 'Feature tree' }).getByRole('listitem').getByRole('button');
+    const components = (await featureTree(page)).getByRole('listitem').getByRole('button');
     await expect.poll(() => components.count()).toBeGreaterThan(1);
     await components.first().click();
     await expect(components.first()).toHaveAttribute('aria-current', 'true');
@@ -889,7 +893,7 @@ export const proposedJoint = (id: string): Step => ({
     const mount = proposal(queue, 'Motor mount plate');
     const link = proposal(queue, 'Output link');
     const joint = proposal(queue, 'Revolute joint at the motor shaft');
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
 
     // Proposed with its diff, reason and inputs, and nothing applied.
     await expect(mount.card.getByRole('list', { name: 'Changes' })).toContainText('Mount outline');
@@ -906,7 +910,7 @@ export const proposedJoint = (id: string): Step => ({
     for (const item of [mount, link, joint]) await item.press('Accept');
     const joints = page.getByRole('list', { name: 'Mates' });
     await expect(joints).toContainText('Motor joint');
-    await component(page, 'Motor mount plate').click();
+    await (await component(page, 'Motor mount plate')).click();
     await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*12,5\d\d mm³/);
     await joint.press('Undo accept');
     await expect(joints).toHaveCount(0);
@@ -928,7 +932,7 @@ export const proposedPlate = (id: string): Step => ({
     const { page, expect } = context;
     const queue = await propose(context, 'A mounting plate 40 x 30 mm with M3 holes, 3 mm thick');
     const plate = proposal(queue, 'Mounting plate with M3 holes');
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await expect(plate.card).toContainText('holes 4 × Ø3.4 mm');
 
     await plate.press('Edit');
@@ -1012,8 +1016,37 @@ export const extrudeBlock = async ({ page }: StepContext, [length, width, depth]
   await page.getByRole('button', { name: 'Create extrusion' }).click();
 };
 
-export const component = (page: StepContext['page'], name: string) =>
-  page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*(Grounded|Static|Driven|Free)( · standard)?)?$`) });
+/** Brings a tab of the design tree forward. A document with only the tree has no tabs. */
+export const showTab = async (page: StepContext['page'], name: 'Tree' | 'Plan' | 'Requirements'): Promise<void> => {
+  const tab = page.getByRole('tab', { name, exact: true });
+  if (name === 'Tree' && !await tab.count()) return;
+  if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
+};
+/** What the open document is made of: a part's features, an assembly's components, fasteners and mates. */
+export const featureTree = async (page: StepContext['page']) => {
+  await showTab(page, 'Tree');
+  return page.getByRole('navigation', { name: 'Feature tree' });
+};
+/** The assembly's degrees of freedom, mass and center of mass, at the end of the tree. */
+export const assemblySummary = async (page: StepContext['page']) => {
+  await showTab(page, 'Tree');
+  return page.getByRole('region', { name: 'Assembly properties' });
+};
+/** The design broken down into parts. */
+export const systemTree = async (page: StepContext['page']) => {
+  await showTab(page, 'Plan');
+  return page.getByRole('tree', { name: 'System tree' });
+};
+/** What the design has to meet. */
+export const requirementList = async (page: StepContext['page']) => {
+  const list = page.getByRole('region', { name: 'Requirements' });
+  // The classic cockpit lists them without tabs.
+  if (!await list.count()) await showTab(page, 'Requirements');
+  return list;
+};
+
+export const component = async (page: StepContext['page'], name: string) =>
+  (await featureTree(page)).getByRole('button', { name: new RegExp(`^${name}(\\s*,\\s*(Grounded|Static|Driven|Free)( · standard)?)?$`) });
 
 export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]): Step => ({
   id: `${id}.assembly-insert`,
@@ -1031,9 +1064,9 @@ export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]):
     for (const part of parts) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
     await dialog.getByRole('button', { name: 'Done' }).click();
 
-    for (const part of parts) await expect(component(page, part.name)).toBeVisible();
-    await expect(component(page, parts[0]!.name)).toHaveText(/Grounded/);
-    const summary = page.getByRole('region', { name: 'Assembly properties' });
+    for (const part of parts) await expect(await component(page, part.name)).toBeVisible();
+    await expect(await component(page, parts[0]!.name)).toHaveText(/Grounded/);
+    const summary = await assemblySummary(page);
     await expect(summary).toContainText(`Degrees of freedom${(parts.length - 1) * 6}`);
     const grams = parts.reduce((sum, { size }) => sum + size[0] * size[1] * size[2] * 0.0027, 0);
     await expect(summary).toContainText(`Mass${Number(grams.toPrecision(4))} g`);
@@ -1043,6 +1076,45 @@ export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]):
 });
 
 /** Mates the inserted parts end to end, then moves the first joint by value and by dragging. */
+/** Every component and mate of the open assembly can be reached under one Design tree heading. */
+export const designTree = (id: string, assembly: string, chain: string[]): Step => ({
+  id: `${id}.design-tree`,
+  title: 'All components and mates of an assembly are reachable under one Design tree heading',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(assembly);
+
+    // The strip of open documents is named, so it is not taken for the tree.
+    await expect(page.getByRole('navigation', { name: 'Open documents' })).toContainText('Open');
+    await expect(page.getByRole('heading', { name: 'Design tree' })).toHaveCount(1);
+    const tree = await featureTree(page);
+    await expect(tree.getByRole('heading', { name: 'Components' })).toBeVisible();
+    await expect(tree.getByRole('heading', { name: 'Mates' })).toBeVisible();
+    // Reachable on a laptop screen: each is scrolled to inside the panel and ends up on screen.
+    for (const name of chain) {
+      const row = await component(page, name);
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeInViewport();
+    }
+    const mate = tree.getByRole('button', { name: /^Revolute 1\b/ });
+    await mate.scrollIntoViewIfNeeded();
+    await expect(mate).toBeInViewport();
+    await mate.click();
+    await expect(mate).toHaveAttribute('aria-current', 'true');
+
+    // A component opens to its features from the keyboard.
+    const first = await component(page, chain[0]!);
+    await first.focus();
+    await first.press('ArrowRight');
+    await expect(first).toHaveAttribute('aria-expanded', 'true');
+    await expect(tree.getByRole('list', { name: `Features of ${chain[0]}` })).toBeVisible();
+    await first.press('ArrowLeft');
+    await expect(first).toHaveAttribute('aria-expanded', 'false');
+    await leaveForCockpit(context);
+  },
+});
+
 export const mateMovesChain = (id: string, assembly: string, chain: string[], tip: string): Step => ({
   id: `${id}.mate-moves-chain`,
   title: `A joint constrains motion: moving ${chain[1]} carries ${tip} with it, within limits`,
@@ -1068,10 +1140,10 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
       await form.getByRole('button', { name: 'Create mate' }).click();
       await expect(form).toBeHidden();
     }
-    await expect(page.getByRole('region', { name: 'Assembly properties' })).toContainText(`Degrees of freedom${chain.length - 1}`);
+    await expect(await assemblySummary(page)).toContainText(`Degrees of freedom${chain.length - 1}`);
 
     const centerOf = async (name: string): Promise<string> => {
-      await component(page, name).click();
+      await (await component(page, name)).click();
       const panel = page.getByRole('region', { name: 'Selected solid' });
       await expect(panel.getByRole('heading', { name })).toBeVisible();
       return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
@@ -1079,7 +1151,7 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
     const tipBefore = await centerOf(tip);
     const groundBefore = await centerOf(ground);
 
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     const rotation = page.getByRole('textbox', { name: 'Rotation (°)' });
     const turnTo = async (degrees: string) => {
       await tree.getByRole('button', { name: /^Revolute 1\b/ }).click();
@@ -1097,7 +1169,7 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
 
     // Drag the part itself in the viewport, looking down the joint axis.
     await page.getByRole('button', { name: 'Top', exact: true }).click();
-    await component(page, root).click();
+    await (await component(page, root)).click();
     const viewport = page.getByRole('application', { name: '3D viewport' });
     await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
     await expect(viewport).toHaveAttribute('data-grab-point', /,/);
@@ -1128,15 +1200,15 @@ export const motionSemantics = (id: string, assembly: string, anchored: string, 
     await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(assembly);
 
     const role = page.getByRole('combobox', { name: /motion role/i });
-    await component(page, anchored).click();
+    await (await component(page, anchored)).click();
     await role.selectOption({ label: 'Ground' });
-    await component(page, moving).click();
+    await (await component(page, moving)).click();
     await role.selectOption({ label: motion });
     await expect(page.getByRole('img', { name: `${anchored}: Ground`, exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: `${moving}: ${motion}`, exact: true })).toBeVisible();
 
     const centerOf = async (name: string): Promise<string> => {
-      await component(page, name).click();
+      await (await component(page, name)).click();
       const panel = page.getByRole('region', { name: 'Selected solid' });
       await expect(panel.getByRole('heading', { name })).toBeVisible();
       return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
@@ -1154,7 +1226,7 @@ export const motionSemantics = (id: string, assembly: string, anchored: string, 
     expect(await centerOf(moving), 'the preview changes nothing').toBe(movingAt);
 
     await saveAndReload(context);
-    await component(page, moving).click();
+    await (await component(page, moving)).click();
     await expect(role.locator('option:checked')).toHaveText(motion);
     await expect(page.getByRole('img', { name: `${moving}: ${motion}`, exact: true })).toBeVisible();
     await leaveForCockpit(context);
@@ -1181,7 +1253,7 @@ export const featureHistory = (id: string, part: string): Step => ({
     await page.getByRole('button', { name: 'Extrude' }).first().click();
     await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
     await page.getByRole('button', { name: 'Create extrusion' }).click();
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await expect(tree).toContainText('Sketch');
     await expect(tree).toContainText('Extrude');
     await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*24,000 mm³/);
@@ -1251,7 +1323,7 @@ export const sketchConstraints = (id: string): Step => ({
     await expect(sketch.state).toContainText('Fully defined');
 
     await page.getByRole('button', { name: 'Finish sketch' }).first().click();
-    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+    await expect(await featureTree(page)).toContainText('fully defined');
     await page.getByRole('button', { name: 'Extrude' }).first().click();
     await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
     await page.getByRole('button', { name: 'Create extrusion' }).click();
@@ -1277,7 +1349,7 @@ export const sketchCircle = (id: string): Step => ({
     await expect(sketch.state).toContainText('Fully defined');
     await sketch.entity('Circle 1', 'fully defined');
     await page.getByRole('button', { name: 'Finish sketch' }).first().click();
-    await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+    await expect(await featureTree(page)).toContainText('fully defined');
 
     await leaveForCockpit(context);
   },
@@ -1354,7 +1426,7 @@ export const undoRedo = (id: string): Step => ({
   run: async (context) => {
     const { page, expect } = context;
     await blockByKeyboard(context);
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     const extrude = tree.getByRole('button', { name: /^Extrude/ });
     await page.keyboard.press('ControlOrMeta+z');
     await expect(extrude).toHaveCount(0);
@@ -1422,7 +1494,7 @@ export const keyboardSelection = (id: string): Step => ({
   run: async (context) => {
     const { page, expect } = context;
     await blockByKeyboard(context);
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await tree.getByRole('button', { name: /^Extrude/ }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(tree.getByRole('button', { name: 'Hide solid' })).toBeFocused();
@@ -1544,9 +1616,9 @@ export const faceStudy = (id: string, part: string): Step => ({
     await mate.getByRole('button', { name: 'Create mate' }).click();
 
     // The tree says each part's study status, and the study is made from the part.
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     await expect(tree.getByRole('button', { name: `Study of ${part}: No study` })).toBeVisible();
-    await component(page, part).click();
+    await (await component(page, part)).click();
     await page.getByRole('button', { name: `New study for ${part}` }).click();
     const study = page.getByRole('region', { name: new RegExp(`study.*${part}`, 'i') });
     const state = study.getByRole('status');
@@ -2056,7 +2128,7 @@ export const kernelFeatures = (id: string, part: string): Step => ({
       await button('Close profile').click();
       await button('Finish sketch').click();
     };
-    const tree = page.getByRole('navigation', { name: 'Feature tree' });
+    const tree = await featureTree(page);
     const status = (text: string) => expect(page.getByRole('contentinfo')).toContainText(text);
     const volume = async (expected: RegExp) => {
       await tree.getByRole('button', { name: /^Extrude/ }).click();
@@ -2134,14 +2206,14 @@ const breakDown = async (context: StepContext, sentence: string, kind: RegExp): 
   return name;
 };
 
-export const treeNode = (page: StepContext['page'], name: string) =>
-  page.getByRole('tree', { name: 'System tree' }).getByRole('treeitem', { name, exact: true });
+export const treeNode = async (page: StepContext['page'], name: string) =>
+  (await systemTree(page)).getByRole('treeitem', { name, exact: true });
 export const nodePanel = (page: StepContext['page']) => page.getByRole('region', { name: 'Selected node' });
 
 /** From a node of the design, open its empty part, model it, save it and come back. */
 const modelNode = async (context: StepContext, name: string, size: LinkSpec['size']): Promise<void> => {
   const { page, expect } = context;
-  await treeNode(page, name).press('Enter');
+  await (await treeNode(page, name)).press('Enter');
   await expect(nodePanel(page)).toContainText('No geometry yet');
   await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(name);
@@ -2166,7 +2238,7 @@ export const modelTreeNode = (id: string, sentence: string, kind: RegExp, node: 
     await active.getByRole('button', { name: 'Back to design', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(design);
     await expect(nodePanel(page)).toContainText(/Modeled, revision \d/);
-    await expect(treeNode(page, node.name)).toContainText('Modeled');
+    await expect(await treeNode(page, node.name)).toContainText('Modeled');
     await leaveWorkspace(context);
   },
 });
@@ -2182,8 +2254,8 @@ export const placeTreeNodes = (
     for (const node of [fixed, moving]) {
       await modelNode(context, node.name, node.size);
       await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
-      await expect(component(page, node.name)).toBeVisible();
-      await expect(treeNode(page, node.name)).toContainText('Placed');
+      await expect(await component(page, node.name)).toBeVisible();
+      await expect(await treeNode(page, node.name)).toContainText('Placed');
     }
 
     await documentCommand(page, 'Mate').click();
@@ -2195,16 +2267,16 @@ export const placeTreeNodes = (
     await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: mate });
     await form.getByRole('button', { name: 'Create mate' }).click();
     await expect(form).toBeHidden();
-    await expect(page.getByRole('region', { name: 'Assembly properties' })).toContainText('Degrees of freedom1');
+    await expect(await assemblySummary(page)).toContainText('Degrees of freedom1');
 
     const center = async (name: string): Promise<string> => {
-      await component(page, name).click();
+      await (await component(page, name)).click();
       const panel = page.getByRole('region', { name: 'Selected solid' });
       await expect(panel.getByRole('heading', { name })).toBeVisible();
       return panel.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd').innerText();
     };
     const movingBefore = await center(moving.name), fixedBefore = await center(fixed.name);
-    const mateRow = page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: new RegExp(`^${mate} 1\\b`) });
+    const mateRow = (await featureTree(page)).getByRole('button', { name: new RegExp(`^${mate} 1\\b`) });
     await mateRow.click();
     const value = page.getByRole('textbox', { name: mate === 'Revolute' ? 'Rotation (°)' : /^Travel \(/ });
     await value.fill('15');
@@ -2215,7 +2287,7 @@ export const placeTreeNodes = (
     await saveDocumentNamed(context, design);
     await page.reload();
     await expect(mateRow).toBeVisible();
-    for (const node of [fixed, moving]) await expect(treeNode(page, node.name)).toContainText('Placed');
+    for (const node of [fixed, moving]) await expect(await treeNode(page, node.name)).toContainText('Placed');
     await leaveWorkspace(context);
   },
 });
@@ -2227,10 +2299,10 @@ export const gripperTree = (id: string): Step => ({
     const { page, expect } = context;
     await breakDown(context, 'A two-finger robot gripper', /robot hand or gripper/i);
     for (const name of ['Mounting flange', 'Gripper body', 'Finger drive', 'Gripper actuator', 'Finger 1', 'Finger 2', 'Finger 2 pad']) {
-      await expect(treeNode(page, name)).toBeVisible();
+      await expect(await treeNode(page, name)).toBeVisible();
     }
-    await expect(treeNode(page, 'Finger 3')).toHaveCount(0);
-    await treeNode(page, 'Gripper actuator').press('Enter');
+    await expect(await treeNode(page, 'Finger 3')).toHaveCount(0);
+    await (await treeNode(page, 'Gripper actuator')).press('Enter');
     await expect(nodePanel(page)).toContainText('Standard part: Servo actuator');
     await leaveWorkspace(context);
   },
@@ -2510,7 +2582,7 @@ export const rationaleReport = (id: string, part: string): Step => ({
     const insert = page.getByRole('dialog', { name: 'Insert a component' });
     await insert.getByRole('button', { name: new RegExp(`^${blank}\\s*Aluminum 6061-T6`) }).click();
     await insert.getByRole('button', { name: 'Done' }).click();
-    await component(page, blank).click();
+    await (await component(page, blank)).click();
 
     await ribbonTab(page, 'Analyze');
     await documentCommand(page, 'Decisions').click();

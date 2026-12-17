@@ -1,6 +1,6 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
-import { documentCommand, expectRecorded, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
+import { documentCommand, expectRecorded, featureTree, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
 import { beat, rest, said, scrollThrough, type, type Actions } from './film';
 
 const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 1 kg payload, 0.5 m reach, budget 300 euros';
@@ -80,13 +80,13 @@ export const design: Actions = {
       await documentCommand(page, 'Save').click();
     },
     check: async ({ page, expect }) => {
-      await expect(treeNode(page, 'Base plate')).toBeVisible();
+      await expect(await treeNode(page, 'Base plate')).toBeVisible();
       await expect(page.getByRole('status').filter({ hasText: `Saved ${assembly}` })).toBeVisible();
     },
   },
   S06: {
     actions: async ({ page }) => {
-      await treeNode(page, 'Base plate').click();
+      await (await treeNode(page, 'Base plate')).click();
       await beat(page);
       await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
       await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
@@ -129,7 +129,7 @@ export const design: Actions = {
       await page.getByRole('button', { name: 'Finish sketch' }).first().click();
       // The ribbon changes under the pointer and would otherwise open a tooltip there.
       await rest(page);
-      await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('fully defined');
+      await expect(await featureTree(page)).toContainText('fully defined');
     },
   },
   S08: {
@@ -160,7 +160,7 @@ export const design: Actions = {
       await saveDocumentNamed(context, 'Base plate');
     },
     check: async ({ page, expect }) => {
-      await expect(page.getByRole('navigation', { name: 'Feature tree' })).toContainText('Hole 1');
+      await expect(await featureTree(page)).toContainText('Hole 1');
     },
   },
 };
