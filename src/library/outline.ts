@@ -31,7 +31,7 @@ const ACROSS_CORNERS = 2 / Math.sqrt(3);
 export function outlineOf(item: LibraryItem): Outline {
   const { geometry } = item;
   const socket = item.facts.find(([label]) => label === 'Hex socket')?.[1].match(/[\d.]+/)?.[0];
-  const primary = item.category === 'screw' || item.category === 'motor' ? 'side' : 'end';
+  const primary = item.category === 'screw' || item.category === 'motor' || item.category === 'estop' ? 'side' : 'end';
   const socketMm = socket ? Number(socket) : undefined;
   if (geometry.kind === 'box') {
     const [x, y, z] = geometry.size;

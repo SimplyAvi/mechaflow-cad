@@ -104,7 +104,7 @@ export const wire: Actions = {
       const panel = wiringPanel(page);
       for (const net of [/A\+/, /A-/, /B\+/, /B-/]) await expect(panel.getByRole('table', { name: 'Nets' }).getByRole('row', { name: net }).first()).toBeVisible();
       await expect(panel).toContainText(`${motor} · Motor leads`);
-      await expect(panel).toContainText('Generic pinout, check your motor’s datasheet');
+      await expect(panel).toContainText('Generic pinout, check the maker’s datasheet');
     },
   },
   S24b: {

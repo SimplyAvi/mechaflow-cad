@@ -826,8 +826,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(69);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(69);
+    await expect(options).toHaveCount(79);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(79);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -900,6 +900,78 @@ export const electricalRatings = (id: string): Step => ({
     await parts.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(parts.getByRole('textbox', { name: /^Torque/ })).toBeVisible();
     for (const name of [/^Voltage/, /^Current/, /^Power/]) await expect(parts.getByRole('textbox', { name })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
+/** The electronics an arm runs on are in the library with sources, pictures and pins, found by what people call them,
+ * and each says plainly what it does not know: no price, or no pin names. */
+export const electronicsLibrary = (id: string): Step => ({
+  id: `${id}.electronics-library`,
+  title: 'Drivers, a power supply, an emergency stop, limit switches and a fuse are in the library with sources, pictures and pins, found by everyday words',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parts = await openLibrary(context);
+    const search = parts.getByRole('searchbox', { name: 'Search parts' });
+    const options = parts.getByRole('listbox', { name: 'Parts' }).getByRole('option');
+    const details = (name: RegExp) => parts.getByRole('group', { name });
+
+    // Typing what a person would says finds them, each with its picture.
+    await search.fill('driver');
+    await expect(options).toHaveCount(2);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(2);
+    await expect(options.first()).toHaveAccessibleName(/A4988/);
+    await search.fill('power supply');
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toHaveAccessibleName(/Mean Well LRS-150-24/);
+    await search.fill('emergency stop');
+    await expect(options).toHaveCount(1);
+    await search.fill('limit switch');
+    await expect(options).toHaveCount(2);
+    await search.fill('fuse');
+    await expect(options).toHaveCount(1);
+    await search.fill('e-stop');
+    await expect(options.first()).toHaveAccessibleName(/PBS113/);
+
+    // A driver: the maker's page as its source, its pins from the maker, a price with its day, and a height said to be chosen here.
+    await search.fill('driver');
+    await parts.getByRole('option', { name: /A4988/ }).click();
+    const driver = details(/^Details of A4988/);
+    await expect(driver).toContainText('Wire connections');
+    await expect(driver).toContainText('VMOT, GND-1, 2B, 2A, 1A, 1B, VDD, GND-2');
+    await expect(driver).toContainText('Pinout from the maker’s listing');
+    await expect(driver).toContainText('Continuous current per phase, no heat sink');
+    await expect(driver).toContainText('Envelope basis');
+    await expect(driver).toContainText('not a published figure');
+    await expect(driver).toContainText('$8.95');
+    await expect(driver).toContainText('Seen 2026-12-17');
+    await expect(driver.getByRole('link', { name: /Pololu/ }).first()).toHaveAttribute('href', /^https:\/\/www\.pololu\.com\//);
+
+    // A supply with no price recorded says so, and gives the terminals the maker names.
+    await search.fill('power supply');
+    await parts.getByRole('option', { name: /LRS-150-24/ }).click();
+    const supply = details(/^Details of 24 V 6\.5 A switching power supply/);
+    await expect(supply).toContainText('No price recorded');
+    await expect(supply).toContainText('AC/L, AC/N, FG, -V, +V');
+    await expect(supply).toContainText('Rated output current');
+
+    // An emergency stop whose terminals the maker does not name says its pinout is generic and what it leaves out.
+    await search.fill('emergency stop');
+    await parts.getByRole('option', { name: /PBS113/ }).click();
+    const stop = details(/^Details of 22 mm latching emergency stop/);
+    await expect(stop).toContainText('Generic pinout');
+    await expect(stop).toContainText('None is given at 24 V DC');
+    await expect(stop).toContainText('No published mass');
+
+    // Part type narrows to one kind, and a search for motors does not bring them in.
+    await search.fill('');
+    await parts.getByRole('combobox', { name: 'Part type' }).selectOption({ label: 'Fuses' });
+    await expect(options).toHaveCount(1);
+    await parts.getByRole('combobox', { name: 'Part type' }).selectOption({ label: 'Motors' });
+    await search.fill('motor');
+    await expect(options.filter({ hasText: /relay|fuse|driver|supply/i })).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);

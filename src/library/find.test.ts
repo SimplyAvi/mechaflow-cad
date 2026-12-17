@@ -43,7 +43,9 @@ describe('everyday words', () => {
   });
 
   it('names kinds of motor the way people do', () => {
-    expect(ids('stepper')).toEqual(['motor-nema17-17hs19-2004s1', 'motor-nema23-23hs22-2804s']);
+    // A stepper driver is also something a person looking for steppers may want, and comes after the motors.
+    expect(ids('stepper')).toEqual(['motor-nema17-17hs19-2004s1', 'motor-nema23-23hs22-2804s', 'driver-pololu-a4988', 'driver-pololu-drv8825']);
+    expect(ids('stepper', 'motor')).toEqual(['motor-nema17-17hs19-2004s1', 'motor-nema23-23hs22-2804s']);
     expect(ids('hobby servo')).toEqual(['servo-sg92r', 'servo-sg5010', 'servo-mg996r']);
     expect(ids('gear motor')).toEqual(expect.arrayContaining(['motor-pololu-37d-30-1', 'motor-pololu-micro-75-1']));
     expect(ids('gear motor')).not.toContain('motor-nema17-17hs19-2004s1');

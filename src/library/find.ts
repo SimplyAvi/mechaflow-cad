@@ -10,6 +10,14 @@ const everyday: Record<Category, string[]> = {
   washer: ['flat washer', 'plain washer', 'fastener', 'spacer ring'],
   bearing: ['ball bearing', 'wheel bearing', 'skate bearing', 'radial bearing', 'rotary support', 'axle', 'shaft support', 'shaft'],
   motor: ['shaft', 'output shaft', 'actuator', 'drive'],
+  controller: ['microcontroller', 'control board', 'motion controller', 'mcu', 'electronics'],
+  driver: ['stepper driver', 'driver board', 'step stick', 'stepstick', 'carrier', 'electronics'],
+  supply: ['psu', 'smps', 'switching supply', 'mains supply', 'ac dc', 'mains', 'electronics'],
+  converter: ['dc dc', 'buck', 'step down', 'regulator', 'voltage regulator', 'electronics'],
+  estop: ['e-stop', 'estop', 'kill switch', 'panic button', 'mushroom button', 'mushroom', 'stop button', 'emergency button', 'electronics'],
+  relay: ['contactor', 'switching relay', 'power relay', 'electronics'],
+  'limit-switch': ['end stop', 'endstop', 'micro switch', 'microswitch', 'snap-action', 'homing switch', 'bump switch', 'electronics'],
+  fuse: ['blade fuse', 'circuit protection', 'overcurrent', 'automotive fuse', 'electronics'],
 };
 const everydayByKind: Record<string, string[]> = {
   stepper: ['stepper', 'step motor', 'printer motor', 'cnc motor'],

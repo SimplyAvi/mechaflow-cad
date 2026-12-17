@@ -14,7 +14,7 @@ import { resolvePart, type AssemblyDocument } from '../precision/documents';
 import { billOfMaterials, bomCsv, harnessOf, wireVizYaml } from '../precision/harness';
 import { checkHarness } from '../precision/routing';
 import { cableRuns, connectorsOf, connectPins, pairPins, signalOf } from '../precision/wiring';
-import { items } from './catalog';
+import { isElectronics, items } from './catalog';
 import { insertItem, insertLibraryPart, libraryPartDocument } from './part';
 import { partFromRecord, readRecord, recordBytes, standardRecord, type StandardRecord } from './records';
 import { recordDiff, upgradeAssembly, upgradeEffects } from './upgrade';
@@ -40,10 +40,10 @@ const wiredStepper = (): AssemblyDocument => {
 };
 
 describe('library motors carry pins and a lead exit', () => {
-  it('gives every motor and servo at least one connector, and nothing else any', () => {
+  it('gives every motor, servo and electronics part at least one connector, and nothing else any', () => {
     expect(motors.length).toBeGreaterThanOrEqual(8);
     for (const item of items) {
-      if (item.category === 'motor') expect(item.connectors?.length, item.itemId).toBeGreaterThan(0);
+      if (item.category === 'motor' || isElectronics(item.category)) expect(item.connectors?.length, item.itemId).toBeGreaterThan(0);
       else expect(item.connectors, item.itemId).toBeUndefined();
     }
   });
