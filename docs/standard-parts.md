@@ -25,7 +25,7 @@ Search reads the catalog name, designation, category, thread and frame, and also
 
 **Filter by size or need** narrows the list by what the part measures (`src/library/measure.ts`): the diameter of its own hole (bearings, washers, nuts), of its shaft or thread (screws, motors), or its length (a screw's under the head; the thickness, width or body length of the others). Sizes match within 0.5 mm. A need keeps parts whose published rating reaches an amount of torque, speed or axial, radial or shear load. It compares the rating itself, before any safety factor; **Check** applies the safety factor to a stated load.
 
-Every length shown or typed in the library goes through `lengthNumber`, `lengthText` and `lengthFromInput` in `src/library/measure.ts`, so a change of unit system is made there.
+Every length the library shows or takes goes through the shared [units module](units.md): `useUnits()` in the panel and drawings, with the helpers in `src/library/measure.ts` (`lengthNumber`, `lengthText`, `lengthFromInput`, `needFromInput`). The outline's figures, its words and caption, and the filter fields are in the project's unit system, a filter accepts a unit typed with the number (`0.25 in`, `5 lbf`), and a size such as `0.2in` finds parts like `5mm` does. Sizes are compared in millimetres whatever is shown. The catalog's own fact lines (for example `Head Ø8.5 × 5 mm`) and ratings are still the metric text from the seed data; the library stays metric, with a US size shown beside it as a later step.
 
 ## In a design
 

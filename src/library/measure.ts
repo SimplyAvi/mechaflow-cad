@@ -1,26 +1,39 @@
 /* What a standard part measures, and how a measurement reads on screen.
  *
- * Every dimension the parts library shows or searches by goes through `lengthNumber`
- * and `LENGTH_UNIT` here. That is the one place to switch when the project's unit
- * system (metric or US customary) reaches the library. Stored sizes stay millimetres. */
+ * Every dimension the parts library shows or takes goes through the shared units module
+ * (`src/units/units.ts`), so it follows the project's unit system. Sizes are stored and
+ * compared in millimetres whatever is shown. */
 import data from '../../data/standard-parts.seed.json';
+import { type Units } from '../units/units';
 import type { LibraryItem } from './catalog';
 
-/** The unit every length in the library is stored in and shown in for now. */
-export const LENGTH_UNIT = 'mm';
-export const LENGTH_UNIT_NAME = 'millimetres';
-
-/** A length as a number a person reads: no stray zeros, at most two decimals. */
-export const lengthNumber = (mm: number): string => String(Number(mm.toFixed(2)));
-export const lengthText = (mm: number): string => `${lengthNumber(mm)} ${LENGTH_UNIT}`;
-export const diameterText = (mm: number): string => `Ø${lengthText(mm)}`;
+/** Four figures, so 103.9 mm is not rounded to 104. */
+const DIGITS = 4;
+/** A length as a number a person reads in the system's own unit: "8.5" or "0.335". */
+export const lengthNumber = (mm: number, units: Units): string => units.figure('length', mm, { digits: DIGITS, grouping: false });
+/** A length with its unit: "8.5 mm" or "0.335 in". */
+export const lengthText = (mm: number, units: Units): string => units.text('length', mm, { digits: DIGITS, unit: units.unit('length') });
+export const diameterText = (mm: number, units: Units): string => `Ø${lengthText(mm, units)}`;
 /** A figure written on a drawing, where the unit is named once for the whole sheet. */
-export const diameterLabel = (mm: number): string => `Ø${lengthNumber(mm)}`;
+export const diameterLabel = (mm: number, units: Units): string => `Ø${lengthNumber(mm, units)}`;
+/** The unit a drawing's sheet is in, in words. */
+export const lengthUnitName = (units: Units): string => units.unit('length') === 'in' ? 'inches' : 'millimetres';
 
-/** What a person asks of a measurement filter. A length typed in is read back to millimetres here. */
-export const lengthFromInput = (text: string): number | undefined => {
-  const value = Number(text.trim().replace(',', '.'));
-  return text.trim() && Number.isFinite(value) && value > 0 ? value : undefined;
+/** A length typed in, as millimetres: a bare number is in the system's unit, and "2 in" or "5 mm" work in either. */
+export const lengthFromInput = (text: string, units: Units): number | undefined => {
+  const read = units.parse('length', text);
+  return read.ok && read.value > 0 ? read.value : undefined;
+};
+
+/** The number typed for a need, as the stored torque or load; speed is plain rpm. */
+export const needFromInput = (quantity: NeedQuantity, text: string, units: Units): number | undefined => {
+  const kind = quantity === 'torqueNm' ? 'torque' : quantity === 'speedRpm' ? null : 'force';
+  if (!kind) {
+    const value = Number(text.trim());
+    return text.trim() && Number.isFinite(value) && value > 0 ? value : undefined;
+  }
+  const read = units.parse(kind, text);
+  return read.ok && read.value > 0 ? read.value : undefined;
 };
 
 /** How far a part's size may sit from the one asked for and still count as it. A washer's
@@ -62,12 +75,14 @@ export function measurementsOf(item: LibraryItem): Measurements {
   return found;
 }
 
+/** The ratings a person can ask a part to reach. */
+export type NeedQuantity = 'torqueNm' | 'speedRpm' | 'axialN' | 'radialN' | 'shearN';
 export interface PartFilter {
   holeMm?: number;
   shaftMm?: number;
   lengthMm?: number;
   /** The part must be rated for at least this much of a quantity. */
-  need?: { quantity: 'torqueNm' | 'speedRpm' | 'axialN' | 'radialN' | 'shearN'; atLeast: number };
+  need?: { quantity: NeedQuantity; atLeast: number };
 }
 
 const near = (have: number | undefined, want: number | undefined, tolerance = TOLERANCE_MM) =>

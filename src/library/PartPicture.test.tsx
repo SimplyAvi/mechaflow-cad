@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { items, itemById } from './catalog';
-import { PartDrawing, PartThumbnail } from './PartPicture';
+import { UnitsProvider } from '../units/UnitsContext';
+import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
+import { METRIC, US_CUSTOMARY } from '../units/units';
 
 describe('the picture of a part', () => {
   it('draws a thumbnail for every library item, hidden from a screen reader that already has its name', () => {
@@ -36,5 +38,15 @@ describe('the picture of a part', () => {
     const { container } = render(<PartDrawing item={itemById('iso4762-m5x16-8.8')!} />);
     const figures = [...container.querySelectorAll('.part-dimension text')].map(text => text.textContent);
     expect(figures.filter(text => text === 'Ø5')).toHaveLength(1);
+  });
+
+  it('follows the unit system of the project: inches on the outline, in the words and in the caption', () => {
+    const { container } = render(<UnitsProvider system="us"><PartDrawing item={itemById('iso4762-m5x16-8.8')!} /></UnitsProvider>);
+    const figures = [...container.querySelectorAll('.part-dimension text')].map(text => text.textContent);
+    expect(figures).toEqual(expect.arrayContaining(['Ø0.3346', 'Ø0.1969', '0.1969', '0.6299', '0.8268 overall']));
+    expect(figures.some(text => /mm|\b16\b/.test(text ?? ''))).toBe(false);
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Ø0.1969 in, 0.6299 in long/);
+    expect(drawingNote(US_CUSTOMARY)).toContain('in inches');
+    expect(drawingNote(METRIC)).toContain('in millimetres');
   });
 });

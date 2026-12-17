@@ -26,9 +26,10 @@ export function aliasesOf(item: LibraryItem): string[] {
   return [...everyday[item.category], ...kind ? everydayByKind[kind] ?? [] : [], ...famousFor[item.itemId] ?? []];
 }
 
+const MM_PER_INCH = 25.4;
 const normal = (text: string) => text.toLowerCase().replace(/×/g, 'x').replace(/[Øø]/g, '').replace(/\s+/g, ' ').trim();
-/** A search reads "5 mm" as "5mm", and a plural as its singular. */
-const wordsOf = (query: string) => normal(query).replace(/(\d)\s+mm\b/g, '$1mm').split(' ').filter(Boolean);
+/** A search reads "5 mm" as "5mm", "0.2 in" as "0.2in", and a plural as its singular. */
+const wordsOf = (query: string) => normal(query).replace(/(\d)\s+(mm|in)\b/g, '$1$2').split(' ').filter(Boolean);
 const singular = (word: string) => word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
 
 const corpus = new Map<string, string>();
@@ -44,12 +45,15 @@ function textOf(item: LibraryItem): string {
   return text;
 }
 
-/** A size written with its unit, as in "5mm", names a dimension of the part as well as a word in it. */
+/** A size written with its unit, as in "5mm" or "0.2in", names a dimension of the part as well as a word in it. */
 function hasMeasure(item: LibraryItem, word: string): boolean {
-  const match = /^(\d+(?:\.\d+)?)mm$/.exec(word);
+  const match = /^(\d+(?:\.\d+)?)(mm|in)$/.exec(word);
   if (!match) return false;
-  const want = Number(match[1]);
-  return Object.values(measurementsOf(item)).some(have => Math.abs(have - want) < 0.05);
+  const inches = match[2] === 'in';
+  const want = Number(match[1]) * (inches ? MM_PER_INCH : 1);
+  // A decimal inch is a rounder figure than a millimetre one: 0.2 in is 5.08 mm, and means a 5 mm part.
+  const tolerance = inches ? 0.3 : 0.05;
+  return Object.values(measurementsOf(item)).some(have => Math.abs(have - want) < tolerance);
 }
 
 /** Every word of the query must find the item: in its name, designation, category, an everyday

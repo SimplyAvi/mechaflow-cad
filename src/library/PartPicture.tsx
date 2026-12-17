@@ -2,7 +2,9 @@
  * and a dimensioned outline of the side and the end for the detail. */
 import { useId, type ReactNode } from 'react';
 import type { LibraryItem } from './catalog';
-import { diameterLabel, lengthNumber, lengthText, LENGTH_UNIT_NAME } from './measure';
+import { useUnits } from '../units/UnitsContext';
+import type { Units } from '../units/units';
+import { diameterLabel, lengthNumber, lengthText, lengthUnitName } from './measure';
 import { describeOutline, outlineOf, type Outline, type Slab } from './outline';
 
 const INK = '#2b3a4d';
@@ -155,11 +157,12 @@ function Along({ y1, y2, x0, x, text }: { y1: number; y2: number; x0: number; x:
   </g>;
 }
 
-const slabLabel = (slab: Slab): string => slab.shape === 'circle' ? diameterLabel(slab.sizeMm) : lengthNumber(slab.sizeMm);
+const slabLabel = (slab: Slab, units: Units): string => slab.shape === 'circle' ? diameterLabel(slab.sizeMm, units) : lengthNumber(slab.sizeMm, units);
 
 /** The side and the end of a part with the sizes that decide fit written on them. */
 export function PartDrawing({ item }: { item: LibraryItem }) {
   const shade = useId();
+  const units = useUnits();
   const outline = outlineOf(item);
   const { slabs } = outline;
   const side = sideFrame(outline, { x: 10, y: 38, w: 96, h: 124 });
@@ -177,30 +180,31 @@ export function PartDrawing({ item }: { item: LibraryItem }) {
   const bores = [...new Set(seen.flatMap(slab => slab.boreMm === null ? [] : [slab.boreMm]))].sort((a, b) => b - a);
   const endBottom = end.cy + extent.height * end.scale / 2, endRight = end.cx + extent.width * end.scale / 2;
   const rows = [
-    ...sizes.filter(slab => slab.shape !== 'hexagon').map(slab => ({ from: slab.widthMm, text: slabLabel(slab) })),
-    ...bores.map(bore => ({ from: bore, text: diameterLabel(bore) })),
+    ...sizes.filter(slab => slab.shape !== 'hexagon').map(slab => ({ from: slab.widthMm, text: slabLabel(slab, units) })),
+    ...bores.map(bore => ({ from: bore, text: diameterLabel(bore, units) })),
   ];
   const flats = sizes.find(slab => slab.shape === 'hexagon');
 
-  return <svg className="part-picture part-drawing" viewBox="0 0 360 208" role="img" aria-label={describeOutline(item, lengthText)} focusable="false">
+  return <svg className="part-picture part-drawing" viewBox="0 0 360 208" role="img" aria-label={describeOutline(item, mm => lengthText(mm, units))} focusable="false">
     <defs><Shade id={shade} /></defs>
     <SideView item={item} outline={outline} frame={side} shade={shade} />
     <EndView item={item} outline={outline} cx={end.cx} cy={end.cy} scale={end.scale} />
     <g stroke={INK} strokeWidth="0.9" fill={INK} fontSize="11">
       {slabs.length > 1 && lowest && lowest !== highest && <Across x1={side.cx - lowest.widthMm * side.scale / 2} x2={side.cx + lowest.widthMm * side.scale / 2}
-        y0={y(lowest.z0)} y={side.bottom + 13} text={slabLabel(lowest)} below />}
+        y0={y(lowest.z0)} y={side.bottom + 13} text={slabLabel(lowest, units)} below />}
       {highest && <Across x1={side.cx - highest.widthMm * side.scale / 2} x2={side.cx + highest.widthMm * side.scale / 2}
-        y0={y(highest.z1)} y={side.top - 13} text={slabLabel(highest)} below={false} />}
-      {slabs.map((slab, index) => <Along key={index} y1={y(slab.z1)} y2={y(slab.z0)} x0={sideRight} x={sideRight + 14} text={lengthNumber(slab.z1 - slab.z0)} />)}
+        y0={y(highest.z1)} y={side.top - 13} text={slabLabel(highest, units)} below={false} />}
+      {slabs.map((slab, index) => <Along key={index} y1={y(slab.z1)} y2={y(slab.z0)} x0={sideRight} x={sideRight + 14} text={lengthNumber(slab.z1 - slab.z0, units)} />)}
       {slabs.length > 1 && <Along y1={y(Math.max(...slabs.map(slab => slab.z1)))} y2={side.bottom} x0={sideRight} x={sideRight + 46}
-        text={<>{lengthNumber(Math.max(...slabs.map(slab => slab.z1)) - low)}<tspan className="part-total"> overall</tspan></>} />}
+        text={<>{lengthNumber(Math.max(...slabs.map(slab => slab.z1)) - low, units)}<tspan className="part-total"> overall</tspan></>} />}
       {rows.map((row, index) => <Across key={index} x1={end.cx - row.from * end.scale / 2} x2={end.cx + row.from * end.scale / 2}
         y0={index === 0 ? endBottom : end.cy} y={endBottom + 13 + index * 16} text={row.text} below />)}
-      {flats && <Along y1={end.cy - flats.sizeMm * end.scale / 2} y2={end.cy + flats.sizeMm * end.scale / 2} x0={endRight} x={endRight + 12} text={<>{lengthNumber(flats.sizeMm)}<tspan className="part-total"> AF</tspan></>} />}
+      {flats && <Along y1={end.cy - flats.sizeMm * end.scale / 2} y2={end.cy + flats.sizeMm * end.scale / 2} x0={endRight} x={endRight + 12} text={<>{lengthNumber(flats.sizeMm, units)}<tspan className="part-total"> AF</tspan></>} />}
     </g>
     <text className="part-caption" x="10" y="202">Side</text>
     <text className="part-caption" x="214" y="202">{flats ? 'End · AF = across flats' : 'End'}</text>
   </svg>;
 }
 
-export const drawingNote = `Simplified outline from the part's envelope, in ${LENGTH_UNIT_NAME}. Not the maker's model.`;
+/** The caption under a drawing, in the unit the drawing is in. */
+export const drawingNote = (units: Units): string => `Simplified outline from the part's envelope, in ${lengthUnitName(units)}. Not the maker's model.`;

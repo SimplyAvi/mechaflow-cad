@@ -613,6 +613,12 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
         expect.stringContaining('M8 hex nut'), expect.stringContaining('M8 plain washer'), expect.stringContaining('608ZZ'),
       ]);
       expect(filters).toHaveTextContent('1 on');
+      // A unit can be typed with the number, in either system; an unreadable size says so.
+      type(/^Hole diameter/, '0.315 in');
+      expect(listed().map(option => option.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('608ZZ')]));
+      type(/^Hole diameter/, 'eight');
+      expect(panel().getByLabelText(/^Hole diameter/)).toHaveAttribute('aria-invalid', 'true');
+      expect(filters).not.toHaveTextContent('on');
       type(/^Hole diameter/, '');
       type(/^Shaft diameter/, '5');
       type(/^Length/, '16');

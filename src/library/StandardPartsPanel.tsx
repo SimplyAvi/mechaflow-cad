@@ -15,7 +15,9 @@ import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
-import { LENGTH_UNIT, lengthFromInput, type PartFilter } from './measure';
+import { useUnits } from '../units/UnitsContext';
+import type { Units } from '../units/units';
+import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
 import './library.css';
@@ -60,6 +62,7 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
   onInsert: (count: number) => void;
 }) {
   const id = useId();
+  const units = useUnits();
   const [count, setCount] = useState('1');
   const [problem, setProblem] = useState('');
   const submit = (event: FormEvent) => {
@@ -76,7 +79,7 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
       <h3 id={`${id}-title`}>{item.name}</h3>
       <figure className="parts-figure">
         <PartDrawing item={item} />
-        <figcaption className="parts-basis">{drawingNote}</figcaption>
+        <figcaption className="parts-basis">{drawingNote(units)}</figcaption>
       </figure>
       <p className="parts-basis">Version {item.version}{held && held !== item.version && `. This project builds with version ${held}, and inserting keeps to it.`}</p>
       <dl className="parts-facts">
@@ -112,28 +115,33 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
   </section>;
 }
 
-const needQuantities = ['torqueNm', 'speedRpm', 'axialN', 'radialN', 'shearN'] as const;
-type NeedQuantity = typeof needQuantities[number];
+const needQuantities: readonly NeedQuantity[] = ['torqueNm', 'speedRpm', 'axialN', 'radialN', 'shearN'];
 interface FilterFields { hole: string; shaft: string; length: string; need: NeedQuantity; atLeast: string }
 const noFilter: FilterFields = { hole: '', shaft: '', length: '', need: 'torqueNm', atLeast: '' };
-const filterOf = (fields: FilterFields): PartFilter => {
-  const atLeast = lengthFromInput(fields.atLeast);
+const filterOf = (fields: FilterFields, units: Units): PartFilter => {
+  const atLeast = needFromInput(fields.need, fields.atLeast, units);
   return {
-    holeMm: lengthFromInput(fields.hole), shaftMm: lengthFromInput(fields.shaft), lengthMm: lengthFromInput(fields.length),
+    holeMm: lengthFromInput(fields.hole, units), shaftMm: lengthFromInput(fields.shaft, units), lengthMm: lengthFromInput(fields.length, units),
     need: atLeast === undefined ? undefined : { quantity: fields.need, atLeast },
   };
 };
 const activeFilters = (filter: PartFilter) => Object.values(filter).filter(value => value !== undefined).length;
+/** The unit a need is typed in: torque and load follow the unit system, speed is always rpm. */
+const needUnit = (quantity: NeedQuantity, units: Units) => quantity === 'speedRpm' ? 'rpm' : units.unit(quantity === 'torqueNm' ? 'torque' : 'force');
 
 function Filters({ fields, onChange, active }: { fields: FilterFields; onChange: (next: FilterFields) => void; active: number }) {
+  const units = useUnits();
   const set = (key: keyof FilterFields) => (event: { target: { value: string } }) => onChange({ ...fields, [key]: event.target.value });
+  const lengthUnit = units.unit('length');
   const measure = (key: 'hole' | 'shaft' | 'length', short: string, full: string, hint: string) => <label title={hint}>
     <span aria-hidden="true">{short}</span>
-    <input type="number" inputMode="decimal" name={`part-${key}`} aria-label={`${full} (${LENGTH_UNIT})`} placeholder={LENGTH_UNIT} min={0} step="any" value={fields[key]} onChange={set(key)} />
+    {/* Text, so a unit can be typed with the number: "0.25 in" in a metric project. */}
+    <input type="text" inputMode="decimal" name={`part-${key}`} aria-label={units.label(full, 'length')} placeholder={lengthUnit}
+      aria-invalid={fields[key].trim() !== '' && lengthFromInput(fields[key], units) === undefined || undefined} value={fields[key]} onChange={set(key)} />
   </label>;
-  const unit = quantities[fields.need].unit;
+  const unit = needUnit(fields.need, units);
   return <details className="parts-filters">
-    <summary title={`Sizes match within 0.5 ${LENGTH_UNIT}`}>Filter by size or need{active > 0 && <span className="parts-filter-count"> · {active} on</span>}</summary>
+    <summary title={`Sizes match within ${lengthText(TOLERANCE_MM, units)}`}>Filter by size or need{active > 0 && <span className="parts-filter-count"> · {active} on</span>}</summary>
     <div className="parts-filter-grid">
       {measure('hole', 'Hole Ø', 'Hole diameter', 'The part’s own hole: bearings, washers and nuts')}
       {measure('shaft', 'Shaft Ø', 'Shaft diameter', 'The part’s shaft or thread: screws and motors')}
@@ -142,7 +150,8 @@ function Filters({ fields, onChange, active }: { fields: FilterFields; onChange:
         <select name="part-need" aria-label="Rated for at least" title="The part’s rating must reach this, before any safety factor" value={fields.need} onChange={set('need')}>
           {needQuantities.map(quantity => <option key={quantity} value={quantity}>{quantities[quantity].label} at least</option>)}
         </select>
-        <input type="number" inputMode="decimal" name="part-need-amount" aria-label={`${quantities[fields.need].label} needed (${unit})`} min={0} step="any" placeholder={unit} value={fields.atLeast} onChange={set('atLeast')} />
+        <input type="text" inputMode="decimal" name="part-need-amount" aria-label={`${quantities[fields.need].label} needed (${unit})`} placeholder={unit}
+          aria-invalid={fields.atLeast.trim() !== '' && needFromInput(fields.need, fields.atLeast, units) === undefined || undefined} value={fields.atLeast} onChange={set('atLeast')} />
       </div>
     </div>
   </details>;
@@ -172,7 +181,8 @@ function LibraryView({ assembly, request, locked, choosing, heldVersion, onInser
       setChosen(null);
     }
   }
-  const filter = filterOf(fields);
+  const units = useUnits();
+  const filter = filterOf(fields, units);
   const filters = activeFilters(filter);
   const results = searchItems(query, category, filter).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
   const item = results.find(entry => entry.itemId === chosen) ?? (query.trim() || filters ? results[0] : undefined);

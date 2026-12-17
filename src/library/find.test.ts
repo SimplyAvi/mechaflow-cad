@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { items, itemById, type Category } from './catalog';
 import { aliasesOf, searchItems } from './find';
-import { fitsFilter, lengthFromInput, lengthNumber, measurementsOf } from './measure';
+import { METRIC, US_CUSTOMARY } from '../units/units';
+import { fitsFilter, lengthFromInput, lengthNumber, measurementsOf, needFromInput } from './measure';
 import { describeOutline, outlineOf } from './outline';
 import { lengthText } from './measure';
 
@@ -95,9 +96,23 @@ describe('filtering by measurement and need', () => {
     expect(searchItems('bolt', 'all', { holeMm: 8 })).toEqual([]);
   });
 
-  it('reads typed sizes', () => {
-    expect([lengthFromInput('8'), lengthFromInput(' 5,5 '), lengthFromInput(''), lengthFromInput('-2'), lengthFromInput('abc')]).toEqual([8, 5.5, undefined, undefined, undefined]);
-    expect([lengthNumber(42.3), lengthNumber(8), lengthNumber(0.1 + 0.2)]).toEqual(['42.3', '8', '0.3']);
+  it('reads typed sizes in either unit system, as millimetres', () => {
+    expect([lengthFromInput('8', METRIC), lengthFromInput('', METRIC), lengthFromInput('-2', METRIC), lengthFromInput('abc', METRIC)]).toEqual([8, undefined, undefined, undefined]);
+    // A bare number is in the system's unit; a typed unit wins in both.
+    expect([lengthFromInput('0.25', US_CUSTOMARY), lengthFromInput('0.25 in', METRIC), lengthFromInput('8 mm', US_CUSTOMARY)]).toEqual([6.35, 6.35, 8]);
+    expect([needFromInput('torqueNm', '1', METRIC), needFromInput('torqueNm', '10 lbf in', METRIC)]).toEqual([1, expect.closeTo(1.1298, 4)]);
+    expect([needFromInput('axialN', '5 lbf', METRIC), needFromInput('speedRpm', '300', US_CUSTOMARY), needFromInput('speedRpm', '', METRIC)]).toEqual([expect.closeTo(22.24, 2), 300, undefined]);
+  });
+
+  it('writes lengths in the unit system of the project and never loses a figure to rounding', () => {
+    expect([lengthNumber(42.3, METRIC), lengthNumber(8, METRIC), lengthNumber(103.9, METRIC), lengthNumber(0.1 + 0.2, METRIC)]).toEqual(['42.3', '8', '103.9', '0.3']);
+    expect([lengthNumber(25.4, US_CUSTOMARY), lengthNumber(8.5, US_CUSTOMARY)]).toEqual(['1', '0.3346']);
+  });
+
+  it('finds a part by an inch size as well as a millimetre one', () => {
+    expect(ids('0.2in')).toEqual(ids('0.2 in'));
+    expect(ids('0.2in')).toEqual(expect.arrayContaining(['iso4762-m5x16-8.8', 'bearing-625zz']));
+    expect(ids('0.2in')).not.toContain('iso4762-m6x16-8.8');
   });
 });
 
@@ -124,7 +139,8 @@ describe('the outline of every part', () => {
   });
 
   it('puts the same sizes in words for someone who cannot see the picture', () => {
-    expect(describeOutline(item('iso4762-m5x16-8.8'), lengthText)).toBe('Simplified outline of M5 × 16 socket head cap screw, class 8.8, from the bottom up: Ø5 mm, 16 mm long; then Ø8.5 mm, 5 mm long.');
-    expect(describeOutline(item('bearing-608zz'), lengthText)).toContain('Ø22 mm, 7 mm long, with a Ø8 mm hole');
+    expect(describeOutline(item('iso4762-m5x16-8.8'), mm => lengthText(mm, METRIC))).toBe('Simplified outline of M5 × 16 socket head cap screw, class 8.8, from the bottom up: Ø5 mm, 16 mm long; then Ø8.5 mm, 5 mm long.');
+    expect(describeOutline(item('bearing-608zz'), mm => lengthText(mm, METRIC))).toContain('Ø22 mm, 7 mm long, with a Ø8 mm hole');
+    expect(describeOutline(item('bearing-608zz'), mm => lengthText(mm, US_CUSTOMARY))).toContain('Ø0.8661 in, 0.2756 in long, with a Ø0.315 in hole');
   });
 });
