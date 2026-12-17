@@ -40,6 +40,8 @@ export type ShowTarget =
   | { kind: 'ratings' }
   /** A motor's drive: the joint it turns and the torque the joint needs, in the standard parts. */
   | { kind: 'motor'; instanceId: string }
+  /** A stepper driver's cooling and its check, in the standard parts. */
+  | { kind: 'driver'; instanceId: string }
   /** The part's own process setup. */
   | { kind: 'setup'; partId: string; instanceId: string | null }
   /** The requirements and the mass of the open design, in the model panel. */

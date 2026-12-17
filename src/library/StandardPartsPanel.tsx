@@ -14,6 +14,8 @@ import {
 import { harnessBill } from '../precision/harness';
 import { removeInstance } from '../precision/mates';
 import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import { DriverCoolingSection } from './DriverCooling';
+import { setDriverCooling, type Cooling } from './driverCheck';
 import { MotorDriveSection, type MotorContext } from './MotorDrive';
 import { setMotorDrive, type MotorDrive } from './motorTorque';
 import type { UserRecord } from './records';
@@ -404,7 +406,7 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
   </section>;
 }
 
-function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onRemove, onChangeScrews }: {
+function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onCool, onRemove, onChangeScrews }: {
   assembly: AssemblyDocument;
   library: PinnedView;
   motor: Omit<MotorContext, 'library'>;
@@ -414,6 +416,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   onSelect: (instanceId: string) => void;
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
   onDrive: (placed: Placed, drive: MotorDrive, announcement: string) => void;
+  onCool: (placed: Placed, cooling: Cooling | null, announcement: string) => void;
   onRemove: (placed: Placed) => void;
   onChangeScrews: (jointIds: string[], thread: string) => void;
 }) {
@@ -447,6 +450,9 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
         <p className="parts-basis">{item.designation}. State what the design asks of this one; leave the rest empty.</p>
         {joint && <JointSize key={`${joint.id}:${joint.thread}:${joint.holes.map(hole => hole.diameterMm).join()}`} joint={joint} locked={locked} onChange={onChangeScrews}
           alike={joints.filter(other => other.item.itemId === joint.item.itemId)} />}
+        {/* A driver's own question is its cooling and what it is wired to, so it comes first. */}
+        {item.category === 'driver' && <DriverCoolingSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}:${JSON.stringify(assembly.nets)}`} assembly={assembly}
+          placed={chosen} locked={locked} library={library} onChange={(cooling, announcement) => onCool(chosen, cooling, announcement)} />}
         <DemandForm key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.demand)}`} placed={{ ...chosen, item }} locked={locked} onSave={demand => onDemand(chosen, demand)} />
         {item.category === 'motor' && <MotorDriveSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
           placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(drive, announcement) => onDrive(chosen, drive, announcement)} />}
@@ -574,6 +580,9 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
   const drive = (entry: Placed, value: MotorDrive, announcement: string) => {
     documents.apply(setMotorDrive(assembly!, entry.instance.id, value), 'Motor check', announcement);
   };
+  const cool = (entry: Placed, cooling: Cooling | null, announcement: string) => {
+    documents.apply(setDriverCooling(assembly!, entry.instance.id, cooling), 'Driver cooling', announcement);
+  };
   const remove = (entry: Placed) => {
     // The control goes with the part; focus stays in the panel.
     panel.current?.querySelector<HTMLElement>('.parts-views [aria-pressed="true"]')?.focus();
@@ -624,7 +633,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
     </div>
     {view === 'check' && (placed.length
-      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onRemove={remove} onChangeScrews={onChangeScrews} />
+      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onCool={cool} onRemove={remove} onChangeScrews={onChangeScrews} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
       ? <MaterialsView assembly={assembly} view={library.view} onDownload={download} />

@@ -4496,3 +4496,90 @@ export const sharedLibrary = (id: string): Step => ({
     await expect(page.getByRole('button', { name: `Switch project, ${before}` })).toBeVisible();
   },
 });
+
+/** A stepper driver, the motor wired to its coil pins and the supply wired to its motor supply pin: the motor's current per phase is held against what the
+ * driver gives bare and with the cooling the user says it has, and the supply's voltage against the driver's range. */
+export const driverCheck = (id: string): Step => ({
+  id: `${id}.driver-check`,
+  title: 'A driver wired to a 2 A motor and a 24 V supply fails as needing cooling, passes once a heat sink is said to be fitted, and a supply outside its range fails, each with its working and sources',
+  run: async (context) => {
+    const { page, expect } = context;
+    const name = `${id} driver rig`;
+    await openWorkspace(context);
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, name);
+    await documentCommand(page, 'Standard parts').click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(library, 'DRV8825', /DRV8825/);
+    await insertFromLibrary(library, 'NEMA 17', /NEMA 17/);
+    await insertFromLibrary(library, 'power supply', /LRS-150-24/);
+    await insertFromLibrary(library, 'step-down', /D36V50F6/);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+    await ribbonTab(page, 'Assembly');
+
+    const driver = 'DRV8825 stepper driver carrier (Pololu 2133) · Motor and supply side';
+    const wiring = await openWiring(context);
+    const connect = wiring.getByRole('form', { name: 'Connect pins' });
+    // The motor's four leads to the driver's four coil pins.
+    await connect.getByRole('combobox', { name: 'From' }).selectOption({ label: driver });
+    await connect.getByRole('combobox', { name: 'To' }).selectOption({ label: 'NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1) · Motor leads' });
+    for (const [pin, lead] of [['A1', 'A+'], ['A2', 'A-'], ['B1', 'B+'], ['B2', 'B-']]) await connect.getByRole('combobox', { name: `Pin for ${pin}` }).selectOption(lead);
+    await connect.getByRole('button', { name: 'Connect 4 pins' }).click();
+    // The motor supply pin to the supply's +V.
+    await connect.getByRole('combobox', { name: 'To' }).selectOption({ label: '24 V 6.5 A switching power supply (Mean Well LRS-150-24) · Terminal strip' });
+    await connect.getByRole('combobox', { name: 'Pin for VMOT' }).selectOption('+V');
+    await connect.getByRole('button', { name: 'Connect 1 pin' }).click();
+    await wiring.getByRole('button', { name: 'Close wiring' }).click();
+    await saveDocumentNamed(context, name);
+
+    // The Check view of the driver: nothing is stated about cooling, so it is the bare board, and 2 A is over the 1.5 A it gives.
+    await documentCommand(page, 'Standard parts').click();
+    await library.getByRole('button', { name: 'Check', exact: true }).click();
+    await library.getByRole('list', { name: 'Standard parts in this assembly' }).getByRole('button', { name: /^DRV8825/ }).click();
+    const section = library.getByRole('region', { name: /^What cools DRV8825/ });
+    const result = section.getByRole('status', { name: /^Driver check for/ });
+    const cooling = section.getByRole('combobox', { name: 'Cooling' });
+    await expect(cooling).toHaveValue('');
+    await expect(result).toContainText('Fail');
+    await expect(result).toContainText('rated 2 A per phase and DRV8825 stepper driver carrier (Pololu 2133) gives 1.5 A on the bare board: it needs cooling');
+    await expect(result).toContainText('With a heat sink or fan the maker gives up to 2.2 A');
+    await expect(result).toContainText('Fit a heat sink or fan');
+    // It is reachable by keyboard and changes at once.
+    await cooling.focus();
+    await cooling.selectOption('extra');
+    await expect(result).toContainText('Pass');
+    await expect(result).toContainText('with the cooling you stated');
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+
+    // The Checks panel says the same, with the working and where each figure comes from.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const row = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: /motor current and supply voltage/ }) });
+    await expect(row).toContainText('Pass');
+    await row.getByText('How it was worked out').click();
+    await expect(row).toContainText('does not check that a heat sink or fan is big enough');
+    await expect(row).toContainText('Source:');
+    await expect(row.getByText(/pololu\.com\/product\/2133\/specs/).first()).toBeVisible();
+    await expect(row).toContainText('not a thermal or electrical simulation');
+
+    // A supply the driver cannot take fails, whatever the cooling: the converter gives 6 V and the driver's motor supply starts at 8.2 V.
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Wiring').click();
+    const again = page.getByRole('complementary', { name: 'Wiring' });
+    const nets = again.getByRole('table', { name: /nets/i });
+    await nets.getByRole('button', { name: /^Remove net VMOT/ }).click();
+    const form = again.getByRole('form', { name: 'Connect pins' });
+    await form.getByRole('combobox', { name: 'From' }).selectOption({ label: driver });
+    await form.getByRole('combobox', { name: 'To' }).selectOption({ label: '6 V 5.5 A step-down DC-DC converter (Pololu D36V50F6) · Input, output and control pads' });
+    await form.getByRole('combobox', { name: 'Pin for VMOT' }).selectOption('VOUT');
+    await form.getByRole('button', { name: 'Connect 1 pin' }).click();
+    await again.getByRole('button', { name: 'Close wiring' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText("gives 6 V and DRV8825 stepper driver carrier (Pololu 2133)'s motor supply takes 8.2 V to 45 V: too low for the board to run");
+    await saveDocumentNamed(context, name);
+    await leaveWorkspace(context);
+  },
+});

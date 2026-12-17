@@ -120,6 +120,7 @@ export const robotArm: Journey = {
     shared.nearbyStores('arm', 'Elbow'),
     shared.electronicsShops('arm'),
     shared.budgetRate('arm'),
+    shared.driverCheck('arm'),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',

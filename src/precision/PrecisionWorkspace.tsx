@@ -1007,6 +1007,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         openParts('check');
         break;
       case 'motor':
+      case 'driver':
         modeling.select({ kind: 'solid', id: target.instanceId });
         openParts('check');
         break;

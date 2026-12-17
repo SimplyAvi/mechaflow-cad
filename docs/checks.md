@@ -29,10 +29,37 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Cable heat | each cable run's wires, warmed by the current entered for each, against the heat limit of the material of every part the cable goes through and against the wire's own insulation: Not checked with no current (never Pass), Fail with a larger opening or a sleeve suggested and the working shown, Out of date when a current, gauge, insulation, route or part changes; an estimate from a published ampacity table, not a thermal simulation ([wiring](wiring-electronics.md#wire-heat)) | none |
 | Weight | the placed parts against the stated weight limit | weight limit |
 | Motor torque | the torque the joint a motor drives needs, from the weight beyond it at its worst pose, the payload at its reach and an acceleration allowance from the cycle time, against the motor's rating through its gear ratio and the required safety factor; Out of date when what it was worked out from changes ([motor torque](motor-torque.md)) | payload, cycle time, safety factor |
+| Driver | a stepper driver wired to a motor and a supply: the motor's rated current per phase against what the driver gives bare and with the cooling you say it has, and the supply's voltage against the driver's motor supply range; Not checked until it is wired to both ([below](#stepper-drivers)) | none |
 | Screw and holes | each screw against the hole in every part it joins and its washer and nut ([standard parts](standard-parts.md#a-screw-and-its-holes)) | none |
 | Downloaded files | a drawing or print file downloaded from a part, against the part now | out of date when the part changed since |
 
 **Budget** is judged for an assembly of standard parts: the list prices of the priced parts, in US dollars as the library records them, against the stated budget (`src/checks/budget.ts`). A budget in US dollars needs nothing more. A budget in another currency reads Not checked, and says where to enter a rate, until you enter once what one unit of it is in US dollars (**Budget rate** in the Checks panel, kept in the project charter as `budgetRate` for that currency only). There is no built-in rate: it would go stale and need a source and a date. With a rate it reads Fail when the priced parts are already over the budget, and Pass when they are within it, and the row says plainly that the total is a floor: pieces with no price, the parts you make, wire and connectors, shipping and tax are not in it, and it is an estimate from list prices, not a quote. Reach has no check yet and reads Not checked, and so does the cycle time until a motor says which joint it drives. A load typed in by hand on a screw is never called out of date; only loads that Size fasteners recorded are (`loadsFrom` in the instance metadata).
+
+## Stepper drivers
+
+`src/checks/drivers.ts`, with the working in `src/library/driverCheck.ts`. One row for each stepper driver of the library in the open assembly, found by what the wiring joins:
+
+- **The motor** is any library motor whose leads are wired to the driver's four *Motor coil* pins (the pins the library notes as coils: `1A 1B 2A 2B` on the A4988, `A1 A2 B1 B2` on the DRV8825). Its rated current per phase is the library's number, in A.
+- **The supply** is found by following the nets from the driver's *Motor supply* pin (`VMOT`), straight through a fuse (`Blade 1` to `Blade 2`), an emergency stop's normally closed contact (`NC-1` to `NC-2`) and a relay's contacts (`C` to `NO` or `NC`), to the output of a library power supply (`+V`) or DC-DC converter (`VOUT`). Its voltage is the output the library gives. The row names what the rail passed through. A pin joined to nothing that makes a rail is Not checked. This is a walk through the wiring, not an electrical simulation (`src/library/rail.ts`).
+- **The cooling** is yours to say, under **Cooling and supply** for the driver in Standard parts, Check: *None: bare board* or *Heat sink or fan*. Saying nothing is the bare board. It is kept on the component, so it travels with the design, and MechaFlow takes your word for it: it does not check that a heat sink or fan is big enough.
+
+| State | When |
+| --- | --- |
+| Fail, needs cooling | the motor's rated current is over the driver's current per phase on the bare board but within what the maker gives with extra cooling, and no cooling is stated. For example a 2.0 A motor on the DRV8825 (1.5 A bare, 2.2 A with extra cooling). The fix says to fit a heat sink or fan and say so, or to choose a driver that carries it bare, naming the library drivers that do. |
+| Fail, over | the motor is rated more than the driver gives even with extra cooling (or the maker gives no cooled figure). |
+| Fail, supply | the supply's voltage is outside the driver's motor supply range (a 6 V converter on a driver that starts at 8.2 V, or a supply above the range). It fails whatever the cooling is. |
+| Pass | both figures hold, with the cooling you stated where the motor needs it (the row says it counted on it). |
+| Not checked | the driver is not wired to a motor or to a supply, a figure is missing in the library, or a source gives no output voltage. It is never Pass while a figure is missing. |
+
+Each row shows the two figures with the share used and, under **How it was worked out**, every figure with its label, what it does not cover, and its source with link and the day it was read. A supply with an adjustment range (the Mean Well's 21.6 to 28.8 V) is judged at its stated output and the range is noted.
+
+**What it is not.** A comparison of published figures: not a thermal or electrical simulation. It does not know the current limit you set on the driver (a driver can be set below a motor's rating, which gives the motor less than its rated torque), the enclosure or the air around it, or how long the motor runs, and the library figures are the maker's for a particular board. The library has no TMC2209 driver yet; one with a higher bare-board rating would pass the same motor with no cooling stated.
+
+![The Checks panel: the DRV8825 on the 24 V supply with a heat sink, passing with both figures](screenshots/checks-driver-pass.png)
+
+![A 6 V converter feeding a driver whose motor supply starts at 8.2 V: Fail with the figure over 100%](screenshots/checks-driver-voltage.png)
+
+![Standard parts, Check, for the driver: the cooling choice, and the verdict](screenshots/standard-parts-driver-cooling.png)
 
 ## Adding a check
 

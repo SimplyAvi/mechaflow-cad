@@ -30,7 +30,7 @@ A first reference set of what makes a small arm run, in eight part types (`elect
 - **In a plan.** The arm template's controller and power supply nodes (`controller-board`, `power-supply`) can now be filled from the library.
 - **Where to buy.** Their kinds of store are listed in the where-to-buy view as trade suppliers (a fuse also as hardware), with a note that electronics and electrical store types and an online lookup for them come later.
 
-Not here: comparing a rail, a wire or a driver with these figures (a later check), a schematic, a simulation, or a holder for the fuse.
+The [driver check](checks.md#stepper-drivers) compares a stepper driver's current and motor supply range with the motor and supply it is wired to. Not here: comparing a rail or a wire with these figures (later checks), a schematic, a simulation, or a holder for the fuse.
 
 An item is pinned by `itemId` and `version`, and a design keeps a copy of everything that version says: sizes, ratings, mass and price. Change any of them only together with a new version, then record it (see [pinned versions](part-libraries.md#pinned-versions)).
 

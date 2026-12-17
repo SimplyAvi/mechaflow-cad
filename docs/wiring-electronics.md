@@ -14,7 +14,7 @@ A [library part](part-libraries.md) is used as it is, with the connectors of the
 
 ### Wiring library electronics
 
-The [electronics in the library](standard-parts.md#electronics) are wired the same way: a driver lists `Motor and supply side` (VMOT, GND-1, the four coil outputs, VDD, GND-2) and `Control side` (STEP, DIR, EN and the rest), the supply its terminal strip (AC/L, AC/N, FG, -V, +V), the controller its two headers. The pins read as supply, ground, mains or signal (`+V`, `VOUT`, `AC/L` as power; `-V`, `FG` and any GND as ground), so a net takes a sensible wire size by default. Each connector says whether its pinout is the maker's own or generic, and what that rests on. This is wiring, not an electrical check: nothing compares a rail with a pin's allowed range yet.
+The [electronics in the library](standard-parts.md#electronics) are wired the same way: a driver lists `Motor and supply side` (VMOT, GND-1, the four coil outputs, VDD, GND-2) and `Control side` (STEP, DIR, EN and the rest), the supply its terminal strip (AC/L, AC/N, FG, -V, +V), the controller its two headers. The pins read as supply, ground, mains or signal (`+V`, `VOUT`, `AC/L` as power; `-V`, `FG` and any GND as ground), so a net takes a sensible wire size by default. Each connector says whether its pinout is the maker's own or generic, and what that rests on. This is wiring, not an electrical check, with one exception: a stepper driver's motor current and supply voltage are compared with the motor and supply wired to it ([driver check](checks.md#stepper-drivers)). Nothing else compares a rail with a pin's allowed range yet.
 
 ### Wiring a library motor
 
