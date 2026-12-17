@@ -67,6 +67,7 @@ import { ChecksPanel } from '../checks/ChecksPanel';
 import { assemblyNotes, exportNotes } from '../checks/exportNotes';
 import { FitPanel } from './FitPanel';
 import { fitStanding, useFit } from './useFit';
+import { useWireFit } from './useWireFit';
 import type { FitView } from './fitMarkers';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { markedComponents, runChecks } from '../checks/run';
@@ -353,7 +354,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const tone = (key: string) => key === runKey ? 'selected' as const : problem.has(key) ? 'problem' as const : 'rest' as const;
     const marked = new Set(runs.find(run => run.key === runKey)?.ends.map(end => JSON.stringify([end.instanceId, end.portId])));
     return {
-      wires: routeLines(assembly, cableRuns(assembly)).map(line => ({ points: filletPath(line.points, line.bundleMm * 2), tone: tone(line.key) })),
+      wires: routeLines(assembly, cableRuns(assembly)).map(line => ({ points: filletPath(line.points, line.bundleMm * 2), bundleMm: line.bundleMm, tone: tone(line.key) })),
       connectors: connectorsOf(assembly).flatMap(connector => {
         const frame = portFrame(connector.part, connector.port);
         if (!frame) return [];
@@ -780,6 +781,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const fitAssembly = activeDocument?.kind === 'assembly' ? activeDocument : undefined;
   const fitState = fitAssembly ? fit.stateOf(fitAssembly) : undefined;
   const fitOpen = side === 'fit' && fitAssembly !== undefined;
+  // How the cables stand against the solids, worked out while Wiring is open and read against the wiring as it is.
+  const wireFit = useWireFit(fitKernel, assembling.rebuilt);
+  const wireState = fitAssembly ? wireFit.stateOf(fitAssembly) : undefined;
+  /** The crossing on show in the assembly, if any. */
+  const [wireFocus, setWireFocus] = useState<string | null>(null);
   /** The finding on show in the assembly, if any. */
   const [fitFocus, setFitFocus] = useState<string | null>(null);
   /** How the open part, or a part about to be exported, was checked. */
@@ -838,15 +844,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
   const fitStamp = fitState ? `${fitState.current}|${fitState.run?.fingerprint ?? ''}|${fitState.run?.findings.length ?? ''}|${fitState.running}|${fitState.error ?? ''}` : '';
+  const wireStamp = wireState ? `${wireState.current}|${wireState.run?.fingerprint ?? ''}|${wireState.running}|${wireState.error ?? ''}` : '';
   const checkReport = useMemo(() => activeDocument ? runChecks({
     document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, safetyFactor,
     stated: statedFor, facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
     unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
-    solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState,
+    solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState, wires: wireState,
   }) : null,
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp]);
+  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp, wireStamp]);
   const componentChecks = useMemo(() => checkReport ? markedComponents(checkReport) : new Map<string, CheckMarkData>(), [checkReport]);
   // A node stands for the components placed for it; it is marked as the worst of them.
   const nodeChecks = new Map(treeParts.flatMap(({ entry, model }) => {
@@ -862,6 +869,22 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...exportNotes(checkReport),
   ] : [];
   const fitEntries = checkReport?.checks.filter(entry => entry.id.startsWith('fit:')) ?? [];
+  const wireEntries = checkReport?.checks.filter(entry => entry.id.startsWith('wires:')) ?? [];
+  // Looked at while Wiring is open, so the cables are never left unchecked against a part that is in their way. It
+  // asks again when the wiring or a part changes, and when a solid that was still being built has arrived.
+  const wireSolids = useRef('');
+  const checkWiresNow = useEffectEvent(() => {
+    if (!fitAssembly || !wireState || wireState.running || wireState.error) return;
+    const found = wireState.run;
+    const settled = found && found.fingerprint === wireState.current && (!found.holesSkipped.length || wireSolids.current === solidKey);
+    if (settled) return;
+    wireSolids.current = solidKey;
+    void wireFit.check(fitAssembly);
+  });
+  const wiredRuns = runs.length;
+  useEffect(() => {
+    if (wiringOpen && wiredRuns) checkWiresNow();
+  }, [wiringOpen, wiredRuns, wireState?.current, wireState?.running, solidKey]);
   /** Open the fit panel, with one finding on show: marked in the assembly and brought into view. */
   const openFit = (findingId: string | null = null) => {
     setSide('fit');
@@ -874,14 +897,34 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     scene.current?.frameRegion(finding.kind === 'overlap' ? finding.bounds : [[x - reach, y - reach, z - reach], [x + reach, y + reach, z + reach]]);
   };
   const closeFit = () => { setSide(null); setFitFocus(null); focusViewport(); };
+  /** Open Wiring on one cable, with the place it meets a part on show: marked in the assembly and brought into view. */
+  const openWire = (runKeyToShow: string | null, crossingId: string | null) => {
+    setSide('wiring');
+    if (!roomForTree()) setTreeOpen(false);
+    setRunKey(runKeyToShow);
+    setWireFocus(crossingId);
+    const crossing = crossingId ? wireState?.run?.runs.flatMap(item => item.crossings).find(item => item.id === crossingId) : undefined;
+    if (!crossing) return;
+    const [x, y, z] = crossing.kind === 'blocked' ? crossing.entryMm : crossing.atMm;
+    const reach = crossing.kind === 'blocked' ? 0 : crossing.opening.diameterMm / 2 + 3;
+    scene.current?.frameRegion(crossing.kind === 'blocked' ? crossing.region.bounds : [[x - reach, y - reach, z - reach], [x + reach, y + reach, z + reach]]);
+  };
   /** The fit marked in the assembly: what is wrong, only while the panel is open and the result still stands. */
   const run = fitState?.run;
-  const fitView = useMemo((): FitView | null => !fitOpen || !run?.findings.length || run.fingerprint !== fitState?.current ? null : {
-    overlaps: run.findings.flatMap(finding => finding.kind === 'overlap' ? [{ id: finding.id, ...finding.mesh }] : []),
-    holes: run.findings.flatMap(finding => finding.kind === 'holes' ? [{ id: finding.id, at: finding.at, axis: finding.axis, radiusMm: Math.max(...finding.diametersMm) / 2 }] : []),
-    focus: fitFocus,
+  // While Wiring is open the same marks show the material a cable goes through.
+  const wireRun = wiringOpen && wireState && wireState.run?.fingerprint === wireState.current ? wireState.run : undefined;
+  const fitView = useMemo((): FitView | null => {
+    if (wireRun) {
+      const blocked = wireRun.runs.flatMap(item => item.crossings).filter(crossing => crossing.kind === 'blocked');
+      return blocked.length ? { overlaps: blocked.map(crossing => ({ id: crossing.id, ...crossing.region })), holes: [], focus: wireFocus } : null;
+    }
+    return !fitOpen || !run?.findings.length || run.fingerprint !== fitState?.current ? null : {
+      overlaps: run.findings.flatMap(finding => finding.kind === 'overlap' ? [{ id: finding.id, ...finding.mesh }] : []),
+      holes: run.findings.flatMap(finding => finding.kind === 'holes' ? [{ id: finding.id, at: finding.at, axis: finding.axis, radiusMm: Math.max(...finding.diametersMm) / 2 }] : []),
+      focus: fitFocus,
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the result and what it was of decide it.
-  }, [fitOpen, run, fitState?.current, fitFocus]);
+  }, [fitOpen, run, fitState?.current, fitFocus, wireRun, wireFocus]);
   const fitDrawn = useRef(false);
   const showFit = useEffectEvent(() => {
     // Nothing is drawn, or cleared, until there is a fit to draw.
@@ -889,7 +932,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     fitDrawn.current = fitView !== null;
     scene.current?.setFit(fitView);
   });
-  const fitViewKey = fitView ? `${run!.fingerprint}|${fitFocus ?? ''}` : 'off';
+  const fitViewKey = !fitView ? 'off' : wireRun ? `wires|${wireRun.fingerprint}|${wireFocus ?? ''}` : `${run!.fingerprint}|${fitFocus ?? ''}`;
   useEffect(() => {
     showFit();
   }, [fitViewKey, solidKey]);
@@ -927,6 +970,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         break;
       case 'fit':
         openFit(target.findingId);
+        break;
+      case 'wire':
+        openWire(target.runKey, target.crossingId);
         break;
     }
   };
@@ -1274,6 +1320,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
       {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
+        against={{ entries: wireEntries, running: wireState?.running ?? false, onCheck: () => { wireSolids.current = solidKey; void wireFit.check(wired); }, onShow: showCheck }}
         onUpdate={(instanceId, saved) => assembling.update(instanceId, saved)}
         onOpenPart={instanceId => void documents.openPart(resolvePart(wired, wired.instances.find(item => item.id === instanceId)!.reference))}
         onClose={() => { setSide(null); focusViewport(); }} />}

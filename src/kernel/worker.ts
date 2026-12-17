@@ -25,7 +25,7 @@ self.onmessage = async ({ data }: MessageEvent<KernelRequest>) => {
     if ('assembly' in data) {
       const assembly = evaluateAssembly(instance, data.assembly, data.options);
       send({ id: data.id, ok: true, assembly, loadMs, evaluateMs: performance.now() - started },
-        assembly.overlaps.flatMap(overlap => [overlap.positions.buffer, overlap.indices.buffer]));
+        [...assembly.overlaps, ...assembly.wireHits ?? []].flatMap(found => [found.positions.buffer, found.indices.buffer]));
       return;
     }
     const evaluation = data.part ? evaluatePart(instance, data.part, data) : null;

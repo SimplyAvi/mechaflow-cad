@@ -341,6 +341,53 @@ export const harness = (id: string, from: string, to: string): Step => ({
   },
 });
 
+/** A cable is drawn as thick as its wires make it and judged against the exact solid of every part: clear of
+ * them it passes, and put through a part with no opening it fails, with Show me, in the panel and in Checks. */
+export const wireSolids = (id: string, from: string): Step => ({
+  id: `${id}.wire-solids`,
+  title: 'A cable through a part with no opening fails with Show me, and passes when it goes clear of the parts',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(`${from} harness`);
+    const panel = await openWiring(context);
+    const runs = panel.getByRole('list', { name: 'Cable runs' });
+    // Worked out as soon as Wiring is open, with no button to find: the harness of the last step goes clear of both parts.
+    await expect(runs).toContainText('meets no part along its route');
+    await expect(runs.getByText('Pass', { exact: true })).toBeVisible();
+    await expect(panel).not.toContainText('Collisions with solids');
+
+    // A waypoint inside the motor puts the cable through it, and the motor has no opening.
+    await runs.getByRole('button', { name: new RegExp(from) }).click();
+    const route = runs.getByRole('form', { name: /^Route from/ });
+    await route.getByRole('button', { name: 'Add waypoint' }).click();
+    await route.getByRole('combobox', { name: 'Waypoint 1 component' }).selectOption({ label: from });
+    for (const [axis, value] of [['X', '21'], ['Y', '21'], ['Z', '15']]) await route.getByRole('textbox', { name: `Waypoint 1 ${axis} (mm)` }).fill(value);
+    await route.getByRole('button', { name: 'Apply route' }).click();
+    // In and out of the motor are two places the cable meets it.
+    await expect(runs.getByText(new RegExp(`cable runs through .* of ${from}`)).first()).toBeVisible();
+    await expect(runs).toContainText(`${from} has no opening there`);
+    await expect(runs).toContainText(/Move a waypoint so the cable goes round/);
+    await runs.getByRole('button', { name: new RegExp(`^Show me: .*goes through ${from}`) }).first().click();
+    await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-fit-marks', /^[1-9]/);
+
+    // The same finding is in the Checks panel, and the part is marked in the tree.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const row = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: `goes through ${from}` }).first();
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText(/Suggested fix/);
+    await expect((await featureTree(page)).getByRole('button', { name: new RegExp(`^${from}`) })).toHaveAccessibleDescription(/Fail/);
+
+    // Taking the waypoint back is one Undo, and the cable is clear again.
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Undo').click();
+    await documentCommand(page, 'Wiring').click();
+    await expect(page.getByRole('complementary', { name: 'Wiring' }).getByRole('list', { name: 'Cable runs' })).toContainText('meets no part along its route');
+    await leaveWorkspace(context);
+  },
+});
+
 const saveThenReopen = async (context: StepContext, fileName: string, parts: PartSpec[]): Promise<void> => {
   const { page, expect, memory, outputPath } = context;
   await openAuthoringTools(context);

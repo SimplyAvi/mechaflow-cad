@@ -2,8 +2,9 @@
  *
  * A route is a polyline: out of one connector, past waypoints that each move with one
  * component, into the other. It is checked, not simulated: bends are the largest arcs that
- * fit the polyline, and length is measured along it at sampled joint positions. Solids are
- * not collision tested, and the shape a slack loop takes is not modeled. Millimeters.
+ * fit the polyline, and length is measured along it at sampled joint positions. Whether the
+ * cable meets a part is in `wireFit.ts`, against the assembly as it stands, not swept through the
+ * joints' travel. The shape a slack loop takes is not modeled. Millimeters.
  */
 import { Matrix4, Vector3 } from 'three';
 import { resolvePart, type AssemblyDocument, type Frame, type PortEnd, type RouteWaypoint } from './documents';

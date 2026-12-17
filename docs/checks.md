@@ -25,6 +25,7 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Study | the safety factor of a solved study, and its fingerprint | safety factor |
 | Process rules, printer fit | the rules of how each part of your own is made | none |
 | Parts fit together | the placed parts of an assembly, compared in pairs: material they share, and holes of parts that meet which are not on one axis ([Assembly fit](assembly-fit.md)) | none |
+| Cables clear the parts | each cable run drawn at its real thickness against the exact solid of every part: Fail where it goes through material with no opening, Pass where it clears the parts or goes through a hole wide enough for it, naming the hole; worked out while Wiring is open and Out of date when the wiring or a part changes ([wiring](wiring-electronics.md#where-a-cable-meets-the-parts)) | none |
 | Weight | the placed parts against the stated weight limit | weight limit |
 | Motor torque | the torque the joint a motor drives needs, from the weight beyond it at its worst pose, the payload at its reach and an acceleration allowance from the cycle time, against the motor's rating through its gear ratio and the required safety factor; Out of date when what it was worked out from changes ([motor torque](motor-torque.md)) | payload, cycle time, safety factor |
 | Screw and holes | each screw against the hole in every part it joins and its washer and nut ([standard parts](standard-parts.md#a-screw-and-its-holes)) | none |

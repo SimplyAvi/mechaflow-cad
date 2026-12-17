@@ -94,9 +94,13 @@ function holesOf(versionId: string, geometry: () => BufferGeometry): LocalTarget
 
 const v = (value: Vec3) => new Vector3(value[0], value[1], value[2]);
 
-/** The holes of two different components that overlap each other without being on one axis. */
-export function misalignedHoles(assembly: AssemblyDocument, rebuilt: Rebuilt): { findings: HoleFinding[]; skipped: string[] } {
-  const holes: { target: Target & { kind: 'round' }; name: string }[] = [];
+/** A round hole of a component, standing where the component does. */
+export interface PlacedHole { target: Target & { kind: 'round' }; name: string }
+
+/** Every round hole of every placed component, read from the triangles that are drawn. A component whose solid
+ * is still being built has none yet, and is listed as skipped. */
+export function placedHoles(assembly: AssemblyDocument, rebuilt: Rebuilt): { holes: PlacedHole[]; skipped: string[] } {
+  const holes: PlacedHole[] = [];
   const skipped: string[] = [];
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
@@ -109,6 +113,12 @@ export function misalignedHoles(assembly: AssemblyDocument, rebuilt: Rebuilt): {
       holes.push({ target: placeTarget(local, matrix, instance.id) as Target & { kind: 'round' }, name: instance.name });
     }
   }
+  return { holes, skipped };
+}
+
+/** The holes of two different components that overlap each other without being on one axis. */
+export function misalignedHoles(assembly: AssemblyDocument, rebuilt: Rebuilt): { findings: HoleFinding[]; skipped: string[] } {
+  const { holes, skipped } = placedHoles(assembly, rebuilt);
   const findings: HoleFinding[] = [];
   const counted = new Map<string, number>();
   for (let i = 0; i < holes.length; i++) {

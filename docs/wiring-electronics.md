@@ -7,7 +7,7 @@ Wiring is designed with the parts, in the [part and assembly documents](document
 1. In a part, **Connector** places a named plug and its pins on a face, from a preset or by hand. Click the face or choose it, then set the position.
 2. In an assembly, **Wiring** (`W`) opens a panel beside the view. A component whose part has a newer saved revision offers **Use revision N**; pins the new revision no longer has are disconnected. **Open part** opens a component's part.
 3. Choose two connectors. Pins with the same label are paired; change any pairing, then connect. Each net gets a signal type and a wire gauge guessed from its pin label, both editable.
-4. Each cable run is routed and checked. Waypoints, the cut length and a datasheet bend radius can be set per run.
+4. Each cable run is routed and checked. Waypoints, the cut length and a datasheet bend radius can be set per run. Each cable is drawn in the view as thick as its wires make it, and checked against the parts (below).
 5. The panel totals the bill of materials and downloads it as CSV, and downloads a [WireViz](https://github.com/wireviz/WireViz) YAML file of the harness. WireViz is not needed to use MechaFlow and draws no diagram here.
 
 A [library part](part-libraries.md) is used as it is, with the connectors of the version the assembly pins. To wire your own, add the connectors to the part before **Save to my library**; a newer version is taken up with **Review** in the Files view, which disconnects only the wired pins it lacks. Standard library parts list no connectors, so they cannot be wired yet.
@@ -22,7 +22,24 @@ The checks move the driven and free joints between the two connectors on a sampl
 - a bend tighter than the minimum radius: your value, or else an estimate of 4 cable diameters, 10 where a joint flexes the wire. Cable diameters are estimated from the gauge
 - connectors with no position, joints without a travel range, and closed loops of mates, which are not solved
 
-A route is straight segments between points. It does not sag, takes no slack into account, and is not checked for collisions with solids. Current rating, voltage drop, EMI and flex life are not analyzed, and there is no electrical simulation or PCB design.
+A route is straight segments between points. It does not sag and takes no slack into account. Current rating, voltage drop, EMI and flex life are not analyzed, and there is no electrical simulation or PCB design.
+
+### Where a cable meets the parts
+
+A cable is drawn at its real thickness: a round bundle of the diameter its wires make together (`bundleDiameterMm` in `src/precision/routing.ts`: 1.2 times the root of the sum of the squared wire diameters, or the one wire's diameter), with a thin line down its middle so it can still be followed inside a part. The wiring panel checks each run against the assembly's exact solids, as the [fit check](assembly-fit.md) does for parts: the bundle along each straight segment is compared in the geometry kernel with every placed component. It is worked out while **Wiring** is open, again whenever the wiring or a part changes, and on **Check against the parts**. The answer is kept for the session, not saved, and is part of the Checks panel.
+
+| State | When |
+| --- | --- |
+| Fail | The bundle shares material with a part. One row per place, naming the part, how much material it goes through, the face it goes in at and the face it comes out of, and the nearest hole of that part and whether the bundle would fit it. **Show me** marks the material in red and frames it; the part is marked in the tree. |
+| Pass | The bundle meets no material anywhere. Where it goes through a hole of a part, the row names the hole and the room it has: the hole must be wider than the bundle by 0.2 mm. |
+| Not checked | Not asked yet or being worked out; the kernel failed; or a part could not be built or compared. It is never Pass while a part was left out. A cable that already fails still fails. |
+| Out of date | A cable, its route, a wire's gauge, a part, a placement or a mate changed after the check. |
+
+What it does not do: the cable is compared as the assembly stands, along the polyline between its waypoints with the corners left sharp, not swept through the joints' travel. A cable that rests on a part, such as one running out of a connector on a face, touches it without sharing material and is fine. Holes are read from the displayed triangles of each part, as the fit check reads them. Nothing yet adds a hole or groove: a Fail says where one is needed and how wide.
+
+Each place a run meets a part is kept as a crossing (`WireCrossing` in `src/precision/wireFit.ts`): the run and its segment, the part, where the middle of the wire enters and leaves it in the world, the face on each side (the part's own face key, label, point and outward normal) and the nearest existing hole. A hole or groove proposed for a crossing reads its position and size from there.
+
+![The cable drawn at its real thickness, marked red where it goes through the upper arm link](screenshots/wiring-cable-through-part.png)
 
 ## Cockpit wiring
 

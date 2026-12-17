@@ -17,6 +17,7 @@ import { exportKinds, staleExports } from '../precision/exports';
 import { massRollUp } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
 import { processes } from '../precision/processRules';
+import { OPENING_CLEARANCE_MM, type BlockedCrossing, type OpeningCrossing, type WireFitResult } from '../precision/wireFit';
 import { checkStudy, studiesOf, subjectOf } from '../precision/studies';
 import { prepareStudy } from '../solver/spec';
 import { toStored, type Quantity as UnitQuantity, type Units } from '../units/units';
@@ -459,4 +460,81 @@ const fit: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, bolts, fit, downloads];
+/* Whether the cables meet the solids. Each run is checked as a round bundle, as thick as its wires make
+ * it, against the exact solid of every part: a run through material with no opening is Fail, one through
+ * a hole wide enough for it is Pass and names the hole. It is worked out while Wiring is open, and says so
+ * when the wiring or a part has changed since. */
+const wires: CheckProvider = {
+  id: 'wires',
+  run(input) {
+    const { document, units, wires: state } = input;
+    if (document.kind !== 'assembly' || !state || !document.nets.length) return [];
+    const base = { needs: [] as NeedId[], source: 'Exact geometry of the placed parts' };
+    const whole = { id: 'wires:run', title: 'Cables clear the parts', components: [] as string[], show: { kind: 'wire', runKey: null, crossingId: null } as const, ...base };
+    if (state.running) return [{ ...whole, state: 'not-checked', why: 'Checking the cables against the parts…' }];
+    if (state.error) return [{ ...whole, state: 'not-checked', why: `The cables could not be checked against the parts. ${state.error}`, fix: 'Open Wiring and check again.' }];
+    const { run } = state;
+    if (!run) {
+      return [{
+        ...whole, state: 'not-checked', why: 'Whether a cable goes through a part is not looked for until Wiring is open.',
+        fix: 'Open Wiring (W): it checks each cable against the parts.',
+      }];
+    }
+    if (run.fingerprint !== state.current) {
+      const involved = [...new Set(run.runs.flatMap(item => [...item.instanceIds, ...item.crossings.map(crossing => crossing.instanceId)]))];
+      return [{
+        ...whole, state: 'out-of-date', components: involved,
+        why: 'A cable, its route or a part changed after the cables were checked, so what was found says nothing about the wiring now.',
+        fix: 'Open Wiring to check the cables again.',
+      }];
+    }
+    return run.runs.flatMap((item): CheckEntry[] => wireRows(item, run, units, base));
+  },
+};
+
+/** What is said about one cable run. */
+function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units: Units, base: { needs: NeedId[]; source: string }): CheckEntry[] {
+  const title = `${item.names[0]} to ${item.names[1]} cable`;
+  const show = { kind: 'wire', runKey: item.key } as const;
+  const cable = units.text('length', item.bundleMm);
+  const blocked = item.crossings.filter((crossing): crossing is BlockedCrossing => crossing.kind === 'blocked');
+  if (blocked.length) {
+    return blocked.map((crossing): CheckEntry => {
+      const room = crossing.nearestOpening;
+      const hole = !room ? `${crossing.partName} has no opening there.`
+        : room.fits ? `The nearest hole, ${units.text('length', room.diameterMm)} across, is wide enough, but the cable is ${units.text('length', room.offsetMm)} out of line with its middle.`
+          : `The nearest hole, ${units.text('length', room.diameterMm)} across, is too narrow for it.`;
+      const sides = crossing.entryFace && crossing.exitFace ? ` in at its ${crossing.entryFace.label.toLowerCase()} and out at its ${crossing.exitFace.label.toLowerCase()}` : '';
+      return {
+        ...base, id: `wires:${crossing.id}`, title: `${title} goes through ${crossing.partName}`, state: 'fail',
+        // The part that has to give way is the one marked in the tree.
+        components: [crossing.instanceId], show: { ...show, crossingId: crossing.id },
+        why: `The ${cable} cable runs through ${units.text('length', crossing.wallMm)} of ${crossing.partName}${sides}. ${hole}`,
+        fix: `Move a waypoint so the cable goes round ${crossing.partName}, or give it an opening at least ${units.text('length', item.bundleMm + OPENING_CLEARANCE_MM)} across where the cable goes through.`,
+      };
+    });
+  }
+  const notLooked = [
+    ...run.unbuilt.map(part => `${part.name} could not be built (${part.message})`),
+    ...run.unjudged.filter(part => part.runKey === item.key).map(part => `the cable and ${part.partName} could not be compared (${part.message})`),
+    ...run.unrouted.includes(item.key) ? ['a connector of this cable has no position on its part, so there is no route to compare'] : [],
+    ...run.holesSkipped.length ? [`the holes of ${listed(run.holesSkipped)} were not read, as ${run.holesSkipped.length === 1 ? 'it was' : 'they were'} still being built`] : [],
+  ];
+  if (notLooked.length) {
+    return [{
+      ...base, id: `wires:${item.key}`, title: `${title} against the parts`, state: 'not-checked', components: [...item.instanceIds, ...run.unbuilt.map(part => part.instanceId)],
+      show: { ...show, crossingId: null }, why: `${notLooked.join('; ')}.`.replace(/^./, first => first.toUpperCase()) + ' A cable is not passed while a part it might meet was left out.',
+      fix: 'Open the part and fix what stops it building, then open Wiring to check again.',
+    }];
+  }
+  const through = item.crossings.filter((crossing): crossing is OpeningCrossing => crossing.kind === 'opening');
+  const holes = through.map(crossing => `the ${units.text('length', crossing.opening.diameterMm)} hole in ${crossing.partName}, with ${units.text('length', crossing.clearanceMm)} to spare all round`);
+  return [{
+    ...base, id: `wires:${item.key}`, title: `${title} clears the parts`, state: 'pass', components: [], show: { ...show, crossingId: through[0]?.id ?? null },
+    why: through.length
+      ? `The ${cable} cable goes through ${holes.join(' and ')}, and meets no material anywhere along its route.`
+      : `The ${cable} cable meets no part along its route.`,
+  }];
+}
+
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, bolts, fit, wires, downloads];

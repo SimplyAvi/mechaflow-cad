@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
+import { StateTag } from '../checks/ChecksPanel';
+import type { CheckEntry, ShowTarget } from '../checks/types';
 import { typedLength } from '../units/typedLength';
 import { Vector3 } from 'three';
 import { lengthFromMm } from '../lib/visualAuthoring';
@@ -40,6 +42,8 @@ interface PanelProps {
   /** The run marked in the view. */
   selected: string | null;
   onSelect: (key: string | null) => void;
+  /** How each run stands against the solids of the parts: the `wires:` rows of the Checks panel, as they read now. */
+  against: { entries: CheckEntry[]; running: boolean; onCheck: () => void; onShow: (target: ShowTarget) => void };
   onUpdate: (instanceId: string, part: PartDocument) => void;
   onOpenPart: (instanceId: string) => void;
   onClose: () => void;
@@ -205,9 +209,18 @@ function RouteForm({ assembly, check, units, apply }: {
   </form>;
 }
 
-function Runs({ assembly, checks, units, selected, onSelect, apply }: {
+/** What the cable does at the parts it meets, for one run: its verdict in the words the Checks panel uses, and where it goes wrong. */
+function Against({ entries, onShow }: { entries: CheckEntry[]; onShow: (target: ShowTarget) => void }) {
+  return <>{entries.map(entry => <div key={entry.id} className={`run-parts is-${entry.state}`} role="status">
+    <p><StateTag state={entry.state} /> <span>{entry.why}</span></p>
+    {entry.state !== 'pass' && entry.fix && <p className="run-parts-fix">{entry.fix}</p>}
+    {entry.state === 'fail' && <button type="button" aria-label={`Show me: ${entry.title}`} onClick={() => onShow(entry.show)}>Show me</button>}
+  </div>)}</>;
+}
+
+function Runs({ assembly, checks, units, selected, onSelect, apply, against }: {
   assembly: AssemblyDocument; checks: RunCheck[]; units: AuthoringUnit; selected: string | null;
-  onSelect: (key: string | null) => void; apply: Parameters<typeof ConnectForm>[0]['apply'];
+  onSelect: (key: string | null) => void; apply: Parameters<typeof ConnectForm>[0]['apply']; against: PanelProps['against'];
 }) {
   return <ul className="run-list" aria-label="Cable runs">{checks.map(check => {
     const { run, names, findings } = check;
@@ -225,6 +238,7 @@ function Runs({ assembly, checks, units, selected, onSelect, apply }: {
       {findings.length > 0 && <ul className="run-findings">
         {findings.map(finding => <li key={finding.text} className={`is-${finding.severity}`}>{finding.text}</li>)}
       </ul>}
+      <Against entries={against.entries.filter(entry => entry.show.kind === 'wire' && entry.show.runKey === run.key)} onShow={against.onShow} />
       {open && <>
         {check.cutMm !== null && <dl className="run-lengths">
           <div><dt>Path now</dt><dd>{wireLength(check.lengthMm, units)}</dd></div>
@@ -262,7 +276,7 @@ function Materials({ assembly, checks, units, onDownload }: {
   </section>;
 }
 
-export function WiringPanel({ documents, assembly, checks, units, selected, onSelect, onUpdate, onOpenPart, onClose }: PanelProps) {
+export function WiringPanel({ documents, assembly, checks, units, selected, onSelect, against, onUpdate, onOpenPart, onClose }: PanelProps) {
   const id = useId();
   const [problem, setProblem] = useState<{ base: AssemblyDocument; text: string } | null>(null);
   const connectors = connectorsOf(assembly);
@@ -318,8 +332,13 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
         </section>
         <section aria-labelledby={`${id}-runs`}>
           <h3 id={`${id}-runs`}>Cable runs</h3>
-          <Runs assembly={assembly} checks={checks} units={units} selected={selected} onSelect={onSelect} apply={apply} />
-          <p className="wiring-note">Routes are checked along straight segments at sampled joint positions. Collisions with solids, current and voltage drop are not analyzed.</p>
+          <Against entries={against.entries.filter(entry => entry.show.kind === 'wire' && entry.show.runKey === null)} onShow={against.onShow} />
+          <Runs assembly={assembly} checks={checks} units={units} selected={selected} onSelect={onSelect} apply={apply} against={against} />
+          <div className="wiring-actions">
+            <button type="button" disabled={against.running} onClick={against.onCheck}>{against.running ? 'Checking…' : 'Check against the parts'}</button>
+          </div>
+          <p className="wiring-note">Each cable is drawn as thick as its wires make it and checked against the exact solid of every part, along its straight segments with the assembly as it stands. A cable through a part needs an opening in it. Current and voltage drop are not analyzed.</p>
+          <p className="wiring-note">Bends and length are checked at sampled joint positions; where the cable meets the parts is not swept through the joints' travel.</p>
         </section>
         <Materials assembly={assembly} checks={checks} units={units} onDownload={name => documents.announce(`Downloaded ${name}`)} />
       </>}
