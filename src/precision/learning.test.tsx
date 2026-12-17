@@ -22,7 +22,7 @@ const PETG = { materialId: 'mat-petg-generic', name: 'Generic PETG printed polym
 const ALUMINUM = { materialId: 'mat-aluminum-6061-t6', name: 'Aluminum 6061-T6' };
 const kernel = inProcessKernel();
 
-/** 100 × 80 × 20 mm: 160 cm³, so 203.2 g solid in PETG, as the episode 3 plate is. */
+/** 100 × 80 × 20 mm: 160 cm³, so 203.2 g solid in PETG, as the episode 4 (Make) plate is. */
 function plate(): PartDocument {
   let part = newPart('Upper arm link');
   let draft = newDraft(newSketch(part.datumPlanes[0].id));

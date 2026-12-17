@@ -14,26 +14,35 @@ export async function readProjectStorage(page: Page): Promise<Stored[]> {
   return page.evaluate(async () => {
     const files: { path: string[]; base64: string }[] = [];
     // The app can rewrite a file between taking it and reading it, which spoils the copy
-    // taken (NotReadableError). Taking it again reads what is there now.
-    const read = async (handle: FileSystemFileHandle): Promise<Uint8Array> => {
+    // taken (NotReadableError). Taking it again reads what is there now. A file the app
+    // removed in between (the recovery copy, once saved) is no longer stored: null.
+    const read = async (handle: FileSystemFileHandle): Promise<Uint8Array | null> => {
       for (let attempt = 1; ; attempt += 1) {
         try {
           return new Uint8Array(await (await handle.getFile()).arrayBuffer());
         } catch (error) {
-          if (attempt === 5 || (error as DOMException).name !== 'NotReadableError') throw error;
+          const name = (error as DOMException).name;
+          if (name === 'NotFoundError') return null;
+          if (attempt === 5 || name !== 'NotReadableError') throw error;
           await new Promise((done) => setTimeout(done, 50));
         }
       }
     };
     const walk = async (directory: FileSystemDirectoryHandle, path: string[]): Promise<void> => {
-      for await (const [name, handle] of directory as unknown as AsyncIterable<[string, FileSystemHandle]>) {
-        if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, [...path, name]);
-        else {
-          const bytes = await read(handle as FileSystemFileHandle);
-          let binary = '';
-          for (const byte of bytes) binary += String.fromCharCode(byte);
-          files.push({ path: [...path, name], base64: btoa(binary) });
+      try {
+        for await (const [name, handle] of directory as unknown as AsyncIterable<[string, FileSystemHandle]>) {
+          if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, [...path, name]);
+          else {
+            const bytes = await read(handle as FileSystemFileHandle);
+            if (!bytes) continue;
+            let binary = '';
+            for (const byte of bytes) binary += String.fromCharCode(byte);
+            files.push({ path: [...path, name], base64: btoa(binary) });
+          }
         }
+      } catch (error) {
+        // A directory the app removed while it was being read is no longer stored either.
+        if ((error as DOMException).name !== 'NotFoundError') throw error;
       }
     };
     await walk(await navigator.storage.getDirectory(), []);

@@ -52,7 +52,7 @@ The working is kept as sentences in the metric text of the figure's `method`, on
 
 ### One weight
 
-A decision's mass is the weight the part panel shows for the same shape (`weighShape`, `src/precision/printedMaterial.ts`, which [weights](weights.md) also use). An option made by FDM printing, or a part whose own process is FDM, is a **printed estimate**: a 1.2 mm solid shell and the infill share inside, at the part's own infill (the profile's 20% for a part not yet printed, which the working says). Anything else is **solid**. The solid figure is in the working ("If it were solid it would weigh 203.2 g"). In episode 3's plate the decision table and the part panel both read 71.85 g, printed estimate, and 203.2 g if solid; `learning.test.tsx` asserts it. A decision recorded before this change keeps the solid figure it recorded; revise it to bring it in line.
+A decision's mass is the weight the part panel shows for the same shape (`weighShape`, `src/precision/printedMaterial.ts`, which [weights](weights.md) also use). An option made by FDM printing, or a part whose own process is FDM, is a **printed estimate**: a 1.2 mm solid shell and the infill share inside, at the part's own infill (the profile's 20% for a part not yet printed, which the working says). Anything else is **solid**. The solid figure is in the working ("If it were solid it would weigh 203.2 g"). In episode 4's (Make) plate the decision table and the part panel both read 71.85 g, printed estimate, and 203.2 g if solid; `learning.test.tsx` asserts it. A decision recorded before this change keeps the solid figure it recorded; revise it to bring it in line.
 
 The deflection and stress estimates still carry the part's own weight as solid, the way the solver loads it.
 

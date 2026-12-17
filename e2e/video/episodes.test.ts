@@ -1,0 +1,53 @@
+// @vitest-environment node
+/* The walkthrough has four episodes, and every step of each has its words and its actions. A quick check of the
+ * wiring of the files; `npm run video:check` is the one that runs the steps. */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { episodeIds, wantedEpisodes } from './episodes';
+
+type Script = Record<string, { title: string; steps: { id: string }[] }>;
+const script = JSON.parse(readFileSync(new URL('./script.json', import.meta.url), 'utf8')) as Script;
+
+/** The step ids an episode's file gives actions for: the keys of its Actions object. */
+const actionIds = (episode: string): string[] => {
+  const source = readFileSync(new URL(`./${episode}.ts`, import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf(`export const ${episode}: Actions = {`));
+  return [...body.matchAll(/^ {2}([A-Za-z0-9]+): \{$/gm)].map((match) => match[1]!);
+};
+
+describe('the walkthrough episodes', () => {
+  it('runs Design, Prove, Wire, Make, in that order, and the script holds them in the same order', () => {
+    expect(episodeIds).toEqual(['design', 'prove', 'wire', 'make']);
+    expect(Object.keys(script).filter((key) => key !== 'inserts')).toEqual([...episodeIds]);
+    expect(episodeIds.map((episode) => script[episode]!.title)).toEqual(['Design', 'Prove', 'Wire', 'Make']);
+  });
+
+  it.each(episodeIds)('%s has actions for exactly the steps its script has', (episode) => {
+    expect(actionIds(episode).sort()).toEqual(script[episode]!.steps.map((step) => step.id).sort());
+  });
+
+  it('gives every step an id that no other episode uses', () => {
+    const ids = episodeIds.flatMap((episode) => script[episode]!.steps.map((step) => step.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('puts the wiring steps in Wire and the justification and shops in Make', () => {
+    expect(script.wire!.steps.map((step) => step.id)).toEqual(['S23', 'S24', 'S24b', 'S24c', 'S24d', 'A1']);
+    expect(script.make!.steps.map((step) => step.id)).toEqual(['S25', 'S26', 'S26b', 'S26c', 'S26d', 'S27', 'S28', 'S28b', 'S29', 'S30', 'S31', 'K1', 'K1b']);
+  });
+});
+
+describe('which episodes to film', () => {
+  it('films all four unless told otherwise', () => {
+    expect(wantedEpisodes('')).toEqual(['design', 'prove', 'wire', 'make']);
+  });
+
+  it('films the ones named, in filming order whatever the order given', () => {
+    expect(wantedEpisodes('wire,make')).toEqual(['wire', 'make']);
+    expect(wantedEpisodes('make, wire')).toEqual(['wire', 'make']);
+  });
+
+  it('stops on a name that is not an episode', () => {
+    expect(() => wantedEpisodes('wire,wiring')).toThrow(/no episode called wiring/);
+  });
+});
