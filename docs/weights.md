@@ -19,7 +19,7 @@ The estimate of the printed weight is a generic profile's, as the print time and
 
 - **A part's left panel** (Weight): the figure, its basis, a sentence of what it rests on, and the *Measured weight* field. Clear the field to go back to the estimate.
 - **A component** in an assembly, **a part node** and **a subassembly node** of the design tree: their weight and basis.
-- **The assembly summary** under the tree: the total, how many components rest on each basis, and `Counts 3 of 27 planned parts`. The planned parts it leaves out (not placed yet, or placed with no weight) are listed under *Which parts*. A total over a few of the planned parts never reads as the whole.
+- **The assembly summary** under the tree: the total, how many components rest on each basis, and `Counts 3 of 36 planned parts` (the industrial arm plans 36 parts; the Plan tab says so, and how many are standard and how many are made). The planned parts it leaves out (not placed yet, or placed with no weight) are listed under *Which parts*. A total over a few of the planned parts never reads as the whole.
 - A subassembly's total counts only the part nodes under it, with the same statement for them.
 
 ## The working

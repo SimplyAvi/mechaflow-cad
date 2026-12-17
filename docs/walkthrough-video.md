@@ -40,6 +40,7 @@ Step 3 is the exception. It opens the recorded slice in PrusaSlicer's G-code vie
 
 - **Words:** edit `script.json`, then run steps 1, 2 and 4. Only changed lines are spoken again. Read the narration against the screen: figures and claims must match what is shown, and estimates must be called estimates.
 - **Your own voice:** put `<out>/own-voice/<step id>.wav` next to the output and run step 1. It is used in place of the synthetic line, and the step is held for as long as it lasts.
+- **The plan's size:** the number of planned parts the episodes say (the Design episode names it, the Prove episode counts against it) is read from the arm template by `e2e/video/plan.ts`; a test (`src/library/electronicsPlan.test.ts`) fails if the narration says another number, so change the words when the template changes.
 - **A step:** give it an entry in `script.json` and an `actions` and `check` pair under the same id. Reuse the helpers in `e2e/journeys/shared.ts`.
 
 Sharp edges:

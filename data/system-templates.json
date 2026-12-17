@@ -8,6 +8,12 @@
     "bearing": "Bearing",
     "controller-board": "Motor controller board",
     "power-supply": "Power supply",
+    "stepper-driver": "Stepper motor driver",
+    "dc-dc-converter": "DC-DC converter",
+    "emergency-stop": "Emergency stop",
+    "relay": "Motor power relay",
+    "limit-switch": "Limit switch",
+    "fuse": "Fuse",
     "battery": "Battery pack",
     "tire": "Tire",
     "brake-caliper": "Brake caliper"
@@ -89,7 +95,7 @@
   "templates": [
     {
       "id": "arm-industrial",
-      "version": 2,
+      "version": 3,
       "label": "Industrial pick-and-place arm",
       "appliesTo": ["arm-industrial"],
       "nodes": [
@@ -143,8 +149,17 @@
         {
           "key": "electrical", "name": "Electrical", "role": "Powers and controls the joints.",
           "children": [
-            { "key": "controller", "name": "Controller", "role": "Coordinates the joint motors.", "item": "controller-board", "requirements": ["cycle-time"] },
-            { "key": "power", "name": "Power supply", "role": "Feeds motors and controller.", "item": "power-supply", "requirements": ["payload"] },
+            { "key": "plate", "name": "Electronics plate", "role": "A printed plate that carries the boards, the supply, the relay and the fuse on screws, and the emergency stop on its panel.", "fidelity": "approximate" },
+            { "key": "controller", "name": "Controller", "role": "Coordinates the joint motors: makes their step and direction signals and reads the end stops and the stop.", "item": "controller-board", "requirements": ["cycle-time"] },
+            { "key": "yaw-driver", "name": "Yaw motor driver", "role": "Turns the controller's step signals into current in the base yaw motor, and sets its current limit.", "item": "stepper-driver", "requirements": ["cycle-time"] },
+            { "key": "elbow-driver", "name": "Elbow motor driver", "role": "The same for the elbow motor.", "item": "stepper-driver", "requirements": ["cycle-time"] },
+            { "key": "power", "name": "Power supply", "role": "Feeds the motors and, through the converter, the servo and controller.", "item": "power-supply", "requirements": ["payload"] },
+            { "key": "converter", "name": "Servo converter", "role": "Steps the supply's voltage down to what the gripper servo takes.", "item": "dc-dc-converter" },
+            { "key": "fuse", "name": "Motor rail fuse", "role": "Opens before the thinnest wire on the motor supply overheats.", "item": "fuse" },
+            { "key": "stop", "name": "Emergency stop", "role": "A latching button that opens the motor power path.", "item": "emergency-stop" },
+            { "key": "relay", "name": "Motor power relay", "role": "Switches the motor supply; opened by the stop and by the controller.", "item": "relay" },
+            { "key": "yaw-end-stop", "name": "Yaw end stop", "role": "Tells the controller when the base has reached the end of its turn, for homing.", "item": "limit-switch" },
+            { "key": "elbow-end-stop", "name": "Elbow end stop", "role": "The same at the end of the elbow's travel.", "item": "limit-switch" },
             { "key": "harness", "name": "Cable harness", "role": "Runs power and signal through the joints.", "requirements": ["reach"] }
           ]
         }

@@ -48,6 +48,30 @@ const at = (assembly: AssemblyDocument, id: string) => assembly.instances.find(i
 const position = (assembly: AssemblyDocument, id: string) => at(assembly, id).positionMm.map(value => Math.round(value * 1e6) / 1e6 || 0);
 const quarter = Math.PI / 2;
 
+describe('a mate with an offset', () => {
+  const lay = (offsetMm?: [number, number, number]) => {
+    const { assembly, ids } = build(bar('Plate', [200, 120, 6]), bar('Board', [60, 40, 10]));
+    const mated = addMate(assembly, { kind: 'fastened', axis: 'Z', limits: null, ...offsetMm && { offsetMm }, base: { instanceId: ids[0], anchorId: '+Z' }, moving: { instanceId: ids[1], anchorId: '-Z' } });
+    return { assembly: mated.assembly, id: ids[1] };
+  };
+
+  it('puts the moving point on the base point when there is none, and the offset away from it when there is', () => {
+    const centered = lay();
+    expect(position(centered.assembly, centered.id)).toEqual([0, 0, 8]);
+    const offset = lay([-60, 25, 0]);
+    // The board's underside rests on the plate's top at 3 mm, 60 mm back and 25 mm across, so its middle is 5 mm above.
+    expect(position(offset.assembly, offset.id)).toEqual([-60, 25, 8]);
+  });
+
+  it('is kept in the mate, so the board stays there when the plate moves and the document is saved and reopened', () => {
+    const offset = lay([-60, 25, 0]);
+    const reopened = openDocument(JSON.parse(JSON.stringify(saveDocument(offset.assembly)))).document as AssemblyDocument;
+    expect(position(reopened, offset.id)).toEqual([-60, 25, 8]);
+    expect(reopened.mates).toEqual(offset.assembly.mates);
+    expect(mobility(reopened).dof).toBe(0);
+  });
+});
+
 describe('degrees of freedom', () => {
   it.each([['fastened', 0], ['revolute', 1], ['slider', 1], ['cylindrical', 2], ['planar', 3]] as const)('a grounded part and one %s mate leave %i', (kind, dof) => {
     expect(mobility(chain(2, kind).assembly).dof).toBe(dof);

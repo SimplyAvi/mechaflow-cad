@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
+import { armPlanSize } from '../video/plan';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
   addPart, canvas, labelSelectedPart, openAssembly, openAuthoringTools, openCockpit, openMode,
@@ -3689,6 +3690,123 @@ export const gripperInHand = (id: string, sentence: string, kind: RegExp): Step 
     await expect(await assemblySummary(page)).toContainText('Counts 7 of 27 planned parts');
     await page.screenshot({ path: context.outputPath('gripper-in-hand.png') });
     await saveDocumentNamed(context, 'Pick-and-place arm');
+    await leaveWorkspace(context);
+  },
+});
+
+/** Where each electronics part sits on the plate, from the plate's center in millimeters, and what fills its node. */
+const electronicsLayout: { node: string; kind: string; option: RegExp; at: [number, number]; mass: RegExp | null }[] = [
+  { node: 'Power supply', kind: 'Power supply', option: /LRS-150-24/, at: [-48, -20], mass: /420 g/ },
+  { node: 'Controller', kind: 'Motor controller board', option: /Arduino Uno/, at: [75, -40], mass: /25 g/ },
+  { node: 'Yaw motor driver', kind: 'Stepper motor driver', option: /A4988/, at: [60, 20], mass: /1\.3 g/ },
+  { node: 'Elbow motor driver', kind: 'Stepper motor driver', option: /DRV8825/, at: [85, 20], mass: /1\.6 g/ },
+  { node: 'Servo converter', kind: 'DC-DC converter', option: /D36V50F6/, at: [110, 20], mass: /7 g/ },
+  { node: 'Motor power relay', kind: 'Motor power relay', option: /G2R-1-E/, at: [-70, 55], mass: /17 g/ },
+  { node: 'Motor rail fuse', kind: 'Fuse', option: /ATC-10/, at: [-30, 55], mass: null },
+  { node: 'Yaw end stop', kind: 'Limit switch', option: /SS-5GL-F/, at: [10, 55], mass: /1\.6 g/ },
+  { node: 'Elbow end stop', kind: 'Limit switch', option: /SS-5GL-F/, at: [40, 55], mass: /1\.6 g/ },
+  { node: 'Emergency stop', kind: 'Emergency stop', option: /PBS113/, at: [110, 55], mass: null },
+];
+
+/** The arm's electronics are in its plan, each a standard part to buy or a part to make; the library parts are chosen
+ * and placed with their picture and mass, and a printed plate carries them on screws. */
+export const electronicsPlate = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.electronics-plate`,
+  title: 'The arm\'s electronics are planned as standard or made parts, placed from the library with picture and mass, and carried by a printed plate on screws',
+  run: async (context) => {
+    const { page, expect } = context;
+    const design = await breakDown(context, sentence, kind);
+
+    // The plan lists the electrical group, each part marked standard or made, and says how many parts it has.
+    const names = ['Electronics plate', 'Controller', 'Yaw motor driver', 'Elbow motor driver', 'Power supply', 'Servo converter', 'Motor rail fuse',
+      'Emergency stop', 'Motor power relay', 'Yaw end stop', 'Elbow end stop', 'Cable harness'];
+    for (const name of names) await expect(await treeNode(page, name)).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Plan' })).toContainText(/\d+ planned parts: 20 standard, 16 to make\./);
+    for (const { node, kind: standard } of electronicsLayout) {
+      await (await treeNode(page, node)).press('Enter');
+      await expect(nodePanel(page)).toContainText(`Standard part: ${standard}`);
+    }
+    for (const made of ['Electronics plate', 'Cable harness']) {
+      await (await treeNode(page, made)).press('Enter');
+      await expect(nodePanel(page)).toContainText('Custom part');
+    }
+
+    // The plate is modeled, with four M3 holes, and placed.
+    await (await treeNode(page, 'Electronics plate')).press('Enter');
+    await nodePanel(page).getByRole('button', { name: 'Open part', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue('Electronics plate');
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await extrudeBlock(context, [260, 150, 6]);
+    for (const [x, y] of [[10, 10], [250, 10], [10, 140], [250, 140]]) {
+      await documentCommand(page, 'Hole').click();
+      await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+      await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
+      await page.getByRole('textbox', { name: /Center Y/ }).fill(String(y));
+      await page.getByRole('textbox', { name: /Diameter/ }).fill('3.4');
+      await page.getByRole('button', { name: 'Create hole' }).click();
+      await expect(page.getByRole('contentinfo')).toContainText('Hole made');
+    }
+    await saveDocumentNamed(context, 'Electronics plate');
+    await page.getByRole('button', { name: 'Back to design', exact: true }).click();
+    await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+    await expect(await component(page, 'Electronics plate')).toBeVisible();
+
+    // Each library part is chosen for its node: its picture is in the list, and its mass is its published one, or says none is.
+    for (const { node, option, mass } of electronicsLayout) {
+      await (await treeNode(page, node)).press('Enter');
+      await nodePanel(page).getByRole('button', { name: 'Choose a standard part' }).click();
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      await expect(parts).toContainText(`Choosing the part for ${node}`);
+      const chosen = parts.getByRole('option', { name: option }).first();
+      await expect(chosen.locator('svg.part-picture')).toBeVisible();
+      await chosen.click();
+      await parts.getByRole('button', { name: 'Use this part' }).click();
+      await expect(nodePanel(page)).toContainText(/Standard part: (?!Stepper motor driver|Limit switch|Fuse|Emergency stop|Power supply|DC-DC)/);
+      await expect(await treeNode(page, node)).toContainText('Placed');
+      const weight = nodePanel(page).getByRole('group', { name: `Weight of ${node}` });
+      if (mass) await expect(weight).toContainText(mass);
+      else await expect(weight).toContainText(/no weight|Not counted|left out|not known|No published mass/i);
+    }
+
+    // Each is fastened to the plate where it sits, so the plate carries it.
+    for (const { node, at: [x, y] } of electronicsLayout) {
+      await documentCommand(page, 'Mate').click();
+      const form = page.getByRole('region', { name: 'New mate' });
+      await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Electronics plate' });
+      await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+      await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: node });
+      await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
+      await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
+      // The workspace shows meters until told otherwise.
+      await form.getByRole('textbox', { name: 'Offset X' }).fill(String(x / 1000));
+      await form.getByRole('textbox', { name: 'Offset Y' }).fill(String(y / 1000));
+      await form.getByRole('button', { name: 'Create mate' }).click();
+      await expect(form).toBeHidden();
+    }
+    const properties = await assemblySummary(page);
+    await expect(properties).toContainText('Degrees of freedom0');
+    // The plate and eight parts with a published mass are counted; the stop and the fuse are named as left out.
+    await expect(properties).toContainText(new RegExp(`Counts 9 of ${armPlanSize()} planned parts`));
+    await properties.getByText('Which parts').click();
+    await expect(properties.getByRole('list')).toContainText('Emergency stop');
+    await expect(properties.getByRole('list')).toContainText('Motor rail fuse');
+    await expect(properties.getByRole('list')).not.toContainText('Controller');
+
+    // Screws go through the plate's four holes, and are proposed for review, not added.
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    await queue.getByRole('article', { name: /^4 × M3 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+    await queue.getByRole('article', { name: /^4 × M3 nuts$/ }).getByRole('button', { name: 'Accept' }).click();
+    await expect(await featureTree(page)).toContainText('socket head cap screw');
+
+    await saveDocumentNamed(context, design);
+    await page.reload();
+    for (const { node } of electronicsLayout) await expect(await treeNode(page, node)).toContainText('Placed');
+    await expect(await featureTree(page)).toContainText('Fastened 10');
+    // The plate with what it carries, once the kernel has built it, as the gate sees it at 1440 by 900.
+    await expect(page.getByText('Building the solid…')).toBeHidden();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: context.outputPath('electronics-plate.png') });
     await leaveWorkspace(context);
   },
 });

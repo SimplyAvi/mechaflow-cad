@@ -1075,3 +1075,4 @@
 .mate-pick { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid #b9c7d6; border-radius: 8px; background: #f2f6fa; }
 .mate-pick p { margin: 0; font-size: 13px; line-height: 1.4; }
 .mate-pick button { justify-self: start; }
+.precision-app .plan-size { margin: 2px 4px 8px; }
