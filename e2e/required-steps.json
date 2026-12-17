@@ -53,6 +53,7 @@
     "arm.part-weights",
     "arm.parts",
     "arm.pin-rules",
+    "arm.power-budget",
     "arm.print-file",
     "arm.print-process",
     "arm.process-choice",

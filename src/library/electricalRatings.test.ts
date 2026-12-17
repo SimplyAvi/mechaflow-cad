@@ -63,8 +63,8 @@ describe('electrical ratings in the library', () => {
     }
   });
 
-  it('puts every motor and servo at version 3, and no other kind of part', () => {
-    expect(powered.map(entry => entry.version)).toEqual(Array(powered.length).fill('3'));
+  it('puts every motor and servo at version 3, and the NEMA 17 at 4 for its winding voltage, and no other kind of part', () => {
+    expect(powered.map(entry => [entry.itemId, entry.version])).toEqual(powered.map(entry => [entry.itemId, entry.itemId === 'motor-nema17-17hs19-2004s1' ? '4' : '3']));
     expect(items.filter(entry => entry.category !== 'motor' && entry.version === '3')).toEqual([]);
   });
 

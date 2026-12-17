@@ -25,6 +25,7 @@ import type { CheckEntry, CheckInput, CheckProvider, NeedId, Remedy } from './ty
 import { budget } from './budget';
 import { drivers } from './drivers';
 import { stop } from './stop';
+import { power } from './power';
 import { grip } from './grip';
 import { wireHeat } from './wireHeat';
 import { pinRules } from './pinRules';
@@ -544,4 +545,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, stop, bolts, fit, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, wires, wireHeat, wiringCoverage, pinRules, downloads];
