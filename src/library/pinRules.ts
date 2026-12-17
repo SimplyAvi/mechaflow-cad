@@ -46,8 +46,8 @@ export function recordPinRulesCheck(assembly: AssemblyDocument, library: Library
 
 /* ---- What each kind of part takes, in the library's words ---- */
 
-/** How a voltage rating is read: a range the pin must sit inside, a single figure it must match, or a most it must stay under. */
-type Reading = 'range' | 'nominal' | 'max';
+/** How a voltage rating is read: a range the pin must sit inside, or a most it must stay under. */
+type Reading = 'range' | 'max';
 
 interface VoltageRule {
   /** What the pin is, for the working. */
@@ -73,7 +73,7 @@ const VOLTAGE_RULES: VoltageRule[] = [
   { what: 'power input', applies: category('controller'), pin: labelled('VIN'), rating: item => voltageOf(item, rating => /limit/i.test(rating.label) && rating.min !== undefined), reading: 'range' },
   { what: 'motor supply', applies: category('driver'), pin: (_, note) => /motor supply/i.test(note), rating: item => voltageOf(item, rating => rating.min !== undefined && /motor supply/i.test(rating.label)), reading: 'range' },
   { what: 'logic supply', applies: category('driver'), pin: (_, note) => /logic supply/i.test(note), rating: item => voltageOf(item, rating => rating.min !== undefined && /logic supply/i.test(rating.label)), reading: 'range' },
-  { what: 'coil', applies: category('relay'), pin: labelled('Coil 1'), rating: item => voltageOf(item, called(/^coil voltage$/i)), reading: 'nominal' },
+  { what: 'coil', applies: category('relay'), pin: labelled('Coil 1'), rating: item => voltageOf(item, called(/^coil operating voltage range$/i)), reading: 'range' },
   { what: 'contact', applies: category('relay'), pin: labelled('C', 'NO', 'NC'), rating: item => voltageOf(item, called(/^maximum switching voltage/i)), reading: 'max' },
   { what: 'blade', applies: category('fuse'), pin: labelled('Blade 1', 'Blade 2'), rating: item => voltageOf(item, called(/^rated voltage/i)), reading: 'max' },
 ];
@@ -127,7 +127,6 @@ const rangeText = (rating: Rating, units: Units, reading: Reading): string => {
 const EPSILON = 1e-9;
 /** Whether a voltage is inside what a rating allows, and how far outside in the proportion the figures table shows. */
 function judgeVoltage(volts: number, rating: Rating, reading: Reading): { inside: boolean; share: number; high: boolean } {
-  if (reading === 'nominal') return { inside: Math.abs(volts - rating.limit) <= EPSILON, share: volts > rating.limit ? volts / rating.limit : volts < rating.limit ? rating.limit / volts : 1, high: volts > rating.limit };
   const low = reading === 'range' && rating.min !== undefined ? rating.min : -Infinity;
   const high = volts > rating.limit + EPSILON;
   const inside = volts >= low - EPSILON && !high;
@@ -276,7 +275,7 @@ export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, 
         if (verdict.inside) inside += 1;
         else findings.push({
           kind: 'voltage', state: 'fail', instanceIds: [instance.id, source.instanceId],
-          text: `${item.name} is on a ${text(level)} net: ${name} is on net \u201c${net.name}\u201d, fed by ${rail(source)} at ${text(level)}; it takes ${range(rating, rule.reading)}${verdict.high ? ' (too high: it can damage the part)' : ' (too low: it will not run)'}.`,
+          text: `${item.name} is on a ${text(level)} net: ${name} is on net \u201c${net.name}\u201d, fed by ${rail(source)} at ${text(level)}; it takes ${range(rating, rule.reading)}${verdict.high ? ' (too high: over the published maximum)' : ' (too low: under the published minimum, so it may not run)'}.`,
           fix: verdict.high
             ? `Feed ${name} from a rail inside ${range(rating, rule.reading)}: a DC-DC converter between this net and the supply, or a lower rail that is already there.`
             : `Feed ${name} from a rail inside ${range(rating, rule.reading)}, or choose a part that takes ${text(level)}.`,

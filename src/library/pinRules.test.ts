@@ -7,7 +7,8 @@ import { placedArm } from '../test/armFixtures';
 import { METRIC } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { judgePinRules, pinRulesRecordOf, recordPinRulesCheck } from './pinRules';
-import { sharedView } from './view';
+import { standardRecord } from './records';
+import { libraryView, sharedView } from './view';
 
 const wired = (): AssemblyDocument => wireTheArm(placedArm(), sharedView);
 const judge = (assembly: AssemblyDocument) => judgePinRules(assembly, sharedView, METRIC)!;
@@ -89,6 +90,50 @@ describe('the MG996R on a 24 V net', () => {
 
   it('is Pass again once the servo is back on its 6 V rail', () => {
     expect(judge(wired()).state).toBe('pass');
+  });
+});
+
+/** The arm judged with the 24 V supply giving another voltage, as a trimmed supply would. */
+const supplyAt = (volts: number) => {
+  const record = structuredClone(standardRecord('supply-meanwell-lrs-150-24')!);
+  record.item.ratings = record.item.ratings.map(rating => rating.label === 'Output voltage' ? { ...rating, limit: volts } : rating);
+  return libraryView({ pins: [record] });
+};
+const coilRow = (volts: number) => {
+  const judged = judgePinRules(wired(), supplyAt(volts), METRIC)!;
+  return { judged, row: judged.figures.find(figure => figure.name === 'Motor power relay Coil 1')!, finding: judged.findings.find(item => item.kind === 'voltage' && item.text.includes('Coil 1')) };
+};
+
+describe('the relay coil, judged over the maker\u2019s operate-to-maximum range', () => {
+  it('reads the range the library gives: 70% to 170% of the 24 V rated voltage', () => {
+    const { row } = coilRow(24);
+    expect([row.takes, row.limit]).toEqual(['24 V', '16.8 V to 40.8 V']);
+  });
+
+  it.each([[24], [24.5], [26.4], [16.8], [40.8]])('passes a 24 V coil on a %s V rail', volts => {
+    const { judged, finding, row } = coilRow(volts);
+    expect(finding).toBeUndefined();
+    expect(row.share).toBeLessThanOrEqual(1);
+    expect(judged.findings.filter(item => item.kind === 'voltage' && item.text.includes('Coil 1'))).toEqual([]);
+  });
+
+  it('Fails high above the maker\u2019s maximum, without saying the part is damaged', () => {
+    const { finding } = coilRow(48);
+    expect(finding!.text).toContain('16.8 V to 40.8 V');
+    expect(finding!.text).toMatch(/too high/);
+    expect(finding!.text).not.toMatch(/damage/);
+    expect(finding!.text).toMatch(/over the published maximum/);
+  });
+
+  it('Fails low below the operate voltage, saying the coil will not pull in', () => {
+    const { finding } = coilRow(12);
+    expect(finding!.text).toMatch(/too low/);
+    expect(finding!.text).toMatch(/under the published minimum, so it may not run/);
+  });
+
+  it('cites the maker\u2019s datasheet for the range', () => {
+    const { judged } = coilRow(24);
+    expect(judged.working.steps.some(step => /Coil operating voltage range/.test(step) && /omronfs\.omron\.com/.test(step))).toBe(true);
   });
 });
 
