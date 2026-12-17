@@ -5188,6 +5188,8 @@ export const powerBudget = (id: string, sentence: string, kind: RegExp): Step =>
     await panel.getByRole('region', { name: /The arm.s wiring/ }).getByRole('button', { name: 'Wire the arm' }).click();
     await expect(panel.getByRole('region', { name: /The arm.s wiring/ }).getByRole('button', { name: 'The arm is wired' })).toBeDisabled();
     await panel.getByRole('button', { name: 'Close wiring' }).click();
+    await nodePanel(page).getByRole('button', { name: 'Clear selection' }).click();
+    await expect(nodePanel(page)).toHaveCount(0);
 
     await ribbonTab(page, 'Analyze');
     await page.getByRole('button', { name: /^Checks/ }).click();
