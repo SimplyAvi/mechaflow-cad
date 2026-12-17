@@ -20,13 +20,14 @@ import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from './loadMark';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const SIZING_RECIPE = 'fastener-sizing';
-const GRAVITY = 9.80665;
+export const GRAVITY = 9.80665;
 const LB_KG = 0.45359237;
 const LINE_TOLERANCE_MM = 0.2;
 
-interface Placed { instance: AssemblyInstance; item?: LibraryItem }
+export interface Placed { instance: AssemblyInstance; item?: LibraryItem }
 /** A set of screws that hold the same components. */
-interface Joint { members: string[]; axis: Vector3; screws: (Placed & { item: LibraryItem })[] }
+export interface ScrewJoint { members: string[]; axis: Vector3; screws: (Placed & { item: LibraryItem })[] }
+type Joint = ScrewJoint;
 type Edge = [string, string];
 
 const isHardware = (item?: LibraryItem) => item?.category === 'screw' || item?.category === 'nut' || item?.category === 'washer';
@@ -242,9 +243,7 @@ const worstOf = (checks: Check[]) => checks.reduce((worst, check) => check.utili
 /** Rounded up: a recorded load must not read lower than what was worked out. */
 const up = (value: number) => Math.ceil(value * 10 - 1e-9) / 10;
 
-function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], hardware: Map<string, Placed[]>, names: Map<string, string>, groupId: string, id: string, library: LibraryView, rebuilt?: Rebuilt): Proposal | null {
-  const load = loadsOf(assembly, joint, carried, hardware, library, rebuilt);
-  if (!load.weighed.length && !load.payload) throw Error(`nothing with a known mass hangs on the joint of ${joint.members.map(member => names.get(member)).join(' and ')}`);
+function sizeJoint({ joint, carried, load }: JointAnalysis, assembly: AssemblyDocument, names: Map<string, string>, groupId: string, id: string, library: LibraryView): Proposal | null {
   const axialN = up(load.axialN), shearN = up(load.shearN);
   const results = joint.screws.map(screw => {
     const before = screw.instance.demand;
@@ -289,11 +288,17 @@ function sizeJoint(assembly: AssemblyDocument, joint: Joint, carried: string[], 
   };
 }
 
-/** The assembly with one proposal per fastened joint, sizing its screws. */
-export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): AssemblyDocument {
-  if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === SIZING_RECIPE)) {
-    throw Error('Fastener sizing is already waiting in the review queue. Accept or reject it first.');
-  }
+type Loads = ReturnType<typeof loadsOf>;
+/** One set of screws with what it carries and the loads each screw takes, worked out from the design as it is. */
+export interface JointAnalysis { joint: ScrewJoint; carried: string[]; load: Loads }
+/** Screws whose load could not be worked out, and why. */
+export interface Unsized { reason: string; screws: (Placed & { item: LibraryItem })[]; members: string[] }
+export interface FastenerAnalysis { sized: JointAnalysis[]; unsized: Unsized[]; names: Map<string, string> }
+
+/** The loads on every screwed joint of the assembly at the worst pose, from the masses of what hangs
+ * beyond it and the payload of the brief. Throws only where nothing can be said at all: no library
+ * screws, nothing anchored, or a part still being built. Used by the sizing proposal and by the bolt check. */
+export function analyzeFasteners(assembly: AssemblyDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): FastenerAnalysis {
   const placed: Placed[] = assembly.instances.map(instance => ({ instance, item: itemFor(resolvePart(assembly, instance.reference), library) }));
   const screws = placed.filter((entry): entry is Placed & { item: LibraryItem } => entry.item?.category === 'screw');
   if (!screws.length) throw Error('There are no library screws to size. Add fasteners first.');
@@ -309,11 +314,11 @@ export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebu
     if (host) hardware.set(host, [...hardware.get(host) ?? [], entry]);
   }
 
-  const joints: Joint[] = [], skipped = new Set<string>();
+  const joints: Joint[] = [], unsized: Unsized[] = [];
   for (const screw of screws) {
     const members = membersOf(assembly, screw, [...structural.values()], hostOf(assembly, screw.instance.id, ids), rebuilt);
     if (!members.length) {
-      skipped.add(`${screw.instance.name} is not fastened to anything`);
+      unsized.push({ reason: `${screw.instance.name} is not fastened to anything`, screws: [screw], members });
       continue;
     }
     const axis = axisOf(screw.instance);
@@ -324,20 +329,36 @@ export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebu
 
   const edges = assembly.mates.map(mate => loadPath(assembly, mate, structural)).filter(([a, b]) => ids.has(a) && ids.has(b));
   const jointEdges = joints.flatMap(joint => joint.members.slice(1).map((member): Edge => [joint.members[0], member]));
-  const groupId = identity();
-  const proposals: Proposal<AssemblyChange>[] = [];
-  let sized = 0;
-  joints.forEach((joint, i) => {
+  const sized: JointAnalysis[] = [];
+  for (const joint of joints) {
     try {
       const carried = carriedBy(joint, edges, jointEdges, grounded, names);
-      const proposal = sizeJoint(assembly, joint, carried, hardware, names, groupId, `${groupId}:joint-${i + 1}`, library, rebuilt) as Proposal<AssemblyChange> | null;
-      if (proposal) proposals.push(proposal);
-      else sized++;
+      const load = loadsOf(assembly, joint, carried, hardware, library, rebuilt);
+      if (!load.weighed.length && !load.payload) throw Error(`nothing with a known mass hangs on the joint of ${joint.members.map(member => names.get(member)).join(' and ')}`);
+      sized.push({ joint, carried, load });
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
       if (reason.startsWith('Parts are still being built')) throw cause;
-      skipped.add(reason);
+      unsized.push({ reason, screws: joint.screws, members: joint.members });
     }
+  }
+  return { sized, unsized, names };
+}
+
+/** The assembly with one proposal per fastened joint, sizing its screws. */
+export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): AssemblyDocument {
+  if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === SIZING_RECIPE)) {
+    throw Error('Fastener sizing is already waiting in the review queue. Accept or reject it first.');
+  }
+  const { sized: analyses, unsized, names } = analyzeFasteners(assembly, rebuilt, library);
+  const skipped = new Set(unsized.map(item => item.reason));
+  const groupId = identity();
+  const proposals: Proposal<AssemblyChange>[] = [];
+  let sized = 0;
+  analyses.forEach((analysis, i) => {
+    const proposal = sizeJoint(analysis, assembly, names, groupId, `${groupId}:joint-${i + 1}`, library) as Proposal<AssemblyChange> | null;
+    if (proposal) proposals.push(proposal);
+    else sized++;
   });
 
   const notSized = skipped.size ? `Not sized: ${[...skipped].join('; ')}.` : '';

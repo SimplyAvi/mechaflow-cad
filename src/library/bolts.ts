@@ -1,0 +1,361 @@
+/* A rough, automatic check of every screwed joint: the tension and shear each screw takes at the worst
+ * pose, from the masses of what hangs beyond the joint and the payload of the brief, against the screw's
+ * rating, and the material of the part under the head, washer and nut: how hard it is pressed (crushing)
+ * and whether the head could pull through it. Both at the project's required safety factor.
+ *
+ * It reads the same loads Size fasteners proposes (`analyzeFasteners`) but is worked out every time the
+ * design is read, so it can never be older than the design. The figures for the material under the head
+ * rest on assumed strengths and say so. Tightening, fatigue, creep and impact are not counted.
+ * See docs/bolt-check.md. */
+import { Euler, Vector3 } from 'three';
+import type { CheckEntry, CheckFigure } from '../checks/types';
+import { resolvePart, type AssemblyDocument, type AssemblyInstance, type PartDocument } from '../precision/documents';
+import { materialOptions } from '../precision/massProperties';
+import { poseMatrix } from '../precision/mates';
+import type { Rebuilt } from '../precision/partSolid';
+import { printMaterial } from '../precision/printing';
+import { FDM_SHELL_MM } from '../precision/printedMaterial';
+import type { Units } from '../units/units';
+import { items, type LibraryItem } from './catalog';
+import { holeKey, holesOf, nutFor, washerFor } from './fasteners';
+import { holeSizes } from './holeSizes';
+import { jointsOf, type Joint } from './joints';
+import { checkSelection, type Check } from './selection';
+import { analyzeFasteners, type JointAnalysis, type Unsized } from './sizing';
+import { sharedView, type LibraryView } from './view';
+
+/** How the material figures are labelled wherever they appear. */
+export const ROUGH_LABEL = 'rough estimate';
+/** Shear strength as a share of tensile strength: the usual figure for polymers and metals alike. */
+const SHEAR_SHARE = 0.6;
+/** Rounding noise must not turn a load of exactly the limit into a failure. */
+const TOLERANCE = 1e-9;
+/** What a suggested joint may use of its limits: a joint suggested at 99% would fail at 101% once its parts are really swapped. */
+const SUGGESTED_SHARE = 0.9;
+/** The most screws that are suggested. */
+const MOST_SCREWS = 24;
+
+export interface BoltInput {
+  rebuilt?: Rebuilt;
+  library?: LibraryView;
+  units: Units;
+  /** The project's required safety factor. A screw stated with a higher one is held to that. */
+  safetyFactor: number;
+}
+
+export interface BoltResult {
+  /** Stable while the screws of the joint stay: the id of the first. */
+  id: string;
+  title: string;
+  state: 'pass' | 'fail' | 'not-checked';
+  why: string;
+  fix?: string;
+  /** The working, line by line. */
+  figures?: CheckEntry['figures'];
+  /** Screw sizes whose change would carry it, each a review the panel can queue. */
+  remedyThreads: string[];
+  /** The screws of the joint. */
+  screwIds: string[];
+  /** The screws and the components they hold, for marking the tree. */
+  components: string[];
+  /** Whether the payload of the brief is among the loads this was worked out from. */
+  usesPayload: boolean;
+}
+
+/* The material under a head, washer or nut */
+
+interface Strength {
+  /** What the material bears pressed on its surface, and in shear, in MPa. */
+  bearingMpa: number;
+  shearMpa: number;
+  /** "Generic PLA, FDM printed at 20% infill". */
+  label: string;
+  /** The thickness of a hole's wall that carries load: a printed part is a shell around infill. */
+  effective: (thicknessMm: number) => number;
+}
+
+/** What the material of a part can bear, or why that is not known. Printed material is taken at its
+ * weaker, across-layers strength, because which way a screw loads the layers is not worked out. */
+function strengthOf(part: PartDocument, name: string): Strength | string {
+  if (!part.material) return `${name} has no material`;
+  const printed = printMaterial(part);
+  if (printed) {
+    const across = printed.acrossLayers.strengthMpa;
+    const setup = part.manufacturing;
+    const fdm = setup?.process === 'fdm';
+    const infill = fdm ? setup.infillPercent : 100;
+    return {
+      bearingMpa: across, shearMpa: across * SHEAR_SHARE,
+      label: `${printed.name}, ${fdm ? `FDM printed at ${infill}% infill` : 'printed'}`,
+      // Two shells, then infill: the solid skin of both faces carries most of a pull-through.
+      effective: thickness => !fdm || thickness <= 2 * FDM_SHELL_MM ? thickness : 2 * FDM_SHELL_MM + (thickness - 2 * FDM_SHELL_MM) * infill / 100,
+    };
+  }
+  const material = materialOptions.find(item => item.materialId === part.material!.materialId);
+  if (!material?.tensileStrengthMpa) return `${part.material.name} has no strength on record`;
+  return {
+    bearingMpa: material.tensileStrengthMpa, shearMpa: material.tensileStrengthMpa * SHEAR_SHARE,
+    label: material.name, effective: thickness => thickness,
+  };
+}
+
+/** The widest section of a library part: a screw's head, a washer's outside, a nut's across flats. */
+const widest = (item: LibraryItem): number =>
+  item.geometry.kind === 'stack' ? Math.max(...item.geometry.sections.map(section => section.sizeMm)) : 0;
+const screwOfThread = (thread: string) => items.find(item => item.category === 'screw' && item.thread === thread);
+
+interface Contact {
+  end: 'head' | 'nut';
+  via: 'head' | 'washer' | 'nut';
+  instanceId: string;
+  partName: string;
+  /** The hole it presses around, the ring that presses and the wall the hole goes through, in mm. */
+  holeMm: number;
+  ringMm: number;
+  thicknessMm: number;
+  strength: Strength | string;
+  /** Whether a washer sits on this side. */
+  washer: boolean;
+}
+
+const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
+const at = (instance: AssemblyInstance) => new Vector3(...instance.positionMm);
+
+/** The parts one screw presses on, at the head and at the nut: their holes, what presses on them and what they are made of. */
+function contactsOf(assembly: AssemblyDocument, joint: Joint): Contact[] {
+  const head = at(joint.screw), axis = zAxis(joint.screw), length = joint.item.lengthMm!;
+  const spans = joint.holes.filter(found => found.role === 'clearance').flatMap(found => {
+    const owner = assembly.instances.find(item => item.id === found.instanceId);
+    const part = owner && resolvePart(assembly, owner.reference);
+    const hole = part && holesOf(part).find(item => holeKey(item.ref) === holeKey(found.ref));
+    if (!owner || !part || !hole) return [];
+    const matrix = poseMatrix(owner);
+    // Measured along the screw from under its head: the shank runs from -length to 0.
+    const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
+      .map(point => point.applyMatrix4(matrix).sub(head).dot(axis));
+    return [{ owner, part, hole, low: Math.min(...ends), high: Math.max(...ends) }];
+  });
+  if (!spans.length) return [];
+  const top = spans.reduce((best, span) => span.high > best.high ? span : best);
+  const bottom = spans.reduce((best, span) => span.low < best.low ? span : best);
+  const side = (washers: Joint['washers']) => washers[0];
+  // A washer under the head sits a thickness below it; one under the nut, about a screw's length.
+  const headWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) > -length / 2));
+  const nutWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) <= -length / 2));
+  const contact = (end: Contact['end'], span: (typeof spans)[number], via: Contact['via'], ring: LibraryItem, washer: boolean): Contact => ({
+    end, via, washer, instanceId: span.owner.id, partName: span.owner.name, holeMm: span.hole.diameterMm, ringMm: widest(ring),
+    thicknessMm: span.hole.lengthMm, strength: strengthOf(span.part, span.owner.name),
+  });
+  return [
+    contact('head', top, headWasher ? 'washer' : 'head', headWasher ? headWasher.item : joint.item, Boolean(headWasher)),
+    ...joint.nuts.length ? [contact('nut', bottom, nutWasher ? 'washer' : 'nut', nutWasher ? nutWasher.item : joint.nuts[0].item, Boolean(nutWasher))] : [],
+  ];
+}
+
+/** How hard the material is pressed against what it can bear, with the safety factor on the load: 1 is all of it. */
+function pressed(contact: Contact, strength: Strength, axialN: number, factor: number, ringMm = contact.ringMm, holeMm = contact.holeMm) {
+  const area = Math.PI / 4 * (ringMm ** 2 - holeMm ** 2);
+  const bearing = area > 0 ? axialN / area : Infinity;
+  const shear = axialN / (Math.PI * ringMm * strength.effective(contact.thicknessMm));
+  return {
+    bearing, shear, area,
+    bearingShare: bearing * factor / strength.bearingMpa,
+    shearShare: shear * factor / strength.shearMpa,
+  };
+}
+
+/* A link of the chain, for naming which is weakest */
+
+interface Link { name: string; share: number }
+const worst = <T extends { share: number }>(links: T[]): T => links.reduce((best, link) => link.share > best.share ? link : best);
+
+/** The utilization of a joint if it were `count` screws of `thread`, with the loads shared by count. */
+function usesWith(base: { count: number; axialN: number; shearN: number; factor: number; contacts: Contact[] }, thread: string, count: number, washer: boolean): number {
+  const item = screwOfThread(thread)!, size = holeSizes[thread];
+  const scale = base.count / count;
+  const axialN = base.axialN * scale, shearN = base.shearN * scale;
+  const shares = checkSelection(item, { safetyFactor: base.factor, axialN, shearN }).checks.flatMap(check => check.utilization !== undefined ? [check.utilization] : []);
+  for (const contact of base.contacts) {
+    if (typeof contact.strength === 'string') continue;
+    const kind = contact.end === 'head' ? (contact.washer || washer ? washerFor(thread) : item) : (contact.washer ? washerFor(thread) : nutFor(thread));
+    const result = pressed(contact, contact.strength, axialN, base.factor, widest(kind), size.holeMm);
+    shares.push(result.bearingShare, result.shearShare);
+  }
+  return Math.max(...shares);
+}
+
+const sizeOrder = (thread: string) => Number(thread.slice(1));
+
+/** What to do about a joint that is over: a larger screw, more of them, or a washer. */
+function suggestions(base: Parameters<typeof usesWith>[0], thread: string, hasHeadWasher: boolean): { fix: string; threads: string[] } {
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  const options: string[] = [], threads: string[] = [];
+  const bigger = Object.keys(holeSizes).filter(next => sizeOrder(next) > sizeOrder(thread)).sort((a, b) => sizeOrder(a) - sizeOrder(b))
+    .find(next => usesWith(base, next, base.count, hasHeadWasher) <= SUGGESTED_SHARE);
+  if (bigger) {
+    threads.push(bigger);
+    options.push(`${bigger} screws, the same ${base.count} (uses ${percent(usesWith(base, bigger, base.count, hasHeadWasher))}; the holes change with them, in one review)`);
+  }
+  let more: number | undefined;
+  for (let count = base.count + 1; count <= MOST_SCREWS && more === undefined; count++) if (usesWith(base, thread, count, hasHeadWasher) <= SUGGESTED_SHARE) more = count;
+  if (more !== undefined) options.push(`${more} × ${thread} instead of ${base.count}, spread the same way (uses ${percent(usesWith(base, thread, more, hasHeadWasher))})`);
+  if (!hasHeadWasher && base.contacts.some(contact => contact.end === 'head' && typeof contact.strength !== 'string')
+    && usesWith(base, thread, base.count, true) <= SUGGESTED_SHARE) {
+    options.push(`an ${thread} washer under the head, which widens the area it presses on (uses ${percent(usesWith(base, thread, base.count, true))})`);
+  }
+  if (!options.length) {
+    return { fix: `No screw size in the library carries it with ${base.count} screws and room to spare, and ${MOST_SCREWS} of ${thread} would not either. Spread the load over more of them, move it closer to the joint, or hold the part another way.`, threads };
+  }
+  return { fix: options.length === 1 ? `Use ${options[0]}.` : `Any of these would carry it: ${options.join('; ')}.`, threads };
+}
+
+/* One joint */
+
+/** "a", "a and b", "a, b and c". */
+const joined = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+const listedParts = (names: string[]): string[] => {
+  const counts = new Map<string, number>();
+  for (const name of names.map(value => value.replace(/ \(\d+\)$/, ''))) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const entries = [...counts].map(([name, count]) => count > 1 ? `${count} × ${name}` : name);
+  return entries.length > 3 ? [...entries.slice(0, 3), `${entries.length - 3} more`] : entries;
+};
+const listed = (names: string[]) => joined(listedParts(names));
+const percentText = (share: number) => share > 0 && share < 0.005 ? 'under 1%' : `${Math.round(share * 100).toLocaleString('en-US')}%`;
+const factorText = (value: number) => Number(value.toPrecision(3)).toString();
+
+function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: Map<string, string>, records: Map<string, Joint>, input: BoltInput): BoltResult {
+  const { joint, load, carried } = analysis;
+  const { units } = input;
+  const count = joint.screws.length;
+  const factor = Math.max(input.safetyFactor, ...joint.screws.map(screw => screw.instance.demand?.safetyFactor ?? 0));
+  const threads = [...new Set(joint.screws.map(screw => screw.item.thread!))];
+  const where = [...joint.members].sort((a, b) => Number(carried.includes(a)) - Number(carried.includes(b))).map(member => names.get(member)).join(' – ');
+  const screwIds = joint.screws.map(screw => screw.instance.id).sort();
+
+  /* The screws against their ratings. */
+  const screwResults = joint.screws.map(screw => checkSelection(screw.item, { safetyFactor: factor, axialN: load.axialN, shearN: load.shearN }));
+  const pick = (quantity: 'axialN' | 'shearN'): Check => screwResults.flatMap(result => result.checks.filter(check => check.quantity === quantity && check.utilization !== undefined))
+    .reduce((best, check) => check.utilization! > best.utilization! ? check : best);
+  const tension = pick('axialN'), shear = pick('shearN');
+  const links: Link[] = [{ name: 'screw tension', share: tension.utilization! }, { name: 'screw shear', share: shear.utilization! }];
+
+  /* The material under each head, washer and nut. Screws of one joint press on the same parts. */
+  const merged = new Map<string, Contact>();
+  for (const screw of joint.screws) {
+    const record = records.get(screw.instance.id);
+    for (const contact of record ? contactsOf(assembly, record) : []) {
+      const key = `${contact.instanceId}/${contact.end}`;
+      const kept = merged.get(key);
+      // The smaller ring or the thinner wall is the weaker.
+      if (!kept || contact.ringMm < kept.ringMm || contact.thicknessMm < kept.thicknessMm) merged.set(key, contact);
+    }
+  }
+  const contacts = [...merged.values()];
+  const unknown: string[] = [];
+  const rows: CheckFigure[] = [
+    { name: 'Screw tension', takes: units.text('force', tension.factored!), limit: units.text('force', tension.rating!.limit), share: tension.utilization!, note: 'proof load of the screw' },
+    { name: 'Screw shear', takes: units.text('force', shear.factored!), limit: units.text('force', shear.rating!.limit), share: shear.utilization!, note: 'estimated shear rating of the screw' },
+  ];
+  for (const contact of contacts) {
+    if (typeof contact.strength === 'string') {
+      unknown.push(contact.strength);
+      continue;
+    }
+    const result = pressed(contact, contact.strength, load.axialN, factor);
+    const name = `${contact.partName} under the ${contact.via}`;
+    const group = `Material under the screws: a ${ROUGH_LABEL}`;
+    const ring = `Ø${units.text('length', contact.ringMm)} ${contact.via} on a Ø${units.text('length', contact.holeMm)} hole`;
+    if (result.area <= 0) {
+      links.push({ name: `${name} (nothing to press on)`, share: Infinity });
+      rows.push({ name: `${name}: nothing to press on`, takes: '', limit: '', share: Infinity, group, note: `${ring}: the ${contact.via} is no wider than the hole` });
+      continue;
+    }
+    const note = `${contact.strength.label}, ${units.text('length', contact.thicknessMm)} thick, ${ring}`;
+    links.push({ name: `${name} (crushing)`, share: result.bearingShare }, { name: `${name} (pull-through)`, share: result.shearShare });
+    rows.push(
+      { name: `${name}: crushing`, takes: units.text('stress', result.bearing * factor), limit: units.text('stress', contact.strength.bearingMpa), share: result.bearingShare, group, note },
+      { name: `${name}: pull-through`, takes: units.text('stress', result.shear * factor), limit: units.text('stress', contact.strength.shearMpa), share: result.shearShare, group },
+    );
+  }
+
+  /* The verdict. */
+  const weakest = worst(links);
+  const over = links.filter(link => link.share > 1 + TOLERANCE);
+  const incomplete = [
+    ...load.unweighed.length ? [`${listed(load.unweighed)} ${load.unweighed.length === 1 ? 'has' : 'have'} no mass yet, so the load is only a floor`] : [],
+    ...load.unresisted.map(text => text.replace(/^(\w)/, letter => letter.toLowerCase())),
+    ...unknown.map(text => `${text}, so what it can bear under the screw is not checked`),
+    ...contacts.length ? [] : ['no part with a hole under the head is modeled, so what it can bear is not checked'],
+  ];
+  const state: BoltResult['state'] = over.length ? 'fail' : incomplete.length ? 'not-checked' : 'pass';
+
+  const carriedText = load.weighed.length ? `${joined(listedParts(load.weighed))} (${units.text('mass', load.kg - (load.payload?.kg ?? 0))})` : '';
+  const loadText = [carriedText, load.payload ? `the ${units.text('mass', load.payload.kg)} payload of the brief` : ''].filter(Boolean).join(' plus ');
+  const screwLine = `Each screw takes ${units.text('force', load.axialN)} of tension and ${units.text('force', load.shearN)} of shear at the worst pose, from ${loadText}.`;
+  const materialLine = rows.length > 2 ? `The material figures are a ${ROUGH_LABEL} from assumed strengths; tightening, creep and fatigue are not counted.` : '';
+  const verdict = over.length
+    ? `Over what it can take: the ${weakest.name} is ${Number.isFinite(weakest.share) ? `at ${percentText(weakest.share)}` : 'over any limit'}${over.length > 1 ? `, and ${over.length - 1} more ${over.length === 2 ? 'link is' : 'links are'} over` : ''}.`
+    : state === 'pass'
+      ? `Holds. The weakest link is the ${weakest.name}, at ${percentText(weakest.share)} of what it can take.`
+      : `Holds for what is known, the weakest link being the ${weakest.name} at ${percentText(weakest.share)}, but it is not called Pass: ${incomplete.join('; ')}.`;
+
+  const base = { count, axialN: load.axialN, shearN: load.shearN, factor, contacts };
+  const hasHeadWasher = contacts.some(contact => contact.end === 'head' && contact.washer);
+  const advice = over.length ? suggestions(base, threads.length === 1 ? threads[0] : threads.sort((a, b) => sizeOrder(b) - sizeOrder(a))[0], hasHeadWasher) : null;
+  const fix = advice?.fix ?? (state === 'not-checked' ? `Give ${load.unweighed.length ? listed(load.unweighed) : 'each part'} a material, or model what is missing, so the whole load is known.` : undefined);
+
+  return {
+    id: `bolt:${screwIds[0]}`, title: `${where}: ${count} × ${threads.join(' and ')}`, state,
+    why: [verdict, screwLine, materialLine].filter(Boolean).join(' '),
+    figures: { caption: `With the safety factor of ${factorText(factor)}, what each takes against what it can take`, rows },
+    ...fix && { fix }, remedyThreads: advice?.threads ?? [], screwIds,
+    components: [...new Set([...screwIds, ...joint.members])], usesPayload: Boolean(load.payload),
+  };
+}
+
+/** A joint whose loads could not be worked out, said so, never as a pass. */
+function unjudged(entries: Unsized[], names: Map<string, string>): BoltResult[] {
+  const loose = entries.filter(entry => !entry.members.length);
+  const results = entries.filter(entry => entry.members.length).map((entry): BoltResult => {
+    const screwIds = entry.screws.map(screw => screw.instance.id).sort();
+    const threads = [...new Set(entry.screws.map(screw => screw.item.thread!))];
+    return {
+      id: `bolt:${screwIds[0]}`, title: `${entry.members.map(member => names.get(member)).join(' – ')}: ${entry.screws.length} × ${threads.join(' and ')}`,
+      state: 'not-checked', why: `The loads on these screws are not worked out: ${entry.reason}.`,
+      fix: 'Anchor the component the design stands on, mate what hangs from it, and give each part a material, so what the screws hold is known. Or state the load on a screw in Standard parts, Check.',
+      remedyThreads: [], screwIds, components: [...screwIds, ...entry.members], usesPayload: false,
+    };
+  });
+  if (loose.length) {
+    const screws = loose.flatMap(entry => entry.screws);
+    results.push({
+      id: `bolt:${screws.map(screw => screw.instance.id).sort()[0]}`, title: `${listed(screws.map(screw => screw.instance.name))}: not fastened to anything`,
+      state: 'not-checked', why: `${screws.length === 1 ? 'This screw' : 'These screws'} hold${screws.length === 1 ? 's' : ''} nothing in the model, so there is no joint to check.`,
+      fix: 'Place the screw through the holes it is meant for, or remove it.',
+      remedyThreads: [], screwIds: screws.map(screw => screw.instance.id), components: screws.map(screw => screw.instance.id), usesPayload: false,
+    });
+  }
+  return results;
+}
+
+/** Every screwed joint of the assembly, judged against what it carries. Nothing here is stored. */
+export function judgeBolts(assembly: AssemblyDocument, input: BoltInput): BoltResult[] {
+  const library = input.library ?? sharedView;
+  let analysis;
+  try {
+    analysis = analyzeFasteners(assembly, input.rebuilt, library);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    // No screws is no joints, and nothing to say about them.
+    if (reason.startsWith('There are no library screws')) return [];
+    return [{
+      id: 'bolt:all', title: 'Screwed joints', state: 'not-checked', why: reason, remedyThreads: [], screwIds: [], components: [], usesPayload: false,
+      fix: reason.startsWith('Anchor') ? 'Anchor the component the design stands on, in the tree.' : undefined,
+    }];
+  }
+  const records = new Map(jointsOf(assembly, library).map(record => [record.id, record]));
+  return [
+    ...analysis.sized.map(item => judgeJoint(assembly, item, analysis.names, records, input)),
+    ...unjudged(analysis.unsized, analysis.names),
+  ];
+}

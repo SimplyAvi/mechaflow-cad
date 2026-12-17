@@ -994,6 +994,85 @@ export const motorCheck = (id: string, sentence: string, kind: RegExp): Step => 
   },
 });
 
+/** Every screwed joint is judged in Checks with no button to press: the tension and shear on its screws and the printed
+ * material under the washer, at the required safety factor. It follows the mass of a part, and an overload fails and says
+ * which larger screw or how many more would carry it. */
+export const boltCheck = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.bolt-check`,
+  title: 'Every screwed joint reads Pass or Fail in Checks with its numbers, follows the mass of its parts, and an overload fails with the size or count that would carry it',
+  run: async (context) => {
+    const { page, expect } = context;
+    // A printed plate that takes M4 screws.
+    const queue = await propose(context, 'A mounting plate 40 x 30 mm with M4 holes, 3 mm thick');
+    await proposal(queue, 'Mounting plate with M4 holes').press('Accept');
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
+    await saveDocumentNamed(context, 'Mounting plate');
+
+    // Placed in a design that states a payload, and screwed down.
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const design = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(design, sentence, 'Continue');
+    await design.getByRole('radio', { name: kind }).check();
+    await design.getByRole('button', { name: 'Create blank design' }).click();
+    await expect(design).toBeHidden();
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    await dialog.getByRole('button', { name: /^Mounting plate/ }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
+    await assemblyQueue.getByRole('article', { name: /^4 × M4 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
+
+    // Nothing is run: the joint is already judged, with its numbers, the payload at the worst pose and the plastic labelled rough.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const joint = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'bolted joint' });
+    await expect(joint).toHaveCount(1);
+    await expect(joint).toContainText('Pass');
+    await expect(joint).toContainText(/Holds\. The weakest link is the .* at \d+% of what it can take/);
+    await expect(joint).toContainText(/Each screw takes [\d.]+ N of tension and [\d.]+ N of shear at the worst pose, from .* plus the 2\.27 kg payload of the brief/);
+    await expect(joint).toContainText('rough estimate from assumed strengths');
+    const figures = joint.getByRole('table', { name: /^Figures:/ });
+    await expect(figures).toContainText('With the safety factor of 2');
+    await expect(figures.getByRole('row', { name: /^Screw tension/ })).toContainText('5,100 N');
+    await expect(figures).toContainText('Material under the screws: a rough estimate');
+    await expect(figures.getByRole('row', { name: /under the washer: crushing/ })).toContainText('Generic PETG printed polymer, FDM printed at 20% infill, 3 mm thick, Ø9 mm washer on a Ø4.5 mm hole');
+    await expect(checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ hasText: 'Payload' })).toContainText('Pass');
+    const tension = async () => Number((await joint.textContent())!.match(/takes ([\d,.]+) N of tension/)![1].replace(',', ''));
+    const light = await tension();
+
+    // The plate is weighed at far more than it is, and the joint is judged again: the printed plastic gives way before the screws do.
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Mounting plate/ }).click();
+    const measured = page.getByRole('group', { name: 'Weight', exact: true }).getByRole('textbox', { name: 'Measured weight (g)' });
+    await measured.fill('220000');
+    await measured.press('Enter');
+    await saveDocumentNamed(context, 'Mounting plate');
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /, Assembly/ }).click();
+    await page.getByRole('button', { name: /^Update to revision \d+ for Mounting plate/ }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(joint).toContainText('Fail');
+    await expect(joint).toContainText(/Over what it can take: the .* is at \d{3,}%/);
+    await expect(figures.getByRole('row', { name: /under the washer: pull-through/ })).toContainText('over');
+    expect(await tension()).toBeGreaterThan(light * 10);
+    await expect(joint).toContainText(/Suggested fix\s*(Use |Any of these would carry it: )M\d screws, the same 4 \(uses \d+%/);
+    await expect(checks).toContainText(/\d+ to fix/);
+
+    // The fix is one review, and once it is accepted the joint is judged again with the new screws.
+    await joint.getByRole('button', { name: /^Review: change the screw to M\d/ }).first().click();
+    await assemblyQueue.getByRole('article', { name: /^Change 4 screws from M4 to M\d/ }).getByRole('button', { name: 'Accept' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    await expect(joint).toContainText('Pass');
+    await expect(joint).toContainText(/4 × M\d/);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const standardNode = (id: string, sentence: string, kind: RegExp, node: string): Step => ({
   id: `${id}.standard-node`,
   title: 'A standard part in the part tree is filled from the parts library',

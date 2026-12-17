@@ -54,6 +54,20 @@ export interface Remedy {
   action: { kind: 'joint-thread'; jointIds: string[]; thread: string };
 }
 
+/** One line of a check's working: what it takes against what it can take, with the share used. */
+export interface CheckFigure {
+  name: string;
+  /** What the design asks of it, with the safety factor on, and what it can bear, as shown. */
+  takes: string;
+  limit: string;
+  /** Takes over limit: 1 is all of it, over 1 fails. Infinity where there is nothing to bear it. */
+  share: number;
+  /** Where the limit comes from, or what the line is made of. */
+  note?: string;
+  /** A heading for the lines that follow, where they rest on something different from the ones before. */
+  group?: string;
+}
+
 export interface CheckEntry {
   /** Stable across runs, so a row keeps its place and its marks. */
   id: string;
@@ -63,6 +77,8 @@ export interface CheckEntry {
   why: string;
   /** What to do about it. Only where there is something to do. */
   fix?: string;
+  /** The working behind the verdict, line by line, for a check made of several limits. */
+  figures?: { caption: string; rows: CheckFigure[] };
   /** Fixes it can propose for review. */
   remedies?: Remedy[];
   show: ShowTarget;
@@ -73,6 +89,12 @@ export interface CheckEntry {
   /** Where the answer comes from, such as "Rated limits". */
   source: string;
   detail?: Detail;
+}
+
+/** The figures of a check in a sentence, for where a table cannot go: the report. */
+export function figuresText(figures: NonNullable<CheckEntry['figures']>): string {
+  const share = (value: number) => Number.isFinite(value) ? `${value > 0 && value < 0.005 ? 'under 1' : Math.round(value * 100).toLocaleString('en-US')}%` : 'over';
+  return `${figures.caption}: ${figures.rows.map(row => `${row.name}${row.takes ? ` ${row.takes} against ${row.limit}` : ''} (${share(row.share)})`).join('; ')}.`;
 }
 
 export interface NeedEntry {
