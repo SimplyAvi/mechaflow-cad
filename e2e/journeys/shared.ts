@@ -3952,11 +3952,12 @@ export const gripCheck = (id: string): Step => ({
 });
 
 /** The motor check with the gripper and the payload: a shoulder and an elbow joint, each with its own motor, the gripper
- * fastened to the forearm and its grasp point set. Each joint reads its payload lever from the grasp point, the shoulder
- * carries the elbow motor and the gripper, and both motors have a row in Checks. */
+ * fastened to the forearm and its grasp point set. The shoulder holds the payload at the longer of the stated reach and the
+ * grasp point's distance, the elbow at its own distance to the grasp point, the shoulder carries the elbow motor and the
+ * gripper, and both motors have a row in Checks. */
 export const motorWithGripper = (id: string, sentence: string, kind: RegExp): Step => ({
   id: `${id}.motor-gripper`,
-  title: 'The motor check counts the gripper and reads the payload from the grasp point: a shoulder motor and an elbow motor each have their own row in Checks',
+  title: 'The motor check counts the gripper and reads the payload at the longer of the stated reach and the grasp point at the base: a shoulder motor and an elbow motor each have their own row in Checks',
   run: async (context) => {
     const { page, expect } = context;
     await buildGripperInHand(context, sentence, kind, true);
@@ -3995,25 +3996,28 @@ export const motorWithGripper = (id: string, sentence: string, kind: RegExp): St
       await form.getByLabel('Gear ratio (:1)').fill('100');
       await form.getByRole('button', { name: 'Check motor torque' }).click();
       const result = form.getByRole('status', { name: /^Motor torque check/ });
-      await expect(result).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
+      await expect(result).toContainText(/payload at [\d.,]+ mm, (read from the grasp point|the stated reach, longer than the [\d.,]+ mm to the grasp point) on Gripper body/);
       // Neither motor is added to the joint it drives, and the page says so.
       await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
       return result;
     };
     const levers: number[] = [];
-    const leverOf = async (result: Locator) => Number(/payload at ([\d.,]+) mm, read from the grasp point/.exec(await result.innerText())![1].replace(/,/g, ''));
+    // The distance to the grasp point, which each row names: the one it was read from, or the one the stated reach is longer than.
+    const leverOf = async (result: Locator) => Number(/(?:payload at|longer than the) ([\d.,]+) mm(?:, read from| to) the grasp point/.exec(await result.innerText())![1].replace(/,/g, ''));
     const shoulder = await drive('Shoulder motor', /^Revolute 2\b/);
     // The shoulder carries the elbow motor, which hangs beyond it, and the gripper's servo; its own motor is on the base.
     await expect(shoulder).toContainText(/counting the weight of [^.]*Elbow motor/);
     await expect(shoulder).not.toContainText(/counting the weight of [^.]*Shoulder motor/);
     levers.push(await leverOf(shoulder));
+    // The brief asks for 0.5 m, longer than the arm is modeled to reach, so the shoulder holds the payload at that and says so.
+    await expect(shoulder).toContainText('for the 2.27 kg payload at 500 mm, the stated reach, longer than the');
     const elbow = await drive('Elbow motor', /^Revolute 3\b/);
     // The elbow carries the gripper's servo, and neither of the arm's motors.
     await expect(elbow).toContainText(/counting the weight of Gripper actuator,/);
     await expect(elbow).not.toContainText(/counting the weight of [^.]*(Shoulder|Elbow) motor/);
     levers.push(await leverOf(elbow));
-    // The elbow is the upper arm's length nearer the point than the shoulder: each joint has its own lever.
-    expect(levers[0]! - levers[1]!, 'the shoulder lever is longer by about the upper arm').toBeGreaterThan(100);
+    // The elbow is the upper arm's length nearer the point than the shoulder: each joint has its own distance to it.
+    expect(levers[0]! - levers[1]!, 'the shoulder is farther from the grasp point by about the upper arm').toBeGreaterThan(100);
     expect(levers[0]! - levers[1]!).toBeLessThanOrEqual(120.5);
     await page.getByRole('button', { name: 'Close standard parts' }).click();
 
@@ -4028,7 +4032,7 @@ export const motorWithGripper = (id: string, sentence: string, kind: RegExp): St
     await expect(rowOf('Shoulder motor')).toContainText('Pass');
     await expect(rowOf('Elbow motor')).toContainText('Pass');
     await expect(rowOf('Shoulder motor')).toContainText(/counting the weight of [^.]*Elbow motor/);
-    await expect(rowOf('Shoulder motor')).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
+    await expect(rowOf('Shoulder motor')).toContainText(/payload at 500 mm, the stated reach, longer than the [\d.,]+ mm to the grasp point on Gripper body/);
     await expect(rowOf('Elbow motor')).toContainText(/payload at [\d.,]+ mm, read from the grasp point on Gripper body/);
     // The payload bears on both, and each joint's row is among the checks that judge it.
     const payload = page.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Payload', exact: true }) });

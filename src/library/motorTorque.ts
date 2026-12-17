@@ -78,6 +78,8 @@ export interface TorqueNeed {
   /** The payload's distance from the joint axis, m, and where it came from: the grasp point, the stated reach, or the farthest corner modeled. */
   leverM: number;
   lever: 'grasp point' | 'stated reach' | 'modeled';
+  /** The grasp point's own distance from the axis, m, when one is set and the payload hangs from this joint: what the stated reach was set against. */
+  graspM: number | null;
   /** Whether the payload hangs from this joint. It does not when the grasp point is on a component that is not beyond it. */
   payloadOnJoint: boolean;
   /** The component that holds the grasp point, when one is set. */
@@ -180,17 +182,20 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     inertia += kg * arm.lengthSq();
   }
 
-  // The payload hangs from the grasp point when the design has one. Otherwise it is taken at the farthest corner of what
-  // is beyond the joint, or at the stated reach where that is longer at the base of the chain, where the reach is measured from.
+  // The payload hangs from the grasp point when the design has one, otherwise from the farthest corner of what is beyond
+  // the joint. At the base of the chain, where the reach is measured from, the stated reach is used where it is longer than
+  // either: a design modeled shorter than its brief is held to the brief, as the grip check holds it.
   const payloadKg = kilograms(stated(needs, 'payload'));
   const graspAt = graspWorld(assembly);
   const holder = graspAt ? assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId) : undefined;
   const atBase = !tree.joints.some(item => item.childId === joint.parentId);
-  const reach = atBase && !graspAt ? metres(stated(needs, 'reach')) : null;
+  const reach = atBase ? metres(stated(needs, 'reach')) : null;
   const modeledM = farthestMm / 1000;
   const payloadOnJoint = !graspAt || beyondIds.includes(holder!.id);
+  const graspM = graspAt && payloadOnJoint ? across(new Vector3(...graspAt)).length() / 1000 : 0;
   const [leverM, lever] = graspAt
-    ? [payloadOnJoint ? across(new Vector3(...graspAt)).length() / 1000 : 0, 'grasp point' as const]
+    ? !payloadOnJoint ? [0, 'grasp point' as const]
+      : reach !== null && reach > graspM ? [reach, 'stated reach' as const] : [graspM, 'grasp point' as const]
     : reach !== null && reach > modeledM ? [reach, 'stated reach' as const] : [modeledM, 'modeled' as const];
   const payloadNm = payloadKg && payloadOnJoint ? payloadKg * STANDARD_GRAVITY * leverM : 0;
   if (payloadKg && payloadOnJoint) inertia += payloadKg * leverM * leverM;
@@ -206,7 +211,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     ok: true,
     need: {
       mateId, jointName: mate.name, weightNm, payloadNm, accelerationNm, totalNm: weightNm + payloadNm + accelerationNm,
-      beyondKg, beyond, missing, payloadKg, leverM, lever, payloadOnJoint, graspName: holder?.name ?? null, motorsBeyond,
+      beyondKg, beyond, missing, payloadKg, leverM, lever, graspM: graspAt && payloadOnJoint ? graspM : null, payloadOnJoint, graspName: holder?.name ?? null, motorsBeyond,
       inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
       vertical: Math.abs(axis.z) > 0.99,
@@ -329,7 +334,8 @@ const torqueText = (units: Units, value: number): string =>
 export function needText(need: TorqueNeed, units: Units): string {
   const torque = (value: number) => torqueText(units, value);
   const counted = need.motorsBeyond.length ? `, counting the weight of ${listed(need.motorsBeyond)}` : '';
-  const hangs = need.lever === 'grasp point' ? `, read from the grasp point${need.graspName ? ` on ${need.graspName}` : ''}` : need.lever === 'stated reach' ? ', the stated reach' : '';
+  const hangs = need.lever === 'grasp point' ? `, read from the grasp point${need.graspName ? ` on ${need.graspName}` : ''}` : need.lever === 'stated reach'
+    ? need.graspM !== null ? `, the stated reach, longer than the ${units.text('length', need.graspM * 1000)} to the grasp point${need.graspName ? ` on ${need.graspName}` : ''}` : ', the stated reach' : '';
   const payload = !need.payloadKg ? []
     : !need.payloadOnJoint ? [`none for the ${units.text('mass', need.payloadKg)} payload, which hangs from the grasp point on ${need.graspName}, not beyond this joint`]
       : [`${torque(need.payloadNm)} for the ${units.text('mass', need.payloadKg)} payload at ${units.text('length', need.leverM * 1000)}${hangs}`];

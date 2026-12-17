@@ -396,22 +396,33 @@ describe('the motor check with the gripper and the payload', () => {
     expect(elbow.weightNm - elbowBare.weightNm).toBeCloseTo(PLA_KG * G * 0.15, 9);
   });
 
-  it('reads the payload lever from the grasp point, not from the stated reach', () => {
+  it('reads the payload lever at the base as the larger of the stated reach and the grasp point, as the grip check does', () => {
     const { assembly, mates } = pickAndPlace({ motors: false });
     const shoulder = need(assembly, mates.shoulder), elbow = need(assembly, mates.elbow);
-    expect(shoulder.lever).toBe('grasp point');
-    expect(shoulder.leverM).toBeCloseTo(reachFrom(assembly, mates.shoulder), 9);
-    expect(elbow.leverM).toBeCloseTo(reachFrom(assembly, mates.elbow), 9);
     // The point is 40 mm past the body's far face: 350 + 40 - 50 from the shoulder, 390 - 150 from the elbow.
-    expect(shoulder.leverM).toBeCloseTo(0.34, 6);
+    expect(reachFrom(assembly, mates.shoulder)).toBeCloseTo(0.34, 6);
+    expect(reachFrom(assembly, mates.elbow)).toBeCloseTo(0.24, 6);
+    // The model is shorter than the 0.5 m asked for: the base joint holds the payload at the stated reach, and says the grasp point was shorter.
+    expect(shoulder).toMatchObject({ lever: 'stated reach', leverM: 0.5, payloadOnJoint: true });
+    expect(shoulder.graspM).toBeCloseTo(0.34, 6);
+    expect(shoulder.payloadNm).toBeCloseTo(G * 0.5, 6);
+    expect(needText(shoulder, METRIC)).toContain('for the 1 kg payload at 500 mm, the stated reach, longer than the 340 mm to the grasp point on Gripper body');
+    // Only the base of the chain is measured by the stated reach: the elbow reads its own grasp point distance.
+    expect(elbow).toMatchObject({ lever: 'grasp point', graspM: expect.closeTo(0.24, 6) });
     expect(elbow.leverM).toBeCloseTo(0.24, 6);
-    expect(shoulder.payloadNm).toBeCloseTo(1 * G * 0.34, 6);
-    // The stated 0.5 m reach is not what the payload hangs at.
-    expect(shoulder.payloadNm).toBeLessThan(G * 0.5);
-    // Moving the point moves the lever and the torque with it.
-    const farther = setGraspPoint(assembly, { ...assembly.graspPoint!, atMm: [assembly.graspPoint!.atMm[0] + 100, ...assembly.graspPoint!.atMm.slice(1)] as [number, number, number] });
-    expect(need(farther, mates.shoulder).leverM).toBeCloseTo(0.44, 6);
-    expect(need(farther, mates.shoulder).payloadNm).toBeGreaterThan(shoulder.payloadNm);
+    expect(needText(elbow, METRIC)).toContain('payload at 240 mm, read from the grasp point on Gripper body');
+    // A grasp point past the stated reach is what the base joint holds the payload at, and moving it moves the torque.
+    const past = setGraspPoint(assembly, { ...assembly.graspPoint!, atMm: [assembly.graspPoint!.atMm[0] + 200, ...assembly.graspPoint!.atMm.slice(1)] as [number, number, number] });
+    expect(need(past, mates.shoulder)).toMatchObject({ lever: 'grasp point', payloadOnJoint: true });
+    expect(need(past, mates.shoulder).leverM).toBeCloseTo(0.54, 6);
+    expect(need(past, mates.shoulder).payloadNm).toBeGreaterThan(shoulder.payloadNm);
+    // A shorter stated reach than the model leaves the grasp point as the lever.
+    const brief3 = { ...assembly, brief: brief(stated('payload', 'Payload', 1, 'kg'), stated('reach', 'Reach', 0.3, 'm'), stated('cycle-time', 'Cycle time', 5, 's')) };
+    expect(need(brief3, mates.shoulder)).toMatchObject({ lever: 'grasp point' });
+    expect(need(brief3, mates.shoulder).leverM).toBeCloseTo(0.34, 6);
+    // With no reach stated the grasp point is the lever.
+    const none = { ...assembly, brief: brief(stated('payload', 'Payload', 1, 'kg'), stated('cycle-time', 'Cycle time', 5, 's')) };
+    expect(need(none, mates.shoulder)).toMatchObject({ lever: 'grasp point' });
   });
 
   it('keeps the stated reach for a design with no grasp point, as before', () => {
@@ -440,8 +451,8 @@ describe('the motor check with the gripper and the payload', () => {
     const shoulder = rows.find(item => item.id === `motor:${motor!.shoulder}`)!, elbow = rows.find(item => item.id === `motor:${motor!.elbow}`)!;
     expect(shoulder.state).toBe('pass');
     expect(elbow.state).toBe('pass');
-    // Each row's own figure, from the grasp point: 340 mm from the shoulder, 240 from the elbow.
-    expect(shoulder.why).toContain('payload at 340 mm, read from the grasp point on Gripper body');
+    // Each row's own figure: the shoulder at the stated 500 mm, longer than the 340 mm to the grasp point, the elbow at its own 240 mm.
+    expect(shoulder.why).toContain('payload at 500 mm, the stated reach, longer than the 340 mm to the grasp point on Gripper body');
     expect(elbow.why).toContain('payload at 240 mm, read from the grasp point on Gripper body');
     expect(shoulder.why).not.toBe(elbow.why);
     expect(shoulder.components).toEqual([motor!.shoulder]);
@@ -471,12 +482,15 @@ describe('the motor check with the gripper and the payload', () => {
     expect(need(odd.assembly, odd.mates.elbow, odd.motor!.elbow).motorsBeyond).toEqual([]);
   });
 
-  it('turns Out of date when the grasp point moves', () => {
+  it('turns Out of date when the grasp point moves past what the row was worked from', () => {
     const { assembly, mates, motor } = pickAndPlace();
     const made = checked(assembly, motor!.shoulder, mates.shoulder, 100);
     const row = (document: AssemblyDocument) => runChecks(inputOf(document)).checks.find(item => item.id === `motor:${motor!.shoulder}`)!;
     expect(row(made).state).toBe('pass');
-    const moved = setGraspPoint(made, { ...made.graspPoint!, atMm: [made.graspPoint!.atMm[0] + 60, ...made.graspPoint!.atMm.slice(1)] as [number, number, number] });
+    // The shoulder holds the payload at the longer of the stated reach and the grasp point: 60 mm more is still inside 500 mm.
+    const within = setGraspPoint(made, { ...made.graspPoint!, atMm: [made.graspPoint!.atMm[0] + 60, ...made.graspPoint!.atMm.slice(1)] as [number, number, number] });
+    expect(row(within).state).toBe('pass');
+    const moved = setGraspPoint(made, { ...made.graspPoint!, atMm: [made.graspPoint!.atMm[0] + 200, ...made.graspPoint!.atMm.slice(1)] as [number, number, number] });
     expect(row(moved).state).toBe('out-of-date');
   });
 });
