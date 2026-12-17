@@ -45,6 +45,8 @@ export interface RailLoadPin {
 export interface RailWalk {
   sources: RailSource[];
   loads: RailLoadPin[];
+  /** The pins met on placed parts that are not library parts: what they take from the rail is not known. */
+  unknown: { instance: AssemblyInstance; pin: NetPin }[];
   /** The nets walked, so what carries the rail's current can be read off them. */
   netIds: string[];
 }
@@ -55,6 +57,7 @@ export function walkRail(assembly: AssemblyDocument, from: NetPin, library: Libr
   const seen = new Set<string>();
   const found = new Map<string, RailSource>();
   const loads = new Map<string, RailLoadPin>();
+  const unknown = new Map<string, { instance: AssemblyInstance; pin: NetPin }>();
   const netIds = new Set<string>();
   const queue: { pin: NetPin; via: string[] }[] = [{ pin: from, via: [] }];
   while (queue.length) {
@@ -66,7 +69,11 @@ export function walkRail(assembly: AssemblyDocument, from: NetPin, library: Libr
       seen.add(pinKey(other));
       const instance = assembly.instances.find(entry => entry.id === other.instanceId);
       const item = instance && itemFor(resolvePart(assembly, instance.reference), library);
-      if (!instance || !item || instance.id === except) continue;
+      if (!instance || instance.id === except) continue;
+      if (!item) {
+        if (pinKey(other) !== pinKey(from)) unknown.set(pinKey(other), { instance, pin: other });
+        continue;
+      }
       if (OUTPUT_PIN[item.category] === other.pin) {
         const key = `${instance.id}:${other.pin}`;
         if (!found.has(key)) found.set(key, { instanceId: instance.id, name: instance.name, item, pin: other.pin, output: outputVoltage(item), via });
@@ -77,7 +84,7 @@ export function walkRail(assembly: AssemblyDocument, from: NetPin, library: Libr
       if (!passes.length && pinKey(other) !== pinKey(from)) loads.set(pinKey(other), { instance, item, pin: other, via });
     }
   }
-  return { sources: [...found.values()], loads: [...loads.values()], netIds: [...netIds] };
+  return { sources: [...found.values()], loads: [...loads.values()], unknown: [...unknown.values()], netIds: [...netIds] };
 }
 
 /** What the rail at `from` is made by: every library supply or converter its nets reach, each once. */

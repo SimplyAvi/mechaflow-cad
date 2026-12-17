@@ -146,7 +146,7 @@ function loadOf(context: Context, found: RailLoadPin, railV: number | null, dept
     const rail = head && depth < 4 ? railOf(context, head, depth + 1) : null;
     const efficiency = lowestEfficiency(item);
     const missing: string[] = [];
-    if (!rail) missing.push(`${instance.name}'s output is not wired to anything that takes power`);
+    if (!rail || (!rail.loads.length && !rail.missing.length)) missing.push(`${instance.name}'s output is not wired to anything that takes power`);
     else {
       if (!rail.volts) missing.push(`The library gives no output voltage for ${instance.name}`);
       if (rail.missing.length) missing.push(`What ${instance.name} feeds is not fully known: ${rail.missing.join('; ')}`);
@@ -205,7 +205,7 @@ export function railOf(context: Context, head: RailHead, depth = 0): Rail {
     // A part is one load however many of its pins the rail meets.
     if (load && !loads.some(entry => entry.key === load.key)) loads.push(load);
   }
-  const missing = loads.flatMap(load => load.missing);
+  const missing = [...loads.flatMap(load => load.missing), ...[...new Set(walk.unknown.map(found => found.instance.name))].map(name => `${name} is not a library part, so what it draws from the rail is not known`)];
   return { head, volts, ratedA: ratingOf(head.item, 'currentA', 'continuous') ?? null, ratedW: ratingOf(head.item, 'powerW', 'continuous') ?? null, loads, missing };
 }
 
@@ -248,7 +248,7 @@ export function judgeRail(assembly: AssemblyDocument, head: RailHead, context: {
 
   if (!volts) missing.push(`The library gives no output voltage for ${name}`);
   if (!ratedA) missing.push(`The library gives no rated output current for ${name}`);
-  if (!loads.length) missing.push(`Nothing that takes power is wired to ${name}'s ${head.pin.pin} output`);
+  if (!loads.length && !rail.missing.length) missing.push(`Nothing that takes power is wired to ${name}'s ${head.pin.pin} output`);
 
   for (const load of loads) {
     if (load.worstA === null) continue;
@@ -382,7 +382,7 @@ export function judgeFuse(assembly: AssemblyDocument, instance: AssemblyInstance
   // What the fuse must also carry: the loads behind it, at their worst.
   const volts = head.output?.limit ?? null;
   const loads = out.walk.loads.filter(found => found.instance.id !== head.instanceId).map(found => loadOf(ctx, found, volts, 0)).filter((load): load is Load => !!load);
-  const loadKnown = loads.length > 0 && loads.every(load => load.worstA !== null);
+  const loadKnown = loads.length > 0 && !out.walk.unknown.length && loads.every(load => load.worstA !== null);
   const loadWorst = loads.reduce((sum, load) => sum + (load.worstA ?? 0), 0);
 
   const amp = (value: number) => amps(ctx, value);

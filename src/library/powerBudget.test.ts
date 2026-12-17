@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { runChecks } from '../checks/run';
 import type { CheckEntry, CheckInput } from '../checks/types';
-import type { AssemblyDocument, NetPin } from '../precision/documents';
+import { insertPart, type AssemblyDocument, type NetPin } from '../precision/documents';
 import { connectPins, updateNet } from '../precision/wiring';
 import { wireRating } from '../precision/wireRatings';
 import { chosen, node, placedArm } from '../test/armFixtures';
+import { plate } from '../test/wiringFixtures';
 import { METRIC, US_CUSTOMARY } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { choosePart } from './breakdown';
@@ -130,6 +131,37 @@ describe('the power budget of a rail', () => {
     const none = rail(armed(), /Power supply/, changed(SUPPLY, rating => rating.label === 'Rated output current' ? { ...rating, quantity: 'temperatureC' } : rating));
     expect(none.state).toBe('not-checked');
     expect(none.why).toMatch(/gives no rated output current/);
+  });
+
+  it('is Not checked, never Pass, when a part that is not in the library takes power from the rail', () => {
+    // A fan of the user's own, with a connector, wired to the motor supply after the relay or to the converter's output.
+    const fanOn = (net: string, pin: string) => (assembly: AssemblyDocument) => {
+      const withFan = insertPart(assembly, plate('Fan', [40, 40, 10], [{ id: 'power', pins: ['V+', 'GND'], face: 'end' }]));
+      const fan = withFan.instances.find(instance => instance.name === 'Fan')!;
+      const at = withFan.nets.find(entry => entry.name === net)!.pins.find(entry => entry.pin === pin)!;
+      return connectPins(withFan, [[at, { instanceId: fan.id, portId: 'power', pin: 'V+' }]]);
+    };
+    const switched = armed([], {}, fanOn('24 V switched', 'VIN'));
+    const motor = rail(switched, /Power supply/);
+    expect(motor.state).toBe('not-checked');
+    expect(motor.why).toMatch(/Fan is not a library part, so what it draws from the rail is not known/);
+    const protecting = fuse(switched);
+    expect(protecting.state).toBe('pass');
+    expect(protecting.figures!.rows.map(row => row.name)).not.toContain('What it carries');
+    // The converter's only load is the fan: neither the converter's rail nor the supply that feeds it counts it at 0 A.
+    const converted = armed(['Gripper actuator'], {}, assembly => {
+      const pads = assembly.nets.find(entry => entry.name === 'Ground (0 V)')!.pins.find(entry => entry.pin === 'GND' && /converter/.test(entry.portId))!;
+      const withFan = insertPart(assembly, plate('Fan', [40, 40, 10], [{ id: 'power', pins: ['V+', 'GND'], face: 'end' }]));
+      const fan = withFan.instances.find(instance => instance.name === 'Fan')!;
+      return connectPins(withFan, [[{ ...pads, pin: 'VOUT' }, { instanceId: fan.id, portId: 'power', pin: 'V+' }]]);
+    });
+    const servo = rail(converted, /Servo converter/);
+    expect(servo.state).toBe('not-checked');
+    expect(servo.why).toMatch(/Fan is not a library part/);
+    expect(servo.why).not.toMatch(/Nothing that takes power/);
+    const supply = rail(converted, /Power supply/);
+    expect(supply.state).toBe('not-checked');
+    expect(supply.why).toMatch(/What Servo converter feeds is not fully known: Fan is not a library part/);
   });
 
   it('is Not checked while nothing that takes power is wired to the source, and has no row for a source that is not wired', () => {
