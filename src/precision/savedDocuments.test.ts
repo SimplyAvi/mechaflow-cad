@@ -157,4 +157,14 @@ describe('browser directory adapter', () => {
     await directory.write('a.json', two, one);
     expect(await directory.read('a.json')).toEqual(two);
   });
+
+  it('reads a file whose write never finished as not written, and lets the next write replace it', async () => {
+    const { directory, root } = setup(), bytes = new Uint8Array([1, 2, 3]);
+    // The page went away between opening the writer and closing it: the file is there, empty.
+    const handle = await (await root.getDirectoryHandle('dependencies', { create: true })).getFileHandle('part.json', { create: true });
+    await handle.createWritable();
+    expect(await directory.read('dependencies/part.json')).toBeNull();
+    await directory.write('dependencies/part.json', bytes, null);
+    expect(text(await directory.read('dependencies/part.json') ?? undefined)).toBe(text(bytes));
+  });
 });
