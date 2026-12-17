@@ -19,6 +19,7 @@ import { SolveSection, type ResultDisplay } from '../solver/SolveSection';
 import { prepareStudy } from '../solver/spec';
 import { solveKey, type Solver } from '../solver/useSolver';
 import { resultVerdict } from '../solver/studyMarks';
+import { useUnits } from '../units/UnitsContext';
 import { requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
 import type { MeshDensity } from '../solver/api';
 import { kernelPart } from '../kernel/types';
@@ -74,6 +75,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   onClose: () => void;
 }) {
   const id = useId();
+  const quantities = useUnits();
   const panel = useRef<HTMLElement>(null);
   const [problem, setProblem] = useState('');
   const [fixtureTarget, setFixtureTarget] = useState('');
@@ -144,7 +146,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
   const prepared = prepareStudy(document, study, built);
   const fingerprint = prepared && 'spec' in prepared ? prepared.spec.fingerprint : null;
   const currentResult = solveState?.phase === 'solved' && solveState.fingerprint === fingerprint ? solveState.result : null;
-  const verdict = currentResult ? resultVerdict(currentResult, required, built) : null;
+  const verdict = currentResult ? resultVerdict(currentResult, required, built, quantities) : null;
   const setRequired = (event: FormEvent) => {
     event.preventDefault();
     const value = Number((requiredDraft ?? '').trim());

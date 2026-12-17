@@ -2,6 +2,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { verdict } from './field';
+import { UnitsProvider } from '../units/UnitsContext';
 import { probeChannel, ResultLegend } from './ResultLegend';
 import type { StudyMark } from './studyMarks';
 import { printedResult, solverResult } from './testResult';
@@ -52,6 +53,16 @@ describe('color key', () => {
     expect(key).toHaveTextContent('Above 200 MPa: up to 800 MPa, at a held edge (a singularity)');
     expect(key).toHaveTextContent('Highest 800 MPa, marked on the part');
     expect(key).toHaveTextContent('The scale ends at the highest stress away from held edges, 200 MPa.');
+  });
+
+  it('shows its stresses in US customary when the project is', () => {
+    const result = solverResult();
+    result.surface.von_mises = [0, 200, 800];
+    render(<UnitsProvider system="us"><ResultLegend result={result} name="Bar" field="stress" deform={0} required={2} verdict={null} marks={[]} probes={probeChannel()} onClose={vi.fn()} /></UnitsProvider>);
+    const key = screen.getByRole('region', { name: /^Color key/ });
+    expect(key).toHaveTextContent('Von Mises stress (psi)');
+    expect(key).toHaveTextContent('Above 29,000 psi: up to 116,000 psi');
+    expect(key).not.toHaveTextContent('MPa');
   });
 
   it('keeps the old words where nothing runs past the scale', () => {

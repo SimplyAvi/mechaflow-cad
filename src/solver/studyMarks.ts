@@ -7,10 +7,11 @@ import { Triangle, Vector3 } from 'three';
 import { faceKey } from '../kernel/references';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { CadDocument, Study, StudyFixture, StudyLoad, StudyTarget } from '../precision/documents';
-import { loadVector, vectorSize, vectorText } from '../precision/studies';
+import { directionName, loadVector, vectorSize } from '../precision/studies';
 import type { Labelled } from '../precision/topologyLabels';
 import type { SolveResult, Vector } from './api';
-import { valueText, verdict, type Verdict } from './field';
+import { METRIC, type Units } from '../units/units';
+import { verdict, type Verdict } from './field';
 import { intoPartAxes, mateFace } from './spec';
 
 export type StudyMark =
@@ -74,9 +75,20 @@ function targetFace(document: CadDocument, study: Study, target: StudyTarget, so
   return found ? faces.find(item => item.key === faceKey(found.ref)) ?? null : null;
 }
 
+const loadQuantity = { force: 'force', moment: 'torque', gravity: 'acceleration' } as const;
+
+/** "20 N, Down (−Z)": a load's size in the project's units and the direction it acts, as the study panel says them. */
+export function loadText(load: StudyLoad, units: Units = METRIC): string {
+  const vector = loadVector(load);
+  if (!vector) return 'Size not decided';
+  const size = units.text(loadQuantity[load.kind], vectorSize(vector), { digits: 4 });
+  const along = vectorSize(vector) ? directionName(vector) : undefined;
+  return along ? `${size}, ${along}` : `${size} (${vector.map(value => units.figure(loadQuantity[load.kind], value, { digits: 4 })).join(', ')})`;
+}
+
 /** The marks for as much of the study as can be placed. A record whose face is gone is left
  * out here; the study panel is what says so. */
-export function studyMarks(document: CadDocument, study: Study, solid: KernelSolid, faces: Labelled<KernelFace>[]): StudyMark[] {
+export function studyMarks(document: CadDocument, study: Study, solid: KernelSolid, faces: Labelled<KernelFace>[], units: Units = METRIC): StudyMark[] {
   const { local } = intoPartAxes(document, study);
   const marks: StudyMark[] = [];
   const held = (fixture: StudyFixture) => {
@@ -93,11 +105,11 @@ export function studyMarks(document: CadDocument, study: Study, solid: KernelSol
     if (!vector || !vectorSize(vector)) continue;
     const direction = unit(local(vector));
     if (load.kind === 'gravity') {
-      marks.push({ kind: 'gravity', name: load.name, origin: gravityOrigin(solid, direction), direction, text: `Gravity ${vectorText(load)}` });
+      marks.push({ kind: 'gravity', name: load.name, origin: gravityOrigin(solid, direction), direction, text: `Gravity ${loadText(load, units)}` });
       continue;
     }
     const face = targetFace(document, study, load.target, solid, faces);
-    if (face) marks.push({ kind: load.kind, name: load.name, origin: [...face.item.center], direction, normal: face.item.normal && [...face.item.normal], text: vectorText(load), face: face.label });
+    if (face) marks.push({ kind: load.kind, name: load.name, origin: [...face.item.center], direction, normal: face.item.normal && [...face.item.normal], text: loadText(load, units), face: face.label });
   }
   return marks;
 }
@@ -133,7 +145,7 @@ function distanceToFace(solid: KernelSolid, face: KernelFace, point: Vector3): n
  * the held hole 1 wall". The solver reads its figures at mesh nodes, which can be inside the
  * part, so a point not on a face is said to be inside, and how far from the nearest one.
  * `heldKeys` are the faces held still. */
-export function whereText(point: Vector, solid: KernelSolid, faces: Labelled<KernelFace>[], heldKeys: string[]): string | null {
+export function whereText(point: Vector, solid: KernelSolid, faces: Labelled<KernelFace>[], heldKeys: string[], units: Units = METRIC): string | null {
   const at = new Vector3(...point);
   const apart = faces.map(face => ({ face, distance: distanceToFace(solid, face.item, at) }));
   const nearest = (items: typeof apart) => items.reduce<(typeof apart)[number] | null>((best, item) => !best || item.distance < best.distance ? item : best, null);
@@ -141,23 +153,23 @@ export function whereText(point: Vector, solid: KernelSolid, faces: Labelled<Ker
   if (!on) return null;
   const held = (item: (typeof apart)[number]) => heldKeys.includes(item.face.key) ? 'held ' : '';
   const name = (item: (typeof apart)[number]) => `${held(item)}${lower(item.face.label)}`;
-  const text = on.distance < ON_FACE_MM ? `on the ${name(on)}` : `inside the part, ${valueText(on.distance)} mm from the ${name(on)}`;
+  const text = on.distance < ON_FACE_MM ? `on the ${name(on)}` : `inside the part, ${units.text('length', on.distance)} from the ${name(on)}`;
   const nearHeld = nearest(apart.filter(item => heldKeys.includes(item.face.key) && item.face.key !== on.face.key));
-  return nearHeld ? `${text}, ${valueText(nearHeld.distance)} mm from the held ${lower(nearHeld.face.label)}` : text;
+  return nearHeld ? `${text}, ${units.text('length', nearHeld.distance)} from the held ${lower(nearHeld.face.label)}` : text;
 }
 
 interface Built { solid: KernelSolid | null; faces: Labelled<KernelFace>[] }
-const verdicts = new WeakMap<SolveResult, { solid: KernelSolid | null; required: number; verdict: Verdict }>();
+const verdicts = new WeakMap<SolveResult, { solid: KernelSolid | null; required: number; system: string; verdict: Verdict }>();
 
 /** Whether the part holds, with where the lowest safety factor is in the words of its faces.
  * Reading every face is not cheap, so a result is read once for each solid and requirement. */
-export function resultVerdict(result: SolveResult, required: number, built: Built): Verdict {
+export function resultVerdict(result: SolveResult, required: number, built: Built, units: Units = METRIC): Verdict {
   const kept = verdicts.get(result);
-  if (kept && kept.solid === built.solid && kept.required === required) return kept.verdict;
+  if (kept && kept.solid === built.solid && kept.required === required && kept.system === units.system) return kept.verdict;
   const { summary } = result;
   const at = summary.min_safety_factor === null ? summary.max_von_mises_at : summary.min_safety_factor_at ?? summary.max_von_mises_at;
-  const where = built.solid ? whereText(at, built.solid, built.faces, result.fixtures.map(fixture => fixture.face_key)) : null;
-  const made = verdict(result, required, where);
-  verdicts.set(result, { solid: built.solid, required, verdict: made });
+  const where = built.solid ? whereText(at, built.solid, built.faces, result.fixtures.map(fixture => fixture.face_key), units) : null;
+  const made = verdict(result, required, where, units);
+  verdicts.set(result, { solid: built.solid, required, system: units.system, verdict: made });
   return made;
 }

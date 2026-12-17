@@ -4,6 +4,7 @@ import type { CadDocument, Study } from '../precision/documents';
 import type { Labelled } from '../precision/topologyLabels';
 import { markLines, resultVerdict, studyMarks, whereText } from './studyMarks';
 import { solverResult } from './testResult';
+import { US_CUSTOMARY } from '../units/units';
 
 /* A 100 x 20 x 10 bar: the top face, and the right end face at x = 100. */
 const triangle = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
@@ -47,6 +48,15 @@ describe('what a study draws on the part', () => {
     const lost = { id: 'f', kind: 'force', name: 'Force', target: { kind: 'face', face: { featureId: 'x', face: 'gone' } }, forceN: [0, 0, -20], provenance: 'user-stated', reason: '' };
     const zero = { id: 'z', kind: 'force', name: 'Zero', target: onFace(top), forceN: [0, 0, 0], provenance: 'user-stated', reason: '' };
     expect(studyMarks(part, study([lost, zero], []), solid, [top, right])).toEqual([]);
+  });
+
+  it('writes loads, gravity and distances in the project’s units', () => {
+    const force = { id: 'f', kind: 'force', name: 'Force on Right face', target: onFace(right), forceN: [0, 0, -20], provenance: 'user-stated', reason: '' };
+    const gravity = { id: 'g', kind: 'gravity', name: 'Gravity', accelerationMS2: [0, 0, -9.807], provenance: 'defaulted', reason: '' };
+    const marks = studyMarks(part, study([force, gravity], []), solid, [top, right], US_CUSTOMARY);
+    expect(marks.map(mark => mark.text)).toEqual(['4.496 lbf, Down (−Z)', 'Gravity 32.18 ft/s², Down (−Z)']);
+    expect(whereText([97, 10, 5], solid, [top, right], ['f/right'], US_CUSTOMARY)).toBe('inside the part, 0.118 in from the held right face');
+    expect(resultVerdict(solverResult(), 2, { solid: null, faces: [] }, US_CUSTOMARY).text).toContain('Does not hold');
   });
 
   it('says where a point is in the words of the faces, and how far from what is held', () => {

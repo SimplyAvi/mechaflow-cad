@@ -1,10 +1,12 @@
 /* What a result shows on the part: one value per surface vertex, its colors, and
  * the words for them. Stress and displacement use a perceptually even ramp
  * (viridis); safety factor uses four labelled bands that follow the safety factor
- * the project asks for. Every unit written here comes from `fieldUnits` and
- * `quantity`, so that a unit system is chosen in one place. */
+ * the project asks for. What is new here shows its numbers through `src/units`
+ * (`quantity` and the `Units` a caller passes); the older figures below still
+ * write MPa and mm and move over with the screens that show them. */
 
 import { DEFAULT_REQUIRED_SAFETY_FACTOR } from '../lib/requiredSafetyFactor';
+import { METRIC, type Units } from '../units/units';
 import type { Provenance, SolveResult, Vector } from './api';
 
 export type Field = 'stress' | 'displacement' | 'safety';
@@ -91,8 +93,13 @@ const tiny = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2, notat
 export const valueText = (value: number): string => value !== 0 && Math.abs(value) < 0.001 ? tiny.format(value) : number.format(value);
 /** A safety factor of thousands means the part is barely loaded; the digits say nothing. */
 export const safetyText = (value: number): string => value >= 100 ? 'over 100' : valueText(value);
-export const quantity = (value: number, field: Field): string =>
-  field === 'safety' ? safetyText(value) : `${valueText(value)} ${fieldUnits[field]}`;
+export const quantity = (value: number, field: Field, units: Units = METRIC): string =>
+  field === 'safety' ? safetyText(value) : units.text(field === 'stress' ? 'stress' : 'length', value);
+/** The unit a field's figures are in, as the key's heading names it. */
+export const fieldUnit = (field: Field, units: Units = METRIC): string => field === 'safety' ? '' : units.unit(field === 'stress' ? 'stress' : 'length');
+/** A field's scale mark: the figure alone, its unit being in the heading. */
+export const scaleFigure = (value: number, field: Field, units: Units = METRIC): string =>
+  field === 'safety' ? safetyText(value) : units.figure(field === 'stress' ? 'stress' : 'length', value);
 
 export const provenanceWords: Record<Provenance, string> = { 'user-stated': 'you said', inferred: 'inferred', defaulted: 'assumed', estimated: 'estimated' };
 
@@ -169,7 +176,7 @@ export interface Verdict {
 
 /** Whether the part holds against the safety factor the project asks for. `where` says where
  * the lowest safety factor is, in the words of the part's faces. */
-export function verdict(result: SolveResult, required: number, where: string | null): Verdict {
+export function verdict(result: SolveResult, required: number, where: string | null, units: Units = METRIC): Verdict {
   const { summary, material } = result;
   const caution = [
     result.convergence.converged === true ? null : convergenceText(result),
@@ -177,7 +184,7 @@ export function verdict(result: SolveResult, required: number, where: string | n
   ].filter(Boolean).join('. ') || null;
   const at = where ? `, ${where}` : '';
   if (summary.min_safety_factor === null) {
-    return { holds: null, caution, text: `No verdict: ${material.name} has no strength recorded. The highest stress is ${quantity(summary.max_von_mises_mpa, 'stress')}${at}.` };
+    return { holds: null, caution, text: `No verdict: ${material.name} has no strength recorded. The highest stress is ${quantity(summary.max_von_mises_mpa, 'stress', units)}${at}.` };
   }
   const factor = safetyText(summary.min_safety_factor), need = bandNumber(required);
   const asked = `${need} needed${summary.safety_across_layers ? ', across the layers' : ''}`;

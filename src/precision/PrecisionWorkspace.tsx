@@ -52,6 +52,7 @@ import { studiesOf, studyFor, subjectOf } from './studies';
 import type { SolverApi } from '../solver/api';
 import { exaggeration, fieldsOf } from '../solver/field';
 import { resultVerdict, studyMarks } from '../solver/studyMarks';
+import { useUnits } from '../units/UnitsContext';
 import type { ResultView } from '../solver/overlay';
 import { probeChannel, ResultLegend } from '../solver/ResultLegend';
 import type { ResultDisplay } from '../solver/SolveSection';
@@ -189,6 +190,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   /** The left dock shows the open document's model or the whole project's files. */
   const [dock, setDock] = useState<'model' | 'project'>('model');
   const modeling = useModeling(documents, createKernel, library.view);
+  /** The project's unit system, which what a result says is shown in (`units` below is the length the view is drawn in). */
+  const quantities = useUnits();
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
     : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
@@ -279,8 +282,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const markedBuilt = markedSubject ? modeling.facesOf(markedSubject.part) : null;
   const markedSolid = markedStudy && markedSubject && (markedStudy.instanceId ?? markedSubject.part.body?.id);
   const marked = markedSolid && markedBuilt?.solid && activeDocument
-    ? { id: markedSolid, marks: studyMarks(activeDocument, markedStudy!, markedBuilt.solid, markedBuilt.faces) } : null;
-  const marksKey = JSON.stringify(marked && [marked.id, marked.marks.map(mark => [mark.kind, mark.text, mark.origin, 'direction' in mark ? mark.direction : null])]);
+    ? { id: markedSolid, marks: studyMarks(activeDocument, markedStudy!, markedBuilt.solid, markedBuilt.faces, quantities) } : null;
+  const marksKey = JSON.stringify(marked && [marked.id, quantities.system, marked.marks.map(mark => [mark.kind, mark.text, mark.origin, 'direction' in mark ? mark.direction : null])]);
   /** The component whose decisions are shown, or null for the document itself. */
   const [deciding, setDeciding] = useState<string | null>(null);
   const decisionsOpen = side === 'decisions' && activeDocument !== undefined;
@@ -1064,7 +1067,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <button type="button" onClick={documents.error ? documents.dismissError : projects.dismissFolderNotice}>Dismiss</button>
         </div>}
         {resultView && !error && <ResultLegend result={resultView.result} name={onResult!.subject.name} field={resultView.field} deform={resultView.deform}
-          required={required} verdict={resultVerdict(resultView.result, required, markedBuilt ?? { solid: null, faces: [] })} marks={marked?.marks ?? []}
+          required={required} verdict={resultVerdict(resultView.result, required, markedBuilt ?? { solid: null, faces: [] }, quantities)} marks={marked?.marks ?? []}
           probes={probes} onClose={() => { setPainted(null); focusViewport(); }} />}
         {proposed.length > 0 && !error && <p className="proposed-legend" data-workspace-overlay="true">
           <span aria-hidden="true" /> Dashed blue is proposed, not built
