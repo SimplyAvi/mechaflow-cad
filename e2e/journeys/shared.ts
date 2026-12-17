@@ -1007,7 +1007,8 @@ export const boltCheck = (id: string, sentence: string, kind: RegExp): Step => (
     await proposal(queue, 'Mounting plate with M4 holes').press('Accept');
     await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
     await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'FDM 3D printing' });
-    await saveDocumentNamed(context, 'Mounting plate');
+    await nameDocument(context, 'Bolt plate');
+    await saveDocumentNamed(context, 'Bolt plate');
 
     // Placed in a design that states a payload, and screwed down.
     await page.getByRole('button', { name: 'New design…' }).click();
@@ -1018,7 +1019,7 @@ export const boltCheck = (id: string, sentence: string, kind: RegExp): Step => (
     await expect(design).toBeHidden();
     await documentCommand(page, 'Insert component').click();
     const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    await dialog.getByRole('button', { name: /^Mounting plate/ }).click();
+    await dialog.getByRole('button', { name: /^Bolt plate/ }).click();
     await dialog.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Add fasteners' }).click();
     const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
@@ -1044,13 +1045,13 @@ export const boltCheck = (id: string, sentence: string, kind: RegExp): Step => (
     const light = await tension();
 
     // The plate is weighed at far more than it is, and the joint is judged again: the printed plastic gives way before the screws do.
-    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Mounting plate/ }).click();
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /^Bolt plate/ }).click();
     const measured = page.getByRole('group', { name: 'Weight', exact: true }).getByRole('textbox', { name: 'Measured weight (g)' });
     await measured.fill('220000');
     await measured.press('Enter');
-    await saveDocumentNamed(context, 'Mounting plate');
+    await saveDocumentNamed(context, 'Bolt plate');
     await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: /, Assembly/ }).click();
-    await page.getByRole('button', { name: /^Update to revision \d+ for Mounting plate/ }).click();
+    await page.getByRole('button', { name: /^Update to revision \d+ for Bolt plate/ }).click();
     await ribbonTab(page, 'Analyze');
     await page.getByRole('button', { name: /^Checks/ }).click();
     await expect(joint).toContainText('Fail');
