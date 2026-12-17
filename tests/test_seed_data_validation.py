@@ -78,7 +78,15 @@ class SeedDataValidationTest(unittest.TestCase):
             "has an unknown category": lambda data: part(data).update(category="gadget"),
             "makes a stock or availability claim": lambda data: part(data)["facts"].append(["Supply", "In stock at the maker"]),
         }
-        for message, breakage in breakages.items():
+        relay = lambda data: next(item for item in data["electronics"] if item["category"] == "relay")
+        coil = lambda data: next(rating for rating in relay(data)["ratings"] if rating["label"] == "Coil operating voltage range")
+        relay_breakages = {
+            "needs one Coil operating voltage range rating": lambda data: relay(data)["ratings"].remove(coil(data)),
+            "coil operating voltage range must hold the rated coil voltage": lambda data: coil(data).update(min=24),
+            "coil operating voltage range must cite one of the part's sources": lambda data: coil(data).update(sourceId="nowhere"),
+            "needs one Coil voltage rating": lambda data: relay(data)["ratings"].pop(next(at for at, rating in enumerate(relay(data)["ratings"]) if rating["label"] == "Coil voltage")),
+        }
+        for message, breakage in {**breakages, **relay_breakages}.items():
             with self.subTest(message), tempfile.TemporaryDirectory() as folder:
                 broken = copy.deepcopy(library)
                 breakage(broken)

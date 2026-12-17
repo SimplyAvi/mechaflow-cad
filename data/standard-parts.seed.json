@@ -504,7 +504,7 @@
     },
     {
       "itemId": "relay-omron-g2r-1-e-dc24",
-      "version": "1",
+      "version": "2",
       "category": "relay",
       "name": "24 V coil power relay, SPDT 16 A (Omron G2R-1-E DC24)",
       "designation": "G2R-1-E DC24",
@@ -516,11 +516,13 @@
         ["Coil", "24 V DC, 1,100 Ω, no polarity"],
         ["Must operate", "70% of rated voltage at most"],
         ["Must release", "15% of rated voltage at least"],
+        ["Maximum coil voltage", "170% of rated voltage (at 23 \u00b0C)"],
         ["Operate and release time", "15 ms and 5 ms at most (DC coil)"],
         ["Terminals", "PCB pins"]
       ],
       "ratings": [
         { "quantity": "voltageV", "limit": 24, "label": "Coil voltage", "basis": "Rated coil voltage of the DC24 version.", "sourceId": "omron-g2r" },
+        { "quantity": "voltageV", "min": 16.8, "limit": 40.8, "label": "Coil operating voltage range", "basis": "Published coil table, 24 V DC row, at 23 \u00b0C: the coil must operate at 70 % of the rated voltage at most (16.8 V) and the most that can be applied is 170 % of it (40.8 V). Below the low end the relay may not pull in; above the high end is over what the maker allows on the coil.", "sourceId": "omron-g2r" },
         { "quantity": "currentA", "limit": 0.0218, "label": "Coil current at 24 V", "basis": "Published rated coil current, 21.8 mA.", "sourceId": "omron-g2r" },
         { "quantity": "powerW", "limit": 0.53, "label": "Coil power", "basis": "Published approximate coil power.", "sourceId": "omron-g2r" },
         { "quantity": "currentA", "limit": 16, "label": "Contact rating, resistive, at 30 V DC", "basis": "Published rated load of the high-capacity type. A 24 V circuit is under the 30 V it is rated at.", "sourceId": "omron-g2r" },

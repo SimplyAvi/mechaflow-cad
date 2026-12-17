@@ -369,6 +369,8 @@ def validate_electronics_part(part: dict[str, Any], sources: dict[Any, Any], err
         if isinstance(source, dict):
             ensure(str(source.get("url", "")).startswith("https://"), f"{label} source {source.get('id')} needs an https link", errors)
             ensure(bool(DATE_RE.match(str(source.get("retrievedOn", "")))), f"{label} source {source.get('id')} needs a retrievedOn date", errors)
+    if part.get("category") == "relay":
+        validate_relay_coil(part, label, errors)
     # An envelope the picture and the fit check are drawn from.
     envelope = part.get("envelope") or {}
     if envelope.get("kind") == "box":
@@ -394,6 +396,21 @@ def validate_electronics_part(part: dict[str, Any], sources: dict[Any, Any], err
             ensure(isinstance(connector.get(field), list) and len(connector[field]) == 3, f"{where} needs {field} as three numbers", errors)
     # No stock claim anywhere in what is recorded.
     ensure(not STOCK_CLAIM_RE.search(json.dumps(part, ensure_ascii=False)), f"{label} makes a stock or availability claim", errors)
+
+
+def validate_relay_coil(part: dict[str, Any], label: str, errors: list[str]) -> None:
+    """A relay's coil is judged over the maker's operate-to-maximum range, so the library gives that range and it holds the rated voltage."""
+    ratings = [rating for rating in part.get("ratings", []) if isinstance(rating, dict) and rating.get("quantity") == "voltageV"]
+    rated = [rating for rating in ratings if rating.get("label") == "Coil voltage"]
+    ranged = [rating for rating in ratings if rating.get("label") == "Coil operating voltage range"]
+    ensure(len(rated) == 1, f"{label} needs one Coil voltage rating", errors)
+    ensure(len(ranged) == 1, f"{label} needs one Coil operating voltage range rating", errors)
+    if len(rated) != 1 or len(ranged) != 1:
+        return
+    low, high, nominal = ranged[0].get("min"), ranged[0].get("limit"), rated[0].get("limit")
+    ensure(isinstance(low, (int, float)) and isinstance(high, (int, float)) and isinstance(nominal, (int, float)) and low < nominal < high,
+           f"{label} coil operating voltage range must hold the rated coil voltage", errors)
+    ensure(ranged[0].get("sourceId") in part.get("sourceIds", []), f"{label} coil operating voltage range must cite one of the part's sources", errors)
 
 
 def validate_integration_adapters(errors: list[str]) -> tuple[set[str], dict[str, AdapterContract]]:
