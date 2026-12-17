@@ -2,7 +2,7 @@
  * makes is held to the same rules as a file. */
 
 import type { ProcessId } from '../precision/documents';
-import { fail, identityFrom, readShop, type Coordinates, type Range, type Shop, type ShopKind, type ShopMachine } from './schema';
+import { fail, identityFrom, readShop, type Coordinates, type Range, type Shop, type ShopKind, type ShopMachine, type ShopSource } from './schema';
 
 export type Pair = [string, string];
 export interface MachineDraft {
@@ -44,6 +44,8 @@ export interface ShopDraft {
   transit: Pair;
   notes: string;
   machines: MachineDraft[];
+  /** Where a lookup found it, carried through an edit unchanged except for the user's own confirmation. */
+  source: ShopSource | null;
 }
 
 const text = (value: number | null | undefined) => value === null || value === undefined ? '' : String(value);
@@ -68,7 +70,7 @@ export const newMachine = (): MachineDraft => ({
 
 export const newDraft = (today: string): ShopDraft => ({
   id: `shop-${crypto.randomUUID()}`, name: '', kind: 'fabrication', supplies: '', pickup: '', pickupHours: '', place: '', position: '', url: '', email: '', phone: '', services: '', asOf: today, validUntil: '',
-  lead: ['', ''], quantity: ['', ''], flat: ['', ''], perKm: ['', ''], transit: ['', ''], notes: '', machines: [],
+  lead: ['', ''], quantity: ['', ''], flat: ['', ''], perKm: ['', ''], transit: ['', ''], notes: '', machines: [], source: null,
 });
 
 const machineDraft = (machine: ShopMachine): MachineDraft => ({
@@ -85,7 +87,7 @@ export const draftOf = (shop: Shop): ShopDraft => ({
   services: shop.services.join(', '), asOf: shop.asOf, validUntil: shop.validUntil ?? '',
   lead: pair(shop.leadTimeDays), quantity: pair(shop.quantity),
   flat: pair(shop.delivery?.flatUsd), perKm: pair(shop.delivery?.perKmUsd), transit: pair(shop.delivery?.transitDays),
-  notes: shop.notes, machines: shop.machines.map(machineDraft),
+  notes: shop.notes, machines: shop.machines.map(machineDraft), source: shop.source,
 });
 
 function number(value: string, what: string): number | null {
@@ -130,6 +132,6 @@ export function shopFrom(draft: ShopDraft): Shop {
       flatUsd: range(draft.flat, `${name}: delivery price`), perKmUsd: range(draft.perKm, `${name}: delivery price per km`),
       transitDays: range(draft.transit, `${name}: transit days`),
     },
-    notes: draft.notes, machines: draft.machines.map(machine => machineFrom(machine, name)), provenance: 'user-entered',
+    notes: draft.notes, machines: draft.machines.map(machine => machineFrom(machine, name)), provenance: 'user-entered', source: draft.source,
   });
 }

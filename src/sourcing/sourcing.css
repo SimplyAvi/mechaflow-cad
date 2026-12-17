@@ -88,6 +88,29 @@
 .sourcing-table tbody th { font-weight: 600; }
 .sourcing-table :is(th, td) > span:not(.sourcing-badge) { display: block; color: #596a7c; font-size: 11px; font-weight: 400; }
 
+.buy-group { margin-top: 12px; padding: 10px 14px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.buy-group h4 { font-size: 13px; }
+.buy-group h4 span { color: #596a7c; font-size: 12px; font-weight: 400; }
+.buy-group > p { margin-top: 2px; }
+.buy-stores { margin: 8px 0 0; padding: 0; list-style: none; }
+.buy-stores > li { padding: 8px 0; border-top: 1px solid #e6ebf0; overflow-wrap: anywhere; }
+
+.nearby { padding-top: 4px; }
+.sourcing-page > section.nearby { margin-top: 16px; padding: 12px 16px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.sourcing-page > section.nearby > h3 { padding-bottom: 0; border-bottom: 0; font-size: 14px; }
+.nearby > * + * { margin-top: 8px; }
+.nearby-switch { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 32px; font-weight: 600; cursor: pointer; }
+.sourcing-view .nearby-switch input { width: 18px; min-height: 18px; margin: 0; accent-color: #225f9f; }
+.nearby-sends { padding: 8px 12px; border-left: 3px solid #225f9f; background: #f2f7fc; }
+.nearby-sends dl { display: grid; gap: 4px; }
+.nearby-sends dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+.nearby-sends dt { color: #596a7c; font-size: 12px; }
+.nearby-requests pre { margin: 6px 0 0; padding: 8px 10px; overflow-x: auto; border: 1px solid #d4dce4; border-radius: 5px; background: #f6f8fa; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nearby-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nearby-address { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 6px; }
+.nearby-address label { display: flex; flex: 1 1 280px; flex-direction: column; gap: 2px; color: #596a7c; }
+.nearby-licence { font-size: 11px; }
+
 .sourcing-dialog-host.precision-app { display: contents; }
 
 @media (max-width: 760px) {
@@ -95,5 +118,6 @@
   .sourcing-bar .sourcing-close { margin-left: 0; }
   .sourcing-table table { min-width: 520px; }
   .sourcing-needs input { width: 100px; }
+  .nearby-sends dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sourcing-view button { transition: none; } }

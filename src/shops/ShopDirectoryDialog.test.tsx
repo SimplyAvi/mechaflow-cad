@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import hardwarePack from '../../tests/fixtures/shops/synthetic-hardware-store.json';
 import pack from '../../tests/fixtures/shops/synthetic-shops.json';
 import { memoryProject } from '../test/memoryDirectory';
+import { OSM_PIN } from '../test/osmFixture';
 import { UnitsProvider } from '../units/UnitsContext';
 import type { UnitSystem } from '../units/units';
 import { readShops } from './schema';
@@ -154,3 +155,42 @@ describe('the shop directory', () => {
     expect(screen.getByRole('dialog')).not.toHaveTextContent(/\bkm\b(?! \(|,)/);
   });
 });
+
+describe('a store a lookup found', () => {
+  it('is listed as unverified, says where it came from, and can be edited and confirmed by the user', async () => {
+    const { user, store } = await open([OSM_PIN]);
+    expect(within(list()).getByRole('button')).toHaveTextContent('Unverified, from OpenStreetMap');
+    const form = screen.getByRole('form', { name: 'Example Hardware (made up)' });
+    expect(form).toHaveTextContent('Found by a lookup.');
+    expect(form).toHaveTextContent(/Unverified.*From OpenStreetMap.*fetched 2026-12-17/);
+    expect(within(form).getByRole('link', { name: 'Call +1 555-0142' })).toBeVisible();
+
+    // Editing keeps the source and the day it was fetched: it is still not something anyone checked.
+    await user.clear(field('Phone'));
+    await user.type(field('Phone'), '+1 555-0199');
+    await user.click(screen.getByRole('button', { name: 'Save shop' }));
+    expect((await store.load()).shops[0]).toMatchObject({ phone: '+1 555-0199', provenance: 'user-entered', source: { confirmedOn: null, fetchedOn: '2026-12-17' } });
+    expect(screen.getByRole('form', { name: 'Example Hardware (made up)' })).toHaveTextContent('Found by a lookup, then edited by you.');
+
+    await user.click(screen.getByRole('checkbox', { name: /I confirmed these details myself/ }));
+    await user.click(screen.getByRole('button', { name: 'Save shop' }));
+    expect((await store.load()).shops[0]!.source).toMatchObject({ confirmedOn: '2026-12-16' });
+    expect(within(list()).getByRole('button')).not.toHaveTextContent('Unverified');
+    expect(screen.getByRole('form', { name: 'Example Hardware (made up)' })).toHaveTextContent('Confirmed by you 2026-12-16');
+  });
+
+  it('is in a shop pack with its source and the licence, and the pack still holds no location', async () => {
+    const { user, store } = await open([OSM_PIN]);
+    await store.change(value => ({ ...value, location: { latitudeDeg: 40.01512, longitudeDeg: -105.26987, label: '' } }));
+    let blob: Blob | null = null;
+    URL.createObjectURL = vi.fn((made: Blob) => { blob = made; return 'blob:test'; });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await user.click(screen.getByRole('button', { name: 'Export JSON' }));
+    const text = await (blob as unknown as Blob).text();
+    expect(text).toContain('© OpenStreetMap contributors');
+    expect(text).toContain('"reference": "node/42"');
+    expect(text).not.toMatch(/40\.01512|105\.26987/);
+  });
+});
+

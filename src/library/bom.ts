@@ -5,13 +5,15 @@ import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision
 import { processes } from '../precision/processRules';
 import { isUnchosen } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
-import type { Price } from './catalog';
+import type { Category, Price } from './catalog';
 import { checkSelection, verdictLabels } from './selection';
 
 export interface BomLine {
   key: string;
   name: string;
   kind: 'standard' | 'custom';
+  /** What a standard part is (screw, bearing, motor); null for your own parts. */
+  category: Category | null;
   designation: string;
   /** For your own parts, how and from what each is to be made. Null for bought ones. */
   made: { process: string | null; material: string | null } | null;
@@ -45,6 +47,7 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
       line: {
         key, name: item?.name ?? part.name,
         kind: isStandardPart(part) ? 'standard' as const : 'custom' as const,
+        category: item?.category ?? null,
         designation: item?.designation ?? (part.source.kind !== 'library' ? 'Custom part'
           : isUnchosen(part) ? 'No library part chosen'
             : isStandardPart(part) ? `${part.source.itemId} v${part.source.version}, not in this library`

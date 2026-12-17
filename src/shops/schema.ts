@@ -54,6 +54,21 @@ export const pickupState = (shop: Pick<Shop, 'pickup'>): PickupState => !shop.pi
 /** How an order reaches the user: sent for the delivery charge, or collected by them. */
 export type Handover = 'deliver' | 'pickup';
 export type ShopProvenance = 'user-entered' | 'imported';
+/** The public services a record may be fetched from. Only OpenStreetMap is built in. */
+export type SourceService = 'openstreetmap';
+/** Where a record came from when the user did not type it or bring it in from their own file: a lookup they asked for.
+ *  It stays on the record, through edits and exports, so nobody mistakes it for a checked fact. */
+export interface ShopSource {
+  service: SourceService;
+  /** The service's own identity for the place, such as an OpenStreetMap `node/123`. */
+  reference: string;
+  /** What the service calls this kind of place, such as `shop=hardware`. */
+  tag: string;
+  /** The day it was fetched. */
+  fetchedOn: string;
+  /** The day the user confirmed the details themselves, for example by calling. Null while nobody has. */
+  confirmedOn: string | null;
+}
 export interface Shop {
   id: string;
   name: string;
@@ -81,10 +96,30 @@ export interface Shop {
   /** The last day the shop or the user stands by them. */
   validUntil: string | null;
   provenance: ShopProvenance;
+  /** Set for a record a lookup found. Such a record is unverified until `confirmedOn` says otherwise. */
+  source: ShopSource | null;
   notes: string;
 }
 
-export interface ShopDirectory { location: UserLocation | null; shops: Shop[] }
+/** How coarsely a location is rounded before a lookup sends it: to a tenth of a degree (about 11 km) or a hundredth (about 1 km). */
+export type CoarseArea = 'about-10-km' | 'about-1-km';
+export const coarseAreas: Readonly<Record<CoarseArea, { label: string; stepDeg: number }>> = {
+  'about-10-km': { label: 'About 10 km', stepDeg: 0.1 },
+  'about-1-km': { label: 'About 1 km', stepDeg: 0.01 },
+};
+/** An area already asked about, so the same question is not put to the service twice in a day. */
+export interface RecentLookup { cell: string; area: CoarseArea; at: string; found: number }
+/** What the user chose about looking for stores online. Off until they turn it on. */
+export interface NearbyLookup {
+  enabled: boolean;
+  area: CoarseArea;
+  /** Another server that answers like Nominatim, or null for the public one. */
+  serviceUrl: string | null;
+  recent: RecentLookup[];
+}
+export const MAX_RECENT_LOOKUPS = 20;
+
+export interface ShopDirectory { location: UserLocation | null; shops: Shop[]; lookup?: NearbyLookup | null }
 
 /** What the user needs of a part they mean to have made, and the shop they settled on. */
 export interface PartSourcing {
@@ -232,7 +267,20 @@ function readPickup(value: unknown, what: string): ShopPickup | null {
   return { offered: pickup.offered, hours: text(pickup.hours, `${what} pickup hours`, 200) };
 }
 
-const SHOP_KEYS = ['id', 'name', 'kind', 'supplies', 'pickup', 'place', 'location', 'url', 'email', 'phone', 'services', 'machines', 'leadTimeDays', 'quantity', 'delivery', 'asOf', 'validUntil', 'provenance', 'notes'];
+const SOURCE_KEYS = ['service', 'reference', 'tag', 'fetchedOn', 'confirmedOn'];
+function readSource(value: unknown, what: string): ShopSource | null {
+  if (absent(value)) return null;
+  const source = object(value, `${what} source`, SOURCE_KEYS);
+  if (source.service !== 'openstreetmap') return fail(`${what} source must be openstreetmap.`);
+  const reference = text(source.reference, `${what} source reference`, 40), tag = text(source.tag, `${what} source tag`, 60);
+  if (!/^(node|way|relation)\/\d{1,15}$/.test(reference)) fail(`${what} source reference must look like node/123.`);
+  if (!/^[a-z_]+=[a-z_:-]+$/.test(tag)) fail(`${what} source tag must look like shop=hardware.`);
+  const fetchedOn = calendarDate(source.fetchedOn, `${what} source fetch date`);
+  const confirmedOn = absent(source.confirmedOn) ? null : calendarDate(source.confirmedOn, `${what} confirmed on`);
+  return { service: 'openstreetmap', reference, tag, fetchedOn, confirmedOn };
+}
+
+const SHOP_KEYS = ['id', 'name', 'kind', 'supplies', 'pickup', 'place', 'location', 'url', 'email', 'phone', 'services', 'machines', 'leadTimeDays', 'quantity', 'delivery', 'asOf', 'validUntil', 'provenance', 'source', 'notes'];
 export function readShop(value: unknown): Shop {
   const shop = object(value, 'A shop', SHOP_KEYS);
   const name = required(shop.name, 'A shop: name'), what = `${name}:`;
@@ -260,6 +308,7 @@ export function readShop(value: unknown): Shop {
     pickup: readPickup(shop.pickup, what),
     asOf, validUntil,
     provenance: shop.provenance === 'user-entered' ? 'user-entered' : 'imported',
+    source: readSource(shop.source, what),
     notes: text(shop.notes, `${what} notes`, 2000),
   };
 }
@@ -273,6 +322,35 @@ export function readLocation(value: unknown): UserLocation | null {
   const location = object(value, 'Your location', ['latitudeDeg', 'longitudeDeg', 'label']);
   const coordinates = readCoordinates(location.latitudeDeg, location.longitudeDeg, 'Your location');
   return coordinates && { ...coordinates, label: text(location.label, 'Your location name') };
+}
+
+const LOOKUP_KEYS = ['enabled', 'area', 'serviceUrl', 'recent'];
+const RECENT_KEYS = ['cell', 'area', 'at', 'found'];
+const coarse = (value: unknown, what: string): CoarseArea =>
+  (Object.keys(coarseAreas) as CoarseArea[]).find(area => area === value) ?? fail(`${what} must be one of ${Object.keys(coarseAreas).join(', ')}.`);
+
+/** A server address for lookups: https only, with no sign-in, query or fragment. */
+export function readServiceUrl(value: unknown): string | null {
+  if (absent(value)) return null;
+  const address = text(value, 'The search service address', 300);
+  if (!URL.canParse(address)) return fail('The search service address must be a web address, such as https://nominatim.example.org.');
+  const url = new URL(address);
+  if (url.protocol !== 'https:') fail('The search service address must start with https://.');
+  if (url.username || url.password || url.search || url.hash) fail('The search service address must be a plain address, with no sign-in, query or fragment.');
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+}
+
+export function readNearbyLookup(value: unknown): NearbyLookup | null {
+  if (absent(value)) return null;
+  const lookup = object(value, 'The store lookup choice', LOOKUP_KEYS);
+  if (typeof lookup.enabled !== 'boolean') return fail('The store lookup choice must say whether it is on (true or false).');
+  const recent = list(lookup.recent, 'Recent lookups', MAX_RECENT_LOOKUPS).map(item => {
+    const entry = object(item, 'A recent lookup', RECENT_KEYS);
+    const at = text(entry.at, 'A recent lookup time', 40);
+    if (!Number.isFinite(Date.parse(at))) fail('A recent lookup time must be a date and time.');
+    return { cell: required(entry.cell, 'A recent lookup area'), area: coarse(entry.area, 'A recent lookup precision'), at, found: amount(entry.found, 'A recent lookup count', 0, 1e6) };
+  });
+  return { enabled: lookup.enabled, area: absent(lookup.area) ? 'about-10-km' : coarse(lookup.area, 'The lookup precision'), serviceUrl: readServiceUrl(lookup.serviceUrl), recent };
 }
 
 const PART_KEYS = ['partId', 'quantity', 'tolerancePlusMinusMm', 'maxDistanceKm', 'maxLeadTimeDays', 'hoursEach', 'pinnedShopId'];

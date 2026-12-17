@@ -11,6 +11,7 @@ import { ChoiceSwitch } from './ChoiceSwitch';
 import { distanceKm, freshness, localDay } from './estimate';
 import { LocationControl } from './LocationControl';
 import { ShopContact } from './ShopContact';
+import { SourceNote } from './SourceNote';
 import { MAX_IMPORT_BYTES, mergeShops, readShopFile, shopPack, shopsCsv } from './exchange';
 import { shopKindNames, shopKinds, type Shop, type ShopKind } from './schema';
 import { draftOf, newDraft, newMachine, shopFrom, type MachineDraft, type Pair, type PickupAnswer, type ShopDraft } from './shopDraft';
@@ -183,6 +184,7 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
                   <span className="shops-kind">{shopKindNames[shop.kind]}</span>
                   {[shop.place, km === null ? location && 'distance unknown' : units.distance(km)].filter(Boolean).join(' · ') || 'No place recorded'}
                 </span>
+                {shop.source && !shop.source.confirmedOn && <span className="shops-age">Unverified, from OpenStreetMap</span>}
                 {age.state !== 'current' && <span className="shops-age">{age.state === 'expired' ? 'Expired' : 'Old figures'}</span>}
               </button>
             </li>;
@@ -266,9 +268,17 @@ function ShopForm({ draft: initial, shop, shops, today, onEdits, headingId, onSa
     <div className="shops-fields">
       <h3 id={headingId}>{shop ? shop.name : 'New shop'}</h3>
       {age && shop && <p className={age.state === 'current' ? 'shops-hint' : 'shops-problem'}>
-        {shopKindNames[shop.kind]}. {age.label}. {shop.provenance === 'imported' ? 'Imported from a file.' : 'Entered by you.'}
+        {shopKindNames[shop.kind]}. {age.label}. {shop.source ? (shop.provenance === 'imported' ? 'Found by a lookup.' : 'Found by a lookup, then edited by you.') : shop.provenance === 'imported' ? 'Imported from a file.' : 'Entered by you.'}
       </p>}
       {shop && <ShopContact shop={shop} />}
+      {draft.source && shop && <>
+        <SourceNote shop={{ name: shop.name, kind: shop.kind, source: draft.source }} />
+        <label className="shops-confirm">
+          <input type="checkbox" name="shop-confirmed" checked={draft.source.confirmedOn !== null}
+            onChange={event => setDraft(current => ({ ...current, source: current.source && { ...current.source, confirmedOn: event.target.checked ? today : null } }))} />
+          I confirmed these details myself, for example by calling
+        </label>
+      </>}
       <Group title="Shop">
         {field('name', 'Name', { maxLength: 200 })}
         <label>Kind

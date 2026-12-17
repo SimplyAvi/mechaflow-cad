@@ -12,6 +12,7 @@ import { setProcess } from '../precision/printing';
 import { readShops } from '../shops/schema';
 import { shopStore, sourcingStore } from '../shops/store';
 import { memoryProject } from '../test/memoryDirectory';
+import { OSM_PIN } from '../test/osmFixture';
 import { UnitsProvider } from '../units/UnitsContext';
 import type { UnitSystem } from '../units/units';
 import { SourcingView } from './SourcingView';
@@ -263,3 +264,57 @@ describe('finding a shop near you', () => {
   });
 });
 
+
+describe('where to buy the standard parts', () => {
+  const rig = () => insertItem(insertItem(insertPart(newAssembly('Rig'), block('Cover')), 'bearing-608zz', 2), 'motor-nema17-17hs19-2004s1', 1);
+  const located = async (shops: ReturnType<typeof readShops>) => {
+    const made = await open([rig()], shops);
+    await made.user.type(await screen.findByRole('textbox', { name: 'Your location' }), '40.015, -105.27');
+    await made.user.click(screen.getByRole('button', { name: 'Set' }));
+    return made;
+  };
+
+  it('names the kinds of store that may sell each part, never that one has it in stock, and sends nothing', async () => {
+    const asked = vi.spyOn(globalThis, 'fetch');
+    await open([rig()], readShops(hardwarePack.shops));
+    const buy = await screen.findByRole('region', { name: 'Where to buy' });
+    const bearings = within(buy).getByRole('article', { name: 'Where to buy bearings' });
+    expect(bearings).toHaveTextContent('2 pieces');
+    expect(bearings).toHaveTextContent('May be sold at trade suppliers and hardware stores.');
+    const motors = within(buy).getByRole('article', { name: 'Where to buy motors' });
+    expect(motors).toHaveTextContent('May be sold at trade suppliers.');
+    expect(buy).toHaveTextContent('Nothing here says a store has a part in stock or what it costs: call to confirm.');
+    expect(buy.textContent).not.toMatch(/in stock\b(?! or)|available|\$\d/i);
+    // The made-up hardware counter is a hardware store: listed for bearings, not for motors, which want a trade supplier.
+    const stores = within(bearings).getByRole('list', { name: 'Nearest stores for bearings' });
+    expect(stores).toHaveTextContent('Synthetic Hardware Counter (test data)');
+    expect(stores).toHaveTextContent('Call to confirm it has what you need.');
+    expect(stores).toHaveTextContent('Your note on this store lists it among what it supplies.');
+    expect(within(stores).getByRole('link', { name: 'Call +1 555 0102' })).toHaveAttribute('href', 'tel:+15550102');
+    expect(within(motors).queryByRole('list')).toBeNull();
+    expect(motors).toHaveTextContent('None of your listed stores is one of these kinds yet.');
+    expect(within(buy).getByRole('switch', { name: 'Allow looking up stores online' })).not.toBeChecked();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('puts stores a lookup found in order of distance, each marked unverified with its source and day', async () => {
+    const near = { ...OSM_PIN, id: 'osm-node-43', name: 'Nearer Hardware (made up)', location: { latitudeDeg: 40.0151, longitudeDeg: -105.2701 } };
+    await located([...readShops(hardwarePack.shops), OSM_PIN, near]);
+    const stores = within(await screen.findByRole('list', { name: 'Nearest stores for bearings' }));
+    const names = stores.getAllByRole('listitem').map(entry => within(entry).getByRole('strong').textContent);
+    expect(names).toEqual(['Nearer Hardware (made up)', 'Example Hardware (made up)', 'Synthetic Hardware Counter (test data)']);
+    const found = stores.getAllByRole('listitem')[0]!;
+    expect(found).toHaveTextContent('Unverified');
+    expect(found).toHaveTextContent(/From OpenStreetMap.*fetched 2026-12-17\./);
+    expect(found).toHaveTextContent('Call to confirm it exists, its hours and what it stocks.');
+    expect(within(found).getByRole('link', { name: /OpenStreetMap, entry for Nearer Hardware/ })).toHaveAttribute('href', 'https://www.openstreetmap.org/node/42');
+    expect(found).toHaveTextContent(/Data ©.*OpenStreetMap contributors.*ODbL\./);
+    expect(stores.getAllByRole('listitem')[2]).not.toHaveTextContent('Unverified');
+  });
+
+  it('also marks an unverified store on the ranked shops', async () => {
+    await located([...readShops(pack.shops), OSM_PIN]);
+    const card = (await screen.findAllByRole('listitem')).find(entry => /Example Hardware \(made up\)/.test(entry.textContent ?? '') && entry.closest('ol[aria-labelledby]'))!;
+    expect(card).toHaveTextContent('Unverified');
+  });
+});

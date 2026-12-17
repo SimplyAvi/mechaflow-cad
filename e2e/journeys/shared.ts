@@ -3581,6 +3581,144 @@ export const shopMap = (id: string, part: string): Step => ({
   },
 });
 
+/** What the network stub for the store lookup answers: made-up stores, nothing real. */
+const nearbyAnswers: Record<string, unknown[]> = {
+  '[shop=hardware]': [
+    { osm_type: 'node', osm_id: 9100001, category: 'shop', type: 'hardware', lat: '40.0153', lon: '-105.2701', name: 'Stubbed Hardware Counter (test data)', address: { house_number: '1', road: 'Test Street', city: 'Testville' }, extratags: { phone: '+1 555 0177', opening_hours: 'Mo-Fr 08:00-17:00' } },
+    { osm_type: 'way', osm_id: 9100002, category: 'shop', type: 'hardware', lat: '40.0600', lon: '-105.3000', name: 'Stubbed Far Hardware (test data)', address: { city: 'Testville' }, extratags: null },
+  ],
+  '[shop=doityourself]': [],
+  '[shop=trade]': [
+    { osm_type: 'node', osm_id: 9100003, category: 'shop', type: 'trade', lat: '40.0200', lon: '-105.2800', name: 'Stubbed Bearing Supply (test data)', address: {}, extratags: { phone: '+1 555 0178', email: 'sales@stub.example.invalid' } },
+  ],
+};
+
+export const nearbyStores = (id: string, part: string): Step => ({
+  id: `${id}.nearby-stores`,
+  title: `Find nearby stores for ${part}'s bearing: off until turned on, it sends only a rounded location, and what it finds is marked unverified`,
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    // The service is stubbed: this proves what the page sends, and never contacts it.
+    const asked: { url: string; method: string; headers: Record<string, string> }[] = [];
+    const preflights: string[] = [];
+    await page.route('https://nominatim.openstreetmap.org/**', async (route) => {
+      const request = route.request();
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'user-agent', 'access-control-allow-methods': 'GET,OPTIONS' };
+      if (request.method() === 'OPTIONS') { preflights.push(request.url()); await route.fulfill({ status: 204, headers: cors }); return; }
+      asked.push({ url: request.url(), method: request.method(), headers: request.headers() });
+      const tag = decodeURIComponent(new URL(request.url()).searchParams.get('q') ?? '');
+      await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(nearbyAnswers[tag] ?? []) });
+    });
+    const name = `${part} bearing rig`;
+    await openWorkspace(context);
+    await modelLink(context, { name: `${part} bearing plate`, size: [60, 20, 10] });
+    await saveDocumentNamed(context, `${part} bearing plate`);
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, name);
+    await documentCommand(page, 'Standard parts').click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(library, '608', /608ZZ/);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+    await saveDocumentNamed(context, name);
+
+    const open = documentCommand(page, 'Sourcing');
+    await open.click();
+    const view = page.getByRole('region', { name: 'Sourcing', exact: true });
+    await view.getByRole('textbox', { name: 'Your location' }).fill('40.0151, -105.2699');
+    await view.getByRole('button', { name: 'Set' }).click();
+
+    // Off by default: it says so, the button is dead, and nothing has been asked.
+    const panel = view.getByRole('region', { name: 'Find nearby stores online' });
+    const toggle = panel.getByRole('switch', { name: 'Allow looking up stores online' });
+    await expect(toggle).not.toBeChecked();
+    await expect(panel).toContainText('Off. Nothing is sent');
+    await expect(panel.getByRole('button', { name: 'Find nearby stores' })).toBeDisabled();
+    expect(asked, 'nothing is asked while the lookup is off').toEqual([]);
+
+    // Before it is turned on, it says what is sent and to whom, and shows the rounded location.
+    const sends = panel.getByRole('group', { name: 'What is sent' });
+    await expect(sends).toContainText('nominatim.openstreetmap.org, run by the OpenStreetMap Foundation');
+    await expect(sends).toContainText('Your exact location, your designs and parts, your shops, your name or any account');
+    await expect(panel).toContainText('Your location is sent as 40.0, -105.3, not as 40.0151, -105.2699');
+    await panel.getByText('The requests, exactly').click();
+    await expect(panel.getByLabel('The requests that would be made')).toContainText('shop%3Dhardware');
+
+    // The standard part says where it may be bought, never what is in stock.
+    const buy = view.getByRole('region', { name: 'Where to buy', exact: true });
+    const bearings = buy.getByRole('article', { name: 'Where to buy bearings' });
+    await expect(bearings).toContainText('May be sold at trade suppliers and hardware stores.');
+    // Earlier steps may have left their made-up stores here; none of them came from the service.
+    await expect(bearings).not.toContainText('Stubbed');
+    await expect(bearings).not.toContainText('Unverified');
+
+    // The choice is written to the workspace folder before the switch shows it.
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    expect(asked, 'turning it on asks nothing').toEqual([]);
+    await panel.getByRole('button', { name: 'Find nearby stores' }).click();
+    await expect(panel.getByRole('status').filter({ hasText: 'Added 3 stores' })).toContainText('They are marked unverified');
+
+    // Three searches, one place only: the rounded point, as plain requests with no cookie, account or body.
+    expect(asked).toHaveLength(3);
+    expect(preflights, 'a plain request needs no permission asked first').toEqual([]);
+    for (const request of asked) {
+      expect(request.method).toBe('GET');
+      expect(Object.keys(request.headers).filter(name => /^(cookie|authorization|x-)/i.test(name))).toEqual([]);
+      expect(decodeURIComponent(request.url)).not.toMatch(/40\.0151|105\.2699|40\.015\b|105\.27\b/);
+      expect(new URL(request.url).searchParams.get('viewbox')).toMatch(/^-105\.4\d*,40\.15,-105\.1\d*,39\.85$/);
+    }
+
+    // The nearest store is listed first for the bearing, unverified, with its source and day, and its phone to call.
+    const stores = bearings.getByRole('list', { name: 'Nearest stores for bearings' });
+    await expect(stores.getByRole('listitem').first()).toContainText('Stubbed Hardware Counter (test data)');
+    await expect(stores.getByRole('listitem').first()).toContainText('Unverified');
+    await expect(stores.getByRole('listitem').first()).toContainText('Call to confirm it exists, its hours and what it stocks.');
+    await expect(stores.getByRole('listitem').first().getByRole('link', { name: 'Call +1 555 0177' })).toHaveAttribute('href', 'tel:+15550177');
+    await expect(stores.getByRole('listitem').filter({ hasText: 'Stubbed Bearing Supply' })).toContainText('Trade supplier');
+    await expect(buy).not.toContainText(/in stock\b(?! or)|available now/i);
+
+    // Asking again the same day asks nothing more.
+    await panel.getByRole('button', { name: 'Find nearby stores' }).click();
+    await expect(panel).toContainText('You already searched this area');
+    expect(asked).toHaveLength(3);
+
+    // They are kept in the workspace folder, so they and the choice are there after a reload.
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await page.reload();
+    await open.click();
+    await expect(panel.getByRole('switch', { name: 'Allow looking up stores online' })).toBeChecked();
+    await expect(bearings.getByRole('list', { name: 'Nearest stores for bearings' }).getByRole('listitem').first()).toContainText('Stubbed Hardware Counter (test data)');
+
+    // A shop pack carries each source and the licence, and still not the user's location.
+    await view.getByRole('button', { name: 'Shop directory…' }).click();
+    const directory = page.getByRole('dialog', { name: 'Shop directory' });
+    await expect(directory.getByRole('list', { name: 'Shops' })).toContainText('Unverified, from OpenStreetMap');
+    const download = page.waitForEvent('download');
+    await directory.getByRole('button', { name: 'Export JSON' }).click();
+    const file = outputPath(`${id}-shop-pack.json`);
+    await (await download).saveAs(file);
+    const pack = readFileSync(file, 'utf8');
+    expect(pack).toContain('© OpenStreetMap contributors');
+    expect(pack).toContain('"reference": "node/9100001"');
+    expect(pack).not.toMatch(/40\.0151|105\.2699/);
+    await directory.getByRole('button', { name: 'Close shop directory' }).click();
+    await expect(directory).toHaveCount(0);
+
+    // Put it back as found: the stores nobody checked go, and the lookup is off again.
+    await panel.getByRole('button', { name: /Remove 3 unverified stores/ }).click();
+    await panel.getByRole('button', { name: 'Remove 3 unverified stores' }).click();
+    await expect(panel).toContainText('Removed 3 unverified stores.');
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(panel.getByRole('button', { name: 'Find nearby stores' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await page.unroute('https://nominatim.openstreetmap.org/**');
+    await leaveWorkspace(context);
+  },
+});
+
 export const rationaleReport = (id: string, part: string): Step => ({
   id: `${id}.rationale-report`,
   title: `Record why ${part}'s material was chosen and export the design-rationale report`,
