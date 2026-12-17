@@ -42,10 +42,25 @@ export interface ShopDelivery {
   perKmUsd: Range | null;
   transitDays: Range | null;
 }
+/** What a shop does for the user: makes a part to order, or sells parts over a counter. */
+export type ShopKind = 'fabrication' | 'hardware';
+export const shopKinds: readonly ShopKind[] = ['fabrication', 'hardware'];
+export const shopKindNames: Readonly<Record<ShopKind, string>> = { fabrication: 'Fabrication shop', hardware: 'Hardware store' };
+/** Whether the user can collect an order. Hours are a note the shop gave, not a schedule the app reads. */
+export interface ShopPickup { offered: boolean; hours: string }
+/** What a shop has said about pickup, apart from the hours. */
+export type PickupState = 'offered' | 'not-offered' | 'not-stated';
+export const pickupState = (shop: Pick<Shop, 'pickup'>): PickupState => !shop.pickup ? 'not-stated' : shop.pickup.offered ? 'offered' : 'not-offered';
+/** How an order reaches the user: sent for the delivery charge, or collected by them. */
+export type Handover = 'deliver' | 'pickup';
 export type ShopProvenance = 'user-entered' | 'imported';
 export interface Shop {
   id: string;
   name: string;
+  /** Not stated reads as a fabrication shop, which is what every record before this field was. */
+  kind: ShopKind;
+  /** What it sells or stocks, in the user's words: fasteners, bearings, small motors. */
+  supplies: string[];
   /** City or region, as the user would say it. */
   place: string;
   location: Coordinates | null;
@@ -59,6 +74,8 @@ export interface Shop {
   /** Fewest and most pieces per order. */
   quantity: Range | null;
   delivery: ShopDelivery | null;
+  /** Null when the shop has not said. */
+  pickup: ShopPickup | null;
   /** The day the facts here were true. */
   asOf: string;
   /** The last day the shop or the user stands by them. */
@@ -208,7 +225,14 @@ function readDelivery(value: unknown, what: string): ShopDelivery | null {
   return read.flatUsd || read.perKmUsd || read.transitDays ? read : null;
 }
 
-const SHOP_KEYS = ['id', 'name', 'place', 'location', 'url', 'email', 'phone', 'services', 'machines', 'leadTimeDays', 'quantity', 'delivery', 'asOf', 'validUntil', 'provenance', 'notes'];
+function readPickup(value: unknown, what: string): ShopPickup | null {
+  if (absent(value)) return null;
+  const pickup = object(value, `${what} pickup`, ['offered', 'hours']);
+  if (typeof pickup.offered !== 'boolean') return fail(`${what} pickup must say whether it is offered (true or false).`);
+  return { offered: pickup.offered, hours: text(pickup.hours, `${what} pickup hours`, 200) };
+}
+
+const SHOP_KEYS = ['id', 'name', 'kind', 'supplies', 'pickup', 'place', 'location', 'url', 'email', 'phone', 'services', 'machines', 'leadTimeDays', 'quantity', 'delivery', 'asOf', 'validUntil', 'provenance', 'notes'];
 export function readShop(value: unknown): Shop {
   const shop = object(value, 'A shop', SHOP_KEYS);
   const name = required(shop.name, 'A shop: name'), what = `${name}:`;
@@ -221,6 +245,8 @@ export function readShop(value: unknown): Shop {
   return {
     id: text(shop.id, `${what} identity`) || identityFrom('shop', name),
     name,
+    kind: absent(shop.kind) ? 'fabrication' : shopKinds.find(kind => kind === shop.kind) ?? fail(`${what} kind must be one of ${shopKinds.join(', ')}.`),
+    supplies: [...new Set(list(shop.supplies, `${what} supplies`, 100).map(item => text(item, `${what} supply`)).filter(Boolean))],
     place: text(shop.place, `${what} place`),
     location: location && readCoordinates(location.latitudeDeg, location.longitudeDeg, what),
     url: webAddress(shop.url, `${what} web address`),
@@ -231,6 +257,7 @@ export function readShop(value: unknown): Shop {
     leadTimeDays: range(shop.leadTimeDays, `${what} lead time`, 0, 3650),
     quantity,
     delivery: readDelivery(shop.delivery, what),
+    pickup: readPickup(shop.pickup, what),
     asOf, validUntil,
     provenance: shop.provenance === 'user-entered' ? 'user-entered' : 'imported',
     notes: text(shop.notes, `${what} notes`, 2000),

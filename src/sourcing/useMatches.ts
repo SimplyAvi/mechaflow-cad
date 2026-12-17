@@ -5,7 +5,7 @@ import { needsKernel } from '../precision/partSolid';
 import { kernelKey } from '../precision/useKernel';
 import type { PartDocument } from '../precision/documents';
 import { matchProblem, matchShops, type Matches } from '../shops/match';
-import type { Coordinates, PartSourcing, Shop } from '../shops/schema';
+import type { Coordinates, Handover, PartSourcing, Shop } from '../shops/schema';
 
 export type PartState =
   | { state: 'building' }
@@ -34,8 +34,8 @@ async function solidOf(part: PartDocument, evaluate: (part: KernelPart) => Promi
 /** Each part matched to the shops, one part at a time after the screen has been drawn,
  * since checking a solid against a machine's limits casts many rays. */
 export function useMatches(rows: MatchRow[], shops: Shop[], location: Coordinates | null, today: string,
-  evaluate: (part: KernelPart) => Promise<KernelEvaluation>): Map<string, PartState> {
-  const shopsKey = useMemo(() => JSON.stringify([shops, location, today]), [shops, location, today]);
+  evaluate: (part: KernelPart) => Promise<KernelEvaluation>, handover: Handover = 'deliver'): Map<string, PartState> {
+  const shopsKey = useMemo(() => JSON.stringify([shops, location, today, handover]), [shops, location, today, handover]);
   const keys = rows.map(row => JSON.stringify([row.part.id, row.part.features, row.part.manufacturing, row.part.material?.materialId, row.part.source, row.requirement]));
   const [results, setResults] = useState<{ shopsKey: string; map: Map<string, PartState> }>({ shopsKey, map: new Map() });
   const solids = useRef(new Map<string, Promise<CheckedSolid>>());
@@ -63,7 +63,7 @@ export function useMatches(rows: MatchRow[], shops: Shop[], location: Coordinate
           solid.catch(() => solids.current.delete(solidKey));
         }
         const built = await solid;
-        if (live) record({ state: 'matched', matches: matchShops({ part: row.part, solid: built, requirement: row.requirement, location, today }, shops) });
+        if (live) record({ state: 'matched', matches: matchShops({ part: row.part, solid: built, requirement: row.requirement, location, today, handover }, shops) });
       })().catch(cause => record({ state: 'problem', problem: message(cause) }));
     }, 0);
     return () => { live = false; clearTimeout(timer); };

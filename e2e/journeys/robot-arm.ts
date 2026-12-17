@@ -105,6 +105,7 @@ export const robotArm: Journey = {
     shared.fabricationLabels('arm', 'Elbow'),
     shared.partDrawing('arm', 'Elbow'),
     shared.sourcing('arm', 'Elbow'),
+    shared.shopMap('arm', 'Elbow'),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',

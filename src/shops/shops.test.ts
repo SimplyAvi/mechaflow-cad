@@ -1,6 +1,7 @@
 // The shop directory: what a record may say, how it travels as a file, what it is kept in,
 // and which shops can make a part. Every shop here is synthetic test data.
 import { beforeAll, describe, expect, it } from 'vitest';
+import hardwarePack from '../../tests/fixtures/shops/synthetic-hardware-store.json';
 import pack from '../../tests/fixtures/shops/synthetic-shops.json';
 import type { GeometryKernel } from '../kernel/client';
 import { kernelPart } from '../kernel/types';
@@ -202,6 +203,14 @@ describe('matching shops to a part', () => {
     expect(reason(byId(fits, 'syn-unstated'), 'material')!.note).toMatch(/not stated which materials/);
     expect(reason(byId(fits, 'syn-mill'), 'process')!.note).toMatch(/no machine for FDM/i);
     expect(byId(fits, 'syn-mill').estimate).toBeNull();
+  });
+
+  it('asks fabrication shops only: a hardware store sells over the counter and is not matched to a custom part', async () => {
+    const [store] = readShops(hardwarePack.shops);
+    const { shops: fits } = matchShops(await input(printed()), [...shops, store]);
+    expect(fits.map(fit => fit.shopId).sort()).toEqual(['syn-mill', 'syn-print', 'syn-unstated']);
+    expect(fits.find(fit => fit.shopId === 'syn-print')!.pickup).toBe('offered');
+    expect(matchShops(await input(printed(), { handover: 'pickup' }), shops).shops.find(fit => fit.shopId === 'syn-print')!.leadTimeDays).toEqual([2, 4]);
   });
 
   it('excludes a shop by the findings its limits give the part', async () => {

@@ -24,11 +24,13 @@
 .shops-guard { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; order: 1; padding: 10px 20px; border-top: 2px solid var(--pw-amber); background: #fdf6ec; }
 .precision-app .shops-guard p { flex: 1 1 100%; color: var(--pw-graphite); overflow-wrap: anywhere; }
 
-.shops-where { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 20px; border-top: 1px solid var(--pw-line); }
-.precision-app .shops-dialog .shops-where input { width: 200px; }
-.precision-app .shops-dialog .shops-where input.shops-km { width: 76px; }
-.shops-where label:not(:first-child) { margin-left: 10px; }
-.precision-app .shops-where p { flex: 1 1 100%; }
+.shops-dialog .shop-where { flex: none; padding: 8px 20px; border-top: 1px solid var(--pw-line); }
+.precision-app .shops-dialog .shop-where input { width: 200px; }
+.precision-app .shops-dialog .shop-where input.shops-km { width: 76px; }
+.shops-dialog .shop-where label:not(:first-child) { margin-left: 10px; }
+.precision-app .shops-dialog .shop-where-hint, .precision-app .shops-dialog .shop-where-problem { color: var(--pw-muted); font-size: 11px; }
+.precision-app .shops-dialog .shop-where-problem { padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; overflow-wrap: anywhere; }
+.shops-kind { display: inline-block; margin-right: 6px; padding: 0 5px; border: 1px solid var(--pw-line); border-radius: 4px; color: var(--pw-muted); font-size: 10px; }
 
 .shops-body { display: grid; flex: 1; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--pw-line); }
 .shops-body.is-empty { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -73,11 +75,11 @@
 
 @media (max-width: 760px) {
   .precision-dialog.shops-dialog { height: calc(100dvh - 32px); }
-  .shops-where label:not(:first-child) { margin-left: 0; }
+  .shops-dialog .shop-where label:not(:first-child) { margin-left: 0; }
   .shops-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: fit-content(30%) minmax(0, 1fr); }
   .shops-list { border-right: 0; border-bottom: 1px solid var(--pw-line); }
-  .precision-app .shops-dialog .shops-where input { width: 150px; }
-  .shops-where p { display: none; }
+  .precision-app .shops-dialog .shop-where input { width: 150px; }
+  .shops-dialog .shop-where p { display: none; }
   .shops-group .shops-long { grid-column: auto; }
-  .shops-where p[role="alert"] { display: block; }
+  .shops-dialog .shop-where p[role="alert"] { display: block; }
 }

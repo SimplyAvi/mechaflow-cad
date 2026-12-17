@@ -3123,6 +3123,103 @@ export const sourcing = (id: string, part: string): Step => ({
   },
 });
 
+const syntheticHardware = 'tests/fixtures/shops/synthetic-hardware-store.json';
+
+/** The shop directory's own dialog, opened from the sourcing view, bringing in a made-up shop pack. */
+const importShopPack = async ({ page, expect }: StepContext, file: string, from: string): Promise<void> => {
+  await page.getByRole('region', { name: 'Sourcing', exact: true }).getByRole('button', { name: 'Shop directory…' }).click();
+  const directory = page.getByRole('dialog', { name: 'Shop directory' });
+  await directory.getByLabel('Shop pack or CSV to import').setInputFiles(file);
+  const replace = directory.getByRole('button', { name: 'Replace with the file’s' });
+  const imported = directory.getByRole('status').filter({ hasText: new RegExp(`from ${from}`) });
+  await expect(replace.or(imported)).toBeVisible();
+  if (await replace.isVisible()) await replace.click();
+  await expect(imported).toBeVisible();
+  await directory.getByRole('button', { name: 'Close shop directory' }).click();
+  await expect(directory).toHaveCount(0);
+};
+
+export const shopMap = (id: string, part: string): Step => ({
+  id: `${id}.shop-map`,
+  title: `Find the nearest shop for ${part} on an offline map, with phone and email in view, pick up or deliver, and distances in miles under US units`,
+  run: async (context) => {
+    const { page, expect } = context;
+    // Everything the page asks for from outside this computer while it finds shops.
+    const outside: string[] = [];
+    const watch = (request: { url: () => string }) => {
+      const { protocol, hostname } = new URL(request.url());
+      if (/^https?:$/.test(protocol) && !['127.0.0.1', 'localhost'].includes(hostname)) outside.push(request.url());
+    };
+    page.on('request', watch);
+    // The browser's own permission, given for this test only: the device is asked once, on a click.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write', 'geolocation']);
+    await page.context().setGeolocation({ latitude: 40.0151, longitude: -105.2699 });
+
+    const name = `${part} bracket`;
+    await openWorkspace(context);
+    await modelLink(context, { name, size: [60, 20, 10] });
+    await saveDocumentNamed(context, name);
+    const open = documentCommand(page, 'Sourcing');
+    await open.click();
+    const view = page.getByRole('region', { name: 'Sourcing', exact: true });
+    await importShops(context);
+    await importShopPack(context, syntheticHardware, 'synthetic-hardware-store\\.json');
+
+    // Nothing is placed until the user says where they are.
+    await expect(view.getByText('Set your location to see shops by distance and direction.')).toBeVisible();
+    await view.getByRole('button', { name: 'Use my location' }).click();
+    await expect(view.getByRole('textbox', { name: 'Your location' })).toHaveValue('40.015, -105.27');
+    await expect(view.getByText(/kept in your workspace folder and in no export/)).toBeVisible();
+    const key = view.getByRole('list', { name: 'Shops on the map' });
+    await expect(key.getByRole('listitem')).toHaveCount(3);
+    await expect(key.getByRole('listitem').first()).toContainText('Synthetic Hardware Counter');
+    await expect(key.getByRole('listitem').nth(1)).toContainText(/Print Bench.*23 km E/);
+    await expect(view.getByRole('img', { name: /Map of 3 shops by distance and direction from you, north up/ })).toBeVisible();
+    // The shop with no place listed is set apart, not pinned.
+    const apart = view.getByRole('heading', { name: 'Not on the map: no place listed' }).locator('..');
+    await expect(apart).toContainText('Synthetic Unstated Works');
+
+    // Phone and email are on the card, not in a fold, and can be called, written to and copied.
+    const ranked = view.getByRole('list', { name: /shops ranked/i });
+    const print = ranked.getByRole('listitem').filter({ hasText: 'Synthetic Print Bench' });
+    await expect(print.getByRole('link', { name: 'Call +1 555 0100' })).toHaveAttribute('href', 'tel:+15550100');
+    await expect(print.getByRole('link', { name: 'Email quotes@print.example.invalid' })).toHaveAttribute('href', 'mailto:quotes@print.example.invalid');
+    await print.getByRole('button', { name: /Copy phone number of/ }).click();
+    await expect(print.getByRole('status')).toContainText('Copied phone number of Synthetic Print Bench');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('+1 555 0100');
+
+    // A hardware store and a fabrication shop are told apart and filtered.
+    await expect(ranked.getByRole('listitem').filter({ hasText: 'Synthetic Hardware Counter' })).toContainText('Hardware store');
+    await view.getByRole('radio', { name: 'Hardware stores' }).check();
+    await expect(ranked.getByRole('listitem')).toHaveCount(1);
+    await expect(key.getByRole('listitem')).toHaveCount(1);
+    await view.getByRole('radio', { name: 'All' }).check();
+
+    // Picking up leaves out the delivery charge and the days in transit, and marks a shop that will not hand it over.
+    await expect(print).toContainText('Lead time, delivered');
+    await view.getByRole('radio', { name: 'Pick up' }).check();
+    await expect(print).toContainText('Lead time, picked up');
+    await expect(print.getByText('yes, Weekdays 9 to 17')).toBeVisible();
+    await expect(ranked.getByRole('listitem').filter({ hasText: 'Synthetic Mill Room' })).toContainText('No pickup');
+    await view.getByRole('radio', { name: 'Deliver' }).check();
+
+    // Under US customary the same distances read in miles.
+    await view.getByRole('button', { name: 'Close sourcing' }).click();
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+    await open.click();
+    await expect(key.getByRole('listitem').nth(1)).toContainText(/Print Bench.*14 mi E/);
+    await expect(key).not.toContainText(/\bkm\b/);
+    await expect(view.getByRole('radio', { name: 'Deliver' })).toBeChecked();
+
+    expect(outside, 'finding shops must not reach outside this computer').toEqual([]);
+    page.off('request', watch);
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'Metric' });
+    await leaveWorkspace(context);
+  },
+});
+
 export const rationaleReport = (id: string, part: string): Step => ({
   id: `${id}.rationale-report`,
   title: `Record why ${part}'s material was chosen and export the design-rationale report`,

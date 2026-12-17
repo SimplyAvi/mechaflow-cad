@@ -2,8 +2,11 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import hardwarePack from '../../tests/fixtures/shops/synthetic-hardware-store.json';
 import pack from '../../tests/fixtures/shops/synthetic-shops.json';
 import { memoryProject } from '../test/memoryDirectory';
+import { UnitsProvider } from '../units/UnitsContext';
+import type { UnitSystem } from '../units/units';
 import { readShops } from './schema';
 import { ShopDirectoryDialog } from './ShopDirectoryDialog';
 import { shopStore } from './store';
@@ -14,13 +17,13 @@ beforeAll(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-async function open(shops = readShops(pack.shops)) {
+async function open(shops = readShops(pack.shops), system: UnitSystem = 'metric') {
   const memory = memoryProject();
   const store = shopStore(memory.directory);
   if (shops.length) await store.change(value => ({ ...value, shops }));
   const onClose = vi.fn(), user = userEvent.setup();
   const shared = () => memory.directory;
-  render(<ShopDirectoryDialog shared={shared} today="2026-12-16" onClose={onClose} />);
+  render(<UnitsProvider system={system}><ShopDirectoryDialog shared={shared} today="2026-12-16" onClose={onClose} /></UnitsProvider>);
   await screen.findByRole('form', { name: 'Distance' });
   return { memory, store, onClose, user };
 }
@@ -107,5 +110,47 @@ describe('the shop directory', () => {
     await user.click(screen.getByRole('button', { name: 'Delete shop' }));
     await user.click(screen.getByRole('button', { name: 'Delete Synthetic Unstated Works (test data)' }));
     await vi.waitFor(async () => expect((await store.load()).shops).toHaveLength(2));
+  });
+
+  it('keeps a hardware store apart from a fabrication shop, with what it supplies and whether it offers pickup', async () => {
+    const { user, store } = await open([]);
+    await user.click(screen.getByRole('button', { name: 'Add shop' }));
+    await user.type(field('Name'), 'Synthetic Typed Counter (test data)');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'hardware');
+    await user.type(field('What it supplies, separated by commas'), 'Fasteners, Bearings');
+    await user.type(field('Phone'), '+1 555 0150');
+    expect(field('Pickup hours or note')).toBeDisabled();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Can you pick up an order?' }), 'yes');
+    await user.type(field('Pickup hours or note'), 'Weekdays 9 to 17');
+    await user.click(screen.getByRole('button', { name: 'Save shop' }));
+    expect(await screen.findByText('Added Synthetic Typed Counter (test data).')).toBeVisible();
+    expect((await store.load()).shops[0]).toMatchObject({ kind: 'hardware', supplies: ['Fasteners', 'Bearings'], pickup: { offered: true, hours: 'Weekdays 9 to 17' } });
+    // The saved shop shows how to reach it above the form.
+    expect(await screen.findByRole('link', { name: 'Call +1 555 0150' })).toHaveAttribute('href', 'tel:+15550150');
+    expect(within(list()).getByRole('button', { name: /Typed Counter.*Hardware store/ })).toBeVisible();
+  });
+
+  it('filters the list by kind once there is more than one', async () => {
+    const { user } = await open([...readShops(pack.shops), ...readShops(hardwarePack.shops)]);
+    expect(names()).toHaveLength(4);
+    await user.click(screen.getByRole('radio', { name: 'Hardware stores' }));
+    expect(names()).toEqual(['Synthetic Hardware Counter (test data)']);
+    await user.click(screen.getByRole('radio', { name: 'Fabrication shops' }));
+    expect(names()).toHaveLength(3);
+    cleanup();
+    await open();
+    expect(screen.queryByRole('radio', { name: 'Hardware stores' })).toBeNull();
+  });
+
+  it('measures how far in miles under US customary units', async () => {
+    const { user } = await open(readShops(pack.shops), 'us');
+    await user.type(field('Your location'), '40.9, -105');
+    await user.click(screen.getByRole('button', { name: 'Set' }));
+    await vi.waitFor(() => expect(names()[0]).toBe('Synthetic Mill Room (test data)'));
+    expect(within(list()).getByRole('button', { name: /Print Bench.*62 mi/ })).toBeVisible();
+    await user.type(field('Within'), '40');
+    expect(names()).toEqual(['Synthetic Mill Room (test data)']);
+    expect(screen.getByText(/1 of 3 shops within 40 mi/)).toBeVisible();
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/\bkm\b(?! \(|,)/);
   });
 });

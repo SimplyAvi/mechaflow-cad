@@ -22,7 +22,7 @@ function offer(shopId: string, { fit = 'match', work = [10, 10], setup, delivery
   ] : [];
   const totalUsd = work ? lines.reduce<Range>(([low, high], { usd }) => [low + usd[0], high + usd[1]], [0, 0]) : null;
   return {
-    shopId, shopName: shopId, machineId: 'm', machineName: 'Machine', fit, reasons: [], distanceKm: km, leadTimeDays: lead,
+    shopId, shopName: shopId, machineId: 'm', machineName: 'Machine', fit, reasons: [], distanceKm: km, leadTimeDays: lead, pickup: 'not-stated',
     estimate: fit === 'excluded' ? null : { lines, totalUsd, notes: [], freshness: { state: 'current', label: 'Dated 2026-12-01' } },
   };
 }

@@ -14,10 +14,16 @@ import { processes } from '../precision/processRules';
 import { exportMesh, printFile } from '../print/printFile';
 import { stlBytes } from '../print/formats';
 import { saveFile } from '../print/saveFile';
-import { distanceKm, freshness, kmText } from '../shops/estimate';
+import { useUnits } from '../units/UnitsContext';
+import { fromStored, toStored, type Units } from '../units/units';
+import { ChoiceSwitch } from '../shops/ChoiceSwitch';
+import { distanceKm, freshness } from '../shops/estimate';
+import { LocationControl } from '../shops/LocationControl';
 import { matchProblem, type ShopFit } from '../shops/match';
-import type { Range, Shop } from '../shops/schema';
+import { pickupState, shopKindNames, shopKinds, type Handover, type Range, type Shop, type ShopKind } from '../shops/schema';
+import { ShopContact } from '../shops/ShopContact';
 import { ShopDirectoryDialog } from '../shops/ShopDirectoryDialog';
+import { ShopMap } from '../shops/ShopMap';
 import { useShops } from '../shops/useShops';
 import { buildPacket, packetName, packetZip, type PacketInput } from './packet';
 import { designNeeds, sourcingDocuments, type DesignNeeds, type SourcedPart } from './parts';
@@ -31,6 +37,20 @@ const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? 
 const price = ([low, high]: Range) => low === high ? usd(low) : `${usd(low)} to ${usd(high)}`;
 const days = ([soonest, latest]: Range) => soonest === latest ? count(latest, 'day') : `${soonest} to ${latest} days`;
 const fitNames = { match: 'Can make', unknown: 'Ask first', excluded: 'Cannot make' };
+
+/** What a shop says about collecting an order, in its own words where it gave them. */
+const pickupText = (shop: Shop): string => {
+  const state = pickupState(shop);
+  return state === 'not-stated' ? 'not stated' : state === 'not-offered' ? 'not offered' : `yes${shop.pickup!.hours ? `, ${shop.pickup!.hours}` : ''}`;
+};
+/** The delivery charge and days a shop recorded, with the charge by distance in the project's unit. */
+function deliveryText(shop: Shop, units: Units): string {
+  const { flatUsd = null, perKmUsd = null, transitDays = null } = shop.delivery ?? {};
+  const perUnit = units.system === 'us' ? 1.609344 : 1;
+  const charge = [flatUsd && price(flatUsd), perKmUsd && `${price(perKmUsd.map(value => value * perUnit) as Range)} per ${units.unit('distance')}`].filter(Boolean).join(' plus ');
+  return [charge, transitDays && `${days(transitDays)} in transit`].filter(Boolean).join(', ') || 'not stated';
+}
+const handoverNames: Record<Handover, string> = { pickup: 'Pick up', deliver: 'Deliver' };
 
 interface Row extends SourcedPart, MatchRow {
   /** How many pieces the design places, which is what is ordered unless the user says. */
@@ -62,6 +82,10 @@ export function SourcingView({ documents, activeId, openProject, shared, library
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const directoryButton = useRef<HTMLButtonElement>(null);
   const [rank, setRank] = useState<RankBy>('lead');
+  const [handover, setHandover] = useState<Handover>('deliver');
+  const [kind, setKind] = useState<ShopKind | 'all'>('all');
+  const [selected, setSelected] = useState<string | null>(null);
+  const units = useUnits();
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,7 +109,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
     };
   });
   const ready = shops.status === 'ready' && choices.status !== 'loading';
-  const states = useMatches(ready ? rows : [], shops.shops, shops.location, today, evaluate);
+  const states = useMatches(ready ? rows : [], shops.shops, shops.location, today, evaluate, handover);
   const matched: PartMatches[] = rows.flatMap(row => {
     const state = states.get(row.key);
     return state?.state === 'matched'
@@ -93,7 +117,9 @@ export function SourcingView({ documents, activeId, openProject, shared, library
   });
   const matching = rows.some(row => !states.has(row.key) || states.get(row.key)!.state === 'building');
   const distanceOf = (shop: Shop) => shops.location && shop.location ? distanceKm(shops.location, shop.location) : null;
-  const ranked = shopsForDesign(matched, shops.shops, rank, needed, distanceOf);
+  const ranked = shopsForDesign(matched, shops.shops, rank, needed, distanceOf, handover)
+    .filter(shop => kind === 'all' || shops.shops.find(item => item.id === shop.shopId)?.kind === kind);
+  const visible = shops.shops.filter(shop => kind === 'all' || shop.kind === kind);
   const plan = currentPlan(matched, rank);
   const batch = matching ? null : suggestBatch(matched, shops.shops, rank);
   const shopById = new Map(shops.shops.map(shop => [shop.id, shop]));
@@ -184,29 +210,46 @@ export function SourcingView({ documents, activeId, openProject, shared, library
                 <p>No shops yet. Add the shops you know, or import a list, and they are ranked here.</p>
                 <button type="button" className="primary" onClick={openDirectory}>Open shop directory</button>
               </div> : <>
-                {!shops.location && <p className="sourcing-quiet">Set your location in the shop directory to see distances.</p>}
+                <div className="sourcing-shop-tools">
+                  <ChoiceSwitch label="Pick up or deliver" value={handover} onChange={setHandover}
+                    options={(Object.keys(handoverNames) as Handover[]).map(value => ({ value, label: handoverNames[value] }))} />
+                  <ChoiceSwitch label="Show" value={kind} onChange={setKind}
+                    options={[{ value: 'all', label: 'All' }, ...shopKinds.map(value => ({ value, label: `${shopKindNames[value]}s` }))]} />
+                </div>
+                <p className="sourcing-quiet">{handover === 'pickup'
+                  ? 'Figures below are for collecting the order yourself: no delivery charge and no days in transit. A shop that does not offer pickup is marked and listed last.'
+                  : 'Figures below are for delivery: each shop’s delivery charge and its days in transit are counted.'}</p>
+                <LocationControl shops={shops} label="Your location" />
+                <ShopMap origin={shops.location} shops={visible} selectedId={selected} onSelect={id => setSelected(current => current === id ? null : id)} />
+                {!ranked.length && <p className="sourcing-empty">No {kind === 'hardware' ? 'hardware store' : 'fabrication shop'} in your directory yet. Add one with its kind in the shop directory.</p>}
                 <ol className="sourcing-shops" aria-labelledby={`${ids}-overview`}>
                   {ranked.map(shop => {
                     const record = shopById.get(shop.shopId)!, age = freshness(record, today);
-                    const takes = [...shop.can, ...shop.ask];
-                    return <li key={shop.shopId}>
+                    const takes = [...shop.can, ...shop.ask], hardware = record.kind === 'hardware';
+                    return <li key={shop.shopId} aria-current={shop.shopId === selected ? 'true' : undefined} className={shop.shopId === selected ? 'is-chosen' : undefined}>
                       <div className="sourcing-shop-head">
                         <strong>{shop.shopName}</strong>
+                        <span className="sourcing-badge is-kind">{shopKindNames[record.kind]}</span>
+                        {handover === 'pickup' && shop.pickup === 'not-offered' && <span className="sourcing-badge is-excluded">No pickup</span>}
                         <span className="sourcing-facts">
-                          {matching ? 'Matching parts…' : matched.length ? [
+                          {hardware ? 'Sold over the counter, not matched to your custom parts' : matching ? 'Matching parts…' : matched.length ? [
                             `Can make ${shop.can.length} of ${count(rows.length, 'part')}`,
                             shop.ask.length && `${shop.ask.length} to ask about`,
                             shop.cannot.length && `cannot make ${shop.cannot.length}`,
                           ].filter(Boolean).join(' · ') : 'No part to match yet'}
                         </span>
                       </div>
+                      <ShopContact shop={record} />
                       <dl>
-                        <Fact label="Lead time" value={shop.leadTimeDays ? days(shop.leadTimeDays) : 'not stated'} warn={shop.inTime === false && 'Too late'} />
-                        <Fact label="Distance" value={shop.distanceKm === null ? 'unknown' : kmText(shop.distanceKm)} />
-                        {!matching && shop.order && <Fact label={`One order of ${count(takes.length, 'part')}`} value={shop.order.totalUsd ? `about ${price(shop.order.totalUsd)}` : 'no estimate'} />}
+                        {record.supplies.length > 0 && <Fact label="Supplies" value={record.supplies.join(', ')} />}
+                        <Fact label="Pick up" value={pickupText(record)} />
+                        <Fact label="Delivery" value={deliveryText(record, units)} />
+                        <Fact label={handover === 'pickup' ? 'Lead time, picked up' : 'Lead time, delivered'} value={shop.leadTimeDays ? days(shop.leadTimeDays) : 'not stated'} warn={shop.inTime === false && 'Too late'} />
+                        <Fact label="Distance" value={shop.distanceKm === null ? 'unknown' : units.distance(shop.distanceKm)} />
+                        {!hardware && !matching && shop.order && <Fact label={`One order of ${count(takes.length, 'part')}`} value={shop.order.totalUsd ? `about ${price(shop.order.totalUsd)}` : 'no estimate'} />}
                       </dl>
                       <p className={age.state === 'current' ? 'sourcing-quiet' : 'sourcing-old'}>{age.label}{services(record)}</p>
-                      {!matching && takes.length > 0 && <button type="button" disabled={busy} onClick={() => void download(rows.filter(row => takes.includes(row.key)))}>
+                      {!hardware && !matching && takes.length > 0 && <button type="button" disabled={busy} onClick={() => void download(rows.filter(row => takes.includes(row.key)))}>
                         Quote packet for {count(takes.length, 'part')} <span className="sr-only">for {shop.shopName}</span>
                       </button>}
                     </li>;
@@ -221,7 +264,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
             {rows.length > 1 && <button type="button" disabled={busy} onClick={() => void download(rows)}>Quote packet for all {rows.length} parts</button>}
           </div>
           {!rows.length && <p className="sourcing-empty">{design.kind === 'assembly' ? 'No custom part is modeled in this design yet.' : 'This part has no solid yet.'}</p>}
-          {rows.map(row => <PartCard key={row.key} row={row} state={states.get(row.key)} rank={rank} shops={shopById} shopsReady={shops.status === 'ready'}
+          {rows.map(row => <PartCard key={row.key} row={row} state={states.get(row.key)} rank={rank} handover={handover} shops={shopById} shopsReady={shops.status === 'ready'}
             choices={choices} today={today} busy={busy} onDownload={() => void download([row])} onOpenPart={() => onOpenPart(row.part)} />)}
           {needs.notModeled.length > 0 && <p className="sourcing-quiet">Not modeled yet, so no shop can be matched: {needs.notModeled.join(', ')}.</p>}
         </section>
@@ -278,18 +321,21 @@ function Fact({ label, value, warn }: { label: string; value: string; warn?: str
 }
 
 /** A number that is written when it is left or Enter is pressed. Empty means "not asked". */
-function NumberField({ label, value, onCommit, placeholder, disabled, whole }: {
+function NumberField({ label, value, onCommit, placeholder, disabled, whole, shown = number => number, kept = number => number }: {
   label: ReactNode; value: number | null; onCommit: (value: number | null) => void; placeholder?: string; disabled?: boolean; whole?: boolean;
+  /** For a figure kept in one unit and typed in another: how it reads on screen, and how what is typed is kept. */
+  shown?: (kept: number) => number; kept?: (shown: number) => number;
 }) {
   const [bad, setBad] = useState(false);
+  const onScreen = value === null ? null : shown(value);
   const commit = (text: string) => {
     const trimmed = text.trim(), next = trimmed ? Number(trimmed) : null;
     const valid = next === null || (Number.isFinite(next) && next >= 0.001 && next <= 1e6 && (!whole || Number.isInteger(next)));
     setBad(!valid);
-    if (valid && next !== value) onCommit(next);
+    if (valid && next !== onScreen) onCommit(next === null ? null : kept(next));
   };
   return <label>{label}
-    <input key={value ?? ''} inputMode="decimal" autoComplete="off" defaultValue={value ?? ''} placeholder={placeholder} disabled={disabled} aria-invalid={bad}
+    <input key={onScreen ?? ''} inputMode="decimal" autoComplete="off" defaultValue={onScreen ?? ''} placeholder={placeholder} disabled={disabled} aria-invalid={bad}
       onBlur={event => commit(event.target.value)} onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') commit(event.currentTarget.value); }} />
     {bad && <span className="sourcing-old" role="alert">{whole ? 'A whole number, 1 or more.' : 'A number above zero.'}</span>}
   </label>;
@@ -310,10 +356,11 @@ function Hours({ value, onCommit }: { value: Range | null; onCommit: (value: Ran
   </>;
 }
 
-function PartCard({ row, state, rank, shops, shopsReady, choices, today, busy, onDownload, onOpenPart }: {
+function PartCard({ row, state, rank, handover, shops, shopsReady, choices, today, busy, onDownload, onOpenPart }: {
   row: Row;
   state: PartState | undefined;
   rank: RankBy;
+  handover: Handover;
   shops: Map<string, Shop>;
   shopsReady: boolean;
   choices: SourcingChoices;
@@ -323,10 +370,11 @@ function PartCard({ row, state, rank, shops, shopsReady, choices, today, busy, o
   onOpenPart: () => void;
 }) {
   const id = useId();
+  const units = useUnits();
   const { part, requirement } = row;
   const record = choices.record(part.definitionId);
   const change = (patch: Parameters<SourcingChoices['changePart']>[1]) => void choices.changePart(part.definitionId, patch);
-  const fits = state?.state === 'matched' ? rankShops(state.matches.shops, rank) : [];
+  const fits = state?.state === 'matched' ? rankShops(state.matches.shops, rank, handover) : [];
   const usable = fits.filter(fit => fit.fit !== 'excluded'), excluded = fits.filter(fit => fit.fit === 'excluded');
   const chosen = fits.find(fit => fit.shopId === record.pinnedShopId);
   const unmatchable = matchProblem(part);
@@ -353,24 +401,23 @@ function PartCard({ row, state, rank, shops, shopsReady, choices, today, busy, o
       </div>
       {fit.fit !== 'excluded' && <dl>
         <Fact label="Estimate" value={estimate?.totalUsd ? `about ${price(estimate.totalUsd)}` : 'no estimate'} />
-        <Fact label="Lead time" value={fit.leadTimeDays ? days(fit.leadTimeDays) : 'not stated'} />
-        <Fact label="Distance" value={fit.distanceKm === null ? 'unknown' : kmText(fit.distanceKm)} />
+        <Fact label={handover === 'pickup' ? 'Lead time, picked up' : 'Lead time, delivered'} value={fit.leadTimeDays ? days(fit.leadTimeDays) : 'not stated'} />
+        <Fact label="Distance" value={fit.distanceKm === null ? 'unknown' : units.distance(fit.distanceKm)} />
+        <Fact label="Pick up" value={pickupText(shop)} warn={handover === 'pickup' && fit.pickup === 'not-offered' && 'No pickup'} />
+        <Fact label="Delivery" value={deliveryText(shop, units)} />
       </dl>}
-      {open.length > 0 && <ul className="sourcing-reasons">{open.map(reason => <li key={reason.field}>{reason.note}</li>)}</ul>}
-      {estimate && !estimate.totalUsd && <p className="sourcing-quiet">{estimate.notes.join(' ')}</p>}
+      {fit.fit !== 'excluded' && <ShopContact shop={shop} />}
+      {open.length > 0 && <ul className="sourcing-reasons">{open.map(reason => <li key={reason.field}>{units.prose(reason.note)}</li>)}</ul>}
+      {estimate && !estimate.totalUsd && <p className="sourcing-quiet">{units.prose(estimate.notes.join(' '))}</p>}
       {fit.fit !== 'excluded' && <p className={estimate && estimate.freshness.state !== 'current' ? 'sourcing-old' : 'sourcing-quiet'}>
         {estimate?.freshness.label ?? freshness(shop, today).label}
       </p>}
       {fit.fit !== 'excluded' && <details>
         <summary>What it rests on<span className="sr-only">, {fit.shopName} for {part.name}</span></summary>
         {fit.machineName && <p>On {fit.machineName}.</p>}
-        <ul>{fit.reasons.filter(reason => reason.state === 'match').map(reason => <li key={reason.field}>{reason.note}</li>)}</ul>
-        {estimate && estimate.lines.length > 0 && <ul>{estimate.lines.map(line => <li key={line.label}>{line.label}: {price(line.usd)}</li>)}</ul>}
-        {estimate?.totalUsd && estimate.notes.map(note => <p key={note}>{note}</p>)}
-        <p>
-          {[shop.email, shop.phone].filter(Boolean).join(' · ')}
-          {shop.url && <> <a href={shop.url} target="_blank" rel="noreferrer">Website<span className="sr-only">, opens in a new tab</span></a></>}
-        </p>
+        <ul>{fit.reasons.filter(reason => reason.state === 'match').map(reason => <li key={reason.field}>{units.prose(reason.note)}</li>)}</ul>
+        {estimate && estimate.lines.length > 0 && <ul>{estimate.lines.map(line => <li key={line.label}>{units.prose(line.label)}: {price(line.usd)}</li>)}</ul>}
+        {estimate?.totalUsd && estimate.notes.map(note => <p key={note}>{units.prose(note)}</p>)}
       </details>}
     </li>;
   };
@@ -388,7 +435,9 @@ function PartCard({ row, state, rank, shops, shopsReady, choices, today, busy, o
       <legend>What you need <span className="sr-only">of {part.name}</span></legend>
       <NumberField label="Pieces" value={record.quantity} placeholder={String(row.designQuantity)} whole onCommit={quantity => change({ quantity })} />
       <NumberField label="Tolerance, ± mm" value={record.tolerancePlusMinusMm} placeholder="any" onCommit={tolerancePlusMinusMm => change({ tolerancePlusMinusMm })} />
-      <NumberField label="Within, km" value={record.maxDistanceKm} placeholder="any" onCommit={maxDistanceKm => change({ maxDistanceKm })} />
+      <NumberField label={`Within, ${units.unit('distance')}`} value={record.maxDistanceKm} placeholder="any"
+        shown={km => Number(fromStored('distance', km, units.unit('distance')).toPrecision(6))} kept={value => toStored('distance', value, units.unit('distance'))}
+        onCommit={maxDistanceKm => change({ maxDistanceKm })} />
       <NumberField label="Lead time, days" value={record.maxLeadTimeDays} placeholder="any" onCommit={maxLeadTimeDays => change({ maxLeadTimeDays })} />
       {part.manufacturing && !isPrintSetup(part.manufacturing) && <Hours key={choices.status} value={record.hoursEach} onCommit={hoursEach => change({ hoursEach })} />}
     </fieldset>

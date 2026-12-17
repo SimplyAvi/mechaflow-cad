@@ -1,15 +1,19 @@
 /* The shops the user knows: add and edit them, bring them in from a file or take them out,
  * and narrow them by straight-line distance from where the user is. */
 
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { materialOptions } from '../precision/massProperties';
 import type { ProjectDirectory } from '../precision/projectDirectory';
 import { processes, processIds } from '../precision/processRules';
 import type { ProcessId } from '../precision/documents';
-import { distanceKm, freshness, kmText, localDay } from './estimate';
+import { useUnits } from '../units/UnitsContext';
+import { ChoiceSwitch } from './ChoiceSwitch';
+import { distanceKm, freshness, localDay } from './estimate';
+import { LocationControl } from './LocationControl';
+import { ShopContact } from './ShopContact';
 import { MAX_IMPORT_BYTES, mergeShops, readShopFile, shopPack, shopsCsv } from './exchange';
-import type { Shop } from './schema';
-import { draftOf, newDraft, newMachine, parsePosition, positionText, shopFrom, type MachineDraft, type Pair, type ShopDraft } from './shopDraft';
+import { shopKindNames, shopKinds, type Shop, type ShopKind } from './schema';
+import { draftOf, newDraft, newMachine, shopFrom, type MachineDraft, type Pair, type PickupAnswer, type ShopDraft } from './shopDraft';
 import { useShops, type Shops } from './useShops';
 import './shops.css';
 
@@ -76,6 +80,8 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
   /** A shop being added, not yet in the list. */
   const [added, setAdded] = useState<ShopDraft | null>(null);
   const [within, setWithin] = useState('');
+  const [kind, setKind] = useState<ShopKind | 'all'>('all');
+  const units = useUnits();
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   const [pending, setPending] = useState<Import | null>(null);
@@ -85,11 +91,13 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
 
   const { location } = shops;
   const away = (shop: Shop) => location && shop.location ? distanceKm(location, shop.location) : null;
-  const radius = location && within.trim() && Number.isFinite(Number(within)) && Number(within) > 0 ? Number(within) : null;
+  const typed = location && within.trim() ? units.parse('distance', within) : null;
+  const radius = typed?.ok && typed.value > 0 ? typed.value : null;
   const listed = [...shops.shops]
+    .filter(shop => kind === 'all' || shop.kind === kind)
     .filter(shop => radius === null || (away(shop) ?? Infinity) <= radius)
     .sort((a, b) => (away(a) ?? Infinity) - (away(b) ?? Infinity) || a.name.localeCompare(b.name));
-  const unplaced = radius === null ? 0 : shops.shops.filter(shop => !shop.location).length;
+  const unplaced = radius === null ? 0 : shops.shops.filter(shop => !shop.location && (kind === 'all' || shop.kind === kind)).length;
   const current = added ? undefined : shops.shops.find(shop => shop.id === selected) ?? listed[0];
 
   const say = (text: string) => { setProblem(''); setStatus(text); };
@@ -151,11 +159,18 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
       <button type="button" onClick={() => void merge(pending, true)}>Keep mine, add the rest</button>
       <button type="button" onClick={() => setPending(null)}>Cancel</button>
     </div>}
-    <Where shops={shops} within={within} onWithin={setWithin} />
+    <LocationControl shops={shops} label="Distance">
+      <label htmlFor={`${ids}-within`}>Within</label>
+      <input id={`${ids}-within`} name="within-distance" className="shops-km" inputMode="decimal" value={within} disabled={!shops.location} autoComplete="off"
+        placeholder="any" onChange={event => setWithin(event.target.value)} />
+      <span aria-hidden="true">{units.unit('distance')}</span>
+      {shops.shops.some(shop => shop.kind === 'hardware') && shops.shops.some(shop => shop.kind === 'fabrication')
+        && <ChoiceSwitch label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...shopKinds.map(item => ({ value: item, label: `${shopKindNames[item]}s` }))]} />}
+    </LocationControl>
     <div className={shops.shops.length ? 'shops-body' : 'shops-body is-empty'}>
       {shops.shops.length > 0 && <div className="shops-list">
         <p className="shops-count" role="status">
-          {radius === null ? count(shops.shops.length) : `${listed.length} of ${count(shops.shops.length)} within ${kmText(radius)}`}
+          {radius === null ? count(listed.length) : `${listed.length} of ${count(shops.shops.length)} within ${units.distance(radius)}`}
           {unplaced > 0 && `. ${unplaced} without a location ${unplaced === 1 ? 'is' : 'are'} hidden`}
         </p>
         <ul aria-label="Shops">
@@ -165,7 +180,8 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
               <button type="button" aria-current={shop.id === current?.id} onClick={() => choose(shop.id)}>
                 <span className="shops-name">{shop.name}</span>
                 <span className="shops-meta">
-                  {[shop.place, km === null ? location && 'distance unknown' : kmText(km)].filter(Boolean).join(' · ') || 'No place recorded'}
+                  <span className="shops-kind">{shopKindNames[shop.kind]}</span>
+                  {[shop.place, km === null ? location && 'distance unknown' : units.distance(km)].filter(Boolean).join(' · ') || 'No place recorded'}
                 </span>
                 {age.state !== 'current' && <span className="shops-age">{age.state === 'expired' ? 'Expired' : 'Old figures'}</span>}
               </button>
@@ -187,42 +203,6 @@ function Directory({ shops, today, onEdits, unlessEditing }: { shops: Shops; tod
           </div>}
     </div>
   </>;
-}
-
-/** Where the user is, and how far they would go. Kept here only: no export carries it. */
-function Where({ shops, within, onWithin }: { shops: Shops; within: string; onWithin: (value: string) => void }) {
-  const saved = positionText(shops.location);
-  const [position, setPosition] = useState(saved);
-  const [problem, setProblem] = useState('');
-  const changed = position.trim() !== saved;
-  const id = useId();
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    try {
-      const coordinates = parsePosition(position, 'Your location');
-      await shops.change(directory => ({ ...directory, location: coordinates && { ...coordinates, label: '' } }));
-      setPosition(positionText(coordinates));
-      setProblem('');
-    } catch (cause) {
-      setProblem(message(cause));
-    }
-  };
-
-  return <form className="shops-where" aria-label="Distance" noValidate onSubmit={event => void submit(event)}>
-    <label htmlFor={`${id}-position`}>Your location</label>
-    <input id={`${id}-position`} name="my-location" value={position} placeholder="latitude, longitude" autoComplete="off" spellCheck={false}
-      aria-invalid={problem !== ''} aria-describedby={`${id}-note`} onChange={event => { setPosition(event.target.value); setProblem(''); }} />
-    <button type="submit" disabled={!changed}>{changed && !position.trim() && saved ? 'Clear' : 'Set'}</button>
-    <label htmlFor={`${id}-within`}>Within</label>
-    <input id={`${id}-within`} name="within-km" className="shops-km" inputMode="decimal" value={within} disabled={!shops.location} autoComplete="off"
-      placeholder="any" onChange={event => onWithin(event.target.value)} />
-    <span aria-hidden="true">km</span>
-    <p id={`${id}-note`} className={problem ? 'shops-problem' : 'shops-hint'} role={problem ? 'alert' : undefined}>
-      {problem || (shops.location ? 'Straight-line distance; roads are longer. Your location stays on this computer.'
-        : 'Set your location to see distances. Copy it from any map, such as 40.015, -105.27. It stays on this computer.')}
-    </p>
-  </form>;
 }
 
 function ShopForm({ draft: initial, shop, shops, today, onEdits, headingId, onSaved, onRemoved }: {
@@ -274,8 +254,8 @@ function ShopForm({ draft: initial, shop, shops, today, onEdits, headingId, onSa
   };
 
   const set = <K extends keyof ShopDraft>(key: K, value: ShopDraft[K]) => { setDraft(current => ({ ...current, [key]: value })); setProblem(''); };
-  const field = (key: 'name' | 'place' | 'position' | 'url' | 'email' | 'phone' | 'services' | 'asOf' | 'validUntil', label: string, props: Record<string, unknown> = {}) =>
-    <label className={key === 'name' || key === 'services' ? 'shops-long' : undefined}>{label}
+  const field = (key: 'name' | 'place' | 'position' | 'url' | 'email' | 'phone' | 'services' | 'supplies' | 'asOf' | 'validUntil' | 'pickupHours', label: string, props: Record<string, unknown> = {}) =>
+    <label className={key === 'name' || key === 'services' || key === 'supplies' ? 'shops-long' : undefined}>{label}
       <input name={`shop-${key}`} value={draft[key]} autoComplete="off" {...props} onChange={event => set(key, event.target.value)} />
     </label>;
   const pairOf = (key: 'lead' | 'quantity' | 'flat' | 'perKm' | 'transit', label: string) =>
@@ -286,23 +266,39 @@ function ShopForm({ draft: initial, shop, shops, today, onEdits, headingId, onSa
     <div className="shops-fields">
       <h3 id={headingId}>{shop ? shop.name : 'New shop'}</h3>
       {age && shop && <p className={age.state === 'current' ? 'shops-hint' : 'shops-problem'}>
-        {age.label}. {shop.provenance === 'imported' ? 'Imported from a file.' : 'Entered by you.'}
-        {shop.url && <> <a href={shop.url} target="_blank" rel="noreferrer">Website<span className="sr-only">, opens in a new tab</span></a></>}
+        {shopKindNames[shop.kind]}. {age.label}. {shop.provenance === 'imported' ? 'Imported from a file.' : 'Entered by you.'}
       </p>}
+      {shop && <ShopContact shop={shop} />}
       <Group title="Shop">
         {field('name', 'Name', { maxLength: 200 })}
+        <label>Kind
+          <select name="shop-kind" value={draft.kind} onChange={event => set('kind', event.target.value as ShopKind)}>
+            {shopKinds.map(item => <option key={item} value={item}>{shopKindNames[item]}</option>)}
+          </select>
+        </label>
         {field('place', 'City or region')}
         {field('position', 'Location (latitude, longitude)', { spellCheck: false, placeholder: 'not set' })}
         {field('url', 'Website', { type: 'url', placeholder: 'https://' })}
         {field('email', 'Email', { type: 'email' })}
         {field('phone', 'Phone', { type: 'tel' })}
         {field('services', 'Services, separated by commas', { placeholder: 'Anodizing, heat treatment' })}
+        {field('supplies', 'What it supplies, separated by commas', { placeholder: 'Fasteners, bearings, small motors' })}
       </Group>
       <Group title="Orders">
         {field('asOf', 'Facts true on', { type: 'date' })}
         {field('validUntil', 'Valid until (optional)', { type: 'date' })}
         {pairOf('lead', 'Lead time, days')}
         {pairOf('quantity', 'Pieces per order')}
+      </Group>
+      <Group title="Pickup">
+        <label>Can you pick up an order?
+          <select name="shop-pickup" value={draft.pickup} onChange={event => set('pickup', event.target.value as PickupAnswer)}>
+            <option value="">Not stated</option>
+            <option value="yes">Yes, pickup is offered</option>
+            <option value="no">No pickup</option>
+          </select>
+        </label>
+        {field('pickupHours', 'Pickup hours or note', { placeholder: 'Weekdays 9 to 17', disabled: draft.pickup === '' })}
       </Group>
       <Group title="Delivery">
         {pairOf('flat', 'Flat charge, US$')}

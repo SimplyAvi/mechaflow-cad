@@ -6,10 +6,13 @@
     {
       "id": "syn-print",
       "name": "Synthetic Print Bench (test data)",
+      "kind": "fabrication",
       "place": "Testville (fictional)",
       "location": { "latitudeDeg": 40.0, "longitudeDeg": -105.0 },
       "url": "https://print.example.invalid",
       "email": "quotes@print.example.invalid",
+      "phone": "+1 555 0100",
+      "pickup": { "offered": true, "hours": "Weekdays 9 to 17" },
       "services": ["Support removal", "Vapor smoothing"],
       "machines": [
         {
@@ -34,8 +37,12 @@
     {
       "id": "syn-mill",
       "name": "Synthetic Mill Room (test data)",
+      "kind": "fabrication",
       "place": "Mockford (fictional)",
       "location": { "latitudeDeg": 40.9, "longitudeDeg": -105.0 },
+      "email": "orders@mill.example.invalid",
+      "phone": "+1 555 0101",
+      "pickup": { "offered": false, "hours": "" },
       "services": ["Anodizing"],
       "machines": [
         {
