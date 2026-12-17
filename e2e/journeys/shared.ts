@@ -702,7 +702,7 @@ export const checksPanel = (id: string): Step => ({
     await expect(motor).toContainText('Suggested fix');
     // The safety factor is held to what the project requires, and fails with the motor.
     await expect(checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ hasText: 'Required safety factor' })).toContainText('Fail');
-    await expect(page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^NEMA 17 stepper motor/ })).toHaveAccessibleDescription(/Fail/);
+    await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17 stepper motor/ })).toHaveAccessibleDescription(/Fail/);
 
     await motor.getByRole('button', { name: /^Show me/ }).click();
     await expect(page.getByRole('region', { name: 'Selected solid' })).toBeVisible();
