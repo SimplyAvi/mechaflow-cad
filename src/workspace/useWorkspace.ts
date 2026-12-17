@@ -83,6 +83,7 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   const acting = useRef(false);
   /** The charter change in flight, which the next one waits for. */
   const charterTurn = useRef(Promise.resolve(true));
+  const unitTurn = useRef(Promise.resolve(true));
 
   useEffect(() => {
     let live = true;
@@ -220,9 +221,13 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
     /** Each project's unit system, where one was chosen; the others are shown in metric. */
     unitSystems: loaded.unitSystems,
     /** Choose how numbers are shown and typed in a project. Nothing stored changes. */
-    changeUnitSystem: (projectId: string, unitSystem: UnitSystem) => lasting(
-      () => `Showing ${unitSystem === 'us' ? 'US customary' : 'metric'} units.`,
-      async current => { await current.updateUnitSystem(projectId, unitSystem); }),
+    // Switched one after another these queue, so that the last choice is the one kept, not refused while the one before is written.
+    changeUnitSystem: (projectId: string, unitSystem: UnitSystem) => {
+      unitTurn.current = unitTurn.current.then(() => lasting(
+        () => `Showing ${unitSystem === 'us' ? 'US customary' : 'metric'} units.`,
+        async current => { await current.updateUnitSystem(projectId, unitSystem); }));
+      return unitTurn.current;
+    },
     createdId: loaded.createdId,
     changeCharter,
     nameProblem: (name: string, renaming?: string) => projectNameProblem(name, state, renaming),

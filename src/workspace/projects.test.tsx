@@ -117,6 +117,19 @@ describe('several projects in the 3D workspace', () => {
     await waitFor(() => expect(tabNames()).toEqual(['Part 1']));
   });
 
+  it('keeps the last unit system chosen when it is switched twice in a row', async () => {
+    const { view, openWorkspace } = await workspace();
+    const system = screen.getByRole('combobox', { name: 'Unit system' });
+    fireEvent.change(system, { target: { value: 'us' } });
+    fireEvent.change(system, { target: { value: 'metric' } });
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Showing metric units.'));
+    view.unmount();
+
+    render(<PrecisionWorkspace openWorkspace={openWorkspace} />);
+    await current('My project');
+    expect(screen.getByRole('combobox', { name: 'Unit system' })).toHaveValue('metric');
+  });
+
   it('undoes and redoes creating and closing a project until a document changes', async () => {
     await workspace();
     await newProject('Hand');
