@@ -10,7 +10,12 @@ export const LIBRARY_ID = data.libraryId;
 export const LIBRARY_TITLE = data.title;
 export const LIBRARY_NOTE = data.note;
 
-export type Quantity = 'axialN' | 'shearN' | 'radialN' | 'torqueNm' | 'speedRpm' | 'temperatureC';
+/** What a design can ask of a part and have checked against its rating. */
+export type LoadQuantity = 'axialN' | 'shearN' | 'radialN' | 'torqueNm' | 'speedRpm' | 'temperatureC';
+/** What a part is rated to be powered with. These are recorded and shown; a rule that compares a
+ * rail or a wire with them is a later check, so a design does not state them as a demand. */
+export type ElectricalQuantity = 'voltageV' | 'currentA' | 'powerW';
+export type Quantity = LoadQuantity | ElectricalQuantity;
 /** What each is stored in (`unit`) and, where it has a US customary form, what it is measured as (`kind`). */
 export const quantities: Record<Quantity, { label: string; unit: string; kind: UnitQuantity | null }> = {
   axialN: { label: 'Axial load', unit: 'N', kind: 'force' },
@@ -19,11 +24,19 @@ export const quantities: Record<Quantity, { label: string; unit: string; kind: U
   torqueNm: { label: 'Torque', unit: 'N·m', kind: 'torque' },
   speedRpm: { label: 'Speed', unit: 'rpm', kind: null },
   temperatureC: { label: 'Temperature', unit: '°C', kind: 'temperature' },
+  voltageV: { label: 'Voltage', unit: 'V', kind: 'voltage' },
+  currentA: { label: 'Current', unit: 'A', kind: 'current' },
+  powerW: { label: 'Power', unit: 'W', kind: 'power' },
 };
+export const electricalQuantities: readonly ElectricalQuantity[] = ['voltageV', 'currentA', 'powerW'];
+export const isElectrical = (quantity: Quantity): quantity is ElectricalQuantity => electricalQuantities.includes(quantity as ElectricalQuantity);
+export const loadQuantities = (Object.keys(quantities) as Quantity[]).filter((quantity): quantity is LoadQuantity => !isElectrical(quantity));
+export type Duty = 'continuous' | 'peak' | 'stall';
 export interface Rating {
   quantity: Quantity;
+  /** The upper limit, or the one figure when a part has no range. */
   limit: number;
-  /** The low end of a range; only temperature has one. */
+  /** The low end of a range; temperature and voltage have one. */
   min?: number;
   label: string;
   /** Where the figure comes from and what it does not cover. */
@@ -33,7 +46,14 @@ export interface Rating {
   derived?: boolean;
   /** A stall figure: the part cannot be held there. */
   stall?: boolean;
+  /** A peak figure: the part can draw it for a short time only. */
+  peak?: boolean;
 }
+/** A current or power is rated more than once: for good, for a short time, or only at stall. A rating that says neither is continuous. */
+export const dutyOf = (rating: Rating): Duty => rating.stall ? 'stall' : rating.peak ? 'peak' : 'continuous';
+/** The first rating of a quantity, or the one of that duty for a current or power. */
+export const ratingOf = (item: Pick<LibraryItem, 'ratings'>, quantity: Quantity, duty?: Duty): Rating | undefined =>
+  item.ratings.find(rating => rating.quantity === quantity && (duty === undefined || dutyOf(rating) === duty));
 export interface Price { amountUsd: number; note: string; retrievedOn: string; url: string }
 /** A published mass of one piece. `note` says where the figure is for a slightly different part. */
 export interface Mass { g: number; sourceId: string; note?: string }

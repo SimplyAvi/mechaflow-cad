@@ -3,12 +3,12 @@
  * say a design is safe. */
 import type { InstanceDemand } from '../precision/documents';
 import { METRIC, type Units } from '../units/units';
-import { quantities, type LibraryItem, type Quantity, type Rating } from './catalog';
+import { loadQuantities, quantities, type LibraryItem, type LoadQuantity, type Quantity, type Rating } from './catalog';
 
 /** `within` and `over` compare a demand with a rating; the others could not. */
 export type CheckState = 'within' | 'over' | 'no-rating' | 'not-stated';
 export interface Check {
-  quantity: Quantity;
+  quantity: LoadQuantity;
   state: CheckState;
   rating?: Rating;
   demand?: number;
@@ -24,11 +24,10 @@ export interface SelectionCheck { verdict: Verdict; checks: Check[] }
 
 export const DEFAULT_SAFETY_FACTOR = 1.5;
 /** Loads are multiplied by the safety factor; a speed or temperature is a limit as it stands. */
-const factoredQuantities: Quantity[] = ['axialN', 'shearN', 'radialN', 'torqueNm'];
-const order = Object.keys(quantities) as Quantity[];
+const factoredQuantities: LoadQuantity[] = ['axialN', 'shearN', 'radialN', 'torqueNm'];
 
 export function checkSelection(item: LibraryItem, demand: InstanceDemand | undefined): SelectionCheck {
-  const checks = order.flatMap((quantity): Check[] => {
+  const checks = loadQuantities.flatMap((quantity): Check[] => {
     const rating = item.ratings.find(entry => entry.quantity === quantity);
     const stated = demand?.[quantity];
     if (stated === undefined) return rating ? [{ quantity, rating, state: 'not-stated' }] : [];

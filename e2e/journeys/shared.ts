@@ -867,6 +867,45 @@ export const partPictures = (id: string): Step => ({
   },
 });
 
+/** A motor or servo's voltage, current and power are numbers with their source, shown in V, A and W,
+ * under Rated limits and not as something a design states. */
+export const electricalRatings = (id: string): Step => ({
+  id: `${id}.electrical-ratings`,
+  title: 'A motor or servo shows its voltage range, current and power in V, A and W with their source, and Check does not ask for them',
+  run: async (context) => {
+    const { page, expect } = context;
+    const parts = await openLibrary(context);
+    const search = parts.getByRole('searchbox', { name: 'Search parts' });
+    const rated = (detail: Locator, label: string) => detail.getByRole('listitem').filter({ hasText: label });
+
+    await search.fill('MG996R');
+    await parts.getByRole('option', { name: /MG996R/ }).first().click();
+    const servo = parts.getByRole('group', { name: /^Details of MG996R/ });
+    await expect(servo).toContainText('Version 3');
+    await expect(rated(servo, 'Operating voltage')).toContainText('4.8 to 7.2 V');
+    await expect(rated(servo, 'Running current at 6 V')).toContainText('0.9 A');
+    await expect(rated(servo, 'Stall current at 6 V')).toContainText('2.5 A');
+    await expect(rated(servo, 'Stall current at 6 V')).toContainText('stall');
+    await expect(rated(servo, 'Stall power at 6 V')).toContainText('15 W');
+    await expect(rated(servo, 'Stall power at 6 V')).toContainText('estimate');
+    await expect(rated(servo, 'Stall current at 6 V').getByRole('link').first()).toHaveAttribute('href', /^https:/);
+
+    await search.fill('NEMA 17');
+    await parts.getByRole('option', { name: /NEMA 17/ }).first().click();
+    const stepper = parts.getByRole('group', { name: /^Details of NEMA 17/ });
+    await expect(rated(stepper, 'Rated current per phase')).toContainText('2 A');
+
+    // They are ratings to read, not loads to state: Check keeps its fields for loads, speed and temperature.
+    await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    await expect(parts.getByRole('textbox', { name: /^Torque/ })).toBeVisible();
+    for (const name of [/^Voltage/, /^Current/, /^Power/]) await expect(parts.getByRole('textbox', { name })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const selectionCheck = (id: string): Step => ({
   id: `${id}.selection-check`,
   title: 'A standard part is checked against its rating, with the margin, and priced in the bill of materials',

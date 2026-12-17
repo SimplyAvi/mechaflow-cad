@@ -80,6 +80,7 @@ export const robotArm: Journey = {
       { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
     shared.standardParts('arm'),
     shared.partPictures('arm'),
+    shared.electricalRatings('arm'),
     shared.selectionCheck('arm'),
     shared.checksPanel('arm'),
     shared.standardFasteners('arm'),

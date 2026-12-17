@@ -14,11 +14,11 @@ export const DEFAULT_UNIT_SYSTEM: UnitSystem = 'metric';
 
 export const isUnitSystem = (value: unknown): value is UnitSystem => value === 'metric' || value === 'us';
 
-export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'temperatureRise' | 'current' | 'acceleration' | 'distance';
+export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'temperatureRise' | 'current' | 'voltage' | 'power' | 'acceleration' | 'distance';
 
 /** What a value of each quantity is stored in. */
 export const stored: Readonly<Record<Quantity, string>> = {
-  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', acceleration: 'm/s²', distance: 'km',
+  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', voltage: 'V', power: 'W', acceleration: 'm/s²', distance: 'km',
 };
 
 interface Unit {
@@ -106,6 +106,17 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
     A: unit('A', 1, ['amp', 'amps', 'ampere', 'amperes']),
     mA: unit('mA', 0.001, ['milliamp', 'milliamps', 'milliampere', 'milliamperes']),
   },
+  // Electrical figures are the same in both systems: volts, amperes and watts are SI and used as such in the US.
+  voltage: {
+    mV: unit('mV', 0.001, ['millivolt', 'millivolts']),
+    V: unit('V', 1, ['volt', 'volts', 'vdc']),
+    kV: unit('kV', 1000, ['kilovolt', 'kilovolts']),
+  },
+  power: {
+    mW: unit('mW', 0.001, ['milliwatt', 'milliwatts']),
+    W: unit('W', 1, ['watt', 'watts']),
+    kW: unit('kW', 1000, ['kilowatt', 'kilowatts']),
+  },
   acceleration: {
     'm/s²': unit('m/s²', 1, ['m/s2', 'mps2']),
     'ft/s²': unit('ft/s²', GRAVITY_FT, ['ft/s2', 'fps2']),
@@ -119,8 +130,8 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
 
 /** The unit a figure is read in when nothing says otherwise: the one on a field's label. */
 const base: Readonly<Record<UnitSystem, Readonly<Record<Quantity, string>>>> = {
-  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', acceleration: 'm/s²', distance: 'km' },
-  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', temperatureRise: '°F', current: 'A', acceleration: 'ft/s²', distance: 'mi' },
+  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', voltage: 'V', power: 'W', acceleration: 'm/s²', distance: 'km' },
+  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', temperatureRise: '°F', current: 'A', voltage: 'V', power: 'W', acceleration: 'ft/s²', distance: 'mi' },
 };
 
 /** The units a value is shown in as it grows: each is used from its `from`, in stored units. */
@@ -137,6 +148,8 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     temperature: [['°C', -Infinity]],
     temperatureRise: [['°C', 0]],
     current: [['mA', 0], ['A', 0.1]],
+    voltage: [['mV', 0], ['V', 1], ['kV', 1000]],
+    power: [['mW', 0], ['W', 1], ['kW', 1000]],
     acceleration: [['m/s²', 0]],
     distance: [['km', 0]],
   },
@@ -152,6 +165,8 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     temperature: [['°F', -Infinity]],
     temperatureRise: [['°F', 0]],
     current: [['mA', 0], ['A', 0.1]],
+    voltage: [['mV', 0], ['V', 1], ['kV', 1000]],
+    power: [['mW', 0], ['W', 1], ['kW', 1000]],
     acceleration: [['ft/s²', 0]],
     distance: [['mi', 0]],
   },

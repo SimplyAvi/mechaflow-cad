@@ -233,6 +233,27 @@ describe('current and a rise in temperature', () => {
     expect(stored('current', '2 amps', 'us')).toBe(2);
   });
 
+  it('shows volts and watts, and millivolts, milliwatts and kilowatts at the ends, the same in both systems', () => {
+    for (const system of ['metric', 'us'] as const) {
+      expect(text('voltage', 24, system)).toBe('24 V');
+      expect(text('voltage', 4.8, system)).toBe('4.8 V');
+      expect(text('voltage', 0.25, system)).toBe('250 mV');
+      expect(text('voltage', 11000, system)).toBe('11 kV');
+      expect(text('power', 15, system)).toBe('15 W');
+      expect(text('power', 0.5, system)).toBe('500 mW');
+      expect(text('power', 2400, system)).toBe('2.4 kW');
+      expect(baseUnit('voltage', system)).toBe('V');
+      expect(baseUnit('power', system)).toBe('W');
+    }
+    expect(stored('voltage', '4800 mV')).toBeCloseTo(4.8, 12);
+    expect(stored('voltage', '12 volts', 'us')).toBe(12);
+    expect(stored('power', '250 mW')).toBeCloseTo(0.25, 12);
+    expect(stored('power', '2 kilowatts')).toBe(2000);
+    expect(stored('power', '15')).toBe(15);
+    expect(parse('voltage', '5 A', 'metric')).toMatchObject({ ok: false });
+    expect(parse('power', '5 V', 'us')).toMatchObject({ ok: false });
+  });
+
   it('converts a rise without the offset a temperature has: 10 °C warmer is 18 °F warmer, not 50', () => {
     expect(text('temperatureRise', 10, 'metric')).toBe('10 °C');
     expect(text('temperatureRise', 10, 'us')).toBe('18 °F');

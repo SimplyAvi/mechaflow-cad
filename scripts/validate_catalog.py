@@ -26,7 +26,8 @@ DATA_FILES = {
 }
 STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
 SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
-RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC"}
+RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC", "voltageV", "currentA", "powerW"}
+ELECTRICAL_QUANTITIES = {"voltageV", "currentA", "powerW"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BACKEND_JOB_TYPES = {
@@ -321,11 +322,23 @@ def validate_standard_parts(errors: list[str]) -> None:
             continue
         for source_id in string_list(part.get("sourceIds"), f"{label} sourceIds", errors):
             known(source_id, label)
+        rating_labels: list[Any] = []
         for rating in object_list(part.get("ratings"), f"{label} ratings", errors):
             known(rating.get("sourceId"), f"{label} rating")
             ensure(rating.get("quantity") in RATED_QUANTITIES, f"{label} rates an unknown quantity", errors)
             ensure(rating.get("limit", 0) > 0, f"{label} rating limit must be positive", errors)
             string_value(rating.get("basis"), f"{label} rating basis", errors)
+            rating_labels.append(rating.get("label"))
+            if "min" in rating:
+                ensure(isinstance(rating["min"], (int, float)) and rating["min"] < rating.get("limit", 0), f"{label} rating {rating.get('label')} has a low end that is not below its limit", errors)
+            if rating.get("quantity") in ELECTRICAL_QUANTITIES:
+                # Voltage, current and power are shown and compared by name, so two of one part must not read alike.
+                ensure(rating.get("quantity") != "voltageV" or "stall" not in rating, f"{label} rating {rating.get('label')}: a voltage has no stall figure", errors)
+                ensure(not (rating.get("stall") and rating.get("peak")), f"{label} rating {rating.get('label')} cannot be both stall and peak", errors)
+                ensure(rating.get("quantity") == "voltageV" or "min" not in rating, f"{label} rating {rating.get('label')}: only a voltage has a range", errors)
+            else:
+                ensure("peak" not in rating, f"{label} rating {rating.get('label')}: only a current or power is peak", errors)
+        ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
 
     kinds = load_json(SYSTEM_TEMPLATES).get("standardItems", {})
     for kind, fitting in library.get("templateItems", {}).items():
