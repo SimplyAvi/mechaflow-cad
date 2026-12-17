@@ -24,6 +24,7 @@ import { toStored, type Quantity as UnitQuantity, type Units } from '../units/un
 import type { CheckEntry, CheckInput, CheckProvider, NeedId, Remedy } from './types';
 import { budget } from './budget';
 import { drivers } from './drivers';
+import { stop } from './stop';
 import { grip } from './grip';
 import { wireHeat } from './wireHeat';
 import { wiringCoverage } from './wiringCoverage';
@@ -542,4 +543,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, bolts, fit, wires, wireHeat, wiringCoverage, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, stop, bolts, fit, wires, wireHeat, wiringCoverage, downloads];

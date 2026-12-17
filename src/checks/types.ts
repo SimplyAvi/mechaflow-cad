@@ -8,6 +8,7 @@ import type { StudyFaces } from '../solver/spec';
 import type { CadDocument } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
+import type { Category } from '../library/catalog';
 import type { PartCheck } from '../precision/useChecks';
 import type { FitResult } from '../precision/fit';
 import type { WireFitResult } from '../precision/wireFit';
@@ -42,6 +43,8 @@ export type ShowTarget =
   | { kind: 'motor'; instanceId: string }
   /** A stepper driver's cooling and its check, in the standard parts. */
   | { kind: 'driver'; instanceId: string }
+  /** The Standard parts, on a kind of part to add. */
+  | { kind: 'library'; category: Category }
   /** The part's own process setup. */
   | { kind: 'setup'; partId: string; instanceId: string | null }
   /** The requirements and the mass of the open design, in the model panel. */

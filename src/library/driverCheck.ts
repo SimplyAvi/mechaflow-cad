@@ -107,7 +107,7 @@ export type DriverJudgement = Pick<CheckEntry, 'state' | 'why' | 'fix' | 'figure
 };
 
 /** The pins of a driver's connectors that the library says are a kind: its motor coils, or its motor supply. */
-function pinsNoted(assembly: AssemblyDocument, instance: AssemblyInstance, note: RegExp): NetPin[] {
+export function pinsNoted(assembly: AssemblyDocument, instance: AssemblyInstance, note: RegExp): NetPin[] {
   const part = resolvePart(assembly, instance.reference);
   return part.ports.filter(port => port.kind === 'electrical').flatMap(port => {
     const notes = Array.isArray(port.metadata.pinNotes) ? port.metadata.pinNotes as unknown[] : [];
