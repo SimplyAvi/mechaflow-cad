@@ -33,10 +33,13 @@ export function needIdOf(requirementId: string): NeedId | null {
 const unjudged: Record<NeedId, { why: string; fix?: string }> = {
   payload: {
     why: 'Nothing has been checked against the payload yet.',
-    fix: 'Run Size fasteners: it carries the payload at the worst pose into each screwed joint, and accepting it records the loads.',
+    fix: 'Run Size fasteners: it carries the payload at the worst pose into each screwed joint, and accepting it records the loads. Or say which joint a motor drives, in Standard parts, Check.',
   },
   reach: { why: 'Reach is recorded, but nothing measures how far the design reaches from its model yet.' },
-  'cycle-time': { why: 'Cycle time is recorded, but nothing works out how fast the design moves yet.' },
+  'cycle-time': {
+    why: 'Cycle time is recorded, but nothing works out how fast the design moves yet.',
+    fix: 'Say which joint a motor drives, in Standard parts, Check: the torque to speed the move up inside the cycle is worked out from it.',
+  },
   'weight-limit': { why: 'The weight limit is recorded, but the design has not been weighed against it.', fix: 'Place the parts and give each a material.' },
   budget: { why: 'What the whole design costs is not estimated yet, so the budget cannot be judged.' },
   'safety-factor': {

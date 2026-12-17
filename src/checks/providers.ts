@@ -5,6 +5,7 @@
 
 import { quantities, type Quantity as RatingQuantity } from '../library/catalog';
 import { LOADS_FROM, LOADS_FROM_SIZING } from '../library/loadMark';
+import { judgeMotor } from '../library/motorTorque';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
@@ -266,4 +267,30 @@ const weight: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, manufacturing, weight];
+/* Each motor against the torque of the joint it drives: the weight beyond the joint at its worst
+ * pose, the payload at its reach and an allowance to speed the move up, through the gear ratio
+ * and the project's required safety factor. A rough static estimate. */
+const motors: CheckProvider = {
+  id: 'motors',
+  run(input) {
+    const { document, library, units } = input;
+    if (document.kind !== 'assembly') return [];
+    const entries: CheckEntry[] = [];
+    for (const instance of document.instances) {
+      const item = itemFor(resolvePart(document, instance.reference), library);
+      if (item?.category !== 'motor') continue;
+      const judged = judgeMotor(document, instance, { needs: input.stated, rebuilt: input.rebuilt, library, units, safetyFactor: input.safetyFactor.value });
+      entries.push({
+        id: `motor:${instance.id}`, title: `${instance.name}: torque for the joint it drives`, state: judged.state, why: judged.why,
+        ...judged.fix && { fix: judged.fix },
+        // The payload and the cycle time are what the torque is worked out from, so the motor is what judges them.
+        needs: judged.state === 'not-checked' ? [] : ['payload', 'cycle-time', 'safety-factor'], components: [instance.id],
+        show: { kind: 'motor', instanceId: instance.id },
+        source: 'Worst-pose weight, payload at reach and an acceleration allowance, against the published torque; a rough static estimate',
+      });
+    }
+    return entries;
+  },
+};
+
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, manufacturing, weight, motors];

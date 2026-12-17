@@ -13,6 +13,8 @@ import {
 } from './catalog';
 import { removeInstance } from '../precision/mates';
 import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import { MotorDriveSection, type MotorContext } from './MotorDrive';
+import { setMotorDrive, type MotorDrive } from './motorTorque';
 import type { UserRecord } from './records';
 import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
@@ -46,6 +48,8 @@ interface Props {
   library: ProjectLibrary;
   /** Show the newer versions there are of what this project uses. */
   onReview: () => void;
+  /** What a motor's torque is worked out from: the stated needs, the solids, and the required safety factor. */
+  motor: Omit<MotorContext, 'library'>;
 }
 export interface Choosing { nodeId: string; name: string; itemIds: string[] }
 
@@ -346,11 +350,14 @@ function VerdictTag({ verdict }: { verdict: Verdict }) {
   return <span className={`parts-verdict is-${verdict}`}><span aria-hidden="true" />{verdictLabels[verdict]}</span>;
 }
 
-function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, onRemove }: {
+function CheckView({ assembly, placed, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onRemove }: {
+  assembly: AssemblyDocument;
   library: PinnedView;
+  motor: Omit<MotorContext, 'library'>;
   placed: Placed[]; selectedId: string | null; locked: boolean;
   onSelect: (instanceId: string) => void;
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
+  onDrive: (placed: Placed, drive: MotorDrive, announcement: string) => void;
   onRemove: (placed: Placed) => void;
 }) {
   const units = useUnits();
@@ -381,6 +388,8 @@ function CheckView({ placed, library, selectedId, locked, onSelect, onDemand, on
       {item && result ? <>
         <p className="parts-basis">{item.designation}. State what the design asks of this one; leave the rest empty.</p>
         <DemandForm key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.demand)}`} placed={{ ...chosen, item }} locked={locked} onSave={demand => onDemand(chosen, demand)} />
+        {item.category === 'motor' && <MotorDriveSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
+          placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(drive, announcement) => onDrive(chosen, drive, announcement)} />}
         <div className="parts-result" role="status">
           <VerdictTag verdict={result.verdict} />
           <ul>{result.checks.map(check => <li key={check.quantity} className={`is-${check.state}`}>
@@ -443,7 +452,7 @@ function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocum
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview }: Props) {
+export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
@@ -485,6 +494,9 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
   const demand = (entry: Placed, value: InstanceDemand | null) => {
     const next = setDemand(assembly!, entry.instance.id, value);
     documents.apply(next, 'Selection check', entry.item ? `${entry.instance.name}: ${verdictLabels[checkSelection(entry.item, value ?? undefined).verdict].toLowerCase()}.` : '');
+  };
+  const drive = (entry: Placed, value: MotorDrive, announcement: string) => {
+    documents.apply(setMotorDrive(assembly!, entry.instance.id, value), 'Motor check', announcement);
   };
   const remove = (entry: Placed) => {
     // The control goes with the part; focus stays in the panel.
@@ -536,7 +548,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
     </div>
     {view === 'check' && (placed.length
-      ? <CheckView key={assembly!.id} placed={placed} library={library.view} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onRemove={remove} />
+      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onRemove={remove} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
       ? <MaterialsView assembly={assembly} view={library.view} onDownload={download} />

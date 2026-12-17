@@ -782,6 +782,93 @@ export const jointSizing = (id: string): Step => ({
   },
 });
 
+/** The torque a joint needs, worked out from what hangs beyond it and the payload at its reach, and a motor that says which joint it drives judged through a gear ratio. */
+export const motorCheck = (id: string, sentence: string, kind: RegExp): Step => ({
+  id: `${id}.motor-check`,
+  title: 'A motor says which joint it drives, and its torque is worked out from the payload at its reach and judged through a gear ratio, in the Checks panel',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await page.getByRole('button', { name: 'New design…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New design' });
+    await stateSentence(dialog, sentence, 'Continue');
+    await dialog.getByRole('radio', { name: kind }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+    await expect(dialog).toBeHidden();
+
+    // A motor and a bearing it turns, mated by a revolute joint.
+    await ribbonTab(page, 'Assembly');
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(parts, 'NEMA 17', /NEMA 17/);
+    await insertFromLibrary(parts, '608', /608/);
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+    await documentCommand(page, 'Mate').click();
+    const form = page.getByRole('region', { name: 'New mate' });
+    await form.getByRole('combobox', { name: 'Base component' }).selectOption({ index: 0 });
+    await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+    await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ index: 1 });
+    await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
+    await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Revolute' });
+    await form.getByRole('combobox', { name: 'Axis' }).selectOption({ label: 'Y' });
+    await form.getByRole('button', { name: 'Create mate' }).click();
+    await expect(form).toBeHidden();
+
+    // Nothing says what the motor drives yet, and the Checks panel says so.
+    await page.getByRole('button', { name: 'Standard parts' }).click();
+    await parts.getByRole('button', { name: 'Check', exact: true }).click();
+    await parts.getByRole('list', { name: 'Standard parts in this assembly' }).getByRole('button', { name: /^NEMA 17 stepper motor/ }).click();
+    const drive = parts.getByRole('region', { name: /^The joint .* drives$/ });
+    await expect(drive).toContainText('Leave Torque above empty');
+    await drive.getByRole('combobox', { name: 'Joint it drives' }).selectOption({ index: 1 });
+    await drive.getByRole('button', { name: 'Check motor torque' }).click();
+
+    // Direct drive: the NEMA 17 holds 0.59 N·m against 5 lb at 0.5 m, which alone needs about 11 N·m.
+    const result = drive.getByRole('status', { name: /^Motor torque check/ });
+    await expect(result).toContainText('Fail');
+    await expect(result).toContainText(/needs \d+(\.\d+)? N·m at its worst pose: .* for the 2\.27 kg payload at 500 mm, the stated reach/);
+    await expect(result).toContainText(/against the motor's holding torque of 0\.59 N·m, driven direct: 0\.59 N·m, short by [\d,]+%/);
+    await expect(result).toContainText(/Use a reduction of at least \d+:1/);
+
+    // The library motors that would do, each at its smallest ratio, with the speed it gives.
+    const candidates = result.getByRole('list', { name: /Library motors with the smallest gear ratio/ });
+    await expect(candidates.getByRole('listitem').filter({ hasText: 'NEMA 17 stepper motor' })).toContainText(/\d+:1 · [\d.]+ N·m · speed not published/);
+    await expect(candidates.getByRole('listitem').filter({ hasText: 'Teknic' })).toContainText(/\d+:1 · [\d.]+ N·m · [\d.]+ rpm/);
+
+    // Through a reduction it holds.
+    await drive.getByLabel('Gear ratio (:1)').fill('100');
+    await drive.getByRole('button', { name: 'Check motor torque' }).click();
+    await expect(result).toContainText('Pass');
+    await expect(result).toContainText(/through 100:1 at 90% efficiency: 53\.1 N·m, \d+% to spare/);
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    const motor = checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'torque for the joint it drives' });
+    await expect(motor).toContainText('Pass');
+    const needs = checks.getByRole('list', { name: 'Needs' }).getByRole('listitem');
+    await expect(needs.filter({ hasText: 'Cycle time' })).toContainText('Pass');
+
+    // The joint is asked to turn further: what was worked out no longer holds, and says so.
+    await ribbonTab(page, 'Assembly');
+    await (await featureTree(page)).getByRole('button', { name: /^Revolute 1\b/ }).click();
+    await page.getByRole('radio', { name: 'Driven' }).check();
+    await page.getByRole('textbox', { name: 'Angle range minimum' }).fill('0');
+    await page.getByRole('textbox', { name: 'Angle range maximum' }).fill('180');
+    await page.getByRole('button', { name: 'Apply drive' }).click();
+    await expect(motor).toContainText('Out of date');
+    await expect(motor).toContainText(/It was worked out when the joint needed \d+(\.\d+)? N·m\./);
+    await expect(checks).toContainText('1 to fix');
+    await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17 stepper motor/ })).toHaveAccessibleDescription(/Out of date/);
+
+    await motor.getByRole('button', { name: /^Show me/ }).click();
+    await expect(page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint .* drives$/ })).toBeVisible();
+    await page.getByRole('link', { name: 'Classic cockpit' }).click();
+    await openCockpit(context);
+  },
+});
+
 export const standardNode = (id: string, sentence: string, kind: RegExp, node: string): Step => ({
   id: `${id}.standard-node`,
   title: 'A standard part in the part tree is filled from the parts library',

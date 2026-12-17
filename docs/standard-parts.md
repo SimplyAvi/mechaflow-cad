@@ -58,7 +58,7 @@ The load is a static estimate:
 - It is the weight of everything that comes loose from the grounded component without the joint. A part turning on a motor's shaft hangs on the motor. Where only one component is modeled and it is grounded, the screws hold the whole assembly.
 - The payload of the [design brief](document-schema.md#design-brief), if any, is added to every joint at the farthest point of what the joint carries. This overstates joints that are not between the ground and the tool.
 - Gravity may act in any direction, because the mechanism moves. The whole weight counts as both tension and shear, and each moment is taken at its worst direction about the center of the screws.
-- A motor held by the joint adds its torque: the one stated for it, or its rating.
+- A motor held by the joint adds its torque: the one stated for it, or its rating. What a motor has to give at the joint it drives is a separate check: see [motor torque](motor-torque.md).
 - Parts with no known mass are listed and left out, and the title says the load is only partly known. So is bending on screws in a single line.
 
 Preload, friction, fatigue, impact, joint stiffness and the strength of threads and parts are not checked. A joint is not sized when nothing is grounded, when it is also held another way, or when what is behind it is not modeled; the proposal says which.

@@ -64,7 +64,7 @@ import { ChecksPanel } from '../checks/ChecksPanel';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { markedComponents, runChecks } from '../checks/run';
 import type { CheckMarkData } from '../checks/CheckMark';
-import type { CheckedPart, ShowTarget } from '../checks/types';
+import type { CheckedPart, ShowTarget, StatedNeed } from '../checks/types';
 import { ProcessPanel } from './ProcessPanel';
 import { PrintFilePanel } from '../print/PrintFilePanel';
 import type { SlicerApi } from '../print/slicerApi';
@@ -818,15 +818,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }),
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
   ].join() : '';
+  const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
   const checkReport = useMemo(() => activeDocument ? runChecks({
     document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, safetyFactor,
-    stated: statedNeeds(activeDocument, charter), facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
+    stated: statedFor, facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
     unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
     solvedRun: study => solvedRun(activeDocument.id, study),
   }) : null,
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [activeDocument, charter, system, library.view, safetyFactor.value, solver.states, checkStamp]);
+  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp]);
   const componentChecks = useMemo(() => checkReport ? markedComponents(checkReport) : new Map<string, CheckMarkData>(), [checkReport]);
   // A node stands for the components placed for it; it is marked as the worst of them.
   const nodeChecks = new Map(treeParts.flatMap(({ entry, model }) => {
@@ -849,6 +850,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         modeling.setStudying({ instanceId: target.instanceId });
         break;
       case 'ratings':
+        openParts('check');
+        break;
+      case 'motor':
+        modeling.select({ kind: 'solid', id: target.instanceId });
         openParts('check');
         break;
       case 'setup': {
@@ -1192,7 +1197,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
-        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} />
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates}
+        motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}

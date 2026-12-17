@@ -1,0 +1,49 @@
+# Motor torque
+
+A motor in an assembly says which joint it drives. The app then works out the torque that joint needs, from the design, and judges the motor through a gear ratio. It is a rough static estimate that answers one question: can this motor, through this reduction, move this joint at all. It is not a dynamic simulation, and the result says so.
+
+The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md).
+
+## Saying which joint a motor drives
+
+Standard parts, **Check**, select the motor: **What it drives** holds
+
+| Field | Meaning |
+| --- | --- |
+| Joint it drives | One of the assembly's turning joints (revolute and cylindrical mates). A sliding joint pushes rather than turns, and is not worked out here. |
+| Gear ratio | Output turns per motor turn, 1 or more. `30` and `30:1` both read as thirty. 1 is direct drive. |
+| Gearbox efficiency | The share of torque the gearbox passes on, default 90%. It applies above 1:1 only: a direct drive loses nothing. |
+
+**Check motor torque** records the answer with the drive. The drive is kept on the motor's component, in its `metadata.motorDrive` (`mateId`, `gearRatio`, `efficiency` and what was `checked`), so it travels with the design and saves with it. Leave the motor's own Torque field above it empty: that field is a number you type for a motor, which this replaces with a worked-out one.
+
+## What the joint needs
+
+All three parts are worked out about the joint's axis, in the joint's own frame, from what is beyond the joint: the component it turns and everything that hangs from it through mates.
+
+1. **Weight beyond the joint, at its worst pose.** Each component's mass (the weight it shows, with its basis: solid, printed estimate, published or measured; see [weights](weights.md)) times its centre's distance from the axis, added as vectors, times g. The lever is taken to be level, the worst pose of the joint turning. A joint drawn with a vertical axis, where weight turns nothing in that pose, is still worked out level, in case it is mounted another way, and the result says so. The other joints beyond are taken at their saved pose.
+2. **The payload at its reach.** The brief's payload times g times its distance from the axis. That distance is the farthest corner of what is beyond the joint, or, at the base of the chain, the stated reach where that is longer. The result says which.
+3. **An allowance to speed the move up.** The moment of inertia of what is beyond the joint (point masses, and the payload at its reach) times an angular acceleration worked out from the cycle time: one move takes half of the cycle, speeding up for half of it and slowing down for the other half, `α = 16 × span / cycle²`. The span is the drive's angle range on the joint, else its limits, else a quarter turn, said as assumed. The cycle time is the stated one, else 5 s, said as assumed. The speed the joint must reach is the drive's turning speed where one is set, else the peak of that move.
+
+The required torque is the sum, multiplied by the project's required safety factor (default 2, kept in the project charter and set in the Checks panel; a higher factor stated on the motor is used instead). The Drive of a mate (Angle range and Turning speed, in its panel) is what the check reads.
+
+## What the motor gives
+
+Its published torque rating (holding, continuous, stall: the rating's own label is quoted) times the gear ratio times the gearbox efficiency, against the required torque. Where the library rates a speed, the output speed (rated speed over ratio) must also reach the speed the move needs. Steppers publish none, so their speed is not checked, and the result says so.
+
+A part beyond the joint with no mass yet is named and left out. A total with parts left out is only a floor, so a motor that would hold is then Not checked, never Pass; a motor that fails with them left out fails.
+
+## What it answers
+
+The result in the panel, and the row in the Checks panel, say Pass, Fail, Not checked or Out of date, with the figures: each of the three parts, the safety factor, the motor's torque through the ratio and how much is to spare or short. A fail names the smallest reduction that would carry it. Under it, **Library motors that carry it** lists every library motor with the smallest ratio of 1, 3, 5, 10, 15, 20, 30, 50 or 100 that carries both torque and speed, with the torque and speed it then gives, those with a rated speed first.
+
+The Checks row bears on the payload, the cycle time and the safety factor, so those needs read Pass or Fail from it. It does not bear on reach, which only sets the lever.
+
+**Out of date.** The check is recorded when you press the button. A fingerprint of the figures it rests on (the three torques, the speed, the motor, the joint, the ratio and efficiency) is kept with it. When the mass of a part, the payload, the reach, the cycle time, the joint's range or speed, the geometry or the gearing change, the figures no longer match and the row reads Out of date until you check again. A change to the required safety factor only changes the verdict, so it does not.
+
+## Not done here
+
+- Full dynamics: friction, backlash, damping, the torque-speed curve of the motor (a stepper's torque falls as it speeds up), and gearbox inertia.
+- The weight of the motor itself, and of the reduction, on the joint beyond.
+- Sliding joints, and joints in a closed loop of mates.
+- A reducer library. Gear ratios are the user's, from a fixed ladder when listing what passes.
+- Choosing the motor's joint from where it sits; the user says it.

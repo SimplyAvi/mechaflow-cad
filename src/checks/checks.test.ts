@@ -107,8 +107,10 @@ describe('needs', () => {
   });
 
   it('holds a standard part with no stated load Not checked, not Pass', () => {
-    const report = runChecks(input(withMotor(undefined)));
-    expect(report.checks.map(item => [item.id, item.state])).toEqual([['rating:none', 'not-checked']]);
+    const assembly = withMotor(undefined);
+    const report = runChecks(input(assembly));
+    // The motor also says it has no joint: what it must deliver is not worked out.
+    expect(report.checks.map(item => [item.id, item.state])).toEqual([['rating:none', 'not-checked'], [`motor:${assembly.instances[0].id}`, 'not-checked']]);
     expect(report.toFix).toBe(0);
   });
 });

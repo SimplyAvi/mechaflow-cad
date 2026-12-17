@@ -233,7 +233,7 @@ const driveKeys = (dof: Dof) => isRotation(dof)
 /** One drive entry per sort of freedom: a planar mate's two slides share theirs. */
 const driveDofs = (dofs: Dof[]): Dof[] => dofs.filter((dof, i) => dofs.findIndex(other => isRotation(other) === isRotation(dof)) === i);
 
-/** What a driven joint has to do. It is recorded for choosing a motor later; none is chosen here. */
+/** What a driven joint has to do. A motor that drives it is checked against it (see `library/motorTorque.ts`). */
 function DriveForm({ mate, units, assembling }: { mate: Mate; units: AuthoringUnit; assembling: Assembling }) {
   const dofs = driveDofs(mateDofs(mate.kind));
   const [text, setText] = useState<Partial<Record<Dof, DriveText>>>(() => Object.fromEntries(dofs.map(dof => {
@@ -265,7 +265,7 @@ function DriveForm({ mate, units, assembling }: { mate: Mate; units: AuthoringUn
   };
   return <form className="drive-form" aria-label="Drive" onSubmit={apply}>
     <h3>Drive</h3>
-    <p className="panel-note">What the joint has to do, for sizing a motor later. All fields are optional.</p>
+    <p className="panel-note">What the joint has to do. A motor that drives it is checked against the angle range and the speed. All fields are optional.</p>
     {dofs.map(dof => {
       const keys = driveKeys(dof), unit = unitOf(dof, units);
       const field = (key: keyof DriveText, label: string, name: string) => <label>{label}
