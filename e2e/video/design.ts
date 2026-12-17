@@ -1,8 +1,8 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
 import { documentCommand, expectRecorded, featureTree, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
-import { beat, rest, said, scrollThrough, type, type Actions } from './film';
-import { armPlanSize } from './plan';
+import { beat, rest, said, scrollAlong, scrollThrough, type, type Actions } from './film';
+import { armPlanCounts, armPlanParts, armPlanSize } from './plan';
 
 const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 1 kg payload, 0.5 m reach, budget 300 euros';
 const sentence = 'An industrial pick-and-place arm with a two-finger gripper, 1 kg payload, 0.5 m reach';
@@ -23,12 +23,16 @@ export const design: Actions = {
     },
   },
   S02: {
-    actions: async ({ page }) => {
+    actions: async ({ page, expect }) => {
       await page.getByRole('button', { name: /^Switch project/ }).click();
       await page.getByRole('menuitem', { name: 'New project…' }).click();
       const dialog = page.getByRole('dialog', { name: 'New project' });
       await type(dialog.getByRole('textbox', { name: 'Project name' }), project);
       await type(dialog.getByRole('textbox', { name: 'Project purpose' }), purpose);
+      // The box the narration points out is there, and left unticked: nothing is said about how any part is made.
+      const printEverything = dialog.getByRole('checkbox', { name: 'I will 3D print every part I make' });
+      await printEverything.hover();
+      await expect(printEverything).not.toBeChecked();
       await beat(page);
       await dialog.getByRole('button', { name: 'Create project' }).click();
     },
@@ -72,7 +76,7 @@ export const design: Actions = {
     actions: async ({ page }) => {
       const proposed = page.getByRole('region', { name: /proposed (part|system) tree/i });
       await beat(page, 1500);
-      await scrollThrough(page, proposed, 900, 700);
+      await scrollAlong(page, proposed, 0.1, 0.7);
       const all = proposed.getByRole('button', { name: /^Accept all \d+$/ });
       await all.scrollIntoViewIfNeeded();
       await said(page, 0.85);
@@ -82,14 +86,31 @@ export const design: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(await treeNode(page, 'Base plate')).toBeVisible();
-      // The electronics are in the plan, some to buy and some to make, and the plan has as many parts as the narration says and the later episodes count against.
-      for (const [name, kind] of [['Controller', 'Standard'], ['Yaw motor driver', 'Standard'], ['Emergency stop', 'Standard'], ['Electronics plate', ''], ['Cable harness', '']] as const) {
-        const row = await treeNode(page, name);
-        await expect(row).toBeVisible();
-        if (kind) await expect(row).toContainText(kind); else await expect(row).not.toContainText('Standard');
-      }
-      await expect(page.getByRole('tabpanel', { name: 'Plan' })).toContainText(`${armPlanSize()} planned parts`);
       await expect(page.getByRole('status').filter({ hasText: `Saved ${assembly}` })).toBeVisible();
+    },
+  },
+  S05b: {
+    actions: async ({ page, expect }) => {
+      await page.getByRole('tab', { name: 'Plan' }).click();
+      const plan = page.getByRole('tabpanel', { name: 'Plan' });
+      // The count is said first, while it is at the top of the plan.
+      await expect(plan.getByText(/planned parts:/)).toBeInViewport();
+      await said(page, 0.22);
+      await scrollAlong(page, plan, 0.22, 0.92);
+    },
+    check: async ({ page, expect }) => {
+      const plan = page.getByRole('tabpanel', { name: 'Plan' });
+      const { standard, made } = armPlanCounts();
+      // The plan has as many parts as the narration says here and the later episodes count against, some to buy and some to make.
+      await expect(plan.getByText(/planned parts:/)).toHaveText(`${armPlanSize()} planned parts: ${standard} standard, ${made} to make.`);
+      // Each part of the groups the narration names is in the plan, and is marked standard only where it is a part to buy.
+      for (const part of armPlanParts().filter((entry) => ['Wrist', 'Gripper', 'Electrical'].includes(entry.group))) {
+        const row = await treeNode(page, part.name);
+        await expect(row, part.name).toBeVisible();
+        if (part.standard) await expect(row, part.name).toContainText('Standard'); else await expect(row, part.name).not.toContainText('Standard');
+      }
+      // The list ends on screen with the last of the electronics.
+      await expect(await treeNode(page, 'Cable harness')).toBeInViewport();
     },
   },
   S06: {

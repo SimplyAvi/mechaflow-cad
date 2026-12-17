@@ -80,6 +80,31 @@ export const said = async (page: Page, fraction: number): Promise<void> => {
   if (recording && wait > 0) await page.waitForTimeout(wait);
 };
 
+/**
+ * Scrolls a long list from its top to its end at the pace of the narration, between the fractions of the line given, so each
+ * part of the list is on screen as the words reach it. The list is `over` or what scrolls inside it or around it; it is moved
+ * itself, so the page behind it never moves when the list ends.
+ */
+export const scrollAlong = async (page: Page, over: Locator, from: number, to: number): Promise<void> => {
+  await over.hover();
+  const list = await over.evaluateHandle((element) => {
+    const scrolls = (candidate: Element): boolean => candidate.scrollHeight > candidate.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(candidate).overflowY);
+    const range = (candidate: Element): number => candidate.scrollHeight - candidate.clientHeight;
+    const inside = [...element.querySelectorAll('*')].filter(scrolls).sort((a, b) => range(b) - range(a))[0];
+    let around: Element | null = element;
+    while (around && !scrolls(around)) around = around.parentElement;
+    return inside ?? around ?? element;
+  });
+  const left = () => list.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+  const steps = Math.max(1, Math.ceil(await left() / 120));
+  for (let step = 0; step < steps && await left() > 0; step++) {
+    await said(page, from + (to - from) * step / steps);
+    await list.evaluate((element) => element.scrollBy({ top: 120, behavior: 'smooth' }));
+    await beat(page, 60);
+  }
+  await list.dispose();
+};
+
 const narrationSeconds = (id: string): number => {
   const file = join(outputDirectory, 'narration', `${id}.wav`);
   if (!existsSync(file)) throw new Error(`No narration for ${id}. Run scripts/video/narrate.py first.`);
