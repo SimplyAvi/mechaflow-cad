@@ -117,7 +117,7 @@ A mate's freedom is the motion of the second end's frame seen from the first. No
 | `planar` | translation in X and Y and rotation about Z |
 | `unspecified` | records a connection and constrains nothing |
 
-`limits.translationMm` applies to each translation and `limits.rotationRad` to the rotation. A `static` joint (below) is held where it is, and counts no degree of freedom. A mate whose ends record no `frame` sits at the first end's port frame, else the second's, else the second instance's origin about Z, and keeps the placement it was saved with. `src/precision/mates.ts` solves open chains only: components joined in a loop, or two grounded components joined by mates, keep their saved placement. Nothing checks for collisions.
+`limits.translationMm` applies to each translation and `limits.rotationRad` to the rotation. A `static` joint (below) is held where it is, and counts no degree of freedom. A mate whose ends record no `frame` sits at the first end's port frame, else the second's, else the second instance's origin about Z, and keeps the placement it was saved with. `src/precision/mates.ts` solves open chains only: components joined in a loop, or two grounded components joined by mates, keep their saved placement. Mates do not check for collisions; the [fit check](assembly-fit.md) judges the placed result afterwards.
 
 ### Motion
 

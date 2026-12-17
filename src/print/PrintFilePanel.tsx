@@ -3,6 +3,7 @@
  * slicing it there. */
 
 import { useUnits } from '../units/UnitsContext';
+import type { ExportNote } from '../checks/exportNotes';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPrintSetup, type PartDocument } from '../precision/documents';
 import { directionText, estimatePrint, hoursText } from '../precision/printing';
@@ -193,8 +194,10 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce }:
   </>;
 }
 
-export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlicerApi, announce, onExported, onSetup, onClose }: {
+export function PrintFilePanel({ part, notes = [], meshSolid, locked, createApi = createSlicerApi, announce, onExported, onSetup, onClose }: {
   part: PartDocument;
+  /** What is unchecked or failing about the part and the assemblies that use it. The file is made regardless. */
+  notes?: ExportNote[];
   meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>;
   /** A sketch is in progress, so the part is between shapes. */
   locked: boolean;
@@ -249,6 +252,12 @@ export function PrintFilePanel({ part, meshSolid, locked, createApi = createSlic
             </p>
             {isPrintSetup(setup) && <button type="button" className="print-link" onClick={onSetup}>Change which way up</button>}
             {locked && <p className="study-reason">Finish the sketch to see its change here.</p>}
+
+            {notes.length > 0 && <section className="export-notes" aria-label="Before you print" role="status">
+              <h3>Before you print</h3>
+              <ul>{notes.map(note => <li key={note.text} className={`is-${note.state}`}>{note.text}</li>)}</ul>
+              <p className="study-reason">The file is still made. This only says what has not been shown to be right.</p>
+            </section>}
 
             <h3>Mesh check</h3>
             <MeshChecks file={built.file} />

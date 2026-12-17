@@ -73,6 +73,16 @@ describe('the print file of a part in the workspace', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+  it('says what has not been checked about the part before it is saved, and saves it anyway', async () => {
+    await bracket();
+    await openPanel();
+    const notes = panel().getByRole('status', { name: 'Before you print' });
+    expect(notes).toHaveTextContent(/Nothing has been checked about this design yet|have not been made/);
+    expect(notes).toHaveTextContent('The file is still made.');
+    fireEvent.click(panel().getByRole('button', { name: 'Download 3MF' }));
+    await waitFor(() => expect(downloads.map(item => item.name)).toEqual(['Part 1.3mf']));
+  });
+
   it('checks the mesh, saves both formats and hands the STL to PrusaSlicer', async () => {
     const api = slicer();
     await bracket(api);

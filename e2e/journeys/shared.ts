@@ -1548,6 +1548,106 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
   },
 });
 
+/** Two components of a new assembly, side by side with a gap, for the fit and export steps. */
+const insertTwo = async (context: StepContext, assembly: string, parts: [LinkSpec, LinkSpec]): Promise<void> => {
+  const { page } = context;
+  await openWorkspace(context);
+  await documentCommand(page, 'New assembly').click();
+  await nameDocument(context, assembly);
+  await documentCommand(page, 'Insert component').click();
+  const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+  for (const part of parts) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+};
+/** Put the middle of the second component on the middle of the first, so they share the same place. */
+const centerOn = async ({ page }: StepContext, [base, moving]: [LinkSpec, LinkSpec]): Promise<void> => {
+  await ribbonTab(page, 'Assembly');
+  await documentCommand(page, 'Mate').click();
+  const form = page.getByRole('region', { name: 'New mate' });
+  await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: base.name });
+  await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: 'Center' });
+  await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: moving.name });
+  await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: 'Center' });
+  await form.getByRole('button', { name: 'Create mate' }).click();
+};
+
+/** Parts that are not clear of each other are flagged before anything is made from them: a clean
+ * assembly passes, a mate that puts one part inside another makes the result Out of date, checking
+ * again fails it with both parts named, and Show me marks it in the assembly. */
+export const assemblyFit = (id: string, assembly: string, parts: [LinkSpec, LinkSpec]): Step => ({
+  id: `${id}.assembly-fit`,
+  title: 'Parts that overlap are flagged with Show me, a clean assembly passes, and the result goes Out of date when a mate changes',
+  run: async (context) => {
+    const { page, expect } = context;
+    const [first, second] = parts;
+    await insertTwo(context, assembly, parts);
+    await ribbonTab(page, 'Analyze');
+    // Before anyone asks, the Checks panel says it has not been looked at.
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    await expect(checks.getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'Parts fit together' })).toContainText('Not checked');
+
+    await documentCommand(page, 'Check fit').click();
+    const panel = page.getByRole('region', { name: 'Assembly fit' });
+    const list = panel.getByRole('list', { name: 'Fit' });
+    await expect(list).toContainText(/Parts fit together\s*Pass/);
+    await expect(list).toContainText('2 parts compared');
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).not.toHaveAttribute('data-fit-marks', /.+/);
+
+    // A mate that puts one on the other changes the assembly, so the answer no longer stands.
+    await centerOn(context, parts);
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const row = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'Parts fit together' });
+    await expect(row).toContainText('Out of date');
+
+    await documentCommand(page, 'Check fit').click();
+    const found = page.getByRole('region', { name: 'Assembly fit' }).getByRole('list', { name: 'Fit' }).getByRole('listitem').filter({ hasText: `${first.name} and ${second.name} overlap` });
+    await expect(found).toContainText('Fail');
+    await expect(found).toContainText(/share .* of material/);
+    await expect(found).toContainText('Suggested fix');
+    await found.getByRole('button', { name: /^Show me/ }).click();
+    await expect(found.getByRole('button', { name: /^Show me/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewport).toHaveAttribute('data-fit-marks', '1');
+    // The same finding is in the Checks panel, on the parts' rows of the tree.
+    await expect((await featureTree(page)).getByRole('button', { name: new RegExp(`^${second.name}`) })).toHaveAccessibleDescription(/Fail/);
+    await documentCommand(page, 'Undo').click();
+    await saveDocumentNamed(context, assembly);
+    await leaveWorkspace(context);
+  },
+});
+
+/** The assembly leaves as one STEP file with every part named and in place, beside the part mesh.
+ * Its panel says what is unchecked or failing, and the file is made all the same. */
+export const assemblyExport = (id: string, assembly: string, parts: [LinkSpec, LinkSpec]): Step => ({
+  id: `${id}.assembly-export`,
+  title: 'The whole assembly exports as a STEP file with its parts named and in place, and the export warns without blocking',
+  run: async (context) => {
+    const { page, expect } = context;
+    await insertTwo(context, assembly, parts);
+    await centerOn(context, parts);
+    await ribbonTab(page, 'Analyze');
+    await documentCommand(page, 'Check fit').click();
+    const panel = page.getByRole('region', { name: 'Assembly fit' });
+    await expect(panel.getByRole('list', { name: 'Fit' })).toContainText('Fail');
+
+    const notes = panel.getByRole('status').filter({ hasText: 'Before you send this on' });
+    await expect(notes).toContainText(/1 check fails: .* overlap/);
+    const save = panel.getByRole('button', { name: /STEP$/ });
+    await expect(save).toBeEnabled();
+    const download = page.waitForEvent('download');
+    await save.click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe(`${assembly}.step`);
+    const step = readFileSync((await saved.path())!, 'utf8');
+    expect(step.startsWith('ISO-10303-21;')).toBe(true);
+    for (const part of parts) expect(step, `${part.name} is in the file`).toContain(`'${part.name}'`);
+    await expect(panel).toContainText('2 components are in');
+    await leaveWorkspace(context);
+  },
+});
+
 export const featureHistory = (id: string, part: string): Step => ({
   id: `${id}.feature-history`,
   title: `Model ${part} as a sketch and extrude in the new workspace`,

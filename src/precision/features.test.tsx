@@ -200,7 +200,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
-    expect(groups()).toMatchObject({ Check: ['Checks', 'Size fasteners'] });
+    expect(groups()).toMatchObject({ Check: ['Checks', 'Check fit', 'Size fasteners'] });
   });
 
   it('starts a sketch with the tool picked on the Sketch tab', async () => {

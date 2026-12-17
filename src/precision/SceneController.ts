@@ -12,6 +12,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
+import { fitMarkers, type FitView } from './fitMarkers';
 import { centerOfMassMarker, connectorMarker, jointMarker } from './markers';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
@@ -144,6 +145,7 @@ export class SceneController {
   private jointSpec: DragJoint | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
   private wiring: Group | null = null;
+  private fitView: Group | null = null;
   private connectors: Group[] = [];
   private width = 1;
   private height = 1;
@@ -366,11 +368,37 @@ export class SceneController {
     this.wiring = this.replaceMarker(this.wiring, group.children.length ? group : null);
   }
 
+  /** Mark what does not fit, or nothing. It stands where the assembly is, so it is hidden while exploded. */
+  setFit(view: FitView | null): void {
+    this.fitView = this.replaceMarker(this.fitView, view && (view.overlaps.length || view.holes.length) ? fitMarkers(view) : null);
+    if (this.fitView) this.fitView.visible = this.explosion === 0;
+    // What is marked, for a test to read: the regions and hole rings drawn.
+    if (view?.overlaps.length || view?.holes.length) this.canvas.dataset.fitMarks = String((view?.overlaps.length ?? 0) + (view?.holes.length ?? 0));
+    else delete this.canvas.dataset.fitMarks;
+  }
+
+  /** Bring a region of the world into view, with room around it, keeping the viewing direction. */
+  frameRegion(bounds: [Vec3, Vec3]): void {
+    const box = new Box3(new Vector3(...bounds[0]), new Vector3(...bounds[1]));
+    // Room around it, so the parts it is between can be seen.
+    const margin = Math.max(15, box.getSize(new Vector3()).length() * 0.4);
+    box.expandByScalar(margin);
+    const covered = this.covered();
+    this.controls.target.copy(fitCamera(this.camera, box, (this.width - covered.right) / (this.height - covered.bottom)));
+    const perPixel = (this.camera.top - this.camera.bottom) / (this.height - covered.bottom);
+    this.camera.right += covered.right * perPixel;
+    this.camera.bottom -= covered.bottom * perPixel;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.fitted = false;
+    this.invalidate();
+  }
+
   private replaceMarker(old: Group | null, next: Group | null): Group | null {
     if (old) {
       this.scene.remove(old);
       old.traverse(object => {
-        if (!(object instanceof Mesh)) return;
+        if (!(object instanceof Mesh || object instanceof LineSegments)) return;
         object.geometry.dispose();
         (object.material as MeshBasicMaterial).dispose();
       });
@@ -577,6 +605,7 @@ export class SceneController {
       this.explosion = animationProgress(from, target, performance.now() - start, this.reducedMotion.matches);
       this.meshes.forEach((mesh, i) => mesh.position.fromArray(displayPosition(this.parts[i], this.explosion)));
       this.updateJointMarker();
+      if (this.fitView) this.fitView.visible = this.explosion === 0;
       // Keep separating parts in frame, unless the user has taken over the camera.
       if (this.fitted) this.fit();
       else this.invalidate();

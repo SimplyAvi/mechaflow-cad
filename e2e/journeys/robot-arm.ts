@@ -71,6 +71,8 @@ export const robotArm: Journey = {
     shared.designTree('arm', 'Arm linkage', chain),
     shared.motionSemantics('arm', 'Arm linkage', 'Base', 'Shoulder', 'Driven'),
     shared.dragMates('arm', 'Drag and snap', [links[0]!, links[1]!]),
+    shared.assemblyFit('arm', 'Fit check', [links[0]!, links[1]!]),
+    shared.assemblyExport('arm', 'Fit export', [links[0]!, links[1]!]),
     shared.modelTreeNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, { name: 'Base plate', size: [120, 100, 12] }),
     shared.gripperTree('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,

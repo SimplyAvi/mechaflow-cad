@@ -16,11 +16,11 @@ const summaryText = (report: ChecksReport): string => {
   return parts.join(' · ');
 };
 
-function StateTag({ state }: { state: CheckEntry['state'] }) {
+export function StateTag({ state }: { state: CheckEntry['state'] }) {
   return <span className={`check-state is-${state}`}><span className="check-glyph" aria-hidden="true" />{stateLabels[state]}</span>;
 }
 
-interface RowProps {
+export interface RowProps {
   title: string;
   state: CheckEntry['state'];
   why: string;
@@ -31,11 +31,13 @@ interface RowProps {
   onShow: (target: ShowTarget) => void;
   meta?: string;
   source?: string;
+  /** The thing it shows is the one on screen now. */
+  pressed?: boolean;
   children?: React.ReactNode;
 }
 
-function Row({ title, state, why, fix, remedies, onRemedy, show, onShow, meta, source, children }: RowProps) {
-  return <li className={`check-row is-${state}`}>
+export function Row({ title, state, why, fix, remedies, onRemedy, show, onShow, meta, source, children, pressed }: RowProps) {
+  return <li className={`check-row is-${state}${pressed ? ' is-shown' : ''}`}>
     <div className="check-head">
       <h4>{title}</h4>
       <StateTag state={state} />
@@ -49,7 +51,7 @@ function Row({ title, state, why, fix, remedies, onRemedy, show, onShow, meta, s
     {children}
     <div className="check-actions">
       {source && <span className="check-source">{source}</span>}
-      <button type="button" aria-label={`Show me: ${title}`} onClick={() => onShow(show)}>Show me</button>
+      <button type="button" aria-label={`Show me: ${title}`} aria-pressed={pressed} onClick={() => onShow(show)}>Show me</button>
     </div>
   </li>;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createWorkerKernel, type GeometryKernel } from '../kernel/client';
-import type { KernelEvaluation, KernelPart, MeshTolerance } from '../kernel/types';
+import type { AssemblyComponent, AssemblyEvaluation, AssemblyOptions, KernelEvaluation, KernelPart, MeshTolerance } from '../kernel/types';
 
 /** A part to rebuild, and whose picture it replaces while it is being rebuilt. */
 export interface KernelJob { id: string; part: KernelPart }
@@ -77,6 +77,8 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
     drawSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { drawing: true }),
     /** The solid with its views and its STEP file, built fresh for a quote packet. */
     packetSolid: (part: KernelPart): Promise<KernelEvaluation> => get().evaluate(part, { drawing: true, step: true }),
+    /** An assembly built where its parts stand, compared or written out as one STEP file. Built fresh, not cached. */
+    evaluateAssembly: (components: AssemblyComponent[], options: AssemblyOptions): Promise<AssemblyEvaluation> => get().evaluateAssembly(components, options),
     /** Check a candidate before it is applied to a document. */
     async check(part: KernelPart): Promise<KernelEvaluation> {
       const evaluation = await get().evaluate(part);
