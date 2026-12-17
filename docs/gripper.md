@@ -4,6 +4,8 @@ A parallel-jaw gripper is designed as parts of the arm's own assembly, not drawn
 
 The industrial-arm and robot-gripper templates (version 2) plan these parts: *Tool flange* in the wrist, and in the *Gripper* group *Gripper body*, *Finger drive* (*Gripper actuator*, *Drive pinion*, *Drive bearing*), *Left jaw*, *Right jaw*, and the two pads. The arm plans 27 parts, so the assembly's weight says `Counts 7 of 27 planned parts` once the forearm, flange, body, pinion, two jaws and servo are placed ([weights](weights.md)). The robot gripper's *Drive linkage* is now the *Drive pinion*, a rack-and-pinion drive being what the plan builds.
 
+![The gripper in the arm's hand: flange, body, servo, pinion and two jaws, with the grasp point set between the jaws](screenshots/gripper-in-hand-1440x900.png)
+
 ## Making it
 
 1. Model and place the parts from the plan, as for any node. Put clearance holes (Ø4.5 mm for M4) through the forearm and the flange where they meet.

@@ -3654,6 +3654,8 @@ export const gripperInHand = (id: string, sentence: string, kind: RegExp): Step 
     await grasp.getByRole('button', { name: 'Set between the jaws' }).click();
     await expect(grasp).toContainText(/Set between the jaws, at /);
     await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-grasp-point', /^-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+    // The motion labels would cover the ring where the point is drawn.
+    await page.getByRole('checkbox', { name: 'Show motion labels' }).uncheck();
     await page.screenshot({ path: context.outputPath('gripper-coupled.png') });
     // The wrist screws are proposed for the holes the flange shares with the forearm, and added when accepted.
     await documentCommand(page, 'Add fasteners').click();

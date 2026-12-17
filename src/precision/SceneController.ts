@@ -293,7 +293,7 @@ export class SceneController {
     const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
     this.joint?.scale.setScalar(millimetresPerPixel * 34);
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
-    this.graspPoint?.scale.setScalar(millimetresPerPixel * 16);
+    this.graspPoint?.scale.setScalar(millimetresPerPixel * 22);
     this.overlay?.peak.scale.setScalar(millimetresPerPixel * 6);
     this.markLayer.update(this.camera, millimetresPerPixel, this.width, this.height);
     for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
