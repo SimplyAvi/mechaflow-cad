@@ -2,7 +2,13 @@
 /* Library motors as wire endpoints: the pins and lead exit they carry, and a run from a
  * controller to one in the Wiring panel's connectors, the harness bill of materials and
  * the WireViz file. */
-import { describe, expect, it } from 'vitest';
+import { OcctKernel } from 'occt-wasm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { evaluateAssembly } from '../kernel/assembly';
+import { evaluatePart } from '../kernel/evaluate';
+import { kernelPart } from '../kernel/types';
+import type { Rebuilt } from '../precision/partSolid';
+import { checkWires } from '../precision/wireFit';
 import { assemblyOf, plate } from '../test/wiringFixtures';
 import { resolvePart, type AssemblyDocument } from '../precision/documents';
 import { billOfMaterials, bomCsv, harnessOf, wireVizYaml } from '../precision/harness';
@@ -168,5 +174,23 @@ describe('a run from the controller to a library motor (W4)', () => {
     const wired = connectPins(assembly, ['SIGNAL', 'V+', 'GND'].map(pin => [{ instanceId: a.instanceId, portId: a.portId, pin }, { instanceId: b.instanceId, portId: b.portId, pin }]));
     expect(wired.nets.map(net => [net.name, net.signal])).toEqual([['SIGNAL', 'signal'], ['V+', 'power'], ['GND', 'ground']]);
     expect(check(wired)[0].cutMm).toBeGreaterThan(0);
+  });
+});
+
+describe('a run to a library motor against the solids of the parts', () => {
+  let kernel: OcctKernel;
+  beforeAll(async () => { kernel = await OcctKernel.init(); });
+  const rebuilt: Rebuilt = part => {
+    const { solid } = evaluatePart(kernel, kernelPart(part));
+    return solid ? { solid, revision: part.versionId } : null;
+  };
+
+  it('does not count the motor’s own body as in the way of the wire that leaves it', async () => {
+    const wired = wiredStepper();
+    const kernelFor = { evaluateAssembly: async (...args: Parameters<typeof evaluateAssembly> extends [unknown, ...infer Rest] ? Rest : never) => evaluateAssembly(kernel, ...args) };
+    const result = await checkWires(kernelFor, wired, rebuilt);
+    expect(result.unbuilt).toEqual([]);
+    expect(result.runs).toHaveLength(1);
+    expect(result.runs[0].crossings.filter(crossing => crossing.kind === 'blocked')).toEqual([]);
   });
 });
