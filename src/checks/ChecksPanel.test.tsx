@@ -18,7 +18,7 @@ const report: ChecksReport = {
 };
 
 const panel = (props: Partial<Parameters<typeof ChecksPanel>[0]> = {}) => render(<ChecksPanel report={report} parts={[]} partChecks={new Map()} assembly
-  safetyFactor={{ value: 2, basis: 'default' }} canSetSafetyFactor onSafetyFactor={() => {}} onShow={() => {}} onShowFace={() => {}} onOpenPart={() => {}} onClose={() => {}} {...props} />);
+  safetyFactor={{ value: 2, basis: 'default' }} canSetSafetyFactor onSafetyFactor={() => {}} onShow={() => {}} onShowFace={() => {}} onOpenPart={() => {}} onRemedy={() => {}} onClose={() => {}} {...props} />);
 
 describe('the Checks panel', () => {
   it('says each state in words, with why, a fix and a way to show it', () => {

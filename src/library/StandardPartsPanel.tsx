@@ -20,6 +20,7 @@ import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
+import { jointsOf, misfits, threads, type Joint } from './joints';
 import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
@@ -50,6 +51,8 @@ interface Props {
   onReview: () => void;
   /** What a motor's torque is worked out from: the stated needs, the solids, and the required safety factor. */
   motor: Omit<MotorContext, 'library'>;
+  /** Put a change of screw size, with its holes, hardware and drawings, in the review queue. */
+  onChangeScrews: (jointIds: string[], thread: string) => void;
 }
 export interface Choosing { nodeId: string; name: string; itemIds: string[] }
 
@@ -350,15 +353,52 @@ function VerdictTag({ verdict }: { verdict: Verdict }) {
   return <span className={`parts-verdict is-${verdict}`}><span aria-hidden="true" />{verdictLabels[verdict]}</span>;
 }
 
-function CheckView({ assembly, placed, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onRemove }: {
+/** The joint a screw is in, with the way to change its size: one review for the holes, the hardware and the drawings. */
+function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Joint[]; locked: boolean; onChange: (jointIds: string[], thread: string) => void }) {
+  const units = useUnits();
+  const id = useId();
+  const [thread, setThread] = useState(joint.thread);
+  const [all, setAll] = useState(false);
+  const bad = misfits(joint);
+  const holes = joint.holes.map(hole => `a Ø${units.text('length', hole.diameterMm)} hole in ${hole.partName}`);
+  const hardware = [...joint.washers, ...joint.nuts].map(entry => entry.instance.name);
+  const same = thread === joint.thread && bad.length === 0;
+  return <section className="parts-joint" aria-labelledby={`${id}-title`}>
+    <h4 id={`${id}-title`}>Joint</h4>
+    <p className="parts-basis">
+      {joint.holes.length ? `Through ${holes.join(', ')}.` : 'No hole of your own parts lies on this screw.'}
+      {hardware.length > 0 && ` With ${hardware.join(' and ')}.`}
+      {bad.length > 0 && <strong> Does not fit: see Checks.</strong>}
+    </p>
+    <div className="parts-joint-form">
+      <label>
+        <span>Screw size</span>
+        <select value={thread} disabled={locked} onChange={event => setThread(event.target.value)}>
+          {threads.map(option => <option key={option} value={option}>{option}{units.system === 'us' && nearestUsThread(option) ? ` (nearest US ${nearestUsThread(option)!.name})` : ''}</option>)}
+        </select>
+      </label>
+      {alike.length > 1 && <label className="parts-joint-all">
+        <input type="checkbox" checked={all} disabled={locked} onChange={event => setAll(event.target.checked)} />
+        <span>All {alike.length} {joint.thread} screws like this one</span>
+      </label>}
+      <button type="button" disabled={locked || same} onClick={() => onChange(all ? alike.map(item => item.id) : [joint.id], thread)}>Review the change</button>
+    </div>
+    <p className="parts-basis">One review changes the holes in every part it joins, the washer, the nut and the drawing callouts. Nothing changes until you accept it.</p>
+  </section>;
+}
+
+function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onRemove, onChangeScrews }: {
   assembly: AssemblyDocument;
   library: PinnedView;
   motor: Omit<MotorContext, 'library'>;
   placed: Placed[]; selectedId: string | null; locked: boolean;
+  /** The screws of the assembly with what they fasten. */
+  joints: Joint[];
   onSelect: (instanceId: string) => void;
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
   onDrive: (placed: Placed, drive: MotorDrive, announcement: string) => void;
   onRemove: (placed: Placed) => void;
+  onChangeScrews: (jointIds: string[], thread: string) => void;
 }) {
   const units = useUnits();
   const [picked, setPicked] = useState<string | null>(null);
@@ -372,6 +412,7 @@ function CheckView({ assembly, placed, library, motor, selectedId, locked, onSel
     ?? placed.find(entry => entry.instance.id === selectedId) ?? placed[0];
   const item = chosen.item;
   const result = item && checkSelection(item, chosen.instance.demand);
+  const joint = joints.find(found => found.id === chosen.instance.id);
 
   return <div className="parts-scroll">
     <ul className="parts-placed" aria-label="Standard parts in this assembly">
@@ -387,6 +428,8 @@ function CheckView({ assembly, placed, library, motor, selectedId, locked, onSel
       <h3>{chosen.instance.name}</h3>
       {item && result ? <>
         <p className="parts-basis">{item.designation}. State what the design asks of this one; leave the rest empty.</p>
+        {joint && <JointSize key={`${joint.id}:${joint.thread}:${joint.holes.map(hole => hole.diameterMm).join()}`} joint={joint} locked={locked} onChange={onChangeScrews}
+          alike={joints.filter(other => other.item.itemId === joint.item.itemId)} />}
         <DemandForm key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.demand)}`} placed={{ ...chosen, item }} locked={locked} onSave={demand => onDemand(chosen, demand)} />
         {item.category === 'motor' && <MotorDriveSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
           placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(drive, announcement) => onDrive(chosen, drive, announcement)} />}
@@ -452,7 +495,7 @@ function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocum
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor }: Props) {
+export function StandardPartsPanel({ documents, open, view, onView, request, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
@@ -548,7 +591,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, sel
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
     </div>
     {view === 'check' && (placed.length
-      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onRemove={remove} />
+      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onRemove={remove} onChangeScrews={onChangeScrews} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
       ? <MaterialsView assembly={assembly} view={library.view} onDownload={download} />

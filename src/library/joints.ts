@@ -1,0 +1,333 @@
+/* Fastened joints: a screw with its washer, nut and the hole in every part it joins. A joint is read from
+ * what the screw remembers (set when Add fasteners places it), or from where its hardware sits for a design
+ * made before it did. Whether the hole and the screw agree is a fact of the design, so it is judged here and
+ * reported in the Checks panel; changing the screw or a hole is proposed as one review that moves the holes,
+ * the hardware and the drawing callouts together. See docs/standard-parts.md. */
+
+import { Euler, Vector3 } from 'three';
+import { holeCalloutText } from '../drawing/dimensions';
+import { editDocument } from '../precision/documentFile';
+import {
+  canonicalJson, identity, referenceTo, resolvePart,
+  type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartDocument, type Proposal, type Study,
+} from '../precision/documents';
+import { exportKinds, exportsOf } from '../precision/exports';
+import { poseMatrix } from '../precision/mates';
+import type { Vec3 } from '../precision/model';
+import { studiesOf, subjectOf } from '../precision/studies';
+import type { AuthoringUnit } from '../types';
+import type { LibraryItem } from './catalog';
+import {
+  holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, stacks, upward, washerFor, withHoleDiameter,
+  type Hole, type HoleRef, type JointMemory,
+} from './fasteners';
+import { holeFor, holeSizes } from './holeSizes';
+import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
+import { libraryPartDocument } from './part';
+import { itemFor, sharedView, type LibraryView } from './view';
+
+export const SCREW_RECIPE = 'screw-change';
+/** The screw sizes the library has hardware for. */
+export const threads: readonly string[] = Object.keys(holeSizes);
+
+/** The hole of one part that a joint passes through or threads into. */
+export interface JointHole {
+  /** The component the hole is in. */
+  instanceId: string;
+  /** That component's name. */
+  partName: string;
+  ref: HoleRef;
+  diameterMm: number;
+  /** What the hole is for the screw: one it passes through, or one it threads into. */
+  role: 'clearance' | 'tapped';
+}
+
+export interface Joint {
+  /** The screw's component id, which names the joint. */
+  id: string;
+  screw: AssemblyInstance;
+  item: LibraryItem;
+  thread: string;
+  washers: { instance: AssemblyInstance; item: LibraryItem }[];
+  nuts: { instance: AssemblyInstance; item: LibraryItem }[];
+  holes: JointHole[];
+  /** The screw remembers it, as opposed to being read from where its hardware sits. */
+  remembered: boolean;
+}
+
+const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
+const at = (instance: AssemblyInstance) => new Vector3(...instance.positionMm);
+const fromLine = (point: Vector3, origin: Vector3, direction: Vector3) => {
+  const offset = point.clone().sub(origin);
+  return offset.addScaledVector(direction, -offset.dot(direction)).length();
+};
+const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
+const mm = (value: number) => `${Number(value.toFixed(2))}`;
+
+/** What a hole is to a joint: one the screw threads into is narrower than the screw. */
+export const roleOf = (thread: string, diameterMm: number): JointHole['role'] =>
+  holeFor(thread, diameterMm) ?? (diameterMm < holeSizes[thread].screwMm ? 'tapped' : 'clearance');
+
+function memoryOf(instance: AssemblyInstance): JointMemory | undefined {
+  const memory = instance.metadata[JOINT] as Partial<JointMemory> | undefined;
+  return memory && Array.isArray(memory.hardware) && Array.isArray(memory.holes) ? memory as JointMemory : undefined;
+}
+
+/** Every screw of the library placed in the assembly, with what it fastens. */
+export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedView): Joint[] {
+  const placed = assembly.instances.flatMap(instance => {
+    const item = itemFor(resolvePart(assembly, instance.reference), view);
+    return item && ['screw', 'washer', 'nut'].includes(item.category) ? [{ instance, item }] : [];
+  });
+  const byId = new Map(placed.map(entry => [entry.instance.id, entry]));
+  const lines = stacks(assembly);
+  return placed.filter(entry => entry.item.category === 'screw' && entry.item.thread && holeSizes[entry.item.thread]).map(({ instance, item }): Joint => {
+    const thread = item.thread!, memory = memoryOf(instance);
+    const axis = upward(zAxis(instance)), head = at(instance);
+    const line = lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -head.dot(axis))) <= LINE_TOLERANCE_MM);
+    const here = (candidate: AssemblyInstance) => zAxis(candidate).dot(axis) ** 2 > 1 - 1e-6 && fromLine(at(candidate), head, axis) <= LINE_TOLERANCE_MM
+      && Math.abs(at(candidate).sub(head).dot(axis)) <= item.lengthMm! + 30;
+    const remembered = memory ? memory.hardware.flatMap(id => byId.get(id) ?? []) : placed.filter(entry => entry.instance.id !== instance.id && here(entry.instance));
+    const spans: { instanceId: string; ref: HoleRef }[] = memory ? memory.holes : (line?.spans ?? []).map(({ instanceId, ref }) => ({ instanceId, ref }));
+    const holes = spans.flatMap(({ instanceId, ref }): JointHole[] => {
+      const owner = assembly.instances.find(candidate => candidate.id === instanceId);
+      const hole = owner && holesOf(resolvePart(assembly, owner.reference)).find(found => holeKey(found.ref) === holeKey(ref));
+      return owner && hole ? [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, role: roleOf(thread, hole.diameterMm) }] : [];
+    });
+    return {
+      id: instance.id, screw: instance, item, thread, holes, remembered: Boolean(memory),
+      washers: remembered.filter(entry => entry.item.category === 'washer'), nuts: remembered.filter(entry => entry.item.category === 'nut'),
+    };
+  });
+}
+
+/* Whether the joint holds together */
+
+export interface Misfit { kind: 'hole' | 'hardware'; text: string; instanceId: string }
+
+/** The size a hole should be for `thread`: where the screw passes through or threads in. */
+export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSizes[thread].tapMm : holeSizes[thread].holeMm;
+
+/** What disagrees in a joint: a hole that is not a standard size for its screw, a washer or nut of another size. */
+export function misfits(joint: Joint): Misfit[] {
+  const { thread } = joint, size = holeSizes[thread];
+  const list: Misfit[] = [];
+  for (const hole of joint.holes) {
+    if (holeFor(thread, hole.diameterMm)) continue;
+    const near = hole.role === 'tapped'
+      ? `a Ø${mm(size.tapMm)} mm hole to thread into`
+      : `a Ø${mm(size.fineMm)} to ${mm(size.coarseMm)} mm clearance hole, ISO 273 medium Ø${mm(size.holeMm)} mm`;
+    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
+  }
+  for (const { instance, item } of [...joint.washers, ...joint.nuts]) {
+    if (item.thread === thread) continue;
+    list.push({ kind: 'hardware', instanceId: instance.id, text: `${instance.name} is ${item.thread ?? 'another size'}, not ${thread}.` });
+  }
+  return list;
+}
+
+/** The screw sizes that every misfit hole of the joint would take, when there is one. */
+export function threadsFitting(joint: Joint): string[] {
+  const holes = joint.holes.filter(hole => !holeFor(joint.thread, hole.diameterMm));
+  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && holes.every(hole => holeFor(thread, hole.diameterMm) === hole.role));
+}
+
+/* Callouts the drawing makes of a part's holes */
+
+/** The hole callouts a part's drawing carries, as the sheet writes them. */
+export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[] {
+  const extrude = part.features.find(item => item.kind === 'extrude');
+  const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
+  const groups = new Map<string, { hole: Hole; count: number }>();
+  for (const hole of holesOf(part)) {
+    const key = `${hole.diameterMm.toFixed(5)}/${hole.lengthMm >= depth - 1e-6 ? 'thru' : hole.lengthMm.toFixed(5)}`;
+    groups.set(key, { hole, count: (groups.get(key)?.count ?? 0) + 1 });
+  }
+  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count, hole.diameterMm, units, hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm));
+}
+
+/* Changing the screw */
+
+const pluralOf = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+const sameKey = (a: HoleRef, b: HoleRef) => holeKey(a) === holeKey(b);
+
+/** The joints that have to change together: any whose hole is the one resized, or tied equal to it. */
+function closure(assembly: AssemblyDocument, all: Joint[], chosen: Joint[]): Joint[] {
+  const selected = new Map(chosen.map(joint => [joint.id, joint]));
+  const reach = (joint: Joint) => joint.holes.flatMap(hole => {
+    const part = resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference);
+    return holeGroup(part, hole.ref).map(ref => `${part.versionId}/${holeKey(ref)}`);
+  });
+  const touched = new Set([...selected.values()].flatMap(reach));
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const joint of all) {
+      if (selected.has(joint.id)) continue;
+      const keys = joint.holes.map(hole => `${resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference).versionId}/${holeKey(hole.ref)}`);
+      if (keys.some(key => touched.has(key))) {
+        selected.set(joint.id, joint);
+        reach(joint).forEach(key => touched.add(key));
+        grown = true;
+      }
+    }
+  }
+  return [...selected.values()];
+}
+
+const renamed = (instance: AssemblyInstance, from: string, to: string): string =>
+  instance.name.startsWith(from) ? `${to}${instance.name.slice(from.length)}` : instance.name;
+
+/** One review that changes `jointIds` to screws of `thread`: the hole in every part the joints hold
+ * takes the standard size for it, the screw, washer and nut are replaced by library parts of that size
+ * and moved to keep the parts clamped, and the drawings, which are made from the parts, follow. Nothing
+ * changes until the review is accepted. */
+export function proposeThreadChange<T extends CadDocument>(document: T, jointIds: string[], thread: string, view: LibraryView = sharedView): T {
+  if (document.kind !== 'assembly') throw Error('Screws are changed in an assembly.');
+  const assembly = document as AssemblyDocument;
+  if (!holeSizes[thread]) throw Error(`The library has no ${thread} screws.`);
+  if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === SCREW_RECIPE)) {
+    throw Error('A screw change is already waiting in the review queue. Accept or reject it first.');
+  }
+  const all = jointsOf(assembly, view);
+  const chosen = jointIds.map(id => all.find(joint => joint.id === id));
+  if (!chosen.length || chosen.some(joint => !joint)) throw Error('That screw is no longer in the assembly.');
+  const joints = closure(assembly, all, chosen as Joint[]);
+
+  /* Holes: each part is revised once, however many of its holes change. */
+  const revised = new Map<string, { before: PartDocument; after: PartDocument; resized: Set<string> }>();
+  for (const joint of joints) {
+    for (const found of joint.holes) {
+      if (holeFor(thread, found.diameterMm) === found.role) continue;
+      const owner = assembly.instances.find(item => item.id === found.instanceId)!;
+      const before = resolvePart(assembly, owner.reference);
+      const entry = revised.get(before.versionId) ?? { before, after: before, resized: new Set<string>() };
+      const wanted = wantedHole(thread, found.role);
+      entry.after = withHoleDiameter(entry.after, found.ref, wanted);
+      for (const ref of holeGroup(entry.after, found.ref)) entry.resized.add(holeKey(ref));
+      revised.set(before.versionId, entry);
+    }
+  }
+  for (const entry of revised.values()) entry.after = { ...entry.after, revision: entry.before.revision + 1, versionId: identity() };
+
+  /* Hardware: library parts of the new size, kept where the clamped stack is. */
+  const parts = new Map<string, PartDocument>(), gone = new Map<string, PartDocument>();
+  const partOfItem = (item: LibraryItem): PartDocument => {
+    const found = parts.get(item.itemId) ?? libraryPartDocument(item.itemId);
+    parts.set(item.itemId, found);
+    return found;
+  };
+  const hardware: AssemblyChange[] = [];
+  const notModeled: string[] = [];
+  const lengths: string[] = [];
+  for (const joint of joints) {
+    const axis = zAxis(joint.screw), along = (instance: AssemblyInstance) => at(instance).dot(axis);
+    const washer = joint.washers[0], nut = joint.nuts[0];
+    const washerNew = washerFor(thread), nutNew = nutFor(thread);
+    const oldNut = nut?.item.lengthMm ?? 0;
+    const top = washer ? along(washer.instance) : along(joint.screw);
+    // The parts' lower face: under the nut, or from the holes when the screw threads in.
+    const spans = joint.holes.map(found => {
+      const owner = assembly.instances.find(item => item.id === found.instanceId)!;
+      const real = holesOf(resolvePart(assembly, owner.reference)).find(item => sameKey(item.ref, found.ref))!;
+      const matrix = poseMatrix(owner);
+      const ends = [new Vector3(...real.from), new Vector3(...real.from).addScaledVector(new Vector3(...real.axis), real.lengthMm)].map(point => point.applyMatrix4(matrix).dot(axis));
+      return { role: found.role, low: Math.min(...ends), high: Math.max(...ends) };
+    });
+    const clamped = spans.filter(span => span.role === 'clearance');
+    const bottom = nut ? along(nut.instance) + oldNut : clamped.length ? Math.min(...clamped.map(span => span.low)) : undefined;
+    const tapped = spans.find(span => span.role === 'tapped');
+    const grip = bottom === undefined ? undefined : top - bottom + washerNew.lengthMm!;
+    const screwSize = holeSizes[thread].screwMm;
+    const screw = grip === undefined ? screwOfLength(thread, joint.item.lengthMm!)
+      : tapped ? screwOfLength(thread, grip + screwSize, grip + (tapped.high - tapped.low), grip + screwSize / 2) : screwOfLength(thread, grip + screwSize);
+    if (!screw) throw Error(`No ${thread} screw in the library is long enough for the joint at ${joint.screw.name}.`);
+    if (!nut && !tapped) notModeled.push(joint.screw.name);
+    lengths.push(`${thread} × ${screw.lengthMm}`);
+
+    const move = (instance: AssemblyInstance, scalar: number): Vec3 => at(instance).addScaledVector(axis, scalar - along(instance)).toArray().map(tidy) as unknown as Vec3;
+    const swap = (entry: { instance: AssemblyInstance; item: LibraryItem }, item: LibraryItem, scalar: number, metadata = entry.instance.metadata) => {
+      // Hardware that is the size and length wanted, where it should be, stays as it is.
+      if (item.itemId === entry.item.itemId && Math.abs(scalar - along(entry.instance)) < 1e-6) return;
+      const next = partOfItem(item);
+      gone.set(entry.instance.reference.versionId, resolvePart(assembly, entry.instance.reference));
+      const name = renamed(entry.instance, entry.item.name, item.name);
+      hardware.push({
+        collection: 'instances', before: entry.instance,
+        after: { ...entry.instance, name, reference: referenceTo(next), positionMm: move(entry.instance, scalar), metadata },
+      });
+      // The joint that fastens it is named for it.
+      for (const mate of assembly.mates) {
+        if (mate.name === entry.instance.name && mate.ends.some(end => end.instanceId === entry.instance.id)) hardware.push({ collection: 'mates', before: mate, after: { ...mate, name } });
+      }
+    };
+    const memory: JointMemory = {
+      hardware: [...joint.washers, ...joint.nuts].map(entry => entry.instance.id),
+      holes: joint.holes.map(({ instanceId, ref }) => ({ instanceId, ref })),
+    };
+    swap({ instance: joint.screw, item: joint.item }, screw, washer ? top + washerNew.lengthMm! : along(joint.screw), { ...joint.screw.metadata, [JOINT]: memory });
+    for (const entry of joint.washers) swap(entry, washerNew, top, { ...entry.instance.metadata, [JOINT_OF]: joint.id });
+    if (bottom !== undefined) for (const entry of joint.nuts) swap(entry, nutNew, bottom - nutNew.lengthMm!, { ...entry.instance.metadata, [JOINT_OF]: joint.id });
+    else for (const entry of joint.nuts) swap(entry, nutNew, along(entry.instance), { ...entry.instance.metadata, [JOINT_OF]: joint.id });
+  }
+
+  const partChanges: AssemblyChange[] = [...revised.values()].map(({ before, after }) => ({ collection: 'parts', before, after }));
+  const placedChanges: AssemblyChange[] = [...revised.values()].flatMap(({ before, after }) => [
+    ...assembly.instances.filter(item => item.reference.versionId === before.versionId).map((item): AssemblyChange => ({ collection: 'instances', before: item, after: { ...item, reference: referenceTo(after) } })),
+    ...assembly.nodes.filter(node => node.part?.versionId === before.versionId).map((node): AssemblyChange => ({ collection: 'nodes', before: node, after: { ...node, part: referenceTo(after) } })),
+  ]);
+  const added: AssemblyChange[] = [...parts.values()].filter(part => !assembly.parts.some(item => item.versionId === part.versionId)).map(part => ({ collection: 'parts', before: null, after: part }));
+  const removed: AssemblyChange[] = [...gone.values()].filter(part => !parts.has(itemOf(part))).map(part => ({ collection: 'parts', before: part, after: null }));
+  const changes = [...added, ...partChanges, ...placedChanges, ...hardware, ...removed];
+  if (!partChanges.length && !hardware.length) throw Error(`Every selected joint already has ${thread} hardware and holes the size of it.`);
+
+  /* What this makes out of date, in words. */
+  const made = new Set([...revised.values()].map(({ before }) => before.id));
+  const studied = studiesOf(assembly).filter((study: Study) => {
+    const subject = subjectOf(assembly, study.instanceId);
+    return subject && made.has(subject.part.id) && study.solvedResult;
+  });
+  const sized = joints.filter(joint => joint.screw.metadata[LOADS_FROM] === LOADS_FROM_SIZING);
+  const files = [...revised.values()].flatMap(({ before }) => exportsOf(before).map(record => `${before.name} ${exportKinds[record.kind].label}`));
+  const old = [...new Set(joints.map(joint => joint.thread))];
+  const groupId = identity();
+  const count = joints.length;
+  const fromText = old.length === 1 && old[0] !== thread ? ` from ${old[0]}` : '';
+  const rationale = [
+    `${thread} screws pass through ISO 273 medium clearance holes of Ø${mm(holeSizes[thread].holeMm)} mm and thread into Ø${mm(holeSizes[thread].tapMm)} mm holes. Accepting this changes ${pluralOf(joints.flatMap(joint => joint.holes).length, 'hole')} in ${pluralOf(revised.size, 'part')}, the hardware of ${pluralOf(count, 'joint')} and the drawings of the parts, in one step.`,
+    'The drawings are made from the parts, so each hole callout follows its hole. Undo takes the whole change back.',
+    ...closureNote(chosen as Joint[], joints),
+    ...notModeled.length ? [`${pluralOf(notModeled.length, 'screw')} thread${notModeled.length === 1 ? 's' : ''} into something that is not modeled, such as the thread of a motor. Check that it is ${thread}: that part is not changed.`] : [],
+    ...studied.length || sized.length || files.length ? [`Out of date after this, until done again: ${[
+      ...studied.length ? [`the study of ${listed([...new Set(studied.map(study => subjectOf(assembly, study.instanceId)!.name))])}, to solve again`] : [],
+      ...sized.length ? [`the screw loads Size fasteners recorded for ${listed(sized.map(joint => joint.screw.name))}, to size again`] : [],
+      ...files.length ? [`downloaded files: ${listed(files)}, to download again`] : [],
+    ].join('; ')}.`] : [],
+  ];
+  const proposal: Proposal<AssemblyChange> = {
+    id: `${groupId}:screws`, title: `Change ${pluralOf(count, 'screw')}${fromText} to ${[...new Set(lengths)].join(', ')}, with their holes and drawings`,
+    status: 'pending', requires: [], rationale, changes,
+    source: { recipeId: SCREW_RECIPE, recipeVersion: 1, groupId, prompt: null, parameters: [] },
+  };
+  return editDocument(assembly, draft => { draft.proposals = [...draft.proposals, proposal]; }) as T;
+}
+
+/** The saved copies of parts that a screw change revised, edited the same way (or, for undo, put back),
+ * where the copy still has the shape the assembly pinned. The assembly holds its own pinned versions, so
+ * a copy that has moved on since is left alone. */
+export function savedPartEdits(proposal: Proposal, copies: CadDocument[], direction: 'apply' | 'revert'): PartDocument[] {
+  return (proposal.changes as AssemblyChange[]).flatMap(change => {
+    if (change.collection !== 'parts' || !change.before || !change.after || change.after.source.kind !== 'custom') return [];
+    const [from, to] = direction === 'apply' ? [change.before, change.after] : [change.after, change.before];
+    const copy = copies.find(item => item.kind === 'part' && item.id === from.id);
+    if (copy?.kind !== 'part' || canonicalJson(copy.features) !== canonicalJson(from.features)) return [];
+    return [{ ...copy, features: structuredClone(to.features) }];
+  });
+}
+
+const itemOf = (part: PartDocument): string => part.source.kind === 'library' ? part.source.itemId : part.versionId;
+
+function closureNote(chosen: Joint[], joints: Joint[]): string[] {
+  const extra = joints.filter(joint => !chosen.some(item => item.id === joint.id));
+  return extra.length ? [`${pluralOf(extra.length, 'more screw')} (${listed(extra.map(joint => joint.screw.name))}) share a hole size with these, so they change too.`] : [];
+}

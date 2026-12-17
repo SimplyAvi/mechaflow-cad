@@ -3,6 +3,7 @@ import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/ty
 import { CommandButton } from '../precision/CommandButton';
 import type { Command } from '../precision/commands';
 import type { DrawingAxis, DrawingSetup, PartDocument, ProjectionConvention, SheetSize, ToleranceClass } from '../precision/documents';
+import type { ExportKind } from '../precision/exports';
 import { kernelKey } from '../precision/useKernel';
 import type { AuthoringUnit } from '../types';
 import { useUnits } from '../units/UnitsContext';
@@ -74,10 +75,12 @@ function AddDimension({ plan, units, onAdd }: { plan: DimensionPlan; units: Auth
   </fieldset>;
 }
 
-export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDocument, onExplain, singleKeys, notice, date }: {
+export function DrawingView({ part, draw, onChange, onExported, onClose, undo, redo, saveDocument, onExplain, singleKeys, notice, date }: {
   part: PartDocument;
   draw: (part: KernelPart) => Promise<KernelEvaluation>;
   onChange: (drawing: DrawingSetup, label: string) => void;
+  /** A file was downloaded, so the part can say when its copy of the drawing goes out of date. */
+  onExported: (kind: ExportKind, file: string) => void;
   onClose: () => void;
   undo: Command;
   redo: Command;
@@ -154,6 +157,10 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
   ] : [];
   const name = fileName(part.name);
   const command = (item: Command) => <CommandButton command={item} onExplain={onExplain} singleKeys={singleKeys} />;
+  const download = (kind: ExportKind, content: string, type: string) => {
+    save(content, type, `${name}.${kind}`);
+    onExported(kind, `${name}.${kind}`);
+  };
   const exportButton = (label: string, run: () => void) => <button type="button" disabled={!drawing} onClick={run}>{label}</button>;
 
   return <div className="drawing-view" ref={view} tabIndex={-1} role="region" aria-labelledby="drawing-title">
@@ -161,9 +168,9 @@ export function DrawingView({ part, draw, onChange, onClose, undo, redo, saveDoc
       <h2 id="drawing-title">2D drawing <span>{part.name}</span></h2>
       <div className="drawing-group" role="group" aria-label="Document">{command(undo)}{command(redo)}{command(saveDocument)}</div>
       <div className="drawing-group" role="group" aria-label="Export">
-        {exportButton('Download PDF', () => save(toPdf(drawing!.sheet, part.name), 'application/pdf', `${name}.pdf`))}
-        {exportButton('Download DXF', () => save(toDxf(drawing!.sheet), 'application/dxf', `${name}.dxf`))}
-        {exportButton('Download SVG', () => save(toSvg(drawing!.sheet, part.name), 'image/svg+xml', `${name}.svg`))}
+        {exportButton('Download PDF', () => download('pdf', toPdf(drawing!.sheet, part.name), 'application/pdf'))}
+        {exportButton('Download DXF', () => download('dxf', toDxf(drawing!.sheet), 'application/dxf'))}
+        {exportButton('Download SVG', () => download('svg', toSvg(drawing!.sheet, part.name), 'image/svg+xml'))}
       </div>
       <span className="drawing-notice" role="status">{notice}</span>
       <button type="button" className="drawing-close" onClick={onClose}>Close drawing</button>

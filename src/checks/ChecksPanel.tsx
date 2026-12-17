@@ -3,7 +3,7 @@ import { FindingList } from '../precision/FindingList';
 import type { Finding } from '../precision/findings';
 import type { PartCheck } from '../precision/useChecks';
 import { DEFAULT_REQUIRED_SAFETY_FACTOR, requiredSafetyFactorProblem } from '../lib/requiredSafetyFactor';
-import { stateLabels, type CheckEntry, type CheckedPart, type ChecksReport, type NeedEntry, type ShowTarget } from './types';
+import { stateLabels, type CheckEntry, type CheckedPart, type ChecksReport, type NeedEntry, type Remedy, type ShowTarget } from './types';
 import './checks.css';
 
 const summaryText = (report: ChecksReport): string => {
@@ -25,6 +25,8 @@ interface RowProps {
   state: CheckEntry['state'];
   why: string;
   fix?: string;
+  remedies?: Remedy[];
+  onRemedy?: (remedy: Remedy) => void;
   show: ShowTarget;
   onShow: (target: ShowTarget) => void;
   meta?: string;
@@ -32,7 +34,7 @@ interface RowProps {
   children?: React.ReactNode;
 }
 
-function Row({ title, state, why, fix, show, onShow, meta, source, children }: RowProps) {
+function Row({ title, state, why, fix, remedies, onRemedy, show, onShow, meta, source, children }: RowProps) {
   return <li className={`check-row is-${state}`}>
     <div className="check-head">
       <h4>{title}</h4>
@@ -41,6 +43,9 @@ function Row({ title, state, why, fix, show, onShow, meta, source, children }: R
     {meta && <p className="check-meta">{meta}</p>}
     <p className="check-why">{why}</p>
     {fix && <p className="check-fix"><strong>Suggested fix</strong> {fix}</p>}
+    {onRemedy && remedies && remedies.length > 0 && <div className="check-remedies">
+      {remedies.map(remedy => <button key={remedy.label} type="button" aria-label={`${remedy.label} (${title})`} onClick={() => onRemedy(remedy)}>{remedy.label}</button>)}
+    </div>}
     {children}
     <div className="check-actions">
       {source && <span className="check-source">{source}</span>}
@@ -99,7 +104,7 @@ function SafetyFactor({ value, basis, editable, onChange }: {
   </form>;
 }
 
-export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, onShow, onShowFace, onOpenPart, onClose }: {
+export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, onShow, onShowFace, onOpenPart, onRemedy, onClose }: {
   report: ChecksReport;
   parts: CheckedPart[];
   partChecks: ReadonlyMap<string, PartCheck>;
@@ -110,6 +115,8 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
   onShow: (target: ShowTarget) => void;
   onShowFace: (subject: CheckedPart, faceKey: string) => void;
   onOpenPart: (subject: CheckedPart) => void;
+  /** Put a fix a check offers in the review queue. */
+  onRemedy: (remedy: Remedy) => void;
   onClose: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -143,7 +150,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
         {report.checks.length > 0 && <>
           <h3>Checks</h3>
           <ul className="check-list" aria-label="Checks">
-            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} show={entry.show}
+            {report.checks.map(entry => <Row key={entry.id} title={entry.title} state={entry.state} why={entry.why} fix={entry.fix} remedies={entry.remedies} onRemedy={onRemedy} show={entry.show}
               onShow={onShow} source={entry.source}>{detail(entry)}</Row>)}
           </ul>
         </>}
