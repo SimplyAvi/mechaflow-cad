@@ -5,6 +5,7 @@ import invalidCases from '../../tests/fixtures/documents/invalid-cases.json';
 import featured from '../../tests/fixtures/documents/featured.mfpart.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
+import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
@@ -347,6 +348,20 @@ describe('earlier saved documents', () => {
     const before = { ...saveDocument(newPart()), schema_version: '2.20' };
     expect(openDocument(before).document).not.toHaveProperty('measuredMassKg');
     expect(() => openDocument(patched(file, { '/document/measuredMassKg': 0 }))).toThrow();
+  });
+
+  it('keeps the current and insulation rating of a net, opens a 2.22 document without them, and refuses a current no wire carries', () => {
+    const kept = openDocument(JSON.parse(JSON.stringify(wired)));
+    expect(kept.document).toMatchObject({ nets: [{ currentA: 0.05, insulationC: 200 }] });
+    const before = JSON.parse(JSON.stringify(wired));
+    before.schema_version = '2.22';
+    delete before.document.nets[0].currentA;
+    delete before.document.nets[0].insulationC;
+    const opened = openDocument(before).document as { nets: object[] };
+    expect(opened.nets[0]).not.toHaveProperty('currentA');
+    expect(opened.nets[0]).not.toHaveProperty('insulationC');
+    expect(() => openDocument(patched(wired, { '/document/nets/0/currentA': -1 }))).toThrow();
+    expect(() => openDocument(patched(wired, { '/document/nets/0/insulationC': 5 }))).toThrow();
   });
 
   it('keeps the evidence of a decision, refuses what is not evidence, and opens a 2.21 document that has none', () => {

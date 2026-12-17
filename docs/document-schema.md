@@ -1,6 +1,6 @@
 # Part and assembly document schema
 
-The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.22`.
+The 3D workspace and the backend share one schema for Part and Assembly documents (`.mfpart.json`, `.mfassembly.json` and browser storage). The current version is `2.23`.
 
 It is separate from the cockpit's [project file](project-files.md) (`.mfcad.json`), which keeps its own format.
 
@@ -141,7 +141,7 @@ The workspace's motion preview sweeps every driven and free joint through the dr
 
 A connector is a part port of kind `electrical`: a `name`, its `pins` (labels), an optional `connector` type for the bill of materials, the `face` it sits on and a `frame` whose Z axis is the way the wire leaves. The frame follows its face when the part is rebuilt; an imported solid has no face names, so its ports keep the stored frame.
 
-An assembly's `nets` say what is connected. Each has a `name`, a `signal` (`power`, `ground`, `signal`, `data`), a `gaugeAwg` and two or more `pins`, each `(instanceId, portId, pin)`. A pin belongs to one net, and a net takes one pin from each connector.
+An assembly's `nets` say what is connected. Each has a `name`, a `signal` (`power`, `ground`, `signal`, `data`), a `gaugeAwg` and two or more `pins`, each `(instanceId, portId, pin)`. A pin belongs to one net, and a net takes one pin from each connector. A net may also carry `currentA` (version `2.23`), the current in amperes the user says each of its wires carries, and `insulationC`, the temperature rating of the wire's insulation in degrees Celsius when it is not the lowest the [ampacity table](wiring-electronics.md#wire-heat) lists. Both are absent until set: a wire with no `currentA` has not been checked for heat.
 
 The wires between two connectors are one cable run, wired from each net's first pin. A run is routed automatically and nothing is stored for it. A `routes` record keeps only what the user decided about a run, named by its two connectors in `ends`: `via` waypoints (each in one component's part coordinates, so it moves with that component), a cut `lengthMm` and a `minBendRadiusMm`. Null means automatic. How routes are checked is described in [wiring and electronics](wiring-electronics.md#harness-design-in-the-3d-workspace).
 

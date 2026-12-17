@@ -97,6 +97,7 @@ export const robotArm: Journey = {
     shared.harness('arm', 'Shoulder motor', 'Controller'),
     shared.wireSolids('arm', 'Shoulder motor'),
     shared.wirePassage('arm', 'Controller', 'Shoulder motor'),
+    shared.wireHeat('arm', 'Heat controller', 'Heat motor'),
     shared.printProcess('arm', 'Elbow'),
     shared.printFile('arm', 'Elbow'),
     shared.unitSystem('arm', 'Wrist'),

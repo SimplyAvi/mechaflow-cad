@@ -220,3 +220,23 @@ describe('prose written in metric', () => {
     expect(us('The moment is 1200 kg·mm')).toBe('The moment is 1200 kg·mm');
   });
 });
+
+describe('current and a rise in temperature', () => {
+  it('shows amperes, and milliamperes below a tenth of one, the same in both systems', () => {
+    for (const system of ['metric', 'us'] as const) {
+      expect(text('current', 10, system)).toBe('10 A');
+      expect(text('current', 0.05, system)).toBe('50 mA');
+      expect(text('current', 0.1, system)).toBe('0.1 A');
+    }
+    expect(stored('current', '50 mA')).toBeCloseTo(0.05, 12);
+    expect(stored('current', '2.5')).toBe(2.5);
+    expect(stored('current', '2 amps', 'us')).toBe(2);
+  });
+
+  it('converts a rise without the offset a temperature has: 10 °C warmer is 18 °F warmer, not 50', () => {
+    expect(text('temperatureRise', 10, 'metric')).toBe('10 °C');
+    expect(text('temperatureRise', 10, 'us')).toBe('18 °F');
+    expect(text('temperature', 10, 'us')).toBe('50 °F');
+    expect(stored('temperatureRise', '18 °F')).toBeCloseTo(10, 9);
+  });
+});

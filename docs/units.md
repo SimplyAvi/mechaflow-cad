@@ -15,6 +15,8 @@ Every stored value stays in one fixed unit per quantity, so a saved project open
 | torque | N·m | N·m | lbf·in, lbf·ft from 100 lbf·in |
 | stress | MPa | MPa, GPa from 1000 MPa | psi |
 | temperature | °C | °C | °F |
+| temperatureRise | °C | °C | °F |
+| current | A | A | A |
 | density | kg/m³ | kg/m³ | lb/in³ |
 | acceleration | m/s² | m/s² | ft/s² |
 | distance between places (shops) | km | km | mi |

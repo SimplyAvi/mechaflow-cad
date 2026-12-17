@@ -21,7 +21,9 @@ import {
   grooveWidthMm, holeDiameterMm, passageOptions, planOf, proposePassage, WIRE_PASSAGE, type PassageContext,
 } from './wirePassage';
 import { checkWires, wireStanding, type BlockedCrossing, type WireFitResult } from './wireFit';
-import { cableRuns, connectPins, setRoute } from './wiring';
+import { cableRuns, connectPins, setRoute, updateNet } from './wiring';
+import { heatAllowance, heatOfCable, heatLimitOf, judgeHeat } from './wireHeat';
+import { METRIC } from '../units/units';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -74,6 +76,43 @@ describe('sizing from the bundle', () => {
 
   it('leaves a place for wire heat to enlarge it', () => {
     expect(holeDiameterMm(3.2, 0, 10, { extraMm: 1.5, why: 'a warm wire in PETG' })).toBe(4.9);
+  });
+});
+
+describe('a cable through a wall that cannot take the heat of its wires (plan task W3)', () => {
+  const petg = (part: PartDocument) => editDocument(part, draft => { draft.material = { materialId: 'mat-petg-generic', name: 'Generic PETG printed polymer' }; });
+
+  it('is given a hole sized by the same figure as the heat check suggests, and says why', async () => {
+    const { assembly: bare, wallId } = rig([], petg);
+    const assembly = bare.nets.reduce((next, net) => updateNet(next, net.id, { currentA: 10 }), bare);
+    const { result, blocked } = await found(assembly);
+    const allowance = heatAllowance(assembly, result.runs[0].key, wallId, METRIC);
+    expect(allowance.extraMm).toBeGreaterThan(0);
+    const solid = evaluatePart(kernel, kernelPart(wallOf(assembly, wallId))).solid!;
+    const plain = planOf(passageOptions(assembly, blocked, result.runs[0].bundleMm, solid).hole)!;
+    const warm = planOf(passageOptions(assembly, blocked, result.runs[0].bundleMm, solid, allowance).hole)!;
+    expect(warm.sizeMm).toBeGreaterThan(plain.sizeMm);
+    // The check's suggested opening is this hole: one place sizes it.
+    const heat = heatOfCable(cableRuns(assembly)[0]);
+    expect(judgeHeat(heat, heatLimitOf('mat-petg-generic')!, null)!.openingMm).toBe(warm.sizeMm);
+
+    const queued = await proposePassage(assembly, result, blocked.id, 'hole', context, allowance);
+    const rationale = newest(queued).rationale.join(' ');
+    expect(rationale).toMatch(new RegExp(`Ø${String(warm.sizeMm)} mm hole`));
+    expect(rationale).toMatch(/estimated at .* °C against 60 °C/);
+    expect(rationale).not.toMatch(/Wire heat is not looked at/);
+  });
+
+  it('is given no more room, and is told the heat was looked at, where the wires run cool', async () => {
+    const { assembly: bare, wallId } = rig([], petg);
+    const assembly = bare.nets.reduce((next, net) => updateNet(next, net.id, { currentA: 1 }), bare);
+    const { result } = await found(assembly);
+    const allowance = heatAllowance(assembly, result.runs[0].key, wallId, METRIC);
+    expect(allowance.extraMm).toBe(0);
+    expect(allowance.why).toMatch(/Wire heat was looked at/);
+    // And none where no current is entered: it is not looked at, and the proposal still says so.
+    const quiet = heatAllowance(bare, result.runs[0].key, wallId, METRIC);
+    expect(quiet.why).toBeNull();
   });
 });
 

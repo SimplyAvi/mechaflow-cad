@@ -66,6 +66,7 @@
     "arm.standard-parts",
     "arm.undo-redo",
     "arm.unit-system",
+    "arm.wire-heat",
     "arm.wire-passage",
     "arm.wire-solids",
     "arm.wiring",

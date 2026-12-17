@@ -4,6 +4,7 @@ import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/ty
 import { useUnits } from '../units/UnitsContext';
 import { resolvePart, type AssemblyDocument } from './documents';
 import type { Vec3 } from './model';
+import { heatAllowance } from './wireHeat';
 import { passageOptions, planOf, type PassageOptions } from './wirePassage';
 import type { BlockedCrossing, OpeningCrossing, WireCrossing, WireFitResult } from './wireFit';
 
@@ -60,7 +61,7 @@ export function PassagePanel({ assembly, result, pinning, pin, onPinning, onClea
         const built = await evaluate(kernelPart(part));
         if (!current) return;
         if (!built.solid) { setWorked({ key, value: { state: 'failed', message: `${part.name} could not be built${built.failure ? `: ${built.failure.message}` : ''}.` } }); return; }
-        setWorked({ key, value: { state: 'ready', options: new Map(blocked.map(item => [item.crossing.id, passageOptions(assembly, item.crossing, item.run.bundleMm, built.solid!)])) } });
+        setWorked({ key, value: { state: 'ready', options: new Map(blocked.map(item => [item.crossing.id, passageOptions(assembly, item.crossing, item.run.bundleMm, built.solid!, heatAllowance(assembly, item.run.key, item.crossing.instanceId, units))])) } });
       } catch (cause) {
         if (current) setWorked({ key, value: { state: 'failed', message: cause instanceof Error ? cause.message : String(cause) } });
       }

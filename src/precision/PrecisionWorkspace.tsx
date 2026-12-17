@@ -68,7 +68,8 @@ import { assemblyNotes, exportNotes } from '../checks/exportNotes';
 import { FitPanel } from './FitPanel';
 import { fitStanding, useFit } from './useFit';
 import { useWireFit } from './useWireFit';
-import { proposePassage } from './wirePassage';
+import { crossingIn, proposePassage } from './wirePassage';
+import { heatAllowance } from './wireHeat';
 import type { FitView } from './fitMarkers';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { markedComponents, runChecks } from '../checks/run';
@@ -882,7 +883,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...exportNotes(checkReport),
   ] : [];
   const fitEntries = checkReport?.checks.filter(entry => entry.id.startsWith('fit:')) ?? [];
-  const wireEntries = checkReport?.checks.filter(entry => entry.id.startsWith('wires:')) ?? [];
+  const wireEntries = checkReport?.checks.filter(entry => entry.id.startsWith('wires:') || entry.id.startsWith('wire-heat:')) ?? [];
   // Looked at while Wiring is open, so the cables are never left unchecked against a part that is in their way. It
   // asks again when the wiring or a part changes, and when a solid that was still being built has arrived.
   const wireSolids = useRef('');
@@ -944,7 +945,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   /** Put a hole or groove for a cable in the review queue. Throws what stops it. */
   const proposeOpening = async (crossingId: string, kind: 'hole' | 'groove') => {
     if (!wired || !wireRun) throw Error('The cables have not been checked against the parts since the wiring last changed.');
-    const next = await proposePassage(wired, wireRun, crossingId, kind, { evaluate: part => modeling.evaluate(part), wires: { kernel: fitKernel, rebuilt: assembling.rebuilt } });
+    const place = crossingIn(wireRun, crossingId);
+    // How warm the wires are, from the currents entered, asks the opening for more room in a part that cannot take the heat.
+    const allowance = place ? heatAllowance(wired, place.runKey, place.crossing.instanceId, quantities) : undefined;
+    const next = await proposePassage(wired, wireRun, crossingId, kind, { evaluate: part => modeling.evaluate(part), wires: { kernel: fitKernel, rebuilt: assembling.rebuilt } }, allowance);
     if (latestDocument.current !== wired) throw Error('The assembly changed while this was being prepared. Pin the point again.');
     documents.apply(next, 'Review an opening for a cable', '1 proposal added. Nothing is applied until you accept.');
     reviewNext.current = true;

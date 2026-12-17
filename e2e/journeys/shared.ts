@@ -484,6 +484,87 @@ export const wirePassage = (id: string, controller: string, part: string): Step 
   },
 });
 
+/** A wire's heat is estimated from the current entered for it, against the part it goes through: with no current
+ * the cable reads Not checked, and a warm wire through PETG is given a larger opening or a sleeve, with its working. */
+export const wireHeat = (id: string, to: string, from: string): Step => ({
+  id: `${id}.wire-heat`,
+  title: 'A warm wire through PETG gets a larger opening or a sleeve with its working, and with no current the heat reads Not checked',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await modelLink(context, { name: to, size: [60, 40, 12] });
+    await addConnector(context, to, 'Controller motor output');
+    await documentCommand(page, 'New part').click();
+    await nameDocument(context, from);
+    await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
+    await extrudeBlock(context, [42, 42, 30]);
+    await saveDocumentNamed(context, from);
+    await addConnector(context, from, 'Servo or motor with driver');
+
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, `${from} heat harness`);
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    await dialog.getByRole('button', { name: new RegExp(`^${to}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: new RegExp(`^${from}\\s*Generic PETG printed polymer`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    const panel = await openWiring(context);
+    await panel.getByRole('button', { name: 'Connect 3 pins' }).click();
+    const runs = panel.getByRole('list', { name: 'Cable runs' });
+
+    // No current is entered for any wire, so the heat is not checked, however clear of the parts the cable goes.
+    await expect(runs).toContainText('No current is entered for');
+    await expect(runs).toContainText('A cable is not passed while one of its wires has not been looked at');
+    await expect(runs.getByText('Not checked', { exact: true }).first()).toBeVisible();
+
+    // Each wire says what it carries. The two that carry the power are warm 20 AWG wires; the signal wire hardly carries any.
+    const currents = panel.getByRole('textbox', { name: /^Current of / });
+    await expect(currents).toHaveCount(3);
+    for (const [index, amps] of ['10', '10', '50 mA'].entries()) {
+      await currents.nth(index).fill(amps);
+      await currents.nth(index).press('Enter');
+    }
+    await expect(runs).toContainText(/warmest wire, .*, is estimated at 78\.5 °C/);
+    await expect(runs).toContainText('It meets no part');
+
+    // A waypoint inside the PETG part puts the cable through it: too warm for the plastic, which is given a way through.
+    await runs.getByRole('button', { name: new RegExp(from) }).click();
+    const route = runs.getByRole('form', { name: /^Route from/ });
+    await route.getByRole('button', { name: 'Add waypoint' }).click();
+    await route.getByRole('combobox', { name: 'Waypoint 1 component' }).selectOption({ label: from });
+    for (const [axis, value] of [['X', '21'], ['Y', '21'], ['Z', '15']]) await route.getByRole('textbox', { name: `Waypoint 1 ${axis} (mm)` }).fill(value);
+    await route.getByRole('button', { name: 'Apply route' }).click();
+    await expect(runs).toContainText(/Generic PETG printed polymer, whose heat deflection temperature is 70 °C/);
+    await expect(runs).toContainText(/kept 10 °C under that: 60 °C/);
+    await expect(runs).toContainText(/an opening at least \d+(\.\d+)? mm across where it goes through .*, or a sleeve or grommet rated for at least 79 °C/);
+    await expect(runs).toContainText(/estimate/);
+    // The working is one click away, with where it comes from.
+    const working = runs.locator('.run-parts.is-fail').filter({ hasText: 'heat deflection' }).locator('details.figure-working');
+    await working.locator('summary').click();
+    await expect(working).toContainText('Allied Wire & Cable');
+    await expect(working).toContainText(/\(65 °C\) × \(10 A ÷ 13 A\)²/);
+    await expect(working).toContainText('Not a thermal simulation');
+
+    // The same finding is in the Checks panel.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
+    const row = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'cable heat' }).first();
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText(/Suggested fix/);
+
+    // Less current, and the plastic has nothing to fear.
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Wiring').click();
+    for (const index of [0, 1]) {
+      await currents.nth(index).fill('3');
+      await currents.nth(index).press('Enter');
+    }
+    await expect(runs).not.toContainText('rated for at least');
+    await expect(runs).toContainText(/stays 10 °C under its heat limit/);
+    await leaveWorkspace(context);
+  },
+});
+
 const saveThenReopen = async (context: StepContext, fileName: string, parts: PartSpec[]): Promise<void> => {
   const { page, expect, memory, outputPath } = context;
   await openAuthoringTools(context);

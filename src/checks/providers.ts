@@ -22,6 +22,7 @@ import { checkStudy, studiesOf, subjectOf } from '../precision/studies';
 import { prepareStudy } from '../solver/spec';
 import { toStored, type Quantity as UnitQuantity, type Units } from '../units/units';
 import type { CheckEntry, CheckInput, CheckProvider, NeedId, Remedy } from './types';
+import { wireHeat } from './wireHeat';
 
 const factorText = (value: number) => Number(value.toPrecision(3)).toString();
 const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
@@ -537,4 +538,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, bolts, fit, wires, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, motors, bolts, fit, wires, wireHeat, downloads];

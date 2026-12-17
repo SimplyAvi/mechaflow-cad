@@ -2,6 +2,9 @@ import { useId, useState, type ComponentProps, type FormEvent } from 'react';
 import { StateTag } from '../checks/ChecksPanel';
 import type { CheckEntry, ShowTarget } from '../checks/types';
 import { typedLength } from '../units/typedLength';
+import { useUnits } from '../units/UnitsContext';
+import { FigureWorking } from './FigureWorking';
+import { DEFAULT_INSULATION_C, insulationNote, insulationRatings } from './wireRatings';
 import { Vector3 } from 'three';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
@@ -114,7 +117,30 @@ function ConnectForm({ assembly, connectors, apply }: {
   </form>;
 }
 
+/** What one wire carries, typed in amperes (or milliamperes) and kept when the field is left or Enter is pressed: one step for Undo, not one a key. Empty says none is known. */
+function CurrentField({ assembly, net, apply }: { assembly: AssemblyDocument; net: AssemblyDocument['nets'][number]; apply: Parameters<typeof ConnectForm>[0]['apply'] }) {
+  const units = useUnits();
+  const shown = net.currentA === undefined ? '' : units.value('current', net.currentA);
+  const [draft, setDraft] = useState<{ of: string; text: string } | null>(null);
+  const text = draft && draft.of === shown ? draft.text : shown;
+  const commit = () => {
+    if (text.trim() === shown.trim()) { setDraft(null); return; }
+    const typed = text.trim();
+    const parsed = typed ? units.read('current', typed, net.currentA) : null;
+    if (parsed && !parsed.ok) { apply(() => { throw Error(parsed.reason); }, 'Enter current', ''); return; }
+    const value = parsed ? parsed.value : null;
+    apply(() => updateNet(assembly, net.id, { currentA: value }), 'Enter wire current', value === null ? `${net.name} has no current entered.` : `${net.name} carries ${units.text('current', value)}.`);
+    setDraft(null);
+  };
+  return <label className="net-current">{units.label('Current', 'current')}
+    <input inputMode="decimal" aria-label={`Current of ${net.name}`} value={text} placeholder="Not set"
+      onChange={event => setDraft({ of: shown, text: event.target.value })} onBlur={commit}
+      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }} />
+  </label>;
+}
+
 function NetTable({ assembly, apply }: { assembly: AssemblyDocument; apply: Parameters<typeof ConnectForm>[0]['apply'] }) {
+  const units = useUnits();
   const colors = netColors(assembly);
   return <table className="net-table" aria-label="Nets">
     <thead><tr><th scope="col">Net</th><th scope="col">Type</th><th scope="col">AWG</th></tr></thead>
@@ -124,6 +150,13 @@ function NetTable({ assembly, apply }: { assembly: AssemblyDocument; apply: Para
         <td>
           <span className="net-name"><span className={`wire-swatch wire-${colors.get(net.id)}`} title={`${colorName(colors.get(net.id)!)} wire`} />{net.name}</span>
           <ul>{pins.map(pin => <li key={pin}>{pin}</li>)}</ul>
+          <CurrentField assembly={assembly} net={net} apply={apply} />
+          <label className="net-current">Insulation
+            <select aria-label={`Insulation rating of ${net.name}`} value={net.insulationC ?? DEFAULT_INSULATION_C}
+              onChange={event => apply(() => updateNet(assembly, net.id, { insulationC: Number(event.target.value) === DEFAULT_INSULATION_C ? null : Number(event.target.value) }), 'Change insulation rating', `${net.name}'s insulation is rated ${units.text('temperature', Number(event.target.value), { digits: 3 })}.`)}>
+              {insulationRatings.map(value => <option key={value} value={value} title={insulationNote(value)}>{units.text('temperature', value, { digits: 3 })}</option>)}
+            </select>
+          </label>
           <button type="button" className="net-remove" aria-label={`Remove net ${net.name}`}
             onClick={() => apply(() => removeNet(assembly, net.id), `Remove net ${net.name}`, `Removed net ${net.name}.`)}>Remove</button>
         </td>
@@ -221,9 +254,11 @@ function RouteForm({ assembly, check, units, apply }: {
 
 /** What the cable does at the parts it meets, for one run: its verdict in the words the Checks panel uses, and where it goes wrong. */
 function Against({ entries, onShow }: { entries: CheckEntry[]; onShow: (target: ShowTarget) => void }) {
+  const units = useUnits();
   return <>{entries.map(entry => <div key={entry.id} className={`run-parts is-${entry.state}`} role="status">
     <p><StateTag state={entry.state} /> <span>{entry.why}</span></p>
     {entry.state !== 'pass' && entry.fix && <p className="run-parts-fix">{entry.fix}</p>}
+    {entry.working && <FigureWorking source={entry.working.source} steps={entry.working.steps} units={units} />}
     {entry.state === 'fail' && <button type="button" aria-label={`Show me: ${entry.title}`} onClick={() => onShow(entry.show)}>Show me</button>}
   </div>)}</>;
 }
@@ -348,7 +383,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
           <div className="wiring-actions">
             <button type="button" disabled={against.running} onClick={against.onCheck}>{against.running ? 'Checking…' : 'Check against the parts'}</button>
           </div>
-          <p className="wiring-note">Each cable is drawn as thick as its wires make it and checked against the exact solid of every part, along its straight segments with the assembly as it stands. A cable through a part needs an opening in it. Current and voltage drop are not analyzed.</p>
+          <p className="wiring-note">Each cable is drawn as thick as its wires make it and checked against the exact solid of every part, along its straight segments with the assembly as it stands. A cable through a part needs an opening in it. Each wire's heat is estimated from the current you enter for it, against the part it goes through; voltage drop is not analyzed.</p>
           <p className="wiring-note">Bends and length are checked at sampled joint positions; where the cable meets the parts is not swept through the joints' travel.</p>
         </section>
         <PassagePanel assembly={assembly} {...openings} />

@@ -107,7 +107,7 @@ export interface WireFitResult {
 export function wireFingerprint(assembly: AssemblyDocument): string {
   return JSON.stringify([
     fitFingerprint(assembly),
-    assembly.nets.map(net => [net.id, net.gaugeAwg, net.pins]),
+    assembly.nets.map(net => [net.id, net.gaugeAwg, net.pins, net.currentA ?? null, net.insulationC ?? null]),
     assembly.routes.map(route => [route.ends, route.via, route.lengthMm, route.minBendRadiusMm]),
   ]);
 }

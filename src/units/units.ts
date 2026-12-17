@@ -14,11 +14,11 @@ export const DEFAULT_UNIT_SYSTEM: UnitSystem = 'metric';
 
 export const isUnitSystem = (value: unknown): value is UnitSystem => value === 'metric' || value === 'us';
 
-export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'acceleration' | 'distance';
+export type Quantity = 'length' | 'area' | 'volume' | 'mass' | 'density' | 'force' | 'torque' | 'stress' | 'temperature' | 'temperatureRise' | 'current' | 'acceleration' | 'distance';
 
 /** What a value of each quantity is stored in. */
 export const stored: Readonly<Record<Quantity, string>> = {
-  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', acceleration: 'm/s²', distance: 'km',
+  length: 'mm', area: 'mm²', volume: 'mm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', acceleration: 'm/s²', distance: 'km',
 };
 
 interface Unit {
@@ -97,6 +97,15 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
     '°F': unit('°F', 5 / 9, ['f', 'degf', 'fahrenheit', '℉'], -32 * 5 / 9),
     K: unit('K', 1, ['kelvin'], -273.15),
   },
+  // How many degrees warmer, not a temperature: a difference has no offset, so 10 °C warmer is 18 °F warmer.
+  temperatureRise: {
+    '°C': unit('°C', 1, ['c', 'degc', 'celsius', 'k', 'kelvin']),
+    '°F': unit('°F', 5 / 9, ['f', 'degf', 'fahrenheit']),
+  },
+  current: {
+    A: unit('A', 1, ['amp', 'amps', 'ampere', 'amperes']),
+    mA: unit('mA', 0.001, ['milliamp', 'milliamps', 'milliampere', 'milliamperes']),
+  },
   acceleration: {
     'm/s²': unit('m/s²', 1, ['m/s2', 'mps2']),
     'ft/s²': unit('ft/s²', GRAVITY_FT, ['ft/s2', 'fps2']),
@@ -110,8 +119,8 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
 
 /** The unit a figure is read in when nothing says otherwise: the one on a field's label. */
 const base: Readonly<Record<UnitSystem, Readonly<Record<Quantity, string>>>> = {
-  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', acceleration: 'm/s²', distance: 'km' },
-  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', acceleration: 'ft/s²', distance: 'mi' },
+  metric: { length: 'mm', area: 'mm²', volume: 'cm³', mass: 'kg', density: 'kg/m³', force: 'N', torque: 'N·m', stress: 'MPa', temperature: '°C', temperatureRise: '°C', current: 'A', acceleration: 'm/s²', distance: 'km' },
+  us: { length: 'in', area: 'in²', volume: 'in³', mass: 'lb', density: 'lb/in³', force: 'lbf', torque: 'lbf·in', stress: 'psi', temperature: '°F', temperatureRise: '°F', current: 'A', acceleration: 'ft/s²', distance: 'mi' },
 };
 
 /** The units a value is shown in as it grows: each is used from its `from`, in stored units. */
@@ -126,6 +135,8 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     torque: [['N·m', 0]],
     stress: [['MPa', 0], ['GPa', 1000]],
     temperature: [['°C', -Infinity]],
+    temperatureRise: [['°C', 0]],
+    current: [['mA', 0], ['A', 0.1]],
     acceleration: [['m/s²', 0]],
     distance: [['km', 0]],
   },
@@ -139,6 +150,8 @@ const ladders: Readonly<Record<UnitSystem, Readonly<Record<Quantity, ReadonlyArr
     torque: [['lbf·in', 0], ['lbf·ft', 100 * LBF_IN]],
     stress: [['psi', 0]],
     temperature: [['°F', -Infinity]],
+    temperatureRise: [['°F', 0]],
+    current: [['mA', 0], ['A', 0.1]],
     acceleration: [['ft/s²', 0]],
     distance: [['mi', 0]],
   },

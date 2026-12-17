@@ -568,3 +568,19 @@ def test_a_decision_may_carry_its_evidence_and_a_2_21_document_opens_without_it(
 def test_invalid_evidence_is_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("evidenced.mfassembly.json"), case["set"]))
+
+
+def test_a_net_may_carry_the_current_of_its_wires_and_a_2_22_document_opens_without_it() -> None:
+    saved = load("wired.mfassembly.json")
+    assert saved["document"]["nets"][0]["currentA"] == 0.05
+    assert saved["document"]["nets"][0]["insulationC"] == 200
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    earlier = copy.deepcopy(saved)
+    earlier["schema_version"] = "2.22"
+    del earlier["document"]["nets"][0]["currentA"]
+    del earlier["document"]["nets"][0]["insulationC"]
+    upgraded = dump_document(read_document(earlier))
+    assert "currentA" not in upgraded["document"]["nets"][0]
+    assert upgraded["schema_version"] == "2.23"

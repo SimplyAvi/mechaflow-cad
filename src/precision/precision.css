@@ -862,6 +862,10 @@
 .net-name { display: flex; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
 .net-table ul { margin-top: 2px; color: var(--pw-muted); font-size: 11px; }
 .net-table li { overflow-wrap: anywhere; }
+.precision-app .wiring-scroll .net-current { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 6px; margin-top: 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .wiring-scroll .net-current input, .precision-app .wiring-scroll .net-current select { width: 100%; min-width: 0; }
+.wiring-scroll .run-parts .figure-working { margin-top: 4px; }
+.wiring-scroll .run-parts .figure-working .figure-source { margin: 2px 0; overflow-wrap: anywhere; }
 .precision-app .wiring-scroll .net-remove { min-height: 26px; margin-top: 4px; padding: 0 8px; font-size: 11px; }
 /* The same colors the exported harness names. */
 .wire-swatch { width: 10px; height: 10px; flex: none; border: 1px solid #26344466; border-radius: 3px; }
