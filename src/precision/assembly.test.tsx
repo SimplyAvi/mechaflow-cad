@@ -24,6 +24,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setParts() {}
   setPicking() {}
   setMatePicking() {}
+  setPinning() {} setPin() {}
   setView() {}
   setDimensions() {}
   setSketch() {}

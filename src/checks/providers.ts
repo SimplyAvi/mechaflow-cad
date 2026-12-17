@@ -510,7 +510,7 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
         // The part that has to give way is the one marked in the tree.
         components: [crossing.instanceId], show: { ...show, crossingId: crossing.id },
         why: `The ${cable} cable runs through ${units.text('length', crossing.wallMm)} of ${crossing.partName}${sides}. ${hole}`,
-        fix: `Move a waypoint so the cable goes round ${crossing.partName}, or give it an opening at least ${units.text('length', item.bundleMm + OPENING_CLEARANCE_MM)} across where the cable goes through.`,
+        fix: `Move a waypoint so the cable goes round ${crossing.partName}, or open Wiring and pin a point on ${crossing.partName} to review a hole or groove for it, at least ${units.text('length', item.bundleMm + OPENING_CLEARANCE_MM)} across where the cable goes through.`,
       };
     });
   }

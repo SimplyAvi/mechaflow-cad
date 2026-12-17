@@ -12,7 +12,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
-import { fitMarkers, type FitView } from './fitMarkers';
+import { fitMarkers, pinMarker, type FitView, type PinView } from './fitMarkers';
 import { centerOfMassMarker, connectorMarker, jointMarker } from './markers';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
@@ -116,6 +116,8 @@ export interface SceneEvents {
   onFreeDrag?: (id: string, move: FreeMove) => void;
   /** A face or hole was clicked while mates are being picked. */
   onMatePick?: (target: Target) => void;
+  /** A point on a part was clicked while a point is being pinned: the component, and where, in the world. */
+  onPin?: (pin: { instanceId: string; at: Vec3; normal: Vec3 }) => void;
   /** A solid was right-clicked, or the menu key pressed on it. Returns true when a menu was opened for it. */
   onContextMenu?: (id: string, at: Point) => boolean;
   /** `commit` is false when the drag was abandoned. */
@@ -170,6 +172,9 @@ export class SceneController {
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
   private wiring: Group | null = null;
   private fitView: Group | null = null;
+  private pinView: Group | null = null;
+  /** Set while a point on a part is being pinned. */
+  private pinning = false;
   private connectors: Group[] = [];
   private width = 1;
   private height = 1;
@@ -404,6 +409,19 @@ export class SceneController {
     else delete this.canvas.dataset.fitMarks;
   }
 
+  /** Click a point on a part to pin it, or stop. */
+  setPinning(on: boolean): void {
+    this.pinning = on;
+    this.canvas.style.cursor = on ? 'crosshair' : '';
+  }
+
+  /** Mark the pinned point, or nothing. */
+  setPin(pin: PinView | null): void {
+    this.pinView = this.replaceMarker(this.pinView, pin && pinMarker(pin));
+    if (this.pinView) this.pinView.visible = this.explosion === 0;
+    if (pin) this.canvas.dataset.pinned = 'true'; else delete this.canvas.dataset.pinned;
+  }
+
   /** Bring a region of the world into view, with room around it, keeping the viewing direction. */
   frameRegion(bounds: [Vec3, Vec3]): void {
     const box = new Box3(new Vector3(...bounds[0]), new Vector3(...bounds[1]));
@@ -633,6 +651,7 @@ export class SceneController {
       this.meshes.forEach((mesh, i) => mesh.position.fromArray(displayPosition(this.parts[i], this.explosion)));
       this.updateJointMarker();
       if (this.fitView) this.fitView.visible = this.explosion === 0;
+      if (this.pinView) this.pinView.visible = this.explosion === 0;
       // Keep separating parts in frame, unless the user has taken over the camera.
       if (this.fitted) this.fit();
       else this.invalidate();
@@ -718,7 +737,7 @@ export class SceneController {
   private grab = (event: PointerEvent) => {
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     // An exploded view is a presentation, so its parts are not where the joints are.
-    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick) return;
+    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning) return;
     const start = this.local(event), id = this.hitAt(start);
     const found = id ? this.events.onDragStart?.(id) : null;
     if (!id || !found) return;
@@ -925,6 +944,14 @@ export class SceneController {
     if (this.matePick) {
       const target = this.targetUnder(point);
       if (target) this.events.onMatePick?.(target);
+      return;
+    }
+    if (this.pinning) {
+      const hit = ray.intersectObjects(this.pickable(), false)[0];
+      if (hit && hit.face) {
+        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+        this.events.onPin?.({ instanceId: hit.object.userData.partId as string, at: hit.point.toArray(), normal: normal.toArray() });
+      }
       return;
     }
     if (this.picking) {

@@ -884,6 +884,16 @@
 .wiring-scroll .run-parts p { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .wiring-scroll .run-parts .run-parts-fix { margin-top: 4px; color: var(--pw-muted); }
 .wiring-scroll .run-parts button { margin-top: 6px; }
+/* Openings for cables: the point pinned on a part, and what could be made where the cables cross it. */
+.wiring-scroll .passages .wiring-actions button[aria-pressed="true"] { border-color: var(--pw-amber); background: #fff4de; }
+.wiring-scroll .passage-list { margin-top: 8px; }
+.wiring-scroll .passage-pinned { margin: 0 0 4px; font-size: 12px; }
+.wiring-scroll .passage { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--pw-line); border-left-width: 3px; border-radius: 6px; font-size: 12px; }
+.wiring-scroll .passage.is-fail { border-left-color: var(--pw-over); }
+.wiring-scroll .passage.is-pass { border-left-color: #2c7a4b; }
+.wiring-scroll .passage p { margin: 0; }
+.wiring-scroll .passage .wiring-note { margin-top: 4px; }
+.wiring-scroll .passage .wiring-actions { margin-top: 6px; }
 .run-lengths { margin-top: 8px !important; font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-lengths div { display: flex; justify-content: space-between; gap: 10px; }
 .run-lengths dt { color: var(--pw-muted); }

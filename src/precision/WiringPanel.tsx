@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type ComponentProps, type FormEvent } from 'react';
 import { StateTag } from '../checks/ChecksPanel';
 import type { CheckEntry, ShowTarget } from '../checks/types';
 import { typedLength } from '../units/typedLength';
@@ -12,6 +12,7 @@ import { newerParts } from './nodeParts';
 import type { RunCheck } from './routing';
 import type { Documents } from './useDocuments';
 import { isLibraryPart } from '../library/part';
+import { PassagePanel } from './PassagePanel';
 import {
   connectorName, connectorsOf, connectPins, netOf, pairPins, pinName, removeNet, setRoute, signalNames, updateNet, type Connector,
 } from './wiring';
@@ -51,6 +52,8 @@ interface PanelProps {
   onSelect: (key: string | null) => void;
   /** How each run stands against the solids of the parts: the `wires:` rows of the Checks panel, as they read now. */
   against: { entries: CheckEntry[]; running: boolean; onCheck: () => void; onShow: (target: ShowTarget) => void };
+  /** Pinning a point on a part to give a cable a way through it. */
+  openings: Omit<ComponentProps<typeof PassagePanel>, 'assembly'>;
   onUpdate: (instanceId: string, part: PartDocument) => void;
   onOpenPart: (instanceId: string) => void;
   onClose: () => void;
@@ -283,7 +286,7 @@ function Materials({ assembly, checks, units, onDownload }: {
   </section>;
 }
 
-export function WiringPanel({ documents, assembly, checks, units, selected, onSelect, against, onUpdate, onOpenPart, onClose }: PanelProps) {
+export function WiringPanel({ documents, assembly, checks, units, selected, onSelect, against, openings, onUpdate, onOpenPart, onClose }: PanelProps) {
   const id = useId();
   const [problem, setProblem] = useState<{ base: AssemblyDocument; text: string } | null>(null);
   const [basis, setBasis] = useState<string | null>(null);
@@ -348,6 +351,7 @@ export function WiringPanel({ documents, assembly, checks, units, selected, onSe
           <p className="wiring-note">Each cable is drawn as thick as its wires make it and checked against the exact solid of every part, along its straight segments with the assembly as it stands. A cable through a part needs an opening in it. Current and voltage drop are not analyzed.</p>
           <p className="wiring-note">Bends and length are checked at sampled joint positions; where the cable meets the parts is not swept through the joints' travel.</p>
         </section>
+        <PassagePanel assembly={assembly} {...openings} />
         <Materials assembly={assembly} checks={checks} units={units} onDownload={name => documents.announce(`Downloaded ${name}`)} />
       </>}
       {components.length > 0 && <section aria-labelledby={`${id}-components`}>

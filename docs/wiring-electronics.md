@@ -43,11 +43,29 @@ A cable is drawn at its real thickness: a round bundle of the diameter its wires
 | Not checked | Not asked yet or being worked out; the kernel failed; or a part could not be built or compared. It is never Pass while a part was left out. A cable that already fails still fails. |
 | Out of date | A cable, its route, a wire's gauge, a part, a placement or a mate changed after the check. |
 
-What it does not do: the cable is compared as the assembly stands, along the polyline between its waypoints with the corners left sharp, not swept through the joints' travel. A cable that rests on a part, such as one running out of a connector on a face, touches it without sharing material and is fine. Holes are read from the displayed triangles of each part, as the fit check reads them. Nothing yet adds a hole or groove: a Fail says where one is needed and how wide.
+What it does not do: the cable is compared as the assembly stands, along the polyline between its waypoints with the corners left sharp, not swept through the joints' travel. A cable that rests on a part, such as one running out of a connector on a face, touches it without sharing material and is fine. Holes are read from the displayed triangles of each part, as the fit check reads them. A Fail says where an opening is needed and how wide; [Openings for cables](#openings-for-cables) proposes it.
 
 Each place a run meets a part is kept as a crossing (`WireCrossing` in `src/precision/wireFit.ts`): the run and its segment, the part, where the middle of the wire enters and leaves it in the world, the face on each side (the part's own face key, label, point and outward normal) and the nearest existing hole. A hole or groove proposed for a crossing reads its position and size from there.
 
 ![The cable drawn at its real thickness, marked red where it goes through the upper arm link](screenshots/wiring-cable-through-part.png)
+
+### Openings for cables
+
+Where a cable goes through a part with no opening, MechaFlow proposes one as a review in the Proposals queue. Under **Openings for cables** in the Wiring panel, **Pin a point on a part** and click the part in the view: a ring marks the point, and the panel lists where the cables cross that part, the nearest to the pin first, from the crossings above. Each place that has no opening offers what fits, and nothing changes until the review is accepted:
+
+| The cable | What is offered |
+| --- | --- |
+| Goes through a wall (it sinks into the material over its whole thickness) | **Review a hole**: a round hole drilled square to the face it goes in at, through the wall at the middle of where the cable is in the material. Its diameter is the bundle plus the 0.2 mm W1 asks of an opening, rounded up to a tenth of a millimetre (3.4 mm for the 3.15 mm bundle of the episode's three wires); at a slant it is wider, by the bundle's longer shadow and its lean over the wall. A hole is not offered where the cable crosses more than 45 degrees from square: move a waypoint. It goes through the part where the wall is the last of it, and is 0.5 mm deeper than the wall where it is not. |
+| Lies along a surface (it sinks in by less than 0.9 of its thickness) and runs along an axis of the part | **Review a groove**: a straight cut as wide as the hole would be, centred on the cable, along that axis. A cut here follows one direction only, so it runs the whole length of the part along it, not only where the cable meets it. A cable at a slant to the axes gets none. |
+| Already goes through a hole wide enough | Nothing: the hole is named, with the room the cable has. |
+| Is blocked beside a hole that is wide enough | Nothing: the hole is named, with how far out of line the cable is. Move a waypoint to it. |
+| Goes through a standard library part | Nothing: a library part is used as it is. Move a waypoint. |
+
+The review revises the part, as a screw change does: the part gets its next revision with the hole (or a sketch and a cut), every component that places it follows, and saved copies of it in the project follow, unsaved. Accepting is one step that Undo takes back whole. The drawing of the part is made from its solid, so the hole callout (`Ø3.4 THRU`) appears with no edit and the groove shows in its views. The assembly's cable check, read again, passes and names the new hole. Before a review is offered, the part is built with the opening and the cable is checked against it, so one that would not clear the cable is refused with the reason.
+
+The review also says what it is for, what the new opening leaves of the face around it (the distance from the hole's rim to the nearest edge or other hole of the face, which is a fact, whatever a process says of it), and what the part's [process rules](process-rules.md) find with it that they did not without it, such as a wall thinner than the printer's limit between the hole and an edge or a screw hole. A part with no process chosen says the rules did not look.
+
+Heat is not looked at: a wire that carries current warms, and a plastic part may need a wider opening or a sleeve. The size comes from `holeDiameterMm` and `grooveWidthMm` in `src/precision/wirePassage.ts`, which take a `PassageAllowance` (extra room, and why) that the wire-heat check will set. The features it adds carry a `wirePassage` mark in their metadata (the kind, the bundle and the run), so a part can say which of its openings are for cables.
 
 ## Cockpit wiring
 

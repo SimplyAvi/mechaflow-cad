@@ -388,6 +388,102 @@ export const wireSolids = (id: string, from: string): Step => ({
   },
 });
 
+/** A cable meets a part with no opening: pin a point on the part in the view, review what is proposed (a groove for a cable
+ * that lies along a surface, a hole for one that goes through a wall), accept it, and the cable passes; the part's drawing
+ * carries the callout, and one Undo takes an acceptance back. */
+export const wirePassage = (id: string, controller: string, part: string): Step => ({
+  id: `${id}.wire-passage`,
+  title: 'Pin a point on a part a cable meets, review the groove or hole proposed for it, and see the cable pass and the drawing follow',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    // A controller, the part, and a second controller: the cable runs from one to the other over the part.
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, 'Cable passage');
+    await documentCommand(page, 'Insert component').click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
+    for (const name of [controller, part, controller]) await dialog.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+
+    const panel = await openWiring(context);
+    await panel.getByRole('combobox', { name: 'From' }).selectOption({ index: 1 });
+    await panel.getByRole('combobox', { name: 'To' }).selectOption({ index: 2 });
+    await panel.getByRole('button', { name: 'Connect 3 pins' }).click();
+    const runs = panel.getByRole('list', { name: 'Cable runs' });
+    // The cable runs straight over the part and sinks into its top a little.
+    await expect(runs).toContainText(`${part} has no opening there`);
+    const openings = panel.getByRole('region', { name: 'Openings for cables' });
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+
+    /** Pin the part where it is in the view: its own inspector is put away first so it is not in the way of the click. */
+    const pinPart = async () => {
+      await (await featureTree(page)).getByRole('button', { name: new RegExp(`^${part}`) }).click();
+      await expect(viewport).toHaveAttribute('data-grab-point', /,/);
+      const [x, y] = (await viewport.getAttribute('data-grab-point'))!.split(',').map(Number) as [number, number];
+      await page.getByRole('region', { name: 'Selected solid' }).getByRole('button', { name: 'Clear selection' }).click();
+      await openings.getByRole('button', { name: /^(Pin a point on a part|Pin another point)$/ }).click();
+      await expect(openings.getByRole('button', { name: 'Stop pinning' })).toHaveAttribute('aria-pressed', 'true');
+      const box = (await viewport.boundingBox())!;
+      await page.mouse.click(box.x + x, box.y + y);
+      await expect(viewport).toHaveAttribute('data-pinned', 'true');
+      return openings.getByRole('group', { name: `Where cables cross ${part}` });
+    };
+
+    // Lying along a surface, it is offered a groove, not a hole, and nothing is changed until the review is accepted.
+    const along = await pinPart();
+    await expect(along).toContainText('with no opening');
+    await expect(along).toContainText('lies along the surface');
+    await expect(along.getByRole('button', { name: /^Review a [\d.]+ mm hole$/ })).toHaveCount(0);
+    await along.getByRole('button', { name: /^Review a [\d.]+ mm groove$/ }).click();
+    const groove = queue.getByRole('article', { name: new RegExp(`Cut a groove for the .* cable in ${part}`) });
+    await expect(groove).toContainText(/wide groove, straight along X/);
+    await expect(groove).toContainText('Wire heat is not looked at');
+    await groove.getByRole('button', { name: 'Accept', exact: true }).click();
+    await openWiring(context);
+    await expect(runs).toContainText('meets no part along its route');
+    await expect(runs).not.toContainText(`${part} has no opening there`);
+
+    // Taken through the part, it is offered a hole through the wall, drilled where the cable goes through.
+    await runs.getByRole('button', { name: /Controller/ }).first().click();
+    const route = runs.getByRole('form', { name: /^Route from/ });
+    for (const [n, point] of [[1, ['-10', '21', '15']], [2, ['52', '21', '15']]] as const) {
+      await route.getByRole('button', { name: 'Add waypoint' }).click();
+      await route.getByRole('combobox', { name: `Waypoint ${n} component` }).selectOption({ label: part });
+      for (const [k, axis] of ['X', 'Y', 'Z'].entries()) await route.getByRole('textbox', { name: `Waypoint ${n} ${axis} (mm)` }).fill(point[k]!);
+    }
+    await route.getByRole('button', { name: 'Apply route' }).click();
+    await expect(runs).toContainText(`${part} has no opening there`);
+    const through = await pinPart();
+    await expect(through).toContainText('with no opening');
+    await through.getByRole('button', { name: /^Review a [\d.]+ mm hole$/ }).click();
+    const hole = queue.getByRole('article', { name: new RegExp(`Drill a hole for the .* cable in ${part}`) });
+    await expect(hole).toContainText(/Ø[\d.]+ mm hole takes the bundle with 0\.2 mm to spare/);
+    await expect(hole).toContainText('so the hole callout appears with no edit');
+    await hole.getByRole('button', { name: 'Accept', exact: true }).click();
+    await openWiring(context);
+    await expect(runs).toContainText(new RegExp(`goes through the [\\d.]+ mm hole in ${part}`));
+    await expect(runs).not.toContainText(`${part} has no opening there`);
+    await expect(openings.getByRole('group', { name: `Where cables cross ${part}` })).toContainText('Nothing to add');
+
+    // The part's drawing carries the callout, with no edit.
+    await (await featureTree(page)).getByRole('button', { name: new RegExp(`^${part}`) }).click();
+    await page.getByRole('region', { name: 'Selected solid' }).getByRole('button', { name: 'Open part', exact: true }).click();
+    await documentCommand(page, '2D drawing').click();
+    await expect(page.getByRole('region', { name: `2D drawing ${part}` }).getByRole('img', { name: `2D drawing of ${part}` })).toContainText(/Ø[\d.]+ THRU/);
+    await page.getByRole('button', { name: 'Close drawing' }).click();
+    await page.getByRole('button', { name: /^Cable passage/ }).click();
+
+    // One Undo takes the hole back, and the cable is blocked again.
+    await documentCommand(page, 'Undo').click();
+    if (!await panel.isVisible()) await openWiring(context);
+    await expect(runs).toContainText(`${part} has no opening there`);
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Proposals/ }).click();
+    await expect(hole).toContainText('To review');
+    await leaveWorkspace(context);
+  },
+});
+
 const saveThenReopen = async (context: StepContext, fileName: string, parts: PartSpec[]): Promise<void> => {
   const { page, expect, memory, outputPath } = context;
   await openAuthoringTools(context);

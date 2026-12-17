@@ -12,6 +12,7 @@ import {
 import { BasisList } from '../fabrication/BasisList';
 import { isFabrication, proposedDecision } from '../fabrication/propose';
 import { SCREW_RECIPE, savedPartEdits } from '../library/joints';
+import { PASSAGE_RECIPE } from './wirePassage';
 import { SIZING_RECIPE } from '../library/sizing';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
 import { studyProvenanceLabels } from './studies';
@@ -22,6 +23,8 @@ import type { Projects } from '../workspace/useWorkspace';
 import type { Documents } from './useDocuments';
 import { lengthText } from './useModeling';
 
+/** Reviews that revise parts as well as the assembly. */
+const revisesParts: string[] = [SCREW_RECIPE, PASSAGE_RECIPE];
 const statusNames = { pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' } as const;
 const basisNames = { stated: 'You said', defaulted: 'Default', edited: 'You set' } as const;
 const lineMarks = { add: ['+', 'Adds'], change: ['~', 'Changes'], remove: ['−', 'Removes'] } as const;
@@ -119,9 +122,9 @@ function Card({ documents, document, proposal, units, locked }: {
   const run = (step: () => CadDocument, label: string, message: string, direction?: 'apply' | 'revert'): boolean => {
     try {
       const next = step();
-      // A screw change revises parts the project saves as documents of their own; they follow, unsaved.
+      // A screw change or an opening for a cable revises parts the project saves as documents of their own; they follow, unsaved.
       // First, because it replaces the open documents wholesale and the next step reads what it left.
-      const copies = direction && proposal.source.recipeId === SCREW_RECIPE ? savedPartEdits(proposal, [
+      const copies = direction && revisesParts.includes(proposal.source.recipeId) ? savedPartEdits(proposal, [
         ...documents.savedDocuments.map(item => item.file.document).filter(item => !documents.tabs.some(tab => tab.file.document.id === item.id)),
         ...documents.tabs.map(tab => tab.file.document),
       ], direction) : [];
