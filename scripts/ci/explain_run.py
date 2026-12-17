@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 SELF_NAME = "Why the run passed or failed"
+# Jobs that only sum up other jobs: when one fails, a job it summed up is the reason, and may be retryable.
+SUMMARY_JOBS = {"Design acceptance gate"}
 LOG_TAIL_LINES = 40
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -84,6 +86,8 @@ class Verdict:
     url: str = ""
     # Why running this job again could help; None when it could not.
     retry_reason: str | None = None
+    # A failure that only repeats another job's, so it never decides whether to retry.
+    follows_others: bool = False
 
     @property
     def passed(self) -> bool:
@@ -186,6 +190,10 @@ def explain(job: dict, annotations: list[str], log: str) -> Verdict:
         return verdict
 
     messages = "\n".join(annotations)
+    if name in SUMMARY_JOBS:
+        verdict.headline = "Failed because a job it sums up did not pass. Read that job."
+        verdict.follows_others = True
+        return verdict
     stopped = next((step for step in steps if step.conclusion in ("failure", "cancelled", "unfinished")), None)
     where = f'step "{stopped.name}" (after {duration(stopped.seconds)})' if stopped else "no step (none had started)"
     step_timeout = STEP_TIMEOUT.search(messages)
@@ -229,7 +237,7 @@ def explain(job: dict, annotations: list[str], log: str) -> Verdict:
 
 def retry_decision(verdicts: list[Verdict], attempt: int) -> tuple[bool, list[str]]:
     """Whether to retry automatically, and what the report says about it."""
-    broken = [verdict for verdict in verdicts if not verdict.passed]
+    broken = [verdict for verdict in verdicts if not verdict.passed and not verdict.follows_others]
     retryable = [verdict for verdict in broken if verdict.retry_reason]
     if not retryable:
         return False, []
@@ -239,6 +247,21 @@ def retry_decision(verdicts: list[Verdict], attempt: int) -> tuple[bool, list[st
     if len(retryable) < len(broken):
         return False, ["Not retried automatically: another job has a genuine failure, so the run fails now."]
     return True, ["Retrying automatically, once, with fresh time limits, because:", *reasons]
+
+
+def retry_warnings(verdicts: list[Verdict], notes: list[str], retrying: bool, first: list[str]) -> list[str]:
+    """Run annotations for an automatic retry, so that it shows on the run page of a run that ends green.
+
+    The summary page holds the whole story, but nobody opens it for a passing run; the annotations are listed on the
+    run's page and in the pull request's checks. A time limit that a retry hid would otherwise only show as slower CI.
+    """
+    if retrying:
+        return [f"::warning title=Retrying a failed run automatically::{note}" for note in notes[1:]]
+    if first:
+        outcome = "and it passed" if all(v.passed for v in verdicts) else "and it did not pass"
+        stopped = "; ".join(first)
+        return [f"::warning title=This run is the automatic retry, {outcome}::The first attempt stopped because: {stopped}"]
+    return []
 
 
 def step_table(steps: list[Step]) -> list[str]:
@@ -361,14 +384,16 @@ def main() -> int:
     retry, notes = retry_decision(verdicts, attempt)
     if retry:
         notes.append(start_retry())
+    first: list[str] = []
     if attempt > 1 and os.environ.get("GITHUB_TRIGGERING_ACTOR") == AUTOMATIC_ACTOR:
-        first = [f"{v.job}: {v.headline}" for v in explain_attempt(attempt - 1) if not v.passed]
+        first = [f"{v.job}: {v.headline}" for v in explain_attempt(attempt - 1) if not v.passed and not v.follows_others]
         passed = all(v.passed for v in verdicts)
         outcome = "and it passed" if passed else "and it did not pass"
         notes = [f"This was the automatic retry, {outcome}. Attempt {attempt - 1} stopped because:", *first, *notes]
 
     print(plain_text(verdicts))
     print("\n".join(["", *notes]))
+    print("\n".join(retry_warnings(verdicts, notes, retry, first)))
     for verdict in verdicts:
         if not verdict.passed:
             level = "notice" if verdict.headline.startswith("Replaced") else "error"

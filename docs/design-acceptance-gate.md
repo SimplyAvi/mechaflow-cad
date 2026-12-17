@@ -1,8 +1,8 @@
 # Design acceptance gate
 
-The `Design acceptance gate` CI job builds the app, starts the real FastAPI backend, and drives three design journeys in headless Chromium:
+The `Design acceptance gate` CI job builds the app, starts the real FastAPI backend, and drives four design journeys in headless Chromium, each as a job of its own (`Gate journey - ...`), and the `Design acceptance gate` check that CI requires passes only when every one of them did:
 
-- an industrial pick-and-place arm (`e2e/journeys/robot-arm.ts`)
+- an industrial pick-and-place arm, in two halves (`e2e/journeys/robot-arm.ts`): model, join and check; then wire, print, grip and source
 - a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
 - a car that has to reach a top speed (`e2e/journeys/vehicle.ts`)
 
@@ -27,7 +27,13 @@ npx playwright install chromium
 npm run gate
 ```
 
-It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a few minutes. Each journey may run for eight seconds a step in all, and each thing a required step waits for for ten. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
+It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a few minutes. `GATE_JOURNEY=arm-make npm run gate -- e2e/design-acceptance.gate.ts` runs one journey, as CI does (ids: `arm`, `arm-make`, `hand`, `car`). Each thing a required step waits for may take ten seconds. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
+
+## Time limits
+
+Each journey is a job with its own clock, so one that grows cannot starve the others, and its limit (`limit_minutes` in the matrix of `.github/workflows/ci.yml`) is Playwright's own time limit for it. A journey's time limit in the test is its steps times the seconds a step takes on a slow runner, divided by 0.7 (`e2e/gate/budget.ts`: the measured figures, and how to refresh them). On a slow runner the arm's halves take about 7 and 5 minutes, the hand 3 and the car 1, against limits of 12, 9, 5 and 3.
+
+Every journey stays under 70% of its job's limit, and that is checked: the ratchet test fails a pull request that adds steps to a journey until it would take more than that share of its limit, or that has a journey with no job. When it does, split the journey (each step starts from its own design or from the saved project, so most can move whole) and give the new one a job. Do not raise a limit to make room. The log and the job summary list each step's time, each journey's time and its share of its limit, and CI raises a warning when a journey that passed took more than 70% of it.
 
 ## Results
 

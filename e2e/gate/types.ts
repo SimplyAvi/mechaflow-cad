@@ -32,6 +32,8 @@ export interface StepResult {
   status: StepStatus;
   task?: string;
   error?: string;
+  /** How long the step ran, in milliseconds. Absent for a step that was not run. */
+  ms?: number;
 }
 
 export interface JourneyResult {

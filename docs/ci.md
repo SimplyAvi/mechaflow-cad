@@ -25,13 +25,15 @@ GitHub shows both a time limit and a replaced run as "cancelled" in the run list
 
 If everything that did not pass was a time limit or an infrastructure fault (a setup or install step that could not download, a lost runner), CI re-runs the failed jobs once, with fresh time limits. The summary page lists why under "Automatic retry", and the retried attempt's summary says what stopped attempt 1. The run shows as failed until the new attempt starts, a few seconds later.
 
+A retry is also an annotation, so a run that ends green says so: the retried run lists "Retrying a failed run automatically" and its second attempt "This run is the automatic retry, and it passed" with what attempt 1 hit, on the run's page and in its checks. A green run with that annotation passed only because of the retry: treat the time limit it names as a failure to fix, not noise.
+
 It is never retried when a test or build failed, when a newer push replaced the run, when a person cancelled it, or on a second attempt: out of time twice is a real problem. Runs from forks get a read-only token and are not retried.
 
 The retry is started by the explain job through `.github/workflows/ci-retry.yml`, because a run cannot re-run itself. Re-running by hand never starts another automatic retry.
 
 ## Logs and outputs
 
-A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-validation-logs` (test and smoke logs) or `design-acceptance-failures` (gate log, screenshots and Playwright traces).
+A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-validation-logs` (test and smoke logs) or `design-acceptance-failures-<journey>` (gate log, screenshots and Playwright traces of that journey's job).
 
 ```sh
 gh run download <run-id> -n python-validation-logs
@@ -39,6 +41,7 @@ gh run download <run-id> -n python-validation-logs
 
 ## What keeps a failure explainable
 
+- The design gate runs one journey to a job, so a slow journey cannot take the others' time, and `Design acceptance gate` is a last job that fails if any of them did (the branch rule requires it by that name). Its journey jobs are named `Gate journey - ...`; the retry reads those, not the summing job. See `docs/design-acceptance-gate.md#time-limits`.
 - Every step has `timeout-minutes`, set well above its usual time. A stuck step then fails by name while the job can still upload its logs. Give a new step one too, and do not raise a job's limit to hide a slow step.
 - System packages are installed through `.github/actions/apt-install`. It caches the downloaded files, limits each download attempt and falls back to a second mirror, because a slow Ubuntu mirror has taken over 11 minutes for under 100 MB.
 - `pytest` runs with `-v`, so each test is named before it runs, lists the 15 slowest, and fails any single test after 120 s with its stack (`PYTEST_TIMEOUT`).

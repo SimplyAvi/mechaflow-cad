@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { budgetProblems } from './gate/budget';
 import { ratchetProblems, requiredStepIds, type Ledger } from './gate/ratchet';
 import { journeys } from './journeys';
 
@@ -30,4 +31,24 @@ test('the ratchet rejects demotions, removals and unlisted promotions', () => {
   expect(ratchetProblems(fixture, ledger([]))).toHaveLength(1);
   expect(ratchetProblems(fixture, ledger(['a']), ledger(['a', 'gone']))).toHaveLength(1);
   expect(ratchetProblems(fixture, ledger(['a'], { gone: 'a' }), ledger(['a', 'gone']))).toEqual([]);
+});
+
+test('every journey has a CI job with room to spare', () => {
+  const workflow = readFileSync(resolve(import.meta.dirname, '../.github/workflows/ci.yml'), 'utf8');
+  expect(budgetProblems(journeys, workflow)).toEqual([]);
+});
+
+test('the budget check names a missing job, a missing figure and a job without room', () => {
+  const step = { id: 's', title: 's', run: async () => {} };
+  const journey = (id: string, steps: number) => ({ id, title: id, steps: Array.from({ length: steps }, (_, n) => ({ ...step, id: `${id}.${n}` })) });
+  const workflow = (...jobs: string[]) => jobs.map((job) => `          - journey: ${job}`).join('\n');
+
+  expect(budgetProblems([journey('arm', 59)], workflow('arm\n            limit_minutes: 11\n            step_minutes: 13'))).toEqual([]);
+  expect(budgetProblems([journey('arm', 59)], workflow('hand\n            limit_minutes: 5\n            step_minutes: 7'))).toHaveLength(2);
+  expect(budgetProblems([journey('other', 5)], workflow('other\n            limit_minutes: 5\n            step_minutes: 7'))).toEqual([expect.stringContaining('no measured step time')]);
+  expect(budgetProblems([journey('arm', 85)], workflow('arm\n            limit_minutes: 11\n            step_minutes: 13'))).toEqual([expect.stringContaining('Split it')]);
+  expect(budgetProblems([journey('arm', 5)], workflow('arm'))).toEqual([expect.stringContaining('no limit_minutes')]);
+  expect(budgetProblems([journey('arm', 5)], workflow('arm\n            limit_minutes: 11\n            step_minutes: 11'))).toEqual([expect.stringContaining('step_minutes')]);
+  // A matrix entry that runs test files is not a journey.
+  expect(budgetProblems([], workflow('checks\n            limit_minutes: 3\n            files: e2e/a.gate.ts'))).toEqual([]);
 });

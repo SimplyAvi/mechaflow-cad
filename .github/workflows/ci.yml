@@ -121,6 +121,9 @@ jobs:
         run: npm run lint
 
       - name: Run frontend tests
+        # The suite takes about 1 minute on a laptop and 4 to 6.5 minutes on a runner (242 to 386 s seen, over the
+        # old limit of 6 minutes). At 9 minutes the slowest run seen uses about 70% of the limit. If it grows past
+        # that, split the suite or find the slow files in the verbose log; do not raise the limit.
         timeout-minutes: 9
         run: |
           mkdir -p ci-logs
@@ -163,10 +166,40 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  design-acceptance:
-    name: Design acceptance gate
+  # Each design journey runs as a job of its own, so each has its own clock and a slow one cannot starve the others.
+  # `limit_minutes` is Playwright's own time limit for the journey; `step_minutes`, the step's limit, sits two
+  # minutes above it so a slow run ends itself and keeps its traces. The ratchet test (e2e/ratchet.gate.ts) fails a
+  # pull request that adds steps to a journey until it takes over 70% of its limit on a slow runner, or that has a
+  # journey with no entry here.
+  design-gate-journey:
+    name: Gate journey - ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - journey: arm
+            name: arm, model, join and check
+            limit_minutes: 12
+            step_minutes: 14
+          - journey: arm-make
+            name: arm, wire, print, grip and source
+            limit_minutes: 9
+            step_minutes: 11
+          - journey: hand
+            name: human hand
+            limit_minutes: 5
+            step_minutes: 7
+          - journey: car
+            name: car
+            limit_minutes: 3
+            step_minutes: 5
+          - journey: ratchet
+            name: ratchet and workspace scroll
+            limit_minutes: 3
+            step_minutes: 5
+            files: e2e/ratchet.gate.ts e2e/workspace-scroll.gate.ts
 
     steps:
       - name: Check out repository
@@ -210,7 +243,7 @@ jobs:
         run: npx playwright install --only-shell chromium
 
       - name: Read the base branch's required steps
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.journey == 'ratchet'
         timeout-minutes: 2
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -221,32 +254,54 @@ jobs:
             echo "GATE_BASE_LEDGER=$RUNNER_TEMP/base-required-steps.json" >> "$GITHUB_ENV"
           fi
 
-      - name: Drive the design journeys in a real browser
-        # The journeys grow with every step that gets built: on main they take about 9 minutes, and a
-        # slow runner takes a third longer (12.2 minutes was seen, over the old 12 minute limit). Keep
-        # the limit about a half above the usual time, so noise on the runner does not fail a good run.
-        timeout-minutes: 15
+      - name: Drive the design journey in a real browser
+        # Each journey is measured (e2e/gate/budget.ts): on a slow runner the arm's two halves take about 7 and 5
+        # minutes and the hand 3, against limits of 12, 9 and 5. The whole gate used to run in one job that took 9
+        # minutes on a good runner and 12 on a slow one, against a limit of 14, which is why it failed. Do not raise
+        # a limit to hide a slow journey: split the journey.
+        timeout-minutes: ${{ matrix.step_minutes }}
         env:
-          GATE_GLOBAL_TIMEOUT_MS: '840000'
+          GATE_LIMIT_MINUTES: ${{ matrix.limit_minutes }}
+          GATE_JOURNEY: ${{ matrix.journey }}
+          GATE_FILES: ${{ matrix.files || 'e2e/design-acceptance.gate.ts' }}
         run: |
           mkdir -p ci-logs
-          npm run gate 2>&1 | tee ci-logs/design-gate.log
+          export GATE_GLOBAL_TIMEOUT_MS=$((GATE_LIMIT_MINUTES * 60000))
+          # shellcheck disable=SC2086
+          npx playwright test $GATE_FILES 2>&1 | tee "ci-logs/design-gate-${{ matrix.journey }}.log"
 
       - name: Upload screenshots, traces and logs
         if: ${{ !success() }}
         timeout-minutes: 3
         uses: actions/upload-artifact@v4
         with:
-          name: design-acceptance-failures
+          name: design-acceptance-failures-${{ matrix.journey }}
           path: |
             test-results/
             ci-logs/
           if-no-files-found: ignore
           retention-days: 14
 
+  # The check the branch rule requires by name. The journeys above are separate jobs, and this one fails if any did not pass.
+  design-acceptance:
+    name: Design acceptance gate
+    needs: design-gate-journey
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Every design journey passed
+        timeout-minutes: 1
+        env:
+          RESULT: ${{ needs.design-gate-journey.result }}
+        run: |
+          echo "The design journeys: $RESULT"
+          [ "$RESULT" = success ]
+
   explain:
     name: Why the run passed or failed
-    needs: [python-validation, frontend-validation, design-acceptance]
+    needs: [python-validation, frontend-validation, design-gate-journey, design-acceptance]
     # Also after a failure, a time limit or a newer push.
     if: always()
     runs-on: ubuntu-latest
