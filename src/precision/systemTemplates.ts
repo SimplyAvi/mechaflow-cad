@@ -4,7 +4,7 @@
 
 import data from '../../data/system-templates.json';
 import { fields } from '../intent/templates';
-import type { Fidelity } from './documents';
+import { WIRING_ROLES, type Fidelity, type WiringRole } from './documents';
 
 export const fidelities: readonly Fidelity[] = ['placeholder', 'approximate', 'detailed'];
 
@@ -27,9 +27,10 @@ export interface TemplateNode {
 }
 /** Where a wire end goes on a part: the pin with a library pin role, or the pin of this name. `connector` narrows it to one connector of the part. */
 export type PinRef = { role: string; connector?: string } | { pin: string; connector?: string };
-/** How the electronics of a template are wired by Wire the arm: which plan nodes fill each role, and the pin each wire end goes to. */
+/** How the electronics of a template are wired by Wire the arm: which plan nodes have each role, and the pin each wire end goes to. */
 export interface TemplateWiring {
-  /** Each role's plan node keys, as the path of keys from the top; the first that is placed fills the role. */
+  /** Each role's plan node keys, as the path of keys from the top. A node proposed under one of them is tagged with the role; where two
+   * are, the first that is placed fills it. */
   parts: Record<string, string[]>;
   /** By role, the named ends a wire can go to. */
   pins: Record<string, Record<string, PinRef>>;
@@ -77,6 +78,7 @@ const keyed = (value: unknown, where: string): Json => record(value, where, Obje
 function wiringOf(value: unknown, id: string, paths: string[]): TemplateWiring {
   const wiring = record(value, `${id} wiring`, ['note', 'parts', 'pins']);
   const parts = Object.fromEntries(Object.entries(keyed(wiring.parts, `${id} wiring parts`)).map(([role, keys]) => {
+    if (!(WIRING_ROLES as readonly string[]).includes(role)) fail(`${id} wiring parts name the unknown role ${role}.`);
     const found = list(keys, `${id} wiring part ${role}`).map(key => text(key, `${id} wiring part ${role}`));
     for (const key of found) if (!paths.includes(key)) fail(`${id} wiring part ${role} names the unknown node ${key}.`);
     return [role, found];
@@ -163,6 +165,15 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
 }
 
 export const systemTemplates: SystemTemplates = parseSystemTemplates(data);
+
+/** The arm template's wiring map: the plan the wiring follows for every design. */
+export const armTemplateWiring: TemplateWiring = systemTemplates.templates.find(template => template.id === 'arm-industrial')?.wiring
+  ?? fail('the industrial arm template has no wiring map.');
+/** The plan node keys the arm template gives a role. */
+export const armTemplateNodeKeys = (role: WiringRole): readonly string[] => armTemplateWiring.parts[role] ?? [];
+/** The role a proposed node is tagged with, by its key. A controller is one in whichever template it is in. */
+export const templateWiringRole = (nodeKey: string): WiringRole | undefined =>
+  WIRING_ROLES.find(role => armTemplateNodeKeys(role).includes(nodeKey));
 
 /** The tree proposed for a design brief's template, if there is one. */
 export const systemTemplateFor = (templateId: string | null | undefined): SystemTemplate | undefined =>

@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.25';
+export const DOCUMENT_SCHEMA_VERSION = '2.26';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -294,9 +294,17 @@ export interface InstanceDemand {
   /** The demand is multiplied by this before it is compared with the rating. */
   safetyFactor: number;
 }
+/** The places in the wiring plan a placed part or a plan node can be tagged for (2.26). The plan finds parts by these and nothing else. */
+export const WIRING_ROLES = [
+  'controller', 'yaw-driver', 'elbow-driver', 'supply', 'converter', 'fuse', 'stop', 'relay',
+  'yaw-end-stop', 'elbow-end-stop', 'yaw-motor', 'elbow-motor', 'servo',
+] as const;
+export type WiringRole = typeof WIRING_ROLES[number];
 export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
   positionMm: Vec3; rotationRad: Vec3; grounded: boolean; demand?: InstanceDemand; metadata: Metadata;
+  /** What this component is in the wiring (2.26). Its plan node's tag applies when it has none of its own. */
+  wiringRole?: WiringRole;
 }
 /** `static` holds a joint where it is, `driven` is moved by an actuator, `free` moves passively. */
 export type MateMotion = 'static' | 'driven' | 'free';
@@ -362,6 +370,8 @@ export interface SystemNode {
   part: PartReference | null;
   origin: { templateId: string; templateVersion: number; nodeKey: string; requirementIds: string[] } | null;
   metadata: Metadata;
+  /** What the part that stands for this node is in the wiring (2.26). */
+  wiringRole?: WiringRole;
 }
 /** Where a requirement's value came from. */
 export type Provenance = 'user-stated' | 'inferred' | 'defaulted';

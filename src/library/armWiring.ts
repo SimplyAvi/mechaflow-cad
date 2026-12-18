@@ -1,26 +1,20 @@
 /* How the arm's electronics are wired: which pin goes to which, with what wire and how much current, and which
  * pins are left alone on purpose. It is a plan read from the placed parts, not an electrical design: it joins pins
  * by what the library says each one is (a motor coil, a motor supply, a logic supply, a named signal), so the
- * driver and the switch the user chose are wired by their own pins. It simulates nothing; the numbers it sets on the
+ * driver and the switch the user chose are wired by their own pins. Which part is which comes from the role tags
+ * on components and plan nodes (`wiringRoles.ts`), so it wires a design made from no template too. It simulates nothing; the numbers it sets on the
  * nets are the library's published ratings, or an assumption it says so about. See docs/wiring-electronics.md. */
 import { editDocument } from '../precision/documentFile';
-import { systemTemplates, type PinRef } from '../precision/systemTemplates';
-import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Net, type NetPin, type Port, type SignalType } from '../precision/documents';
+import { armTemplateWiring as WIRING, type PinRef } from '../precision/systemTemplates';
+import { resolvePart, WIRING_ROLES, type AssemblyDocument, type AssemblyInstance, type Net, type NetPin, type Port, type SignalType, type WiringRole } from '../precision/documents';
 import { connectPins, netOf, pinKey, updateNet } from '../precision/wiring';
-import { nodeInstanceId } from './breakdown';
 import { ratingOf, type LibraryItem } from './catalog';
 import { electricalPorts, hasRoleKeys, pinRolesOf, ratingWithRole, unreadableText } from './roles';
 import { itemFor, sharedView, type LibraryView } from './view';
+import { isArmDesign, roleHolders, roleLabels } from './wiringRoles';
 
-/** The parts of the arm the plan wires, each by the node of the arm's plan it fills. */
-export type Role =
-  | 'controller' | 'yaw-driver' | 'elbow-driver' | 'supply' | 'converter' | 'fuse' | 'stop' | 'relay'
-  | 'yaw-end-stop' | 'elbow-end-stop' | 'yaw-motor' | 'elbow-motor' | 'servo';
-
-/** The arm template's wiring map (`data/system-templates.json`): the plan nodes that fill each role, and the pin each wire end goes to. */
-const WIRING = systemTemplates.templates.find(template => template.id === 'arm-industrial')?.wiring ?? (() => { throw Error('The industrial arm template has no wiring map.'); })();
-/** The plan node keys of each role. A role may be filled at more than one node: the film's first motor is the shoulder's, which turns the base. */
-const NODES = WIRING.parts as Record<Role, string[]>;
+/** The places in the plan a part can have, each found by its role tag. */
+export type Role = WiringRole;
 
 /** A placed part, with its pins as the library and its connectors give them. */
 export interface Wired { role: Role; instance: AssemblyInstance; item: LibraryItem | undefined; ports: Port[] }
@@ -86,7 +80,7 @@ export interface PlannedUnused { pin: NetPin; name: string; reason: string }
 export interface ArmWiringPlan {
   wires: PlannedWire[];
   unused: PlannedUnused[];
-  /** The parts of the arm's plan that are not placed yet, so wires to them wait. */
+  /** The places in the plan no placed part has yet, so wires to them wait. */
   absent: string[];
   /** How many wires and pins `wireTheArm` has yet to do. Zero when the arm is wired as far as its placed parts go. */
   todo: number;
@@ -94,23 +88,24 @@ export interface ArmWiringPlan {
   unreadable: string[];
 }
 
-const ROLE_NAMES: Record<Role, string> = {
-  controller: 'Controller', 'yaw-driver': 'Yaw motor driver', 'elbow-driver': 'Elbow motor driver', supply: 'Power supply', converter: 'Servo converter',
-  fuse: 'Motor rail fuse', stop: 'Emergency stop', relay: 'Motor power relay', 'yaw-end-stop': 'Yaw end stop', 'elbow-end-stop': 'Elbow end stop',
-  'yaw-motor': 'Yaw motor', 'elbow-motor': 'Elbow motor', servo: 'Gripper servo',
+/** What the plan calls its two motor channels and the servo: the arm's own words, or numbers in another design. */
+interface Words { channels: readonly { wire: string; motor: string; travel: string }[]; servo: string }
+const ARM_WORDS: Words = {
+  channels: [{ wire: 'Yaw', motor: 'yaw motor', travel: 'the yaw\u2019s travel' }, { wire: 'Elbow', motor: 'elbow motor', travel: 'the elbow\u2019s travel' }],
+  servo: 'gripper servo',
+};
+const WORDS: Words = {
+  channels: [{ wire: 'Motor 1', motor: 'motor 1', travel: 'motor 1\u2019s travel' }, { wire: 'Motor 2', motor: 'motor 2', travel: 'motor 2\u2019s travel' }],
+  servo: 'servo',
 };
 
-/** The placed library parts that fill the arm's plan nodes. */
+/** The placed parts that have a role in the plan. */
 export function armParts(assembly: AssemblyDocument, library: LibraryView = sharedView): Map<Role, Wired> {
   const found = new Map<Role, Wired>();
-  for (const [role, keys] of Object.entries(NODES) as [Role, string[]][]) {
-    for (const key of keys) {
-      const node = assembly.nodes.find(entry => entry.origin?.nodeKey === key);
-      const instance = node && assembly.instances.find(entry => entry.id === nodeInstanceId(node.id));
-      if (!instance) continue;
-      found.set(role, { role, instance, item: itemFor(resolvePart(assembly, instance.reference), library), ports: electricalPorts(assembly, instance) });
-      break;
-    }
+  const holders = roleHolders(assembly);
+  for (const role of WIRING_ROLES) {
+    const instance = holders.get(role)?.[0];
+    if (instance) found.set(role, { role, instance, item: itemFor(resolvePart(assembly, instance.reference), library), ports: electricalPorts(assembly, instance) });
   }
   return found;
 }
@@ -124,8 +119,9 @@ const TRUNK_AWG = 18, MOTOR_AWG = 20, SERVO_AWG = 20, COIL_AWG = 20, SIGNAL_AWG 
 const PHASES = ['A+', 'A-', 'B+', 'B-'];
 const ends = ['a-plus', 'a-minus', 'b-plus', 'b-minus'];
 
-/** Every wire of the arm, as long as the parts are there to take it. */
-function specs(parts: Map<Role, Wired>): Spec[] {
+/** Every wire of the plan, as long as the parts are there to take it. */
+function specs(parts: Map<Role, Wired>, words: Words, labels: Record<Role, string>): Spec[] {
+  const [first, second] = words.channels as [Words['channels'][number], Words['channels'][number]];
   const item = (role: Role) => parts.get(role)?.item;
   const rail = rated(item('supply'), it => ratingOf(it, 'currentA', 'continuous'), 'rated output current');
   const railWhy = 'the supply\u2019s rated output is the most this wire can be asked to carry';
@@ -142,27 +138,27 @@ function specs(parts: Map<Role, Wired>): Spec[] {
       why: `The supply\u2019s return meets the relay coil, both drivers\u2019 motor ground, the converter, the servo and the controller; ${railWhy}.`,
       ends: [end('converter', 'ground'), end('servo', 'ground'), end('supply', 'return'), end('relay', 'coil-return'), end('yaw-driver', 'motor-ground'), end('elbow-driver', 'motor-ground'), end('controller', 'ground-digital'), end('controller', 'ground-power')],
     },
-    { key: 'servo-power', name: 'Servo 6 V', signal: 'power', gaugeAwg: SERVO_AWG, load: servo, why: 'The converter\u2019s 6 V output feeds the gripper servo, on its own rail.', ends: [end('converter', 'out'), end('servo', 'supply')] },
+    { key: 'servo-power', name: 'Servo 6 V', signal: 'power', gaugeAwg: SERVO_AWG, load: servo, why: `The converter\u2019s 6 V output feeds the ${words.servo}, on its own rail.`, ends: [end('converter', 'out'), end('servo', 'supply')] },
     { key: 'servo-signal', name: 'Servo signal', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'A pulse-width pin of the controller sets the servo\u2019s position.', ends: [end('controller', 'servo-signal'), end('servo', 'signal')] },
   ];
-  for (const [role, driver, label] of [['yaw-motor', 'yaw-driver', 'Yaw'], ['elbow-motor', 'elbow-driver', 'Elbow']] as const) {
+  for (const [role, driver, channel] of [['yaw-motor', 'yaw-driver', first], ['elbow-motor', 'elbow-driver', second]] as const) {
     PHASES.forEach((name, at) => list.push({
-      key: `${role}-${name}`, name: `${label} ${name}`, signal: 'power', gaugeAwg: MOTOR_AWG, load: phase(role),
-      why: `${ROLE_NAMES[driver]} coil pin ${at + 1} runs to the ${label.toLowerCase()} motor\u2019s ${name}.`, ends: [end(driver, `coil-${at + 1}`), end(role, ends[at]!)],
+      key: `${role}-${name}`, name: `${channel.wire} ${name}`, signal: 'power', gaugeAwg: MOTOR_AWG, load: phase(role),
+      why: `${labels[driver]} coil pin ${at + 1} runs to the ${channel.motor}\u2019s ${name}.`, ends: [end(driver, `coil-${at + 1}`), end(role, ends[at]!)],
     }));
   }
   list.push(
     { key: 'logic-supply', name: '5 V logic', signal: 'power', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller\u2019s 5 V feeds the logic supply of a driver that has one pin for it.', ends: [end('controller', 'logic-5v'), end('yaw-driver', 'logic-supply'), end('elbow-driver', 'logic-supply')] },
-    { key: 'yaw-step', name: 'Yaw step', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'One pulse on STEP is one step of the yaw motor.', ends: [end('controller', 'yaw-step'), end('yaw-driver', 'step')] },
-    { key: 'yaw-dir', name: 'Yaw direction', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'DIR sets which way the yaw motor steps.', ends: [end('controller', 'yaw-direction'), end('yaw-driver', 'direction')] },
-    { key: 'elbow-step', name: 'Elbow step', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'One pulse on STEP is one step of the elbow motor.', ends: [end('controller', 'elbow-step'), end('elbow-driver', 'step')] },
-    { key: 'elbow-dir', name: 'Elbow direction', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'DIR sets which way the elbow motor steps.', ends: [end('controller', 'elbow-direction'), end('elbow-driver', 'direction')] },
+    { key: 'yaw-step', name: `${first.wire} step`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `One pulse on STEP is one step of the ${first.motor}.`, ends: [end('controller', 'yaw-step'), end('yaw-driver', 'step')] },
+    { key: 'yaw-dir', name: `${first.wire} direction`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `DIR sets which way the ${first.motor} steps.`, ends: [end('controller', 'yaw-direction'), end('yaw-driver', 'direction')] },
+    { key: 'elbow-step', name: `${second.wire} step`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `One pulse on STEP is one step of the ${second.motor}.`, ends: [end('controller', 'elbow-step'), end('elbow-driver', 'step')] },
+    { key: 'elbow-dir', name: `${second.wire} direction`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `DIR sets which way the ${second.motor} steps.`, ends: [end('controller', 'elbow-direction'), end('elbow-driver', 'direction')] },
     { key: 'driver-reset', name: 'Driver reset', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller releases both drivers\u2019 reset line; its program holds it high to run.', ends: [end('controller', 'driver-reset'), end('yaw-driver', 'reset'), end('elbow-driver', 'reset')] },
     { key: 'driver-sleep', name: 'Driver sleep', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller releases both drivers\u2019 sleep line; its program holds it high to run.', ends: [end('controller', 'driver-sleep'), end('yaw-driver', 'sleep'), end('elbow-driver', 'sleep')] },
     { key: 'driver-enable', name: 'Driver enable', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'One enable line to both drivers, so the controller can switch the motors off without the stop.', ends: [end('controller', 'driver-enable'), end('yaw-driver', 'enable'), end('elbow-driver', 'enable')] },
     { key: 'logic-ground', name: 'Logic ground', signal: 'ground', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The drivers\u2019 logic ground and the end stops\u2019 common meet the controller\u2019s second ground pin.', ends: [end('controller', 'ground-logic'), end('yaw-driver', 'logic-ground'), end('elbow-driver', 'logic-ground'), end('yaw-end-stop', 'common'), end('elbow-end-stop', 'common')] },
-    { key: 'yaw-end-stop', name: 'Yaw end stop signal', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The end stop\u2019s normally open contact closes to ground at the end of the turn, and the controller reads it to home.', ends: [end('controller', 'yaw-end-stop'), end('yaw-end-stop', 'contact')] },
-    { key: 'elbow-end-stop', name: 'Elbow end stop signal', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The same at the end of the elbow\u2019s travel.', ends: [end('controller', 'elbow-end-stop'), end('elbow-end-stop', 'contact')] },
+    { key: 'yaw-end-stop', name: `${first.wire} end stop signal`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The end stop\u2019s normally open contact closes to ground at the end of the turn, and the controller reads it to home.', ends: [end('controller', 'yaw-end-stop'), end('yaw-end-stop', 'contact')] },
+    { key: 'elbow-end-stop', name: `${second.wire} end stop signal`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `The same at the end of ${second.travel}.`, ends: [end('controller', 'elbow-end-stop'), end('elbow-end-stop', 'contact')] },
   );
   return list;
 }
@@ -209,12 +205,13 @@ const unreadableOf = (part: Wired): string | null => part.item && part.ports.len
 /** The wiring the arm's placed parts call for, and how much of it the assembly has. */
 export function planArmWiring(assembly: AssemblyDocument, library: LibraryView = sharedView): ArmWiringPlan {
   const parts = armParts(assembly, library);
+  const labels = roleLabels(assembly);
   const wires: PlannedWire[] = [];
-  for (const spec of specs(parts)) {
+  for (const spec of specs(parts, isArmDesign(assembly) ? ARM_WORDS : WORDS, labels)) {
     const found: { pin: NetPin; end: End }[] = [], missing: string[] = [];
     for (const end of spec.ends) {
       const part = parts.get(end.role);
-      if (!part) { missing.push(`${ROLE_NAMES[end.role]} is not placed`); continue; }
+      if (!part) { missing.push(`${labels[end.role]} is not placed`); continue; }
       const picked = end.pick(part);
       if (picked) found.push({ pin: picked, end }); else missing.push(unreadableOf(part) ?? `${part.instance.name} has no ${end.label}`);
     }
@@ -228,7 +225,7 @@ export function planArmWiring(assembly: AssemblyDocument, library: LibraryView =
     });
   }
   const unused = unusedOf(parts);
-  const absent = (Object.keys(NODES) as Role[]).filter(role => !parts.has(role)).map(role => ROLE_NAMES[role]);
+  const absent = WIRING_ROLES.filter(role => !parts.has(role)).map(role => labels[role]);
   const marked = new Set((assembly.unusedPins ?? []).map(pinKey));
   const todo = wires.filter(wire => wire.pins.length > 1 && (wire.state === 'to-wire' || wire.state === 'to-finish')).length
     + unused.filter(item => !marked.has(pinKey(item.pin)) && !netOf(assembly, item.pin)).length;
@@ -283,6 +280,7 @@ export function wireTheArm(assembly: AssemblyDocument, library: LibraryView = sh
     next = editDocument(next, draft => { draft.unusedPins = [...draft.unusedPins ?? [], ...toMark.map(item => ({ ...item.pin, reason: item.reason }))]; });
     changed = true;
   }
-  if (!changed) throw Error(plan.wires.some(wire => wire.state === 'conflict') ? 'Nothing more to wire: what is left joins pins you wired differently.' : 'The arm is wired as far as its placed parts go.');
+  if (!changed) throw Error(plan.wires.some(wire => wire.state === 'conflict') ? 'Nothing more to wire: what is left joins pins you wired differently.'
+    : isArmDesign(assembly) ? 'The arm is wired as far as its placed parts go.' : 'These parts are wired as far as the placed ones go.');
   return next;
 }

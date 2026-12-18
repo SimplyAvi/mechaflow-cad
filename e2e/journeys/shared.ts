@@ -5080,6 +5080,63 @@ const chooseForNode = async ({ page, expect }: StepContext, node: string, option
 
 /** The whole arm is wired from the parts its design chose: one step joins the supply, fuse, stop, relay, drivers, motors, servo
  * and end stops, every pin that matters is wired or left alone with a reason, and the bill and WireViz file list the lot. */
+/** A design made from no template: the electronics of a one-motor turntable taken straight from the library, told what each part does, and
+ * wired by that. */
+export const wiringByRole = (id: string): Step => ({
+  id: `${id}.wiring-by-role`,
+  title: 'A design made from no template is wired: each part is given its role from the keyboard, the same plan joins their pins, and a role taken from another part says whose it was',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    const library = await openLibrary(context);
+    for (const [query, option] of [
+      ['Arduino Uno', /Arduino Uno/], ['LRS-150-24', /LRS-150-24/], ['ATC-10', /ATC-10/], ['PBS113', /PBS113/],
+      ['G2R-1-E DC24', /G2R-1-E DC24/], ['A4988', /A4988/], ['17HS19-2004S1', /17HS19-2004S1/],
+    ] as const) await insertFromLibrary(library, query, option);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+
+    await ribbonTab(page, 'Assembly');
+    const panel = await openWiring(context);
+    const section = panel.getByRole('region', { name: 'Wiring by role' });
+    const roles = section.getByRole('list', { name: 'Wiring roles' });
+    await expect(section).toContainText('0 of 7 with a role');
+    await expect(section.getByRole('button', { name: 'Wire these parts' })).toHaveCount(0);
+    const give = async (part: RegExp, role: string): Promise<void> => {
+      const select = roles.getByRole('combobox', { name: part });
+      await select.focus();
+      await select.selectOption({ value: role });
+    };
+    await give(/Arduino Uno/, 'controller');
+    await give(/LRS-150-24/, 'supply');
+    await give(/ATC-10/, 'fuse');
+    await give(/PBS113/, 'stop');
+    await give(/G2R-1-E/, 'relay');
+    await give(/A4988/, 'yaw-driver');
+    // The role the supply has, given to the fuse for a moment, says whose it was; Undo gives it back.
+    await expect(roles.getByRole('combobox', { name: /ATC-10/ }).locator('option[value="supply"]')).toHaveText(/^Power supply \(now .*LRS-150-24\)\)?$/);
+    await give(/ATC-10/, 'supply');
+    await expect(section).toContainText('5 of 7 with a role');
+    await documentCommand(page, 'Undo').click();
+    await expect(section).toContainText('6 of 7 with a role');
+    await give(/17HS19-2004S1/, 'yaw-motor');
+    await expect(section).toContainText('7 of 7 with a role');
+
+    await section.getByRole('button', { name: 'Wire these parts' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(section.getByRole('button', { name: 'These parts are wired' })).toBeDisabled();
+    await expect(section.getByRole('status')).toHaveText('Every pin that matters is connected or marked unused.');
+    await expect(section).toContainText('No placed part has these roles: Motor 2 driver');
+    await section.getByText(/^Review the \d+ wires$/).click();
+    const wires = section.getByRole('table', { name: 'Wires these parts call for' });
+    for (const name of ['24 V supply', '24 V fused', 'Stop to relay coil', 'Motor 1 A+', 'Motor 1 step']) {
+      await expect(wires.getByRole('row', { name: new RegExp(`^${name.replace(/[()+]/g, '\\$&')}, Wired$`) })).toBeVisible();
+    }
+    await roles.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: outputPath('wiring-by-role.png') });
+
+    await leaveWorkspace(context);
+  },
+});
+
 export const armWiring = (id: string, sentence: string, kind: RegExp): Step => ({
   id: `${id}.arm-wiring`,
   title: 'The whole arm is wired in one step, every pin that matters is connected or left unused with a reason, and the harness bill and WireViz list every wire and connector',

@@ -1,5 +1,8 @@
+import { useId } from 'react';
 import { NodeFabrication } from '../fabrication/NodeFabrication';
 import { partsFitting, templateItemOf } from '../library/breakdown';
+import { rolesFitting } from '../library/wiringRoles';
+import { itemFor } from '../library/view';
 import { resolvePart, type AssemblyDocument, type SystemNode } from './documents';
 import { massRollUp, partWeight } from './massProperties';
 import { massText } from './AssemblyPanels';
@@ -9,6 +12,7 @@ import { nodeInstances, type NodeModel } from './nodeParts';
 import { SystemNodeDetail } from './SystemNodeDetail';
 import { setFidelity, type TreeEntry } from './systemTree';
 import { systemTemplates } from './systemTemplates';
+import { RoleSelect } from './WiringRoles';
 import type { Assembling } from './useAssembly';
 import type { Documents } from './useDocuments';
 
@@ -74,6 +78,22 @@ function NodeWeight({ document, node, assembling }: { document: AssemblyDocument
   </div>;
 }
 
+/** What the node's part is in the wiring. Offered for a bought part, a part with a connector, and a node already tagged. */
+function NodeRole({ documents, document, node, standard, assembling }: {
+  documents: Documents; document: AssemblyDocument; node: SystemNode; standard: boolean; assembling: Assembling;
+}) {
+  const id = useId();
+  const part = node.part && resolvePart(document, node.part);
+  if (!part || !(standard || node.wiringRole || part.ports.some(port => port.kind === 'electrical'))) return null;
+  return <>
+    <label className="system-fidelity" htmlFor={`${id}-role`}>Wiring role</label>
+    <RoleSelect id={`${id}-role`} describedBy={`${id}-hint`} assembly={document} target={{ nodeId: node.id }} name={node.name} value={node.wiringRole}
+      fitting={rolesFitting(itemFor(part, assembling.library), part.ports)} disabled={documents.busy}
+      apply={(next, label, message) => documents.apply(next(), label, message)} />
+    <p id={`${id}-hint`} className="system-note">Wiring and its checks find this part by its role.</p>
+  </>;
+}
+
 /** The selected node of the system tree, over the viewport like the other inspectors. */
 export function NodeInspector({ documents, document, entry, model, assembling, onOpenPart, onSelectComponent, onChoose, onClose }: {
   documents: Documents; document: AssemblyDocument; entry: TreeEntry;
@@ -98,6 +118,7 @@ export function NodeInspector({ documents, document, entry, model, assembling, o
       onFidelity={fidelity => documents.apply(setFidelity(document, id, fidelity), `Fidelity of ${name}`, `${name}: ${fidelity} fidelity.`)}
       actions={model && <NodePart model={model} nodeId={id} standard={entry.item !== null} fits={fits} busy={documents.busy} assembling={assembling}
         onOpen={onOpenPart} onSelect={onSelectComponent} onChoose={() => onChoose(entry.node)} />}>
+      <NodeRole documents={documents} document={document} node={entry.node} standard={entry.item !== null} assembling={assembling} />
       <NodeWeight document={document} node={entry.node} assembling={assembling} />
       {kind && !fits && <p className="system-note">The standard parts library has no {systemTemplates.standardItems[kind].toLowerCase()} yet.</p>}
       {/* A standard part is bought, not made. */}

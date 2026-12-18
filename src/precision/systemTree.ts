@@ -12,7 +12,7 @@ import {
   type Proposal, type Requirement, type SystemNode,
 } from './documents';
 import {
-  systemTemplateFor, systemTemplates, type SystemTemplate, type SystemTemplates, type TemplateNode,
+  systemTemplateFor, systemTemplates, templateWiringRole, type SystemTemplate, type SystemTemplates, type TemplateNode,
 } from './systemTemplates';
 
 export const SYSTEM_TREE_RECIPE = 'system-tree';
@@ -93,12 +93,14 @@ export function systemTreeProposals(brief: DesignBrief, groupId: string = identi
     const { path, parentPath, spec, requirements } = planned;
     const id = idOf(path);
     const part = spec.children.length ? null : blankPart(id, spec, data);
+    const wiringRole = templateWiringRole(path);
     const node: SystemNode = {
       id, parentId: parentPath && idOf(parentPath), kind: part ? 'part' : 'subassembly',
       name: spec.name, role: spec.role, fidelity: spec.fidelity, fidelitySource: 'template',
       part: part && referenceTo(part),
       origin: { templateId: template.id, templateVersion: template.version, nodeKey: path, requirementIds: requirements.map(item => item.id) },
       metadata: {},
+      ...wiringRole && { wiringRole },
     };
     return {
       id, title: spec.name, status: 'pending', requires: parentPath ? [idOf(parentPath)] : [],

@@ -319,6 +319,26 @@
           "additionalProperties": true,
           "title": "Metadata",
           "type": "object"
+        },
+        "wiringRole": {
+          "default": null,
+          "enum": [
+            "controller",
+            "yaw-driver",
+            "elbow-driver",
+            "supply",
+            "converter",
+            "fuse",
+            "stop",
+            "relay",
+            "yaw-end-stop",
+            "elbow-end-stop",
+            "yaw-motor",
+            "elbow-motor",
+            "servo"
+          ],
+          "title": "Wiringrole",
+          "type": "string"
         }
       },
       "required": [
@@ -5837,6 +5857,26 @@
           "additionalProperties": true,
           "title": "Metadata",
           "type": "object"
+        },
+        "wiringRole": {
+          "default": null,
+          "enum": [
+            "controller",
+            "yaw-driver",
+            "elbow-driver",
+            "supply",
+            "converter",
+            "fuse",
+            "stop",
+            "relay",
+            "yaw-end-stop",
+            "elbow-end-stop",
+            "yaw-motor",
+            "elbow-motor",
+            "servo"
+          ],
+          "title": "Wiringrole",
+          "type": "string"
         }
       },
       "required": [
@@ -5905,7 +5945,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.25",
+      "const": "2.26",
       "title": "Schema Version",
       "type": "string"
     },

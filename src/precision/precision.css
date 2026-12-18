@@ -899,6 +899,10 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .wiring-scroll .arm-wiring h4 { margin: 12px 0 4px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .wiring-scroll .arm-wiring details { margin-top: 8px; font-size: 12px; }
 .wiring-scroll .arm-wiring summary { cursor: pointer; padding: 4px 0; color: var(--pw-graphite); font-weight: 600; }
+.wiring-scroll .wiring-roles summary span { margin-left: 6px; color: var(--pw-muted); font-size: 11px; font-weight: 400; }
+.wiring-scroll .wiring-roles li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 4px 8px; padding: 4px 0; border-top: 1px solid var(--pw-line); font-size: 12px; overflow-wrap: anywhere; }
+.precision-app .wiring-scroll .wiring-roles li select { width: 100%; }
+.wiring-scroll .wiring-roles li .wiring-note { grid-column: 1 / -1; margin: 0; }
 .wiring-scroll .arm-wires td:last-child { width: 78px; color: var(--pw-muted); font-size: 11px; }
 .wiring-scroll .arm-wires .wiring-note { margin: 2px 0 0; }
 .wiring-scroll .pin-open li, .wiring-scroll .arm-unused li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--pw-line); font-size: 12px; }

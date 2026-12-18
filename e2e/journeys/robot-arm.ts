@@ -125,6 +125,7 @@ export const robotArmMake: Journey = {
   title: 'Industrial pick-and-place arm: wire, print, grip and source',
   steps: [
     shared.armWiring('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
+    shared.wiringByRole('arm'),
     shared.pinRules('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.printProcess('arm', 'Elbow'),
     shared.printFile('arm', 'Elbow'),
