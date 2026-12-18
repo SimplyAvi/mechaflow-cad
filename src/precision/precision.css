@@ -1205,6 +1205,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .placement-at input { box-sizing: border-box; width: 72px; min-height: 30px; margin: 0; padding: 2px 6px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; color: var(--pw-graphite); font: 12px/1.4 inherit; font-family: inherit; font-variant-numeric: tabular-nums; text-align: right; }
 .precision-app .placement-at input[aria-invalid="true"] { border-color: var(--pw-amber); }
 .placement-unit { color: var(--pw-muted); }
+/* Without a 3D view, its notice moves up so the bar does not cover it. */
+.placement-bar ~ .precision-error { top: 8px; max-height: calc(100% - 160px); translate: -50% 0; }
 
 /* Where a dragged part will land. */
 .precision-viewport.is-receiving::after { content: ''; position: absolute; inset: 6px; z-index: 4; border: 2px dashed var(--pw-blue); border-radius: 10px; pointer-events: none; }
@@ -1216,6 +1218,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
   .precision-app .placement-bar button { min-height: 36px; min-width: 36px; }
   .precision-app .placement-at input { width: 56px; min-height: 36px; }
   .precision-app .placement-bar kbd { display: none; }
+  .placement-bar ~ .precision-error { max-height: calc(100% - 243px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -11,9 +11,9 @@ import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
 import { fitTargets, type Target } from './snap';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
+  constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
   setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; aimClient = spies.aimClient;
   setSelected() {} setGhosts() {} setMatePicking() {} setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
   setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
@@ -72,6 +72,7 @@ const option = () => {
 describe('placing an inserted part', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    spies.fail = false;
     spies.aimClient.mockReturnValue({ positionMm: [40, -30, 0], snap: null });
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };
@@ -109,6 +110,35 @@ describe('placing an inserted part', () => {
     fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'Escape' });
     expect(inTree(/^Base,\s*Anchored$/)).toBeVisible();
     expect(drawn()).toMatchObject([{ position: [0, 0, 0] }]);
+  });
+
+  it.each([
+    ['placed from the bar', () => {
+      fireEvent.change(placementBar().getByRole('textbox', { name: 'X' }), { target: { value: '25' } });
+      fireEvent.click(placementBar().getByRole('button', { name: 'Place' }));
+    }],
+    ['dropped at the origin with Escape', () => fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'Escape' })],
+  ])('still takes an inserted part, %s, on a machine that cannot show the 3D view', async (_, put) => {
+    spies.fail = true;
+    await workspace();
+    expect(screen.getByRole('heading', { name: '3D view unavailable' })).toBeVisible();
+    fireEvent.click(option());
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    expect(inTree(bearing)).not.toBeInTheDocument();
+    put();
+    expect(inTree(bearing)).toBeVisible();
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+  });
+
+  it('still takes a dragged part on a machine that cannot show the 3D view', async () => {
+    spies.fail = true;
+    await workspace();
+    const source = option(), data = transfer();
+    fireEvent.dragStart(source, { dataTransfer: data });
+    fireEvent.dragEnter(viewport(), { dataTransfer: data });
+    fireEvent.dragOver(viewport(), { dataTransfer: data });
+    fireEvent.drop(viewport(), { dataTransfer: data });
+    expect(inTree(bearing)).toBeVisible();
   });
 
   it('takes a part that starts with a revolve in hand, and turns it about its middle', async () => {

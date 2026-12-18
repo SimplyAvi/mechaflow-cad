@@ -1500,7 +1500,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           onClose={() => { assembling.closeJoin(); focusViewport(); }} />}
         {assembling.ranging && !error && <RangeBar assembling={assembling} units={units} onClose={() => { assembling.cancelRange(); focusViewport(); }} />}
         {receiving && <p className="drop-hint" data-workspace-overlay="true">{assembling.assembly ? `Drop to place ${receiving.name}` : `Drop to start an assembly with ${receiving.name}`}</p>}
-        {carried?.via === 'insert' && !error && <PlacementBar carried={carried} unit={units} onTurn={placement.turn} onMove={placement.moveTo}
+        {carried?.via === 'insert' && <PlacementBar carried={carried} unit={units} onTurn={placement.turn} onMove={placement.moveTo}
           onPlace={() => { placement.drop(); focusViewport(); }} onOrigin={() => { placement.dropAtOrigin(); focusViewport(); }}
           onCancel={() => { placement.abandon(); focusViewport(); }} />}
         {menu && assembling.assembly?.instances.some(item => item.id === menu.id) && (() => {
