@@ -353,7 +353,7 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   const count = joints.length;
   const fromText = old.length === 1 && old[0] !== thread ? ` from ${old[0]}` : '';
   const rationale = [
-    `${thread} screws pass through ${seriesOf(designation) === 'inch' ? 'normal' : 'ISO 273 medium'} clearance holes of Ø${mm(holeSize(thread)!.holeMm)} mm and thread into Ø${mm(holeSize(thread)!.tapMm)} mm holes. Accepting this changes ${pluralOf(joints.flatMap(joint => joint.holes).length, 'hole')} in ${pluralOf(revised.size, 'part')}, the hardware of ${pluralOf(count, 'joint')} and the drawings of the parts, in one step.`,
+    `${thread} screws pass through ${seriesOf(designation) === 'inch' ? 'normal' : 'ISO 273 medium'} clearance holes of Ø${mm(holeSize(thread)!.holeMm)} mm and thread into Ø${mm(holeSize(thread)!.tapMm)} mm holes. Accepting this changes ${revised.size ? `holes in ${pluralOf(revised.size, 'part')}, the hardware of ${pluralOf(count, 'joint')} and the drawings of the parts` : `the hardware of ${pluralOf(count, 'joint')}`}, in one step.`,
     'The drawings are made from the parts, so each hole callout follows its hole. Undo takes the whole change back.',
     ...closureNote(chosen as Joint[], joints),
     ...notModeled.length ? [`${pluralOf(notModeled.length, 'screw')} thread${notModeled.length === 1 ? 's' : ''} into something that is not modeled, such as the thread of a motor. Check that it is ${thread}: that part is not changed.`] : [],

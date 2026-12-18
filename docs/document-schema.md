@@ -52,7 +52,7 @@ A circle entity with `construction: true` guides other geometry, as a polygon's 
 
 ### Standard screws
 
-A screw is named by a reference into the fastener tables: `component: 'screw'`, its `type`, its `thread` designation (such as `M5x0.8`, `1/4-20 UNC` or `ST4.2`), its `lengthMm` and its strength `grade`. Sizes and strengths are never stored in a document; they are read from the cited table (see [standard parts](standard-parts.md#standard-screws)), so a reference cannot drift from its standard.
+A screw is named by a reference into the fastener tables: `component: 'screw'`, its `type`, its `thread` designation (such as `M5x0.8`, `1/4-20 UNC` or `ST4.2`), its `lengthMm` and its strength `grade`. Sizes and strengths are never stored in a document; they are read from the cited table (see [standard parts](standard-parts.md#a-hole-made-for-a-screw)), so a reference cannot drift from its standard.
 
 A `hole` may carry a `standard`: the reference, with `lengthMm: null` when the screw's length is left to suit the joint, a `fit` (`close`, `normal` or `loose` clearance, `tapped`, or `pilot` for a self-tapping screw) and an optional `check` with the `shearN` across the screw, the number of shear `planes` (`null` for as drawn) and whether they cross the `threads` or the `shank`. The hole keeps its own `diameterMm`; a reference applies only while the diameter is the one its standard gives, so a diameter typed by hand names no screw.
 

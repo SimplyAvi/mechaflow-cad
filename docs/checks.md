@@ -23,7 +23,7 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | --- | --- | --- |
 | Standard part against its ratings | what the design asks of a placed standard part, at the larger of its own safety factor and the project's | safety factor, and payload for screws sized from it |
 | Screw loads | loads recorded by Size fasteners, compared with the loads worked out now | out of date when the design or payload changed |
-| Bolted joints | every screwed joint: the tension and shear each screw takes at the worst pose, from the weight it holds up and the payload, against the screw's rating, and the material under the head, washer and nut (crushing and pull-through, a rough estimate), at the required safety factor; worked out from the design as it is, so never old ([bolt check](bolt-check.md)) | payload, safety factor |
+| Bolted joints | every screwed joint: the tension and shear each screw takes at the worst pose, from the weight it holds up and the payload, against the screw's rating, and the material under the head, washer and nut (crushing and pull-through) and around a tapped hole's thread (stripping), a rough estimate, at the required safety factor; worked out from the design as it is, so never old ([bolt check](bolt-check.md)) | payload, safety factor |
 | Study | the safety factor of a solved study, and its fingerprint | safety factor |
 | Process rules, printer fit | the rules of how each part of your own is made | none |
 | Parts fit together | the placed parts of an assembly, compared in pairs: material they share, and holes of parts that meet which are not on one axis ([Assembly fit](assembly-fit.md)) | none |

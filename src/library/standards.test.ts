@@ -356,7 +356,8 @@ describe('the size of every hole a screw goes through', () => {
     // The bolt still crosses both ears, so two planes carry it.
     const loaded = setShearPlane(setDemand(changed, joint.screw.id, { shearN: 5000, safetyFactor: 2 }), joint.screw.id, { count: 2, through: 'threads' });
     expect(row(loaded, `rating:${joint.screw.id}`)!.caution).toBeUndefined();
-    expect(row(typed(changed, 'U-hinge', 5.5), 'joint:')).toMatchObject({ state: 'pass' });
+    // The hole crosses both ears of one part, which is named once.
+    expect(row(typed(changed, 'U-hinge', 5.5), 'joint:')).toMatchObject({ state: 'pass', why: expect.stringContaining('holes in U-hinge and Tongue, the standard size') });
   });
 
   // 4.2 mm is the M5 tap drill, but a bolt with a nut passes through every hole: ISO 273 medium is 5.5 mm.

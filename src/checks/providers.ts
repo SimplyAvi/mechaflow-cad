@@ -387,7 +387,7 @@ const screwHoles: CheckProvider = {
       const sizes = [...new Set(joint.holes.map(hole => mmText(hole.diameterMm)))];
       return [{
         ...base, state: 'pass',
-        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${joint.holes.map(hole => hole.partName).join(' and ')}, the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}.`),
+        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${[...new Set(joint.holes.map(hole => hole.partName))].join(' and ')}, the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}.`),
       }];
     });
   },

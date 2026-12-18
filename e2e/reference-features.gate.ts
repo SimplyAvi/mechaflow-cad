@@ -120,12 +120,17 @@ test('a hole is made for a standard screw, its shear follows the size, and a scr
     await expect(page.getByRole('combobox', { name: 'Screw', exact: true })).toHaveValue('socket-head');
     await page.getByText('Will the screw shear off?').click();
     await page.getByRole('textbox', { name: 'Load across the screw (N)' }).fill('5000');
+    // The planes that cut the screw are the walls the hole drills, so it is not judged until the hole is made.
+    await expect(page.getByText(/The planes are counted once the hole is made/)).toBeVisible();
+    await page.getByRole('button', { name: 'Create hole' }).click();
+    const hole = tree(page).getByRole('button', { name: /^Hole 1/ });
+    await hole.dblclick();
+    await expect(page.getByRole('combobox', { name: 'Shear planes' }).locator('option').first()).toHaveText('As drawn (1)');
     await expect(page.getByText(/inside the safety factor/)).toBeVisible();
     await size.selectOption('M8');
     await expect(diameter).toHaveValue('9');
     await expect(page.getByText(/The screw will not shear off/)).toBeVisible();
-    await page.getByRole('button', { name: 'Create hole' }).click();
-    await expect(tree(page).getByRole('button', { name: /^Hole 1/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
 
     const tab = (name: string) => commands(page).getByRole('tab', { name, exact: true }).click();
     await tab('Analyze');

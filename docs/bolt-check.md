@@ -19,6 +19,8 @@ The screws that hold the same components, as in [sizing a joint](standard-parts.
 | Crushing | tension over the ring the head or washer presses on, from the hole's edge to the washer's outside (or the head's) | what the material bears pressed on its surface |
 | Pull-through | tension over the wall the head would shear out: the washer's outside perimeter times the thickness that carries load | the material's shear strength, 0.6 of its tensile strength |
 
+**The thread in a tapped hole.** Where a screw threads into a modeled part, the tension is also held against what strips that thread: 0.5 π × pitch diameter × the length of thread engaged, times the material's shear strength. The least engaged screw of the set decides.
+
 Printed material is taken at its **across-layers** strength, the weaker of the two, because which way the screw loads the layers is not worked out. The wall that carries load is the thickness of an FDM part's two shells plus its infill share of what lies between (the shell is the generic profile's, `data/print-processes.seed.json`), the same split the printed weight uses. Other material is taken at its handbook tensile strength.
 
 Each row's wording names these figures as a **rough estimate**: the strengths are assumed typical values for comparing designs, not test data (see [3D printing](3d-printing.md)), and the check does not count tightening (the preload of a screw tightened by hand may crush soft plastic before any load arrives), creep, fatigue or impact.
@@ -35,13 +37,15 @@ A joint held to a higher safety factor than the project's, stated on its screws,
 
 ## An overload
 
-A failing joint suggests what would carry it, each found by working the joint out again with the load shared among the new set, the new screw's rating, head and washer, and the hole the new size takes:
+A failing joint suggests what would carry it. For the library's listed socket head screws (M3 to M8, class 8.8) with no tapped hole, every hole still modeled and the shear taken through the thread, each suggestion is found by working the joint out again with the load shared among the new set, the new screw's rating, head and washer, and the hole the new size takes:
 
 - the smallest larger screw with the same number of screws, with a button that queues one review for it ([choosing a screw](standard-parts.md#a-screw-and-its-holes)) which resizes the holes, hardware and drawings together;
 - the smallest number of the same screws, spread the same way;
 - where the head presses on the plastic alone, a washer under it.
 
 Where nothing in the library carries it, the row says so and suggests spreading the load over more screws, moving it closer to the joint, or holding the part another way.
+
+Any other failing joint is advised in words only: a larger or stronger screw, a longer thread engagement, or more screws.
 
 ## It stays current
 
@@ -50,7 +54,7 @@ The Checks panel runs the check whenever the design changes: the mass of a part 
 ## Not done here
 
 - Preload, friction between the clamped faces, fatigue, creep, impact and joint stiffness.
-- The threads of a screw into a tapped hole (stripping), and the thread of a motor.
+- The thread of a motor or of any other part whose tapped hole is not modeled.
 - The direction of the layers against the screw: the weaker strength is always taken.
 - Inserts, heat-set or threaded, and plates that spread the load.
 - Bending of the plate between screws.
