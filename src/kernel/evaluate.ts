@@ -11,7 +11,7 @@ import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV } from './references';
+import { edgeKey, faceKey, fromFaceUV, toFaceUV } from './references';
 import type { EvaluateOptions, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -177,6 +177,24 @@ function edgeTable(kernel: OcctKernel, solid: Named) {
   return table;
 }
 
+function drivenHoleAt(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3): [number, number] {
+  const position = feature.metadata.holePosition;
+  if (!position || typeof position !== 'object' || !('edge' in position) || !('distanceMm' in position) || typeof position.distanceMm !== 'number') return feature.at;
+  const edgeRef = position.edge;
+  if (!edgeRef || typeof edgeRef !== 'object' || !('faces' in edgeRef) || !('index' in edgeRef)) return feature.at;
+  const edge = edgeTable(kernel, solid).find(item => item.ref && edgeKey(item.ref) === edgeKey(edgeRef as EdgeReference) && item.sides.some(face => faceKey(face) === faceKey(feature.face)));
+  if (!edge || edge.length <= 1e-6) return feature.at;
+  const vertices = kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex)));
+  if (vertices.length < 2) return feature.at;
+  const ends = vertices.slice(0, 2).map(point => fromFaceUV(toFaceUV(point, normal), normal, [0, 0, 0]));
+  const a = toFaceUV(ends[0], normal), b = toFaceUV(ends[1], normal);
+  const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(span > 1e-6) || Math.abs(span - edge.length) > 1e-4 * Math.max(1, edge.length)) return feature.at;
+  const across: [number, number] = [(a[1] - b[1]) / span, (b[0] - a[0]) / span];
+  const offset = (feature.at[0] - a[0]) * across[0] + (feature.at[1] - a[1]) * across[1];
+  return [feature.at[0] + across[0] * (position.distanceMm - offset), feature.at[1] + across[1] * (position.distanceMm - offset)];
+}
+
 /* Features */
 
 function sketchFor(part: KernelPart, sketchId: string): { plane: SketchPlane; profile: ProfileOutline } {
@@ -241,7 +259,8 @@ function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid
     const target = findFace(kernel, solid, feature.face);
     if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('A hole starts on a flat face.');
     const normal = planarNormal(kernel, target);
-    const center = fromFaceUV(feature.at, normal, tuple(kernel.getSurfaceCenterOfMass(target)));
+    const at = drivenHoleAt(kernel, solid, feature, normal);
+    const center = fromFaceUV(at, normal, tuple(kernel.getSurfaceCenterOfMass(target)));
     const inward = add([0, 0, 0], normal, -1);
     const [low] = reach(kernel, solid.shape, normal);
     const length = feature.depthMm ?? dot(center, normal) - low + 1;

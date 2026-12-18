@@ -118,7 +118,11 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
   }
 
   const change = (patch: Partial<Record<'through', boolean> & Record<'depth' | 'u' | 'v' | 'diameter' | 'size', string>>) => {
-    setDraft(current => current && { ...current, ...patch } as FeatureDraft);
+    setDraft(current => {
+      if (!current) return current;
+      const moved = current.kind === 'hole' && ('u' in patch || 'v' in patch);
+      return { ...current, ...patch, ...(moved ? { from: null, distanceMm: null, measuring: false } : {}) } as FeatureDraft;
+    });
     setProblem('');
   };
 
@@ -140,7 +144,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
         return;
       }
       const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
-      setDraft(current => current?.kind === 'hole' ? { ...current, face: face.ref, u: text(u, units), v: text(v, units) } : current);
+      setDraft(current => current?.kind === 'hole' ? { ...current, face: face.ref, u: text(u, units), v: text(v, units), from: null, distanceMm: null, measuring: false } : current);
       setProblem('');
     },
     /** Dimension the hole's position from an edge, or stop. */
@@ -150,6 +154,9 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     },
     rememberPosition(edge: EdgeReference, distanceMm: number) {
       setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm } : current);
+    },
+    positionHole(edge: EdgeReference, distanceMm: number) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: false } : current);
     },
     toggleEdge(edge: EdgeReference) {
       setDraft(current => {

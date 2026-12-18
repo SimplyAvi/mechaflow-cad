@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import featuredFile from '../../tests/fixtures/documents/featured.mfpart.json';
 import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type SketchFeature } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
-import { extrudeSketch, featureName, putModifier, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
+import { extrudeSketch, featureName, putModifier, replaceSketch, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
 import { measureDimension, withDimension } from '../precision/sketchConstraints';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch, type DrawTool } from '../precision/sketchDraft';
 import { loadSketchSolver } from '../precision/sketchSolver';
@@ -334,6 +334,19 @@ describe('fillet and chamfer', () => {
 });
 
 describe('stable names across a parameter edit', () => {
+  it('drives a hole from its saved edge distance when the sketch moves', () => {
+    const base = plate();
+    const original = solidOf(base);
+    const edge = edgeAt(original, [40, 0, 10]).ref;
+    const withHole = add(base, 'hole', { face: top(original), at: [20, 8], diameterMm: 6, depthMm: null });
+    const hole = withHole.features.at(-1)!;
+    const driven = putModifier(withHole, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
+    const sketch = sketchOf(driven)!;
+    const moved = replaceSketch(driven, { ...sketch, points: sketch.points.map(point => ({ ...point, uv: [point.uv[0], point.uv[1] - 10] as [number, number] })) });
+    const rebuilt = solidOf(moved);
+    expect(rebuilt.edges.some(item => near(item.midpoint, [20, -2, 10]))).toBe(true);
+  });
+
   it('builds every feature of the fixture both document readers share', () => {
     const solid = solidOf(openDocument(featuredFile).document as PartDocument);
     expect(solid.faces.map(face => face.ref.featureId)).toEqual(expect.arrayContaining(['extrude', 'cut-1', 'hole-1', 'fillet-1', 'chamfer-1']));

@@ -3,7 +3,7 @@ import type { AuthoringUnit } from '../types';
 import type { ConstraintKind, SketchDimension, SketchFeature } from './documents';
 import type { SketchPlane, Vec3 } from './model';
 import type { UV } from './profile';
-import { arcAngles, elementKind, entityOf, pointUv, radiusOf, refsOf, samples } from './sketchGeometry';
+import { arcAngles, elementKind, entityOf, onCurve, pointUv, radiusOf, refsOf, samples } from './sketchGeometry';
 import { joinedPoints } from './sketchDraft';
 import { planePoint } from './SketchScene';
 import type { DefinitionState, SketchAnalysis } from './sketchSolver';
@@ -189,6 +189,21 @@ export function relationMarks(plane: SketchPlane, sketch: SketchFeature): Relati
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((ref, index) => ref === b[index]);
   const heldRelations = Array.isArray(sketch.metadata.snapRelations) ? sketch.metadata.snapRelations.filter((item): item is { kind: ConstraintKind; refs: string[] } =>
     Boolean(item) && typeof item === 'object' && 'kind' in item && 'refs' in item && Array.isArray(item.refs) && item.refs.every(ref => typeof ref === 'string')) : [];
+  const stillHolds = (relation: { kind: ConstraintKind; refs: string[] }) => {
+    if (relation.kind === 'horizontal' || relation.kind === 'vertical') {
+      const entity = entityOf(sketch, relation.refs[0]);
+      if (entity?.kind !== 'line') return false;
+      const a = pointUv(sketch, entity.start), b = pointUv(sketch, entity.end);
+      return relation.kind === 'horizontal' ? Math.abs(a[1] - b[1]) < 0.01 : Math.abs(a[0] - b[0]) < 0.01;
+    }
+    if (relation.kind !== 'coincident' || relation.refs.length < 2) return false;
+    const first = relation.refs[0], second = relation.refs[1];
+    if (entityOf(sketch, second)) {
+      const at = onCurve(sketch, entityOf(sketch, second)!, pointUv(sketch, first));
+      return at !== null && Math.hypot(at[0] - pointUv(sketch, first)[0], at[1] - pointUv(sketch, first)[1]) < 0.01;
+    }
+    return Math.hypot(...pointUv(sketch, first).map((value, index) => value - pointUv(sketch, second)[index]) as [number, number]) < 0.01;
+  };
   const held = sketch.constraints.flatMap(constraint => {
     const refs = refsOf(constraint).filter(ref => elementKind(sketch, ref));
     if (!refs.length) return [];
@@ -198,6 +213,7 @@ export function relationMarks(plane: SketchPlane, sketch: SketchFeature): Relati
     return [mark(`${constraint.id}:0`, refs.slice(1).some(ref => entityOf(sketch, ref)) ? 'on-edge' : 'coincident', middleOf(refs[0]))];
   });
   const pending = heldRelations.flatMap((relation, index) => {
+    if (!stillHolds(relation)) return [];
     if (sketch.constraints.some(item => item.kind === relation.kind && same(item.refs, relation.refs))) return [];
     const refs = relation.refs.filter(ref => elementKind(sketch, ref));
     if (!refs.length) return [];

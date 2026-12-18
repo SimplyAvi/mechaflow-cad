@@ -389,7 +389,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const measured = edgeDistance(edge, face.normal, center);
     if (!measured) return null;
     const line = [measured.foot, center].map(uv => fromFaceUV(uv, face.normal!, face.center));
-    return { ...measured, key: edgeKey(drafted.from), line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
+    return { ...measured, key: edgeKey(drafted.from), from: drafted.from, line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
   }, [editor.draft, topology, units]);
 
   useEffect(() => {
@@ -435,7 +435,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     const [u, v] = holeEdge.place(distanceMm);
     editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
-    editor.measureFrom(null, Math.sign(holeEdge.signedDistanceMm || 1) * distanceMm);
+    editor.positionHole(holeEdge.from, Math.sign(holeEdge.signedDistanceMm || 1) * distanceMm);
   };
 
   /** Faces and edges marked on the model for the open panel. */
@@ -681,15 +681,21 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (after.sketch === before.sketch) return after;
     let next = after.sketch;
     const inferred = inferRelations(before.sketch, next);
-    if (inferred.length) {
+    if (!solver) {
+      if (!inferred.length) return after;
       const held = Array.isArray(next.metadata.snapRelations) ? next.metadata.snapRelations : [];
-      next = { ...next, metadata: { ...next.metadata, snapRelations: [...held, ...inferred.map(({ kind, refs }) => ({ kind, refs }))] } };
+      return { ...after, sketch: { ...next, metadata: { ...next.metadata, snapRelations: [...held, ...inferred.map(({ kind, refs }) => ({ kind, refs }))] } } };
     }
-    if (!solver) return { ...after, sketch: next };
+    const rejected = [] as typeof inferred;
     for (const relation of inferred) {
       const tried = { ...next, constraints: [...next.constraints, relation] };
       const result = solver.analyze(tried);
       if (!result.problem && !result.conflicting.length && !result.redundant.length) next = tried;
+      else rejected.push(relation);
+    }
+    if (rejected.length) {
+      const held = Array.isArray(next.metadata.snapRelations) ? next.metadata.snapRelations : [];
+      next = { ...next, metadata: { ...next.metadata, snapRelations: [...held, ...rejected.map(({ kind, refs }) => ({ kind, refs }))] } };
     }
     return { ...after, sketch: next };
   };
