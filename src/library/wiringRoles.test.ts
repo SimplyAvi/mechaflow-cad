@@ -65,11 +65,23 @@ describe('giving a part a role', () => {
     expect(roleHolders(first).get('yaw-motor')!.map(item => item.id)).toEqual(['one', 'two']);
     expect(componentRoles(first).get('one')).toEqual(['yaw-motor']);
 
-    const cleared = setWiringRole(first, { instanceId: 'one' }, null);
-    expect(cleared.nodes[0].wiringRole).toBeUndefined();
+    const moved = setWiringRole(first, { instanceId: 'two' }, 'elbow-motor');
+    expect(moved.nodes[0].wiringRole).toBeUndefined();
+    expect(componentRoles(moved).get('one')).toEqual(['yaw-motor']);
+    expect(componentRoles(moved).get('two')).toEqual(['elbow-motor']);
+    expect(roleHolders(moved).get('yaw-motor')!.map(item => item.id)).toEqual(['one']);
+
+    const cleared = setWiringRole(moved, { instanceId: 'one' }, null);
     expect(componentRoles(cleared).get('one')).toBeUndefined();
-    expect(componentRoles(cleared).get('two')).toEqual(['yaw-motor']);
-    expect(roleHolders(cleared).get('yaw-motor')!.map(item => item.id)).toEqual(['two']);
+    expect(componentRoles(cleared).get('two')).toEqual(['elbow-motor']);
+    expect(roleHolders(cleared).get('elbow-motor')!.map(item => item.id)).toEqual(['two']);
+
+    const taggedSibling = structuredClone(first);
+    taggedSibling.instances.find(item => item.id === 'two')!.wiringRole = 'elbow-motor';
+    const clearedOwn = setWiringRole(taggedSibling, { instanceId: 'two' }, null);
+    expect(clearedOwn.nodes[0].wiringRole).toBeUndefined();
+    expect(componentRoles(clearedOwn).get('one')).toEqual(['yaw-motor']);
+    expect(componentRoles(clearedOwn).get('two')).toBeUndefined();
 
     const both = setWiringRole(first, { nodeId: 'second' }, 'elbow-motor');
     expect(roleHolders(both).get('yaw-motor')!.map(item => item.id)).toEqual(['one', 'two']);
