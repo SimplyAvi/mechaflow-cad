@@ -38,6 +38,7 @@ export const dimensionText = (dimension: SketchDimension, units: AuthoringUnit):
 const add = (a: UV, b: UV, k = 1): UV => [a[0] + b[0] * k, a[1] + b[1] * k];
 const minus = (a: UV, b: UV): UV => [a[0] - b[0], a[1] - b[1]];
 const dot = (a: UV, b: UV): number => a[0] * b[0] + a[1] * b[1];
+const cross = (a: UV, b: UV): number => a[0] * b[1] - a[1] * b[0];
 const unit = (a: UV): UV => {
   const length = Math.hypot(a[0], a[1]);
   return length ? [a[0] / length, a[1] / length] : [1, 0];
@@ -64,9 +65,9 @@ function lineEnds(sketch: SketchFeature, id: string, flip: boolean): [UV, UV] | 
 /** Where an angle's two lines cross, if they do. */
 function crossing([a, b]: [UV, UV], [c, d]: [UV, UV]): UV | null {
   const u = minus(b, a), v = minus(d, c);
-  const det = u[0] * v[1] - u[1] * v[0];
+  const det = cross(u, v);
   if (Math.abs(det) < 1e-9) return null;
-  const t = ((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / det;
+  const t = cross(minus(c, a), v) / det;
   return add(a, u, t);
 }
 
@@ -83,6 +84,25 @@ export function dimensionOrigin(sketch: SketchFeature, dimension: SketchDimensio
   const a = lineEnds(sketch, dimension.a, dimension.flipA), b = lineEnds(sketch, dimension.b, dimension.flipB);
   if (!a || !b) return [0, 0];
   return crossing(a, b) ?? [(a[0][0] + b[0][0]) / 2, (a[0][1] + b[0][1]) / 2];
+}
+
+/** An angle turned to the corner of its crossing that holds `at`, a point of the sketch plane:
+ * neighbouring corners measure supplementary angles. Anything else is as it was. */
+export function facing(sketch: SketchFeature, dimension: SketchDimension, at: UV): SketchDimension {
+  if (dimension.kind !== 'angle') return dimension;
+  const a = lineEnds(sketch, dimension.a, dimension.flipA), b = lineEnds(sketch, dimension.b, dimension.flipB);
+  const corner = a && b && crossing(a, b);
+  if (!corner) return dimension;
+  const u = minus(a[1], a[0]), v = minus(b[1], b[0]), to = minus(at, corner);
+  const det = cross(u, v);
+  const turnA = cross(to, v) / det < 0, turnB = cross(u, to) / det < 0;
+  return {
+    ...dimension,
+    flipA: dimension.flipA !== turnA,
+    flipB: dimension.flipB !== turnB,
+    sign: turnA === turnB ? dimension.sign : dimension.sign === 1 ? -1 : 1,
+    valueDeg: turnA === turnB ? dimension.valueDeg : 180 - dimension.valueDeg,
+  };
 }
 
 /** Where the user put each value, as offsets from `dimensionOrigin`. Presentation only,
@@ -150,10 +170,17 @@ function draw(sketch: SketchFeature, dimension: SketchDimension, placed: UV | nu
   const shortest = Math.min(Math.hypot(...minus(a[1], a[0])), Math.hypot(...minus(b[1], b[0])));
   const radius = placed ? Math.max(reach * 0.3, Math.hypot(placed[0], placed[1])) : shortest * 0.4;
   const on = (angle: number): UV => add(origin, [Math.cos(angle), Math.sin(angle)], radius);
-  const arc = Array.from({ length: 33 }, (_, i) => on(from + turn * i / 32));
+  const sweep = (start: number, end: number) => Array.from({ length: 33 }, (_, i) => on(start + (end - start) * i / 32));
+  const arc = sweep(from, from + turn);
+  // How far round from the middle of the arc the value sits, up to half a turn either way.
+  const middleAngle = from + turn / 2;
+  const round = placed && Math.hypot(...placed) > 1e-9 ? Math.atan2(placed[1], placed[0]) - middleAngle : 0;
+  const aside = Math.atan2(Math.sin(round), Math.cos(round)), value = middleAngle + aside;
+  // A value dragged past an end carries the arc round to it.
+  const carried = Math.abs(aside) > Math.abs(turn) / 2 ? [sweep(aside * turn > 0 ? from + turn : from, value)] : [];
   return {
-    at: placed ? add(origin, placed) : on(from + turn / 2),
-    lines: [arc, [origin, on(from)], [origin, on(from + turn)]],
+    at: on(value),
+    lines: [arc, ...carried, [origin, on(from)], [origin, on(from + turn)]],
     arrows: [{ tip: arc[0], tail: arc[3] }, { tip: arc[32], tail: arc[29] }],
   };
 }

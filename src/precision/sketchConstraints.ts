@@ -187,7 +187,7 @@ export function withDimension(sketch: SketchFeature, dimension: SketchDimension,
   const updated = dimension.kind === 'angle' ? { ...dimension, valueDeg: value } : { ...dimension, valueMm: value };
   const existing = sameDimension(next, dimension);
   if (existing) {
-    next.dimensions = next.dimensions.map(item => item === existing ? (existing.kind === 'angle' ? { ...existing, valueDeg: value } : { ...existing, valueMm: value }) : item);
+    next.dimensions = next.dimensions.map(item => item === existing ? { ...updated, id: existing.id } : item);
   } else next.dimensions.push(updated);
   return next;
 }
