@@ -1,29 +1,18 @@
 /* How a placed screw is cut across: the planes its joint shows, unless the designer says otherwise on the
  * screw. Every place that judges a shear load reads the screw through this, so they agree. */
-import { Euler, Vector3 } from 'three';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance } from '../precision/documents';
-import { poseMatrix } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf, shankReaches } from './fasteners';
+import { shankReaches } from './fasteners';
 import { jointsOf, type Joint } from './joints';
 import { acrossPlanes, type ShearLoading } from './standards';
 import type { LibraryView } from './view';
 
-/** Where each hole of a joint the shank goes into lies along its screw, measured from under the head: the shank runs
- * from -length to 0. */
-export function spansOf(assembly: AssemblyDocument, joint: Joint, rebuilt: Rebuilt | undefined) {
-  const head = new Vector3(...joint.screw.positionMm), axis = new Vector3(0, 0, 1).applyEuler(new Euler(...joint.screw.rotationRad, 'XYZ'));
-  return joint.holes.flatMap(found => {
-    const owner = assembly.instances.find(item => item.id === found.instanceId);
-    const part = owner && resolvePart(assembly, owner.reference);
-    const hole = part && holesOf(part, rebuilt).find(item => holeKey(item.ref) === holeKey(found.ref));
-    if (!owner || !part || !hole) return [];
-    const matrix = poseMatrix(owner);
-    const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
-      .map(point => point.applyMatrix4(matrix).sub(head).dot(axis));
-    const low = Math.min(...ends), high = Math.max(...ends);
-    return shankReaches(joint.item.lengthMm!, low, high) ? [{ owner, part, hole, role: found.role, low, high }] : [];
+/** The holes of a joint the shank goes into, with the component and the part each is in. */
+export function spansOf(assembly: AssemblyDocument, joint: Joint) {
+  return joint.holes.filter(hole => shankReaches(joint.item.lengthMm!, hole.low, hole.high)).map(hole => {
+    const owner = assembly.instances.find(item => item.id === hole.instanceId)!;
+    return { ...hole, owner, part: resolvePart(assembly, owner.reference) };
   });
 }
 export type Span = ReturnType<typeof spansOf>[number];
@@ -35,7 +24,7 @@ export function planesOf(spans: Span[]): number {
 }
 
 /** How many planes cut this screw, read from the parts its joint clamps. */
-export const planesInJoint = (assembly: AssemblyDocument, joint: Joint, rebuilt: Rebuilt | undefined): number => planesOf(spansOf(assembly, joint, rebuilt));
+export const planesInJoint = (assembly: AssemblyDocument, joint: Joint): number => planesOf(spansOf(assembly, joint));
 
 /** What to read before trusting a count set higher than what is drawn, or nothing. */
 export const planesCaution = (stated: number | null | undefined, shown: number | null, where = 'the joint'): string | undefined =>
@@ -52,7 +41,7 @@ export function shearLoadings(assembly: AssemblyDocument, view: LibraryView, reb
   let joints: Joint[] | undefined;
   return instance => {
     const joint = (joints ??= jointsOf(assembly, view, rebuilt)).find(found => found.id === instance.id);
-    return shearLoading(instance, joint ? planesInJoint(assembly, joint, rebuilt) : 1);
+    return shearLoading(instance, joint ? planesInJoint(assembly, joint) : 1);
   };
 }
 

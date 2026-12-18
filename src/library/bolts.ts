@@ -133,8 +133,8 @@ function contactsOf(assembly: AssemblyDocument, joint: Joint, all: Span[]): Cont
   const headWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) > -length / 2));
   const nutWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) <= -length / 2));
   const contact = (end: Contact['end'], span: (typeof spans)[number], via: Contact['via'], ring: LibraryItem, washer: boolean): Contact => ({
-    end, via, washer, instanceId: span.owner.id, partName: span.owner.name, holeMm: span.hole.diameterMm, ringMm: widest(ring),
-    thicknessMm: span.hole.lengthMm, strength: strengthOf(span.part, span.owner.name),
+    end, via, washer, instanceId: span.owner.id, partName: span.owner.name, holeMm: span.diameterMm, ringMm: widest(ring),
+    thicknessMm: span.high - span.low, strength: strengthOf(span.part, span.owner.name),
   });
   return [
     contact('head', top, headWasher ? 'washer' : 'head', headWasher ? headWasher.item : joint.item, Boolean(headWasher)),
@@ -237,7 +237,7 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
 
   /* The screws against their ratings, each across the planes that cut it. */
   const loaded = joint.screws.map(screw => {
-    const record = records.get(screw.instance.id), spans = record ? spansOf(assembly, record, input.rebuilt) : [];
+    const record = records.get(screw.instance.id), spans = record ? spansOf(assembly, record) : [];
     const loading = shearLoading(screw.instance, planesOf(spans));
     const result = checkSelection(acrossPlanes(screw.item, loading), { safetyFactor: factor, axialN: load.axialN, shearN: load.shearN });
     return { screw, record, spans, planes: loading.count, through: loading.through, caution: loading.caution, result };
@@ -275,8 +275,8 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
   for (const { screw, spans } of loaded) {
     const designation = screwOfItemId(screw.item.itemId)?.thread ?? designationOfKey(screw.item.thread!);
     for (const span of spans.filter(item => item.role === 'tapped')) {
-      if (threadedForOther(screw.item.thread!, span.hole.standard)) {
-        unknown.push(`${span.owner.name} is threaded for ${threadKey(span.hole.standard!.thread)}, not for ${screw.item.thread}`);
+      if (threadedForOther(screw.item.thread!, span.standard)) {
+        unknown.push(`${span.owner.name} is threaded for ${threadKey(span.standard!.thread)}, not for ${screw.item.thread}`);
         continue;
       }
       const engagedMm = Math.max(0, Math.min(span.high, 0) - Math.max(span.low, -screw.item.lengthMm!));

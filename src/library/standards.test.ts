@@ -337,7 +337,11 @@ describe('screws the table lists beside metric coarse', () => {
 const withHoles = (assembly: AssemblyDocument, name: string, edit: (feature: PartFeature & { kind: 'hole' }) => PartFeature): AssemblyDocument =>
   ({ ...assembly, parts: assembly.parts.map(part => part.name !== name ? part : { ...part, features: part.features.map(feature => feature.kind === 'hole' ? edit(feature) : feature) }) });
 /** A diameter typed by hand, which names no screw. */
-const typed = (assembly: AssemblyDocument, name: string, diameterMm: number) => withHoles(assembly, name, feature => ({ ...feature, diameterMm, standard: undefined }));
+const typed = (assembly: AssemblyDocument, name: string, diameterMm: number) => withHoles(assembly, name, feature => {
+  const plain = { ...feature, diameterMm };
+  delete plain.standard;
+  return plain;
+});
 
 describe('the size of every hole a screw goes through', () => {
   // ISO 273 takes an M5 screw through 5.3 to 5.8 mm.
@@ -353,6 +357,59 @@ describe('the size of every hole a screw goes through', () => {
     const loaded = setShearPlane(setDemand(changed, joint.screw.id, { shearN: 5000, safetyFactor: 2 }), joint.screw.id, { count: 2, through: 'threads' });
     expect(row(loaded, `rating:${joint.screw.id}`)!.caution).toBeUndefined();
     expect(row(typed(changed, 'U-hinge', 5.5), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  // 4.2 mm is the M5 tap drill, but a bolt with a nut passes through every hole: ISO 273 medium is 5.5 mm.
+  it.each([4.2, 4.5])('asks for a clearance hole, never a thread, in ears drilled %s mm on a bolt with a nut', diameterMm => {
+    const { assembly } = hinged(), changed = typed(assembly, 'U-hinge', diameterMm);
+    const check = row(changed, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain('where M5 needs a Ø5.3 to 5.8 mm clearance hole');
+    expect(check.why).not.toContain('thread into');
+    expect(row(carrying(changed, 1), 'bolt:')!.figures!.rows.map(item => item.name).join()).not.toContain('thread stripping');
+    const set = check.remedies!.find(remedy => remedy.label === 'Review: set the holes to M5 size')!;
+    expect(set.action).toMatchObject({ kind: 'joint-thread', thread: 'M5' });
+    const [was] = jointsOf(changed, sharedView, rebuilt);
+    const fixed = acceptAll(proposeThreadChange(changed, [was.id], 'M5', sharedView, rebuilt)), [now] = jointsOf(fixed, sharedView, rebuilt);
+    expect(now.holes.map(hole => [hole.diameterMm, hole.role])).toEqual(Array(3).fill([5.5, 'clearance']));
+    expect(now.item.lengthMm).toBe(was.item.lengthMm);
+    expect(row(fixed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it.each([
+    // ISO 273 takes M5 through 5.3 mm (fine) and 5.5 mm (medium), not through 5 mm.
+    [5.5, 5.3, 'pass'], [5.3, 5.5, 'pass'], [5.5, 5, 'fail'], [5, 5.5, 'fail'],
+  ] as const)('seats the nut under both plates drilled %s over %s mm by hand', (top, base, state) => {
+    const assembly = acceptAll(proposeStandardParts(typed(typed(stacked(M5), 'Top', top), 'Base', base), rebuilt)), [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.holes.map(hole => hole.role)).toEqual(['clearance', 'clearance']);
+    // Both 5 mm plates lie between the washer at 10 mm and the 4.7 mm nut (ISO 4032) below 0.
+    expect(joint.washers[0].instance.positionMm[2]).toBeCloseTo(10, 6);
+    expect(joint.nuts[0].instance.positionMm[2]).toBeCloseTo(-4.7, 6);
+    // 10 mm of plates, a 1 mm washer (ISO 7089) and the nut.
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(15.7);
+    expect(row(assembly, 'joint:')).toMatchObject({ state });
+    if (state === 'pass') return;
+    const fixed = acceptAll(proposeThreadChange(assembly, [joint.id], 'M5', sharedView, rebuilt));
+    expect(row(fixed, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(jointsOf(fixed, sharedView, rebuilt)[0].nuts[0].instance.positionMm[2]).toBeCloseTo(-4.7, 6);
+  });
+
+  it('moves a nut out of the plate it was left inside when the holes are set', () => {
+    const assembly = acceptAll(proposeStandardParts(typed(typed(stacked(M5), 'Top', 5.5), 'Base', 5), rebuilt)), [joint] = jointsOf(assembly, sharedView, rebuilt);
+    const buried = { ...assembly, instances: assembly.instances.map(item => item.id === joint.nuts[0].instance.id ? { ...item, positionMm: [10, 10, 0.3] as Vec3 } : item) };
+    const fixed = acceptAll(proposeThreadChange(buried, [joint.id], 'M5', sharedView, rebuilt));
+    expect(jointsOf(fixed, sharedView, rebuilt)[0].nuts[0].instance.positionMm[2]).toBeCloseTo(-4.7, 6);
+  });
+
+  it.each([['Base', 'Top'], ['Top', 'Base']])('threads into a %s drilled 4.2 mm by hand, with no nut, and keeps it the thread when it is drilled wrong', (tapped, passed) => {
+    const assembly = acceptAll(proposeStandardParts(typed(typed(stacked(M5), tapped, 4.2), passed, 5.5), rebuilt)), [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.nuts).toEqual([]);
+    expect(joint.tap?.partName).toBe(tapped);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    const wrong = typed(assembly, tapped, 4.7);
+    expect(row(wrong, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('a Ø4.2 mm hole to thread into') });
+    const fixed = acceptAll(proposeThreadChange(wrong, [joint.id], 'M5', sharedView, rebuilt));
+    expect(jointsOf(fixed, sharedView, rebuilt)[0].tap).toMatchObject({ partName: tapped, diameterMm: 4.2 });
   });
 
   it('fails at every copy of a patterned hole drilled by hand, and still changes their screws together', () => {

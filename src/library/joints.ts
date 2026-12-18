@@ -20,11 +20,11 @@ import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
-  canHold, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, shankReaches, stacks, upward, washerFor, withHoleDiameter,
+  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, shankReaches, stacks, upward, washerFor, withHoleDiameter,
   type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
-import { designationOfKey, followsHole, holeDiameterMm, isThreadedFit, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
+import { designationOfKey, followsHole, holeDiameterMm, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
 import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { libraryPartDocument } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -41,6 +41,9 @@ export interface JointHole {
   partName: string;
   ref: HoleRef;
   diameterMm: number;
+  /** Where it lies along the screw, measured from under the head: the shank runs from -length to 0. */
+  low: number;
+  high: number;
   /** What the hole is for the screw: one it passes through, or one it threads into. */
   role: 'clearance' | 'tapped';
   /** The screw the hole is made for, when it names one. */
@@ -56,6 +59,10 @@ export interface Joint {
   washers: { instance: AssemblyInstance; item: LibraryItem }[];
   nuts: { instance: AssemblyInstance; item: LibraryItem }[];
   holes: JointHole[];
+  /** The hole whose thread holds the screw, when one does. */
+  tap?: JointHole;
+  /** The lowest face of what the screw clamps, measured as its holes are. */
+  low?: number;
   /** The components whose hole the screw remembers but that is not there, or not built yet. */
   missing: string[];
   /** The screw remembers it, as opposed to being read from where its hardware sits. */
@@ -70,10 +77,6 @@ const fromLine = (point: Vector3, origin: Vector3, direction: Vector3) => {
 };
 const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
 const mm = (value: number) => `${Number(value.toFixed(2))}`;
-
-/** What a hole is to a joint: one the screw threads into is narrower than the screw. */
-const roleOf = (thread: string, { diameterMm, standard }: { diameterMm: number; standard?: HoleStandard }): JointHole['role'] =>
-  standard ? isThreadedFit(standard.fit) ? 'tapped' : 'clearance' : holeFor(thread, diameterMm) ?? (diameterMm < holeSize(thread)!.screwMm ? 'tapped' : 'clearance');
 
 function memoryOf(instance: AssemblyInstance): JointMemory | undefined {
   const memory = instance.metadata[JOINT] as Partial<JointMemory> | undefined;
@@ -100,15 +103,23 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
       .filter(span => (!screw || canHold(screw, span)) && (up ? shankReaches(item.lengthMm!, span.low - above, span.high - above) : shankReaches(item.lengthMm!, above - span.high, above - span.low)))
       .map(({ instanceId, ref }) => ({ instanceId, ref }));
     const missing = new Set<string>();
-    const holes = spans.flatMap(({ instanceId, ref }): JointHole[] => {
+    const found = spans.flatMap(({ instanceId, ref }) => {
       const owner = assembly.instances.find(candidate => candidate.id === instanceId);
-      const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(found => holeKey(found.ref) === holeKey(ref));
+      const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(candidate => holeKey(candidate.ref) === holeKey(ref));
       if (owner && !hole) missing.add(owner.name);
-      return owner && hole ? [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, role: roleOf(thread, hole), ...hole.standard && { standard: hole.standard } }] : [];
+      if (!owner || !hole) return [];
+      const matrix = poseMatrix(owner), along = zAxis(instance);
+      const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
+        .map(point => point.applyMatrix4(matrix).sub(head).dot(along));
+      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, low: Math.min(...ends), high: Math.max(...ends), ...hole.standard && { standard: hole.standard } }];
     });
+    const nuts = remembered.filter(entry => entry.item.category === 'nut');
+    const clamp = clampOf(screw ?? { type: 'socket-head', thread }, found, nuts.length > 0);
+    const holes = found.map((hole): JointHole => ({ ...hole, role: clamp.threaded.includes(hole) ? 'tapped' : 'clearance' }));
+    const tap = clamp.tap && holes[found.indexOf(clamp.tap)];
     return {
-      id: instance.id, screw: instance, item, thread, holes, missing: [...missing], remembered: Boolean(memory),
-      washers: remembered.filter(entry => entry.item.category === 'washer'), nuts: remembered.filter(entry => entry.item.category === 'nut'),
+      id: instance.id, screw: instance, item, thread, holes, ...tap && { tap }, ...Number.isFinite(clamp.low) && { low: clamp.low }, missing: [...missing], remembered: Boolean(memory),
+      washers: remembered.filter(entry => entry.item.category === 'washer'), nuts,
     };
   });
 }
@@ -120,11 +131,9 @@ export interface Misfit { kind: 'hole' | 'hardware' | 'screw'; text: string; ins
 /** The size a hole should be for `thread`: where the screw passes through or threads in. */
 export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSize(thread)!.tapMm : holeSize(thread)!.holeMm;
 
-/** What a hole is to a screw of `thread`, or nothing when it does not take it. */
-export function holeTakes(thread: string, { diameterMm, standard }: Pick<JointHole, 'diameterMm' | 'standard'>): JointHole['role'] | undefined {
-  const role = holeFor(thread, diameterMm);
-  return threadedForOther(thread, standard) || (standard && !isThreadedFit(standard.fit) && role === 'tapped') ? undefined : role;
-}
+/** Whether a hole of a joint is the size a screw of `thread` needs for what it does there. */
+export const holeTakes = (thread: string, { diameterMm, standard, role }: JointHole): boolean =>
+  holeFor(thread, diameterMm) === role && !threadedForOther(thread, standard);
 
 /** Why a joint whose remembered holes are not all found is not judged. */
 export const missingHoles = (joint: Joint): string =>
@@ -166,7 +175,7 @@ export function misfits(joint: Joint): Misfit[] {
 /** The screw sizes that every misfit hole of the joint would take, when there is one. */
 export function threadsFitting(joint: Joint): string[] {
   const holes = joint.holes.filter(hole => !holeTakes(joint.thread, hole));
-  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && holes.every(hole => holeTakes(thread, hole) === hole.role));
+  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && holes.every(hole => holeTakes(thread, hole)));
 }
 
 /* Callouts the drawing makes of a part's holes */
@@ -198,7 +207,6 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
 
 const pluralOf = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
-const sameKey = (a: HoleRef, b: HoleRef) => holeKey(a) === holeKey(b);
 
 /** The joints that have to change together: any whose hole is the one resized, or tied equal to it. */
 function closure(assembly: AssemblyDocument, all: Joint[], chosen: Joint[]): Joint[] {
@@ -283,17 +291,10 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     const nutNew = joint.nuts.length ? nutFor(thread) : undefined;
     const oldNut = nut?.item.lengthMm ?? 0;
     const top = washer ? along(washer.instance) : along(joint.screw);
-    // The parts' lower face: under the nut, or from the holes when the screw threads in.
-    const spans = joint.holes.map(found => {
-      const owner = assembly.instances.find(item => item.id === found.instanceId)!;
-      const real = holesOf(resolvePart(assembly, owner.reference), rebuilt).find(item => sameKey(item.ref, found.ref))!;
-      const matrix = poseMatrix(owner);
-      const ends = [new Vector3(...real.from), new Vector3(...real.from).addScaledVector(new Vector3(...real.axis), real.lengthMm)].map(point => point.applyMatrix4(matrix).dot(axis));
-      return { role: found.role, low: Math.min(...ends), high: Math.max(...ends) };
-    });
-    const clamped = spans.filter(span => span.role === 'clearance');
-    const bottom = nut ? along(nut.instance) + oldNut : clamped.length ? Math.min(...clamped.map(span => span.low)) : undefined;
-    const tapped = spans.find(span => span.role === 'tapped');
+    // The parts' lower face: where the nut bears, or lower where a part it holds reaches past it.
+    const face = nut && along(nut.instance) + oldNut, clamped = joint.low === undefined ? undefined : along(joint.screw) + joint.low;
+    const bottom = face === undefined || (clamped !== undefined && clamped < face - 0.01) ? clamped : face;
+    const tapped = nut ? undefined : joint.tap;
     const grip = bottom === undefined ? undefined : top - bottom + washerNew.lengthMm!;
     const screwSize = holeSize(thread)!.screwMm;
     const screw = grip === undefined ? screwOfLength(thread, joint.item.lengthMm!, Infinity, joint.item.lengthMm!, like)

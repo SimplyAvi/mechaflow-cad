@@ -509,7 +509,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
         {item.category === 'driver' && <DriverCoolingSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}:${JSON.stringify(assembly.nets)}`} assembly={assembly}
           placed={chosen} locked={locked} library={library} onChange={(cooling, announcement) => onCool(chosen, cooling, announcement)} />}
         <DemandForm key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.demand)}`} placed={{ ...chosen, item }} locked={locked} onSave={demand => onDemand(chosen, demand)} />
-        {item.category === 'screw' && <ShearPlanes instance={chosen.instance} counted={joint ? planesInJoint(assembly, joint, motor.rebuilt) : 1} locked={locked}
+        {item.category === 'screw' && <ShearPlanes instance={chosen.instance} counted={joint ? planesInJoint(assembly, joint) : 1} locked={locked}
           onChange={shearPlane => onShearPlane(chosen, shearPlane)} />}
         {isGripperServo && <GripSection key={`grip:${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
           placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(grip, announcement) => onGrip(chosen, grip, announcement)} />}
