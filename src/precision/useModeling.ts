@@ -386,7 +386,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
     if (!face?.normal || !edge || !center.every(Number.isFinite)) return null;
-    const measured = edgeDistance(edge, face.normal, center);
+    const measured = edgeDistance(edge, face.normal, center, face.ref);
     if (!measured) return null;
     const line = [measured.foot, center].map(uv => fromFaceUV(uv, face.normal!, face.center));
     return { ...measured, key: edgeKey(drafted.from), from: drafted.from, line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
@@ -399,13 +399,11 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
     if (!face?.normal || !edge?.ref) return;
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
-    const measured = edgeDistance(edge, face.normal, center);
+    const measured = edgeDistance(edge, face.normal, center, face.ref);
     if (!measured) return;
-    const interior = edgeDistance(edge, face.normal, toFaceUV(face.center, face.normal));
-    if (!interior) return;
     const distanceMm = drafted.distanceMm ?? Math.abs(measured.signedDistanceMm);
     if (drafted.distanceMm === null) editor.rememberPosition(drafted.from, distanceMm);
-    const [u, v] = measured.placeSigned(Math.sign(interior.signedDistanceMm || 1) * Math.abs(distanceMm));
+    const [u, v] = measured.place(Math.abs(distanceMm));
     if (Math.hypot(u - center[0], v - center[1]) > 1e-6) editor.setCenter(lengthFieldText(u, units), lengthFieldText(v, units));
   }, [editor.draft, topology, units]);
 
@@ -418,12 +416,12 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       editor.setProblem('Place the hole on a face before dimensioning it from an edge.');
       return;
     }
-    if (!edge.ref?.faces.some(item => faceKey(item) === faceKey(face.ref)) || !edgeDistance(edge, face.normal, [0, 0])) {
+    if (!edge.ref?.faces.some(item => faceKey(item) === faceKey(face.ref)) || !edgeDistance(edge, face.normal, [0, 0], face.ref)) {
       editor.setProblem('Dimension a hole from a straight edge that runs along its face.');
       return;
     }
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
-    const measured = edgeDistance(edge, face.normal, center);
+    const measured = edgeDistance(edge, face.normal, center, face.ref);
     if (!measured) return;
     editor.measureFrom(ref, Math.abs(measured.signedDistanceMm));
   };

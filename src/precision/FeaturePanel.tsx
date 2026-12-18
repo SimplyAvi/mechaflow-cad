@@ -72,7 +72,7 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
   const axes = chosen?.item.normal ? faceAxes(chosen.item.normal) : null;
   // The edges the hole's position can be dimensioned from: straight, and along its face.
   const straight = useMemo(() => topology && part && chosen?.item.normal
-    ? edgeLabels(topology, part, units).filter(edge => edge.item.ref?.faces.some(face => faceKey(face) === chosen.key) && edgeDistance(edge.item, chosen.item.normal!, [0, 0])) : [], [topology, part, units, chosen]);
+    ? edgeLabels(topology, part, units).filter(edge => edge.item.ref?.faces.some(face => faceKey(face) === chosen.key) && edgeDistance(edge.item, chosen.item.normal!, [0, 0], chosen.item.ref)) : [], [topology, part, units, chosen]);
   return <>
     <label className="panel-field">Start face
       <select value={chosen?.key ?? ''} onBlur={() => setPreview(noHighlight)}

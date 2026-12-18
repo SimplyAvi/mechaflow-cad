@@ -16,6 +16,7 @@ import { profileOf } from '../precision/sketchGeometry';
 import { evaluatePart } from './evaluate';
 import { edgeKey, faceKey, toFaceUV } from './references';
 import { kernelPart, type KernelEdge, type KernelFace, type KernelSolid } from './types';
+import { featureFrom } from '../precision/useFeatureEditor';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -345,6 +346,36 @@ describe('stable names across a parameter edit', () => {
     const moved = replaceSketch(driven, { ...sketch, points: sketch.points.map(point => ({ ...point, uv: [point.uv[0], point.uv[1] + 20] as [number, number] })) });
     const rebuilt = solidOf(moved);
     expect(rebuilt.edges.some(item => near(item.midpoint, [20, 28, 10]))).toBe(true);
+  });
+
+  it('keeps driven holes on the material side of every local edge', () => {
+    const base = plate();
+    const upper = solidOf(base);
+    const upperEdge = edgeAt(upper, [40, 30, 10]).ref;
+    const upperHole = add(base, 'hole', { face: top(upper), at: [40, 22], diameterMm: 6, depthMm: null });
+    const upperDriven = putModifier(upperHole, { ...upperHole.features.at(-1)!, metadata: { holePosition: { edge: upperEdge, distanceMm: 8 } } } as ModifierFeature);
+    expect(solidOf(upperDriven).edges.some(item => near(item.midpoint, [40, 22, 10]))).toBe(true);
+
+    const windowed = cut(base, rectangle(20, 10, 30, 10));
+    const windowedSolid = solidOf(windowed);
+    const windowEdge = edgeAt(windowedSolid, [30, 15, 10]).ref;
+    const windowHole = add(windowed, 'hole', { face: top(windowedSolid), at: [25, 15], diameterMm: 6, depthMm: null });
+    const windowDriven = putModifier(windowHole, { ...windowHole.features.at(-1)!, metadata: { holePosition: { edge: windowEdge, distanceMm: 5 } } } as ModifierFeature);
+    expect(solidOf(windowDriven).edges.some(item => near(item.midpoint, [25, 15, 10]))).toBe(true);
+  });
+
+  it('keeps an explicit reopened hole move after clearing its edge dimension', () => {
+    const base = plate();
+    const original = solidOf(base);
+    const edge = edgeAt(original, [40, 0, 10]).ref;
+    const positioned = add(base, 'hole', { face: top(original), at: [40, 8], diameterMm: 6, depthMm: null });
+    const hole = positioned.features.at(-1)!;
+    const saved = putModifier(positioned, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
+    const savedHole = saved.features.at(-1)!;
+    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: false }, saved, 'mm');
+    expect(moved.metadata.holePosition).toBeUndefined();
+    const rebuilt = solidOf(putModifier(saved, moved));
+    expect(rebuilt.edges.some(item => near(item.midpoint, [40, 20, 10]))).toBe(true);
   });
 
   it('builds every feature of the fixture both document readers share', () => {

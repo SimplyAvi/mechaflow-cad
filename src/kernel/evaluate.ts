@@ -177,7 +177,18 @@ function edgeTable(kernel: OcctKernel, solid: Named) {
   return table;
 }
 
-function drivenHoleAt(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, faceCenter: Vec3): [number, number] {
+function localMaterialSide(kernel: OcctKernel, face: ShapeHandle, edge: ShapeHandle, normal: Vec3): 1 | -1 | null {
+  const vertices = kernel.getSubShapes(edge, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex)));
+  if (vertices.length < 2) return null;
+  const a = toFaceUV(vertices[0], normal), b = toFaceUV(vertices[1], normal);
+  const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(span > 1e-6)) return null;
+  const faceEdge = kernel.getSubShapes(face, 'edge').find(item => kernel.isSame(item, edge));
+  if (!faceEdge) return null;
+  return kernel.shapeOrientation(faceEdge) === 'forward' ? 1 : -1;
+}
+
+function drivenHoleAt(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
   const position = feature.metadata.holePosition;
   if (!position || typeof position !== 'object' || !('edge' in position) || !('distanceMm' in position) || typeof position.distanceMm !== 'number') return feature.at;
   const edgeRef = position.edge;
@@ -191,9 +202,9 @@ function drivenHoleAt(kernel: OcctKernel, solid: Named, feature: Extract<PartFea
   if (!(span > 1e-6) || Math.abs(span - edge.length) > 1e-4 * Math.max(1, edge.length)) return feature.at;
   const across: [number, number] = [(a[1] - b[1]) / span, (b[0] - a[0]) / span];
   const offset = (feature.at[0] - a[0]) * across[0] + (feature.at[1] - a[1]) * across[1];
-  const interior = toFaceUV(faceCenter, normal);
-  const interiorOffset = (interior[0] - a[0]) * across[0] + (interior[1] - a[1]) * across[1];
-  const distanceMm = Math.sign(interiorOffset || 1) * Math.abs(position.distanceMm);
+  const materialSide = localMaterialSide(kernel, face, edge.shape, normal);
+  if (!materialSide) return feature.at;
+  const distanceMm = materialSide * Math.abs(position.distanceMm);
   return [feature.at[0] + across[0] * (distanceMm - offset), feature.at[1] + across[1] * (distanceMm - offset)];
 }
 
@@ -262,7 +273,7 @@ function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid
     if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('A hole starts on a flat face.');
     const normal = planarNormal(kernel, target);
     const faceCenter = tuple(kernel.getSurfaceCenterOfMass(target));
-    const at = drivenHoleAt(kernel, solid, feature, normal, faceCenter);
+    const at = drivenHoleAt(kernel, solid, feature, normal, target);
     const center = fromFaceUV(at, normal, faceCenter);
     const inward = add([0, 0, 0], normal, -1);
     const [low] = reach(kernel, solid.shape, normal);
@@ -333,6 +344,7 @@ function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): 
   });
   const lines = kernel.wireframe(solid.shape, { source: 'triangulation' });
   const table = new Map(edgeTable(kernel, solid).map(edge => [edge.position, edge]));
+  const faceHandles = faces(kernel, solid.shape);
   const edges: KernelEdge[] = [];
   lines.edgeGroupsIndexed.forEach((position, group) => {
     const edge = table.get(position);
@@ -340,7 +352,15 @@ function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): 
     if (!edge?.ref) return;
     // Each edge's run is reported in array elements, not in points.
     const [start, count] = [lines.edgeGroups[group * 3], lines.edgeGroups[group * 3 + 1]];
-    edges.push({ ref: edge.ref, points: lines.points.slice(start, start + count), midpoint: edge.midpoint, lengthMm: edge.length });
+    const points = lines.points.slice(start, start + count);
+    const materialSides = edge.ref.faces.flatMap(faceRef => {
+      const facePosition = solid.names.findIndex(name => faceKey(name) === faceKey(faceRef));
+      const face = faceHandles[facePosition];
+      const normal = facePosition >= 0 && kernel.surfaceType(face) === 'plane' ? planarNormal(kernel, face) : null;
+      const sign = normal && localMaterialSide(kernel, face, edge.shape, normal);
+      return sign && face ? [{ face: faceRef, sign }] : [];
+    });
+    edges.push({ ref: edge.ref, points, midpoint: edge.midpoint, lengthMm: edge.length, materialSides });
   });
   return {
     positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges,

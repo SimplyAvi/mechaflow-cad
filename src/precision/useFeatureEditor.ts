@@ -1,6 +1,6 @@
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useEffect, useRef, useState } from 'react';
-import { edgeKey, toFaceUV } from '../kernel/references';
+import { edgeKey, faceKey, toFaceUV } from '../kernel/references';
 import { kernelPart, type KernelEdge, type KernelFace, type KernelPart } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import type { EdgeReference, FaceReference, ModifierFeature, PartDocument } from './documents';
@@ -53,11 +53,12 @@ function draftOf(kind: ModifierKind, feature: ModifierFeature | undefined, units
 /** How far a hole's center, at `center` on a face with this normal, is from a straight
  * edge running along that face, and where it goes to stand `distanceMm` off it on the same
  * side. Null for an edge that is curved or crosses the face. */
-export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [number, number]) {
+export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [number, number], face?: FaceReference) {
   const ends = [0, edge.points.length / 3 - 1].map(i => toFaceUV([edge.points[i * 3], edge.points[i * 3 + 1], edge.points[i * 3 + 2]], normal));
   const span = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
   if (!(span > 1e-6) || Math.abs(span - edge.lengthMm) > 1e-4 * Math.max(1, edge.lengthMm)) return null;
   const across: [number, number] = [(ends[0][1] - ends[1][1]) / span, (ends[1][0] - ends[0][0]) / span];
+  const materialSide = edge.materialSides?.find(item => !face || faceKey(item.face) === faceKey(face))?.sign ?? 1;
   const offset = (center[0] - ends[0][0]) * across[0] + (center[1] - ends[0][1]) * across[1];
   const shifted = (by: number): [number, number] => [center[0] + across[0] * by, center[1] + across[1] * by];
   return {
@@ -66,7 +67,7 @@ export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [n
     /** The nearest point of the edge's line to the center. */
     foot: shifted(-offset),
     placeSigned: (distanceMm: number) => shifted(distanceMm - offset),
-    place: (distanceMm: number) => shifted((offset < 0 ? -1 : 1) * distanceMm - offset),
+    place: (distanceMm: number) => shifted(materialSide * distanceMm - offset),
   };
 }
 

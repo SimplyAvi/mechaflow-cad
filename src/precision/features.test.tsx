@@ -202,12 +202,12 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     // The hole moves straight off that edge: across it only, and on the same side.
     expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
     const y = screen.getByLabelText<HTMLInputElement>('Center Y (mm)').value;
-    expect(['8', '22']).toContain(y);
+    expect(y).toBe('8');
     expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
 
     // The other long edge, chosen from the list, measures to the far side.
     fireEvent.change(from, { target: { value: long[1].value } });
-    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue(y === '8' ? '22' : '8');
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('22');
     fireEvent.click(screen.getByRole('button', { name: 'Stop dimensioning' }));
     expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
 

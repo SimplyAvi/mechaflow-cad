@@ -30,6 +30,8 @@ export interface KernelEdge {
   points: Float32Array;
   midpoint: Vec3;
   lengthMm: number;
+  /** Which side of each adjacent planar face contains material. */
+  materialSides?: { face: FaceReference; sign: 1 | -1 }[];
 }
 export interface KernelSolid {
   positions: Float32Array;
