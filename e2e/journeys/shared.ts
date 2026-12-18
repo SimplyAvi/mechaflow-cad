@@ -3684,6 +3684,7 @@ export const bossAndRevolve = (id: string, part: string): Step => ({
     await openWorkspace(context);
     const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
     const point = async (u: number, v: number) => {
+      await openCoordinates(page);
       await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
       await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
       await button('Add point').click();
