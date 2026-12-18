@@ -29,7 +29,7 @@ Each row's wording names these figures as a **rough estimate**: the strengths ar
 | --- | --- |
 | Pass | Every link holds at the safety factor, and every load and every material is known. The row names the weakest link and how much of its limit it uses. |
 | Fail | Any link is over its limit, even with parts left out of the load. The row names the weakest link and how many others are over. |
-| Not checked | It holds for what is known, but it is never called Pass: a part with no mass yet, bending that the screws cannot resist, a part under the head with no material or no strength on record, a screw with no published strength (set and self-tapping screws), or no part with a hole modeled under the head. Or the loads cannot be worked out at all: nothing is anchored, what is behind the screws is not modeled, or the screws hold nothing. |
+| Not checked | It holds for what is known, but it is never called Pass: a part with no mass yet, bending that the screws cannot resist, a part under the head with no material or no strength on record, a screw with no published strength (set and self-tapping screws), a hole the screw was placed through that is gone or still being built, or no part with a hole modeled under the head. Or the loads cannot be worked out at all: nothing is anchored, what is behind the screws is not modeled, or the screws hold nothing. |
 
 A joint held to a higher safety factor than the project's, stated on its screws, is held to that.
 

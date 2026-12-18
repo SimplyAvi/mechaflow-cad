@@ -20,7 +20,7 @@ import { nutFor, washerFor, widest } from './fasteners';
 import { holeSizes } from './holeSizes';
 import { acrossPlanes, designationOfKey, screwOfItemId, stripCapacityN, threadedForOther, threadKey, typeName } from './standards';
 import { planesOf, shearLoading, spansOf, type Span } from './shearPlanes';
-import { jointsOf, type Joint } from './joints';
+import { jointsOf, missingHoles, type Joint } from './joints';
 import { checkSelection, type Check } from './selection';
 import { analyzeFasteners, type JointAnalysis, type Unsized } from './sizing';
 import { sharedView, type LibraryView } from './view';
@@ -329,6 +329,7 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
     ...unknown.map(text => `${text}, so what it can bear under the screw is not checked`),
     ...contacts.length || tapped.size ? [] : ['no part with a hole under the head is modeled, so what it can bear is not checked'],
     ...unrated,
+    ...new Set(loaded.flatMap(({ record }) => record?.missing.length ? [missingHoles(record).replace(/^T/, 't').replace(/\.$/, '')] : [])),
   ];
   const state: BoltResult['state'] = over.length ? 'fail' : incomplete.length ? 'not-checked' : 'pass';
 
@@ -347,7 +348,7 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
   const base = { count, axialN: load.axialN, shearN: load.shearN, factor, contacts, planes: Math.min(...loaded.map(entry => entry.planes)) };
   const hasHeadWasher = contacts.some(contact => contact.end === 'head' && contact.washer);
   // Other sizes and counts are only worked out for the priced socket heads, through the thread, with no tapped hole.
-  const listedScrews = !tapped.size && loaded.every(entry => entry.screw.item.itemId.startsWith('iso4762-') && entry.through === 'threads');
+  const listedScrews = !tapped.size && loaded.every(entry => !entry.record?.missing.length && entry.screw.item.itemId.startsWith('iso4762-') && entry.through === 'threads');
   const advice = !over.length ? null
     : listedScrews ? suggestions(base, threads.length === 1 ? threads[0] : threads.sort((a, b) => sizeOrder(b) - sizeOrder(a))[0], hasHeadWasher)
       : { fix: 'Use a larger or stronger screw (change it on the hole, then add fasteners again), a longer thread engagement, or more screws to share the load.', threads: [] };

@@ -13,11 +13,12 @@ import { toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import materials from '../../schema/materials.json';
-import { isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type HoleStandard, type PartDocument, type ScrewReference } from '../precision/documents';
+import { isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type HoleStandard, type PartDocument, type PartFeature, type ScrewReference } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
 import { extrudeSketch, firstScrew, newScrewPart, sketchOf } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import type { Rebuilt } from '../precision/partSolid';
+import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { add } from '../test/drawingParts';
 import { designNeeds } from '../sourcing/parts';
@@ -329,6 +330,91 @@ describe('screws the table lists beside metric coarse', () => {
     expect(jointsOf(changed, sharedView, rebuilt)[0]).toMatchObject({ thread: 'M6' });
     expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
     expect(changed.parts.flatMap(part => part.features).flatMap(feature => feature.kind === 'hole' ? [[feature.standard!.thread, feature.standard!.lengthMm]] : [])).toEqual([['M6x1', null], ['M6x1', null]]);
+  });
+});
+
+/** The design with the holes of one part edited. */
+const withHoles = (assembly: AssemblyDocument, name: string, edit: (feature: PartFeature & { kind: 'hole' }) => PartFeature): AssemblyDocument =>
+  ({ ...assembly, parts: assembly.parts.map(part => part.name !== name ? part : { ...part, features: part.features.map(feature => feature.kind === 'hole' ? edit(feature) : feature) }) });
+/** A diameter typed by hand, which names no screw. */
+const typed = (assembly: AssemblyDocument, name: string, diameterMm: number) => withHoles(assembly, name, feature => ({ ...feature, diameterMm, standard: undefined }));
+
+describe('the size of every hole a screw goes through', () => {
+  // ISO 273 takes an M5 screw through 5.3 to 5.8 mm.
+  it.each([6.6, 4.5])('fails a U-hinge whose ears are drilled %s mm by hand for an M5 bolt', diameterMm => {
+    const { assembly } = hinged();
+    const changed = typed(assembly, 'U-hinge', diameterMm), [joint] = jointsOf(changed, sharedView, rebuilt);
+    expect(joint.holes.map(hole => [hole.partName, hole.diameterMm])).toEqual(expect.arrayContaining([['U-hinge', diameterMm], ['U-hinge', diameterMm], ['Tongue', 5.5]]));
+    expect(joint.holes).toHaveLength(3);
+    const check = row(changed, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain(`U-hinge has a Ø${diameterMm} mm hole`);
+    // The bolt still crosses both ears, so two planes carry it.
+    const loaded = setShearPlane(setDemand(changed, joint.screw.id, { shearN: 5000, safetyFactor: 2 }), joint.screw.id, { count: 2, through: 'threads' });
+    expect(row(loaded, `rating:${joint.screw.id}`)!.caution).toBeUndefined();
+    expect(row(typed(changed, 'U-hinge', 5.5), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('fails at every copy of a patterned hole drilled by hand, and still changes their screws together', () => {
+    const made = stacked(M5);
+    const patterned = made.parts.map(part => add(part, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 20, count: 4 } }));
+    const instances = made.instances.map((instance, i) => ({ ...instance, reference: referenceTo(patterned[i]) }));
+    const changed = typed(acceptAll(proposeStandardParts({ ...made, parts: patterned, instances }, rebuilt)), 'Top', 6.6);
+    const checks = runChecks(input(changed)).checks.filter(item => item.id.startsWith('joint:'));
+    expect(checks.map(item => item.state)).toEqual(['fail', 'fail', 'fail', 'fail']);
+    const proposed = proposeThreadChange(changed, [jointsOf(changed, sharedView, rebuilt)[2].id], 'M6', sharedView, rebuilt);
+    expect(pendingProposals(proposed)[0].title).toMatch(/^Change 4 screws from M5 to M6/);
+    expect(runChecks(input(acceptAll(proposed))).checks.filter(item => item.id.startsWith('joint:')).map(item => item.state)).toEqual(['pass', 'pass', 'pass', 'pass']);
+  });
+
+  it('is not checked while a hole the screw remembers is not there', () => {
+    const { assembly } = hinged();
+    const fork = assembly.parts.find(part => part.name === 'U-hinge')!;
+    const gone = { ...assembly, parts: assembly.parts.map(part => part === fork ? { ...part, features: part.features.filter(feature => feature.kind !== 'hole') } : part) };
+    expect(row(gone, 'joint:')).toMatchObject({ state: 'not-checked', why: expect.stringContaining('in U-hinge is not there') });
+    expect(row(carrying(gone, 1), 'bolt:')!.state).not.toBe('pass');
+    expect(() => proposeThreadChange(gone, [jointsOf(gone, sharedView, rebuilt)[0].id], 'M6', sharedView, rebuilt)).toThrow('in U-hinge is not there');
+    // Nor while it is still being built.
+    const waiting = runChecks({ ...input(assembly), rebuilt: part => part.name === 'U-hinge' ? null : rebuilt(part) }).checks.find(item => item.id.startsWith('joint:'))!;
+    expect(waiting.state).toBe('not-checked');
+  });
+
+  it.each([['Top', 'Base'], ['Base', 'Top']])('fails where %s is made for M5 and %s for M3', (wide, narrow) => {
+    const M3: HoleStandard = { ...M5, thread: 'M3x0.5' };
+    const made = wide === 'Top' ? stacked(M3, M5) : stacked(M5, M3);
+    // The part made for M5 comes first, so its screw is the one placed.
+    const order = { ...made, instances: [...made.instances].sort((a, b) => Number(b.name === wide) - Number(a.name === wide)) };
+    const assembly = acceptAll(proposeStandardParts(order, rebuilt)), [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.thread).toBe('M5');
+    expect(joint.holes.map(hole => hole.partName).sort()).toEqual(['Base', 'Top']);
+    // An M5 nut is 4.7 mm high (ISO 4032) and bears on the bottom of the lower plate, not inside it.
+    expect(joint.nuts[0].instance.positionMm[2]).toBeCloseTo(-4.7, 6);
+    const check = row(assembly, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain(`${narrow} has a Ø3.4 mm hole`);
+  });
+
+  it.each([
+    // ISO 273 fits that fall inside the tapping range of the next size up.
+    ['M4x0.7', 'M3x0.5', 'normal', 'M4', '3.4'], ['M5x0.8', 'M4x0.7', 'close', 'M5', '4.3'],
+  ] as const)('does not take an %s screw through a clearance hole for %s as if it were tapped', (thread, smaller, fit, key, diameter) => {
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread }), rebuilt));
+    const standard: HoleStandard = { ...M5, thread: smaller, fit };
+    const check = row(withHoles(assembly, 'Top', feature => ({ ...feature, diameterMm: holeDiameterMm(standard)!, standard })), 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain(`Top has a Ø${diameter} mm hole where ${key} needs`);
+  });
+
+  it('keeps both holes of a screw that goes up into a thread', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked(M5, { ...M5, fit: 'tapped' }), rebuilt));
+    expect(jointsOf(assembly, sharedView, rebuilt)[0].holes.map(hole => [hole.partName, hole.role])).toEqual([['Base', 'clearance'], ['Top', 'tapped']]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('puts no screw in a hole made for a cable', () => {
+    const cable = withHoles(typed(stacked(M5), 'Base', 3.4), 'Base', feature => ({ ...feature, metadata: { [WIRE_PASSAGE]: { kind: 'hole' } } }));
+    const only = { ...cable, instances: cable.instances.filter(item => item.id === 'base') };
+    expect(() => proposeStandardParts(only, rebuilt)).toThrow('No standard screw clearance holes');
   });
 });
 

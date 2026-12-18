@@ -29,7 +29,7 @@ import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
-import { hasNuts, jointsOf, misfits, threads, type Joint } from './joints';
+import { hasNuts, jointsOf, misfits, missingHoles, threads, type Joint } from './joints';
 import { followsHole, screwOfItemId } from './standards';
 import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
@@ -436,6 +436,7 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
       {joint.holes.length ? `Through ${holes.join(', ')}.` : 'No hole of your own parts lies on this screw.'}
       {hardware.length > 0 && ` With ${hardware.join(' and ')}.`}
       {bad.length > 0 && <strong> Does not fit: see Checks.</strong>}
+      {joint.missing.length > 0 && ` ${missingHoles(joint)}`}
     </p>
     {fixedToHole ? <p className="parts-basis">The size of this screw follows the hole it goes into. Change the hole in its part.</p> : <><div className="parts-joint-form">
       <label>

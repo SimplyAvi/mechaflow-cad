@@ -8,10 +8,10 @@ import { frameMatrix, mateFrames } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
-import { holeGroup, holeKey, holesOf, wallsOf, withHoleDiameter, type HoleRef } from './fasteners';
+import { holeGroup, holeKey, holesOf, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
-import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, threadInfo, threadKey, threadsOfType } from './standards';
+import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const HOLE_RECIPE = 'hole-size';
@@ -73,14 +73,9 @@ function roundsOf(part: PartDocument, rebuilt: Rebuilt | undefined): RoundTarget
 /** The hole of the designer's own part that is this face, so it can be resized. */
 function refOf(part: PartDocument, rebuilt: Rebuilt | undefined, face: RoundTarget): { ref: HoleRef; standard?: HoleStandard } | undefined {
   const center = new Vector3(...face.center), axis = new Vector3(...face.axis).normalize();
-  const same = (hole: { from: readonly number[]; axis: readonly number[] }, diameterMm: number) =>
-    Math.abs(diameterMm - face.radiusMm * 2) <= SAME_MM && onAxis(new Vector3(...hole.from), new Vector3(...hole.axis).normalize(), center, axis);
-  const listed = holesOf(part, rebuilt).find(hole => same(hole, hole.diameterMm));
-  if (listed) return { ref: listed.ref, ...listed.standard && { standard: listed.standard } };
-  // A hole feature on a side face is read from the rebuilt solid.
-  for (const feature of part.features) {
-    if (feature.kind === 'hole' && wallsOf(part, feature.id, rebuilt).some(wall => same(wall, feature.diameterMm))) return { ref: { kind: 'hole', featureId: feature.id } };
-  }
+  const hole = holesOf(part, rebuilt).find(found => onAxis(new Vector3(...found.from), new Vector3(...found.axis).normalize(), center, axis)
+    && Math.abs(found.diameterMm - face.radiusMm * 2) <= SAME_MM);
+  return hole && { ref: hole.ref, ...hole.standard && { standard: hole.standard } };
 }
 
 /** The thread drawn on this face, whether a thread feature or a tapped hole for a screw put it there. */
@@ -156,7 +151,7 @@ function holesSuit(a: Round, b: Round): boolean {
   const named = [a, b].some(namedThread);
   // Two plain holes of one size take a pin, or a bolt with a nut.
   if (!named && Math.abs(a.diameterMm - b.diameterMm) <= SAME_MM) return true;
-  return readings(a, b).some(first => readings(b, a).some(second => first.thread === second.thread && !(first.role === 'tapped' && second.role === 'tapped')));
+  return readings(a, b).some(first => readings(b, a).some(second => sizeKey(first.thread) === sizeKey(second.thread) && !(first.role === 'tapped' && second.role === 'tapped')));
 }
 
 /** Whether a shaft suits the hole or bore it was joined into. */

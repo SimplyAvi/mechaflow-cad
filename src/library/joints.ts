@@ -56,6 +56,8 @@ export interface Joint {
   washers: { instance: AssemblyInstance; item: LibraryItem }[];
   nuts: { instance: AssemblyInstance; item: LibraryItem }[];
   holes: JointHole[];
+  /** The components whose hole the screw remembers but that is not there, or not built yet. */
+  missing: string[];
   /** The screw remembers it, as opposed to being read from where its hardware sits. */
   remembered: boolean;
 }
@@ -97,13 +99,15 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
     const spans: { instanceId: string; ref: HoleRef }[] = memory ? memory.holes : (line?.spans ?? [])
       .filter(span => (!screw || canHold(screw, span)) && (up ? shankReaches(item.lengthMm!, span.low - above, span.high - above) : shankReaches(item.lengthMm!, above - span.high, above - span.low)))
       .map(({ instanceId, ref }) => ({ instanceId, ref }));
+    const missing = new Set<string>();
     const holes = spans.flatMap(({ instanceId, ref }): JointHole[] => {
       const owner = assembly.instances.find(candidate => candidate.id === instanceId);
       const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(found => holeKey(found.ref) === holeKey(ref));
+      if (owner && !hole) missing.add(owner.name);
       return owner && hole ? [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, role: roleOf(thread, hole), ...hole.standard && { standard: hole.standard } }] : [];
     });
     return {
-      id: instance.id, screw: instance, item, thread, holes, remembered: Boolean(memory),
+      id: instance.id, screw: instance, item, thread, holes, missing: [...missing], remembered: Boolean(memory),
       washers: remembered.filter(entry => entry.item.category === 'washer'), nuts: remembered.filter(entry => entry.item.category === 'nut'),
     };
   });
@@ -117,8 +121,14 @@ export interface Misfit { kind: 'hole' | 'hardware' | 'screw'; text: string; ins
 export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSize(thread)!.tapMm : holeSize(thread)!.holeMm;
 
 /** What a hole is to a screw of `thread`, or nothing when it does not take it. */
-export const holeTakes = (thread: string, hole: Pick<JointHole, 'diameterMm' | 'standard'>): JointHole['role'] | undefined =>
-  threadedForOther(thread, hole.standard) ? undefined : holeFor(thread, hole.diameterMm);
+export function holeTakes(thread: string, { diameterMm, standard }: Pick<JointHole, 'diameterMm' | 'standard'>): JointHole['role'] | undefined {
+  const role = holeFor(thread, diameterMm);
+  return threadedForOther(thread, standard) || (standard && !isThreadedFit(standard.fit) && role === 'tapped') ? undefined : role;
+}
+
+/** Why a joint whose remembered holes are not all found is not judged. */
+export const missingHoles = (joint: Joint): string =>
+  `The hole ${joint.screw.name} goes through in ${listed(joint.missing)} is not there, or is still being built.`;
 
 /** Whether the library has a nut of the joint's own size, where it has nuts. */
 export const hasNuts = (joint: Joint): boolean => !joint.nuts.length || nutItemId(designationOfKey(joint.thread)!) !== undefined;
@@ -232,6 +242,8 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   const chosen = jointIds.map(id => all.find(joint => joint.id === id));
   if (!chosen.length || chosen.some(joint => !joint)) throw Error('That screw is no longer in the assembly.');
   const joints = closure(assembly, all, chosen as Joint[]);
+  const absent = joints.find(joint => joint.missing.length);
+  if (absent) throw Error(missingHoles(absent));
   const unclamped = joints.find(joint => followsHole(screwOfItemId(joint.item.itemId)?.type));
   if (unclamped) throw Error(`${unclamped.screw.name} takes its size from the hole it goes into. Change that hole in its part, then add fasteners again.`);
 

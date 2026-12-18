@@ -103,11 +103,17 @@ describe('two holes joined', () => {
     ['a self-tapping pilot under a hole its screw passes through', 3.36, tapping, 4.5, undefined],
     ['plain holes drilled to the same two sizes', 4.2, undefined, 5.5, undefined],
     ['two plain holes of one size, for a pin', 8, undefined, 8, undefined],
+    ['a clearance hole over a tapped hole of the same size and another pitch', 7, screw('M8x1', 'tapped'), 9, screw('M8x1.25', 'normal')],
     ['two clearance holes for one bolt and nut', 5.5, screw('M5x0.8', 'normal'), 5.3, screw('M5x0.8', 'close')],
     // As a NEMA 17 mount and the link on its shaft: the Ø22.5 lets the motor's boss through.
     ['a wide opening on the same line as a shaft hole', 22.5, undefined, 5, undefined],
   ] as const)('says nothing about %s', (_, under, underScrew, over, overScrew) => {
     expect(notes(joined(plate('Base', under, underScrew), plate('Top', over, overScrew)))).toEqual([]);
+  });
+
+  it('does not take two threads of one size and another pitch', () => {
+    const [note] = notes(joined(plate('Base', 7, screw('M8x1', 'tapped')), plate('Top', 6.8, screw('M8x1.25', 'tapped'))));
+    expect(note.why).toContain("these don't take the same bolt");
   });
 
   it('says two threads cannot be drawn together', () => {

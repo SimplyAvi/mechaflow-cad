@@ -14,11 +14,12 @@ import {
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
+import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
 import {
-  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, lengthsOf, lengthText, nutItemId, screwDims, screwItemId, seriesOf, threadKey, washerItemId,
+  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, lengthsOf, lengthText, nutItemId, screwDims, screwItemId, screwOfItemId, seriesOf, threadKey, washerItemId,
 } from './standards';
 import { itemFor } from './view';
 
@@ -75,7 +76,8 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   const solid = rebuilt?.(part)?.solid;
   if (!solid) return [];
   const lines: { foot: Vector3; axis: Vector3; spans: [number, number][] }[] = [];
-  for (const face of solid.faces) {
+  // The hole itself comes before its copies, so the first span is the one it was drilled at.
+  for (const face of [...solid.faces].sort((a, b) => Number(a.ref.face.includes('@')) - Number(b.ref.face.includes('@')))) {
     const cylinder = face.cylinder;
     if (!cylinder?.internal || !madeBy(face.ref, 'wall', holeId)) continue;
     const axis = upward(new Vector3(...cylinder.direction).normalize());
@@ -113,19 +115,19 @@ export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: 
 }
 
 /** The holes of a part a screw or pin can be read against. Those of its first extrusion, and
- * those made for a standard screw, which are read from the rebuilt solid when there is one, so
- * they are found on any face of any solid, through every wall they cross. */
+ * every hole feature, which is read from the rebuilt solid when there is one, so it is found
+ * on any face of any solid, through every wall it crosses. */
 export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   if (isStandardPart(part)) return [];
   const holes = extrusionHoles(part);
   for (const feature of part.features) {
+    if (feature.kind !== 'hole') continue;
     const standard = holeStandard(feature);
-    if (!standard || feature.kind !== 'hole') continue;
     const walls = wallsOf(part, feature.id, rebuilt);
     if (!walls.length) continue;
     const others = holes.filter(hole => hole.ref.kind !== 'hole' || hole.ref.featureId !== feature.id);
     holes.splice(0, holes.length, ...others, ...walls.map((wall, span): Hole => ({
-      ...wall, diameterMm: feature.diameterMm, standard, ref: { kind: 'hole', featureId: feature.id, ...span && { span } },
+      ...wall, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, ...standard && { standard },
     })));
   }
   return holes;
@@ -261,11 +263,14 @@ export const upward = (axis: Vector3): Vector3 => {
 
 export const placement = (instance: AssemblyInstance) => new Matrix4().makeRotationFromEuler(new Euler(...instance.rotationRad, 'XYZ')).setPosition(...instance.positionMm);
 
+/** The holes of every component by the line they lie on, less those made for a cable. */
 export function stacks(assembly: AssemblyDocument, rebuilt?: Rebuilt): Stack[] {
   const lines: Stack[] = [];
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference), matrix = placement(instance);
+    const cables = new Set(part.features.flatMap(feature => feature.metadata?.[WIRE_PASSAGE] ? [feature.id] : []));
     for (const hole of holesOf(part, rebuilt)) {
+      if ('featureId' in hole.ref && cables.has(hole.ref.featureId)) continue;
       const start = new Vector3(...hole.from).applyMatrix4(matrix);
       const end = new Vector3(...plus(hole.from, scaled(hole.axis, hole.lengthMm))).applyMatrix4(matrix);
       const direction = upward(end.clone().sub(start).normalize());
@@ -393,7 +398,7 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const threaded = (span: Span) => span.standard ? isThreadedFit(span.standard.fit) : span.diameterMm < screwMm - 1e-6;
   const set = type === 'set', plain = followsHole(type);
-  const clearance = line.spans.filter(span => !threaded(span) && span.diameterMm >= screwMm - 1e-6 && canHold({ type, thread: designation }, span));
+  const clearance = line.spans.filter(span => !threaded(span) && canHold({ type, thread: designation }, span));
   const taps = line.spans.filter(threaded);
   const tap = set || !clearance.length ? taps[0] : taps.find(outside(clearance));
   // A set screw works in its thread alone; every other screw has something to clamp.
@@ -447,7 +452,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       continue;
     }
     if (!choice) continue;
-    const { screw, nut, clearance, tap, direction, low, high, grip } = choice;
+    const { screw, washer, nut, clearance, tap, direction, low, high, grip } = choice;
     const key = `${screw.itemId}:${Boolean(tap)}`;
     const group = groups.get(key) ?? { choice, seats: [], nutSeats: [], grips: [], why: [], holes: [], lone: 0 };
     const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
@@ -461,8 +466,10 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     // A line that names its screw says why; one read from its diameters is explained by the sizes.
     if (choice.why.length) group.why.push(...choice.why.filter(text => !group.why.includes(text)));
     else group.grips.push(grip);
-    // The holes it passes through, and the one it threads into, are the joint's.
-    const held = [...clearance, ...tap ? [tap] : []];
+    // Every hole its shank goes into is the joint's, whatever its size, so one that does not suit is reported.
+    const head = high + (washer?.lengthMm ?? 0), reference = screwOfItemId(screw.itemId)!;
+    const held = line.spans.filter(span => canHold(reference, span)
+      && (flipped ? shankReaches(screw.lengthMm!, -span.high - head, -span.low - head) : shankReaches(screw.lengthMm!, span.low - head, span.high - head)));
     group.holes.push(held.map(span => ({ instanceId: span.instanceId, ref: span.ref })));
     // A screw whose holes are all in one part fastens nothing to anything else.
     if (clearance.length && new Set(held.map(span => span.instanceId)).size === 1) group.lone++;
