@@ -42,6 +42,8 @@ export type Target = LocalTarget & { instanceId: string };
 const v3 = (value: Vec3) => new Vector3(value[0], value[1], value[2]);
 const tuple = (value: Vector3): Vec3 => [value.x, value.y, value.z];
 const WELD = 1e-3;
+/** How near a point must be to a face or an axis to count as on it. */
+const AT_MM = 0.5;
 const PLANAR_COS = Math.cos(1 * Math.PI / 180);
 const PLANE_OFFSET_MM = 5e-3;
 /** A round face is one that turns through at least this much, so a fillet is not taken for a hole. */
@@ -340,3 +342,38 @@ export function bestSnap(moving: Target[], others: Target[], { distanceMm }: Sna
 /** What a target is, in a word, for saying what was picked. */
 export const targetName = (target: Pick<LocalTarget, 'kind'> & { hole?: boolean }): string =>
   target.kind === 'face' ? 'face' : target.hole ? 'hole' : 'round face';
+
+/** The face of a mesh a point lies on, or the round face whose axis it lies on, preferring one that runs along
+ * `axis` and, with `round`, a round one. All in the mesh's own coordinates. Null when the point is on none. */
+export function targetAt(targets: LocalTarget[], point: Vec3, axis: Vec3, round: boolean): LocalTarget | null {
+  const p = v3(point), along = v3(axis).normalize();
+  const found = targets.flatMap((target): { target: LocalTarget; aligned: boolean; distance: number }[] => {
+    const offset = p.clone().sub(v3(target.center));
+    if (target.kind === 'face') {
+      const normal = v3(target.normal);
+      const on = Math.abs(offset.dot(normal)) <= AT_MM && Math.abs(offset.dot(v3(target.u))) <= target.halfU + AT_MM && Math.abs(offset.dot(v3(target.v))) <= target.halfV + AT_MM;
+      return on ? [{ target, aligned: Math.abs(normal.dot(along)) > 0.99, distance: offset.length() }] : [];
+    }
+    const direction = v3(target.axis), travel = offset.dot(direction);
+    const on = offset.addScaledVector(direction, -travel).length() <= AT_MM && Math.abs(travel) <= target.lengthMm / 2 + AT_MM;
+    return on ? [{ target, aligned: Math.abs(direction.dot(along)) > 0.99, distance: Math.abs(travel) }] : [];
+  });
+  const rank = ({ target, aligned }: (typeof found)[number]) => (aligned ? 0 : 2) + ((target.kind === 'round') === round ? 0 : 1);
+  return found.sort((a, b) => rank(a) - rank(b) || a.distance - b.distance)[0]?.target ?? null;
+}
+
+/** The outline of some triangles of a mesh, as pairs of points: the edges only one of them has. */
+export function outlineOf(geometry: BufferGeometry, triangles: number[]): number[] {
+  const { positions, indices } = meshOf(geometry);
+  const point = (vertex: number) => [positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]];
+  const edges = new Map<string, number[] | null>();
+  for (const triangle of triangles) {
+    const corners = [0, 1, 2].map(i => point(indices[triangle * 3 + i]));
+    corners.forEach((from, i) => {
+      const to = corners[(i + 1) % 3];
+      const key = [from, to].map(at => at.map(value => Math.round(value / WELD)).join(',')).sort().join('|');
+      edges.set(key, edges.has(key) ? null : [...from, ...to]);
+    });
+  }
+  return [...edges.values()].flatMap(edge => edge ?? []);
+}

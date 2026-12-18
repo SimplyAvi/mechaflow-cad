@@ -8,6 +8,7 @@ import { stateNames } from './SketchBrowser';
 import { studyFor, studyStatus, subjectOf } from './studies';
 import { useUnits } from '../units/UnitsContext';
 import { mateValues } from './mates';
+import { jointSentence } from './relations';
 import { componentMotions, roleStates, type ComponentMotion } from './motion';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import type { AuthoringUnit } from '../types';
@@ -17,6 +18,10 @@ interface RowProps {
   glyph: string;
   label: string;
   detail?: string;
+  /** A sentence under the name, part of the row's button. */
+  note?: string;
+  /** The row is pointed at or focused, or (false) let go. */
+  onPeek?: (on: boolean) => void;
   selected?: boolean;
   onSelect: () => void;
   onOpen?: () => void;
@@ -40,19 +45,22 @@ interface RowProps {
   locked: boolean;
 }
 
-function Row({ glyph, label, detail, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, expand, aligned, check, locked }: RowProps) {
+function Row({ glyph, label, detail, note, onPeek, selected, onSelect, onOpen, visible, failed, column, subject, onToggle, study, newer, expand, aligned, check, locked }: RowProps) {
   const newerId = useId(), checkId = useId();
-  return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}${failed ? ' is-failed' : ''}`}>
+  return <div className={`tree-row${selected ? ' is-selected' : ''}${visible === false ? ' is-hidden' : ''}${failed ? ' is-failed' : ''}`}
+    onPointerEnter={onPeek && (() => onPeek(true))} onPointerLeave={onPeek && (() => onPeek(false))}
+    onFocus={onPeek && (() => onPeek(true))} onBlur={onPeek && (() => onPeek(false))}>
     {/* The keyboard opens a row with Right and closes it with Left, so this is for the pointer. */}
     {expand && <button type="button" className="tree-expander" tabIndex={-1} aria-hidden="true" disabled={locked} onClick={expand.onToggle}>
       <span className={`tree-chevron${expand.open ? ' is-open' : ''}`} />
     </button>}
     {!expand && aligned && <span className="tree-expander-space" />}
-    <button type="button" className="tree-item" data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
+    <button type="button" className={`tree-item${note ? ' has-note' : ''}`} data-tree-item="" aria-current={selected ? 'true' : undefined} disabled={locked}
       aria-expanded={expand?.open} aria-describedby={[check && checkId, newer && newerId].filter(Boolean).join(' ') || undefined} onClick={onSelect} onDoubleClick={onOpen}>
       <span className={`tree-glyph glyph-${glyph}`} aria-hidden="true" />
       <span className="tree-label" title={label}>{label}</span>
       {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
+      {note && <><span className="sr-only">. </span><span className="tree-note">{note}</span></>}
     </button>
     {/* Keeps a feature's value in the same column as its neighbours'. */}
     {!onToggle && column && <span className="tree-toggle-space" />}
@@ -152,6 +160,7 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
         detail={[roleState(motions!.get(instance.id)!.role), isStandard(instance) && 'standard'].filter(Boolean).join(' · ') || undefined}
         expand={listed ? { open, onToggle: () => toggleOpen(instance.id) } : undefined}
         onSelect={() => modeling.select({ kind: 'solid', id: instance.id })}
+        onPeek={on => assembling.peek(on ? { kind: 'component', id: instance.id } : null)}
         // A standard part has nothing to analyze, so it offers no way in unless a study is left over.
         study={isStandard(instance) && !studyFor(assembly!, instance.id) ? undefined
           : { status: statusOf(instance.id), onOpen: () => { modeling.select({ kind: 'solid', id: instance.id }); modeling.setStudying({ instanceId: instance.id }); } }} />
@@ -241,8 +250,9 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
       <h3 id="mates-title" className="tree-section">Mates</h3>
       {assembly.mates.length
         ? <ul aria-labelledby="mates-title" className="tree-mates">{assembly.mates.map(mate => <li key={mate.id}>
-          <Row glyph="mate" label={mate.name} detail={jointText(mate, mateValues(assembly, mate), units)} locked={locked} selected={is('mate', mate.id)}
-            onSelect={() => modeling.select({ kind: 'mate', id: mate.id })} />
+          <Row glyph="mate" label={mate.name} detail={jointText(mate, mateValues(assembly, mate), units)} note={jointSentence(assembly, mate, units)}
+            locked={locked} selected={is('mate', mate.id)} onSelect={() => modeling.select({ kind: 'mate', id: mate.id })}
+            onPeek={on => assembling.peek(on ? { kind: 'mate', id: mate.id } : null)} />
         </li>)}</ul>
         : <p className="tree-empty">No mates yet. Components move only when mated.</p>}
     </>}

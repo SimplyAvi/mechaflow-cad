@@ -11,7 +11,7 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import type { SceneEvents } from './SceneController';
 import { SavedDocuments } from './savedDocuments';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(), setPoses: vi.fn(), setGlyphs: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(), setPoses: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setSelected = spies.setSelected;
@@ -31,6 +31,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketch() {}
   setSketchLabels() {}
   setGlyphs = spies.setGlyphs;
+  setRelations = spies.setRelations;
   setFilter() {}
   setExploded() {}
   fit() {}
@@ -130,7 +131,7 @@ describe('assembly in the workspace', () => {
     expect(summary()).toHaveTextContent('Weight108 g');
 
     mate();
-    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 0°$/ })).toHaveAttribute('aria-current', 'true');
+    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 0°\.\s*Link turns on Base, ±90°$/ })).toHaveAttribute('aria-current', 'true');
     expect(summary()).toHaveTextContent('Degrees of freedom1');
     expect(spies.setJoint).toHaveBeenLastCalledWith(expect.objectContaining({ dofs: ['rz'], origin: [50, 0, 0], axis: [0, 0, 1] }));
 
@@ -151,7 +152,52 @@ describe('assembly in the workspace', () => {
     expect(saved).toMatchObject({ revision: 1, mates: [{ kind: 'revolute', limits: { rotationRad: [-Math.PI / 2, Math.PI / 2] } }] });
     view.unmount();
     await mount();
-    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 80°$/ })).toBeVisible();
+    expect(tree().getByRole('button', { name: /^Revolute 1,\s*Free · Revolute · 80°\.\s*Link turns on Base, ±90°$/ })).toBeVisible();
+  });
+
+  it('shows what a part is joined to on hover or from the tree, and a drag of it is taken back by Undo', async () => {
+    await workspace();
+    assemble();
+    mate();
+    const ids = (spies.setPoses.mock.lastCall![0] as { id: string }[]).map(pose => pose.id);
+    const [baseId, linkId] = ids;
+    const shownRelation = () => spies.setRelations.mock.lastCall![0] as { moves: string[]; freedom: { dofs: string[]; turn: { at: number } } | null; links: unknown[] } | null;
+    const chip = () => screen.queryByRole('status', { name: 'Relationship' });
+    expect(chip()).not.toBeInTheDocument();
+
+    act(() => events().onHover(linkId));
+    expect(shownRelation()).toMatchObject({ moves: [linkId], freedom: { dofs: ['rz'] } });
+    expect(shownRelation()!.links).toHaveLength(1);
+    expect(chip()).toHaveTextContent('Link turns on Base, ±90°Drag to try it. Undo takes it back.');
+
+    // A drag of the joint turns it, the overlay follows, and Undo takes it back.
+    act(() => { events().onDragStart(linkId); events().onDrag(linkId, { rz: 0.5, tx: 0, ty: 0, tz: 0 }); });
+    expect(shownRelation()!.freedom!.turn.at).toBeCloseTo(0.5);
+    act(() => events().onDragEnd(true));
+    expect(linkCenter()).not.toBe('100, 0, 0 mm');
+    command('Undo');
+    expect(linkCenter()).toBe('100, 0, 0 mm');
+    expect(shownRelation()!.freedom!.turn.at).toBeCloseTo(0);
+
+    act(() => events().onHover(baseId));
+    expect(chip()).toHaveTextContent('Base is anchored and stays put');
+    expect(shownRelation()).toMatchObject({ moves: [baseId], freedom: null });
+    act(() => events().onHover(null));
+    expect(chip()).not.toBeInTheDocument();
+    expect(shownRelation()).toBeNull();
+
+    // The tree is the keyboard's way to the same overlay.
+    const joint = tree().getByRole('button', { name: /^Revolute 1,/ });
+    fireEvent.focus(joint);
+    expect(shownRelation()).toMatchObject({ moves: [linkId], freedom: { dofs: ['rz'] } });
+    expect(chip()).toHaveTextContent('Drag Link to try it. Undo takes it back.');
+    fireEvent.blur(joint);
+    expect(chip()).not.toBeInTheDocument();
+    fireEvent.pointerEnter(tree().getByRole('button', { name: /^Link,/ }).closest('.tree-row')!);
+    expect(chip()).toHaveTextContent('Link turns on Base, ±90°');
+    // Not while a mate is being picked, where a part under the pointer means a click.
+    command('Mate');
+    expect(chip()).not.toBeInTheDocument();
   });
 
   it('previews a drag from the viewport, keeps it on release and drops it on Escape', async () => {
@@ -351,7 +397,7 @@ describe('assembly in the workspace', () => {
     expect(row(/^Link,\s*Driven$/)).toBeVisible();
     expect(glyphs()).toEqual(['Base ground', 'Link driven']);
 
-    fireEvent.click(row(/^Revolute 1,\s*Driven · Revolute · 0°$/));
+    fireEvent.click(row(/^Revolute 1,\s*Driven · Revolute · 0°\.\s*Link turns on Base, ±90°$/));
     expect(screen.getByRole('region', { name: 'Selected mate' })).toHaveTextContent('Base (Anchored) to Link (Driven)');
     fireEvent.change(screen.getByRole('textbox', { name: 'Turning speed' }), { target: { value: '90' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Angle range minimum' }), { target: { value: '-45' } });

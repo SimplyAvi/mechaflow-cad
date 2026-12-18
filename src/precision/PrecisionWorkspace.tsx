@@ -117,6 +117,7 @@ import { portFrame } from './portFrames';
 import { checkHarness, filletPath, routeLines } from './routing';
 import { cableRuns, connectorsOf } from './wiring';
 import { poseMatrix } from './mates';
+import { relationOf, type RelationView } from './relations';
 import './precision.css';
 import '../library/library.css';
 
@@ -406,6 +407,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const graspKey = JSON.stringify(assembling.shown ? graspWorld(assembling.shown) : null);
   const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
+  // How the part or mate looked at relates to the rest. Not while the parts are off their joints, show a
+  // result, or clicks are choosing something else.
+  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating
+    ? relationOf(assembling.shown, assembling.related, modeling.units) : null;
+  const relationKey = JSON.stringify(relation && { moves: relation.moves, freedom: relation.freedom, links: relation.links } satisfies RelationView);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
@@ -493,6 +499,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onDrag = useEffectEvent(assembling.drag);
   const onFreeDrag = useEffectEvent(assembling.freeDrag);
   const onDragEnd = useEffectEvent(assembling.dragEnd);
+  const onHover = useEffectEvent(assembling.hover);
   const onMatePick = useEffectEvent(assembling.pickMate);
   const onPin = useEffectEvent((found: { instanceId: string; at: Vec3; normal: Vec3 }) => {
     if (!wired) return;
@@ -521,7 +528,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onProbe: probe => onProbe(probe),
         onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: commit => onDragEnd(commit),
-        onMatePick: target => onMatePick(target), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
+        onHover: id => onHover(id), onMatePick: target => onMatePick(target), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -581,6 +588,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     if (pickedMate) uncoverJoint();
   }, [pickedMate]);
+
+  useEffect(() => {
+    scene.current?.setRelations(JSON.parse(relationKey) as RelationView | null);
+  }, [relationKey]);
 
   useEffect(() => {
     scene.current?.setCenterOfMass(JSON.parse(centerKey));
@@ -1283,6 +1294,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
         {assembling.snapping && <p className="snap-chip" role="status" aria-label="Mate preview">{assembling.snapping}</p>}
+        {relation && !assembling.snapping && !error && <p className="relation-chip" role="status" aria-label="Relationship">
+          <strong>{relation.text}</strong>{relation.hint && <span>{relation.hint}</span>}
+        </p>}
         {menu && assembling.assembly?.instances.some(item => item.id === menu.id) && (() => {
           const assembly = assembling.assembly!, instance = assembly.instances.find(item => item.id === menu.id)!;
           return <ComponentMenu name={instance.name} anchored={instance.grounded} anchorProblem={anchorRefusal(assembly, instance.id)} at={menu.at}
