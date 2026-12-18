@@ -1,0 +1,682 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.25",
+  "document": {
+    "kind": "assembly",
+    "id": "356f1298-cee5-45f0-aa65-289bfac5be93",
+    "revision": 1,
+    "versionId": "68f713da-315c-477c-b702-5c6562b6bf60",
+    "name": "Arm",
+    "units": "mm",
+    "metadata": {},
+    "parts": [
+      {
+        "kind": "part",
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:part",
+        "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:definition",
+        "revision": 1,
+        "versionId": "9fd18919-4cb0-48de-86a3-ea3f6ea913bc",
+        "name": "Base plate",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [],
+        "body": null,
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:part",
+        "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:definition",
+        "revision": 1,
+        "versionId": "5d6a72d6-07ff-40aa-a532-d8ef3ec8f277",
+        "name": "Base yaw motor",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [],
+        "body": null,
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "mechaflow.system-templates",
+          "itemId": "joint-motor",
+          "version": "1"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:part",
+        "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:definition",
+        "revision": 1,
+        "versionId": "ea1eb880-d34d-43a4-8233-9416f9e6d1fb",
+        "name": "Controller",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [],
+        "body": null,
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "mechaflow.system-templates",
+          "itemId": "controller-board",
+          "version": "1"
+        },
+        "proposals": []
+      }
+    ],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+        "parentId": null,
+        "kind": "subassembly",
+        "name": "Base",
+        "role": "Anchors the arm and turns it about the vertical axis.",
+        "fidelity": "placeholder",
+        "fidelitySource": "template",
+        "part": null,
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 3,
+          "nodeKey": "base",
+          "requirementIds": [
+            "kind",
+            "payload",
+            "reach"
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate",
+        "parentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+        "kind": "part",
+        "name": "Base plate",
+        "role": "Bolts the arm to the bench or floor.",
+        "fidelity": "approximate",
+        "fidelitySource": "template",
+        "part": {
+          "documentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:part",
+          "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:definition",
+          "revision": 1,
+          "versionId": "9fd18919-4cb0-48de-86a3-ea3f6ea913bc"
+        },
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 3,
+          "nodeKey": "base/plate",
+          "requirementIds": [
+            "kind"
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor",
+        "parentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+        "kind": "part",
+        "name": "Base yaw motor",
+        "role": "Turns the arm toward each station.",
+        "fidelity": "placeholder",
+        "fidelitySource": "template",
+        "part": {
+          "documentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:part",
+          "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:definition",
+          "revision": 1,
+          "versionId": "5d6a72d6-07ff-40aa-a532-d8ef3ec8f277"
+        },
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 3,
+          "nodeKey": "base/yaw-motor",
+          "requirementIds": [
+            "kind",
+            "payload",
+            "cycle-time"
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical",
+        "parentId": null,
+        "kind": "subassembly",
+        "name": "Electrical",
+        "role": "Powers and controls the joints.",
+        "fidelity": "placeholder",
+        "fidelitySource": "template",
+        "part": null,
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 3,
+          "nodeKey": "electrical",
+          "requirementIds": [
+            "kind"
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller",
+        "parentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical",
+        "kind": "part",
+        "name": "Controller",
+        "role": "Coordinates the joint motors: makes their step and direction signals and reads the end stops and the stop.",
+        "fidelity": "placeholder",
+        "fidelitySource": "template",
+        "part": {
+          "documentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:part",
+          "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:definition",
+          "revision": 1,
+          "versionId": "ea1eb880-d34d-43a4-8233-9416f9e6d1fb"
+        },
+        "origin": {
+          "templateId": "arm-industrial",
+          "templateVersion": 3,
+          "nodeKey": "electrical/controller",
+          "requirementIds": [
+            "kind",
+            "cycle-time"
+          ]
+        },
+        "metadata": {}
+      }
+    ],
+    "relationships": [],
+    "proposals": [
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+        "title": "Base",
+        "status": "accepted",
+        "requires": [],
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 3,
+          "groupId": "e6055d2d-e148-4b72-a08d-4fb1081e593d",
+          "prompt": "Industrial pick and place robot arm, 5 lb payload, 0.5 m reach",
+          "parameters": []
+        },
+        "rationale": [
+          "From the “Industrial pick-and-place arm” template (arm-industrial, version 3), chosen by Kind: Industrial pick-and-place (You said).",
+          "Linked requirements: Payload: 5 lb (You said); Reach: 0.5 m (You said)."
+        ],
+        "changes": [
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+              "parentId": null,
+              "kind": "subassembly",
+              "name": "Base",
+              "role": "Anchors the arm and turns it about the vertical axis.",
+              "fidelity": "placeholder",
+              "fidelitySource": "template",
+              "part": null,
+              "origin": {
+                "templateId": "arm-industrial",
+                "templateVersion": 3,
+                "nodeKey": "base",
+                "requirementIds": [
+                  "kind",
+                  "payload",
+                  "reach"
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate",
+        "title": "Base plate",
+        "status": "accepted",
+        "requires": [
+          "e6055d2d-e148-4b72-a08d-4fb1081e593d:base"
+        ],
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 3,
+          "groupId": "e6055d2d-e148-4b72-a08d-4fb1081e593d",
+          "prompt": "Industrial pick and place robot arm, 5 lb payload, 0.5 m reach",
+          "parameters": []
+        },
+        "rationale": [
+          "From the “Industrial pick-and-place arm” template (arm-industrial, version 3), chosen by Kind: Industrial pick-and-place (You said)."
+        ],
+        "changes": [
+          {
+            "collection": "parts",
+            "before": null,
+            "after": {
+              "kind": "part",
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:part",
+              "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:definition",
+              "revision": 1,
+              "versionId": "9fd18919-4cb0-48de-86a3-ea3f6ea913bc",
+              "name": "Base plate",
+              "units": "mm",
+              "metadata": {},
+              "origin": [
+                0,
+                0,
+                0
+              ],
+              "datumPlanes": [
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:XY",
+                  "name": "XY",
+                  "plane": "XY"
+                },
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:XZ",
+                  "name": "XZ",
+                  "plane": "XZ"
+                },
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:YZ",
+                  "name": "YZ",
+                  "plane": "YZ"
+                }
+              ],
+              "features": [],
+              "body": null,
+              "ports": [],
+              "material": null,
+              "source": {
+                "kind": "custom"
+              },
+              "proposals": []
+            }
+          },
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate",
+              "parentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+              "kind": "part",
+              "name": "Base plate",
+              "role": "Bolts the arm to the bench or floor.",
+              "fidelity": "approximate",
+              "fidelitySource": "template",
+              "part": {
+                "documentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:part",
+                "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/plate:definition",
+                "revision": 1,
+                "versionId": "9fd18919-4cb0-48de-86a3-ea3f6ea913bc"
+              },
+              "origin": {
+                "templateId": "arm-industrial",
+                "templateVersion": 3,
+                "nodeKey": "base/plate",
+                "requirementIds": [
+                  "kind"
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor",
+        "title": "Base yaw motor",
+        "status": "accepted",
+        "requires": [
+          "e6055d2d-e148-4b72-a08d-4fb1081e593d:base"
+        ],
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 3,
+          "groupId": "e6055d2d-e148-4b72-a08d-4fb1081e593d",
+          "prompt": "Industrial pick and place robot arm, 5 lb payload, 0.5 m reach",
+          "parameters": []
+        },
+        "rationale": [
+          "From the “Industrial pick-and-place arm” template (arm-industrial, version 3), chosen by Kind: Industrial pick-and-place (You said).",
+          "Linked requirements: Payload: 5 lb (You said); Cycle time: 5 s (Assumed).",
+          "A standard part: bought rather than modeled. No size or supplier is chosen yet."
+        ],
+        "changes": [
+          {
+            "collection": "parts",
+            "before": null,
+            "after": {
+              "kind": "part",
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:part",
+              "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:definition",
+              "revision": 1,
+              "versionId": "5d6a72d6-07ff-40aa-a532-d8ef3ec8f277",
+              "name": "Base yaw motor",
+              "units": "mm",
+              "metadata": {},
+              "origin": [
+                0,
+                0,
+                0
+              ],
+              "datumPlanes": [
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:XY",
+                  "name": "XY",
+                  "plane": "XY"
+                },
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:XZ",
+                  "name": "XZ",
+                  "plane": "XZ"
+                },
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:YZ",
+                  "name": "YZ",
+                  "plane": "YZ"
+                }
+              ],
+              "features": [],
+              "body": null,
+              "ports": [],
+              "material": null,
+              "source": {
+                "kind": "library",
+                "libraryId": "mechaflow.system-templates",
+                "itemId": "joint-motor",
+                "version": "1"
+              },
+              "proposals": []
+            }
+          },
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor",
+              "parentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base",
+              "kind": "part",
+              "name": "Base yaw motor",
+              "role": "Turns the arm toward each station.",
+              "fidelity": "placeholder",
+              "fidelitySource": "template",
+              "part": {
+                "documentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:part",
+                "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:base/yaw-motor:definition",
+                "revision": 1,
+                "versionId": "5d6a72d6-07ff-40aa-a532-d8ef3ec8f277"
+              },
+              "origin": {
+                "templateId": "arm-industrial",
+                "templateVersion": 3,
+                "nodeKey": "base/yaw-motor",
+                "requirementIds": [
+                  "kind",
+                  "payload",
+                  "cycle-time"
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical",
+        "title": "Electrical",
+        "status": "accepted",
+        "requires": [],
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 3,
+          "groupId": "e6055d2d-e148-4b72-a08d-4fb1081e593d",
+          "prompt": "Industrial pick and place robot arm, 5 lb payload, 0.5 m reach",
+          "parameters": []
+        },
+        "rationale": [
+          "From the “Industrial pick-and-place arm” template (arm-industrial, version 3), chosen by Kind: Industrial pick-and-place (You said)."
+        ],
+        "changes": [
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical",
+              "parentId": null,
+              "kind": "subassembly",
+              "name": "Electrical",
+              "role": "Powers and controls the joints.",
+              "fidelity": "placeholder",
+              "fidelitySource": "template",
+              "part": null,
+              "origin": {
+                "templateId": "arm-industrial",
+                "templateVersion": 3,
+                "nodeKey": "electrical",
+                "requirementIds": [
+                  "kind"
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      },
+      {
+        "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller",
+        "title": "Controller",
+        "status": "accepted",
+        "requires": [
+          "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical"
+        ],
+        "source": {
+          "recipeId": "system-tree",
+          "recipeVersion": 3,
+          "groupId": "e6055d2d-e148-4b72-a08d-4fb1081e593d",
+          "prompt": "Industrial pick and place robot arm, 5 lb payload, 0.5 m reach",
+          "parameters": []
+        },
+        "rationale": [
+          "From the “Industrial pick-and-place arm” template (arm-industrial, version 3), chosen by Kind: Industrial pick-and-place (You said).",
+          "Linked requirements: Cycle time: 5 s (Assumed).",
+          "A standard part: bought rather than modeled. No size or supplier is chosen yet."
+        ],
+        "changes": [
+          {
+            "collection": "parts",
+            "before": null,
+            "after": {
+              "kind": "part",
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:part",
+              "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:definition",
+              "revision": 1,
+              "versionId": "ea1eb880-d34d-43a4-8233-9416f9e6d1fb",
+              "name": "Controller",
+              "units": "mm",
+              "metadata": {},
+              "origin": [
+                0,
+                0,
+                0
+              ],
+              "datumPlanes": [
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:XY",
+                  "name": "XY",
+                  "plane": "XY"
+                },
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:XZ",
+                  "name": "XZ",
+                  "plane": "XZ"
+                },
+                {
+                  "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:YZ",
+                  "name": "YZ",
+                  "plane": "YZ"
+                }
+              ],
+              "features": [],
+              "body": null,
+              "ports": [],
+              "material": null,
+              "source": {
+                "kind": "library",
+                "libraryId": "mechaflow.system-templates",
+                "itemId": "controller-board",
+                "version": "1"
+              },
+              "proposals": []
+            }
+          },
+          {
+            "collection": "nodes",
+            "before": null,
+            "after": {
+              "id": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller",
+              "parentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical",
+              "kind": "part",
+              "name": "Controller",
+              "role": "Coordinates the joint motors: makes their step and direction signals and reads the end stops and the stop.",
+              "fidelity": "placeholder",
+              "fidelitySource": "template",
+              "part": {
+                "documentId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:part",
+                "definitionId": "e6055d2d-e148-4b72-a08d-4fb1081e593d:electrical/controller:definition",
+                "revision": 1,
+                "versionId": "ea1eb880-d34d-43a4-8233-9416f9e6d1fb"
+              },
+              "origin": {
+                "templateId": "arm-industrial",
+                "templateVersion": 3,
+                "nodeKey": "electrical/controller",
+                "requirementIds": [
+                  "kind",
+                  "cycle-time"
+                ]
+              },
+              "metadata": {}
+            }
+          }
+        ]
+      }
+    ],
+    "brief": {
+      "statement": "Industrial pick and place robot arm, 5 lb payload, 0.5 m reach",
+      "templateId": "arm-industrial",
+      "requirements": [
+        {
+          "id": "design-type",
+          "label": "Design type",
+          "value": "Robot arm",
+          "unit": null,
+          "provenance": "inferred"
+        },
+        {
+          "id": "kind",
+          "label": "Kind",
+          "value": "Industrial pick-and-place",
+          "unit": null,
+          "provenance": "user-stated"
+        },
+        {
+          "id": "payload",
+          "label": "Payload",
+          "value": 5,
+          "unit": "lb",
+          "provenance": "user-stated"
+        },
+        {
+          "id": "reach",
+          "label": "Reach",
+          "value": 0.5,
+          "unit": "m",
+          "provenance": "user-stated"
+        },
+        {
+          "id": "cycle-time",
+          "label": "Cycle time",
+          "value": 5,
+          "unit": "s",
+          "provenance": "defaulted"
+        }
+      ]
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

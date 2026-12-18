@@ -583,7 +583,7 @@ def test_a_net_may_carry_the_current_of_its_wires_and_a_2_22_document_opens_with
     del earlier["document"]["nets"][0]["insulationC"]
     upgraded = dump_document(read_document(earlier))
     assert "currentA" not in upgraded["document"]["nets"][0]
-    assert upgraded["schema_version"] == "2.25"
+    assert upgraded["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
 def test_a_slider_may_follow_a_pinion_and_an_assembly_may_hold_a_grasp_point_and_a_2_23_document_opens_without_them() -> None:
@@ -618,6 +618,37 @@ def test_pins_may_be_left_unused_with_a_reason_and_a_2_24_document_opens_without
     upgraded = dump_document(read_document(earlier))
     assert "unusedPins" not in upgraded["document"]
     assert upgraded["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+def test_a_2_25_arm_gains_the_wiring_roles_its_nodes_were_read_as() -> None:
+    earlier = load("v225-arm-nodes.mfassembly.json")
+    assert not any("wiringRole" in node for node in earlier["document"]["nodes"])
+    upgraded = dump_document(read_document(earlier))
+    roles = {node["name"]: node.get("wiringRole") for node in upgraded["document"]["nodes"]}
+    assert roles == {
+        "Base": None,
+        "Base plate": None,
+        "Base yaw motor": "yaw-motor",
+        "Electrical": None,
+        "Controller": "controller",
+    }
+    proposed = {
+        change["after"]["name"]: change["after"].get("wiringRole")
+        for proposal in upgraded["document"]["proposals"]
+        for change in proposal["changes"]
+        if change["collection"] == "nodes"
+    }
+    assert proposed == roles
+    schema_validator().validate(upgraded)
+    assert dump_document(read_document(upgraded)) == upgraded
+
+
+def test_a_wiring_role_is_one_the_plan_has() -> None:
+    saved = dump_document(read_document(load("v225-arm-nodes.mfassembly.json")))
+    saved["document"]["nodes"][-1]["wiringRole"] = "flux-capacitor"
+    assert list(schema_validator().iter_errors(saved))
+    with pytest.raises(ValueError, match="wiringRole"):
+        read_document(saved)
 
 
 @pytest.mark.parametrize(

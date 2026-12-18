@@ -99,7 +99,7 @@
       "label": "Industrial pick-and-place arm",
       "appliesTo": ["arm-industrial"],
       "wiring": {
-        "note": "How Wire the arm reads this template's electronics. `parts` names, for each role in the wiring plan, the plan node keys that fill it (the first one placed wins). `pins` names the pin each wire end goes to, by pin role from the library's connectors (`role`, with `connector` to narrow it to one connector), or by the pin's own name where the template chooses it (`pin`).",
+        "note": "How Wire the arm reads this template's electronics. `parts` names, for each role in the wiring plan, the plan node keys that have it: a node proposed under one of them, in any template, is tagged with the role (where two have one role, the first one placed wins). `pins` names the pin each wire end goes to, by pin role from the library's connectors (`role`, with `connector` to narrow it to one connector), or by the pin's own name where the template chooses it (`pin`).",
         "parts": {
           "controller": ["electrical/controller"], "yaw-driver": ["electrical/yaw-driver"], "elbow-driver": ["electrical/elbow-driver"],
           "supply": ["electrical/power"], "converter": ["electrical/converter"], "fuse": ["electrical/fuse"], "stop": ["electrical/stop"],

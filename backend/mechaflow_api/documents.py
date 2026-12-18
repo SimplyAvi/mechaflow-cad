@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.25"
+DOCUMENT_SCHEMA_VERSION = "2.26"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1279,6 +1279,13 @@ class InstanceDemand(DocumentModel):
     safety_factor: Annotated[float, Field(ge=1, le=100)]
 
 
+# The places in the wiring plan a placed part or a plan node can be tagged for (2.26).
+WiringRole = Literal[
+    "controller", "yaw-driver", "elbow-driver", "supply", "converter", "fuse", "stop", "relay",
+    "yaw-end-stop", "elbow-end-stop", "yaw-motor", "elbow-motor", "servo",
+]
+
+
 class AssemblyInstance(DocumentModel):
     """One placement of a pinned part version. Transform is position plus XYZ Euler rotation."""
 
@@ -1290,6 +1297,8 @@ class AssemblyInstance(DocumentModel):
     grounded: bool
     demand: InstanceDemand = Field(default=None)
     metadata: Metadata
+    # Optional (2.26): what this component is in the wiring.
+    wiring_role: WiringRole = Field(default=None)
 
 
 class MateEnd(DocumentModel):
@@ -1409,6 +1418,8 @@ class SystemNode(DocumentModel):
     part: PartReference | None
     origin: NodeOrigin | None
     metadata: Metadata
+    # Optional (2.26): what the part that stands for this node is in the wiring.
+    wiring_role: WiringRole = Field(default=None)
 
     @model_validator(mode="after")
     def check_kind(self) -> SystemNode:
@@ -1707,7 +1718,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.25"] = Field(alias="schema_version")
+    schema_version: Literal["2.26"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -1768,6 +1779,45 @@ def _upgrade_mate(mate: Any) -> None:
             end.setdefault("frame", None)
 
 
+# Before 2.26 the wiring plan found parts by these plan node keys, whatever template had made
+# the node. A record of how files were read then: it does not follow later templates.
+_ROLE_AT_NODE = {
+    "electrical/controller": "controller",
+    "electrical/yaw-driver": "yaw-driver",
+    "electrical/elbow-driver": "elbow-driver",
+    "electrical/power": "supply",
+    "electrical/converter": "converter",
+    "electrical/fuse": "fuse",
+    "electrical/stop": "stop",
+    "electrical/relay": "relay",
+    "electrical/yaw-end-stop": "yaw-end-stop",
+    "electrical/elbow-end-stop": "elbow-end-stop",
+    "base/yaw-motor": "yaw-motor",
+    "shoulder/motor": "yaw-motor",
+    "elbow/motor": "elbow-motor",
+    "gripper/drive/actuator": "servo",
+}
+
+
+def _tag_node(node: Any) -> None:
+    origin = node.get("origin") if isinstance(node, dict) else None
+    key = origin.get("nodeKey") if isinstance(origin, dict) else None
+    if isinstance(key, str) and key in _ROLE_AT_NODE:
+        node.setdefault("wiringRole", _ROLE_AT_NODE[key])
+
+
+def _tag_nodes(document: dict[str, Any]) -> None:
+    """The applied nodes and the proposed ones are compared with each other, so both gain the tag."""
+
+    for node in document.get("nodes") or []:
+        _tag_node(node)
+    for proposal in document.get("proposals") or []:
+        for change in (proposal.get("changes") or []) if isinstance(proposal, dict) else []:
+            if isinstance(change, dict) and change.get("collection") == "nodes":
+                _tag_node(change.get("before"))
+                _tag_node(change.get("after"))
+
+
 def upgrade_document(data: Any) -> Any:
     """Bring a saved document file to the current version. Other input is returned unchanged.
 
@@ -1787,7 +1837,9 @@ def upgrade_document(data: Any) -> Any:
     mass (2.21), the optional evidence a decision rests on (2.22), the optional current and
     insulation rating of a net (2.23) and the optional pinion coupling of a slider with the
     assembly's grasp point (2.24) and the optional pins an assembly leaves unconnected on
-    purpose (2.25). Every change is deterministic, so a part and the copy
+    purpose (2.25). Version 2.26 added the optional ``wiringRole`` on components and plan
+    nodes; before it the wiring plan found parts by plan node keys, so those nodes gain the
+    role they were read as. Every change is deterministic, so a part and the copy
     pinned inside an assembly stay identical.
     """
 
@@ -1796,7 +1848,8 @@ def upgrade_document(data: Any) -> Any:
     version = data["schema_version"]
 
     def before(added: str) -> bool:
-        return _READABLE_VERSIONS.index(version) < _READABLE_VERSIONS.index(added)
+        versions = (*_READABLE_VERSIONS, DOCUMENT_SCHEMA_VERSION)
+        return versions.index(version) < versions.index(added)
 
     upgraded = deepcopy(data)
     upgraded["schema_version"] = DOCUMENT_SCHEMA_VERSION
@@ -1836,6 +1889,8 @@ def upgrade_document(data: Any) -> Any:
                     if isinstance(change, dict) and change.get("collection") == "mates":
                         _upgrade_mate(change.get("before"))
                         _upgrade_mate(change.get("after"))
+        if before("2.26"):
+            _tag_nodes(document)
     return upgraded
 
 

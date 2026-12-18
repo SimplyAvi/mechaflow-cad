@@ -83,6 +83,7 @@
     "arm.wire-passage",
     "arm.wire-solids",
     "arm.wiring",
+    "arm.wiring-by-role",
     "arm.workspace-document",
     "arm.workspace-intent",
     "arm.workspace-solids",
