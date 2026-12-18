@@ -349,6 +349,33 @@ describe('dragging and mating parts', () => {
     expect(linkAt(linkId)).toEqual(start);
   });
 
+  it('puts the joint chip and a half-set range away when a part is taken in hand, and the part away when a range is started', async () => {
+    const { linkId, baseId } = await workspace();
+    const take = () => {
+      command('Insert component');
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Insert a component' })).getByRole('button', { name: /^Link/ }));
+    };
+    const inHand = () => screen.queryByRole('region', { name: /^Placing / });
+    command('Mate');
+    const targets = worldTargets();
+    const front = (id: string, up: 1 | -1) => targets.find(item => item.instanceId === id && item.kind === 'edge'
+      && Math.abs(item.direction[0]) > 0.99 && item.normals.some(n => n[1] < -0.9) && item.normals.some(n => n[2] * up > 0.9))!;
+    act(() => events().onMatePick(front(linkId, -1), { x: 10, y: 10 }));
+    act(() => events().onMatePick(front(baseId, 1), { x: 20, y: 20 }));
+    expect(screen.getByRole('group', { name: 'Joint' })).toBeVisible();
+    take();
+    expect(inHand()).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Joint' })).not.toBeInTheDocument();
+
+    fireEvent.click(tree().getByRole('button', { name: /^Slider 1/ }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Selected mate' })).getByRole('button', { name: 'Set range by dragging' }));
+    expect(screen.getByRole('group', { name: 'Joint range' })).toBeVisible();
+    expect(inHand()).not.toBeInTheDocument();
+    take();
+    expect(inHand()).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
+  });
+
   it('names the stop a turning part goes to when its stops are across the circle, and none when it was inside them', async () => {
     const { linkId, baseId } = await workspace();
     events().onDragStart(linkId);

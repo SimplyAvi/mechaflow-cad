@@ -241,6 +241,22 @@ describe('placing an inserted part', () => {
     expect(inTree(/^Base/)).toBeVisible();
   });
 
+  it('joins a part put over a hole as dropping it there would, so it turns about the hole', async () => {
+    await workspace();
+    command('Insert component');
+    insertFromDialog(/^Base/);
+    take(/^Link/);
+    const id = drawn().find(part => part.carried)!.id, baseId = drawn().find(part => !part.carried)!.id;
+    const moving: Target = { instanceId: id, kind: 'round', triangles: [], center: [0, 0, 8], axis: [0, 0, 1], radiusMm: 4, lengthMm: 16, hole: false };
+    const base: Target = { instanceId: baseId, kind: 'round', triangles: [], center: [0, 0, 0], axis: [0, 0, 1], radiusMm: 4, lengthMm: 10, hole: true };
+    const aim = { positionMm: [0, 0, 8] as [number, number, number], snap: { moving, base, fit: fitTargets(moving, base)!, cost: 0 } };
+    act(() => events().onPlaceAim(aim));
+    expect(screen.getByRole('status', { name: 'Mate preview' })).toHaveTextContent('Link turns about the hole in Base. Click to mate.');
+    act(() => events().onPlaceDrop(aim));
+    expect(inTree(/^Revolute 1/)).toBeVisible();
+    expect(events().onDragStart(drawn().find(part => part.name === 'Link')!.id)).toMatchObject({ dofs: ['rz'] });
+  });
+
   it.each([
     ['nudged with an arrow', () => fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'ArrowRight' })],
     ['given a typed position', () => {
@@ -311,7 +327,7 @@ describe('placing an inserted part', () => {
     const snap = { moving, base, fit: fitTargets(moving, base)!, cost: 0 };
     act(() => events().onPlaceAim({ positionMm: [200, 0, 10], snap }));
     act(() => events().onPlaceDrop({ positionMm: [200, 0, 10], snap }));
-    expect(announced()).toHaveTextContent('Mated');
+    expect(announced()).toHaveTextContent('Shoulder motor rests on Base.');
     after();
     if (!screen.queryByRole('complementary', { name: 'Proposals' })) fireEvent.click(screen.getByRole('button', { name: /^Proposals/ }));
     const queue = within(screen.getByRole('complementary', { name: 'Proposals' }));
