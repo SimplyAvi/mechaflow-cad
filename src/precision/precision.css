@@ -57,7 +57,8 @@
 .header-actions, .header-lookup { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .header-project { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
 .header-project .project-switcher { flex: none; max-width: 100%; }
-@media (max-width: 480px) {
+/* Below this the purpose button would run into the lookup beside it. */
+@media (max-width: 560px) {
   .precision-header { flex-wrap: wrap; row-gap: 2px; }
   /* The switcher stays beside the mark; the purpose wraps below the whole row. */
   .header-project { display: contents; }
@@ -171,6 +172,9 @@
 .precision-app .feature-tree h3.tree-section { margin-top: 14px; }
 .glyph-mate { border-radius: 50%; border-color: var(--pw-amber); }
 .tree-row:has(.glyph-mate) .tree-label { flex: none; }
+/* A mate says who moves on whom under its name. */
+.precision-app .tree-row .tree-item.has-note { flex-wrap: wrap; row-gap: 1px; }
+.tree-note { flex-basis: 100%; padding-left: 19px; color: var(--pw-graphite); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .assembly-summary { flex: none; max-height: 45%; overflow: auto; padding: 8px 12px 10px; border-top: 1px solid var(--pw-line); font-size: 12px; }
 .assembly-summary dl div { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
@@ -208,6 +212,8 @@
 .motion-glyphs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .motion-glyph { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 4px; width: max-content; padding: 1px 7px 1px 5px; border: 1px solid #96a6b8; border-radius: 999px; background: #fbfcfdf2; color: var(--pw-graphite); font-size: 11px; font-weight: 600; line-height: 16px; }
 .motion-glyph[hidden] { display: none; }
+/* While a relationship is shown, the chips step back so its ring and links read through them. */
+canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .motion-glyph.is-ground { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .motion-glyph.is-driven { border-color: var(--pw-blue); color: #174f8a; }
 .motion-glyph.is-free { border-style: dashed; border-color: #2c7a63; color: #1d5a48; }
@@ -1091,6 +1097,14 @@
 
 /* What releasing a dragged part would do. */
 .snap-chip { position: absolute; top: 10px; left: 50%; z-index: 5; max-width: calc(100% - 24px); transform: translateX(-50%); padding: 5px 12px; border: 1px solid #17a673; border-radius: 999px; background: #effaf5f5; color: #0d5a40; font-size: 13px; font-weight: 600; pointer-events: none; text-align: center; }
+/* What the part or mate looked at is joined to, in the colour of its marks in the view. */
+.relation-chip { position: absolute; top: 10px; left: 50%; z-index: 5; display: flex; flex-direction: column; width: max-content; max-width: min(440px, calc(100% - 24px)); margin: 0; transform: translateX(-50%); padding: 5px 14px 6px; border: 1px solid #4b2fa0; border-radius: 10px; background: #f5f2fdf2; color: #31206b; font-size: 13px; line-height: 1.4; pointer-events: none; text-align: center; }
+.relation-chip strong { font-weight: 600; }
+.relation-chip span { color: var(--pw-muted); font-size: 12px; }
+@media (max-width: 760px) {
+  /* Under the open tree, and at the foot of the view, clear of the view cube. */
+  .relation-chip { z-index: 3; top: auto; bottom: 96px; left: auto; right: 8px; transform: none; max-width: min(236px, calc(100% - 16px)); }
+}
 .mate-pick { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid #b9c7d6; border-radius: 8px; background: #f2f6fa; }
 .mate-pick p { margin: 0; font-size: 13px; line-height: 1.4; }
 .mate-pick button { justify-self: start; }

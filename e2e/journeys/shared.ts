@@ -2046,6 +2046,9 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
     await expect(rotation).toHaveValue('60');
     await turnTo('0');
     expect(await centerOf(tip)).toBe(tipBefore);
+    // The tree says the joint in words.
+    const sentence = `${root} turns on ${ground}, ±60°`;
+    await expect(tree.getByRole('button', { name: /^Revolute 1\b/ })).toContainText(sentence);
 
     // Drag the part itself in the viewport, looking down the joint axis.
     await page.getByRole('button', { name: 'Top', exact: true }).click();
@@ -2056,6 +2059,11 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
     const [x, y] = (await viewport.getAttribute('data-grab-point'))!.split(',').map(Number) as [number, number];
     const box = (await viewport.boundingBox())!;
     await page.mouse.move(box.x + x, box.y + y);
+    // Under the pointer, before anything moves: what goes with it, the turn it has left and the mates on it.
+    await expect(page.getByRole('status', { name: 'Relationship' })).toContainText(sentence);
+    await expect(viewport).toHaveAttribute('data-relation-parts', String(chain.length - 1));
+    await expect(viewport).toHaveAttribute('data-relation-freedom', 'rz');
+    await expect(viewport).toHaveAttribute('data-relation-links', String(Math.min(2, chain.length - 1)));
     await page.mouse.down();
     await page.mouse.move(box.x + x, box.y + y - 30, { steps: 5 });
     await expect.poll(async () => Number(await rotation.inputValue())).toBeGreaterThan(0);
@@ -2065,6 +2073,11 @@ export const mateMovesChain = (id: string, assembly: string, chain: string[], ti
     await expect(rotation).toHaveValue('60');
     expect(await centerOf(tip)).not.toBe(tipBefore);
     expect(await centerOf(ground)).toBe(groundBefore);
+    // The drag was a test of the joint: Undo takes it back.
+    await documentCommand(page, 'Undo').click();
+    expect(await centerOf(tip), 'Undo takes the drag back').toBe(tipBefore);
+    await documentCommand(page, 'Redo').click();
+    expect(await centerOf(tip)).not.toBe(tipBefore);
 
     await saveDocumentNamed(context, assembly);
     await leaveWorkspace(context);
@@ -2191,7 +2204,13 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     // Drag it toward the anchored part, side to side with a gap between them: the faces snap, and releasing mates them.
     const pixelsPerMm = (movingFirst[0] - anchoredFirst[0]) / ((anchored.size[0] + moving.size[0]) / 2 + 20);
     await drag(movingFirst, [-20 * pixelsPerMm, 0]);
-    await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
+    const made = (await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ });
+    await expect(made).toContainText(`${moving.name} rests on ${anchored.name}`);
+    // The row, by keyboard, shows the pair in the view.
+    await made.focus();
+    await expect(page.getByRole('status', { name: 'Relationship' })).toHaveText(`${moving.name} rests on ${anchored.name}`);
+    await expect(viewport).toHaveAttribute('data-relation-parts', '2');
+    await expect(viewport).toHaveAttribute('data-relation-links', '1');
     const snapped = await worldCenter(context, moving.name);
     expect(snapped, `${moving.name} sits against ${anchored.name}`).not.toBe(movingBefore);
     expect(await worldCenter(context, anchored.name)).toBe(anchoredBefore);

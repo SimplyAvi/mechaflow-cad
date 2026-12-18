@@ -1,6 +1,7 @@
 import { CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three';
 import type { DragJoint } from './jointDrag';
 import type { Vec3 } from './model';
+import type { Freedom } from './relations';
 
 /* Unit-sized overlays drawn over the solids; the scene scales them to a constant size on
  * screen. Each stroke is a dark tube inside a white one, so it reads on any part color. */
@@ -48,6 +49,42 @@ export function jointMarker({ dofs, origin, axis, xAxis }: DragJoint): Group {
   // A fastened joint has no motion to show: a cross marks where it is.
   if (!dofs.length) shapes.push(rod(v(-0.7, 0, 0), v(0.7, 0, 0)), rod(v(0, -0.7, 0), v(0, 0.7, 0)));
   const group = draw(shapes, '#1b2634');
+  group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+  group.position.set(...origin);
+  return group;
+}
+
+/** The colour of relationship marks, apart from the amber of a selection, the blue of a mate pick and the green of a snap. */
+export const RELATION_COLOR = '#4b2fa0';
+
+/** The freedom a joint has left: a ring where it turns, cut down to what its limits allow with a dot where it
+ * is now, and an arrow for each way it can still slide. Drawn in the joint's own frame, about one unit across. */
+export function freedomMarker({ dofs, origin, axis, xAxis, turn, slides }: Freedom): Group {
+  const z = new Vector3(...axis).normalize(), x = new Vector3(...xAxis).normalize(), y = new Vector3().crossVectors(z, x);
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const around = (angle: number, radius: number) => v(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+  const shapes: Shape[] = [dot(v(0, 0, 0), 0.1)];
+  if (dofs.includes('rz')) {
+    shapes.push(rod(v(0, 0, -0.7), v(0, 0, 0.7)));
+    if (turn) {
+      const sweep = turn.to - turn.from;
+      if (sweep > 1e-3) shapes.push(thickness => new TorusGeometry(1, thickness, 8, 48, sweep).rotateZ(turn.from));
+      // A stop at each end of the turn, and where the joint is now.
+      for (const end of [turn.from, turn.to]) shapes.push(rod(around(end, 0.75), around(end, 1.25)));
+      shapes.push(dot(around(turn.at, 1), 0.14));
+    } else shapes.push(ring(1));
+  }
+  const directions = { tx: v(1, 0, 0), ty: v(0, 1, 0), tz: v(0, 0, 1) };
+  for (const [dof, ways] of Object.entries(slides) as [keyof typeof directions, [boolean, boolean]][]) {
+    const along = directions[dof], across = dof === 'tz' ? [directions.tx, directions.ty] : [dof === 'tx' ? directions.ty : directions.tx];
+    ways.forEach((open, i) => {
+      if (!open) return;
+      const sign = i ? 1 : -1, tip = along.clone().multiplyScalar(sign * 1.7), back = along.clone().multiplyScalar(sign * 1.25);
+      shapes.push(rod(v(0, 0, 0), tip));
+      for (const side of across) for (const flare of [0.24, -0.24]) shapes.push(rod(tip, back.clone().addScaledVector(side, flare)));
+    });
+  }
+  const group = draw(shapes, RELATION_COLOR);
   group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
   group.position.set(...origin);
   return group;

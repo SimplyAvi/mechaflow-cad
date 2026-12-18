@@ -11,7 +11,7 @@ import type { SceneEvents } from './SceneController';
 import { bestSnap, placeTarget, targetsOfMesh, type Target } from './snap';
 
 const spies = vi.hoisted(() => ({
-  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(),
+  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -31,6 +31,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketch() {}
   setSketchLabels() {}
   setGlyphs() {}
+  setRelations = spies.setRelations;
   setFilter() {}
   setExploded() {}
   fit() {}

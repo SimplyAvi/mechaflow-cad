@@ -16,6 +16,7 @@ import {
 import {
   previewAssembly, previewDuration, previewSlowed, roleNames, setMateCoupling, setMateDrive, setMateMotion, setMotionRole, type MotionRole,
 } from './motion';
+import type { Subject } from './relations';
 import type { Vec3 } from './model';
 import { followPart, newerParts } from './nodeParts';
 import { baseFeature, solidExtent, solidFeature, type Rebuilt } from './partSolid';
@@ -128,6 +129,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const firstPick = chosen && chosen.base === assembly && mating ? chosen.target : null;
   const carrying = useRef<string | null>(null);
   const [showCenterOfMass, setShowCenterOfMass] = useState(false);
+  // What the relationship overlay is about: the part under the pointer, else the row looked at in the tree.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [peeked, setPeeked] = useState<Subject | null>(null);
   // The kinematic preview only poses what is on screen. Any change to the assembly ends it.
   const [run, setRun] = useState<{ base: AssemblyDocument; seconds: number; playing: boolean } | null>(null);
   if (run && run.base !== assembly) setRun(null);
@@ -153,6 +157,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     setPending(null);
     setMating(null);
     setChosen(null);
+    setHovered(null);
+    setPeeked(null);
   }
 
   /** One undoable step named `label`. */
@@ -189,6 +195,12 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
     mating, showCenterOfMass, setShowCenterOfMass, rebuilt,
+    /** The component or mate whose relationships are to be shown, or null. */
+    related: hovered ? { kind: 'component', id: hovered } satisfies Subject : peeked,
+    /** The pointer came over a component in the view, or left it. */
+    hover: setHovered,
+    /** A tree row was pointed at or focused, or (null) let go. */
+    peek: setPeeked,
     startMate(movingId?: string) { stopMotion(); setChosen(null); setMating({ movingId }); },
     /** Faces and holes are being clicked to mate: the one chosen first, or null before any. Undefined when not mating. */
     matePick: mating ? firstPick : undefined,

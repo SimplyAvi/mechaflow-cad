@@ -361,4 +361,53 @@ describe('scene controller', () => {
     expect(w.scene.snapshot().joint).toEqual([40, 0, 5]);
     w.scene.dispose();
   });
+
+  const colors = (scene: SceneController) => Object.fromEntries((scene as unknown as { meshes: { userData: { partId: string }; material: { color: { getHexString(): string } } }[] }).meshes
+    .map(mesh => [mesh.userData.partId, mesh.material.color.getHexString()]));
+  const move = (canvas: HTMLCanvasElement, at: { clientX: number; clientY: number }) => canvas.dispatchEvent(new MouseEvent('pointermove', at));
+
+  it('says which part is under the pointer once, and none off the parts', () => {
+    const w = workspace(), onHover = vi.fn();
+    Object.assign(w.events, { onHover });
+    move(w.canvas, w.screen([40, 0, 10]));
+    move(w.canvas, w.screen([42, 0, 10]));
+    expect(onHover.mock.calls).toEqual([['right']]);
+    move(w.canvas, w.screen([0, 0, 0]));
+    move(w.canvas, w.screen([-40, 0, 10]));
+    w.canvas.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(onHover.mock.calls).toEqual([['right'], [null], ['left'], [null]]);
+    // Stepping by key looks at the part stepped to, and Escape lets go.
+    w.press(']');
+    expect(onHover).toHaveBeenLastCalledWith('left');
+    w.press('Escape');
+    expect(onHover).toHaveBeenLastCalledWith(null);
+    // While mates are picked, a part under the pointer means a click, not a look.
+    w.scene.setMatePicking(null);
+    onHover.mockClear();
+    move(w.canvas, w.screen([40, 0, 10]));
+    expect(onHover).not.toHaveBeenCalled();
+    w.scene.dispose();
+  });
+
+  it('tints the group, leaving the selected part its amber, and draws the joint and the link', () => {
+    const w = workspace();
+    w.scene.setJoint({ dofs: ['rz'], origin: [0, 0, 5], axis: [0, 0, 1], xAxis: [1, 0, 0] });
+    w.scene.setSelected('right');
+    const at = { instanceId: 'left', atMm: [20, 0, 0] as const, axis: [0, 0, 1] as const };
+    w.scene.setRelations({
+      moves: ['left', 'right'],
+      freedom: { dofs: ['rz'], origin: [0, 0, 5], axis: [0, 0, 1], xAxis: [1, 0, 0], turn: { from: -1, to: 1, at: 0 }, slides: {} },
+      links: [{ id: 'm', round: false, ends: [at, { ...at, instanceId: 'right', atMm: [-20, 0, 0] }] }],
+    });
+    w.flush();
+    expect(colors(w.scene)).toEqual({ left: '9a83e6', right: 'e09a2b' });
+    expect(w.canvas.dataset).toMatchObject({ relationParts: '2', relationFreedom: 'rz', relationLinks: '1' });
+    // New solids keep the look.
+    w.scene.setParts([plate('left', -40), plate('right', 40)]);
+    expect(colors(w.scene)).toEqual({ left: '9a83e6', right: 'e09a2b' });
+    w.scene.setRelations(null);
+    expect(colors(w.scene)).toEqual({ left: 'aabbcc', right: 'e09a2b' });
+    expect(w.canvas.dataset.relationParts).toBeUndefined();
+    w.scene.dispose();
+  });
 });

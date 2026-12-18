@@ -13,7 +13,8 @@ import { fitCamera, orientCamera, resizeCamera, type StandardView } from './came
 import type { EdgeReference, FaceReference } from './documents';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
 import { fitMarkers, pinMarker, type FitView, type PinView } from './fitMarkers';
-import { centerOfMassMarker, connectorMarker, graspPointMarker, jointMarker } from './markers';
+import { centerOfMassMarker, connectorMarker, freedomMarker, graspPointMarker, jointMarker, RELATION_COLOR } from './markers';
+import type { LinkEnd, RelationView } from './relations';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
@@ -23,7 +24,7 @@ import { StudyMarkLayer } from './StudyMarkLayer';
 import type { StudyMark } from '../solver/studyMarks';
 import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
-import { bestSnap, placeTarget, targetOfTriangle, targetsOfMesh, type Candidate, type LocalTarget, type Target } from './snap';
+import { bestSnap, outlineOf, placeTarget, targetAt, targetOfTriangle, targetsOfMesh, type Candidate, type LocalTarget, type Target } from './snap';
 import { solidTopology } from './topology';
 import { TopologyScene, type Highlight } from './TopologyScene';
 import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
@@ -32,6 +33,8 @@ import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
 export type SelectionFilter = 'body' | 'face' | 'edge';
 const EDGE_PICK_PIXELS = 8;
 const HIGHLIGHT = '#e09a2b';
+/** The fill of the parts that move together with the one looked at. */
+const RELATED = '#9a83e6';
 /** How close, on screen, a dragged face or hole must come to another for them to snap. */
 const SNAP_PIXELS = 16;
 /** What marks a face or hole while mating: about to mate, under the pointer, or already chosen. */
@@ -118,6 +121,8 @@ export interface SceneEvents {
   onMatePick?: (target: Target) => void;
   /** A point on a part was clicked while a point is being pinned: the component, and where, in the world. */
   onPin?: (pin: { instanceId: string; at: Vec3; normal: Vec3 }) => void;
+  /** The component under the pointer or stepped to by key, and null when there is none. */
+  onHover?: (id: string | null) => void;
   /** A solid was right-clicked, or the menu key pressed on it. Returns true when a menu was opened for it. */
   onContextMenu?: (id: string, at: Point) => boolean;
   /** `commit` is false when the drag was abandoned. */
@@ -168,6 +173,12 @@ export class SceneController {
   private studyMarks: { id: string; marks: StudyMark[] } | null = null;
   private markLayer: StudyMarkLayer;
   private joint: ReturnType<typeof jointMarker> | null = null;
+  private hovered: string | null = null;
+  private relation: RelationView | null = null;
+  private freedom: Group | null = null;
+  private links: Group | null = null;
+  /** The dots on the links, kept a constant size on screen. */
+  private linkDots: Mesh[] = [];
   private jointSpec: DragJoint | null = null;
   private centerOfMass: ReturnType<typeof centerOfMassMarker> | null = null;
   private graspPoint: ReturnType<typeof graspPointMarker> | null = null;
@@ -237,6 +248,7 @@ export class SceneController {
     canvas.addEventListener('pointerleave', this.pointerLeave);
     canvas.addEventListener('contextmenu', this.contextMenu);
     canvas.addEventListener('keydown', this.keyDown);
+    canvas.addEventListener('blur', this.blur);
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
     this.labels = new LabelLayer(canvas, id => this.events.onLabel?.(id));
@@ -294,6 +306,8 @@ export class SceneController {
     // Markers keep their size on screen at any zoom.
     const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
     this.joint?.scale.setScalar(millimetresPerPixel * 34);
+    this.freedom?.scale.setScalar(millimetresPerPixel * 44);
+    for (const dot of this.linkDots) dot.scale.setScalar(millimetresPerPixel);
     this.centerOfMass?.scale.setScalar(millimetresPerPixel * 18);
     this.graspPoint?.scale.setScalar(millimetresPerPixel * 22);
     this.overlay?.peak.scale.setScalar(millimetresPerPixel * 6);
@@ -361,6 +375,7 @@ export class SceneController {
       mesh.rotation.set(...this.parts[i].rotation);
     });
     this.updateJointMarker();
+    this.showRelations();
     this.invalidate();
   }
 
@@ -368,7 +383,88 @@ export class SceneController {
   setJoint(joint: DragJoint | null): void {
     this.jointSpec = joint;
     this.joint = this.replaceMarker(this.joint, joint && jointMarker(joint));
+    if (this.joint) this.joint.visible = !this.freedom;
     this.updateJointMarker();
+  }
+
+  /** Tint the parts that move together, mark the freedom left and join the mated faces, or nothing. */
+  setRelations(view: RelationView | null): void {
+    this.relation = view;
+    this.paint();
+    this.showRelations();
+    // What is shown, for a test to read.
+    const data = this.canvas.dataset;
+    if (view) {
+      data.relationParts = String(view.moves.length);
+      data.relationFreedom = view.freedom?.dofs.join(' ') ?? '';
+      data.relationLinks = String(view.links.length);
+    } else {
+      delete data.relationParts;
+      delete data.relationFreedom;
+      delete data.relationLinks;
+    }
+    this.invalidate();
+  }
+
+  private showRelations(): void {
+    this.freedom = this.replaceMarker(this.freedom, this.relation?.freedom ? freedomMarker(this.relation.freedom) : null);
+    // The selected joint's marker gives way, so two are not drawn on one another.
+    if (this.joint) this.joint.visible = !this.freedom;
+    this.linkDots = [];
+    const group = new Group();
+    this.solids.updateMatrixWorld(true);
+    for (const { round, ends } of this.relation?.links ?? []) {
+      const found = ends.map(end => this.linkSide(end, round));
+      if (!found[0] || !found[1]) continue;
+      const [a, b] = [found[0], found[1]];
+      for (const side of [a, b]) if (side.outline) group.add(side.outline);
+      const path = [a.from, a.at, b.at, b.from].filter((point, i, all) => i === 0 || point.distanceTo(all[i - 1]) > 1e-3);
+      if (path.length > 1) group.add(...this.overline(path));
+      for (const [point, radius] of [[a.from, 3.5], [b.from, 3.5], [a.at, 4.5]] as const) {
+        for (const [size, color, order] of [[radius + 1.5, '#ffffff', 8], [radius, RELATION_COLOR, 9]] as const) {
+          const dot = new Mesh(new SphereGeometry(size, 12, 10), new MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true }));
+          dot.position.copy(point);
+          dot.renderOrder = order;
+          this.linkDots.push(dot);
+          group.add(dot);
+        }
+      }
+    }
+    this.links = this.replaceMarker(this.links, group.children.length ? group : null);
+  }
+
+  /** A thin line with a white edge, drawn through whatever hides it. */
+  private overline(path: Vector3[]): Line2[] {
+    return ([[5, '#ffffff', 8], [2, RELATION_COLOR, 9]] as const).map(([width, color, order]) => {
+      const material = new LineMaterial({ color, linewidth: width, depthTest: false, depthWrite: false, transparent: true });
+      material.resolution.set(this.width, this.height);
+      const line = new Line2(new LineGeometry().setPositions(path.flatMap(point => point.toArray())), material);
+      line.renderOrder = order;
+      return line;
+    });
+  }
+
+  /** One side of a link in the world: where the mate is, where on the part the line starts, and the mated face's outline. */
+  private linkSide(end: LinkEnd, round: boolean): { at: Vector3; from: Vector3; outline: Group | null } | null {
+    const mesh = this.meshOf(end.instanceId);
+    if (!mesh) return null;
+    const at = mesh.localToWorld(new Vector3(...end.atMm));
+    const face = targetAt(this.localTargets(mesh), end.atMm, end.axis, round);
+    let from = face && mesh.localToWorld(new Vector3(...face.center));
+    // A face centred on the mate would leave no line to see, so it starts from the middle of the part.
+    if (!from || from.distanceTo(at) < 2) {
+      mesh.geometry.computeBoundingBox();
+      from = mesh.localToWorld(mesh.geometry.boundingBox!.getCenter(new Vector3()));
+    }
+    const points = face ? outlineOf(mesh.geometry, face.triangles) : [];
+    if (!points.length) return { at, from, outline: null };
+    const outline = new Group();
+    const lines = new LineSegments(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3)),
+      new LineBasicMaterial({ color: RELATION_COLOR, depthTest: false, depthWrite: false, transparent: true }));
+    lines.renderOrder = 9;
+    outline.add(lines);
+    mesh.matrixWorld.decompose(outline.position, outline.quaternion, outline.scale);
+    return { at, from, outline };
   }
 
   /** Keep a selected mate attached to the component it moves during presentation-only explosion. */
@@ -498,6 +594,7 @@ export class SceneController {
     this.showMarks();
     this.setSelected(this.selected);
     this.showMateMarks();
+    this.showRelations();
   }
 
   /** Draw a solved part's field in place of its solid, or go back to the solids. */
@@ -569,20 +666,29 @@ export class SceneController {
     this.selected = id;
     this.selectedElement = element;
     this.clearHighlight();
+    this.paint();
+    const mesh = !this.picking && element && id ? this.meshOf(id) : undefined;
+    if (mesh) this.showElement(mesh, element!);
+    this.invalidate();
+  }
+
+  /** Color each solid for what it is now: selected, moving with what is looked at, or neither. */
+  private paint(): void {
     for (const mesh of this.meshes) {
       const part = this.parts.find(item => item.id === mesh.userData.partId)!;
       if (part.proposed) continue;
       // A selected face or edge is marked on its own; the solid keeps its color.
       // While faces or edges are being chosen for a feature, only those are marked.
-      const selected = !this.picking && part.id === id && !element;
+      const selected = !this.picking && part.id === this.selected && !this.selectedElement;
+      const related = this.relation?.moves.includes(part.id) ?? false;
       // Recolor rather than tint: a glow over a blue solid reads as muddy, not selected.
-      (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : part.color);
+      (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : related ? RELATED : part.color);
       const edgeMaterial = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
-      edgeMaterial.color.set(selected ? '#7a4305' : '#455465');
-      edgeMaterial.opacity = selected ? 1 : 0.35;
-      if (!this.picking && element && mesh.userData.partId === id) this.showElement(mesh, element);
+      // The selected part keeps its amber; its outline says it is one of the group.
+      edgeMaterial.color.set(related ? RELATION_COLOR : selected ? '#7a4305' : '#455465');
+      // A solved part keeps the outline its result is read by.
+      edgeMaterial.opacity = this.overlay && this.result?.id === part.id ? 0.8 : selected || related ? 1 : 0.35;
     }
-    this.invalidate();
   }
 
   private featureOf(mesh: Mesh) {
@@ -869,10 +975,22 @@ export class SceneController {
     if (id && this.events.onContextMenu?.(id, { x: event.clientX, y: event.clientY })) event.preventDefault();
   };
 
+  /** Say which component is looked at, once per change. Nothing is, while clicks mean something else. */
+  private setHovered(id: string | null): void {
+    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.pinning && !this.picking && !this.overlay;
+    const next = looking ? id : null;
+    if (next === this.hovered) return;
+    this.hovered = next;
+    this.events.onHover?.(next);
+  }
+
+  private blur = () => this.setHovered(null);
+
   private pointerMove = (event: PointerEvent) => {
     const point = this.local(event);
     if (!this.drag) {
       if (event.buttons) { this.events.onProbe?.(null); return; }
+      this.setHovered(this.sketch.mode === 'view' ? this.hitAt(point) : null);
       if (this.matePick) {
         const hover = this.sketch.mode === 'view' ? this.targetUnder(point) : null;
         this.mateHover = hover;
@@ -899,6 +1017,8 @@ export class SceneController {
     if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
     this.drag.active = true;
     this.canvas.style.cursor = 'grabbing';
+    // A drag is a test of the relationship, so it shows while the part moves, by touch too.
+    this.setHovered(this.drag.id);
     if (this.drag.kind === 'free') {
       // Holding Alt carries the part without snapping.
       const move = this.drag.move(point, !event.altKey);
@@ -931,6 +1051,7 @@ export class SceneController {
   };
 
   private pointerLeave = () => {
+    this.setHovered(null);
     this.events.onProbe?.(null);
     if (this.mateHover) {
       this.mateHover = null;
@@ -1047,7 +1168,10 @@ export class SceneController {
       const next = items[current < 0 ? (step > 0 ? 0 : items.length - 1) : (current + step + items.length) % items.length];
       if (next.element) this.events.onSelect(next.id, next.element);
       else this.events.onSelect(next.id);
+      // The keyboard's way to see what a part is joined to.
+      this.setHovered(next.id);
     }
+    if (event.key === 'Escape') this.setHovered(null);
     // With an orthographic camera, OrbitControls' dollyOut is what enlarges.
     if (event.key === '+' || event.key === '=') this.controls.dollyOut(1.15);
     if (event.key === '-') this.controls.dollyIn(1.15);
@@ -1104,6 +1228,7 @@ export class SceneController {
     this.canvas.removeEventListener('pointerleave', this.pointerLeave);
     this.canvas.removeEventListener('contextmenu', this.contextMenu);
     this.canvas.removeEventListener('keydown', this.keyDown);
+    this.canvas.removeEventListener('blur', this.blur);
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
     this.clearSolids();
     this.sketch.clear();
