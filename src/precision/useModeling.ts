@@ -21,14 +21,14 @@ import { kernelEdge, kernelFace, preselect, type Preselection } from './preselec
 import type { DimensionContent } from './ProjectedDimensions';
 import { constraintProblem, dimensionValue, measureDimension, sameDimension, withConstraint, withDimension } from './sketchConstraints';
 import {
-  addPoint, closeLoop, deleteElements, endShape, finishSketch, inferRelations, isDrawTool, newDraft, newSketch, removeItem, sizedShape, snapClick,
+  addPoint, closeLoop, deleteElements, endShape, finishSketch, inferRelations, isDrawTool, newDraft, newSketch, removeItem, sizedShape, snapClick, withJoins,
   type Draft, type SketchTool,
 } from './sketchDraft';
 import { elementAt, elementKind, entityOf, entityPoints, pointUv, profileOf } from './sketchGeometry';
 import { closedProfile } from './profile';
 import { relationMarks, sketchLabel, sketchLabels, withPlacement } from './sketchLabels';
 import { emptyPresentation, planePoint, type SketchPresentation } from './SketchScene';
-import { ORIGIN, type ConstraintKind, type SketchDimension, type SketchFeature } from './documents';
+import { ORIGIN, type ConstraintKind, type EdgeReference, type SketchDimension, type SketchFeature } from './documents';
 import { loadedSolver, loadSketchSolver, type Pull, type SketchAnalysis, type SketchSolver } from './sketchSolver';
 import type { SelectionFilter } from './SceneController';
 import { solidTopology } from './topology';
@@ -38,7 +38,7 @@ import { createStudy, studyFor, subjectOf } from './studies';
 import { useAssembly } from './useAssembly';
 import { effectiveLengthUnit, type UnitSystem } from '../units/units';
 import type { Documents } from './useDocuments';
-import { featureFrom, partBefore, useFeatureEditor } from './useFeatureEditor';
+import { edgeDistance, featureFrom, partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
 import type { StudyFaces } from '../solver/spec';
 
@@ -378,6 +378,48 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       Array.from({ length: edge.points.length / 3 }, (_, i): Vec3 => [edge.points[i * 3], edge.points[i * 3 + 1], edge.points[i * 3 + 2]]));
   }, [fresh, topology]);
 
+  /** The hole's distance from the edge its position is being dimensioned from. */
+  const holeEdge = useMemo(() => {
+    const drafted = editor.draft;
+    if (drafted?.kind !== 'hole' || !drafted.measuring || !drafted.from || !drafted.face || !topology) return null;
+    const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
+    const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
+    const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
+    if (!face?.normal || !edge || !center.every(Number.isFinite)) return null;
+    const measured = edgeDistance(edge, face.normal, center);
+    if (!measured) return null;
+    const line = [measured.foot, center].map(uv => fromFaceUV(uv, face.normal!, face.center));
+    return { ...measured, key: edgeKey(drafted.from), line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
+  }, [editor.draft, topology, units]);
+
+  /** Start dimensioning the hole's position from an edge of the part. */
+  const measureHoleFrom = (ref: EdgeReference) => {
+    const drafted = editor.draft;
+    const face = drafted?.kind === 'hole' && drafted.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
+    const edge = topology?.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
+    if (!face || !face.normal || !edge) {
+      editor.setProblem('Place the hole on a face before dimensioning it from an edge.');
+      return;
+    }
+    if (!edge.ref?.faces.some(item => faceKey(item) === faceKey(face.ref)) || !edgeDistance(edge, face.normal, [0, 0])) {
+      editor.setProblem('Dimension a hole from a straight edge that runs along its face.');
+      return;
+    }
+    editor.measureFrom(ref);
+  };
+
+  /** Move the hole to stand `distanceMm` off the edge it is dimensioned from. */
+  const placeHole = (distanceMm: number) => {
+    if (!holeEdge) return;
+    if (!Number.isFinite(distanceMm) || distanceMm < 0 || distanceMm > 100000) {
+      editor.setProblem('Enter a distance of zero or more, up to 100,000 mm.');
+      return;
+    }
+    const [u, v] = holeEdge.place(distanceMm);
+    editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
+    editor.measureFrom(null);
+  };
+
   /** Faces and edges marked on the model for the open panel. */
   const highlight = useMemo((): Highlight => {
     if (depthPreview) return { ...noHighlight, preview: depthPreview.lines };
@@ -386,9 +428,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       const face = draft.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(draft.face!));
       const [u, v, diameter] = [draft.u, draft.v, draft.diameter].map(value => typedLength(value, units));
       return {
-        preview: newEdges,
+        preview: holeEdge ? [...newEdges, holeEdge.line] : newEdges,
         faces: [...draft.face ? [faceKey(draft.face)] : [], ...preview.faces],
-        edges: [],
+        edges: [...holeEdge ? [holeEdge.key] : [], ...preview.edges],
         circle: face?.normal && [u, v].every(Number.isFinite) && diameter > 0 && diameter <= 100000
           ? { center: fromFaceUV([u, v], face.normal, face.center), normal: face.normal, radius: diameter / 2 } : undefined,
       };
@@ -400,7 +442,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       return { faces: [chosen.key], edges: [], circle: at.every(Number.isFinite) ? { center: fromFaceUV(at as [number, number], chosen.normal, chosen.center), normal: chosen.normal, radius: 2.5 } : undefined };
     }
     return noHighlight;
-  }, [editor.draft, connector.draft, places, preview, topology, units, depthPreview, newEdges]);
+  }, [editor.draft, connector.draft, places, preview, topology, units, depthPreview, newEdges, holeEdge]);
   const draft = session?.draft ?? null;
 
   /** Where the size of the hole or blend being drafted is shown, on the model. */
@@ -616,10 +658,17 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   };
 
   /** Tie new geometry to what it was drawn into, keeping only relations the solver accepts. */
-  const related = (before: Draft, after: Draft): Draft => {
-    if (!solver || after.sketch === before.sketch) return after;
+  const related = (before: Draft, drawn: Draft): Draft => {
+    const after = withJoins(before, drawn);
+    if (after.sketch === before.sketch) return after;
     let next = after.sketch;
-    for (const relation of inferRelations(before.sketch, next)) {
+    const inferred = inferRelations(before.sketch, next);
+    if (inferred.length) {
+      const held = Array.isArray(next.metadata.snapRelations) ? next.metadata.snapRelations : [];
+      next = { ...next, metadata: { ...next.metadata, snapRelations: [...held, ...inferred.map(({ kind, refs }) => ({ kind, refs }))] } };
+    }
+    if (!solver) return { ...after, sketch: next };
+    for (const relation of inferred) {
       const tried = { ...next, constraints: [...next.constraints, relation] };
       const result = solver.analyze(tried);
       if (!result.problem && !result.conflicting.length && !result.redundant.length) next = tried;
@@ -968,7 +1017,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     picked, toggle, constrain, target, openDimension, applyDimension, dimensionTool, unplaced, editing, moveDimension,
     canType, entry, setEntry, submitEntry, coordinates, setCoordinates, coordinatesAsked, enterCoordinates,
     sketchDragStart, sketchDragHover, sketchDrag, sketchDragEnd,
-    depthText, setDepthText, depthPreview, onModel, previewProblem,
+    depthText, setDepthText, depthPreview, onModel, previewProblem, holeEdge, measureHoleFrom, placeHole,
     constraintReason: (kind: ConstraintKind) => draft ? constraintProblem(draft.sketch, kind, picked) : undefined,
     analysis, sketchState, solverStatus, retrySolver,
     startSketch, editSketch, pickPlane, setPreviewPlane, point, click, closeProfile, remove, deletePicked, cancel, escape, finish,

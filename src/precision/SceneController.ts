@@ -26,7 +26,7 @@ import type { SketchLabel } from './sketchLabels';
 import { PICK_PIXELS, SketchScene, type SketchPresentation } from './SketchScene';
 import { bestSnap, outlineOf, placeTarget, targetAt, targetOfTriangle, targetsOfMesh, type Candidate, type LocalTarget, type Target } from './snap';
 import { solidTopology } from './topology';
-import { TopologyScene, type Highlight } from './TopologyScene';
+import { TopologyScene, type Highlight, type PickKind } from './TopologyScene';
 import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
 
 /** What a click or a bracket key selects. */
@@ -164,7 +164,7 @@ export class SceneController {
   private filter: SelectionFilter = 'body';
   private highlight: Mesh | Line2 | null = null;
   private topology = new TopologyScene();
-  private picking: 'face' | 'edge' | null = null;
+  private picking: PickKind | null = null;
   private pointerStart: { x: number; y: number } | null = null;
   /** A press on the sketch plane that may become a drag: drawing a shape, or moving geometry. */
   private stroke: { kind: 'draw' | 'move'; start: Point; from: [number, number]; active: boolean } | null = null;
@@ -714,7 +714,7 @@ export class SceneController {
   }
 
   /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones. */
-  setPicking(picking: 'face' | 'edge' | null, highlight: Highlight): void {
+  setPicking(picking: PickKind | null, highlight: Highlight): void {
     this.picking = picking;
     const built = this.parts.filter(item => !item.proposed);
     const part = built.length === 1 && built[0].feature.kind === 'mesh' ? built[0] : null;

@@ -33,7 +33,7 @@ import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
 import type { StandardView } from './camera';
 import type { SketchPlane, SolidPart, Vec3 } from './model';
-import type { FaceReference } from './documents';
+import type { EdgeReference, FaceReference } from './documents';
 import { faceKey } from '../kernel/references';
 import { cockpitHref } from './route';
 import type { ProjectDirectory } from './projectDirectory';
@@ -227,7 +227,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
     : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
-      ? modeling.editor.draft.kind === 'hole' ? 'face' : 'edge' : null;
+      ? modeling.editor.draft.kind === 'hole' ? modeling.editor.draft.face ? 'face-or-edge' : 'face' : 'edge' : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -497,7 +497,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onSketchDrag = useEffectEvent(modeling.sketchDrag);
   const onSketchDragEnd = useEffectEvent(modeling.sketchDragEnd);
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
-  const onPickEdge = useEffectEvent(modeling.editor.toggleEdge);
+  const onPickEdge = useEffectEvent((edge: EdgeReference) => {
+    if (modeling.editor.draft?.kind === 'hole') modeling.measureHoleFrom(edge);
+    else modeling.editor.toggleEdge(edge);
+  });
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
     const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
     if (!face) return;
@@ -1167,6 +1170,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const escape = () => {
     if (modeling.connector.draft) { modeling.connector.close(); focusViewport(); }
     else if (assembling.motion) stopMotion();
+    else if (modeling.holeEdge) modeling.editor.measureFrom(null);
     else if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
     else if (assembling.mating) { assembling.cancelMate(); focusViewport(); }
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
@@ -1241,6 +1245,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           : modeling.tool === 'dimension' ? 'Click geometry, then where its value goes · Escape steps back · Drag to orbit'
             : 'Click or drag to draw · Type a size for an exact one · Escape steps back · Alt-drag to orbit · Scroll to zoom'
         : picking === 'face' ? `Click a flat face to place the ${modeling.connector.draft ? 'connector' : 'hole'} · Drag to orbit`
+          : picking === 'face-or-edge' ? 'Click a face to move the hole, or an edge to dimension it from · Drag to orbit'
           : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face or hole on the part it mates to' : 'Click a face or hole on the part that moves'} · Escape cancels · Drag to orbit`

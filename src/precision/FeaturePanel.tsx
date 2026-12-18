@@ -6,7 +6,7 @@ import { clearanceThread, holeSizes, tappingThread } from '../library/holeSizes'
 import { isModifier } from './documents';
 import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
-import { featureVerbs, type FeatureDraft } from './useFeatureEditor';
+import { edgeDistance, featureVerbs, type FeatureDraft } from './useFeatureEditor';
 import { featureDetail, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
@@ -70,6 +70,9 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
   const faces = useMemo(() => topology && part ? faceLabels(topology, part).filter(face => face.item.surface === 'plane') : [], [topology, part]);
   const chosen = faces.find(face => draft.face && face.key === faceKey(draft.face));
   const axes = chosen?.item.normal ? faceAxes(chosen.item.normal) : null;
+  // The edges the hole's position can be dimensioned from: straight, and along its face.
+  const straight = useMemo(() => topology && part && chosen?.item.normal
+    ? edgeLabels(topology, part, units).filter(edge => edge.item.ref?.faces.some(face => faceKey(face) === chosen.key) && edgeDistance(edge.item, chosen.item.normal!, [0, 0])) : [], [topology, part, units, chosen]);
   return <>
     <label className="panel-field">Start face
       <select value={chosen?.key ?? ''} onBlur={() => setPreview(noHighlight)}
@@ -78,7 +81,7 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
         {faces.map(face => <option key={face.key} value={face.key}>{face.label}</option>)}
       </select>
     </label>
-    <p className="panel-note">Or click a flat face in the view: the hole goes where you click. Drag it to move it, and type its size beside it.</p>
+    <p className="panel-note">Or click a flat face in the view: the hole goes where you click. Drag it to move it, type its size beside it, and click an edge to dimension its position from that edge.</p>
     {/* A new hole needs none of these; one being changed is here for its numbers. */}
     <details className="exact-values" open={Boolean(draft.id)}>
       <summary>Exact values</summary>
@@ -86,6 +89,12 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
         <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
         <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
       </div>
+      {straight.length > 0 && <label className="panel-field">Dimension from edge
+        <select value="" onChange={event => { const edge = straight.find(item => item.key === event.target.value); if (edge) modeling.measureHoleFrom(edge.item.ref!); }}>
+          <option value="" disabled>Choose an edge</option>
+          {straight.map(edge => <option key={edge.key} value={edge.key}>{edge.label}</option>)}
+        </select>
+      </label>}
       <HoleSize key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
       <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
     </details>

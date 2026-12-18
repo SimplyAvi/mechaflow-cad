@@ -1,9 +1,10 @@
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useEffect, useRef, useState } from 'react';
 import { edgeKey, toFaceUV } from '../kernel/references';
-import { kernelPart, type KernelFace, type KernelPart } from '../kernel/types';
+import { kernelPart, type KernelEdge, type KernelFace, type KernelPart } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import type { EdgeReference, FaceReference, ModifierFeature, PartDocument } from './documents';
+import type { Vec3 } from './model';
 import { featureName, openSketch, putModifier, removeModifier } from './partAuthoring';
 import type { Documents } from './useDocuments';
 import type { Kernel } from './useKernel';
@@ -11,7 +12,8 @@ import type { Kernel } from './useKernel';
 /** A cut, hole, fillet or chamfer being defined. Values are typed text in display units. */
 export type FeatureDraft = { id: string | null } & (
   | { kind: 'cut'; through: boolean; depth: string }
-  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string }
+  // `from` is the edge the hole's position is being dimensioned from.
+  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; from: EdgeReference | null; measuring: boolean }
   | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
 );
 export type ModifierKind = ModifierFeature['kind'];
@@ -39,10 +41,30 @@ function draftOf(kind: ModifierKind, feature: ModifierFeature | undefined, units
     const depth = text(made?.depthMm ?? 5, units);
     if (kind === 'cut') return { kind, id, through, depth };
     const hole = feature?.kind === 'hole' ? feature : undefined;
-    return { kind, id, through, depth, face: hole?.face ?? null, u: text(hole?.at[0] ?? 0, units), v: text(hole?.at[1] ?? 0, units), diameter: text(hole?.diameterMm ?? 5, units) };
+    const position = hole?.metadata.holePosition;
+    const from = position && typeof position === 'object' && 'edge' in position ? position.edge as EdgeReference : null;
+    return { kind, id, through, depth, face: hole?.face ?? null, u: text(hole?.at[0] ?? 0, units), v: text(hole?.at[1] ?? 0, units), diameter: text(hole?.diameterMm ?? 5, units), from, measuring: false };
   }
   const blend = feature?.kind === 'fillet' || feature?.kind === 'chamfer' ? feature : undefined;
   return { kind, id, edges: blend?.edges ?? [], size: text(blend ? (blend.kind === 'fillet' ? blend.radiusMm : blend.distanceMm) : 2, units) };
+}
+
+/** How far a hole's center, at `center` on a face with this normal, is from a straight
+ * edge running along that face, and where it goes to stand `distanceMm` off it on the same
+ * side. Null for an edge that is curved or crosses the face. */
+export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [number, number]) {
+  const ends = [0, edge.points.length / 3 - 1].map(i => toFaceUV([edge.points[i * 3], edge.points[i * 3 + 1], edge.points[i * 3 + 2]], normal));
+  const span = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
+  if (!(span > 1e-6) || Math.abs(span - edge.lengthMm) > 1e-4 * Math.max(1, edge.lengthMm)) return null;
+  const across: [number, number] = [(ends[0][1] - ends[1][1]) / span, (ends[1][0] - ends[0][0]) / span];
+  const offset = (center[0] - ends[0][0]) * across[0] + (center[1] - ends[0][1]) * across[1];
+  const shifted = (by: number): [number, number] => [center[0] + across[0] * by, center[1] + across[1] * by];
+  return {
+    distanceMm: Math.abs(offset),
+    /** The nearest point of the edge's line to the center. */
+    foot: shifted(-offset),
+    place: (distanceMm: number) => shifted((offset < 0 ? -1 : 1) * distanceMm - offset),
+  };
 }
 
 /** The feature a complete draft describes. Throws what is still missing. */
@@ -65,7 +87,8 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => millimetres(value, units, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    return { ...base, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
+    const metadata = draft.from ? { ...base.metadata, holePosition: { edge: draft.from } } : base.metadata;
+    return { ...base, metadata, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
   }
   if (!draft.edges.length) throw Error('Choose at least one edge.');
   return draft.kind === 'fillet'
@@ -115,6 +138,11 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       }
       const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
       setDraft(current => current?.kind === 'hole' ? { ...current, face: face.ref, u: text(u, units), v: text(v, units) } : current);
+      setProblem('');
+    },
+    /** Dimension the hole's position from an edge, or stop. */
+    measureFrom(edge: EdgeReference | null) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge ?? current.from, measuring: edge !== null } : current);
       setProblem('');
     },
     toggleEdge(edge: EdgeReference) {

@@ -18,6 +18,8 @@ export interface Highlight {
 }
 export const noHighlight: Highlight = { faces: [], edges: [] };
 export type Pick = { kind: 'face'; face: FaceReference; point: Vec3 } | { kind: 'edge'; edge: EdgeReference };
+/** What a click chooses; with both, an edge near the pointer is taken before the face under it. */
+export type PickKind = 'face' | 'edge' | 'face-or-edge';
 
 const MARK = '#e8890c';
 /** The blue of a proposal: shown, not built yet. */
@@ -84,24 +86,25 @@ export class TopologyScene {
   }
 
   /** The face or edge under the ray. Edges behind the visible surface are not offered. */
-  pick(ray: Raycaster, surface: Mesh | null, kind: 'face' | 'edge', millimetresPerPixel: number): Pick | null {
+  pick(ray: Raycaster, surface: Mesh | null, kind: PickKind, millimetresPerPixel: number): Pick | null {
     if (!this.solid || !surface) return null;
     const front = ray.intersectObject(surface, false)[0];
-    if (kind === 'face') {
-      const triangle = front?.faceIndex;
-      if (triangle === undefined || triangle === null) return null;
-      const face = this.solid.faces.find(item => triangle >= item.triangleStart && triangle < item.triangleStart + item.triangleCount);
-      return face ? { kind: 'face', face: face.ref, point: front.point.toArray() as Vec3 } : null;
+    if (kind !== 'face') {
+      const tolerance = PICK_PIXELS * millimetresPerPixel;
+      ray.params.Line = { threshold: tolerance };
+      this.group.updateMatrixWorld(true);
+      const nearRay = new Vector3();
+      const hit = ray.intersectObjects(this.targets, false)
+        .filter(item => !front || item.distance <= front.distance + tolerance)
+        .map(item => ({ edge: item.object.userData.edge as EdgeReference, off: ray.ray.closestPointToPoint(item.point, nearRay).distanceTo(item.point) }))
+        .sort((a, b) => a.off - b.off)[0];
+      if (hit?.edge) return { kind: 'edge', edge: hit.edge };
+      if (kind === 'edge') return null;
     }
-    const tolerance = PICK_PIXELS * millimetresPerPixel;
-    ray.params.Line = { threshold: tolerance };
-    this.group.updateMatrixWorld(true);
-    const nearRay = new Vector3();
-    const hit = ray.intersectObjects(this.targets, false)
-      .filter(item => !front || item.distance <= front.distance + tolerance)
-      .map(item => ({ edge: item.object.userData.edge as EdgeReference, off: ray.ray.closestPointToPoint(item.point, nearRay).distanceTo(item.point) }))
-      .sort((a, b) => a.off - b.off)[0];
-    return hit?.edge ? { kind: 'edge', edge: hit.edge } : null;
+    const triangle = front?.faceIndex;
+    if (triangle === undefined || triangle === null) return null;
+    const face = this.solid.faces.find(item => triangle >= item.triangleStart && triangle < item.triangleStart + item.triangleCount);
+    return face ? { kind: 'face', face: face.ref, point: front.point.toArray() as Vec3 } : null;
   }
 
   clear(): void {

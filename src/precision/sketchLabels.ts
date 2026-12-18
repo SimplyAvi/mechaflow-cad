@@ -4,6 +4,7 @@ import type { ConstraintKind, SketchDimension, SketchFeature } from './documents
 import type { SketchPlane, Vec3 } from './model';
 import type { UV } from './profile';
 import { arcAngles, elementKind, entityOf, pointUv, radiusOf, refsOf, samples } from './sketchGeometry';
+import { joinedPoints } from './sketchDraft';
 import { planePoint } from './SketchScene';
 import type { DefinitionState, SketchAnalysis } from './sketchSolver';
 
@@ -24,8 +25,8 @@ export interface SketchLabel {
   arrows: { tip: Vec3; tail: Vec3 }[];
 }
 
-/** A constraint shown as a small mark beside the geometry it holds. */
-export interface RelationMark { id: string; kind: ConstraintKind; at: Vec3 }
+/** A relation shown as a small mark beside the geometry it holds. */
+export interface RelationMark { id: string; kind: ConstraintKind | 'on-edge'; at: Vec3 }
 
 const format = (value: number) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 }).format(value);
 const degrees = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
@@ -184,14 +185,23 @@ export function relationMarks(plane: SketchPlane, sketch: SketchFeature): Relati
     if (entity.kind === 'line') return [(path[0][0] + path[1][0]) / 2, (path[0][1] + path[1][1]) / 2];
     return path[Math.floor(path.length * 0.375)];
   };
-  return sketch.constraints.flatMap(constraint => {
+  const mark = (id: string, kind: RelationMark['kind'], uv: UV): RelationMark => ({ id, kind, at: planePoint(plane, uv[0], uv[1]).toArray() });
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((ref, index) => ref === b[index]);
+  const heldRelations = Array.isArray(sketch.metadata.snapRelations) ? sketch.metadata.snapRelations.filter((item): item is { kind: ConstraintKind; refs: string[] } =>
+    Boolean(item) && typeof item === 'object' && 'kind' in item && 'refs' in item && Array.isArray(item.refs) && item.refs.every(ref => typeof ref === 'string')) : [];
+  const held = sketch.constraints.flatMap(constraint => {
     const refs = refsOf(constraint).filter(ref => elementKind(sketch, ref));
     if (!refs.length) return [];
-    // A relation between a point and a curve is marked at the point; between curves, on each.
-    const at = constraint.kind === 'coincident' ? refs.slice(0, 1) : refs;
-    return at.map((ref, i) => {
-      const uv = middleOf(ref);
-      return { id: `${constraint.id}:${i}`, kind: constraint.kind, at: planePoint(plane, uv[0], uv[1]).toArray() };
-    });
+    // A relation between a point and a curve is marked at the point, as lying on the
+    // curve; between curves, on each.
+    if (constraint.kind !== 'coincident') return refs.map((ref, i) => mark(`${constraint.id}:${i}`, constraint.kind, middleOf(ref)));
+    return [mark(`${constraint.id}:0`, refs.slice(1).some(ref => entityOf(sketch, ref)) ? 'on-edge' : 'coincident', middleOf(refs[0]))];
   });
+  const pending = heldRelations.flatMap((relation, index) => {
+    if (sketch.constraints.some(item => item.kind === relation.kind && same(item.refs, relation.refs))) return [];
+    const refs = relation.refs.filter(ref => elementKind(sketch, ref));
+    if (!refs.length) return [];
+    return [mark(`snap:${index}`, relation.kind === 'coincident' && refs.slice(1).some(ref => entityOf(sketch, ref)) ? 'on-edge' : relation.kind, middleOf(refs[0]))];
+  });
+  return [...held, ...pending, ...joinedPoints(sketch).map(id => mark(`joined:${id}`, 'coincident', pointUv(sketch, id)))];
 }

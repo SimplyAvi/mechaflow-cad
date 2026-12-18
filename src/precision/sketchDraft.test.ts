@@ -6,7 +6,9 @@ import { newPart, type PartDocument } from './documents';
 import { createGeometry, volumeMm3, type SketchPlane } from './model';
 import { extrudeSketch, partVisibility, replaceSketch, setPartVisibility, sketchOf } from './partAuthoring';
 import { closedProfile, PROFILE_CHORD_TOLERANCE_MM } from './profile';
-import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick } from './sketchDraft';
+import { identity } from './documents';
+import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick, withJoins, type Draft } from './sketchDraft';
+import { relationMarks } from './sketchLabels';
 import { isProfileClosed, profileOf } from './sketchGeometry';
 
 type Points = [number, number][];
@@ -184,5 +186,32 @@ describe('drawing freely', () => {
     expect(made.draft.sketch.points.map(point => point.uv)).toEqual([[10, 10], [-20, 10], [-20, 18], [10, 18]]);
     expect(made.dimensions.map(item => item.kind)).toEqual(['distance', 'distance']);
     expect(() => sizedShape(started, 'rectangle', null, 0, null)).toThrow(/greater than zero/);
+  });
+
+  it('keeps a mark where a line was started on a corner, and none where a run just continues', () => {
+    const step = (draft: Draft, uv: [number, number]) => withJoins(draft, addPoint(draft, uv, 'line'));
+    const box = addPoint(addPoint(newDraft(newSketch('plane')), [10, 10], 'rectangle'), [40, 30], 'rectangle');
+    const drawn = [[40, 30], [60, 30], [60, 50]].reduce(step, box);
+    const at = (uv: [number, number]) => drawn.sketch.points.find(point => point.uv[0] === uv[0] && point.uv[1] === uv[1])!.id;
+    // The rectangle's own horizontal and vertical sides are constraints; the corner the line began on is the one join.
+    const joins = relationMarks('XY', drawn.sketch).filter(mark => mark.kind === 'coincident');
+    expect(joins.map(mark => mark.at)).toEqual([[40, 30, 0]]);
+    expect(joins[0].id).toBe(`joined:${at([40, 30])}`);
+    // No constraint was added for it: the shared point already holds the line there.
+    expect(drawn.sketch.constraints.filter(item => item.kind === 'coincident')).toEqual([]);
+  });
+
+  it('marks a point held on a curve as on the edge, and a point held on a point as coincident', () => {
+    const [first, second] = square.points;
+    const line = square.entities[0];
+    const point = { id: identity(), uv: [20, 0] as [number, number] };
+    const held = { ...square, points: [...square.points, point], constraints: [
+      { id: 'on', kind: 'coincident' as const, refs: [point.id, line.id] },
+      { id: 'same', kind: 'coincident' as const, refs: [first.id, second.id] },
+    ] };
+    expect(relationMarks('XY', held).map(mark => [mark.id, mark.kind, mark.at])).toEqual([
+      ['on:0', 'on-edge', [20, 0, 0]],
+      ['same:0', 'coincident', [...first.uv, 0]],
+    ]);
   });
 });

@@ -202,6 +202,26 @@ function SizeChip({ modeling, scene }: { modeling: Modeling; scene: Scene }) {
   </>;
 }
 
+/** The hole's distance from the edge it is dimensioned from, already holding what was
+ * measured, so Enter keeps it where it is. */
+function EdgeDistanceBox({ modeling, scene }: { modeling: Modeling; scene: Scene }) {
+  const { units, holeEdge, editor } = modeling;
+  const measured = holeEdge!.distanceMm;
+  const [value, setValue] = useState(() => lengthFieldText(measured, units));
+  const held = useHeld<HTMLFormElement>(scene, holeEdge!.at, [-70, -20]);
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    modeling.placeHole(typedLength(value, units, measured));
+  };
+  return <form ref={held} className="canvas-box" data-workspace-overlay="true" aria-label="Distance from edge" onSubmit={send}>
+    <label>Distance from edge ({units})
+      <input name="length" autoFocus inputMode="decimal" value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
+    </label>
+    <button type="submit" className="is-primary" aria-label="Apply distance" title="Apply distance (Enter)">✓</button>
+    <button type="button" className="panel-close" aria-label="Stop dimensioning" title="Close (Esc)" onClick={() => editor.measureFrom(null)}>×</button>
+  </form>;
+}
+
 export function CanvasEditors({ modeling, scene, onDone }: { modeling: Modeling; scene: Scene; onDone: () => void }) {
   const { sketching, tool, panel, editing, entry, canType, editor } = modeling;
   return <>
@@ -210,5 +230,6 @@ export function CanvasEditors({ modeling, scene, onDone }: { modeling: Modeling;
     {sketching && entry !== null && canType && <EntryBox modeling={modeling} scene={scene} first={entry} onDone={onDone} />}
     {!sketching && panel === 'depth' && <DepthBox modeling={modeling} scene={scene} onDone={onDone} />}
     {!sketching && editor.draft && <SizeChip modeling={modeling} scene={scene} />}
+    {!sketching && modeling.holeEdge && <EdgeDistanceBox key={`${modeling.holeEdge.key}:${modeling.holeEdge.distanceMm}`} modeling={modeling} scene={scene} />}
   </>;
 }

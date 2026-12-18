@@ -152,7 +152,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .toEqual(['Top face', 'Bottom face', 'Front face', 'Back face', 'Right face', 'Left face']);
     expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
     expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
-    expect(picking()[0]).toBe('face');
+    // With the hole on a face, a click takes an edge to dimension from, else another face.
+    expect(picking()[0]).toBe('face-or-edge');
     expect(picking()[1].faces).toHaveLength(1);
     // A click in the view moves the center there, to the nearest millimetre.
     const [, marked] = picking();
@@ -172,6 +173,46 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     press('Apply', 'Edit Hole 1');
     await waitFor(() => expect(status()).toHaveTextContent('Hole 1 updated'));
     await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 9 * 4, 5));
+  });
+
+  it('dimensions a hole from the edges of the part, like a sketch point', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
+    // The plate's long top edges run along X at Y = 0 and Y = 30, so the middle is 15 from either.
+    const from = screen.getByLabelText<HTMLSelectElement>('Dimension from edge');
+    const long = [...from.options].filter(option => /, 80 mm$/.test(option.textContent ?? ''));
+    expect(long).toHaveLength(2);
+    // Upright edges cross the top face, so nothing is measured along it from them.
+    expect([...from.options].some(option => /, 10 mm$/.test(option.textContent ?? ''))).toBe(false);
+    const ref = (key: string) => {
+      const [a, b, index] = key.split('|');
+      const face = (text: string) => ({ featureId: text.split('/')[0], face: text.split('/')[1] });
+      return { faces: [face(a), face(b)] as [ReturnType<typeof face>, ReturnType<typeof face>], index: Number(index) };
+    };
+
+    // Picked in the view, the edge is marked and its distance opens on the model, already measured.
+    act(() => events().onPickEdge(ref(long[0].value)));
+    expect(picking()[1].edges).toEqual([long[0].value]);
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('15');
+    fill('Distance from edge (mm)', '8');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
+    // The hole moves straight off that edge: across it only, and on the same side.
+    expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
+    const y = screen.getByLabelText<HTMLInputElement>('Center Y (mm)').value;
+    expect(['8', '22']).toContain(y);
+    expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
+
+    // The other long edge, chosen from the list, measures to the far side.
+    fireEvent.change(from, { target: { value: long[1].value } });
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue(y === '8' ? '22' : '8');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dimensioning' }));
+    expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
+
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
   });
 
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {

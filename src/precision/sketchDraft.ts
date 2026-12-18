@@ -223,6 +223,26 @@ export function inferRelations(before: SketchFeature, after: SketchFeature): Ske
   return found;
 }
 
+/** Points a click joined new geometry to, marked as coincident. Presentation only: the
+ * shared point already holds them together, so it lives in the sketch's metadata. */
+export function joinedPoints(sketch: SketchFeature): string[] {
+  const held = sketch.metadata.joinedPoints;
+  return Array.isArray(held) ? held.filter((id): id is string => typeof id === 'string' && sketch.points.some(point => point.id === id)) : [];
+}
+
+/** Note the points new geometry was drawn onto: ones that already ended a curve, other
+ * than the end of the run it continues. */
+export function withJoins(before: Draft, after: Draft): Draft {
+  const had = new Set(before.sketch.entities.map(entity => entity.id));
+  const used = new Set(before.sketch.entities.flatMap(entityPoints));
+  const continued = before.chain && before.chain.first !== before.chain.last ? before.chain.last : null;
+  const joined = after.sketch.entities.filter(entity => !had.has(entity.id)).flatMap(entityPoints)
+    .filter(id => used.has(id) && id !== continued);
+  if (!joined.length) return after;
+  const kept = new Set([...joinedPoints(after.sketch), ...joined]);
+  return { ...after, sketch: { ...after.sketch, metadata: { ...after.sketch.metadata, joinedPoints: [...kept] } } };
+}
+
 /** A shape given its sizes by typing: the point that finishes it, and the dimensions that
  * hold what was typed. `cursor` says which way the shape was being drawn, and supplies
  * the second size when only the first was typed. */
