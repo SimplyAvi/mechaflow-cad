@@ -240,10 +240,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const drafted = modeling.editor.draft;
-  const picking = !modeling.topology ? null
-    : modeling.connector.draft || modeling.choosingFace ? 'face'
-      // A placed hole also takes an edge, to dimension its position from.
-      : drafted?.kind === 'hole' && drafted.face ? 'face-or-edge' : drafted ? clickTarget(drafted) : null;
+  // Set while the kernel still builds the solid too, so a click then is the tool's and not a selection.
+  // A new sketch takes its datum planes meanwhile, and faces once they are known.
+  const picking = !modeling.picksTopology ? null
+    : modeling.choosingFace ? modeling.topology ? 'face' : null
+      : modeling.connector.draft ? 'face'
+        // A placed hole also takes an edge, to dimension its position from.
+        : drafted?.kind === 'hole' && drafted.face ? 'face-or-edge' : drafted ? clickTarget(drafted) : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -539,7 +542,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (modeling.revolving?.choices.some(choice => choice.id === axisId)) modeling.editor.change({ axisId });
     else modeling.editor.setProblem('The profile is on both sides of that line, so it cannot turn about it.');
   });
-  const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
+  const pickReady = modeling.topology !== null;
+  const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight, pickReady));
 
   const onDragStart = useEffectEvent(assembling.dragStart);
   const onDragHover = useEffectEvent(assembling.dragHover);
@@ -610,7 +614,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const highlightKey = JSON.stringify(highlight);
   useEffect(() => {
     showPicking();
-  }, [picking, highlightKey, solidKey]);
+  }, [picking, pickReady, highlightKey, solidKey]);
 
   useEffect(() => {
     poseSolids();

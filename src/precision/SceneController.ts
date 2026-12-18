@@ -193,6 +193,10 @@ export class SceneController {
   private highlight: Mesh | Line2 | null = null;
   private topology = new TopologyScene();
   private picking: PickKind | null = null;
+  /** Whether the exact solid whose faces and edges are picked has been built. */
+  private pickReady = false;
+  /** The last click made before it was, taken once it is. */
+  private earlyPick: { ray: Raycaster; millimetresPerPixel: number } | null = null;
   private pointerStart: { x: number; y: number } | null = null;
   /** A press on the sketch plane that may become a drag: drawing a shape, or moving geometry. */
   private stroke: { pointerId: number; kind: 'draw' | 'move'; start: Point; from: [number, number]; active: boolean } | null = null;
@@ -782,14 +786,28 @@ export class SceneController {
     this.showMarks();
   }
 
-  /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones. */
-  setPicking(picking: PickKind | null, highlight: Highlight): void {
+  /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones.
+   * Until that solid is `ready`, a click is kept rather than lost or taken as a selection. */
+  setPicking(picking: PickKind | null, highlight: Highlight, ready: boolean): void {
+    if (picking !== this.picking) this.earlyPick = null;
     this.picking = picking;
+    this.pickReady = ready;
     const built = this.parts.filter(item => !item.proposed);
     const part = built.length === 1 && built[0].feature.kind === 'mesh' ? built[0] : null;
     this.topology.show(part?.feature.kind === 'mesh' ? part.feature.solid : null, highlight);
     this.topology.setResolution(this.width, this.height);
     this.setSelected(this.selected);
+    const early = this.earlyPick;
+    if (!early || !ready) return;
+    this.earlyPick = null;
+    this.solids.updateMatrixWorld(true);
+    this.pickTopology(early.ray, early.millimetresPerPixel);
+  }
+
+  private pickTopology(ray: Raycaster, millimetresPerPixel: number): void {
+    const pick = this.picking && this.topology.pick(ray, this.pickable()[0] ?? null, this.picking, millimetresPerPixel);
+    if (pick?.kind === 'face') this.events.onPickFace?.(pick.face, pick.point);
+    if (pick?.kind === 'edge') this.events.onPickEdge?.(pick.edge);
   }
 
   setFilter(filter: SelectionFilter): void {
@@ -1403,9 +1421,8 @@ export class SceneController {
     }
     if (this.picking) {
       const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
-      const pick = this.topology.pick(ray, this.pickable()[0] ?? null, this.picking, millimetresPerPixel);
-      if (pick?.kind === 'face') this.events.onPickFace?.(pick.face, pick.point);
-      if (pick?.kind === 'edge') this.events.onPickEdge?.(pick.edge);
+      if (this.pickReady) this.pickTopology(ray, millimetresPerPixel);
+      else this.earlyPick = { ray, millimetresPerPixel };
       return;
     }
     if (this.filter === 'edge') {
