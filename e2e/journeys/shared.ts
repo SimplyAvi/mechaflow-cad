@@ -2338,10 +2338,10 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     await expect(chip.getByRole('status')).toHaveText(`${moving.name} rests on ${anchored.name}`);
     await expect(chip.getByRole('radio', { name: 'Rests on' })).toBeFocused();
     const made = (await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ });
-    await expect(made).toContainText(`${moving.name} rests on ${anchored.name}`);
+    await expect(made).toContainText(`${moving.name} slides and turns on ${anchored.name}`);
     // The row, by keyboard, shows the pair in the view.
     await made.focus();
-    await expect(page.getByRole('status', { name: 'Relationship' })).toHaveText(`${moving.name} rests on ${anchored.name}`);
+    await expect(page.getByRole('status', { name: 'Relationship' })).toHaveText(`${moving.name} slides and turns on ${anchored.name}`);
     await expect(viewport).toHaveAttribute('data-relation-parts', '2');
     await expect(viewport).toHaveAttribute('data-relation-links', '1');
     await chip.getByRole('radio', { name: 'Rests on' }).focus();
