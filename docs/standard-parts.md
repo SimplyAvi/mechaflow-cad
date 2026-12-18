@@ -65,6 +65,7 @@ An assembly's mass and center of mass include its standard parts at their publis
 **Add fasteners** (on a part, **Standard holes**) queues [proposals](document-schema.md#proposals); nothing changes until they are accepted (`src/library/fasteners.ts`).
 
 - In an assembly, clearance holes of M3 to M8 in custom parts, and holes of any size [made for a screw](#a-hole-made-for-a-screw), get screws and washers, plus nuts where nothing is threaded.
+- Holes made with the Hole tool are read from the built solid, so while a placed part with one is not built yet nothing is proposed, and the message names the part.
 - Proposed hardware comes with a `fastened` [mate](document-schema.md#mates) to the component it sits on, so it moves with it.
 - A screw whose holes are all in one part joins nothing in the model, and its proposal says so: keep it to bolt that part to something not modeled, otherwise delete those screws after accepting (or reject the proposal when all its screws are such).
 - On a part, a hole close to a standard clearance size is proposed at that size.

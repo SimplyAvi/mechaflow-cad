@@ -524,6 +524,15 @@ describe('the size of every hole a screw goes through', () => {
     expect(() => proposeStandardParts(stacked({ ...M5, fit: 'tapped' }), rebuilt)).toThrow('No standard screw clearance holes');
   });
 
+  it.each<[string, string[]]>([['neither part', []], ['only the tongue', ['Tongue']], ['only the U-hinge', ['U-hinge']]])('waits for the holes of a U-hinge and its tongue when %s is built', (_, built) => {
+    const { part, y } = hinge(M5), inner = tongue(y);
+    const assembly: AssemblyDocument = { ...newAssembly('Hinge'), parts: [part, inner], instances: [place(part, 'fork', true), place(inner, 'tongue')] };
+    const partly: Rebuilt = used => built.includes(used.name) ? rebuilt(used) : null;
+    const waiting = ['U-hinge', 'Tongue'].filter(name => !built.includes(name)).join(', ');
+    expect(() => proposeStandardParts(assembly, partly)).toThrow(`Not built yet: ${waiting}.`);
+    expect(proposeStandardParts(assembly, rebuilt).proposals.map(item => item.title)).toEqual(['1 × M5 × 30 screw with washer', '1 × M5 nut']);
+  });
+
   it('puts no screw in a hole made for a cable', () => {
     const cable = withHoles(typed(stacked(M5), 'Base', 3.4), 'Base', feature => ({ ...feature, metadata: { [WIRE_PASSAGE]: { kind: 'hole' } } }));
     const only = { ...cable, instances: cable.instances.filter(item => item.id === 'base') };

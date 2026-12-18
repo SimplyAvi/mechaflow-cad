@@ -4,7 +4,7 @@
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { faceKey, fromFaceUV, madeBy, unsplit } from '../kernel/references';
-import { sweptExtent, type Extent } from '../precision/partSolid';
+import { solidFeature, sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
 import {
@@ -532,6 +532,12 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
 }
 
 function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Proposal[] {
+  // A hole feature is read in full only from the built solid; without it the stack could be missing a wall or a part.
+  const unbuilt = assembly.instances.filter(instance => {
+    const part = resolvePart(assembly, instance.reference);
+    return part.features.some(feature => feature.kind === 'hole') && !solidFeature(part, rebuilt);
+  });
+  if (unbuilt.length) throw Error(`The holes cannot be read until the parts are built. Not built yet: ${unbuilt.map(item => item.name).join(', ')}. Add fasteners again when the model has settled.`);
   const taken = assembly.instances.filter(instance => itemFor(resolvePart(assembly, instance.reference))?.category === 'screw').map(instance => {
     const direction = new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
     const at = new Vector3(...instance.positionMm);
