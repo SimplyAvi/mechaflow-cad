@@ -18,6 +18,7 @@ export interface Aim { positionMm: Vec3; snap: Candidate | null }
 
 const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
 const tidyVec = (value: Vector3): Vec3 => [tidy(value.x), tidy(value.y), tidy(value.z)];
+const tidyAngle = (value: number) => Math.round(value * 1e9) / 1e9 || 0;
 const v3 = (value: Vec3) => new Vector3(...value);
 const rotation = (turn: Turn) => new Matrix4().makeRotationFromQuaternion(new Quaternion(...turn));
 
@@ -31,7 +32,7 @@ export function turned(turn: Turn, axis: Axis, quarters: 1 | -1): Turn {
 /** The turn as the XYZ Euler angles an instance records. */
 export function turnRotation(turn: Turn): Vec3 {
   const euler = new Euler().setFromQuaternion(new Quaternion(...turn));
-  return [tidy(euler.x), tidy(euler.y), tidy(euler.z)];
+  return [tidyAngle(euler.x), tidyAngle(euler.y), tidyAngle(euler.z)];
 }
 
 /** The box of the part as turned, about its own origin. */
@@ -127,7 +128,7 @@ function meet({ instanceId, targets, turn, toViewer }: Pick<AimInput, 'instanceI
     move = mouth.addScaledVector(out, along).sub(v3(round.center));
   }
   const positionMm = tidyVec(move);
-  const moved = placeTarget(chosen, new Matrix4().makeTranslation(move.x, move.y, move.z), instanceId);
+  const moved = placeTarget(chosen, new Matrix4().makeTranslation(...positionMm), instanceId);
   const fit = fitTargets(moved, target);
   return fit && { positionMm, snap: { moving: moved, base: target, fit, cost: 0 } };
 }

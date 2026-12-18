@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Vector3 } from 'three';
+import { Box3, Euler, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createGeometry, type SolidFeature } from './model';
 import { aimAt, footOf, restAt, turned, turnedBox, turnRotation, unturned, type AimInput } from './placement';
@@ -25,7 +25,7 @@ describe('where a carried part stands', () => {
   it('turns by quarters about its own middle, staying over the same spot', () => {
     const { box: bounds } = solid(box([20, 10, 6]));
     const turn = turned(unturned, 'y', 1);
-    expect(turnRotation(turn)).toEqual([0, 1.571, 0]);
+    turnRotation(turn).forEach((angle, i) => expect(angle).toBeCloseTo([0, Math.PI / 2, 0][i], 7));
     close(turnedBox(bounds, turn).getSize(new Vector3()).toArray(), [6, 10, 20]);
     const before = restAt(bounds, unturned, new Vector3(5, 5, 0));
     expect(restAt(bounds, turn, footOf(bounds, unturned, before))).toEqual([5, 5, 10]);
@@ -56,6 +56,15 @@ describe('met against what is under the pointer', () => {
     const side = targetsAt(plate, [0, 0, 5]).find(target => target.kind === 'face' && target.normal[0] > 0.99)!;
     const { positionMm } = aim(box([20, 10, 6]), { target: side, at: new Vector3(50, 4, 5) });
     expect(positionMm).toEqual([60, 4, 5]);
+  });
+
+  it('mates a turned part flush along its whole face, on a plane that is no whole micrometre', () => {
+    // A side face 1/16 in from the origin, met by a bar turned a quarter so its long side lies along it.
+    const x = 1.5875, side = targetsAt(plate, [x - 50, 0, 5]).find(target => target.kind === 'face' && target.normal[0] > 0.99)!;
+    const turn = turned(unturned, 'z', 1);
+    const { positionMm, snap } = aim(box([100, 20, 10]), { target: side, at: new Vector3(x, 4, 5) }, new Vector3(), turn);
+    const recorded = new Matrix4().makeRotationFromEuler(new Euler(...turnRotation(turn))).setPosition(...positionMm).premultiply(snap!.fit.transform);
+    for (const end of [-50, 50]) expect(new Vector3(end, 10, 0).applyMatrix4(recorded).x).toBeCloseTo(x, 5);
   });
 
   it('puts a shaft into a hole, and leaves alone a shaft too big to enter', () => {
