@@ -1,3 +1,4 @@
+import type { KernelEvaluation } from '../kernel/types';
 import { editDocument } from './documentFile';
 import { featureRefs, identity, isModifier, isSwept, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type SketchFeature, type SweptFeature } from './documents';
 import { closedProfile } from './profile';
@@ -99,6 +100,17 @@ export function putModifier(part: PartDocument, feature: ModifierFeature | Plane
     const next = structuredClone(feature) as PartFeature;
     if (draft.features.some(item => item.id === feature.id)) draft.features = draft.features.map(item => item.id === feature.id ? next : item);
     else draft.features.push(next);
+  });
+}
+
+/** The part with each hole that an edge holds recorded where the kernel built it, so whatever
+ * reads its position finds the hole there. The part itself when they already agree, to what a
+ * length field can show. */
+export function settleHoles(part: PartDocument, holes: KernelEvaluation['holes']): PartDocument {
+  const moved = (feature: PartFeature) => feature.kind === 'hole' && Boolean(holes[feature.id]?.some((value, i) => Math.abs(value - feature.at[i]) > 1e-4));
+  if (!part.features.some(moved)) return part;
+  return editDocument(part, draft => {
+    for (const feature of draft.features) if (feature.kind === 'hole' && moved(feature)) feature.at = [...holes[feature.id]];
   });
 }
 

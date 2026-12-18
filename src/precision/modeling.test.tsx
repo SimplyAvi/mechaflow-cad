@@ -474,6 +474,63 @@ describe('drawing freely, dimensioning with a tool', () => {
     expect(corners()).toEqual([[5, 5], [45, 5], [45, 25], [5, 25]]);
   });
 
+  it('moves a line without changing its length, whatever its coordinates', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    addPoint(0.4, 3);
+    addPoint(10.6, 3);
+    command('Select');
+    act(() => { expect(events().onSketchDragStart([5, 3], 1)).toBe(true); });
+    act(() => events().onSketchDrag([6.2, 3]));
+    act(() => events().onSketchDragEnd(true));
+    expect(sketch().points.map(point => point.uv)).toEqual([[1.4, 3], [11.6, 3]]);
+  });
+
+  it('keeps the center of a polygon on the edge it was put on, and lets it turn', async () => {
+    await rectangle();
+    command('Polygon');
+    at(25, 25.2);
+    at(31, 25);
+    const { entities, constraints } = sketch();
+    const ring = entities.find(entity => entity.kind === 'circle')!, upper = entities[2];
+    const onto = constraints.filter(item => item.kind === 'coincident' && item.refs[1] === upper.id);
+    expect(onto.map(item => item.refs[0])).toEqual([ring.kind === 'circle' && ring.center]);
+    // Only the rectangle's own four sides are held level or upright.
+    expect(constraints.filter(item => item.kind === 'horizontal' || item.kind === 'vertical')).toHaveLength(4);
+    expect(sketchShown().relations.filter(mark => mark.kind === 'on-edge').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the keyboard in a box whose value was refused, and gives it back once one is taken', async () => {
+    await rectangle();
+    const submit = (label: string, value: string) => {
+      const field = screen.getByLabelText(label);
+      fireEvent.change(field, { target: { value } });
+      fireEvent.submit(field.closest('form')!);
+      return field;
+    };
+    command('Circle');
+    at(20, 15);
+    fireEvent.keyDown(document.body, { key: '0' });
+    expect(submit('Diameter (mm)', '0')).toHaveFocus();
+    submit('Diameter (mm)', '6');
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+
+    command('Dimension');
+    at(25, 5);
+    at(25, -8);
+    expect(submit('Distance (mm)', '0')).toHaveFocus();
+    submit('Distance (mm)', '40');
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+
+    command('Finish sketch');
+    command('Extrude');
+    expect(submit('Extrusion depth (mm)', '0')).toHaveFocus();
+    submit('Extrusion depth (mm)', '4');
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+  });
+
   it('sets the depth on a handle that also answers the arrow keys', async () => {
     await rectangle();
     command('Finish sketch');

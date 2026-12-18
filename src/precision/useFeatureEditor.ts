@@ -5,7 +5,7 @@ import type { AuthoringUnit } from '../types';
 import type { EdgeReference, FaceReference, PartDocument } from './documents';
 import { draftOf, earlier, featureFrom, pickedEdge, pickedFace, verbsFor, type AuthoredFeature, type DraftPatch, type FeatureDraft, type OpenKind } from './featureDraft';
 import type { PlaneFrame, Vec3 } from './model';
-import { putBoss, putModifier, removeFeature } from './partAuthoring';
+import { putBoss, putModifier, removeFeature, settleHoles } from './partAuthoring';
 import type { Documents } from './useDocuments';
 import type { Kernel } from './useKernel';
 
@@ -17,8 +17,8 @@ export function partBefore(part: PartDocument, featureId: string | null): Kernel
 }
 
 /** How far a hole's center, at `center` on a face with this normal, is from a straight
- * edge running along that face, and where it goes to stand `distanceMm` off it on the same
- * side. Null for an edge that is curved or crosses the face. */
+ * edge running along that face, and where it goes to stand `signedMm` off it: positive
+ * toward the material beside the edge. Null for an edge that is curved or crosses the face. */
 export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [number, number], face: FaceReference) {
   const ends = [0, edge.points.length / 3 - 1].map(i => toFaceUV([edge.points[i * 3], edge.points[i * 3 + 1], edge.points[i * 3 + 2]], normal));
   const span = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
@@ -29,14 +29,15 @@ export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [n
   const inwardUv = toFaceUV(inward, normal);
   const materialSide = across[0] * inwardUv[0] + across[1] * inwardUv[1];
   if (Math.abs(materialSide) <= 1e-6) return null;
+  const side = Math.sign(materialSide);
   const offset = (center[0] - ends[0][0]) * across[0] + (center[1] - ends[0][1]) * across[1];
   const shifted = (by: number): [number, number] => [center[0] + across[0] * by, center[1] + across[1] * by];
   return {
     distanceMm: Math.abs(offset),
-    signedDistanceMm: offset,
+    signedDistanceMm: side * offset,
     /** The nearest point of the edge's line to the center. */
     foot: shifted(-offset),
-    place: (distanceMm: number) => shifted(Math.sign(materialSide) * distanceMm - offset),
+    place: (signedMm: number) => shifted(side * signedMm - offset),
   };
 }
 
@@ -63,7 +64,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       if (!current) return current;
       // Moving a hole by hand stops an edge holding it.
       const moved = current.kind === 'hole' && ('u' in patch || 'v' in patch);
-      return { ...current, ...patch, ...(moved ? { from: null, distanceMm: null, measuring: false } : {}) } as FeatureDraft;
+      return { ...current, ...patch, ...(moved ? { from: null, distanceMm: null, measuring: null } : {}) } as FeatureDraft;
     });
     setProblem('');
   };
@@ -79,7 +80,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     try {
       setChecking(true);
       setProblem('');
-      const { failure } = await kernel.check(kernelPart(candidate));
+      const { failure, holes } = await kernel.check(kernelPart(candidate));
       if (stale()) return false;
       const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
       if (failure && failedAt <= candidate.features.findIndex(item => item.id === featureId)) {
@@ -87,7 +88,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
         setChecking(false);
         return false;
       }
-      latest.current.documents.apply(candidate, label, failure ? `${done.replace(/ Save the part to keep it\.$/, '')} ${candidate.features[failedAt].name} no longer rebuilds.` : done);
+      latest.current.documents.apply(settleHoles(candidate, holes), label, failure ? `${done.replace(/ Save the part to keep it\.$/, '')} ${candidate.features[failedAt].name} no longer rebuilds.` : done);
       close();
       return true;
     } catch (cause) {
@@ -124,13 +125,10 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
         setProblem('');
       }
     },
-    /** Dimension the hole's position from an edge, or stop. */
-    measureFrom(edge: EdgeReference | null, distanceMm?: number) {
-      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge ?? current.from, distanceMm: distanceMm ?? current.distanceMm, measuring: edge !== null } : current);
+    /** Dimension the hole's position from an edge, or stop. Nothing holds it until `positionHole`. */
+    measureFrom(edge: EdgeReference | null) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, measuring: edge } : current);
       setProblem('');
-    },
-    rememberPosition(edge: EdgeReference, distanceMm: number) {
-      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm } : current);
     },
     setCenter(u: string, v: string) {
       setDraft(current => current?.kind === 'hole'
@@ -138,7 +136,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
         : current);
     },
     positionHole(edge: EdgeReference, distanceMm: number) {
-      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: false } : current);
+      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: null } : current);
     },
     toggleEdge(edge: EdgeReference, solid: KernelSolid | null = null) {
       if (!draft) return;

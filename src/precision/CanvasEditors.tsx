@@ -37,8 +37,8 @@ function DimensionBox({ modeling, scene, target, at, onDone }: { modeling: Model
   const send = (event: FormEvent) => {
     event.preventDefault();
     // A length may carry a unit of either system; one left as it was shown stays what it was.
-    modeling.applyDimension(units === '°' ? value.trim() ? Number(value) : NaN : typedLength(value, units as AuthoringUnit, initial));
-    onDone();
+    // A refused value keeps the keyboard, so the next thing typed corrects it.
+    if (modeling.applyDimension(units === '°' ? value.trim() ? Number(value) : NaN : typedLength(value, units as AuthoringUnit, initial))) onDone();
   };
   return <form ref={held} className="canvas-box" data-workspace-overlay="true" aria-label="Dimension" onSubmit={send}>
     <label>{dimensionLabels[target.kind]} ({units})
@@ -64,8 +64,7 @@ function EntryBox({ modeling, scene, first, onDone }: { modeling: Modeling; scen
   const send = (event: FormEvent) => {
     event.preventDefault();
     const second = !other.trim() ? null : tool === 'line' ? Number(other) : typedLength(other, units);
-    modeling.submitEntry(typedLength(value, units), second, pointer);
-    onDone();
+    if (modeling.submitEntry(typedLength(value, units), second, pointer)) onDone();
   };
   return <form ref={held} className="canvas-box is-entry" data-workspace-overlay="true" aria-label="Exact size" onSubmit={send}>
     <label>{labels[0]} ({units})

@@ -338,6 +338,42 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('gives two fingers to the camera while drawing, and ignores a second one once a shape is under way', () => {
+    const w = workspace();
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', pending: { tool: 'line', anchors: [] }, tool: 'line' });
+    w.scene.setView('top');
+    w.flush();
+    const touch = (type: string, pointerId: number, clientX: number, clientY = 400) =>
+      w.canvas.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', clientX, clientY, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true }));
+    const scale = () => w.screen([10, 0, 0]).clientX - w.screen([0, 0, 0]).clientX;
+    const before = scale();
+    touch('pointerdown', 11, 500);
+    touch('pointerdown', 12, 600);
+    touch('pointermove', 11, 400);
+    touch('pointermove', 12, 700);
+    touch('pointerup', 12, 700);
+    touch('pointerup', 11, 400);
+    w.flush();
+    expect(w.events.onSketchPoint).not.toHaveBeenCalled();
+    // The fingers ended three times as far apart.
+    expect(scale()).toBeGreaterThan(before * 1.5);
+
+    const zoomed = scale();
+    touch('pointerdown', 13, 500);
+    touch('pointermove', 13, 540);
+    touch('pointerdown', 14, 700);
+    touch('pointermove', 14, 800);
+    touch('pointerup', 14, 800);
+    touch('pointermove', 13, 560);
+    touch('pointerup', 13, 560);
+    w.flush();
+    expect(w.events.onSketchPoint).toHaveBeenCalledTimes(2);
+    expect(scale()).toBeCloseTo(zoomed, 6);
+    const [[from], [to]] = w.events.onSketchPoint.mock.calls as [[number, number]][];
+    expect((to[0] - from[0]) * zoomed / 10).toBeCloseTo(60, 3);
+    w.scene.dispose();
+  });
+
   it('abandons a drag with Escape, and leaves a click or an unjointed solid alone', () => {
     const w = workspace();
     const start = w.screen([40, 0, 10]);

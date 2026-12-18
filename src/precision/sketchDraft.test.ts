@@ -1,4 +1,4 @@
-import { type BufferGeometry } from 'three';
+import { Raycaster, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
@@ -7,8 +7,9 @@ import { createGeometry, volumeMm3, type SketchPlane } from './model';
 import { extrudeSketch, partVisibility, replaceSketch, setPartVisibility, sketchOf } from './partAuthoring';
 import { closedProfile, PROFILE_CHORD_TOLERANCE_MM } from './profile';
 import { identity } from './documents';
-import { addPoint, closeLoop, deleteElements, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick, withJoins, type Draft } from './sketchDraft';
+import { addPoint, closeLoop, deleteElements, endShape, finishSketch, heldRelations, newDraft, newSketch, sizedShape, snapClick, withJoins, type Draft } from './sketchDraft';
 import { relationMarks } from './sketchLabels';
+import { emptyPresentation, SketchScene } from './SketchScene';
 import { isProfileClosed, profileOf } from './sketchGeometry';
 
 type Points = [number, number][];
@@ -215,8 +216,20 @@ describe('drawing freely', () => {
     ]);
   });
 
+  it('offers a relation for the ends of an arc, and none for the click that bends it', () => {
+    const scene = new SketchScene({ onPlane: () => {}, onPoint: () => {} });
+    const [a, b] = [square.points[0].uv, square.points[1].uv];
+    const middle = new Raycaster(new Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 10), new Vector3(0, 0, -1));
+    const relation = (anchors: [number, number][]) => {
+      scene.show({ ...emptyPresentation, mode: 'draw', activePlane: 'XY', sketches: [{ plane: 'XY', sketch: square, highlighted: false, states: {} }], pending: { tool: 'arc', anchors }, tool: 'arc' });
+      return scene.hover(middle, 0.1).cursor?.relation ?? null;
+    };
+    expect([relation([]), relation([[50, 60]]), relation([[50, 60], [70, 60]])]).toEqual(['on-edge', 'on-edge', null]);
+  });
+
   it('ignores snap marks whose geometry was deleted', () => {
     const held = { ...square, metadata: { snapRelations: [{ kind: 'coincident', refs: [square.points[0].id, 'deleted'] }] } };
-    expect(relationMarks('XY', deleteElements(newDraft(held), [square.entities[0].id]).sketch).filter(mark => mark.id.startsWith('snap:'))).toEqual([]);
+    const { sketch } = deleteElements(newDraft(held), [square.entities[0].id]);
+    expect(relationMarks('XY', sketch, heldRelations(sketch)).filter(mark => mark.id.startsWith('snap:'))).toEqual([]);
   });
 });

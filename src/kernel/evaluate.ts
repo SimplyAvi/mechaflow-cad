@@ -15,7 +15,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV, toFaceUV, unsplit } from './references';
+import { edgeKey, faceKey, fromFaceUV, heldPosition, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -199,27 +199,19 @@ function localMaterialSide(kernel: OcctKernel, face: ShapeHandle, edge: ShapeHan
   return length > 1e-6 ? cross(normal, tangent).map(value => value / length) as unknown as Vec3 : null;
 }
 
-function drivenHoleAt(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
-  const position = feature.metadata.holePosition;
-  if (!position || typeof position !== 'object' || !('edge' in position) || !('distanceMm' in position) || typeof position.distanceMm !== 'number') return feature.at;
-  const edgeRef = position.edge;
-  if (!edgeRef || typeof edgeRef !== 'object' || !('faces' in edgeRef) || !('index' in edgeRef)) return feature.at;
-  const edge = edgeTable(kernel, solid).find(item => item.ref && edgeKey(item.ref) === edgeKey(edgeRef as EdgeReference) && item.sides.some(face => faceKey(face) === faceKey(feature.face)));
-  if (!edge || edge.length <= 1e-6) return feature.at;
-  const vertices = kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex)));
-  if (vertices.length < 2) return feature.at;
-  const a = toFaceUV(vertices[0], normal), b = toFaceUV(vertices[1], normal);
-  const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (!(span > 1e-6) || Math.abs(span - edge.length) > 1e-4 * Math.max(1, edge.length)) return feature.at;
-  const across: [number, number] = [(a[1] - b[1]) / span, (b[0] - a[0]) / span];
-  const offset = (feature.at[0] - a[0]) * across[0] + (feature.at[1] - a[1]) * across[1];
-  const inward = localMaterialSide(kernel, face, edge.shape, normal);
-  if (!inward) return feature.at;
-  const inwardUv = toFaceUV(inward, normal);
-  const side = across[0] * inwardUv[0] + across[1] * inwardUv[1];
-  if (Math.abs(side) <= 1e-6) return feature.at;
-  const distanceMm = Math.sign(side) * Math.abs(position.distanceMm);
-  return [feature.at[0] + across[0] * (distanceMm - offset), feature.at[1] + across[1] * (distanceMm - offset)];
+/** Where a hole's center is on its face: at its own position, or off the edge that holds it. */
+function holeCenter(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
+  const held = heldPosition(feature.metadata);
+  if (!held) return feature.at;
+  const edge = edgeTable(kernel, solid).find(item => item.ref && edgeKey(item.ref) === edgeKey(held.edge));
+  const inward = edge && localMaterialSide(kernel, face, edge.shape, normal);
+  const [a, b] = edge ? kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex))) : [];
+  if (!edge || !inward || Math.abs(distance(a, b) - edge.length) > 1e-4 * Math.max(1, edge.length)) {
+    throw new FeatureError('The straight edge this hole is dimensioned from is no longer on its face. Move the hole, or dimension it from another edge.');
+  }
+  const start = toFaceUV(a, normal), toward = toFaceUV(inward, normal);
+  const by = held.distanceMm - (feature.at[0] - start[0]) * toward[0] - (feature.at[1] - start[1]) * toward[1];
+  return [feature.at[0] + toward[0] * by, feature.at[1] + toward[1] * by];
 }
 
 /* Corners and round faces */
@@ -263,8 +255,10 @@ interface Build {
   /** Every plane placed so far, datum planes first. */
   frames: Map<string, PlaneFrame>;
   makers: Map<string, ToolMaker>;
+  /** Where each hole dimensioned from an edge was put. */
+  holes: KernelEvaluation['holes'];
 }
-const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map() });
+const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {} });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
   const sketch = build.part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
@@ -511,7 +505,8 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('A hole starts on a flat face.');
     const normal = planarNormal(kernel, target);
     const faceCenter = tuple(kernel.getSurfaceCenterOfMass(target));
-    const at = drivenHoleAt(kernel, solid, feature, normal, target);
+    const at = holeCenter(kernel, solid, feature, normal, target);
+    if (heldPosition(feature.metadata)) build.holes[feature.id] = at;
     const center = fromFaceUV(at, normal, faceCenter);
     const inward = add([0, 0, 0], normal, -1);
     const make: ToolMaker = (against, pad) => {
@@ -621,7 +616,7 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
 
 /** Apply a part's features one after another. A feature that fails stops the build there, and
  * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
-export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; built: number } {
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; holes: Build['holes']; built: number } {
   const build = newBuild(part);
   let solid: Named | null = null, built = 0;
   for (const feature of part.features) {
@@ -631,11 +626,11 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message
           : 'The geometry kernel could not build this feature.';
-      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, built };
+      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, holes: build.holes, built };
     }
     built++;
   }
-  return { solid, failure: null, frames: build.frames, built };
+  return { solid, failure: null, frames: build.frames, holes: build.holes, built };
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
@@ -643,11 +638,12 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   try {
-    const { solid, failure, frames, built } = buildSolid(kernel, part);
+    const { solid, failure, frames, holes, built } = buildSolid(kernel, part);
     const datums = new Set(part.datumPlanes.map(plane => plane.id));
     return {
       solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), tolerance) : null, failure,
       planes: Object.fromEntries([...frames].filter(([id]) => !datums.has(id))),
+      holes,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
       // A part that stopped part way is not the part to make, so it is neither drawn nor sent.
       ...(step && solid && !failure ? { step: kernel.exportStep(solid.shape) } : {}),
