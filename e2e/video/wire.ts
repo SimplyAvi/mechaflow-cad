@@ -1,6 +1,6 @@
 /* Episode 3, Wire: the arm's electronics are put in the design, mounted, wired through the arm, and judged. */
 import { expect, type Locator, type Page } from '@playwright/test';
-import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, openExactValues, ribbonTab, saveDocumentNamed, showTab, treeNode } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, openExactValues, ribbonTab, saveDocumentNamed, showTab, treeNode, viewCommand } from '../journeys/shared';
 import { assembly } from './design';
 import { rest, said, scrollAlong, type, type Actions } from './film';
 import { armPlanSize } from './plan';

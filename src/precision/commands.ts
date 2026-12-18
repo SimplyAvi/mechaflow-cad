@@ -151,7 +151,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
   const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
     : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
-  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon };
+  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon, dimension: RulerDimensionLine };
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
@@ -255,10 +255,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true,
       pressed: Boolean(drawing) && tool === 'dimension', expanded: panel === 'dimension',
       hint: 'Put a dimension on the drawing',
-      reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown || (!modeling.canDimension && DIMENSION_NEEDS),
+      reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown,
       run: modeling.dimensionTool,
     },
     coordinates: {
+      icon: ScanLine,
       label: 'Enter coordinates', shortcuts: [{ key: 'u' }],
       reason: notDrawing || (!isDrawTool(tool) && 'Pick a drawing tool first.'), run: modeling.enterCoordinates,
     },

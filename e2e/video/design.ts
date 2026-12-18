@@ -1,6 +1,6 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
-import { documentCommand, expectRecorded, featureTree, nodePanel, openCoordinates, openExactValues, saveDocumentNamed, treeNode } from '../journeys/shared';
+import { documentCommand, expectRecorded, featureTree, nodePanel, openCoordinates, openExactValues, saveDocumentNamed, treeNode, viewCommand } from '../journeys/shared';
 import { beat, rest, said, scrollAlong, scrollThrough, type, type Actions } from './film';
 import { armPlanCounts, armPlanParts, armPlanSize } from './plan';
 
