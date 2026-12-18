@@ -102,11 +102,16 @@ function describeStudyChange(document: CadDocument, change: StudyChange): DiffLi
 
 /** What a revised part changes that the user sees: each hole size, and the callouts of its drawing. */
 function describeRevision(before: PartDocument, after: PartDocument, units: AuthoringUnit): DiffLine[] {
-  const was = new Map(holesOf(before).map(hole => [holeKey(hole.ref), hole.diameterMm]));
+  // A hole feature carries its own size, whatever face it is on; the others are read from their sketches.
+  const sizesOf = (part: PartDocument) => new Map([
+    ...holesOf(part).map(hole => [holeKey(hole.ref), hole.diameterMm] as const),
+    ...part.features.flatMap(feature => feature.kind === 'hole' ? [[holeKey({ kind: 'hole', featureId: feature.id }), feature.diameterMm] as const] : []),
+  ]);
+  const was = sizesOf(before);
   const moves = new Map<string, number>();
-  for (const hole of holesOf(after)) {
-    const old = was.get(holeKey(hole.ref));
-    if (old !== undefined && Math.abs(old - hole.diameterMm) > 1e-9) moves.set(`${old}>${hole.diameterMm}`, (moves.get(`${old}>${hole.diameterMm}`) ?? 0) + 1);
+  for (const [key, now] of sizesOf(after)) {
+    const old = was.get(key);
+    if (old !== undefined && Math.abs(old - now) > 1e-9) moves.set(`${old}>${now}`, (moves.get(`${old}>${now}`) ?? 0) + 1);
   }
   const sizes = [...moves].map(([key, count]): DiffLine => {
     const [from, to] = key.split('>').map(Number);

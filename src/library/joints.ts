@@ -20,10 +20,10 @@ import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
   holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, stacks, upward, washerFor, withHoleDiameter,
-  type Hole, type HoleRef, type JointMemory,
+  type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
-import { designationOfKey, holeDiameterMm, referenceFor, screwOfItemId, seriesOf, threadKey, typeName } from './standards';
+import { designationOfKey, holeDiameterMm, referenceFor, screwOfItemId, seriesOf, sizeKey, threadKey, typeName } from './standards';
 import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { libraryPartDocument } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -131,7 +131,8 @@ export function misfits(joint: Joint): Misfit[] {
     list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
   }
   for (const { instance, item } of [...joint.washers, ...joint.nuts]) {
-    if (item.thread === thread) continue;
+    // A washer goes on every thread of its nominal size, fine or coarse.
+    if (item.category === 'washer' ? sizeKey(item.thread ?? '') === sizeKey(thread) : item.thread === thread) continue;
     list.push({ kind: 'hardware', instanceId: instance.id, text: `${instance.name} is ${item.thread ?? 'another size'}, not ${thread}.` });
   }
   return list;
@@ -149,12 +150,18 @@ export function threadsFitting(joint: Joint): string[] {
 export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[] {
   const extrude = part.features.find(item => item.kind === 'extrude' && item.id === part.body?.featureId);
   const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
-  const groups = new Map<string, { hole: Hole; count: number }>();
-  for (const hole of holesOf(part)) {
-    const key = `${hole.diameterMm.toFixed(5)}/${hole.lengthMm >= depth - 1e-6 ? 'thru' : hole.lengthMm.toFixed(5)}`;
+  const read = holesOf(part), known = new Set(read.map(hole => holeKey(hole.ref)));
+  const holes = [
+    ...read.map(hole => ({ diameterMm: hole.diameterMm, blindMm: hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm })),
+    // A hole in a side face or a later boss is not along the extrusion, so its own feature says what it is.
+    ...part.features.flatMap(feature => feature.kind === 'hole' && !known.has(holeKey({ kind: 'hole', featureId: feature.id })) ? [{ diameterMm: feature.diameterMm, blindMm: feature.depthMm }] : []),
+  ];
+  const groups = new Map<string, { hole: (typeof holes)[number]; count: number }>();
+  for (const hole of holes) {
+    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}`;
     groups.set(key, { hole, count: (groups.get(key)?.count ?? 0) + 1 });
   }
-  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count, hole.diameterMm, units, hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm));
+  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count, hole.diameterMm, units, hole.blindMm));
 }
 
 /* Changing the screw */
@@ -175,10 +182,10 @@ function closure(assembly: AssemblyDocument, all: Joint[], chosen: Joint[]): Joi
     grown = false;
     for (const joint of all) {
       if (selected.has(joint.id)) continue;
-      const keys = joint.holes.map(hole => `${resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference).versionId}/${holeKey(hole.ref)}`);
+      const keys = reach(joint);
       if (keys.some(key => touched.has(key))) {
         selected.set(joint.id, joint);
-        reach(joint).forEach(key => touched.add(key));
+        keys.forEach(key => touched.add(key));
         grown = true;
       }
     }
@@ -209,7 +216,7 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   if (unclamped) throw Error(`${unclamped.screw.name} takes its size from the hole it goes into. Change that hole in its part, then add fasteners again.`);
 
   /* Holes: each part is revised once, however many of its holes change. */
-  const revised = new Map<string, { before: PartDocument; after: PartDocument; resized: Set<string> }>();
+  const revised = new Map<string, { before: PartDocument; after: PartDocument }>();
   for (const joint of joints) {
     for (const found of joint.holes) {
       // A hole made for a screw moves to the new size with it, keeping its fit.
@@ -218,11 +225,10 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
       if (!moved && holeFor(thread, found.diameterMm) === found.role) continue;
       const owner = assembly.instances.find(item => item.id === found.instanceId)!;
       const before = resolvePart(assembly, owner.reference);
-      const entry = revised.get(before.versionId) ?? { before, after: before, resized: new Set<string>() };
+      const entry = revised.get(before.versionId) ?? { before, after: before };
       const wanted = (moved && holeDiameterMm(moved)) ?? wantedHole(thread, found.role);
       if (moved) entry.after = withReference(entry.after, found.ref, moved);
       entry.after = withHoleDiameter(entry.after, found.ref, wanted);
-      for (const ref of holeGroup(entry.after, found.ref)) entry.resized.add(holeKey(ref));
       revised.set(before.versionId, entry);
     }
   }

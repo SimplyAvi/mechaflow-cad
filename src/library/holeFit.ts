@@ -9,7 +9,7 @@ import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
 import { holeGroup, holeKey, holesOf, wallsOf, withHoleDiameter, type HoleRef } from './fasteners';
-import { holeFor, holeSizes } from './holeSizes';
+import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
 import { followsStandard, holeDiameterMm, isThreadedFit, referenceFor, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -117,10 +117,15 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
 type Role = 'clearance' | 'tapped';
 interface Reading { thread: string; role: Role }
 
-/** The screws a hole can serve: what it says it is for, else every size its diameter is a standard hole of. */
-function readings(round: Round): Reading[] {
+/** The screw a hole says it is for. */
+const namedThread = (round: Round): string | undefined => round.threaded ?? round.standard?.thread;
+/** The screws a hole can serve: what it says it is for, else the screw `other` names where it suits that one,
+ * else every size its diameter is a standard hole of. */
+function readings(round: Round, other?: Round): Reading[] {
   if (round.threaded) return [{ thread: round.threaded, role: 'tapped' }];
   if (round.standard) return [{ thread: round.standard.thread, role: 'clearance' }];
+  const asked = other && namedThread(other), role = asked && holeFor(threadKey(asked), round.diameterMm);
+  if (asked && role) return [{ thread: asked, role }];
   return threadsOfType('socket-head').flatMap(({ designation }): Reading[] => {
     const key = threadKey(designation);
     // M3 to M8 accept the range the screw check accepts, not only the three listed drills.
@@ -147,11 +152,11 @@ function holesSuit(a: Round, b: Round): boolean {
   // An opening that is no screw's hole and over twice the other lets something through, such as a motor's
   // boss or a cable, on the same line as the joint: it is not the other half of it.
   const [small, large] = a.diameterMm < b.diameterMm ? [a, b] : [b, a];
-  if (large.diameterMm > 2 * small.diameterMm && !readings(large).length) return true;
-  const named = [a, b].some(round => round.threaded || round.standard);
+  if (large.diameterMm > 2 * small.diameterMm && !readings(large, small).length) return true;
+  const named = [a, b].some(namedThread);
   // Two plain holes of one size take a pin, or a bolt with a nut.
   if (!named && Math.abs(a.diameterMm - b.diameterMm) <= SAME_MM) return true;
-  return readings(a).some(first => readings(b).some(second => first.thread === second.thread && !(first.role === 'tapped' && second.role === 'tapped')));
+  return readings(a, b).some(first => readings(b, a).some(second => first.thread === second.thread && !(first.role === 'tapped' && second.role === 'tapped')));
 }
 
 /** Whether a shaft suits the hole or bore it was joined into. */
@@ -173,15 +178,20 @@ function offer(round: Round, other: Round): HoleOffer[] {
     label: `Make the ${round.partName} hole ${what}`, instanceId: round.instanceId, ref: round.ref!, diameterMm, ...standard && { standard },
   }];
   if (!other.hole) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
-  const [wanted] = readings(other);
+  const [wanted] = readings(other, round);
   if (!wanted) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
   // A screw passes one part and threads into the other, or passes both into a nut.
   const role: Role = wanted.role === 'tapped' ? 'clearance' : round.threaded || readings(round).some(reading => reading.role === 'tapped') ? 'tapped' : 'clearance';
   const type = other.standard?.type ?? 'socket-head';
   const fit = role === 'tapped' ? type === 'self-tapping' ? 'pilot' as const : 'tapped' as const : 'normal' as const;
+  const key = threadKey(wanted.thread);
+  // A tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
+  if (role === 'clearance' && threadInfo(wanted.thread)?.series === 'ST') {
+    const { holeMm } = holeSize(key)!;
+    return made(holeMm, `Ø${mm(holeMm)} mm, for the ${key} screw to pass through`);
+  }
   const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
   if (diameterMm === undefined) return [];
-  const key = threadKey(wanted.thread);
   const what = `${article(key)} ${key} ${role === 'tapped' ? 'threaded' : 'clearance'} hole (Ø${mm(diameterMm)} mm)`;
   const standard: HoleStandard = { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit };
   return made(diameterMm, what, standard);
@@ -191,7 +201,7 @@ function judge(first: Round, second: Round, mate: Mate): { text: string; offers:
   if (first.hole && second.hole) {
     if (holesSuit(first, second)) return null;
     const names = `${holeName(first)} in ${first.partName} and ${holeName(second)} in ${second.partName}`;
-    const shared = readings(first).some(a => readings(second).some(b => a.thread === b.thread));
+    const shared = readings(first, second).some(a => readings(second, first).some(b => a.thread === b.thread));
     const why = shared ? 'a screw cannot draw two threads together, so one needs to be a clearance hole'
       : readings(first).length || readings(second).length ? "these don't take the same bolt" : 'no one pin or bolt suits both';
     // Change the hole that says least about itself first.

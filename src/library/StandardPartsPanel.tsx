@@ -7,7 +7,7 @@ import { nearestUsThread } from '../units/nearestUs';
 import { type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type PartDocument, type ShearPlane } from '../precision/documents';
 import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
-import { asLoaded, planesInJoint } from './bolts';
+import { asLoaded, planesInJoint } from './shearPlanes';
 import { unfilledNodes } from './breakdown';
 import {
   categoryLabels, isElectrical, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type LoadQuantity,

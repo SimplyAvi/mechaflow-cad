@@ -4,7 +4,7 @@
  * Other features that need a standard part (decomposition templates, recipes) use
  * `libraryPartDocument(itemId)`; its `source` is the link back to the library. */
 import {
-  identity, insertPart, isStandardPart, resolvePart,
+  identity, insertPart, isBought, resolvePart,
   type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type ShearPlane, type PartDocument,
   USER_LIBRARY_ID, isSwept } from '../precision/documents';
 import { partExtent } from '../precision/partSolid';
@@ -33,7 +33,7 @@ export interface Placed { instance: AssemblyInstance; part: PartDocument; item?:
 /** Every placement of an off-the-shelf part, with its library item when its pinned version is known. */
 export const standardInstances = (assembly: AssemblyDocument, view: LibraryView = sharedView): Placed[] => assembly.instances.flatMap(instance => {
   const part = resolvePart(assembly, instance.reference);
-  return isStandardPart(part) ? [{ instance, part, item: itemFor(part, view) }] : [];
+  return isBought(part) ? [{ instance, part, item: itemFor(part, view) }] : [];
 });
 
 /** The extent of a part that one sketch and depth do not describe: one with a revolve or several bosses. */

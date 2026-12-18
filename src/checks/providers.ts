@@ -4,7 +4,8 @@
  * calculation of its own beyond comparing against the project's required safety factor. */
 
 import { itemById, quantities, type Quantity as RatingQuantity } from '../library/catalog';
-import { asLoaded, judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
+import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
+import { asLoaded, planesCaution } from '../library/shearPlanes';
 import { shearPlanesAsDrawn } from '../library/fasteners';
 import { followsStandard, screwName, shearPerPlaneN } from '../library/standards';
 import { faceKey } from '../kernel/references';
@@ -66,7 +67,7 @@ function ratingText(check: Check, units: Units, factor: number): string {
   if (quantity === 'speedRpm') return `${figure(units, quantity, demand!)} against a rated ${figure(units, quantity, rating!.limit)}.`;
   const load = `${label} ${compared(units, quantity, demand!)} × safety factor ${factorText(factor)} = ${compared(units, quantity, factored!)}`;
   const spare = margin === undefined ? 'no load' : margin >= 0 ? `${percent(margin)} to spare` : `short by ${percent(-margin)}`;
-  return `${load}, against ${rating!.label.toLowerCase()} ${compared(units, quantity, rating!.limit)}: uses ${percent(utilization!)}, ${spare}.`;
+  return `${load}, against ${rating!.label.toLowerCase()} ${compared(units, quantity, rating!.limit)}: uses ${percent(utilization!)}, ${spare}.${rating!.caution ? ` ${rating!.caution}` : ''}`;
 }
 
 const payloadStated = (input: CheckInput) => input.stated.has('payload');
@@ -140,7 +141,8 @@ const ratings: CheckProvider = {
           fix: `Choose ${item.category === 'motor' ? 'a motor' : 'a part'} rated for more ${listed(kinds)}, use more of them, or lower what the design asks of it.`,
         });
       } else if (stated.length) {
-        entries.push({ ...base, state: 'pass', why: stated.map(check => ratingText(check, units, factor)).join(' ') });
+        const caution = stated.flatMap(check => check.rating!.caution ?? []).join(' ');
+        entries.push({ ...base, state: 'pass', ...caution && { caution }, why: stated.map(check => ratingText(check, units, factor)).join(' ') });
       } else {
         entries.push({
           ...base, state: 'not-checked', why: result.checks.filter(check => check.state === 'no-rating').map(check => `The library has no ${quantities[check.quantity].label.toLowerCase()} rating for it, so ${figure(units, check.quantity, check.demand!)} is not checked.`).join(' ')
@@ -398,7 +400,8 @@ const holeShear: CheckProvider = {
     return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
       if (feature.kind !== 'hole' || !feature.standard?.check?.shearN || !followsStandard(feature.diameterMm, feature.standard)) return [];
       const { standard } = feature, check = feature.standard.check;
-      const planes = check.planes ?? shearPlanesAsDrawn(part, feature.id, rebuilt), through = check.through;
+      const drawn = shearPlanesAsDrawn(part, feature.id, rebuilt), planes = check.planes ?? drawn, through = check.through;
+      const caution = planesCaution(check.planes, drawn, 'the hole as drawn');
       const perPlane = shearPerPlaneN(standard, through);
       const across = `${plural(planes, 'shear plane')} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
       const base = {
@@ -412,7 +415,8 @@ const holeShear: CheckProvider = {
       }
       const fails = check.shearN * safetyFactor.value > perPlane * planes;
       return [{
-        ...base, state: fails ? 'fail' : 'pass', why: shearSentence(units, check.shearN, perPlane * planes, safetyFactor.value, across) || `A load of ${units.text('force', check.shearN)} is too small to shear it.`,
+        ...base, state: fails ? 'fail' : 'pass', ...caution && { caution },
+        why: [caution, shearSentence(units, check.shearN, perPlane * planes, safetyFactor.value, across) || `A load of ${units.text('force', check.shearN)} is too small to shear it.`].filter(Boolean).join(' '),
         ...fails && { fix: 'Use a larger size or a stronger grade, let the screw cross more shear planes, or lower the load.' },
       }];
     }));
@@ -427,7 +431,7 @@ const bolts: CheckProvider = {
   run({ document, library, units, rebuilt, safetyFactor, stated }) {
     if (document.kind !== 'assembly') return [];
     return judgeBolts(document, { library, units, rebuilt, safetyFactor: safetyFactor.value }).map((result): CheckEntry => ({
-      id: result.id, title: `${result.title} (bolted joint)`, state: result.state, why: result.why, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
+      id: result.id, title: `${result.title} (bolted joint)`, state: result.state, why: result.why, ...result.caution && { caution: result.caution }, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
       ...result.remedyThreads.length && {
         remedies: result.remedyThreads.map((thread): Remedy => ({ label: `Review: change the screw to ${thread}`, action: { kind: 'joint-thread', jointIds: result.screwIds, thread } })),
       },

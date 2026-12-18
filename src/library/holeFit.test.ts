@@ -34,6 +34,8 @@ const rebuilt: Rebuilt = part => {
 
 const screw = (thread: string, fit: HoleStandard['fit']): HoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
 
+const tapping: HoleStandard = { component: 'screw', type: 'self-tapping', thread: 'ST4.2', lengthMm: null, grade: 'tapping', fit: 'pilot' };
+
 /** A 40 × 40 plate 5 mm thick with one hole through its middle. */
 const plate = (name: string, diameterMm: number, standard?: HoleStandard): PartDocument => {
   const blank = extruded(name, { rectangle: [40, 40] }, 5);
@@ -81,6 +83,7 @@ describe('two holes joined', () => {
 
   it.each([
     ['a clearance hole over a tapped hole of the same screw', 4.2, screw('M5x0.8', 'tapped'), 5.5, screw('M5x0.8', 'normal')],
+    ['a self-tapping pilot under a hole its screw passes through', 3.36, tapping, 4.5, undefined],
     ['plain holes drilled to the same two sizes', 4.2, undefined, 5.5, undefined],
     ['two plain holes of one size, for a pin', 8, undefined, 8, undefined],
     ['two clearance holes for one bolt and nut', 5.5, screw('M5x0.8', 'normal'), 5.3, screw('M5x0.8', 'close')],
@@ -93,6 +96,12 @@ describe('two holes joined', () => {
   it('says two threads cannot be drawn together', () => {
     const [note] = notes(joined(plate('Base', 4.2, screw('M5x0.8', 'tapped')), plate('Top', 4.2, screw('M5x0.8', 'tapped'))));
     expect(note.why).toContain('a screw cannot draw two threads together');
+  });
+
+  it('offers a plain hole a self-tapping screw passes through, over its pilot', () => {
+    const assembly = joined(plate('Base', 3.36, tapping), plate('Top', 6));
+    expect(notes(assembly)[0].why).toContain("these don't take the same bolt");
+    expect(notes(takeOffer(assembly, 'Review: make the Top hole Ø4.2 mm, for the ST4.2 screw to pass through'))).toEqual([]);
   });
 
   it('says when no one pin or bolt suits two plain holes', () => {

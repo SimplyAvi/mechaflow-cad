@@ -80,7 +80,7 @@ A row that fails offers its fixes as buttons: **change the screw** to the size t
 - the hole in every part the joints join is resized to the standard size, with the diameter dimension that drives it; each part gets its next revision once, under every component of it and its tree node;
 - the screw, washer and nut are replaced by the library parts of the new size, in the length the stack needs, and moved so the washer and the nut stay against the parts;
 - the drawings are made from the parts, so each hole callout follows; the review lists them (`4× Ø5.5 THRU` becomes `4× Ø6.6 THRU`);
-- screws that share a hole size (an equal constraint, or one part placed twice) are in the same review, so no joint is left behind.
+- screws that share a hole size (an equal constraint, one hole feature with its pattern copies, or one part placed twice) are in the same review, so no joint is left behind.
 
 Accepting does it all as one step and the saved part documents follow, unsaved, when they still hold the shape the assembly pinned. Undo takes the assembly back whole. Threads in a part that is not modeled, such as a motor, are not changed: the review says so.
 
@@ -92,9 +92,9 @@ Not here: the strength of the bolt and of the plastic under its head is the [bol
 
 The Hole panel names the screw a hole is for: a **screw** (socket head or button head cap screw, hex head bolt, pan head machine screw, set screw or self-tapping screw), a **size** (ISO metric coarse and fine, UNC, UNF, or ST tapping), a **length** (or left to suit the joint) and a **strength grade**. The diameter is the standard one for that screw, as a clearance fit (ISO 273 close, medium or free), a tap drill or a self-tapping pilot, and it follows when the size changes. A diameter typed by hand names no screw. A tapped hole is drawn with its thread and called out on the drawing. Add fasteners places the screw the hole names, at its length and grade, and Change the screw keeps the holes' screw kind. The sizes, dimensions and strengths are in `data/standard-components.seed.json`, each with its source; nothing is estimated where a figure is not published.
 
-**Will the screw shear off?** takes a load across the screw, the number of shear planes (read from the walls the hole drills, or chosen) and whether a plane crosses the thread or the plain shank. It answers with the capacity, the share used and the project's required safety factor, and Checks carries the same row for a part on its own. A placed screw is judged with its joint: see the [bolt check](bolt-check.md). In **Standard parts, Check**, a placed screw has the number of planes and where they cross.
+**Will the screw shear off?** takes a load across the screw, the number of shear planes (read from the walls the hole drills, or chosen) and whether a plane crosses the thread or the plain shank. It answers with the capacity, the share used and the project's required safety factor, and Checks carries the same row for a part on its own. A placed screw is judged with its joint: see the [bolt check](bolt-check.md). In **Standard parts, Check**, a placed screw has the number of planes and where they cross. The count read from the joint is the default. A count set higher than the one shown is kept, and every result it bears on says so: "Set to 2 shear planes; the joint shows 1." A Pass that rests on it reads **Pass - read first**.
 
-**New screw** makes a standard screw or bolt as a part of its own, built from the same table, so it can be exported and inserted like any part. Its shape comes from its size alone: nothing is sketched on it, cut from it or added to it, and it has no 2D drawing because it is bought.
+**New screw** makes a standard screw or bolt as a part of its own, built from the same table, so it can be exported and inserted like any part. Its shape comes from its size alone: nothing is sketched on it, cut from it or added to it, and it has no 2D drawing because it is bought. Placed in an assembly it is listed under Buy and checked like a screw from the library.
 
 ## Sizes of joined parts
 
@@ -102,7 +102,7 @@ A [mate](document-schema.md#mates) only lines two axes up. What it joins is also
 
 | Joined | Suits when |
 | --- | --- |
-| Two holes | one pin or one screw takes both: plain holes of one size, two clearance holes of one screw, or a clearance hole with a hole tapped for the same screw. Two tapped holes do not: a screw cannot draw two threads together. An opening that is no screw's hole and over twice the other, such as for a motor's boss, is not the other half of a join. |
+| Two holes | one pin or one screw takes both: plain holes of one size, two clearance holes of one screw, or a clearance hole with a hole tapped for the same screw. A self-tapping screw's pilot suits a plain hole from the screw's diameter to 0.8 mm over it. Two tapped holes do not: a screw cannot draw two threads together. An opening that is no screw's hole and over twice the other, such as for a motor's boss, is not the other half of a join. |
 | Shaft or pin in a hole | the shaft goes in, and in a joint that turns or slides it is not loose by more than a tenth of its diameter |
 | Bearing in a bore | the bore is the bearing's outside diameter (from 0.05 mm under to 0.15 mm over) |
 | Shaft in a bearing | the shaft is the bearing's bore (from 0.1 mm under to 0.02 mm over) |
@@ -111,7 +111,7 @@ When they do not suit, a plain **note** names the mismatch, such as "M4 threaded
 
 ## Sizing a joint
 
-**Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Accepting records the two loads as each screw's `demand`, for the selection check and the bill of materials; nothing else changes. Recorded loads are not updated by the design, but Checks marks them Out of date when it changes. The pass or fail of each joint does not wait for this button: see the [bolt check](bolt-check.md).
+**Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Shear is shared by the planes that cut the screw, as in Checks. A screw with no published strength is named as not checked. Accepting records the two loads as each screw's `demand`, for the selection check and the bill of materials; nothing else changes. Recorded loads are not updated by the design, but Checks marks them Out of date when it changes. The pass or fail of each joint does not wait for this button: see the [bolt check](bolt-check.md).
 
 A joint is the screws that hold the same components: the one each is fastened to, those with a hole it passes through, and a standard part, such as a motor, whose thread its tip reaches.
 

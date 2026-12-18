@@ -19,11 +19,15 @@ import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../preci
 import type { Rebuilt } from '../precision/partSolid';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { add } from '../test/drawingParts';
+import { designNeeds } from '../sourcing/parts';
 import { METRIC } from '../units/units';
 import { itemById } from './catalog';
 import { proposeStandardParts, holesOf, shearPlanesAsDrawn } from './fasteners';
-import { jointsOf, proposeThreadChange } from './joints';
-import { setDemand, setShearPlane } from './part';
+import { bomCsv, billOfMaterials } from './bom';
+import { jointsOf, misfits, proposeThreadChange } from './joints';
+import { setDemand, setShearPlane, standardInstances } from './part';
+import { proposeFastenerSizing } from './sizing';
+import { describeProposal } from '../precision/describeProposal';
 import { holeDiameterMm, screwItemId, stressAreaMm2 } from './standards';
 import { itemFor, sharedView } from './view';
 
@@ -68,6 +72,23 @@ function hinge(standard: HoleStandard) {
   const box = evaluate(part).solid!.faces.flatMap(face => face.normal?.[0] === 1 ? [face.center] : []);
   const [, y] = box.sort((a, b) => b[0] - a[0])[0];
   return { part: screwHole(part, [1, 0, 0], [20, y, 14], standard), y };
+}
+
+/** The design with every made part in PLA, carrying `kg`. */
+function carrying(assembly: AssemblyDocument, kg: number): AssemblyDocument {
+  const pla = materials.find(item => item.materialId === 'mat-pla-generic')!;
+  return {
+    ...assembly, parts: assembly.parts.map(part => isStandardPart(part) ? part : { ...part, material: { materialId: pla.materialId, name: pla.name } }),
+    brief: { statement: 'A bracket', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value: kg, unit: 'kg', provenance: 'user-stated' }] },
+  };
+}
+
+/** Two 80 × 20 plates, 5 mm thick, one on the other, each with a screw hole at every `at` along them. */
+function stacked(lower: HoleStandard, upper: HoleStandard = lower, at: number[] = [10]): AssemblyDocument {
+  const plate = (name: string, standard: HoleStandard) => at.reduce((part, x) => screwHole(part, [0, 0, 1], [x, 10, 5], standard),
+    outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 5));
+  const [base, top] = [plate('Base', lower), plate('Top', upper)];
+  return { ...newAssembly('Stack'), parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, 5] }] };
 }
 
 /** The tongue that sits between the ears. */
@@ -212,15 +233,52 @@ describe('a U-hinge with a standard bolt through both ears', () => {
   });
 
   it('judges the joint the bolt makes across both planes', () => {
-    const { assembly } = hinged();
-    const pla = materials.find(item => item.materialId === 'mat-pla-generic')!;
-    const weighed: AssemblyDocument = {
-      ...assembly, parts: assembly.parts.map(part => isStandardPart(part) ? part : { ...part, material: { materialId: pla.materialId, name: pla.name } }),
-      instances: assembly.instances.map(item => ({ ...item, reference: referenceTo(assembly.parts.find(part => part.versionId === item.reference.versionId)!) })),
-      brief: { statement: 'A hinge', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value: 5, unit: 'kg', provenance: 'user-stated' }] },
-    };
-    const bolt = row(weighed, 'bolt:')!;
+    const bolt = row(carrying(hinged().assembly, 5), 'bolt:')!;
     expect(bolt.figures!.rows.find(item => item.name === 'Screw shear')!.note).toBe('estimated shear rating, 2 shear planes through the thread');
+  });
+
+  it('sizes the bolt across both planes too, so the review agrees with Checks', () => {
+    // 500 kg is 4.9 kN: 7.4 kN with the factor of 1.5, over one plane's 6.8 kN and within two planes' 13.6 kN.
+    const proposed = proposeFastenerSizing(carrying(hinged().assembly, 500), rebuilt);
+    const [review] = pendingProposals(proposed);
+    expect(review.title).toMatch(/1 × M5 within rating/);
+    expect(review.rationale.join(' ')).not.toContain('would carry it');
+  });
+
+  it('warns wherever it judges the bolt when the planes set by hand are more than the joint shows', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked(M5), rebuilt));
+    const [joint] = jointsOf(assembly, sharedView, rebuilt);
+    const loaded = setDemand(assembly, joint.screw.id, { shearN: 5000, safetyFactor: 2 });
+    expect(row(loaded, `rating:${joint.screw.id}`)).toMatchObject({ state: 'fail' });
+
+    const stated = carrying(setShearPlane(loaded, joint.screw.id, { count: 2, through: 'threads' }), 5);
+    const warning = 'Set to 2 shear planes; the joint shows 1.';
+    const rating = row(stated, `rating:${joint.screw.id}`)!;
+    expect(rating).toMatchObject({ state: 'pass', caution: warning });
+    expect(rating.why).toContain(warning);
+    const bolt = row(stated, 'bolt:')!;
+    expect(bolt.caution).toBe(warning);
+    expect(bolt.why).toContain(warning);
+    expect(billOfMaterials(stated, sharedView, rebuilt).lines.find(line => line.category === 'screw')!.check).toContain(warning);
+    expect(pendingProposals(proposeFastenerSizing(stated, rebuilt))[0].rationale.join(' ')).toContain(warning);
+
+    // The count the joint shows needs no warning.
+    const same = setShearPlane(stated, joint.screw.id, { count: 1, through: 'threads' });
+    expect(row(same, 'bolt:')!.caution).toBeUndefined();
+  });
+
+  it('warns on a hole of its own part the same way', () => {
+    const plate = outline('Plate', 'XY', [[0, 0], [30, 0], [30, 20], [0, 20]], 5);
+    const part = screwHole(plate, [0, 0, 1], [15, 10, 5], { ...M5, check: { shearN: 5000, planes: 2, through: 'threads' } });
+    expect(row(part, 'hole-shear:', [{ part, instanceId: null }])).toMatchObject({ state: 'pass', caution: 'Set to 2 shear planes; the hole as drawn shows 1.' });
+  });
+
+  it('says in the review that the hole through the ears changes size, with its drawing', () => {
+    const { assembly } = hinged();
+    const proposed = proposeThreadChange(assembly, [jointsOf(assembly, sharedView, rebuilt)[0].id], 'M6', sharedView, rebuilt);
+    const detail = describeProposal(proposed, pendingProposals(proposed)[0], 'mm').filter(line => /revision/.test(line.text) && line.detail).map(line => line.detail!.map(item => item.text));
+    expect(detail).toHaveLength(2);
+    for (const lines of detail) expect(lines).toEqual(['1 hole: Ø5.5 becomes Ø6.6 mm', 'Its drawing: hole callout Ø5.5 THRU becomes Ø6.6 THRU (mm)']);
   });
 
   it('takes the screw the hole names, and the holes follow a change of size', () => {
@@ -240,5 +298,93 @@ describe('a tapped hole made for a standard screw', () => {
     const tapped = screwHole(plate, [0, 0, 1], [15, 10, 10], { ...M5, fit: 'tapped' });
     expect(evaluate(tapped).solid!.threads).toHaveLength(1);
     expect(evaluate(screwHole(plate, [0, 0, 1], [15, 10, 10], M5)).solid!.threads).toHaveLength(0);
+  });
+});
+
+describe('screws the table lists beside metric coarse', () => {
+  it.each([
+    // ASME B18.21.1 washer thicknesses in inches, and ISO 7089 in millimetres.
+    ['1/4-20 UNC', 'A574', 0.065 * 25.4], ['M10x1.25', '8.8', 2], ['M8x1', '8.8', 1.6],
+  ] as const)('places a %s screw with the washer of its size, which Checks accepts', (thread, grade, thicknessMm) => {
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread, grade }), rebuilt));
+    const [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.washers).toHaveLength(1);
+    expect(joint.washers[0].item.lengthMm).toBeCloseTo(thicknessMm, 2);
+    expect(misfits(joint)).toEqual([]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('changes an inch joint to a metric one', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread: '1/4-20 UNC', grade: 'A574' }), rebuilt));
+    const changed = acceptAll(proposeThreadChange(assembly, [jointsOf(assembly, sharedView, rebuilt)[0].id], 'M6', sharedView, rebuilt));
+    expect(jointsOf(changed, sharedView, rebuilt)[0]).toMatchObject({ thread: 'M6' });
+    expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
+describe('a screw with no published strength', () => {
+  const tapping: HoleStandard = { component: 'screw', type: 'self-tapping', thread: 'ST4.2', lengthMm: null, grade: 'tapping', fit: 'pilot' };
+  /** A Ø4.5 plate screwed down onto a piloted one. */
+  function screwedDown(): AssemblyDocument {
+    const assembly = stacked(tapping), [base, top] = assembly.parts;
+    const open = { ...top, features: top.features.map(feature => {
+      if (feature.kind !== 'hole') return feature;
+      const { standard: _, ...plain } = feature;
+      return { ...plain, diameterMm: 4.5 };
+    }) } as PartDocument;
+    return acceptAll(proposeStandardParts({ ...assembly, parts: [base, open] }, rebuilt));
+  }
+
+  it('is reported not checked, with the parts still without a material', () => {
+    const assembly = screwedDown();
+    const bolt = row({ ...assembly, brief: carrying(assembly, 5).brief }, 'bolt:')!;
+    expect(bolt.state).toBe('not-checked');
+    expect(bolt.title).toContain('ST4.2');
+    expect(bolt.why).toContain('has no published strength');
+    expect(bolt.why).not.toContain('could not run');
+  });
+
+  it('does not stop Size fasteners, which records the load and says it is not checked', () => {
+    const [review] = pendingProposals(proposeFastenerSizing(carrying(screwedDown(), 5), rebuilt));
+    expect(review.title).toMatch(/not checked, no published strength$/);
+    expect(review.rationale.join(' ')).toMatch(/Not checked, no published strength: ST4\.2/);
+    expect(review.changes).toHaveLength(1);
+  });
+});
+
+describe('several screws of one part', () => {
+  it('changes every screw of a patterned hole together, since the hole is one feature', () => {
+    const made = stacked(M5);
+    const patterned = made.parts.map(part => add(part, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 20, count: 4 } }));
+    const instances = made.instances.map((instance, i) => ({ ...instance, reference: referenceTo(patterned[i]) }));
+    const assembly = acceptAll(proposeStandardParts({ ...made, parts: patterned, instances }, rebuilt));
+    const joints = jointsOf(assembly, sharedView, rebuilt);
+    expect(joints).toHaveLength(4);
+    const proposed = proposeThreadChange(assembly, [joints[2].id], 'M6', sharedView, rebuilt);
+    expect(pendingProposals(proposed)[0].title).toMatch(/^Change 4 screws from M5 to M6/);
+    const changed = jointsOf(acceptAll(proposed), sharedView, rebuilt);
+    expect(changed.map(joint => [joint.thread, joint.holes.map(hole => hole.diameterMm)])).toEqual(Array(4).fill(['M6', [6.6, 6.6]]));
+    expect(changed.flatMap(misfits)).toEqual([]);
+  });
+
+  it('keeps the warning of every line when one review places the same screw on several', () => {
+    const assembly = stacked(M5, M5, [10, 50]);
+    const top = assembly.parts[1], second = top.features.at(-1)!.id;
+    const mixed = { ...top, features: top.features.map(feature => feature.id === second ? { ...feature, diameterMm: 6.6, standard: { ...M5, thread: 'M6x1' } } : feature) } as PartDocument;
+    const [screws] = pendingProposals(proposeStandardParts({ ...assembly, parts: [assembly.parts[0], mixed] }, rebuilt));
+    expect(screws.title).toMatch(/^2 × M5/);
+    expect(screws.rationale.join(' ')).toContain('so it does not follow M6 in Top');
+  });
+});
+
+describe('a screw modeled as its own part, placed in an assembly', () => {
+  it('is bought, and can be checked like one from the library', () => {
+    const screw = newScrewPart(firstScrew);
+    const assembly: AssemblyDocument = { ...newAssembly('Loose screw'), parts: [screw], instances: [place(screw, 'screw', true)] };
+    const bom = billOfMaterials(assembly);
+    expect(bom.lines[0]).toMatchObject({ kind: 'standard', made: null });
+    expect(bomCsv(bom).split('\r\n')[1]).toContain(',buy,');
+    expect(standardInstances(assembly).map(entry => entry.item?.itemId)).toEqual(['iso4762-m5x16-8.8']);
+    expect(designNeeds(assembly, [])).toMatchObject({ custom: [], standard: [{ quantity: 1 }] });
   });
 });

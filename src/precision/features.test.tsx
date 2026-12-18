@@ -286,6 +286,27 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(screen.getByLabelText('Screw size')).toHaveValue('M5');
   });
 
+  it('keeps the metric screw a hole is for while the sizes are shown in inches', async () => {
+    await workspace();
+    plate();
+    fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
+    command('Hole');
+    await startFace('Top face');
+    // ISO 273 medium clearance: 3.4 mm for M3 and 6.6 mm for M6; the M5 tap drill is 4.2 mm.
+    for (const [thread, kind, inches] of [['M3', 'holeMm', '0.1339'], ['M5', 'tapMm', '0.1654'], ['M6', 'holeMm', '0.2598']]) {
+      fireEvent.change(screen.getByLabelText('Screw size'), { target: { value: thread } });
+      fireEvent.change(screen.getByLabelText('Hole type'), { target: { value: kind } });
+      expect(screen.getByLabelText('Diameter (in)')).toHaveValue(inches);
+      expect(screen.getByLabelText('Screw')).toHaveValue('socket-head');
+    }
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 3.3 ** 2 * 10, 5));
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(screen.getByLabelText('Screw size')).toHaveValue('M6');
+    expect(screen.getByLabelText('Screw')).toHaveValue('socket-head');
+  });
+
   it('undoes and redoes features as document edits, closing any open editor', async () => {
     await workspace();
     plate();

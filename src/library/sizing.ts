@@ -15,6 +15,8 @@ import type { Rebuilt } from '../precision/partSolid';
 import { componentBounds } from '../precision/useAssembly';
 import { items, type LibraryItem } from './catalog';
 import { holesOf } from './fasteners';
+import { shearLoadings } from './shearPlanes';
+import { acrossPlanes, type ShearLoading } from './standards';
 import { checkSelection, checkText, DEFAULT_SAFETY_FACTOR, type Check } from './selection';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from './loadMark';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -233,22 +235,28 @@ function loadsOf(assembly: AssemblyDocument, joint: Joint, carried: string[], ha
   };
 }
 
-/** The smallest thread whose ratings carry the loads with the same number of screws. */
-function threadThatCarries(axialN: number, shearN: number, safetyFactor: number): string | undefined {
+/** The smallest thread whose ratings carry the loads with the same number of screws, each cut as `loadings` says. */
+function threadThatCarries(axialN: number, shearN: number, safetyFactor: number, loadings: ShearLoading[]): string | undefined {
   return items.filter(item => item.category === 'screw')
-    .find(item => checkSelection(item, { safetyFactor, axialN, shearN }).verdict === 'within')?.thread;
+    .find(item => loadings.every(loading => checkSelection(acrossPlanes(item, loading), { safetyFactor, axialN, shearN }).verdict === 'within'))?.thread;
 }
 
-const worstOf = (checks: Check[]) => checks.reduce((worst, check) => check.utilization! > worst.utilization! ? check : worst);
+/** The check nearest its rating. One with no rating counts only where none has one. */
+const worstOf = (checks: Check[]) => checks.reduce((worst, check) => (check.utilization ?? -1) > (worst.utilization ?? -1) ? check : worst);
 /** Rounded up: a recorded load must not read lower than what was worked out. */
 const up = (value: number) => Math.ceil(value * 10 - 1e-9) / 10;
 
-function sizeJoint({ joint, carried, load }: JointAnalysis, assembly: AssemblyDocument, names: Map<string, string>, groupId: string, id: string, library: LibraryView): Proposal | null {
+/** Where a rating came from, after the sentence that compares with it. */
+const sourceText = ({ rating }: Check, library: LibraryView): string =>
+  rating ? ` ${rating.quantity === 'shearN' && rating.derived ? 'Estimate from ' : ''}${library.source(rating.sourceId)?.issuingBody ?? ''}.` : '';
+
+function sizeJoint({ joint, carried, load }: JointAnalysis, assembly: AssemblyDocument, names: Map<string, string>, groupId: string, id: string, library: LibraryView, loadingOf: (instance: AssemblyInstance) => ShearLoading): Proposal | null {
   const axialN = up(load.axialN), shearN = up(load.shearN);
   const results = joint.screws.map(screw => {
     const before = screw.instance.demand;
     const demand: InstanceDemand = { ...before, safetyFactor: before?.safetyFactor ?? DEFAULT_SAFETY_FACTOR, axialN, shearN };
-    return { screw, demand, result: checkSelection(screw.item, demand) };
+    const loading = loadingOf(screw.instance);
+    return { screw, demand, loading, result: checkSelection(acrossPlanes(screw.item, loading), demand) };
   });
   const changes: AssemblyChange[] = results
     .filter(({ screw, demand }) => screw.instance.demand?.axialN !== demand.axialN || screw.instance.demand?.shearN !== demand.shearN)
@@ -258,26 +266,28 @@ function sizeJoint({ joint, carried, load }: JointAnalysis, assembly: AssemblyDo
   const checksOf = (quantity: 'axialN' | 'shearN') => worstOf(results.flatMap(({ result }) => result.checks.filter(check => check.quantity === quantity)));
   const tension = checksOf('axialN'), shear = checksOf('shearN');
   const over = results.some(({ result }) => result.verdict === 'over');
+  const unrated = results.filter(({ result }) => result.checks.some(check => check.state === 'no-rating')).map(({ screw }) => screw.instance.name);
   const partly = load.unweighed.length > 0 || load.unresisted.length > 0;
   const count = joint.screws.length;
   const threads = [...new Set(joint.screws.map(screw => screw.item.thread!))];
   // The side that holds is named first, then what hangs on it.
   const where = [...joint.members].sort((a, b) => Number(carried.includes(a)) - Number(carried.includes(b)))
     .map(member => names.get(member)).join(' – ');
-  const bigger = over ? threadThatCarries(axialN, shearN, Math.max(...results.map(({ demand }) => demand.safetyFactor))) : undefined;
+  const bigger = over ? threadThatCarries(axialN, shearN, Math.max(...results.map(({ demand }) => demand.safetyFactor)), results.map(({ loading }) => loading)) : undefined;
   const replaced = joint.screws.some(screw => screw.instance.demand?.axialN !== undefined || screw.instance.demand?.shearN !== undefined);
 
   return {
     id, status: 'pending', requires: [],
-    title: `${where}: ${count} × ${threads.join(' and ')} ${over ? 'over rating' : partly ? 'within rating for the load known' : 'within rating'}`,
+    title: `${where}: ${count} × ${threads.join(' and ')} ${over ? 'over rating' : unrated.length ? 'not checked, no published strength' : partly ? 'within rating for the load known' : 'within rating'}`,
     source: { recipeId: SIZING_RECIPE, recipeVersion: 1, groupId, prompt: null, parameters: [] },
     rationale: [
       `Carried: ${[load.weighed.length ? `${listed(load.weighed)}, ${mass(load.kg - (load.payload?.kg ?? 0))}` : '',
         load.payload ? `the ${load.payload.text} payload of the brief, taken to act at the farthest point of what is carried` : ''].filter(Boolean).join('; plus ')}. Weight ${amount(load.force)} N.`,
       `Worst pose, since gravity can act in any direction: ${amount(load.bending / 1000)} N·m bending and ${amount(load.twisting / 1000)} N·m twisting about the center of the screws${
         load.motors.length ? `, including ${load.motors.map(motor => motor.text).join(' and ')}` : ''}.`,
-      `Tension, each screw: ${checkText(tension)} ${library.source(tension.rating!.sourceId)?.issuingBody ?? ''}.`,
-      `Shear, each screw: ${checkText(shear)} ${shear.rating!.derived ? 'Estimate from ' : ''}${library.source(shear.rating!.sourceId)?.issuingBody ?? ''}.`,
+      `Tension, each screw: ${checkText(tension)}${sourceText(tension, library)}`,
+      `Shear, each screw: ${checkText(shear)}${sourceText(shear, library)}`,
+      ...unrated.length ? [`Not checked, no published strength: ${listed(unrated)}.`] : [],
       ...bigger ? [`With this pattern ${bigger} screws would carry it. The holes would have to change too.`] : [],
       ...over && !bigger ? ['No screw size in the library carries it with this pattern. Add screws or spread them further apart.'] : [],
       ...load.unweighed.length ? [`Left out of the load, mass unknown: ${listed(load.unweighed)}.`] : [],
@@ -353,10 +363,11 @@ export function proposeFastenerSizing(assembly: AssemblyDocument, rebuilt?: Rebu
   const { sized: analyses, unsized, names } = analyzeFasteners(assembly, rebuilt, library);
   const skipped = new Set(unsized.map(item => item.reason));
   const groupId = identity();
+  const loadingOf = shearLoadings(assembly, library, rebuilt);
   const proposals: Proposal<AssemblyChange>[] = [];
   let sized = 0;
   analyses.forEach((analysis, i) => {
-    const proposal = sizeJoint(analysis, assembly, names, groupId, `${groupId}:joint-${i + 1}`, library) as Proposal<AssemblyChange> | null;
+    const proposal = sizeJoint(analysis, assembly, names, groupId, `${groupId}:joint-${i + 1}`, library, loadingOf) as Proposal<AssemblyChange> | null;
     if (proposal) proposals.push(proposal);
     else sized++;
   });

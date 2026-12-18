@@ -276,18 +276,16 @@ function nutItem(designation: string): LibraryItem | undefined {
   });
 }
 
-function washerItem(designation: string): LibraryItem | undefined {
-  const size = threadSize(designation);
-  if (!size) return undefined;
-  const inch = seriesOf(designation) === 'inch';
-  const found = ((inch ? data.inch.washersIn : data.metric.washers) as Record<string, number[]>)[sizeKey(designation)];
+/** A washer of a nominal size, `M10` or `1/4`: the pitch of the screw through it does not matter. */
+function washerItem(key: string): LibraryItem | undefined {
+  const inch = key in data.inch.washersIn;
+  const found = ((inch ? data.inch.washersIn : data.metric.washers) as Record<string, number[]>)[key];
   if (!found) return undefined;
   const [hole, outer, height] = found.map(value => round(value * (inch ? INCH_MM : 1)));
   const geometry: PrimitiveFeature = { kind: 'stack', baseMm: 0, sections: [{ shape: 'circle', sizeMm: outer, boreMm: hole, lengthMm: height }] };
-  const key = sizeKey(designation);
   return factsWithMass({
     itemId: `washer~${key}`, version: '1.0.0', category: 'washer', name: `${key} plain washer`,
-    designation: `${inch ? 'ASME B18.21.1' : 'ISO 7089'} ${key}`, thread: threadKey(designation), lengthMm: height,
+    designation: `${inch ? 'ASME B18.21.1' : 'ISO 7089'} ${key}`, thread: key, lengthMm: height,
     facts: [['Hole', `Ø${hole} mm`], ['Outside', `Ø${outer} mm`], ['Thickness', `${height} mm`]],
     geometry, color: STEEL, ratings: [], price: null, mass: estimatedMass(volumeOf(geometry)),
     sourceIds: [inch ? 'fasten-b18211-11' : 'eu-iso7089', 'mechaflow-estimate'],
@@ -309,7 +307,7 @@ export const nutItemId = (designation: string): string | undefined => {
 };
 export const washerItemId = (designation: string): string | undefined => {
   if (seriesOf(designation) === 'metric' && seeded.washers.sizes.some(size => size.thread === sizeKey(designation))) return `iso7089-${sizeKey(designation).toLowerCase()}`;
-  return washerItem(designation)?.itemId;
+  return washerItem(sizeKey(designation))?.itemId;
 };
 
 /** The reference an id made here, or by the priced socket head table, stands for. */
@@ -333,14 +331,16 @@ export function standardItem(itemId: string): LibraryItem | undefined {
   const reference = prefix === 'screw' ? screwOfItemId(itemId) : undefined;
   const item = reference ? screwItem(reference)
     : prefix === 'nut' ? nutItem(designation)
-      : prefix === 'washer' ? washerItem(designationOfKey(designation) ?? '') : undefined;
+      : prefix === 'washer' ? washerItem(designation) : undefined;
   if (prefix === 'screw' || prefix === 'nut' || prefix === 'washer') made.set(itemId, item);
   return item;
 }
 
+/** The planes a screw is judged across. `caution` is what to read before trusting the count. */
+export interface ShearLoading { count: number; through: ShearPlane['through']; caution?: string }
 /** A screw as it is loaded here: its shear rating across `count` planes, through the thread or the plain shank.
  * One plane through the thread is the screw as listed. */
-export function acrossPlanes(item: LibraryItem, count: number, through: ShearPlane['through']): LibraryItem {
+export function acrossPlanes(item: LibraryItem, { count, through, caution }: ShearLoading): LibraryItem {
   const reference = screwOfItemId(item.itemId);
   if (!reference || count === 1 && through === 'threads') return item;
   const each = shearPerPlaneN(reference, through);
@@ -350,6 +350,7 @@ export function acrossPlanes(item: LibraryItem, count: number, through: ShearPla
     ratings: item.ratings.map(rating => rating.quantity === 'shearN' ? {
       ...rating, limit: each * count, label: `Shear across ${count} ${count === 1 ? 'plane' : 'planes'}, estimated`,
       basis: `${count} shear ${count === 1 ? 'plane' : 'planes'}, each: ${shearBasis(reference, through)}`,
+      ...caution && { caution },
     } : rating),
   };
 }

@@ -1,18 +1,18 @@
 /* The screw a hole is made for, or a screw modeled as its own part: kind, size, length and grade from the
  * standard's table, and whether it would shear off under a load stated across it. */
 import { useContext, useState } from 'react';
-import { lengthFromMm } from '../lib/visualAuthoring';
 import { shearSentence } from '../library/bolts';
 import { shearPlanesAsDrawn } from '../library/fasteners';
+import { planesCaution } from '../library/shearPlanes';
 import { clearanceThread, tappingThread } from '../library/holeSizes';
 import {
   designationOfKey, fitLabels, fitsOfType, followsStandard, gradesOfType, holeDiameterMm, isThreadedFit, lengthsOf, lengthText,
   referenceFor, screwDims, screwTypeIds, screwTypes, shearPerPlaneN, standardName, threadKey, threadsOfType, type ThreadInfo,
 } from '../library/standards';
-import { typedLength } from '../units/typedLength';
+import { lengthFieldText } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
 import type { HoleFit, HoleStandard, ScrewGrade, ScrewType } from './documents';
-import type { FeatureDraft } from './featureDraft';
+import { draftDiameter, type FeatureDraft } from './featureDraft';
 import { SafetyFactorContext } from './safetyFactorContext';
 import type { Modeling } from './useModeling';
 
@@ -42,7 +42,7 @@ type HoleDraft = Extract<FeatureDraft, { kind: 'hole' }>;
 /** A hole by type and screw size, which fill the diameter in and name the screw it is for. A diameter typed by hand is its own size. */
 export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: HoleDraft }) {
   const { units, editor } = modeling;
-  const diameterMm = typedLength(draft.diameter, units);
+  const diameterMm = draftDiameter(draft, units);
   const standard = draft.standard && followsStandard(diameterMm, draft.standard) ? draft.standard : null;
   // A hole made before screws were named reads its size back from the diameter.
   const clearance = clearanceThread(diameterMm), tapping = tappingThread(diameterMm);
@@ -51,7 +51,7 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
   const fit = standard?.fit ?? (fitsOfType(type).includes(wanted) ? wanted : fitsOfType(type)[0]);
   const size = standard ? threadKey(standard.thread) : (isThreadedFit(wanted) ? tapping : clearance) ?? '';
   const kind = fit === 'pilot' ? 'pilot' : fit === 'tapped' ? 'tapMm' : 'holeMm';
-  const inUnits = (mm: number) => String(Number(lengthFromMm(mm, units).toFixed(4)));
+  const inUnits = (mm: number) => lengthFieldText(mm, units);
 
   /** Name a screw, and size the hole to it. */
   const make = (next: { type?: ScrewType; thread?: string; fit?: HoleFit; grade?: ScrewGrade; lengthMm?: number | null }) => {
@@ -130,6 +130,7 @@ function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: H
   // The walls the hole already drills say how many planes would cut the screw.
   const counted = part && draft.id && modeling.finished ? shearPlanesAsDrawn(part, draft.id, () => ({ solid: modeling.finished!, revision: '' })) : 1;
   const planes = check?.planes ?? counted, through = check?.through ?? 'threads';
+  const caution = planesCaution(check?.planes, counted, 'the hole as drawn');
   const capacity = shearPerPlaneN(standard, through);
   const read = text.trim() ? units.read('force', text, check?.shearN) : null;
   const load = read?.ok && read.value >= 0 && read.value <= 1e9 ? read.value : null;
@@ -165,6 +166,7 @@ function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: H
         </select>
       </label>
     </div>
+    {caution && <p className="panel-note">{caution}</p>}
     {capacity === undefined
       ? <p className="panel-note">No strength is published for this screw, so it is never called strong enough.</p>
       : load !== null && load > 0

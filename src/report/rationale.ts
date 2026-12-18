@@ -6,7 +6,7 @@
 import { trustLabels } from '../analysis/registry';
 import { analyzeDesign, type DesignAnalyses } from '../analysis/run';
 import { requirementText } from '../intent/brief';
-import { asLoaded } from '../library/bolts';
+import { asLoaded } from '../library/shearPlanes';
 import { billOfMaterials } from '../library/bom';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';

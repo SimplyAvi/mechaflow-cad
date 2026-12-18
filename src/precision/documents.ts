@@ -309,6 +309,9 @@ export const USER_LIBRARY_ID = 'mechaflow-user';
 /** Bought off the shelf: a standard library part, or one a template still wants chosen. */
 export const isStandardPart = (part: { source: PartSource }): boolean =>
   part.source.kind === 'library' && part.source.libraryId !== USER_LIBRARY_ID;
+/** Bought rather than made: a standard part, or a standard screw modeled as its own part. */
+export const isBought = (part: Pick<PartDocument, 'source' | 'features'>): boolean =>
+  isStandardPart(part) || part.features.some(feature => feature.kind === 'fastener');
 export type PrintProcess = 'fdm' | 'sla' | 'sls';
 export type MachinedProcess = 'cnc-milling' | 'sheet-metal';
 export type MoldProcess = 'sand-casting' | 'injection-molding';

@@ -44,6 +44,8 @@ export interface Rating {
   label: string;
   /** Where the figure comes from and what it does not cover. */
   basis: string;
+  /** What to read before trusting a figure that rests on something set by hand. */
+  caution?: string;
   sourceId: string;
   /** Worked out here from published figures rather than published itself. */
   derived?: boolean;

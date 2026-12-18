@@ -7,7 +7,7 @@ import { lengthFieldText, typedLength } from '../units/typedLength';
 import type {
   EdgeReference, FaceReference, HoleStandard, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, RevolveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
-import { followsStandard, screwName } from '../library/standards';
+import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
 import type { PlaneFrame, Vec3 } from './model';
 import { featureName, openSketch } from './partAuthoring';
 import { partMiddle } from './partSolid';
@@ -149,6 +149,13 @@ export function cutsBackward(part: PartDocument, sketch: PartFeature | undefined
   return [0, 1, 2].reduce((sum, i) => sum + (middle[i] - frame.origin[i]) * frame.n[i], 0) < -1e-6;
 }
 
+/** The diameter a hole panel holds, in millimetres. Left as the named screw filled it in, it is that screw's
+ * exact size, whatever the display rounded it to. */
+export function draftDiameter({ diameter, standard }: Pick<Extract<FeatureDraft, { kind: 'hole' }>, 'diameter' | 'standard'>, units: AuthoringUnit, original?: number): number {
+  const wanted = standard ? holeDiameterMm(standard) : undefined;
+  return typedLength(diameter, units, wanted !== undefined && diameter.trim() === lengthFieldText(wanted, units) ? wanted : original);
+}
+
 /** The feature a complete draft describes. Throws what is still missing. */
 export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit, frames: ReadonlyMap<string, PlaneFrame>): AuthoredFeature {
   const existing = part.features.find((feature): feature is AuthoredFeature => feature.id === draft.id);
@@ -165,11 +172,11 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     if (!(angleDeg >= 1 && angleDeg <= 360)) throw Error('Enter an angle from 1 to 360 degrees.');
     return { ...base, kind: 'revolve', sketchId: draft.sketchId, axisId: draft.axisId, angleDeg };
   }
-  const positive = (value: string, what: string, original?: number) => {
-    const result = length(value, original);
+  const within = (result: number, what: string) => {
     if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
     return result;
   };
+  const positive = (value: string, what: string, original?: number) => within(length(value, original), what);
   const signed = (value: string, what: string, original?: number) => {
     const result = length(value, original);
     if (!Number.isFinite(result) || Math.abs(result) > 100000) throw Error(`Enter ${what}.`);
@@ -190,7 +197,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => length(value, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    const diameterMm = positive(draft.diameter, 'a diameter', held?.diameterMm);
+    const diameterMm = within(draftDiameter(draft, units, held?.diameterMm), 'a diameter');
     // A diameter typed by hand is its own size, and names no screw.
     const standard = draft.standard && followsStandard(diameterMm, draft.standard)
       ? { ...draft.standard, ...draft.check && (draft.check.shearN > 0 || draft.check.planes !== null) && { check: draft.check } } : undefined;

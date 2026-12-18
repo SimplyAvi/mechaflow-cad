@@ -197,8 +197,9 @@ function reaches(box: Extent, hole: Hole): boolean {
 }
 
 /** The holes that change together when one is resized: itself, and the circles of its sketch it is
- * constrained equal to. */
+ * constrained equal to. A hole feature is one hole however many walls and copies it has. */
 export function holeGroup(part: PartDocument, ref: HoleRef): HoleRef[] {
+  if (ref.kind === 'hole') return [{ kind: 'hole', featureId: ref.featureId }];
   if (ref.kind !== 'circle') return [ref];
   const sketch = part.features.find((item): item is SketchFeature => item.kind === 'sketch' && item.id === ref.sketchId);
   if (!sketch) return [ref];
@@ -420,7 +421,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     return { direction: upward(direction), foot: at.clone().addScaledVector(upward(direction), -at.dot(upward(direction))) };
   });
   const nameOf = (instanceId: string) => assembly.instances.find(item => item.id === instanceId)!.name;
-  interface Group { choice: Choice; seats: Seat[]; nutSeats: Seat[]; grips: number[]; holes: JointMemory['holes'][]; lone: number }
+  interface Group { choice: Choice; seats: Seat[]; nutSeats: Seat[]; grips: number[]; why: string[]; holes: JointMemory['holes'][]; lone: number }
   const groups = new Map<string, Group>();
   const unmatched = new Map<number, number>();
   let fitted = 0;
@@ -437,7 +438,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     if (!choice) continue;
     const { screw, nut, clearance, tap, direction, low, high, grip } = choice;
     const key = `${screw.itemId}:${Boolean(tap)}`;
-    const group = groups.get(key) ?? { choice, seats: [], nutSeats: [], grips: [], holes: [], lone: 0 };
+    const group = groups.get(key) ?? { choice, seats: [], nutSeats: [], grips: [], why: [], holes: [], lone: 0 };
     const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
     // The parts the head and the nut bear on: the outermost ones at each end.
     const flipped = direction !== line.direction;
@@ -446,7 +447,9 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       : span.low < found.low ? span : found).instanceId;
     group.seats.push(seat(high, clearance.length ? outer('high') : tap!.instanceId));
     if (nut) group.nutSeats.push(seat(low - nut.lengthMm!, outer('low')));
-    group.grips.push(grip);
+    // A line that names its screw says why; one read from its diameters is explained by the sizes.
+    if (choice.why.length) group.why.push(...choice.why.filter(text => !group.why.includes(text)));
+    else group.grips.push(grip);
     // The holes it passes through, and the one it threads into, are the joint's.
     const held = [...clearance, ...tap ? [tap] : []];
     group.holes.push(held.map(span => ({ instanceId: span.instanceId, ref: span.ref })));
@@ -468,8 +471,8 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     working = { ...working, instances: [...working.instances, ...changes.flatMap(change => change.collection === 'instances' ? [change.after!] : [])] };
     return changes;
   };
-  return [...groups.values()].flatMap(({ choice, seats, nutSeats, grips, holes, lone }, i) => {
-    const { thread, screw, washer, nut, tap, why } = choice;
+  return [...groups.values()].flatMap(({ choice, seats, nutSeats, grips, why, holes, lone }, i) => {
+    const { thread, screw, washer, nut, tap } = choice;
     const id = `${groupId}:screws-${i + 1}`, count = seats.length;
     const nutId = `${groupId}:nuts-${i + 1}`;
     const screwIdAt = (k: number) => `${id}-${screw.itemId}-${k + 1}`;
@@ -484,12 +487,12 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     const designation = designationOfKey(thread);
     const long = designation && seriesOf(designation) === 'inch' ? lengthText(designation, screw.lengthMm!) : String(screw.lengthMm);
     const title = `${count} × ${thread} × ${long} screw${plural}${washer ? ` with washer${plural}` : ''}`;
-    const basis = why.length ? why : [
-      `Standard ${screw.designation} for ${count} ${holeSizes[thread].holeMm} mm clearance hole${plural}, the ISO 273 medium size for ${thread}.`,
+    const basis = [...why, ...!grips.length ? [] : [
+      `Standard ${screw.designation} for ${grips.length} ${holeSizes[thread].holeMm} mm clearance hole${grips.length === 1 ? '' : 's'}, the ISO 273 medium size for ${thread}.`,
       tap
         ? `It threads into the ${holeSizes[thread].tapMm} mm tapping hole behind. The tapped thread is not modeled.`
         : `The length leaves at least ${holeSizes[thread].screwMm} mm past ${tidy(Math.max(...grips))} mm of washer and parts, for a nut.`,
-    ];
+    ]];
     const screws = proposal(id, groupId, title, [
       ...basis,
       ...!lone ? [] : lone === count
