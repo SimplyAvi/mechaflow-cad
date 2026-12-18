@@ -116,7 +116,7 @@ An automated change is never written straight into a document. It is added to th
 - `requires`: ids of earlier proposals that must be accepted first
 - `changes`: the diff. Each names a `collection` and holds the whole record `before` and `after`; no `before` adds it, no `after` removes it. A part proposes `features`, `ports`, `body`, and for [fabrication](fabrication.md) `manufacturing`, `fabrication` and `decisions`; an assembly proposes `parts`, `instances`, `mates` and `nodes`; either proposes `studyLoads` and `studyFixtures`, which also name the `studyId` they belong to
 
-Accepting applies the changes if the document still matches every `before`. Undoing an accepted proposal restores them if it still matches every `after`. Both are decisions recorded in the document, so they survive a reload.
+Accepting applies the changes if the document still matches every `before`. Undoing an accepted proposal restores them if it still matches every `after`. Both are decisions recorded in the document, so they survive a reload. The proposal of a [system tree](#system-tree) node also records the standard part chosen for it, as it was placed, and the mate it was snapped with then, so undoing it takes the part and that mate away. The mate leaves the proposal when it is deleted, or on accepting again if what it joined has gone.
 
 Proposals do not depend on how a request was captured. The recipes in `src/precision/recipes.ts` turn a sentence into proposals today, and anything else that can build these records can feed the same queue. `src/precision/proposals.ts` holds the queue rules.
 
