@@ -123,6 +123,18 @@ describe('pinned copies', () => {
     expect(text(memory.files.get(path)!)).toBe('{}');
   });
 
+  it('pins a copy again when a page went away before the first one was written', async () => {
+    const { id, directory } = await newWorkspace();
+    await save(directory, insertItem(newAssembly('Arm'), SCREW));
+    // The browser makes the file before it fills it: a reload right after Save leaves it empty, with no manifest entry.
+    const bytes = recordBytes(standardRecord(SCREW)!);
+    await directory.write(`dependencies/${await sha256(bytes)}/part.json`, new Uint8Array(), null);
+    expect(await syncProject(id, directory)).toMatchObject({ missing: [] });
+    const [pin] = await readPins(directory);
+    expect(pin).toMatchObject({ problem: null, record: { itemId: SCREW } });
+    expect(await sha256((await directory.read(pin.asset.path))!)).toBe(await sha256(bytes));
+  });
+
   it('says what is missing when nothing holds the version', async () => {
     const { id, directory } = await newWorkspace();
     await save(directory, assemblyOf('Arm', partFromRecord(earlierScrew())));

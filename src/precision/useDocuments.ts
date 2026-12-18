@@ -311,7 +311,15 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     rename(name: string) {
       const next = name.trim();
       if (!active || !next || next === active.file.document.name) return;
-      this.apply(editDocument(active.file.document, draft => { draft.name = next; }), 'Rename');
+      // Renamed as the document is now, not as this page last drew it: a change made since, such as the
+      // user's 3D printing choice put on a part just made, is kept.
+      changed();
+      setTabs(current => current.map(tab => {
+        if (idOf(tab) !== idOf(active)) return tab;
+        const file = fileWith(tab, editDocument(tab.file.document, draft => { draft.name = next; }));
+        return file === tab.file ? tab : { ...tab, file, history: record(tab.history, 'Rename', tab.file.document) };
+      }));
+      setNotice('');
     },
     async openSaved(id: string) {
       changed();
