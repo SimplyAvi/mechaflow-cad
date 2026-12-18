@@ -3,14 +3,14 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import { saveDocument } from './documentFile';
-import { newPart, type PartDocument } from './documents';
+import { insertPart, newAssembly, newPart, type PartDocument } from './documents';
 import { createGeometry, type SolidPart } from './model';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
 import { bestSnap, dropOnto, placeTarget, targetsOfMesh, type Target } from './snap';
 import type { DragJoint } from './jointDrag';
-import type { JointValues } from './mates';
+import { addMate, type JointValues } from './mates';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(), setGhosts: vi.fn(),
@@ -320,6 +320,83 @@ describe('dragging and mating parts', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
     expect(linkAt(linkId)).toEqual(start);
+  });
+
+  it('says a range a full turn or more wide turns freely, and saves no limit', async () => {
+    const { linkId, baseId } = await workspace();
+    events().onDragStart(linkId);
+    const moving: Target = { instanceId: linkId, kind: 'round', triangles: [], center: [80, 0, 0], axis: [0, 0, 1], radiusMm: 4, lengthMm: 7, hole: true };
+    const shaft: Target = { instanceId: baseId, kind: 'round', triangles: [], center: [0, 0, 20], axis: [0, 0, 1], radiusMm: 4, lengthMm: 16, hole: false };
+    act(() => events().onFreeDrag(linkId, { translation: [-80, 0, 20], snap: dropOnto([moving], shaft) }));
+    act(() => events().onDragEnd(true, { x: 5, y: 5 }));
+    fireEvent.click(chip().getByRole('button', { name: 'Set range by dragging' }));
+    const still: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
+    const drag = (rz: number) => {
+      events().onDragStart(linkId);
+      act(() => events().onSelect(linkId));
+      act(() => events().onDrag(linkId, { ...still, rz }));
+      act(() => events().onDragEnd(true));
+    };
+    drag(0.5);
+    // The second stop carries on from the first: 400 degrees round is more than a turn.
+    drag(400 * Math.PI / 180);
+    const bar = within(screen.getByRole('group', { name: 'Joint range' }));
+    expect(bar.getByRole('status')).toHaveTextContent('Revolute 1 turns freely: the stops are a full turn or more apart.');
+    expect(bar.getByRole('status')).not.toHaveTextContent(/goes from/);
+    expect(screen.getByRole('textbox', { name: 'Rotation limit minimum' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Rotation limit maximum' })).toHaveValue('');
+  });
+
+  it('offers no range drag for a joint that closes a loop, so parts stay draggable', async () => {
+    const memory = memoryProject(), documents = new SavedDocuments(memory.directory);
+    let assembly = insertPart(insertPart(newAssembly('Looped'), bar('Base')), bar('Link'), [0, 30, 0]);
+    const [baseId, linkId] = assembly.instances.map(instance => instance.id);
+    assembly = addMate(assembly, { kind: 'slider', axis: 'X', limits: null, base: { instanceId: baseId, anchorId: 'center' }, moving: { instanceId: linkId, anchorId: 'center' } }).assembly;
+    // A second slider between the same two parts, as a loaded file can have it.
+    assembly.mates.push({ ...structuredClone(assembly.mates[0]), id: 'extra', name: 'Extra slider' });
+    await documents.save(saveDocument(assembly), null);
+    render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
+    await screen.findByRole('button', { name: /^Switch project/ });
+    await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
+    command('Open…');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Open a document' })).getByRole('button', { name: /^Looped/ }));
+    await screen.findByRole('navigation', { name: 'Feature tree' });
+    for (const name of [/^Slider 1/, /^Extra slider/]) {
+      fireEvent.click(tree().getByRole('button', { name }));
+      const panel = within(screen.getByRole('region', { name: 'Selected mate' }));
+      expect(panel.queryByRole('button', { name: 'Set range by dragging' })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
+    expect(events().onDragHover(linkId)).toBe(true);
+  });
+
+  it('stacks a picked hole end to end on a picked hole, rather than one plate through the other', async () => {
+    const { linkId, baseId } = await workspace();
+    const before = [...linkAt(linkId)];
+    command('Mate');
+    const under: Target = { instanceId: baseId, kind: 'round', triangles: [], center: [0, 0, 20], axis: [0, 0, 1], radiusMm: 4, lengthMm: 16, hole: true };
+    const over: Target = { instanceId: linkId, kind: 'round', triangles: [], center: [5, 3, 22], axis: [0, 0, 1], radiusMm: 4, lengthMm: 7, hole: true };
+    act(() => events().onMatePick(over, { x: 10, y: 10 }));
+    act(() => events().onMatePick(under, { x: 20, y: 20 }));
+    expect(chip().getByRole('radio', { name: 'Turns about this hole' })).toBeChecked();
+    // On the axis, the two hole centres half of 7 mm plus half of 16 mm apart: 11.5 mm, face to face.
+    const [x, y, z] = linkAt(linkId);
+    expect([x, y]).toEqual([expect.closeTo(before[0] - 5, 3), expect.closeTo(before[1] - 3, 3)]);
+    expect(z).toBeCloseTo(before[2] + 20 + 11.5 - 22, 3);
+  });
+
+  it('stacks a hole dropped onto a hole end to end, rather than one plate through the other', async () => {
+    const { linkId, baseId } = await workspace();
+    const before = [...linkAt(linkId)];
+    events().onDragStart(linkId);
+    const under: Target = { instanceId: baseId, kind: 'round', triangles: [], center: [0, 0, 20], axis: [0, 0, 1], radiusMm: 4, lengthMm: 16, hole: true };
+    const over: Target = { instanceId: linkId, kind: 'round', triangles: [], center: [5, 3, 22], axis: [0, 0, 1], radiusMm: 4, lengthMm: 7, hole: true };
+    act(() => events().onFreeDrag(linkId, { translation: [0, 0, 0], snap: dropOnto([over], under) }));
+    act(() => events().onDragEnd(true, { x: 5, y: 5 }));
+    expect(chip().getByRole('radio', { name: 'Turns about this hole' })).toBeChecked();
+    const [x, y, z] = linkAt(linkId);
+    expect([x, y]).toEqual([expect.closeTo(before[0] - 5, 3), expect.closeTo(before[1] - 3, 3)]);
+    expect(z).toBeCloseTo(before[2] + 20 + 11.5 - 22, 3);
   });
 
   it('opens a menu from the part itself to anchor it, and from the keyboard', async () => {

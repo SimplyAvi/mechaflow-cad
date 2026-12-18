@@ -7,7 +7,7 @@ import { isLibraryPart } from '../library/part';
 import { insertPart, referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
-import { atStop, ghostsAt, movedBy, rangeDof, sameStop, withRange, type GhostPose } from './jointRange';
+import { atStop, fullTurn, ghostsAt, movedBy, rangeDof, rangeJoint, sameStop, withRange, type GhostPose } from './jointRange';
 import type { FreeMove } from './SceneController';
 import { choiceLabel, choicesFor, jointChoices, jointInput, jointSentence, type JointChoice, type PickedPair } from './pickedJoint';
 import { fitTargets, type Target } from './snap';
@@ -203,10 +203,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   /** The joint whose range is being dragged, when this component is one it moves. */
   const rangeDrag = (instanceId: string): { joint: Joint; drag: DragJoint; dof: Dof } | null => {
     if (!stopping) return null;
-    const joint = mateTree(stopping.on).joints.find(item => item.mate.id === stopping.mateId);
-    const dof = joint && rangeDof(joint.mate);
-    if (!joint || !dof || !movedBy(stopping.on, stopping.mateId).has(instanceId)) return null;
-    return { joint, dof, drag: { dofs: [dof], ...jointFrame(stopping.on, joint) } };
+    const found = rangeJoint(stopping.on, stopping.mateId);
+    if (!found || !movedBy(stopping.on, stopping.mateId).has(instanceId)) return null;
+    return { ...found, drag: { dofs: [found.dof], ...jointFrame(stopping.on, found.joint) } };
   };
 
   /** Join what was picked or dropped, with the inferred joint, and offer the others. */
@@ -249,7 +248,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       choices: choicesFor(joined.pair.base.kind).map(choice => ({ choice, label: choiceLabel(choice, joined.pair.base) })),
       text: sentence(joined.before, joined.pair, joined.choice),
       hint: jointChoices[joined.choice].hint,
-      canRange: assembly.mates.some(mate => mate.id === joined.mateId && rangeDof(mate) !== null),
+      canRange: rangeJoint(assembly, joined.mateId) !== null,
     } : null,
     /** Make the joint just made another one of its choices, as the same step. */
     chooseJoint(choice: JointChoice) {
@@ -264,17 +263,20 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
 
     /** The range being set by dragging, or just set; null otherwise. */
     ranging: range && (() => {
-      const joint = mateTree(range.on).joints.find(item => item.mate.id === range.mateId);
-      const dof = joint && rangeDof(joint.mate);
-      return joint && dof ? {
+      const found = rangeJoint(range.on, range.mateId);
+      if (!found) return null;
+      const { joint, dof } = found, [first, second] = range.stops;
+      return {
         mateId: range.mateId, mateName: joint.mate.name, partName: placeName(range.on, joint.childId), childId: joint.childId,
-        dof, stops: range.stops, problem: range.problem,
-      } : null;
+        dof, stops: range.stops, problem: range.problem, free: second !== undefined && fullTurn(dof, first, second),
+      };
     })(),
+    /** Whether a joint's range can be set by dragging: it only turns or slides and does not close a loop. */
+    canRange: (mateId: string) => assembly !== undefined && rangeJoint(assembly, mateId) !== null,
     /** Where the dragged end stops put the parts. */
     ghosts,
     startRange(mateId: string) {
-      if (!assembly) return;
+      if (!assembly || !rangeJoint(assembly, mateId)) return;
       stopMotion();
       setMating(null);
       setChosen(null);
@@ -471,7 +473,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
             return;
           }
           const both: [number, number] = [stops[0], current.stop];
-          const after = documents.apply(withRange(on, mateId, both), `Set range of ${mate.name}`, `Range of ${mate.name} set.`);
+          const after = documents.apply(withRange(on, mateId, both), `Set range of ${mate.name}`,
+            fullTurn(rangeDof(mate)!, ...both) ? `${mate.name} turns freely: the stops are a full turn or more apart.` : `Range of ${mate.name} set.`);
           if (after?.kind === 'assembly') setRanging({ mateId, on: after, stops: both });
           return;
         }

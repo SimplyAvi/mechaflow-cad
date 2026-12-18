@@ -1,5 +1,5 @@
 import type { AssemblyDocument, Mate } from './documents';
-import { driveMates, mateTree, movableDofs, setMateLimits, type Dof } from './mates';
+import { driveMates, mateTree, movableDofs, setMateLimits, type Dof, type Joint } from './mates';
 import type { Vec3 } from './model';
 
 /*
@@ -11,6 +11,16 @@ import type { Vec3 } from './model';
 /** The one freedom a range can be dragged for, or null: a joint that only turns or only slides. */
 export const rangeDof = (mate: Mate): Dof | null =>
   mate.kind === 'revolute' || mate.kind === 'slider' ? movableDofs(mate)[0] ?? null : null;
+
+/** The joint a range can be dragged for, or null: one in the assembly's tree, so not one closing a loop. */
+export function rangeJoint(assembly: AssemblyDocument, mateId: string): { joint: Joint; dof: Dof } | null {
+  const joint = mateTree(assembly).joints.find(item => item.mate.id === mateId);
+  const dof = joint && rangeDof(joint.mate);
+  return joint && dof ? { joint, dof } : null;
+}
+
+/** Two stops a full turn or more apart, which is no limit at all. */
+export const fullTurn = (dof: Dof, a: number, b: number): boolean => dof === 'rz' && Math.abs(a - b) >= Math.PI * 2;
 
 /** The assembly with one joint at a value, whatever its limits say now. A view, never to be saved. */
 export function atStop(assembly: AssemblyDocument, mateId: string, value: number): AssemblyDocument {
@@ -44,9 +54,8 @@ export function ghostsAt(assembly: AssemblyDocument, mateId: string, value: numb
 export function withRange(assembly: AssemblyDocument, mateId: string, [a, b]: [number, number]): AssemblyDocument {
   const dof = rangeDof(assembly.mates.find(mate => mate.id === mateId)!)!;
   const range: [number, number] = [Math.min(a, b), Math.max(a, b)];
-  const limits = dof === 'rz'
-    ? range[1] - range[0] >= Math.PI * 2 ? null : { translationMm: null, rotationRad: range }
-    : { translationMm: range, rotationRad: null };
+  const limits = fullTurn(dof, a, b) ? null
+    : dof === 'rz' ? { translationMm: null, rotationRad: range } : { translationMm: range, rotationRad: null };
   return setMateLimits(assembly, mateId, limits);
 }
 

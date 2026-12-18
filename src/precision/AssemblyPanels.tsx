@@ -15,7 +15,6 @@ import {
 import {
   componentMotions, drivePastLimits, jointMotion, mateMotions, roleNames, roleSentence, roleStates, type MotionRole,
 } from './motion';
-import { rangeDof } from './jointRange';
 import { componentBounds, type Assembling } from './useAssembly';
 import type { Documents } from './useDocuments';
 import { lengthText, type Modeling } from './useModeling';
@@ -398,7 +397,7 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
     </fieldset>}
     {motion === 'static' && dofs.length > 0 && <p className="panel-note">Held at this position. Choose Driven or Free to move it.</p>}
     {dofs.map(dof => <DofControl key={dof} mate={mate} dof={dof} value={values[dof]} units={units} assembling={assembling} />)}
-    {rangeDof(mate) && <div className="panel-actions"><button type="button" onClick={() => assembling.startRange(mate.id)}>Set range by dragging</button></div>}
+    {assembling.canRange(mate.id) && <div className="panel-actions"><button type="button" onClick={() => assembling.startRange(mate.id)}>Set range by dragging</button></div>}
     {motion === 'driven' && !mate.coupling && <DriveForm key={JSON.stringify([mate.drive, units])} mate={mate} units={units} assembling={assembling} />}
     {mate.kind === 'slider' && <PinionForm key={JSON.stringify([mate.coupling, units, assembly.mates.length])} mate={mate} units={units} assembling={assembling} />}
     {dofs.length > 0 && <details className="mate-limits">
