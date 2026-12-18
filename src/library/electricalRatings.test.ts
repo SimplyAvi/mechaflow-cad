@@ -63,9 +63,8 @@ describe('electrical ratings in the library', () => {
     }
   });
 
-  it('puts every motor and servo at version 3, and the NEMA 17 at 4 for its winding voltage, and no other kind of part', () => {
-    expect(powered.map(entry => [entry.itemId, entry.version])).toEqual(powered.map(entry => [entry.itemId, entry.itemId === 'motor-nema17-17hs19-2004s1' ? '4' : '3']));
-    expect(items.filter(entry => entry.category !== 'motor' && entry.version === '3')).toEqual([]);
+  it('puts every motor and servo past version 3 (their electrical ratings), at 4 for the role keys and 5 for the NEMA 17, which also gave a winding voltage', () => {
+    expect(powered.map(entry => [entry.itemId, entry.version])).toEqual(powered.map(entry => [entry.itemId, entry.itemId === 'motor-nema17-17hs19-2004s1' ? '5' : '4']));
   });
 
   it('keeps electrical ratings out of what a design states, so a rating with no demand is not a check', () => {
@@ -129,13 +128,13 @@ describe('a project that pinned version 2', () => {
   }
   const assemblyOf = (...parts: PartDocument[]): AssemblyDocument => parts.reduce((assembly, part) => insertPart(assembly, part), newAssembly('Arm'));
 
-  it('is offered version 3, and the review lists the electrical ratings that are new', () => {
+  it('is offered the newer version, and the review lists the electrical ratings that are new', () => {
     const old = versionTwo();
     const view = libraryView({ pins: [old] });
     expect(view.record({ libraryId: 'mechaflow-standard', itemId: MG996R, version: '2' })).toBe(old);
 
     const [update] = updatesFor(assemblyOf(partFromRecord(old)), view);
-    expect(update).toMatchObject({ from: { itemId: MG996R, version: '2' }, to: { version: '3' } });
+    expect(update).toMatchObject({ from: { itemId: MG996R, version: '2' }, to: { version: '4' } });
 
     const rows = recordDiff(old, update.to);
     expect(rows).toEqual(expect.arrayContaining([

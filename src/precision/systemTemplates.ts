@@ -25,6 +25,15 @@ export interface TemplateNode {
   only: string[] | null;
   children: TemplateNode[];
 }
+/** Where a wire end goes on a part: the pin with a library pin role, or the pin of this name. `connector` narrows it to one connector of the part. */
+export type PinRef = { role: string; connector?: string } | { pin: string; connector?: string };
+/** How the electronics of a template are wired by Wire the arm: which plan nodes fill each role, and the pin each wire end goes to. */
+export interface TemplateWiring {
+  /** Each role's plan node keys, as the path of keys from the top; the first that is placed fills the role. */
+  parts: Record<string, string[]>;
+  /** By role, the named ends a wire can go to. */
+  pins: Record<string, Record<string, PinRef>>;
+}
 export interface SystemTemplate {
   id: string;
   version: number;
@@ -32,6 +41,8 @@ export interface SystemTemplate {
   /** The `brief.templateId` values this tree is proposed for. */
   appliesTo: string[];
   nodes: TemplateNode[];
+  /** For a template whose electronics Wire the arm wires. */
+  wiring: TemplateWiring | null;
 }
 export interface Digit { id: string; cue: RegExp }
 export interface SystemTemplates {
@@ -60,6 +71,28 @@ function distinct(values: string[], where: string): void {
 }
 
 const requirementIds = new Set(['kind', ...Object.keys(fields)]);
+
+const keyed = (value: unknown, where: string): Json => record(value, where, Object.keys(value && typeof value === 'object' ? value : {}));
+
+function wiringOf(value: unknown, id: string, paths: string[]): TemplateWiring {
+  const wiring = record(value, `${id} wiring`, ['note', 'parts', 'pins']);
+  const parts = Object.fromEntries(Object.entries(keyed(wiring.parts, `${id} wiring parts`)).map(([role, keys]) => {
+    const found = list(keys, `${id} wiring part ${role}`).map(key => text(key, `${id} wiring part ${role}`));
+    for (const key of found) if (!paths.includes(key)) fail(`${id} wiring part ${role} names the unknown node ${key}.`);
+    return [role, found];
+  }));
+  const pins = Object.fromEntries(Object.entries(keyed(wiring.pins, `${id} wiring pins`)).map(([role, ends]) => {
+    if (!(role in parts)) fail(`${id} wiring pins name the role ${role}, which no part fills.`);
+    return [role, Object.fromEntries(Object.entries(keyed(ends, `${id} wiring pins ${role}`)).map(([name, ref]): [string, PinRef] => {
+      const at = `${id} wiring pin ${role}/${name}`;
+      const found = record(ref, at, ['role', 'pin', 'connector']);
+      if ((found.role === undefined) === (found.pin === undefined)) fail(`${at} needs a pin role or a pin name, not both.`);
+      const connector = found.connector === undefined ? {} : { connector: text(found.connector, `${at} connector`) };
+      return [name, found.role !== undefined ? { role: text(found.role, at), ...connector } : { pin: text(found.pin, at), ...connector }];
+    }))];
+  }));
+  return { parts, pins };
+}
 
 export function parseSystemTemplates(raw: unknown): SystemTemplates {
   const root = record(raw, 'the file', ['library', 'standardItems', 'digits', 'fragments', 'templates']);
@@ -108,7 +141,7 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
   };
 
   const templates = list(root.templates, 'templates').map((value): SystemTemplate => {
-    const template = record(value, 'template', ['id', 'version', 'label', 'appliesTo', 'nodes']);
+    const template = record(value, 'template', ['id', 'version', 'label', 'appliesTo', 'nodes', 'wiring']);
     const id = text(template.id, 'template id');
     const version = Number.isInteger(template.version) && Number(template.version) > 0
       ? Number(template.version) : fail(`${id} needs a whole version number.`);
@@ -121,7 +154,8 @@ export function parseSystemTemplates(raw: unknown): SystemTemplates {
       ?? items.map(node => stray(node.children)).find(Boolean);
     const unknown = stray(tree);
     if (unknown) fail(`${id} limits a node to ${unknown}, which it does not apply to.`);
-    return { id, version, label: text(template.label, `${id} label`), appliesTo, nodes: tree };
+    const paths = (items: TemplateNode[], above: string): string[] => items.flatMap(node => [`${above}${node.key}`, ...paths(node.children, `${above}${node.key}/`)]);
+    return { id, version, label: text(template.label, `${id} label`), appliesTo, nodes: tree, wiring: template.wiring === undefined ? null : wiringOf(template.wiring, id, paths(tree, '')) };
   });
   distinct(templates.map(template => template.id), 'templates');
   distinct(templates.flatMap(template => template.appliesTo), 'appliesTo');

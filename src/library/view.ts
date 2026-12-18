@@ -3,6 +3,7 @@
  * an app update or an edit to the user library changes nothing until the user upgrades. */
 import { USER_LIBRARY_ID, type AssemblyDocument, type PartDocument } from '../precision/documents';
 import { LIBRARY_ID, sources, type LibraryItem, type Source } from './catalog';
+import { withRoleKeys } from './roles';
 import { compareVersions, itemKey, refKey, standardRecord, type LibraryRecord, type LibraryRef, type UserRecord } from './records';
 
 export interface LibraryView {
@@ -39,11 +40,11 @@ export function libraryView({ pins = [], user = [] }: { pins?: LibraryRecord[]; 
 /** The standard library as shipped, for code with no project at hand. */
 export const sharedView: LibraryView = libraryView();
 
-/** The standard library item a part was taken from, at the version the part pins. */
+/** The standard library item a part was taken from, at the version the part pins, with the role keys of the current entry where that version has none (`roles.ts`). */
 export function itemFor(part: PartDocument, view: LibraryView = sharedView): LibraryItem | undefined {
   if (part.source.kind !== 'library' || part.source.libraryId !== LIBRARY_ID) return undefined;
   const record = view.record(part.source);
-  return record?.tier === 'standard' ? record.item : undefined;
+  return record?.tier === 'standard' ? withRoleKeys(record.item) : undefined;
 }
 
 /** A newer version than the one this part pins, if the shared libraries have one. */

@@ -33,6 +33,8 @@ export const isElectrical = (quantity: Quantity): quantity is ElectricalQuantity
 export const loadQuantities = (Object.keys(quantities) as Quantity[]).filter((quantity): quantity is LoadQuantity => !isElectrical(quantity));
 export type Duty = 'continuous' | 'peak' | 'stall';
 export interface Rating {
+  /** A stable machine key for what the figure is (`motor-supply-range`, `coil-range`), so a check finds it by role and not by the words of its label. Not every rating has one. */
+  role?: string;
   quantity: Quantity;
   /** The upper limit, or the one figure when a part has no range. */
   limit: number;
@@ -85,6 +87,8 @@ export interface LibraryConnector {
   pins: string[];
   /** What each pin is, in the maker's words, when it says. */
   pinNotes?: string[];
+  /** What each pin is for, as a stable machine key by pin name (`motor-supply`, `rail-out`, `normally-open`), so a check finds a pin by role and not by its label or the maker's words. */
+  pinRoles?: Record<string, string>;
   /** `published` when the maker's own listing gives these pins; `generic` when they are the usual ones for this kind of part. */
   pinout: 'published' | 'generic';
   /** What the pinout rests on and what it leaves out. */
@@ -95,10 +99,14 @@ export interface LibraryConnector {
   directionAxis: Vec3;
 }
 
+/** What a motor is: the kinds the library records. Parts of versions that predate it carry none. */
+export type MotorKind = 'stepper' | 'dc-gearmotor' | 'servo' | 'industrial-servo';
 export interface LibraryItem {
   itemId: string;
   version: string;
   category: Category;
+  /** For a motor, which kind. */
+  kind?: MotorKind;
   name: string;
   designation: string;
   /** M3, M4… for fasteners. */
@@ -256,7 +264,7 @@ function motorGeometry({ kind, body, faceMm, lengthMm, sizeMm, shaftMm, shaftLen
 
 interface LeadsData {
   exit: 'rear' | 'end';
-  connectors: { id: string; name: string; connector: string; pins: string[]; pinNotes?: string[]; pinout: string; basis: string; sourceId: string; offsetMm?: [number, number] }[];
+  connectors: { id: string; name: string; connector: string; pins: string[]; pinNotes?: string[]; pinRoles?: Record<string, string>; pinout: string; basis: string; sourceId: string; offsetMm?: [number, number] }[];
 }
 const round1 = (value: number) => Math.round(value * 10) / 10 || 0;
 /** Where the leads leave the body. A motor with a shaft has them at the back, on its axis;
@@ -281,7 +289,7 @@ function motors(): LibraryItem[] {
     const envelope = motor.envelope as EnvelopeData;
     const connectors = connectorsOf(envelope, (motor as { leads?: LeadsData }).leads);
     return withSources({
-      itemId: motor.itemId, version: motor.version, category: 'motor',
+      itemId: motor.itemId, version: motor.version, category: 'motor', kind: motor.kind as MotorKind,
       name: motor.name, designation: motor.designation, frame: motor.frame,
       facts: [
         ['Envelope', envelope.kind === 'box' ? `${envelope.sizeMm!.join(' × ')} mm` : `${envelope.body === 'square' ? '' : 'Ø'}${envelope.faceMm} mm face, ${envelope.lengthMm} mm long`],
@@ -347,5 +355,9 @@ function electronics(): LibraryItem[] {
 
 export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...bearings(), ...motors(), ...electronics()];
 const byId = new Map(items.map(item => [item.itemId, item]));
+
+/** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */
+export const isServo = (item: LibraryItem | undefined): item is LibraryItem =>
+  item?.category === 'motor' && (item.kind ? item.kind === 'servo' : item.itemId.startsWith('servo-'));
 
 export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId);

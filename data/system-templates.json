@@ -98,6 +98,46 @@
       "version": 3,
       "label": "Industrial pick-and-place arm",
       "appliesTo": ["arm-industrial"],
+      "wiring": {
+        "note": "How Wire the arm reads this template's electronics. `parts` names, for each role in the wiring plan, the plan node keys that fill it (the first one placed wins). `pins` names the pin each wire end goes to, by pin role from the library's connectors (`role`, with `connector` to narrow it to one connector), or by the pin's own name where the template chooses it (`pin`).",
+        "parts": {
+          "controller": ["electrical/controller"], "yaw-driver": ["electrical/yaw-driver"], "elbow-driver": ["electrical/elbow-driver"],
+          "supply": ["electrical/power"], "converter": ["electrical/converter"], "fuse": ["electrical/fuse"], "stop": ["electrical/stop"],
+          "relay": ["electrical/relay"], "yaw-end-stop": ["electrical/yaw-end-stop"], "elbow-end-stop": ["electrical/elbow-end-stop"],
+          "yaw-motor": ["base/yaw-motor", "shoulder/motor"], "elbow-motor": ["elbow/motor"], "servo": ["gripper/drive/actuator"]
+        },
+        "pins": {
+          "controller": {
+            "ground-digital": { "pin": "GND", "connector": "digital" }, "ground-power": { "pin": "GND-1", "connector": "power-analog" }, "ground-logic": { "pin": "GND-2", "connector": "power-analog" },
+            "logic-5v": { "role": "rail-out" },
+            "yaw-step": { "pin": "D2", "connector": "digital" }, "yaw-direction": { "pin": "D3", "connector": "digital" },
+            "elbow-step": { "pin": "D4", "connector": "digital" }, "elbow-direction": { "pin": "D5", "connector": "digital" },
+            "driver-reset": { "pin": "D6", "connector": "digital" }, "driver-sleep": { "pin": "D7", "connector": "digital" }, "driver-enable": { "pin": "D8", "connector": "digital" },
+            "servo-signal": { "pin": "D9", "connector": "digital" },
+            "yaw-end-stop": { "pin": "A0", "connector": "power-analog" }, "elbow-end-stop": { "pin": "A1", "connector": "power-analog" }
+          },
+          "yaw-driver": {
+            "motor-supply": { "role": "motor-supply" }, "motor-ground": { "pin": "GND-1" }, "logic-ground": { "pin": "GND-2" }, "logic-supply": { "role": "logic-supply" },
+            "coil-1": { "role": "motor-coil-1" }, "coil-2": { "role": "motor-coil-2" }, "coil-3": { "role": "motor-coil-3" }, "coil-4": { "role": "motor-coil-4" },
+            "step": { "role": "step" }, "direction": { "role": "direction" }, "reset": { "role": "reset" }, "sleep": { "role": "sleep" }, "enable": { "role": "enable" }
+          },
+          "elbow-driver": {
+            "motor-supply": { "role": "motor-supply" }, "motor-ground": { "pin": "GND-1" }, "logic-ground": { "pin": "GND-2" }, "logic-supply": { "role": "logic-supply" },
+            "coil-1": { "role": "motor-coil-1" }, "coil-2": { "role": "motor-coil-2" }, "coil-3": { "role": "motor-coil-3" }, "coil-4": { "role": "motor-coil-4" },
+            "step": { "role": "step" }, "direction": { "role": "direction" }, "reset": { "role": "reset" }, "sleep": { "role": "sleep" }, "enable": { "role": "enable" }
+          },
+          "yaw-motor": { "a-plus": { "role": "phase-a-plus" }, "a-minus": { "role": "phase-a-minus" }, "b-plus": { "role": "phase-b-plus" }, "b-minus": { "role": "phase-b-minus" } },
+          "elbow-motor": { "a-plus": { "role": "phase-a-plus" }, "a-minus": { "role": "phase-a-minus" }, "b-plus": { "role": "phase-b-plus" }, "b-minus": { "role": "phase-b-minus" } },
+          "supply": { "out": { "role": "rail-out" }, "return": { "role": "rail-return" } },
+          "fuse": { "in": { "role": "terminal-a" }, "out": { "role": "terminal-b" } },
+          "stop": { "in": { "role": "contact-a" }, "out": { "role": "contact-b" } },
+          "relay": { "common": { "role": "common" }, "contact": { "role": "normally-open" }, "coil-feed": { "role": "coil-a" }, "coil-return": { "role": "coil-b" } },
+          "converter": { "in": { "role": "rail-in" }, "out": { "role": "rail-out" }, "ground": { "role": "ground" } },
+          "servo": { "supply": { "role": "supply" }, "signal": { "role": "signal" }, "ground": { "role": "ground" } },
+          "yaw-end-stop": { "common": { "role": "common" }, "contact": { "role": "normally-open" } },
+          "elbow-end-stop": { "common": { "role": "common" }, "contact": { "role": "normally-open" } }
+        }
+      },
       "nodes": [
         {
           "key": "base", "name": "Base", "role": "Anchors the arm and turns it about the vertical axis.", "requirements": ["payload", "reach"],

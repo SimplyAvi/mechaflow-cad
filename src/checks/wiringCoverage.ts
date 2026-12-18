@@ -3,6 +3,7 @@
  * unused carries the reason. It says nothing about whether a wire is right: voltage and pin rules are judged apart. It is Not checked,
  * never Pass, while a pin that matters is open. */
 import { pinCoverage, planArmWiring } from '../library/armWiring';
+import { UNREADABLE_FIX } from '../library/roles';
 import type { CheckEntry, CheckProvider } from './types';
 
 const list = (names: string[]): string => names.length <= 4 ? names.join(', ') : `${names.slice(0, 4).join(', ')} and ${names.length - 4} more`;
@@ -12,12 +13,15 @@ export const wiringCoverage: CheckProvider = {
   run({ document, library }) {
     if (document.kind !== 'assembly') return [];
     const plan = planArmWiring(document, library);
+    const base: Pick<CheckEntry, 'id' | 'title' | 'needs' | 'source' | 'show'> = { id: 'wiring-coverage', title: 'Pins that matter are wired or left alone on purpose', needs: [], source: 'The arm\u2019s wiring plan', show: { kind: 'wire', runKey: null, crossingId: null } };
+    if (plan.unreadable.length) {
+      return [{ ...base, state: 'not-checked', components: [], why: `${plan.unreadable.join('. ')}, so the pins that matter on it are not known.`, fix: UNREADABLE_FIX }];
+    }
     const rows = pinCoverage(document, plan);
     // Nothing is asked of an assembly with none of the arm's electronics in it.
     if (!rows.length) return [];
     const open = rows.filter(row => row.state === 'open');
     const left = rows.filter(row => row.state === 'unused');
-    const base: Pick<CheckEntry, 'id' | 'title' | 'needs' | 'source' | 'show'> = { id: 'wiring-coverage', title: 'Pins that matter are wired or left alone on purpose', needs: [], source: 'The arm\u2019s wiring plan', show: { kind: 'wire', runKey: null, crossingId: null } };
     const instances = (found: typeof rows) => [...new Set(found.map(row => row.pin.instanceId))];
     if (open.length) {
       return [{

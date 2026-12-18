@@ -2,6 +2,16 @@
   "libraryId": "mechaflow-standard",
   "title": "MechaFlow seed library of standard parts",
   "note": "Facts only, taken from the sources listed here and restated in our own words. Ratings are published or derived figures, not a certification of any part. Prices are list prices seen on the date shown, and masses are as published; an item without a price or a mass has none recorded.",
+  "rails": {
+    "note": "How a power rail is followed through the library's parts, by pin role (see each connector's pinRoles). `sources` gives, by category, the pin role a part makes a rail at. `passes` lists the pin roles a rail goes straight through: a fuse's two terminals, a stop's contact, a relay's contacts, and a converter's output back to its input (`oneWay`: what runs from the output is fed through the input). A walk through the wiring, not an electrical simulation.",
+    "sources": { "supply": "rail-out", "converter": "rail-out", "controller": "rail-out" },
+    "passes": {
+      "fuse": [{ "kind": "fuse", "from": "terminal-a", "to": "terminal-b" }],
+      "estop": [{ "kind": "stop", "from": "contact-a", "to": "contact-b" }],
+      "relay": [{ "kind": "contact", "from": "common", "to": "normally-open" }, { "kind": "closed-contact", "from": "common", "to": "normally-closed" }],
+      "converter": [{ "kind": "converter", "from": "rail-out", "to": "rail-in", "oneWay": true }]
+    }
+  },
   "sources": [
     { "id": "optimas-proof-load", "issuingBody": "Optimas", "identifier": "ISO metric thread proof loads", "kind": "datasheet", "title": "ISO metric thread stress areas and proof loads", "url": "https://optimas.com/technical-resources/iso-metric-thread-proof-loads/", "retrievedOn": "2026-12-16", "summary": "Stress area and property class 8.8 proof load for metric coarse threads, as published by a fastener distributor." },
     { "id": "fastenal-mechanical", "issuingBody": "Fastenal", "identifier": "Mechanical properties of metric fasteners", "kind": "datasheet", "title": "Mechanical properties of metric fasteners", "url": "https://crafter.fastenal.com/static-assets/pdfs/Mechanical_Properties_of_Metric_Fasteners.pdf", "retrievedOn": "2026-12-16", "summary": "Proof, yield and tensile strengths of metric fastener property classes." },
@@ -175,28 +185,28 @@
   ],
   "motors": [
     {
-      "itemId": "motor-nema17-17hs19-2004s1", "version": "4", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
+      "itemId": "motor-nema17-17hs19-2004s1", "version": "5", "name": "NEMA 17 stepper motor, 0.59 N·m (17HS19-2004S1)", "designation": "17HS19-2004S1", "kind": "stepper", "frame": "NEMA 17",
       "massG": 390, "massSourceId": "stepperonline-17hs19-shop",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 42.3, "lengthMm": 48, "shaftMm": 5, "shaftLengthMm": 24 },
       "leads": { "exit": "rear", "connectors": [
-        { "id": "leads", "name": "Motor leads", "connector": "Stepper lead plug, supplied with the motor", "pins": ["A+", "A-", "B+", "B-"], "pinout": "generic", "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.", "sourceId": "stepperonline-17hs19" }
+        { "id": "leads", "name": "Motor leads", "connector": "Stepper lead plug, supplied with the motor", "pins": ["A+", "A-", "B+", "B-"], "pinRoles": { "A+": "phase-a-plus", "A-": "phase-a-minus", "B+": "phase-b-plus", "B-": "phase-b-minus" }, "pinout": "generic", "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.", "sourceId": "stepperonline-17hs19" }
       ] },
       "facts": [["Current", "2.0 A per phase"], ["Step angle", "1.8°"], ["Mounting", "4 × M3, 31 mm square, 4.5 mm deep"], ["Pilot", "22 mm"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.59, "label": "Holding torque", "basis": "Holding torque at standstill. A stepper's torque falls as its speed rises.", "sourceId": "stepperonline-17hs19" },
         { "quantity": "temperatureC", "min": -10, "limit": 50, "label": "Ambient temperature", "basis": "Published ambient range.", "sourceId": "stepperonline-17hs19" },
         { "quantity": "currentA", "limit": 2.0, "label": "Rated current per phase", "basis": "Rated current of each of the two phases. It is a phase current, which is not what the supply delivers.", "sourceId": "stepperonline-17hs19" },
-        { "quantity": "voltageV", "limit": 3.2, "label": "Voltage across one winding at rated current", "basis": "Worked out here: 2.00 A x 1.60 ohms, the datasheet's resistance per phase at 25 °C (plus or minus 10 %, and it rises as the winding warms). It is what the winding itself takes, not a supply voltage: a chopper driver feeds it from a higher one.", "derived": true, "sourceId": "maritex-17hs19-datasheet" }
+        { "role": "winding-voltage", "quantity": "voltageV", "limit": 3.2, "label": "Voltage across one winding at rated current", "basis": "Worked out here: 2.00 A x 1.60 ohms, the datasheet's resistance per phase at 25 °C (plus or minus 10 %, and it rises as the winding warms). It is what the winding itself takes, not a supply voltage: a chopper driver feeds it from a higher one.", "derived": true, "sourceId": "maritex-17hs19-datasheet" }
       ],
       "sourceIds": ["stepperonline-17hs19", "stepperonline-17hs19-shop", "maritex-17hs19-datasheet"],
       "price": { "amountUsd": 9.62, "sourceId": "stepperonline-17hs19-shop", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-nema23-23hs22-2804s", "version": "3", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
+      "itemId": "motor-nema23-23hs22-2804s", "version": "4", "name": "NEMA 23 stepper motor, 1.24 N·m (23HS22-2804S)", "designation": "23HS22-2804S", "kind": "stepper", "frame": "NEMA 23",
       "massG": 700, "massSourceId": "stepperonline-23hs22",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 57, "lengthMm": 56, "shaftMm": 6.35, "shaftLengthMm": 21 },
       "leads": { "exit": "rear", "connectors": [
-        { "id": "leads", "name": "Motor leads", "connector": "Stepper lead plug, supplied with the motor", "pins": ["A+", "A-", "B+", "B-"], "pinout": "generic", "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.", "sourceId": "stepperonline-23hs22" }
+        { "id": "leads", "name": "Motor leads", "connector": "Stepper lead plug, supplied with the motor", "pins": ["A+", "A-", "B+", "B-"], "pinRoles": { "A+": "phase-a-plus", "A-": "phase-a-minus", "B+": "phase-b-plus", "B-": "phase-b-minus" }, "pinout": "generic", "basis": "Two coils, A and B, as on any 4-wire bipolar stepper. Wire colors and the plug style are not recorded; check the maker's datasheet before wiring.", "sourceId": "stepperonline-23hs22" }
       ] },
       "facts": [["Current", "2.8 A per phase"], ["Step angle", "1.8°"]],
       "ratings": [
@@ -207,11 +217,11 @@
       "price": { "amountUsd": 13.37, "sourceId": "stepperonline-23hs22", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-pololu-37d-30-1", "version": "3", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
+      "itemId": "motor-pololu-37d-30-1", "version": "4", "name": "37D DC gearmotor 30:1, 12 V, with encoder (Pololu 4752)", "designation": "Pololu 4752", "kind": "dc-gearmotor",
       "massG": 200, "massSourceId": "pololu-4752",
       "envelope": { "kind": "shaft-motor", "body": "circle", "faceMm": 36.8, "lengthMm": 52.2, "shaftMm": 6, "shaftLengthMm": 16 },
       "leads": { "exit": "rear", "connectors": [
-        { "id": "leads", "name": "Motor and encoder leads", "connector": "1×6 female header, 0.1 in pitch", "pins": ["M1", "M2", "ENC GND", "ENC VCC", "ENC A", "ENC B"], "pinNotes": ["Red lead: motor power", "Black lead: motor power", "Green lead: encoder GND", "Blue lead: encoder Vcc, 3.5 to 20 V", "Yellow lead: encoder A output", "White lead: encoder B output"], "pinout": "published", "basis": "Six color-coded 8 in (20 cm) leads on a 1×6 female header, as the product listing describes them. M1 and M2 are our names for its two motor power leads.", "sourceId": "pololu-4752" }
+        { "id": "leads", "name": "Motor and encoder leads", "connector": "1×6 female header, 0.1 in pitch", "pins": ["M1", "M2", "ENC GND", "ENC VCC", "ENC A", "ENC B"], "pinNotes": ["Red lead: motor power", "Black lead: motor power", "Green lead: encoder GND", "Blue lead: encoder Vcc, 3.5 to 20 V", "Yellow lead: encoder A output", "White lead: encoder B output"], "pinRoles": { "M1": "motor-1", "M2": "motor-2" }, "pinout": "published", "basis": "Six color-coded 8 in (20 cm) leads on a 1×6 female header, as the product listing describes them. M1 and M2 are our names for its two motor power leads.", "sourceId": "pololu-4752" }
       ] },
       "facts": [["Voltage", "12 V"], ["No-load current", "200 mA"], ["Stall current", "5.5 A"], ["Stall torque", "1.37 N·m (14 kg·cm, extrapolated)"], ["Body length", "Gearbox and motor; the encoder is not drawn"]],
       "ratings": [
@@ -225,11 +235,11 @@
       "price": { "amountUsd": 60.95, "sourceId": "pololu-4752", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "motor-pololu-micro-75-1", "version": "3", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
+      "itemId": "motor-pololu-micro-75-1", "version": "4", "name": "Micro metal DC gearmotor 75:1, 12 V (Pololu 3051)", "designation": "Pololu 3051", "kind": "dc-gearmotor",
       "massG": 9.5, "massSourceId": "pololu-3051",
       "envelope": { "kind": "box", "sizeMm": [10, 12, 24], "shaftMm": 3, "shaftLengthMm": 9 },
       "leads": { "exit": "rear", "connectors": [
-        { "id": "leads", "name": "Motor terminals", "connector": "Solder terminals", "pins": ["M1", "M2"], "pinout": "generic", "basis": "Two solder terminals on the back, 6 mm apart on this version. The names M1 and M2 are ours: a brushed motor's polarity only sets its direction.", "sourceId": "pololu-3051" }
+        { "id": "leads", "name": "Motor terminals", "connector": "Solder terminals", "pins": ["M1", "M2"], "pinRoles": { "M1": "motor-1", "M2": "motor-2" }, "pinout": "generic", "basis": "Two solder terminals on the back, 6 mm apart on this version. The names M1 and M2 are ours: a brushed motor's polarity only sets its direction.", "sourceId": "pololu-3051" }
       ] },
       "facts": [["Voltage", "12 V"], ["No-load current", "80 mA"], ["Stall current", "0.75 A"], ["Cross section", "10 × 12 mm"], ["Body length", "24 mm: 9 mm gearbox and 15 mm motor"], ["Shaft", "3 mm D shaft, 9 mm long"]],
       "ratings": [
@@ -243,51 +253,51 @@
       "price": { "amountUsd": 27.45, "sourceId": "pololu-3051", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-sg92r", "version": "3", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
+      "itemId": "servo-sg92r", "version": "4", "name": "SG92R micro servo (TowerPro)", "designation": "TowerPro SG92R", "kind": "servo",
       "massG": 9, "massSourceId": "adafruit-sg92r",
       "envelope": { "kind": "box", "sizeMm": [23, 11, 29] },
       "leads": { "exit": "end", "connectors": [
-        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "adafruit-sg92r" }
+        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinRoles": { "SIGNAL": "signal", "V+": "supply", "GND": "ground" }, "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "adafruit-sg92r" }
       ] },
       "facts": [["Voltage", "3 to 6 V, 4.8 V nominal"], ["Gears", "Plastic"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.245, "label": "Torque at 4.8 V", "basis": "2.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg92r", "stall": true },
         { "quantity": "speedRpm", "limit": 100, "label": "Speed at 4.8 V", "basis": "0.1 s per 60° as listed.", "sourceId": "adafruit-sg92r" },
         { "quantity": "temperatureC", "min": -30, "limit": 60, "label": "Working temperature", "basis": "Published working range.", "sourceId": "adafruit-sg92r" },
-        { "quantity": "voltageV", "min": 3, "limit": 6, "label": "Supply voltage", "basis": "3 V to 6 V DC as listed, 4.8 V nominal. The listed torque and speed are at 4.8 V. The listing gives no current, so none is recorded.", "sourceId": "adafruit-sg92r" }
+        { "role": "supply-range", "quantity": "voltageV", "min": 3, "limit": 6, "label": "Supply voltage", "basis": "3 V to 6 V DC as listed, 4.8 V nominal. The listed torque and speed are at 4.8 V. The listing gives no current, so none is recorded.", "sourceId": "adafruit-sg92r" }
       ],
       "sourceIds": ["adafruit-sg92r"],
       "price": { "amountUsd": 5.95, "sourceId": "adafruit-sg92r", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-sg5010", "version": "3", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
+      "itemId": "servo-sg5010", "version": "4", "name": "SG-5010 standard servo (TowerPro)", "designation": "TowerPro SG-5010", "kind": "servo",
       "massG": 47, "massSourceId": "adafruit-sg5010",
       "envelope": { "kind": "box", "sizeMm": [40.6, 20.5, 38] },
       "leads": { "exit": "end", "connectors": [
-        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "adafruit-sg5010" }
+        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinRoles": { "SIGNAL": "signal", "V+": "supply", "GND": "ground" }, "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "adafruit-sg5010" }
       ] },
       "facts": [["Voltage", "4.8 to 6 V"], ["Spline", "25 teeth"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.539, "label": "Torque at 5 V", "basis": "5.5 kg·cm as listed. The listing does not say it can be held continuously.", "sourceId": "adafruit-sg5010", "stall": true },
         { "quantity": "speedRpm", "limit": 50, "label": "Speed at 4.8 V", "basis": "0.2 s per 60° as listed.", "sourceId": "adafruit-sg5010" },
         { "quantity": "temperatureC", "min": 0, "limit": 55, "label": "Temperature range", "basis": "Published range.", "sourceId": "adafruit-sg5010" },
-        { "quantity": "voltageV", "min": 4.8, "limit": 6, "label": "Supply voltage", "basis": "4.8 V to 6 V DC as listed. The listed torque is at 5 V and at 6 V. The listing gives no current, so none is recorded.", "sourceId": "adafruit-sg5010" }
+        { "role": "supply-range", "quantity": "voltageV", "min": 4.8, "limit": 6, "label": "Supply voltage", "basis": "4.8 V to 6 V DC as listed. The listed torque is at 5 V and at 6 V. The listing gives no current, so none is recorded.", "sourceId": "adafruit-sg5010" }
       ],
       "sourceIds": ["adafruit-sg5010"],
       "price": { "amountUsd": 12.0, "sourceId": "adafruit-sg5010", "note": "Single unit.", "retrievedOn": "2026-12-16" }
     },
     {
-      "itemId": "servo-mg996r", "version": "3", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
+      "itemId": "servo-mg996r", "version": "4", "name": "MG996R metal gear servo (TowerPro)", "designation": "TowerPro MG996R", "kind": "servo",
       "massG": 55, "massSourceId": "towerpro-mg996r",
       "envelope": { "kind": "box", "sizeMm": [40.7, 19.7, 42.9] },
       "leads": { "exit": "end", "connectors": [
-        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "towerpro-mg996r" }
+        { "id": "leads", "name": "Servo lead", "connector": "3-pin servo lead", "pins": ["SIGNAL", "V+", "GND"], "pinRoles": { "SIGNAL": "signal", "V+": "supply", "GND": "ground" }, "pinout": "generic", "basis": "Three wires: control signal, supply and ground, as on any hobby servo. Pin order, wire colors and plug style differ between makers and are not recorded; check yours before plugging in.", "sourceId": "towerpro-mg996r" }
       ] },
       "facts": [["Voltage", "4.8 to 7.2 V"], ["Stall current", "2.5 A at 6 V"]],
       "ratings": [
         { "quantity": "torqueNm", "limit": 0.922, "label": "Stall torque at 4.8 V", "basis": "Stall torque, 9.4 kgf·cm. Not a continuous rating.", "sourceId": "towerpro-mg996r", "stall": true },
         { "quantity": "speedRpm", "limit": 58.8, "label": "Speed at 4.8 V", "basis": "0.17 s per 60° with no load.", "sourceId": "towerpro-mg996r" },
-        { "quantity": "voltageV", "min": 4.8, "limit": 7.2, "label": "Operating voltage", "basis": "Published operating range.", "sourceId": "towerpro-mg996r" },
+        { "role": "supply-range", "quantity": "voltageV", "min": 4.8, "limit": 7.2, "label": "Operating voltage", "basis": "Published operating range.", "sourceId": "towerpro-mg996r" },
         { "quantity": "currentA", "limit": 0.9, "label": "Running current at 6 V", "basis": "Published as 500 mA to 900 mA at 6 V; the upper figure is recorded. The datasheet does not say under what load.", "sourceId": "towerpro-mg996r" },
         { "quantity": "currentA", "limit": 2.5, "label": "Stall current at 6 V", "basis": "Published stall current. Not a continuous rating.", "sourceId": "towerpro-mg996r", "stall": true },
         { "quantity": "powerW", "limit": 15, "label": "Stall power at 6 V", "basis": "Worked out here: 6 V × 2.5 A. At stall the servo does no work, so this is all heat. Not a continuous rating.", "sourceId": "towerpro-mg996r", "derived": true, "stall": true }
@@ -296,11 +306,11 @@
       "price": null
     },
     {
-      "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "3", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
+      "itemId": "motor-teknic-cpm-sdsk-2321s", "version": "4", "name": "NEMA 23 integrated servo, industrial (Teknic CPM-SDSK-2321S-RLN)", "designation": "CPM-SDSK-2321S-RLN", "kind": "industrial-servo", "frame": "NEMA 23",
       "massG": 900, "massSourceId": "teknic-2321s",
       "envelope": { "kind": "shaft-motor", "body": "square", "faceMm": 59.2, "lengthMm": 103.9, "shaftMm": 9.52, "shaftLengthMm": null },
       "leads": { "exit": "rear", "connectors": [
-        { "id": "power", "name": "Power", "connector": "Molex Mini-Fit Jr.", "pins": ["V+", "GND"], "pinout": "generic", "offsetMm": [-14, 0], "basis": "The model page names a Molex Mini-Fit Jr. connector for this version but lists no pins. V+ and GND are the generic pair of a DC supply; the real connector may have more pins. Check the ClearPath user manual before wiring.", "sourceId": "teknic-2321s" },
+        { "id": "power", "name": "Power", "connector": "Molex Mini-Fit Jr.", "pins": ["V+", "GND"], "pinRoles": { "V+": "supply", "GND": "ground" }, "pinout": "generic", "offsetMm": [-14, 0], "basis": "The model page names a Molex Mini-Fit Jr. connector for this version but lists no pins. V+ and GND are the generic pair of a DC supply; the real connector may have more pins. Check the ClearPath user manual before wiring.", "sourceId": "teknic-2321s" },
         { "id": "controller", "name": "Controller", "connector": "Molex Mini-Fit, 8 pin", "pins": ["Pin 1", "Pin 2", "Pin 3", "Pin 4", "Pin 5", "Pin 6", "Pin 7", "Pin 8"], "pinout": "generic", "offsetMm": [14, 0], "basis": "The model page says the controller cable needs an 8-pin Molex Mini-Fit connector on the ClearPath end. What each pin carries is not recorded: take the pin functions from the ClearPath user manual.", "sourceId": "teknic-2321s" }
       ] },
       "facts": [["Voltage", "24 to 75 V DC"], ["Peak torque", "3.5 N·m at 75 V"], ["Shaft", "9.52 mm (length not recorded, not drawn)"], ["Maximum radial load", "111.2 N"], ["Maximum thrust load", "22.2 N"]],
@@ -310,7 +320,7 @@
         { "quantity": "radialN", "limit": 111.2, "label": "Shaft radial load", "basis": "Published maximum.", "sourceId": "teknic-2321s" },
         { "quantity": "axialN", "limit": 22.2, "label": "Shaft thrust load", "basis": "Published maximum.", "sourceId": "teknic-2321s" },
         { "quantity": "temperatureC", "min": -40, "limit": 70, "label": "Ambient temperature", "basis": "Published range.", "sourceId": "teknic-2321s" },
-        { "quantity": "voltageV", "min": 24, "limit": 75, "label": "Input (bus) voltage", "basis": "Published input voltage range, 24 to 75 V DC. The model page gives 90 V DC as the most it takes.", "sourceId": "teknic-2321s" },
+        { "role": "bus-range", "quantity": "voltageV", "min": 24, "limit": 75, "label": "Input (bus) voltage", "basis": "Published input voltage range, 24 to 75 V DC. The model page gives 90 V DC as the most it takes.", "sourceId": "teknic-2321s" },
         { "quantity": "voltageV", "min": 4, "limit": 28, "label": "Controller signal I/O voltage", "basis": "Published range for the controller signals, not for the power input.", "sourceId": "teknic-2321s" }
       ],
       "sourceIds": ["teknic-2321s"],
@@ -320,7 +330,7 @@
   "electronics": [
     {
       "itemId": "controller-arduino-uno-r3",
-      "version": "1",
+      "version": "2",
       "category": "controller",
       "name": "Arduino Uno Rev3 microcontroller board",
       "designation": "A000066",
@@ -334,23 +344,23 @@
         ["Mounting", "Hole pattern is on the maker's drawing and is not recorded here"]
       ],
       "ratings": [
-        { "quantity": "voltageV", "limit": 5, "label": "Operating voltage", "basis": "Published operating voltage of the board and its I/O pins.", "sourceId": "arduino-uno-store" },
-        { "quantity": "voltageV", "min": 7, "limit": 12, "label": "Input voltage, recommended (VIN, power jack)", "basis": "Published recommended range, 7 to 12 V.", "sourceId": "arduino-uno-store" },
-        { "quantity": "voltageV", "min": 6, "limit": 20, "label": "Input voltage, limit", "basis": "The store page gives 6 to 20 V. The datasheet calls 20 V the absolute maximum and does not recommend working near it.", "sourceId": "arduino-uno-datasheet" },
+        { "role": "output-voltage", "quantity": "voltageV", "limit": 5, "label": "Operating voltage", "basis": "Published operating voltage of the board and its I/O pins.", "sourceId": "arduino-uno-store" },
+        { "role": "input-recommended", "quantity": "voltageV", "min": 7, "limit": 12, "label": "Input voltage, recommended (VIN, power jack)", "basis": "Published recommended range, 7 to 12 V.", "sourceId": "arduino-uno-store" },
+        { "role": "input-range", "quantity": "voltageV", "min": 6, "limit": 20, "label": "Input voltage, limit", "basis": "The store page gives 6 to 20 V. The datasheet calls 20 V the absolute maximum and does not recommend working near it.", "sourceId": "arduino-uno-datasheet" },
         { "quantity": "currentA", "limit": 0.02, "label": "DC current per I/O pin", "basis": "Published figure for one pin. It is not a total for the board.", "sourceId": "arduino-uno-store" },
         { "quantity": "currentA", "limit": 0.05, "label": "DC current for the 3.3 V pin", "basis": "Published figure.", "sourceId": "arduino-uno-store" },
         { "quantity": "temperatureC", "min": -40, "limit": 85, "label": "Board temperature", "basis": "The datasheet calls these conservative thermal limits for the whole board, and warns the voltage regulator and crystal may not work as expected at the extremes.", "sourceId": "arduino-uno-datasheet" }
       ],
       "connectors": [
-        { "id": "digital", "name": "Digital header", "connector": "0.1 in female header, 18 pins", "pins": ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10 (SS)", "D11 (MOSI)", "D12 (MISO)", "D13 (SCK)", "GND", "AREF", "SDA", "SCL"], "pinout": "published", "basis": "The pins of the JDIGITAL header as the datasheet lists them. Pins 17 and 18 duplicate A4 and A5. Where on the board the header sits is placed from the envelope, not from the maker's drawing.", "sourceId": "arduino-uno-datasheet", "atMm": [0, 26.7, 0], "directionAxis": [0, 1, 0] },
-        { "id": "power-analog", "name": "Power and analog header", "connector": "0.1 in female header, 14 pins", "pins": ["NC", "IOREF", "RESET", "3V3", "5V", "GND-1", "GND-2", "VIN", "A0", "A1", "A2", "A3", "A4 (SDA)", "A5 (SCL)"], "pinout": "published", "basis": "The pins of the JANALOG header as the datasheet lists them; its two GND pins are named GND-1 and GND-2 here so that each can be wired. Placed from the envelope, not from the maker's drawing.", "sourceId": "arduino-uno-datasheet", "atMm": [0, -26.7, 0], "directionAxis": [0, -1, 0] }
+        { "id": "digital", "name": "Digital header", "connector": "0.1 in female header, 18 pins", "pins": ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10 (SS)", "D11 (MOSI)", "D12 (MISO)", "D13 (SCK)", "GND", "AREF", "SDA", "SCL"], "pinRoles": { "GND": "ground" }, "pinout": "published", "basis": "The pins of the JDIGITAL header as the datasheet lists them. Pins 17 and 18 duplicate A4 and A5. Where on the board the header sits is placed from the envelope, not from the maker's drawing.", "sourceId": "arduino-uno-datasheet", "atMm": [0, 26.7, 0], "directionAxis": [0, 1, 0] },
+        { "id": "power-analog", "name": "Power and analog header", "connector": "0.1 in female header, 14 pins", "pins": ["NC", "IOREF", "RESET", "3V3", "5V", "GND-1", "GND-2", "VIN", "A0", "A1", "A2", "A3", "A4 (SDA)", "A5 (SCL)"], "pinRoles": { "5V": "rail-out", "GND-1": "ground", "GND-2": "ground", "VIN": "power-in" }, "pinout": "published", "basis": "The pins of the JANALOG header as the datasheet lists them; its two GND pins are named GND-1 and GND-2 here so that each can be wired. Placed from the envelope, not from the maker's drawing.", "sourceId": "arduino-uno-datasheet", "atMm": [0, -26.7, 0], "directionAxis": [0, -1, 0] }
       ],
       "sourceIds": ["arduino-uno-store", "arduino-uno-datasheet"],
       "price": { "amountUsd": 27.6, "sourceId": "arduino-uno-store", "note": "One board, US store, tax not included.", "retrievedOn": "2026-12-17" }
     },
     {
       "itemId": "driver-pololu-a4988",
-      "version": "1",
+      "version": "2",
       "category": "driver",
       "name": "A4988 stepper driver carrier (Pololu 1182)",
       "designation": "Pololu 1182, A4988",
@@ -364,21 +374,21 @@
         ["Mounting", "No mounting holes; the pins are the way it is held"]
       ],
       "ratings": [
-        { "quantity": "voltageV", "min": 8, "limit": 35, "label": "Motor supply voltage", "basis": "Published operating range of the motor supply, VMOT to GND. The page warns that voltage spikes on long power leads can exceed the maximum, and suggests a 47 µF capacitor across VMOT and GND.", "sourceId": "pololu-1182-specs" },
-        { "quantity": "voltageV", "min": 3, "limit": 5.5, "label": "Logic supply voltage", "basis": "Published range of the logic supply, VDD to GND.", "sourceId": "pololu-1182-specs" },
-        { "quantity": "currentA", "limit": 1, "label": "Continuous current per phase, no heat sink", "basis": "Published as the continuous figure without a heat sink or forced air flow.", "sourceId": "pololu-1182-specs" },
-        { "quantity": "currentA", "limit": 2, "label": "Maximum current per phase, with extra cooling", "basis": "Published as the most the board gives per phase, and only with sufficient additional cooling. The page notes the board can get hot enough to burn before the chip overheats.", "sourceId": "pololu-1182-specs" }
+        { "role": "motor-supply-range", "quantity": "voltageV", "min": 8, "limit": 35, "label": "Motor supply voltage", "basis": "Published operating range of the motor supply, VMOT to GND. The page warns that voltage spikes on long power leads can exceed the maximum, and suggests a 47 µF capacitor across VMOT and GND.", "sourceId": "pololu-1182-specs" },
+        { "role": "logic-supply-range", "quantity": "voltageV", "min": 3, "limit": 5.5, "label": "Logic supply voltage", "basis": "Published range of the logic supply, VDD to GND.", "sourceId": "pololu-1182-specs" },
+        { "role": "current-bare", "quantity": "currentA", "limit": 1, "label": "Continuous current per phase, no heat sink", "basis": "Published as the continuous figure without a heat sink or forced air flow.", "sourceId": "pololu-1182-specs" },
+        { "role": "current-cooled", "quantity": "currentA", "limit": 2, "label": "Maximum current per phase, with extra cooling", "basis": "Published as the most the board gives per phase, and only with sufficient additional cooling. The page notes the board can get hot enough to burn before the chip overheats.", "sourceId": "pololu-1182-specs" }
       ],
       "connectors": [
-        { "id": "power-motor", "name": "Motor and supply side", "connector": "0.1 in header, 8 pins", "pins": ["VMOT", "GND-1", "2B", "2A", "1A", "1B", "VDD", "GND-2"], "pinNotes": ["Motor supply", "Ground", "Motor coil", "Motor coil", "Motor coil", "Motor coil", "Logic supply", "Ground"], "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down one side. Its two GND pins are named GND-1 and GND-2 here. Placed from the envelope.", "sourceId": "pololu-1182", "atMm": [-7.6, 0, 0], "directionAxis": [-1, 0, 0] },
-        { "id": "control", "name": "Control side", "connector": "0.1 in header, 8 pins", "pins": ["EN", "MS1", "MS2", "MS3", "RST", "SLP", "STEP", "DIR"], "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down the other side. Placed from the envelope.", "sourceId": "pololu-1182", "atMm": [7.6, 0, 0], "directionAxis": [1, 0, 0] }
+        { "id": "power-motor", "name": "Motor and supply side", "connector": "0.1 in header, 8 pins", "pins": ["VMOT", "GND-1", "2B", "2A", "1A", "1B", "VDD", "GND-2"], "pinNotes": ["Motor supply", "Ground", "Motor coil", "Motor coil", "Motor coil", "Motor coil", "Logic supply", "Ground"], "pinRoles": { "VMOT": "motor-supply", "GND-1": "ground", "2B": "motor-coil-4", "2A": "motor-coil-3", "1A": "motor-coil-1", "1B": "motor-coil-2", "VDD": "logic-supply", "GND-2": "ground" }, "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down one side. Its two GND pins are named GND-1 and GND-2 here. Placed from the envelope.", "sourceId": "pololu-1182", "atMm": [-7.6, 0, 0], "directionAxis": [-1, 0, 0] },
+        { "id": "control", "name": "Control side", "connector": "0.1 in header, 8 pins", "pins": ["EN", "MS1", "MS2", "MS3", "RST", "SLP", "STEP", "DIR"], "pinRoles": { "EN": "enable", "MS1": "microstep", "MS2": "microstep", "MS3": "microstep", "RST": "reset", "SLP": "sleep", "STEP": "step", "DIR": "direction" }, "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down the other side. Placed from the envelope.", "sourceId": "pololu-1182", "atMm": [7.6, 0, 0], "directionAxis": [1, 0, 0] }
       ],
       "sourceIds": ["pololu-1182", "pololu-1182-specs"],
       "price": { "amountUsd": 8.95, "sourceId": "pololu-1182", "note": "One carrier, headers included but not soldered in.", "retrievedOn": "2026-12-17" }
     },
     {
       "itemId": "driver-pololu-drv8825",
-      "version": "1",
+      "version": "2",
       "category": "driver",
       "name": "DRV8825 stepper driver carrier (Pololu 2133)",
       "designation": "Pololu 2133, DRV8825",
@@ -392,21 +402,21 @@
         ["Mounting", "No mounting holes; the pins are the way it is held"]
       ],
       "ratings": [
-        { "quantity": "voltageV", "min": 8.2, "limit": 45, "label": "Motor supply voltage", "basis": "Published operating range of the motor supply, VMOT to GND. The page warns that voltage spikes on long power leads can exceed the maximum, and suggests a 47 µF capacitor across VMOT and GND.", "sourceId": "pololu-2133-specs" },
+        { "role": "motor-supply-range", "quantity": "voltageV", "min": 8.2, "limit": 45, "label": "Motor supply voltage", "basis": "Published operating range of the motor supply, VMOT to GND. The page warns that voltage spikes on long power leads can exceed the maximum, and suggests a 47 µF capacitor across VMOT and GND.", "sourceId": "pololu-2133-specs" },
         { "quantity": "voltageV", "min": 2.5, "limit": 5.25, "label": "Logic input voltage", "basis": "Published range for the logic inputs. The board has its own regulator, so no logic supply is connected.", "sourceId": "pololu-2133-specs" },
-        { "quantity": "currentA", "limit": 1.5, "label": "Continuous current per phase, no heat sink", "basis": "Published as the continuous figure without a heat sink or forced air flow.", "sourceId": "pololu-2133-specs" },
-        { "quantity": "currentA", "limit": 2.2, "label": "Maximum current per phase, with extra cooling", "basis": "Published as the most the board gives per phase, and only with sufficient additional cooling. The page notes the board can get hot enough to burn before the chip overheats.", "sourceId": "pololu-2133-specs" }
+        { "role": "current-bare", "quantity": "currentA", "limit": 1.5, "label": "Continuous current per phase, no heat sink", "basis": "Published as the continuous figure without a heat sink or forced air flow.", "sourceId": "pololu-2133-specs" },
+        { "role": "current-cooled", "quantity": "currentA", "limit": 2.2, "label": "Maximum current per phase, with extra cooling", "basis": "Published as the most the board gives per phase, and only with sufficient additional cooling. The page notes the board can get hot enough to burn before the chip overheats.", "sourceId": "pololu-2133-specs" }
       ],
       "connectors": [
-        { "id": "power-motor", "name": "Motor and supply side", "connector": "0.1 in header, 8 pins", "pins": ["VMOT", "GND-1", "B2", "B1", "A1", "A2", "FLT", "GND-2"], "pinNotes": ["Motor supply", "Ground", "Motor coil", "Motor coil", "Motor coil", "Motor coil", "Fault output, open drain", "Ground"], "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down one side. Its two GND pins are named GND-1 and GND-2 here. Placed from the envelope.", "sourceId": "pololu-2133", "atMm": [-7.6, 0, 0], "directionAxis": [-1, 0, 0] },
-        { "id": "control", "name": "Control side", "connector": "0.1 in header, 8 pins", "pins": ["EN", "M0", "M1", "M2", "RST", "SLP", "STEP", "DIR"], "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down the other side. Placed from the envelope.", "sourceId": "pololu-2133", "atMm": [7.6, 0, 0], "directionAxis": [1, 0, 0] }
+        { "id": "power-motor", "name": "Motor and supply side", "connector": "0.1 in header, 8 pins", "pins": ["VMOT", "GND-1", "B2", "B1", "A1", "A2", "FLT", "GND-2"], "pinNotes": ["Motor supply", "Ground", "Motor coil", "Motor coil", "Motor coil", "Motor coil", "Fault output, open drain", "Ground"], "pinRoles": { "VMOT": "motor-supply", "GND-1": "ground", "B2": "motor-coil-4", "B1": "motor-coil-3", "A1": "motor-coil-1", "A2": "motor-coil-2", "FLT": "fault", "GND-2": "ground" }, "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down one side. Its two GND pins are named GND-1 and GND-2 here. Placed from the envelope.", "sourceId": "pololu-2133", "atMm": [-7.6, 0, 0], "directionAxis": [-1, 0, 0] },
+        { "id": "control", "name": "Control side", "connector": "0.1 in header, 8 pins", "pins": ["EN", "M0", "M1", "M2", "RST", "SLP", "STEP", "DIR"], "pinRoles": { "EN": "enable", "M0": "microstep", "M1": "microstep", "M2": "microstep", "RST": "reset", "SLP": "sleep", "STEP": "step", "DIR": "direction" }, "pinout": "published", "basis": "The labels printed on the board, as Pololu's picture shows them, in order down the other side. Placed from the envelope.", "sourceId": "pololu-2133", "atMm": [7.6, 0, 0], "directionAxis": [1, 0, 0] }
       ],
       "sourceIds": ["pololu-2133", "pololu-2133-specs"],
       "price": { "amountUsd": 15.95, "sourceId": "pololu-2133", "note": "One carrier, headers included but not soldered in.", "retrievedOn": "2026-12-17" }
     },
     {
       "itemId": "supply-meanwell-lrs-150-24",
-      "version": "1",
+      "version": "2",
       "category": "supply",
       "name": "24 V 6.5 A switching power supply (Mean Well LRS-150-24)",
       "designation": "LRS-150-24",
@@ -423,8 +433,8 @@
         ["Output ripple and noise", "200 mV peak to peak, at most"]
       ],
       "ratings": [
-        { "quantity": "voltageV", "limit": 24, "label": "Output voltage", "basis": "Published nominal output of the LRS-150-24.", "sourceId": "meanwell-lrs150" },
-        { "quantity": "voltageV", "min": 21.6, "limit": 28.8, "label": "Output voltage adjustment range", "basis": "Published range of the trimmer on the case.", "sourceId": "meanwell-lrs150" },
+        { "role": "output-voltage", "quantity": "voltageV", "limit": 24, "label": "Output voltage", "basis": "Published nominal output of the LRS-150-24.", "sourceId": "meanwell-lrs150" },
+        { "role": "output-adjust-range", "quantity": "voltageV", "min": 21.6, "limit": 28.8, "label": "Output voltage adjustment range", "basis": "Published range of the trimmer on the case.", "sourceId": "meanwell-lrs150" },
         { "quantity": "currentA", "limit": 6.5, "label": "Rated output current", "basis": "Published rated current, 0 to 6.5 A. Derate with ambient temperature as the maker's derating curve shows.", "sourceId": "meanwell-lrs150" },
         { "quantity": "powerW", "limit": 156, "label": "Rated output power", "basis": "Published rated power at 24 V and 6.5 A.", "sourceId": "meanwell-lrs150" },
         { "quantity": "voltageV", "min": 85, "limit": 132, "label": "AC input, 115 V switch position", "basis": "Published range for the switch in its 115 V position. The 133 to 169 V gap is not covered by either position.", "sourceId": "meanwell-lrs150" },
@@ -432,14 +442,14 @@
         { "quantity": "temperatureC", "min": -30, "limit": 70, "label": "Working temperature", "basis": "Published range. The maker's derating curve lowers the allowed load as the temperature rises.", "sourceId": "meanwell-lrs150" }
       ],
       "connectors": [
-        { "id": "terminals", "name": "Terminal strip", "connector": "Screw terminal block, 7 positions", "pins": ["AC/L", "AC/N", "FG", "-V", "+V"], "pinNotes": ["Terminal 1, mains line", "Terminal 2, mains neutral", "Terminal 3, frame ground", "Terminals 4 and 5, DC output -V", "Terminals 6 and 7, DC output +V"], "pinout": "published", "basis": "The terminal assignment of the case drawing: 1 AC/L, 2 AC/N, 3 FG, 4 and 5 DC output -V, 6 and 7 DC output +V. The two screws of each output are one pin here. The strip is placed on the end of the envelope, not from the maker's drawing.", "sourceId": "meanwell-lrs150", "atMm": [-79.5, 0, 0], "directionAxis": [-1, 0, 0] }
+        { "id": "terminals", "name": "Terminal strip", "connector": "Screw terminal block, 7 positions", "pins": ["AC/L", "AC/N", "FG", "-V", "+V"], "pinNotes": ["Terminal 1, mains line", "Terminal 2, mains neutral", "Terminal 3, frame ground", "Terminals 4 and 5, DC output -V", "Terminals 6 and 7, DC output +V"], "pinRoles": { "AC/L": "mains-line", "AC/N": "mains-neutral", "FG": "frame-ground", "-V": "rail-return", "+V": "rail-out" }, "pinout": "published", "basis": "The terminal assignment of the case drawing: 1 AC/L, 2 AC/N, 3 FG, 4 and 5 DC output -V, 6 and 7 DC output +V. The two screws of each output are one pin here. The strip is placed on the end of the envelope, not from the maker's drawing.", "sourceId": "meanwell-lrs150", "atMm": [-79.5, 0, 0], "directionAxis": [-1, 0, 0] }
       ],
       "sourceIds": ["meanwell-lrs150"],
       "price": null
     },
     {
       "itemId": "converter-pololu-d36v50f6",
-      "version": "1",
+      "version": "2",
       "category": "converter",
       "name": "6 V 5.5 A step-down DC-DC converter (Pololu D36V50F6)",
       "designation": "Pololu 4092, D36V50F6",
@@ -454,19 +464,19 @@
         ["Mounting holes", "3 × 0.086 in, for #2 or M2 screws (positions not recorded)"]
       ],
       "ratings": [
-        { "quantity": "voltageV", "limit": 6, "label": "Output voltage", "basis": "Fixed output with 4% accuracy.", "sourceId": "pololu-4092" },
-        { "quantity": "voltageV", "min": 6.5, "limit": 50, "label": "Input voltage", "basis": "Published range. The minimum depends on the dropout at the load, so a 6 V output needs more than 6 V in.", "sourceId": "pololu-4092-specs" },
+        { "role": "output-voltage", "quantity": "voltageV", "limit": 6, "label": "Output voltage", "basis": "Fixed output with 4% accuracy.", "sourceId": "pololu-4092" },
+        { "role": "input-range", "quantity": "voltageV", "min": 6.5, "limit": 50, "label": "Input voltage", "basis": "Published range. The minimum depends on the dropout at the load, so a 6 V output needs more than 6 V in.", "sourceId": "pololu-4092-specs" },
         { "quantity": "currentA", "limit": 5.5, "label": "Typical maximum continuous output current", "basis": "A typical figure from the specification table. The maker's graph shows it between 3.3 A and 8 A depending on the input voltage, and the board's heat limits it in practice.", "sourceId": "pololu-4092-specs" }
       ],
       "connectors": [
-        { "id": "pads", "name": "Input, output and control pads", "connector": "0.1 in pads for a header or wires", "pins": ["VIN", "VRP", "VOUT", "GND", "EN", "PG"], "pinNotes": ["Supply input", "Input after the reverse-voltage protection", "Regulated 6 V output", "Ground", "Enable, on by default", "Power good, open drain"], "pinout": "published", "basis": "The six connections the page names: input voltage, input after reverse protection, output voltage, ground, enable and power good. Most are duplicated across both rows of pads; each is one pin here. Placed from the envelope.", "sourceId": "pololu-4092", "atMm": [0, -12.7, 0], "directionAxis": [0, -1, 0] }
+        { "id": "pads", "name": "Input, output and control pads", "connector": "0.1 in pads for a header or wires", "pins": ["VIN", "VRP", "VOUT", "GND", "EN", "PG"], "pinNotes": ["Supply input", "Input after the reverse-voltage protection", "Regulated 6 V output", "Ground", "Enable, on by default", "Power good, open drain"], "pinRoles": { "VIN": "rail-in", "VRP": "rail-in-protected", "VOUT": "rail-out", "GND": "ground", "EN": "enable", "PG": "power-good" }, "pinout": "published", "basis": "The six connections the page names: input voltage, input after reverse protection, output voltage, ground, enable and power good. Most are duplicated across both rows of pads; each is one pin here. Placed from the envelope.", "sourceId": "pololu-4092", "atMm": [0, -12.7, 0], "directionAxis": [0, -1, 0] }
       ],
       "sourceIds": ["pololu-4092", "pololu-4092-specs"],
       "price": { "amountUsd": 44.95, "sourceId": "pololu-4092", "note": "One regulator, headers included.", "retrievedOn": "2026-12-17" }
     },
     {
       "itemId": "estop-maple-pbs113",
-      "version": "1",
+      "version": "2",
       "category": "estop",
       "name": "22 mm latching emergency stop, 40 mm head, 1 NC (Maple Systems PBS113)",
       "designation": "PBS113GP22R-01",
@@ -497,14 +507,14 @@
         { "quantity": "temperatureC", "min": -20, "limit": 60, "label": "Ambient temperature", "basis": "Published range, -20 to 60 °C.", "sourceId": "maple-pbs113-datasheet" }
       ],
       "connectors": [
-        { "id": "contact", "name": "Normally closed contact", "connector": "Screw terminals on the contact block", "pins": ["NC-1", "NC-2"], "pinout": "generic", "basis": "The datasheet gives one normally closed contact and does not name its terminals. NC-1 and NC-2 are the two ends of that contact; the marks on the block are not read. Placed on the back of the envelope.", "sourceId": "maple-pbs113-datasheet", "atMm": [0, 0, -47], "directionAxis": [0, 0, -1] }
+        { "id": "contact", "name": "Normally closed contact", "connector": "Screw terminals on the contact block", "pins": ["NC-1", "NC-2"], "pinRoles": { "NC-1": "contact-a", "NC-2": "contact-b" }, "pinout": "generic", "basis": "The datasheet gives one normally closed contact and does not name its terminals. NC-1 and NC-2 are the two ends of that contact; the marks on the block are not read. Placed on the back of the envelope.", "sourceId": "maple-pbs113-datasheet", "atMm": [0, 0, -47], "directionAxis": [0, 0, -1] }
       ],
       "sourceIds": ["maple-pbs113", "maple-pbs113-datasheet"],
       "price": { "amountUsd": 14, "sourceId": "maple-pbs113", "note": "The price on the model page, which lists options (a metal ring, a key lock, a second contact) that may cost more.", "retrievedOn": "2026-12-17" }
     },
     {
       "itemId": "relay-omron-g2r-1-e-dc24",
-      "version": "2",
+      "version": "3",
       "category": "relay",
       "name": "24 V coil power relay, SPDT 16 A (Omron G2R-1-E DC24)",
       "designation": "G2R-1-E DC24",
@@ -521,25 +531,25 @@
         ["Terminals", "PCB pins"]
       ],
       "ratings": [
-        { "quantity": "voltageV", "limit": 24, "label": "Coil voltage", "basis": "Rated coil voltage of the DC24 version.", "sourceId": "omron-g2r" },
-        { "quantity": "voltageV", "min": 16.8, "limit": 40.8, "label": "Coil operating voltage range", "basis": "Published coil table, 24 V DC row, at 23 \u00b0C: the coil must operate at 70 % of the rated voltage at most (16.8 V) and the most that can be applied is 170 % of it (40.8 V). Below the low end the relay may not pull in; above the high end is over what the maker allows on the coil.", "sourceId": "omron-g2r" },
-        { "quantity": "currentA", "limit": 0.0218, "label": "Coil current at 24 V", "basis": "Published rated coil current, 21.8 mA.", "sourceId": "omron-g2r" },
+        { "role": "coil-voltage", "quantity": "voltageV", "limit": 24, "label": "Coil voltage", "basis": "Rated coil voltage of the DC24 version.", "sourceId": "omron-g2r" },
+        { "role": "coil-range", "quantity": "voltageV", "min": 16.8, "limit": 40.8, "label": "Coil operating voltage range", "basis": "Published coil table, 24 V DC row, at 23 \u00b0C: the coil must operate at 70 % of the rated voltage at most (16.8 V) and the most that can be applied is 170 % of it (40.8 V). Below the low end the relay may not pull in; above the high end is over what the maker allows on the coil.", "sourceId": "omron-g2r" },
+        { "role": "coil-current", "quantity": "currentA", "limit": 0.0218, "label": "Coil current at 24 V", "basis": "Published rated coil current, 21.8 mA.", "sourceId": "omron-g2r" },
         { "quantity": "powerW", "limit": 0.53, "label": "Coil power", "basis": "Published approximate coil power.", "sourceId": "omron-g2r" },
         { "quantity": "currentA", "limit": 16, "label": "Contact rating, resistive, at 30 V DC", "basis": "Published rated load of the high-capacity type. A 24 V circuit is under the 30 V it is rated at.", "sourceId": "omron-g2r" },
         { "quantity": "currentA", "limit": 8, "label": "Contact rating, inductive, at 30 V DC", "basis": "Published rated load of the high-capacity type for an inductive load (L/R = 7 ms), which a motor is.", "sourceId": "omron-g2r" },
-        { "quantity": "voltageV", "limit": 125, "label": "Maximum switching voltage, DC", "basis": "Published limit. The rated loads are only given up to 30 V DC.", "sourceId": "omron-g2r" },
+        { "role": "contact-voltage-max", "quantity": "voltageV", "limit": 125, "label": "Maximum switching voltage, DC", "basis": "Published limit. The rated loads are only given up to 30 V DC.", "sourceId": "omron-g2r" },
         { "quantity": "temperatureC", "min": -40, "limit": 70, "label": "Ambient temperature", "basis": "Published range, with no icing.", "sourceId": "omron-g2r" }
       ],
       "connectors": [
-        { "id": "coil", "name": "Coil", "connector": "PCB pins", "pins": ["Coil 1", "Coil 2"], "pinout": "generic", "basis": "The coil has two pins and no polarity. The pin numbers of the maker's drawing are not read, so they are named by function. Placed on the bottom of the envelope.", "sourceId": "omron-g2r", "atMm": [-6, 0, -12.75], "directionAxis": [0, 0, -1] },
-        { "id": "contacts", "name": "Contacts", "connector": "PCB pins", "pins": ["C", "NO", "NC"], "pinout": "generic", "basis": "A changeover contact has a common and a normally open and a normally closed pin. The pin numbers of the maker's drawing are not read, so they are named by function. Placed on the bottom of the envelope.", "sourceId": "omron-g2r", "atMm": [6, 0, -12.75], "directionAxis": [0, 0, -1] }
+        { "id": "coil", "name": "Coil", "connector": "PCB pins", "pins": ["Coil 1", "Coil 2"], "pinRoles": { "Coil 1": "coil-a", "Coil 2": "coil-b" }, "pinout": "generic", "basis": "The coil has two pins and no polarity. The pin numbers of the maker's drawing are not read, so they are named by function. Placed on the bottom of the envelope.", "sourceId": "omron-g2r", "atMm": [-6, 0, -12.75], "directionAxis": [0, 0, -1] },
+        { "id": "contacts", "name": "Contacts", "connector": "PCB pins", "pins": ["C", "NO", "NC"], "pinRoles": { "C": "common", "NO": "normally-open", "NC": "normally-closed" }, "pinout": "generic", "basis": "A changeover contact has a common and a normally open and a normally closed pin. The pin numbers of the maker's drawing are not read, so they are named by function. Placed on the bottom of the envelope.", "sourceId": "omron-g2r", "atMm": [6, 0, -12.75], "directionAxis": [0, 0, -1] }
       ],
       "sourceIds": ["omron-g2r"],
       "price": null
     },
     {
       "itemId": "limit-switch-omron-ss-5gl-f",
-      "version": "1",
+      "version": "2",
       "category": "limit-switch",
       "name": "Snap-action limit switch, hinge lever, SPDT 5 A (Omron SS-5GL-F)",
       "designation": "SS-5GL-F",
@@ -558,14 +568,14 @@
         { "quantity": "temperatureC", "min": -25, "limit": 85, "label": "Ambient temperature", "basis": "Published range, with no icing or condensation.", "sourceId": "omron-ss" }
       ],
       "connectors": [
-        { "id": "contacts", "name": "Contacts", "connector": "Solder terminals", "pins": ["C", "NO", "NC"], "pinout": "generic", "basis": "A changeover (SPDT) switch has a common and a normally open and a normally closed terminal. The datasheet shows the terminals on its drawing and does not list them. Placed on the bottom of the envelope.", "sourceId": "omron-ss", "atMm": [0, 0, -5.1], "directionAxis": [0, 0, -1] }
+        { "id": "contacts", "name": "Contacts", "connector": "Solder terminals", "pins": ["C", "NO", "NC"], "pinRoles": { "C": "common", "NO": "normally-open", "NC": "normally-closed" }, "pinout": "generic", "basis": "A changeover (SPDT) switch has a common and a normally open and a normally closed terminal. The datasheet shows the terminals on its drawing and does not list them. Placed on the bottom of the envelope.", "sourceId": "omron-ss", "atMm": [0, 0, -5.1], "directionAxis": [0, 0, -1] }
       ],
       "sourceIds": ["omron-ss"],
       "price": null
     },
     {
       "itemId": "limit-switch-pololu-1403",
-      "version": "1",
+      "version": "2",
       "category": "limit-switch",
       "name": "Snap-action limit switch, 50 mm lever, SPDT 5 A (Pololu 1403)",
       "designation": "Pololu 1403",
@@ -581,14 +591,14 @@
         { "quantity": "currentA", "limit": 5, "label": "Rated current, as titled", "basis": "The listing's title says 5A. It gives no voltage and does not say whether that is AC or DC, so it is not known to apply at 24 V DC. Ask the maker before relying on it.", "sourceId": "pololu-1403" }
       ],
       "connectors": [
-        { "id": "contacts", "name": "Contacts", "connector": "Three pins", "pins": ["C", "NO", "NC"], "pinout": "generic", "basis": "The listing says three-pin SPDT and does not name the pins. C (common), NO and NC are the usual three of a changeover switch. Placed on the bottom of the envelope.", "sourceId": "pololu-1403", "atMm": [0, 0, -5.1], "directionAxis": [0, 0, -1] }
+        { "id": "contacts", "name": "Contacts", "connector": "Three pins", "pins": ["C", "NO", "NC"], "pinRoles": { "C": "common", "NO": "normally-open", "NC": "normally-closed" }, "pinout": "generic", "basis": "The listing says three-pin SPDT and does not name the pins. C (common), NO and NC are the usual three of a changeover switch. Placed on the bottom of the envelope.", "sourceId": "pololu-1403", "atMm": [0, 0, -5.1], "directionAxis": [0, 0, -1] }
       ],
       "sourceIds": ["pololu-1403"],
       "price": { "amountUsd": 2.73, "sourceId": "pololu-1403", "note": "One switch.", "retrievedOn": "2026-12-17" }
     },
     {
       "itemId": "fuse-eaton-atc-10",
-      "version": "1",
+      "version": "2",
       "category": "fuse",
       "name": "10 A 32 V blade fuse (Eaton Bussmann ATC-10)",
       "designation": "ATC-10",
@@ -604,10 +614,10 @@
       ],
       "ratings": [
         { "quantity": "currentA", "limit": 10, "label": "Rated current", "basis": "Published amperage rating: the current it carries without opening. How fast it opens above that depends on the overload, which the maker's time-current curve gives and is not recorded here.", "sourceId": "eaton-atc-10" },
-        { "quantity": "voltageV", "limit": 32, "label": "Rated voltage, DC", "basis": "Published maximum DC voltage.", "sourceId": "eaton-atc-10" }
+        { "role": "rated-voltage", "quantity": "voltageV", "limit": 32, "label": "Rated voltage, DC", "basis": "Published maximum DC voltage.", "sourceId": "eaton-atc-10" }
       ],
       "connectors": [
-        { "id": "blades", "name": "Blades", "connector": "Two blade terminals", "pins": ["Blade 1", "Blade 2"], "pinout": "generic", "basis": "A blade fuse has two blades and no polarity. They are named by number only. Placed on the bottom of the envelope.", "sourceId": "eaton-atc-10", "atMm": [0, 0, -9.55], "directionAxis": [0, 0, -1] }
+        { "id": "blades", "name": "Blades", "connector": "Two blade terminals", "pins": ["Blade 1", "Blade 2"], "pinRoles": { "Blade 1": "terminal-a", "Blade 2": "terminal-b" }, "pinout": "generic", "basis": "A blade fuse has two blades and no polarity. They are named by number only. Placed on the bottom of the envelope.", "sourceId": "eaton-atc-10", "atMm": [0, 0, -9.55], "directionAxis": [0, 0, -1] }
       ],
       "sourceIds": ["eaton-atc-10"],
       "price": null

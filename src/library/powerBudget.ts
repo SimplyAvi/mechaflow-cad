@@ -25,7 +25,8 @@ import { DEFAULT_INSULATION_C, bundleFactor, bundleNote, ratedGauges, ratingSour
 import type { Units } from '../units/units';
 import { items, ratingOf, type LibraryItem, type Rating } from './catalog';
 import { motorsOf } from './driverCheck';
-import { OUTPUT_PIN, outputVoltage, walkRail, type RailLoadPin } from './rail';
+import { outputVoltage, walkRail, type RailLoadPin } from './rail';
+import { pinsWithRole, ratingWithRole, roleOfPin, RAIL_SOURCES } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** What a stepper's supply gives beyond the heat in its windings: the driver's own loss and the motor's mechanical output. Assumed: the library holds neither. */
@@ -57,14 +58,6 @@ export interface Load {
 
 const stepNames = (names: string[]) => names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
-/** What the library says a pin is, in the maker's words. */
-function noteOf(assembly: AssemblyDocument, instance: AssemblyInstance, pin: NetPin): string {
-  const port = resolvePart(assembly, instance.reference).ports.find(item => item.id === pin.portId);
-  const notes = port?.metadata.pinNotes;
-  const note = Array.isArray(notes) && port ? notes[port.pins.indexOf(pin.pin)] : undefined;
-  return typeof note === 'string' ? note : '';
-}
-
 /** The lowest efficiency the maker gives, as a share, from the library's "Efficiency" fact: "80% to 95%" gives 0.8, "89%" gives 0.89. */
 export function lowestEfficiency(item: LibraryItem): number | null {
   const fact = item.facts.find(([name]) => /^efficiency/i.test(name));
@@ -86,7 +79,7 @@ const citeRating = (context: Context, rating: Rating, shown: string) => `${ratin
 
 /** The winding voltage the library gives a stepper: what one winding takes at its rated current. */
 export const windingVoltage = (item: LibraryItem): Rating | undefined =>
-  item.ratings.find(rating => rating.quantity === 'voltageV' && rating.min === undefined && /winding/i.test(rating.label));
+  ratingWithRole(item, 'winding-voltage');
 
 /** A source of a rail and the rail's voltage. */
 export interface RailHead { instance: AssemblyInstance; item: LibraryItem; pin: NetPin; output: Rating | null }
@@ -94,15 +87,12 @@ export interface RailHead { instance: AssemblyInstance; item: LibraryItem; pin: 
 /** The supply or converter that makes a rail: its output pin, when that pin is on a net. */
 export function railHeads(assembly: AssemblyDocument, library: LibraryView): RailHead[] {
   return assembly.instances.flatMap((instance): RailHead[] => {
-    const part = resolvePart(assembly, instance.reference);
-    const item = itemFor(part, library);
+    const item = itemFor(resolvePart(assembly, instance.reference), library);
     // A rail here is what a supply or a converter makes; the controller's 5 V logic rail is not budgeted.
-    const name = item && (item.category === 'supply' || item.category === 'converter') ? OUTPUT_PIN[item.category] : undefined;
-    if (!item || !name) return [];
-    const port = part.ports.find(entry => entry.kind === 'electrical' && entry.pins.includes(name));
-    if (!port) return [];
-    const pin: NetPin = { instanceId: instance.id, portId: port.id, pin: name };
-    return netOf(assembly, pin) ? [{ instance, item, pin, output: outputVoltage(item) }] : [];
+    const role = item && (item.category === 'supply' || item.category === 'converter') ? RAIL_SOURCES[item.category] : undefined;
+    if (!item || !role) return [];
+    const pin = pinsWithRole(assembly, instance, role)[0];
+    return pin && netOf(assembly, pin) ? [{ instance, item, pin, output: outputVoltage(item) }] : [];
   });
 }
 
@@ -111,11 +101,11 @@ function loadOf(context: Context, found: RailLoadPin, railV: number | null, dept
   const { assembly, library } = context;
   const { instance, item } = found;
   const base = { key: instance.id, instance, name: instance.name, typicalA: null, worstA: null, note: '', steps: [] as string[], missing: [] as string[] };
-  const note = noteOf(assembly, instance, found.pin);
+  const role = roleOfPin(assembly, instance, found.pin);
   const done = (what: string, typicalA: number | null, worstA: number | null, text: string, steps: string[], missing: string[] = []): Load =>
     ({ ...base, what, typicalA, worstA, note: text, steps, missing });
 
-  if (item.category === 'driver' && /motor supply/i.test(note)) {
+  if (item.category === 'driver' && role === 'motor-supply') {
     const motors = motorsOf(assembly, instance, library);
     const missing: string[] = [];
     const steps: string[] = [];
@@ -143,7 +133,7 @@ function loadOf(context: Context, found: RailLoadPin, railV: number | null, dept
     return done(what, total, total, `windings at rated current, estimated; adding the phase currents would count ${amps(context, plain)}`, steps);
   }
 
-  if (item.category === 'converter' && found.pin.pin === 'VIN') {
+  if (item.category === 'converter' && role === 'rail-in') {
     const head = railHeads(assembly, library).find(entry => entry.instance.id === instance.id);
     const rail = head && depth < 4 ? railOf(context, head, depth + 1) : null;
     const efficiency = lowestEfficiency(item);
@@ -167,8 +157,8 @@ function loadOf(context: Context, found: RailLoadPin, railV: number | null, dept
     ]);
   }
 
-  if (item.category === 'relay' && /^coil/i.test(found.pin.pin)) {
-    const coil = item.ratings.find(rating => rating.quantity === 'currentA' && /coil current/i.test(rating.label));
+  if (item.category === 'relay' && (role === 'coil-a' || role === 'coil-b')) {
+    const coil = ratingWithRole(item, 'coil-current');
     if (!coil) return done('relay coil', null, null, '', [], [`The library gives no coil current for ${instance.name}`]);
     return done('relay coil', coil.limit, coil.limit, 'rated coil current', [`${instance.name}. ${citeRating(context, coil, amps(context, coil.limit))}`]);
   }
@@ -346,9 +336,8 @@ export function judgeFuse(assembly: AssemblyDocument, instance: AssemblyInstance
   if (!item) return null;
   const ctx: Context = { assembly, ...context };
   const rating = ratingOf(item, 'currentA', 'continuous');
-  const blades = resolvePart(assembly, instance.reference).ports.filter(port => port.kind === 'electrical')
-    .flatMap(port => port.pins.filter(pin => /^blade/i.test(pin)).map((pin): NetPin => ({ instanceId: instance.id, portId: port.id, pin })));
-  const sides = blades.map(pin => ({ pin, walk: walkRail(assembly, pin, library, instance.id) }));
+  const blades = pinsWithRole(assembly, instance, ['terminal-a', 'terminal-b']);
+  const sides = blades.map(pin => ({ pin, walk: walkRail(assembly, pin, library, { except: instance.id }) }));
   // A fuse nothing is wired to has nothing to say yet.
   if (!blades.some(pin => netOf(assembly, pin))) return null;
   const supplied = sides.filter(side => side.walk.sources.length > 0);

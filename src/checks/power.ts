@@ -4,6 +4,10 @@
  * thinnest wire behind it. Each reads Not checked, never Pass, while a figure is missing. The working is in `library/powerBudget.ts`; it is an
  * estimate from published ratings, not an electrical simulation. */
 import { isFuse, judgeFuse, judgeRail, railHeads } from '../library/powerBudget';
+import { unreadableParts } from '../library/rail';
+import { UNREADABLE_FIX } from '../library/roles';
+import { itemFor } from '../library/view';
+import { resolvePart } from '../precision/documents';
 import type { CheckEntry, CheckProvider } from './types';
 
 const SOURCE = 'Published ratings of the supply, the loads and the wire; an estimate, not an electrical simulation';
@@ -12,6 +16,14 @@ export const power: CheckProvider = {
   id: 'power',
   run({ document, library, units }) {
     if (document.kind !== 'assembly') return [];
+    const unread = unreadableParts(document, library);
+    if (unread.length) {
+      const powered = document.instances.filter(instance => ['supply', 'converter', 'fuse'].includes(itemFor(resolvePart(document, instance.reference), library)?.category ?? ''));
+      return powered.length ? [{
+        id: 'power:unread', title: 'Power budget and fuses', state: 'not-checked', why: `${unread.join('. ')}. No rail or fuse is judged while the wiring it is on cannot be read.`, fix: UNREADABLE_FIX,
+        needs: [], components: powered.map(instance => instance.id), show: { kind: 'wire', runKey: null, crossingId: null }, source: SOURCE,
+      }] : [];
+    }
     const rails = railHeads(document, library).map((head): CheckEntry => {
       const judged = judgeRail(document, head, { library, units });
       const { state, why, fix, figures, working, rail } = judged;

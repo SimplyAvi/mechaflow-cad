@@ -141,7 +141,7 @@ describe('electronics in a design', () => {
     expect(part.ports.map(port => port.name)).toEqual(['Motor and supply side', 'Control side']);
     expect(part.ports[0].pins).toEqual(['VMOT', 'GND-1', 'B2', 'B1', 'A1', 'A2', 'FLT', 'GND-2']);
     expect(part.ports[0].metadata).toMatchObject({ pinout: 'published' });
-    expect(part.source).toMatchObject({ kind: 'library', itemId: 'driver-pololu-drv8825', version: '1' });
+    expect(part.source).toMatchObject({ kind: 'library', itemId: 'driver-pololu-drv8825', version: '2' });
   });
 
   it('wires a supply to a driver and a driver to a controller, pin by pin', () => {

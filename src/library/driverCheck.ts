@@ -12,11 +12,12 @@
  * user says they have fitted; nothing here checks that a heat sink is big enough. See docs/checks.md. */
 import type { CheckEntry, CheckFigure, CheckState } from '../checks/types';
 import { editDocument } from '../precision/documentFile';
-import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
+import { resolvePart, type AssemblyDocument, type AssemblyInstance } from '../precision/documents';
 import { netOf } from '../precision/wiring';
 import type { Units } from '../units/units';
 import { items, ratingOf, type LibraryItem, type Rating } from './catalog';
-import { railSources, type RailSource } from './rail';
+import { railSources, unreadableParts, type RailSource } from './rail';
+import { COIL_ROLES, pinsWithRole, ratingWithRole, UNREADABLE_FIX } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** Where the cooling a driver has is kept: on its component, so it travels with the design. */
@@ -51,13 +52,9 @@ export interface DriverRatings {
   supply: Rating | null;
 }
 
-/** The library words a rating is told apart by: `no heat sink` and `extra cooling` for the current, `motor supply` for the voltage. */
+/** A driver's ratings by their roles: `current-bare` and `current-cooled` for the current, `motor-supply-range` for the voltage. */
 export function driverRatings(item: LibraryItem): DriverRatings {
-  const current = (words: RegExp) => item.ratings.find(rating => rating.quantity === 'currentA' && words.test(rating.label)) ?? null;
-  return {
-    bare: current(/no heat sink/i), cooled: current(/extra cooling/i),
-    supply: item.ratings.find(rating => rating.quantity === 'voltageV' && rating.min !== undefined && /motor supply/i.test(rating.label)) ?? null,
-  };
+  return { bare: ratingWithRole(item, 'current-bare') ?? null, cooled: ratingWithRole(item, 'current-cooled') ?? null, supply: ratingWithRole(item, 'motor-supply-range') ?? null };
 }
 
 /** Rounding noise must not fail a motor rated exactly what the driver gives. */
@@ -106,19 +103,10 @@ export type DriverJudgement = Pick<CheckEntry, 'state' | 'why' | 'fix' | 'figure
   stated: boolean;
 };
 
-/** The pins of a driver's connectors that the library says are a kind: its motor coils, or its motor supply. */
-export function pinsNoted(assembly: AssemblyDocument, instance: AssemblyInstance, note: RegExp): NetPin[] {
-  const part = resolvePart(assembly, instance.reference);
-  return part.ports.filter(port => port.kind === 'electrical').flatMap(port => {
-    const notes = Array.isArray(port.metadata.pinNotes) ? port.metadata.pinNotes as unknown[] : [];
-    return port.pins.flatMap((pin, at): NetPin[] => typeof notes[at] === 'string' && note.test(notes[at]) ? [{ instanceId: instance.id, portId: port.id, pin }] : []);
-  });
-}
-
 /** The motors a driver's coil pins are wired to, each once. */
 export function motorsOf(assembly: AssemblyDocument, instance: AssemblyInstance, library: LibraryView): WiredMotor[] {
   const found = new Map<string, WiredMotor>();
-  for (const pin of pinsNoted(assembly, instance, /motor coil/i)) {
+  for (const pin of pinsWithRole(assembly, instance, COIL_ROLES)) {
     for (const other of netOf(assembly, pin)?.pins ?? []) {
       if (other.instanceId === instance.id || found.has(other.instanceId)) continue;
       const placed = assembly.instances.find(entry => entry.id === other.instanceId);
@@ -143,7 +131,7 @@ export function judgeDriver(assembly: AssemblyDocument, instance: AssemblyInstan
   const ratings = driverRatings(item);
   const { cooling, stated } = coolingOf(instance);
   const motors = motorsOf(assembly, instance, library);
-  const sources = pinsNoted(assembly, instance, /motor supply/i).flatMap(pin => railSources(assembly, pin, library))
+  const sources = pinsWithRole(assembly, instance, 'motor-supply').flatMap(pin => railSources(assembly, pin, library))
     .filter((source, at, all) => all.findIndex(other => other.instanceId === source.instanceId && other.pin === source.pin) === at);
   const amps = (value: number) => units.text('current', value, { digits: 3 });
   const volts = (value: number) => units.text('voltage', value, { digits: 3 });
@@ -155,9 +143,11 @@ export function judgeDriver(assembly: AssemblyDocument, instance: AssemblyInstan
   let ratedForCarriers: number | null = null;
   let supplyVolts: number | null = null;
   let coolingNeeded = false;
+  const unread = unreadableParts(assembly, library);
+  if (unread.length) return result('not-checked', `${unread.join('. ')}. A driver is not passed while the wiring it is on cannot be read.`, UNREADABLE_FIX);
 
   // The motor's current, against what the driver gives with the cooling it has.
-  if (!motors.length) missing.push(`${instance.name} is not wired to a motor: none of its motor coil pins (${pinsNoted(assembly, instance, /motor coil/i).map(pin => pin.pin).join(', ')}) is joined to one`);
+  if (!motors.length) missing.push(`${instance.name} is not wired to a motor: none of its motor coil pins (${pinsWithRole(assembly, instance, COIL_ROLES).map(pin => pin.pin).join(', ')}) is joined to one`);
   if (!ratings.bare) missing.push(`The library gives no current per phase for ${item.name}`);
   for (const motor of motors) {
     if (!motor.rated) { missing.push(`The library gives no rated current per phase for ${motor.instance.name}`); continue; }
@@ -194,7 +184,7 @@ export function judgeDriver(assembly: AssemblyDocument, instance: AssemblyInstan
     const path = source.via.length ? ` through ${stepNames(source.via)}` : '';
     if (!source.output) { missing.push(`The library gives no output voltage for ${source.name}`); continue; }
     steps.push(`Supply: the motor supply pin is wired${path} to ${source.name} ${source.pin}. ${citeRating(source.output, volts(source.output.limit))}`);
-    const adjusts = source.item.ratings.find(rating => rating.quantity === 'voltageV' && rating.min !== undefined && /adjust/i.test(rating.label));
+    const adjusts = ratingWithRole(source.item, 'output-adjust-range');
     if (adjusts) steps.push(`${source.name} can be adjusted, and is judged at its stated ${volts(source.output.limit)}. ${citeRating(adjusts, rangeText(adjusts, units))}`);
     if (!ratings.supply) continue;
     supplyVolts = source.output.limit;
