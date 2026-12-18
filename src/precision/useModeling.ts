@@ -33,7 +33,7 @@ import {
 } from './sketchDraft';
 import { elementAt, elementKind, elementNames, entityOf, entityPoints, pointUv, profileOf } from './sketchGeometry';
 import { closedProfile } from './profile';
-import { relationMarks, sketchLabel, sketchLabels, withPlacement } from './sketchLabels';
+import { facing, relationMarks, sketchLabel, sketchLabels, withPlacement } from './sketchLabels';
 import { emptyPresentation, planePoint, type SketchPresentation } from './SketchScene';
 import { ORIGIN, type ConstraintKind, type EdgeReference, type RevolveFeature, type SketchDimension, type SketchFeature } from './documents';
 import { loadedSolver, loadSketchSolver, type Pull, type SketchAnalysis, type SketchSolver } from './sketchSolver';
@@ -904,7 +904,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const hit = elementAt(sketch, uv, tolerance);
     if (hit && held.length === 1 && held[0] !== hit && measurable(sketch, [held[0], hit])) setPicked([held[0], hit]);
     else if (unplaced && (!hit || held.includes(hit))) {
-      setTarget(unplaced);
+      setTarget(facing(sketch, unplaced, uv));
       setPlaced(uv);
       setPanel('dimension');
     } else setPicked(hit ? [hit] : []);

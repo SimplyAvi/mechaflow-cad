@@ -14,7 +14,7 @@ import type { UV } from './profile';
 import { framePoint } from './planes';
 import { isRim, snapClick, type DrawTool, type PolygonShape, type SketchTool } from './sketchDraft';
 import { entityPoints, isConstruction, pointUv, samples } from './sketchGeometry';
-import { sketchLabel, type RelationMark, type SketchLabel } from './sketchLabels';
+import { facing, sketchLabel, type RelationMark, type SketchLabel } from './sketchLabels';
 import type { DefinitionState } from './sketchSolver';
 
 /** What to draw over the solids. Presentation only; the document keeps the geometry. */
@@ -173,7 +173,7 @@ export class SketchScene {
     const at = ray && this.planeHit(ray);
     const sketch = sketches[0]?.sketch;
     if (!at || !sketch) return none;
-    if (placing) return { preview: sketchLabel(active, sketch, placing, units, 'full', at), cursor: null };
+    if (placing) return { preview: sketchLabel(active, sketch, facing(sketch, placing, at), units, 'full', at), cursor: null };
     if (!pending) return none;
     const from = pending.anchors[0];
     const rim = isRim(pending.tool, pending.anchors.length);
