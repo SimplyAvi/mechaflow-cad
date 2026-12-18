@@ -41,7 +41,7 @@ import { noHighlight, type Highlight } from './TopologyScene';
 import { faceLabels } from './topologyLabels';
 import { createStudy, studyFor, subjectOf } from './studies';
 import { useAssembly } from './useAssembly';
-import { effectiveLengthUnit, type UnitSystem } from '../units/units';
+import { DEFAULT_UNIT_SYSTEM, effectiveLengthUnit, unitsFor, type UnitSystem } from '../units/units';
 import type { Documents } from './useDocuments';
 import { partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
@@ -280,6 +280,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   const assembling = useAssembly(documents, {
     library,
+    units: unitsFor(system ?? DEFAULT_UNIT_SYSTEM),
     attempt,
     rebuilt,
     selectSolid: id => select(id ? { kind: 'solid', id } : null),

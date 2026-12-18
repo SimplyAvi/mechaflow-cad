@@ -8,7 +8,7 @@ import { frameMatrix, mateFrames } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
-import { holeGroup, holeKey, holesOf, withHoleDiameter, type HoleRef } from './fasteners';
+import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
 import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
@@ -102,7 +102,7 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
     const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
     const threaded = threadOf(part, rebuilt, face) ?? (standard && isThreadedFit(standard.fit) ? standard.thread : undefined);
     // A thread the designer added as its own feature would not follow a new diameter, so that hole is not offered.
-    const fixed = threaded !== undefined && !standard;
+    const fixed = own !== undefined && threadsOn(part, holeGroup(part, own.ref)).length > 0;
     return { ...base, ...own && !fixed && { ref: own.ref }, ...standard && { standard }, ...threaded && { threaded } };
   });
 }

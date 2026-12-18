@@ -5,7 +5,7 @@
  * the hardware and the drawing callouts together. See docs/standard-parts.md. */
 
 import { Euler, Vector3 } from 'three';
-import { holeCalloutText, threadMade } from '../drawing/dimensions';
+import { holeCalloutText, threadMade, type NamedThread } from '../drawing/dimensions';
 import { editDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, referenceTo, resolvePart,
@@ -16,11 +16,12 @@ import { exportKinds, exportsOf } from '../precision/exports';
 import { poseMatrix } from '../precision/mates';
 import { bodyCount } from '../precision/patterns';
 import type { Vec3 } from '../precision/model';
+import { threadSize } from '../precision/threads';
 import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
-  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, shankReaches, stacks, upward, washerFor, withHoleDiameter,
+  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, shankReaches, stacks, threadsOn, upward, washerFor, withHoleDiameter,
   type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
@@ -50,6 +51,8 @@ export interface JointHole {
   clamped: boolean;
   /** The screw the hole is made for, when it names one. */
   standard?: HoleStandard;
+  /** The thread it carries, when it has one. */
+  thread?: NamedThread;
 }
 
 export interface Joint {
@@ -113,7 +116,7 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
       const matrix = poseMatrix(owner), along = zAxis(instance);
       const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
         .map(point => point.applyMatrix4(matrix).sub(head).dot(along));
-      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, low: Math.min(...ends), high: Math.max(...ends), ...hole.standard && { standard: hole.standard } }];
+      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, low: Math.min(...ends), high: Math.max(...ends), ...hole.standard && { standard: hole.standard }, ...hole.thread && { thread: hole.thread } }];
     });
     const nuts = remembered.filter(entry => entry.item.category === 'nut');
     const clamp = clampOf(screw ?? { type: 'socket-head', thread }, found, nuts.length > 0);
@@ -134,8 +137,8 @@ export interface Misfit { kind: 'hole' | 'hardware' | 'screw'; text: string; ins
 export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSize(thread)!.tapMm : holeSize(thread)!.holeMm;
 
 /** Whether a hole of a joint is the size a screw of `thread` needs for what it does there. */
-export const holeTakes = (thread: string, { diameterMm, standard, role }: JointHole): boolean =>
-  holeFor(thread, diameterMm) === role && !threadedForOther(thread, standard);
+export const holeTakes = (thread: string, { diameterMm, thread: carried, role }: JointHole): boolean =>
+  holeFor(thread, diameterMm) === role && !threadedForOther(thread, carried);
 
 /** Why a joint whose remembered holes are not all found is not judged. */
 export const missingHoles = (joint: Joint): string =>
@@ -156,15 +159,15 @@ export function misfits(joint: Joint): Misfit[] {
       list.push({ kind: 'screw', instanceId: hole.instanceId, text: `${hole.partName} has a hole made for a ${thread} ${typeName(wanted.type)} of grade ${wanted.grade}, and ${joint.screw.name} is a ${typeName(screw.type)} of grade ${screw.grade}.` });
     }
     if (holeTakes(thread, hole)) continue;
-    if (wanted && threadedForOther(thread, wanted)) {
-      list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a hole threaded for ${threadKey(wanted.thread)}, which ${joint.screw.name} does not thread into: it is ${thread}.` });
+    if (hole.thread && threadedForOther(thread, hole.thread)) {
+      list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a hole threaded for ${threadKey(hole.thread.designation)}, which ${joint.screw.name} does not thread into: it is ${thread}.` });
       continue;
     }
     const designation = designationOfKey(thread)!;
     const near = hole.role === 'tapped'
       ? `a Ø${mm(size.tapMm)} mm hole to thread into`
       : `a Ø${mm(size.fineMm)} to ${mm(size.coarseMm)} mm clearance hole, ${seriesOf(designation) === 'inch' ? 'normal fit' : 'ISO 273 medium'} Ø${mm(size.holeMm)} mm`;
-    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a ${wanted && isThreadedFit(wanted.fit) ? 'threaded ' : ''}Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
+    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a ${hole.thread ? 'threaded ' : ''}Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
   }
   for (const { instance, item } of [...joint.washers, ...joint.nuts]) {
     // A washer goes on every thread of its nominal size, fine or coarse.
@@ -187,19 +190,24 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
   const extrude = part.features.find(item => item.kind === 'extrude' && item.id === part.body?.featureId);
   const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
   const read = holesOf(part), known = new Set(read.map(hole => holeKey(hole.ref)));
+  // A thread feature threads one hole of a pattern, and leaves the others as they were drilled.
+  const called = (hole: { diameterMm: number; standard?: HoleStandard }, ref: HoleRef, blindMm: number | null, counted: boolean) => {
+    const threads = threadsOn(part, [ref]), bodies = ref.kind === 'circle' ? 1 : bodyCount(part.features, ref.featureId), rest = bodies - threads.length;
+    return [
+      ...threads.map(thread => ({ diameterMm: hole.diameterMm, blindMm, count: counted ? 1 : null, thread: thread as NamedThread | undefined })),
+      ...rest > 0 ? [{ diameterMm: hole.diameterMm, blindMm, count: counted ? rest : null, thread: threadMade(hole) }] : [],
+    ];
+  };
   const holes = [
-    ...read.map(hole => ({
-      diameterMm: hole.diameterMm, blindMm: hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm,
-      count: hole.ref.kind === 'circle' ? 1 : bodyCount(part.features, hole.ref.featureId), thread: threadMade(hole),
-    })),
+    ...read.flatMap(hole => called(hole, hole.ref, hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm, true)),
     // A hole in a side face or a later boss is not along the extrusion, so its own feature says what it is,
     // and how many walls it goes through is not known.
     ...part.features.flatMap(feature => feature.kind === 'hole' && !known.has(holeKey({ kind: 'hole', featureId: feature.id }))
-      ? [{ diameterMm: feature.diameterMm, blindMm: feature.depthMm, count: null, thread: threadMade(feature) }] : []),
+      ? called(feature, { kind: 'hole', featureId: feature.id }, feature.depthMm, false) : []),
   ];
   const groups = new Map<string, { hole: (typeof holes)[number]; count: number | null }>();
   for (const hole of holes) {
-    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}/${hole.thread?.designation ?? ''}`, group = groups.get(key);
+    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}/${hole.thread ? `${hole.thread.designation}/${hole.thread.lengthMm ?? 'full'}` : ''}`, group = groups.get(key);
     groups.set(key, { hole, count: hole.count === null || group?.count === null ? null : (group?.count ?? 0) + hole.count });
   }
   return [...groups.values()].map(({ hole, count }) => holeCalloutText(count ?? 1, hole.diameterMm, units, hole.blindMm, hole.thread));
@@ -266,13 +274,15 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
       const fit = found.standard && (found.role === 'clearance' && isThreadedFit(found.standard.fit) ? 'normal' : found.standard.fit);
       const moved = found.standard && fit && fitsOfType(found.standard.type).includes(fit) && (found.standard.thread !== designation || fit !== found.standard.fit)
         ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard), lengthMm: null, fit } : undefined;
-      if (!moved && holeTakes(thread, found)) continue;
       const owner = assembly.instances.find(item => item.id === found.instanceId)!;
       const before = resolvePart(assembly, owner.reference);
+      const carried = found.role === 'tapped' ? designation : null;
+      const recut = threadsOn(before, holeGroup(before, found.ref)).some(item => item.designation !== carried);
+      if (!moved && !recut && holeTakes(thread, found)) continue;
       const entry = revised.get(before.versionId) ?? { before, after: before };
       const wanted = (moved && holeDiameterMm(moved)) ?? wantedHole(thread, found.role);
       if (moved) entry.after = withReference(entry.after, found.ref, moved);
-      entry.after = withHoleDiameter(entry.after, found.ref, wanted);
+      entry.after = withHoleDiameter(recut ? withThread(entry.after, found.ref, carried) : entry.after, found.ref, wanted);
       revised.set(before.versionId, entry);
     }
   }
@@ -394,6 +404,13 @@ export const repinned = (assembly: AssemblyDocument, before: PartDocument, after
 export function withReference(part: PartDocument, ref: HoleRef, standard: HoleStandard): PartDocument {
   if (ref.kind !== 'hole') return part;
   return { ...part, features: part.features.map(feature => feature.id === ref.featureId && feature.kind === 'hole' ? { ...feature, standard } : feature) };
+}
+
+/** The part with the thread features on a hole, and on those resized with it, cut to `designation`, or taken off. */
+function withThread(part: PartDocument, ref: HoleRef, designation: string | null): PartDocument {
+  const cut = new Set(threadsOn(part, holeGroup(part, ref)).map(item => item.id)), size = designation === null ? undefined : threadSize(designation);
+  return { ...part, features: part.features.flatMap(item => item.kind !== 'thread' || !cut.has(item.id) ? [item]
+    : size ? [{ ...item, designation: size.designation, diameterMm: size.diameterMm, pitchMm: size.pitchMm }] : []) };
 }
 
 const itemOf = (part: PartDocument): string => part.source.kind === 'library' ? part.source.itemId : part.versionId;

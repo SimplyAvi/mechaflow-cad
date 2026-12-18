@@ -521,6 +521,20 @@ describe('dragging and mating parts', () => {
     expect(screen.getByRole('contentinfo')).toHaveTextContent(mismatch);
   });
 
+  it('says it in inches where the project is in US units', async () => {
+    const { linkId, baseId } = await workspace([collar('Base', 8), collar('Link', 6)]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Unit system' }), { target: { value: 'us' } });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Unit system' })).toHaveDisplayValue('US customary'));
+    const holeOf = (id: string) => worldTargets().find(target => target.instanceId === id && target.kind === 'round' && target.hole)!;
+    command('Mate');
+    act(() => events().onMatePick(holeOf(linkId), { x: 10, y: 10 }));
+    act(() => events().onMatePick(holeOf(baseId), { x: 20, y: 20 }));
+    // Link's 6 mm hole is 0.236 in.
+    const note = screen.getByRole('contentinfo').textContent!.split('Note: ')[1];
+    expect(note).toMatch(/0\.236 in hole in Link/);
+    expect(note).not.toContain(' mm');
+  });
+
   it('opens a menu from the part itself to anchor it, and from the keyboard', async () => {
     const { linkId, baseId } = await workspace();
     let opened = false;

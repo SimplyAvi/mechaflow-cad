@@ -275,11 +275,11 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
   for (const { screw, spans } of loaded) {
     const designation = screwOfItemId(screw.item.itemId)?.thread ?? designationOfKey(screw.item.thread!);
     for (const span of spans.filter(item => item.role === 'tapped')) {
-      if (threadedForOther(screw.item.thread!, span.standard)) {
-        unknown.push(`${span.owner.name} is threaded for ${threadKey(span.standard!.thread)}, not for ${screw.item.thread}`);
+      if (threadedForOther(screw.item.thread!, span.thread)) {
+        unknown.push(`${span.owner.name} is threaded for ${threadKey(span.thread!.designation)}, not for ${screw.item.thread}`);
         continue;
       }
-      const engagedMm = Math.max(0, Math.min(span.high, 0) - Math.max(span.low, -screw.item.lengthMm!));
+      const engagedMm = Math.min(span.thread?.lengthMm ?? Infinity, Math.max(0, Math.min(span.high, 0) - Math.max(span.low, -screw.item.lengthMm!)));
       const kept = tapped.get(span.owner.id);
       if (designation && (!kept || engagedMm < kept.engagedMm)) tapped.set(span.owner.id, { span, engagedMm, designation });
     }

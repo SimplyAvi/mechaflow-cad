@@ -111,7 +111,7 @@ const times = (count: number) => count > 1 ? `${count}× ` : '';
 export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null, thread?: NamedThread): string =>
   roundCalloutText(count, diameterMm, units, blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`, thread, true);
 
-interface NamedThread { designation: string; lengthMm: number | null }
+export interface NamedThread { designation: string; lengthMm: number | null }
 /** The thread a hole carries by being tapped for a standard screw. */
 export const threadMade = ({ diameterMm, standard }: { diameterMm: number; standard?: HoleStandard }): NamedThread | undefined =>
   standard?.fit === 'tapped' && followsStandard(diameterMm, standard) ? { designation: standard.thread, lengthMm: null } : undefined;
