@@ -188,6 +188,42 @@ describe('placing an inserted part', () => {
     expect(inTree(/^Base/)).toBeVisible();
   });
 
+  it('still undoes an accepted tree node whose part was snapped as it was placed', async () => {
+    await workspace({ assembly: false });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name: 'New design…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'What are you building?' }), { target: { value: 'A robot arm, 5 lb payload' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(dialog.getByRole('radio', { name: /industrial/i }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Create blank design' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Accept all \d+$/ }));
+    take(/^Base/);
+    act(() => events().onPlaceDrop({ positionMm: [200, 0, 0], snap: null }));
+    fireEvent.keyDown(within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name: 'Shoulder motor' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a standard part' }));
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
+    fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+    fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
+    const motorId = drawn().find(part => part.carried)!.id, baseId = drawn().find(part => part.name.startsWith('Base'))!.id;
+    const face = (instanceId: string, z: number): Target => ({
+      kind: 'face', instanceId, triangles: [], center: [200, 0, 10], normal: [0, 0, z], areaMm2: 400, halfU: 10, halfV: 10, u: [1, 0, 0], v: [0, 1, 0],
+    });
+    const moving = face(motorId, -1), base = face(baseId, 1);
+    const snap = { moving, base, fit: fitTargets(moving, base)!, cost: 0 };
+    act(() => events().onPlaceAim({ positionMm: [200, 0, 10], snap }));
+    act(() => events().onPlaceDrop({ positionMm: [200, 0, 10], snap }));
+    expect(announced()).toHaveTextContent('Mated');
+    if (!screen.queryByRole('complementary', { name: 'Proposals' })) fireEvent.click(screen.getByRole('button', { name: /^Proposals/ }));
+    const queue = within(screen.getByRole('complementary', { name: 'Proposals' }));
+    fireEvent.keyDown(within(queue.getByRole('tree', { name: 'Proposed parts' })).getByRole('treeitem', { name: /Shoulder motor/ }), { key: 'Enter' });
+    fireEvent.click(queue.getByRole('button', { name: 'Undo accept' }));
+    expect(queue.queryByRole('alert')).not.toBeInTheDocument();
+    expect(queue.getByRole('article', { name: 'Shoulder motor' })).toHaveTextContent('To review');
+    fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
+    expect(inTree(/^Planar|^Fastened/)).not.toBeInTheDocument();
+    expect(inTree(/^Base/)).toBeVisible();
+  });
+
   it('keeps the next copy in hand until the quantity is placed, and leaves out the rest on Escape', async () => {
     await workspace();
     fireEvent.click(option());

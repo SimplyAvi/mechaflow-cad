@@ -113,7 +113,8 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
     const { instanceId } = built;
     const mated = aim.snap && !mateRefusal(pose, aim.snap.base.instanceId, instanceId) ? aim.snap : null;
     const choice = mated && choicesFor(mated.base.kind)[0];
-    const next = recordPlacement(mated && choice ? addSnapMate(pose, jointInput(mated, choice)).assembly : pose, instanceId);
+    const snapped = mated && choice ? addSnapMate(pose, jointInput(mated, choice)) : null;
+    const next = recordPlacement(snapped?.assembly ?? pose, instanceId, snapped?.mateId);
     const { count, label, message } = held.source;
     const which = count > 1 ? ` ${held.done + 1} of ${count} placed.` : '';
     const left = count - held.done - 1;
