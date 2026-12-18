@@ -64,6 +64,7 @@ export const humanHand: Journey = {
     shared.workspaceDocument('hand', 'Index proximal'),
     shared.featureHistory('hand', 'Index proximal'),
     shared.sketchConstraints('hand'),
+    shared.drawFreely('hand'),
     shared.assemblyInsert('hand', 'Hand linkage', links),
     shared.mateMovesChain('hand', 'Hand linkage', chain, 'Index distal'),
     shared.designTree('hand', 'Hand linkage', chain),

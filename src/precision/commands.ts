@@ -14,8 +14,8 @@ import { isStandardPart, type ConstraintKind } from './documents';
 import { isRemovable } from './partAuthoring';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
-import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
-import { canCloseLoop, type SketchTool } from './sketchDraft';
+import { constraintKinds } from './sketchConstraints';
+import { canCloseLoop, isDrawTool, type SketchTool } from './sketchDraft';
 import { analysisRefusal, subjectOf } from './studies';
 import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
@@ -160,7 +160,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
   const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
     : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
-  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon, centerline: CenterlineIcon, polygon: Hexagon };
+  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon, centerline: CenterlineIcon, polygon: Hexagon, dimension: RulerDimensionLine };
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
@@ -273,9 +273,16 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     startPolygon: startWith('polygon', 'Polygon'),
     ...constraints,
     dimension: {
-      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true, expanded: panel === 'dimension',
-      reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown || (!modeling.canDimension && DIMENSION_NEEDS),
-      run: () => modeling.openDimension(),
+      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true,
+      pressed: Boolean(drawing) && tool === 'dimension', expanded: panel === 'dimension',
+      hint: 'Put a dimension on the drawing',
+      reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown,
+      run: modeling.dimensionTool,
+    },
+    coordinates: {
+      icon: ScanLine,
+      label: 'Enter coordinates', shortcuts: [{ key: 'u' }],
+      reason: notDrawing || (!isDrawTool(tool) && 'Pick a drawing tool first.'), run: modeling.enterCoordinates,
     },
     delete: {
       icon: Trash2, label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }],

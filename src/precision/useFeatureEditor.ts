@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { kernelPart, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
+import { faceKey, toFaceUV } from '../kernel/references';
+import { kernelPart, type KernelEdge, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
-import type { EdgeReference, PartDocument } from './documents';
+import type { EdgeReference, FaceReference, PartDocument } from './documents';
 import { draftOf, earlier, featureFrom, pickedEdge, pickedFace, verbsFor, type AuthoredFeature, type DraftPatch, type FeatureDraft, type OpenKind } from './featureDraft';
 import type { PlaneFrame, Vec3 } from './model';
 import { putBoss, putModifier, removeFeature } from './partAuthoring';
@@ -13,6 +14,30 @@ export type { FeatureDraft } from './featureDraft';
 /** The part as it stood before `featureId`: what that feature's faces and edges are chosen from. */
 export function partBefore(part: PartDocument, featureId: string | null): KernelPart {
   return { datumPlanes: part.datumPlanes, features: earlier(part, featureId) };
+}
+
+/** How far a hole's center, at `center` on a face with this normal, is from a straight
+ * edge running along that face, and where it goes to stand `distanceMm` off it on the same
+ * side. Null for an edge that is curved or crosses the face. */
+export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [number, number], face: FaceReference) {
+  const ends = [0, edge.points.length / 3 - 1].map(i => toFaceUV([edge.points[i * 3], edge.points[i * 3 + 1], edge.points[i * 3 + 2]], normal));
+  const span = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
+  if (!(span > 1e-6) || Math.abs(span - edge.lengthMm) > 1e-4 * Math.max(1, edge.lengthMm)) return null;
+  const across: [number, number] = [(ends[0][1] - ends[1][1]) / span, (ends[1][0] - ends[0][0]) / span];
+  const inward = edge.materialSides?.find(item => faceKey(item.face) === faceKey(face))?.inward;
+  if (!inward) return null;
+  const inwardUv = toFaceUV(inward, normal);
+  const materialSide = across[0] * inwardUv[0] + across[1] * inwardUv[1];
+  if (Math.abs(materialSide) <= 1e-6) return null;
+  const offset = (center[0] - ends[0][0]) * across[0] + (center[1] - ends[0][1]) * across[1];
+  const shifted = (by: number): [number, number] => [center[0] + across[0] * by, center[1] + across[1] * by];
+  return {
+    distanceMm: Math.abs(offset),
+    signedDistanceMm: offset,
+    /** The nearest point of the edge's line to the center. */
+    foot: shifted(-offset),
+    place: (distanceMm: number) => shifted(Math.sign(materialSide) * distanceMm - offset),
+  };
 }
 
 /** State and rules for the feature panels. A feature is applied only after the
@@ -34,7 +59,12 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
   }
 
   const change = (patch: DraftPatch) => {
-    setDraft(current => current && { ...current, ...patch } as FeatureDraft);
+    setDraft(current => {
+      if (!current) return current;
+      // Moving a hole by hand stops an edge holding it.
+      const moved = current.kind === 'hole' && ('u' in patch || 'v' in patch);
+      return { ...current, ...patch, ...(moved ? { from: null, distanceMm: null, measuring: false } : {}) } as FeatureDraft;
+    });
     setProblem('');
   };
 
@@ -93,6 +123,22 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
         setDraft(picked.draft);
         setProblem('');
       }
+    },
+    /** Dimension the hole's position from an edge, or stop. */
+    measureFrom(edge: EdgeReference | null, distanceMm?: number) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge ?? current.from, distanceMm: distanceMm ?? current.distanceMm, measuring: edge !== null } : current);
+      setProblem('');
+    },
+    rememberPosition(edge: EdgeReference, distanceMm: number) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm } : current);
+    },
+    setCenter(u: string, v: string) {
+      setDraft(current => current?.kind === 'hole'
+        ? current.u === u && current.v === v ? current : { ...current, u, v }
+        : current);
+    },
+    positionHole(edge: EdgeReference, distanceMm: number) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: false } : current);
     },
     toggleEdge(edge: EdgeReference, solid: KernelSolid | null = null) {
       if (!draft) return;

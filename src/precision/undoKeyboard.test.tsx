@@ -32,6 +32,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setExploded() {}
   fit() {}
   reveal() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 
@@ -61,6 +62,7 @@ const press = (key: string, init: KeyboardEventInit = {}, target: Element = docu
 const undo = () => press('z', { ctrlKey: true });
 const redo = () => press('Z', { ctrlKey: true, shiftKey: true });
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
   fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
   fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
   fireEvent.click(screen.getByRole('button', { name: 'Add point' }));

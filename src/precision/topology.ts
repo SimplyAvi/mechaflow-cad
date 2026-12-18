@@ -2,7 +2,7 @@
  * They name what a pick landed on and measure it exactly. An analytic solid's are
  * worked out from its dimensions; a kernel solid's are the B-rep's own. */
 import { edgeKey, faceKey } from '../kernel/references';
-import type { KernelSolid } from '../kernel/types';
+import type { KernelEdge, KernelSolid } from '../kernel/types';
 import { frameOf, planeFrames, sectionAreaMm2, sectionCorners, type SolidFeature, type StackSection, type Vec3 } from './model';
 import { closedProfile, type ProfileOutline, type UV } from './profile';
 import { edgeNames, faceLabels, type FeatureHistory } from './topologyLabels';
@@ -20,6 +20,7 @@ export interface EdgeInfo {
   lengthMm: number;
   /** A polyline for drawing and picking. */
   points: Vec3[];
+  materialSides?: KernelEdge['materialSides'];
 }
 export interface Topology {
   faces: FaceInfo[];
@@ -198,7 +199,7 @@ function kernelTopology(solid: KernelSolid, history: FeatureHistory): Topology {
   const points = (flat: Float32Array) => Array.from({ length: flat.length / 3 }, (_, i) => [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]] as Vec3);
   return {
     faces: faceLabels(solid, history).map(({ key, label, item }) => ({ key, label, areaMm2: item.areaMm2, flat: item.surface === 'plane' })),
-    edges: edgeNames(solid, history).map(({ label, item }) => ({ key: edgeKey(item.ref!), label, lengthMm: item.lengthMm, points: points(item.points) })),
+    edges: edgeNames(solid, history).map(({ label, item }) => ({ key: edgeKey(item.ref!), label, lengthMm: item.lengthMm, points: points(item.points), materialSides: item.materialSides })),
     faceAt: (_, __, triangle) => owners[triangle!],
   };
 }

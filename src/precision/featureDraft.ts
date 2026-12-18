@@ -33,7 +33,8 @@ export interface PatternDraft {
 export type FeatureDraft = { id: string | null } & (
   | { kind: 'revolve'; sketchId: string; axisId: string; angle: string }
   | { kind: 'cut'; through: boolean; depth: string; reversed: boolean | null }
-  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string }
+  // `from` is the edge the hole's position is being dimensioned from.
+  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; from: EdgeReference | null; distanceMm: number | null; measuring: boolean }
   | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
   | { kind: 'plane'; mode: 'offset' | 'points'; from: PlaneBase | null; offset: string; points: (PlanePoint | null)[] }
   | PatternDraft
@@ -91,7 +92,10 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
   }
   if (kind === 'hole') {
     const hole = feature?.kind === 'hole' ? feature : undefined;
-    return { kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5) };
+    const position = hole?.metadata.holePosition;
+    const from = position && typeof position === 'object' && 'edge' in position ? position.edge as EdgeReference : null;
+    const distanceMm = position && typeof position === 'object' && 'distanceMm' in position && typeof position.distanceMm === 'number' && Number.isFinite(position.distanceMm) ? position.distanceMm : null;
+    return { kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5), from, distanceMm, measuring: false };
   }
   if (kind === 'fillet' || kind === 'chamfer') {
     const blend = feature?.kind === 'fillet' || feature?.kind === 'chamfer' ? feature : undefined;
@@ -179,7 +183,10 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => length(value, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    return { ...base, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
+    const metadata = draft.from && draft.distanceMm !== null
+      ? { ...base.metadata, holePosition: { edge: draft.from, distanceMm: Math.abs(draft.distanceMm) } }
+      : Object.fromEntries(Object.entries(base.metadata).filter(([key]) => key !== 'holePosition'));
+    return { ...base, metadata, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
   }
   if ('edges' in draft) {
     if (!draft.edges.length) throw Error('Choose at least one edge.');
@@ -269,7 +276,7 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
     if (!face.normal) return { problem: 'A hole starts on a flat face.' };
     // At the clicked point to the nearest millimetre, or the face's middle.
     const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
-    return { draft: { ...draft, face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units) } };
+    return { draft: { ...draft, face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units), from: null, distanceMm: null, measuring: false } };
   }
   if (draft.kind === 'plane') {
     if (draft.mode === 'offset') {

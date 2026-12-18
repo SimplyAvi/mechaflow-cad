@@ -1,6 +1,6 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
-import { documentCommand, expectRecorded, featureTree, nodePanel, saveDocumentNamed, treeNode, viewCommand } from '../journeys/shared';
+import { documentCommand, expectRecorded, featureTree, nodePanel, openCoordinates, openExactValues, saveDocumentNamed, treeNode, viewCommand } from '../journeys/shared';
 import { beat, rest, said, scrollAlong, scrollThrough, type, type Actions } from './film';
 import { armPlanCounts, armPlanParts, armPlanSize } from './plan';
 
@@ -137,6 +137,7 @@ export const design: Actions = {
       await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
       await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
       for (const [u, v] of [[0, 0], [60, 45]]) {
+        await openCoordinates(page);
         await type(page.getByRole('textbox', { name: /Point U/ }), String(u));
         await type(page.getByRole('textbox', { name: /Point V/ }), String(v));
         await page.getByRole('button', { name: 'Add point' }).click();
@@ -184,6 +185,7 @@ export const design: Actions = {
       const { page } = context;
       await documentCommand(page, 'Hole').click();
       await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+      await openExactValues(page);
       await type(page.getByRole('textbox', { name: /Center X/ }), '50');
       await type(page.getByRole('textbox', { name: /Center Y/ }), '40');
       await type(page.getByRole('textbox', { name: /Diameter/ }), '5');

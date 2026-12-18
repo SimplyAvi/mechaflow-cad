@@ -6,7 +6,9 @@ import { newPart, type PartDocument } from './documents';
 import { createGeometry, volumeMm3, type SketchPlane } from './model';
 import { extrudeSketch, partVisibility, replaceSketch, setPartVisibility, sketchOf } from './partAuthoring';
 import { closedProfile, PROFILE_CHORD_TOLERANCE_MM } from './profile';
-import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch } from './sketchDraft';
+import { identity } from './documents';
+import { addPoint, closeLoop, deleteElements, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick, withJoins, type Draft } from './sketchDraft';
+import { relationMarks } from './sketchLabels';
 import { isProfileClosed, profileOf } from './sketchGeometry';
 
 type Points = [number, number][];
@@ -164,5 +166,57 @@ describe('from sketch to solid', () => {
     expect([partVisibility(saved).body, partVisibility(saved).planes, partVisibility(saved).sketch(sketch.id)]).toEqual([false, true, true]);
     expect(saved.metadata.vendor).toEqual({ note: 'kept' });
     expect(documentSolids(saved)).toEqual(documentSolids(part));
+  });
+});
+
+describe('drawing freely', () => {
+  const square = closeLoop(draw(newPart(), rectangle)).sketch;
+
+  it('lands a click on a point, an edge, level or upright, else on the grid', () => {
+    const [first] = square.points;
+    expect(snapClick(square, null, [first.uv[0] + 0.3, first.uv[1]], 1)).toEqual({ uv: first.uv, relation: 'coincident' });
+    expect(snapClick(newSketch('plane'), [0, 0], [20.2, 0.4], 1)).toEqual({ uv: [20, 0], relation: 'horizontal' });
+    expect(snapClick(newSketch('plane'), [0, 0], [0.4, 20.2], 1)).toEqual({ uv: [0, 20], relation: 'vertical' });
+    expect(snapClick(newSketch('plane'), [0, 0], [20.2, 7.4], 1)).toEqual({ uv: [20, 7], relation: null });
+  });
+
+  it('finishes a shape at the typed size and measures what was typed', () => {
+    const started = addPoint(newDraft(newSketch('plane')), [10, 10], 'rectangle');
+    const made = sizedShape(started, 'rectangle', [3, 40], 30, 8);
+    expect(made.draft.sketch.points.map(point => point.uv)).toEqual([[10, 10], [-20, 10], [-20, 18], [10, 18]]);
+    expect(made.dimensions.map(item => item.kind)).toEqual(['distance', 'distance']);
+    expect(() => sizedShape(started, 'rectangle', null, 0, null)).toThrow(/greater than zero/);
+  });
+
+  it('keeps a mark where a line was started on a corner, and none where a run just continues', () => {
+    const step = (draft: Draft, uv: [number, number]) => withJoins(draft, addPoint(draft, uv, 'line'));
+    const box = addPoint(addPoint(newDraft(newSketch('plane')), [10, 10], 'rectangle'), [40, 30], 'rectangle');
+    const drawn = ([[40, 30], [60, 30], [60, 50]] as [number, number][]).reduce(step, box);
+    const at = (uv: [number, number]) => drawn.sketch.points.find(point => point.uv[0] === uv[0] && point.uv[1] === uv[1])!.id;
+    // The rectangle's own horizontal and vertical sides are constraints; the corner the line began on is the one join.
+    const joins = relationMarks('XY', drawn.sketch).filter(mark => mark.kind === 'coincident');
+    expect(joins.map(mark => mark.at)).toEqual([[40, 30, 0]]);
+    expect(joins[0].id).toBe(`joined:${at([40, 30])}`);
+    // No constraint was added for it: the shared point already holds the line there.
+    expect(drawn.sketch.constraints.filter(item => item.kind === 'coincident')).toEqual([]);
+  });
+
+  it('marks a point held on a curve as on the edge, and a point held on a point as coincident', () => {
+    const [first, second] = square.points;
+    const line = square.entities[0];
+    const point = { id: identity(), uv: [20, 0] as [number, number] };
+    const held = { ...square, points: [...square.points, point], constraints: [
+      { id: 'on', kind: 'coincident' as const, refs: [point.id, line.id] },
+      { id: 'same', kind: 'coincident' as const, refs: [first.id, second.id] },
+    ] };
+    expect(relationMarks('XY', held).map(mark => [mark.id, mark.kind, mark.at])).toEqual([
+      ['on:0', 'on-edge', [20, 0, 0]],
+      ['same:0', 'coincident', [...first.uv, 0]],
+    ]);
+  });
+
+  it('ignores snap marks whose geometry was deleted', () => {
+    const held = { ...square, metadata: { snapRelations: [{ kind: 'coincident', refs: [square.points[0].id, 'deleted'] }] } };
+    expect(relationMarks('XY', deleteElements(newDraft(held), [square.entities[0].id]).sketch).filter(mark => mark.id.startsWith('snap:'))).toEqual([]);
   });
 });

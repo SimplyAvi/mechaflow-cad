@@ -1,6 +1,6 @@
 /* Episode 3, Wire: the arm's electronics are put in the design, mounted, wired through the arm, and judged. */
 import { expect, type Locator, type Page } from '@playwright/test';
-import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, ribbonTab, saveDocumentNamed, showTab, treeNode, viewCommand } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, openExactValues, ribbonTab, saveDocumentNamed, showTab, treeNode, viewCommand } from '../journeys/shared';
 import { assembly } from './design';
 import { rest, said, scrollAlong, type, type Actions } from './film';
 import { armPlanSize } from './plan';
@@ -98,6 +98,7 @@ export const wire: Actions = {
       for (const [made, [x, y]] of [[10, 10], [250, 10], [10, 140], [250, 140]].entries()) {
         await documentCommand(page, 'Hole').click();
         await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+        await openExactValues(page);
         await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
         await page.getByRole('textbox', { name: /Center Y/ }).fill(String(y));
         await page.getByRole('textbox', { name: /Diameter/ }).fill('3.4');

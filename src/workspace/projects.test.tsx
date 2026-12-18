@@ -26,6 +26,7 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
   reveal() {}
   setExploded() {}
   fit() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 

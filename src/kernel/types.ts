@@ -55,6 +55,8 @@ export interface KernelEdge {
   points: Float32Array;
   midpoint: Vec3;
   lengthMm: number;
+  /** Direction into material for each adjacent planar face. */
+  materialSides?: { face: FaceReference; inward: Vec3 }[];
 }
 export interface KernelSolid {
   positions: Float32Array;

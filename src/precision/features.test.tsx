@@ -35,6 +35,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setFilter() {}
   fit() {}
   setExploded() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 
@@ -50,6 +51,7 @@ const shownSolid = () => (spies.setParts.mock.lastCall![0] as { feature: { kind:
 const volume = () => shownSolid().feature.solid!.volumeMm3;
 const picking = () => spies.setPicking.mock.lastCall as [string | null, Highlight];
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
   fill('Point U (mm)', String(u));
   fill('Point V (mm)', String(v));
   press('Add point', 'Sketch');
@@ -143,12 +145,16 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     plate();
     command('Hole');
     await startFace('Top face');
+    // A new hole needs no numbers: the exact fields stay folded away, and its size is on the model.
+    expect(screen.getByText('Exact values').closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByLabelText('Size on the model (mm)')).toHaveValue(screen.getByLabelText<HTMLInputElement>('Diameter (mm)').value);
     // Faces read in the same order as the edge list, whatever order the kernel holds them in.
     expect([...screen.getByLabelText<HTMLSelectElement>('Start face').options].slice(1).map(option => option.textContent))
       .toEqual(['Top face', 'Bottom face', 'Front face', 'Back face', 'Right face', 'Left face']);
     expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
     expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
-    expect(picking()[0]).toBe('face');
+    // With the hole on a face, a click takes an edge to dimension from, else another face.
+    expect(picking()[0]).toBe('face-or-edge');
     expect(picking()[1].faces).toHaveLength(1);
     // A click in the view moves the center there, to the nearest millimetre.
     const [, marked] = picking();
@@ -168,6 +174,52 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     press('Apply', 'Edit Hole 1');
     await waitFor(() => expect(status()).toHaveTextContent('Hole 1 updated'));
     await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 9 * 4, 5));
+  });
+
+  it('dimensions a hole from the edges of the part, like a sketch point', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
+    // The plate's long top edges run along X at Y = 0 and Y = 30, so the middle is 15 from either.
+    const from = screen.getByLabelText<HTMLSelectElement>('Dimension from edge');
+    const long = [...from.options].filter(option => /, 80 mm$/.test(option.textContent ?? ''));
+    expect(long).toHaveLength(2);
+    // Upright edges cross the top face, so nothing is measured along it from them.
+    expect([...from.options].some(option => /, 10 mm$/.test(option.textContent ?? ''))).toBe(false);
+    const ref = (key: string) => {
+      const [a, b, index] = key.split('|');
+      const face = (text: string) => ({ featureId: text.split('/')[0], face: text.split('/')[1] });
+      return { faces: [face(a), face(b)] as [ReturnType<typeof face>, ReturnType<typeof face>], index: Number(index) };
+    };
+
+    // Picked in the view, the edge is marked and its distance opens on the model, already measured.
+    act(() => events().onPickEdge(ref(long[0].value)));
+    expect(picking()[1].edges).toEqual([long[0].value]);
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('15');
+    fill('Distance from edge (mm)', '8.12345');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
+    // The hole moves straight off that edge: across it only, and on the same side.
+    expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
+    const y = screen.getByLabelText<HTMLInputElement>('Center Y (mm)').value;
+    expect(y).toBe('8.1235');
+    expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
+
+    // The other long edge, chosen from the list, measures to the far side: the plate is 30 wide.
+    fireEvent.change(from, { target: { value: long[1].value } });
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('21.8765');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dimensioning' }));
+    expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
+
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(await screen.findByLabelText('Center Y (in)')).toHaveValue('0.3198');
   });
 
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {
@@ -264,6 +316,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
     expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
 
+    fireEvent.click(screen.getByText('Exact values'));
     const type = screen.getByLabelText('Hole type'), size = screen.getByLabelText('Screw size');
     // 5 mm is no screw's clearance hole.
     expect(size).toHaveValue('');
@@ -359,6 +412,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     command('Hole');
     await startFace('Top face');
     fill('Center X (mm)', '500');
+    // The preview says so beside the hole, before anything is confirmed.
+    expect(await screen.findByText(/misses the solid/)).toBeInTheDocument();
     press('Create hole', 'Hole');
     expect(await region('Hole').findByRole('alert')).toHaveTextContent('misses the solid');
     expect(tree().queryByRole('button', { name: /Hole 1/ })).not.toBeInTheDocument();
@@ -371,6 +426,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     command('Fillet');
     await tick(/Top \/ Front, 80 mm/);
     fill('Radius (mm)', '50');
+    expect(await screen.findByText(/does not fit/)).toBeInTheDocument();
     press('Create fillet', 'Fillet');
     expect(await region('Fillet').findByRole('alert')).toHaveTextContent('does not fit');
     expect(tree().queryByRole('button', { name: /Fillet 1/ })).not.toBeInTheDocument();

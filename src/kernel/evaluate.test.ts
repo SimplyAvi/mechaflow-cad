@@ -4,9 +4,9 @@ import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import featuredFile from '../../tests/fixtures/documents/featured.mfpart.json';
 import modeledFile from '../../tests/fixtures/documents/modeled.mfpart.json';
-import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type SketchFeature } from '../precision/documents';
+import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type PartFeature, type SketchFeature } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
-import { extrudeSketch, featureName, putModifier, removeFeature, revolveSketch, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
+import { extrudeSketch, featureName, putModifier, removeFeature, replaceSketch, revolveSketch, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
 import { axisChoices } from '../precision/revolve';
 import { datumFrame } from '../precision/model';
 import { frameUv, normalFrame, planeFramesOf } from '../precision/planes';
@@ -20,6 +20,8 @@ import { profileOf } from '../precision/sketchGeometry';
 import { evaluatePart } from './evaluate';
 import { edgeKey, faceKey, toFaceUV } from './references';
 import { kernelPart, type KernelEdge, type KernelFace, type KernelSolid } from './types';
+import { featureFrom } from '../precision/featureDraft';
+import { edgeDistance } from '../precision/useFeatureEditor';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -339,6 +341,57 @@ describe('fillet and chamfer', () => {
 });
 
 describe('stable names across a parameter edit', () => {
+  it('drives a hole from its saved edge distance when the sketch moves', () => {
+    const base = plate();
+    const original = solidOf(base);
+    const edge = edgeAt(original, [40, 0, 10]).ref;
+    const withHole = add(base, 'hole', { face: top(original), at: [20, 8], diameterMm: 6, depthMm: null });
+    const hole = withHole.features.at(-1)!;
+    const driven = putModifier(withHole, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
+    const sketch = sketchOf(driven)!;
+    const moved = replaceSketch(driven, { ...sketch, points: sketch.points.map(point => ({ ...point, uv: [point.uv[0], point.uv[1] + 20] as [number, number] })) });
+    const rebuilt = solidOf(moved);
+    expect(rebuilt.edges.some(item => near(item.midpoint, [20, 28, 10]))).toBe(true);
+  });
+
+  it('keeps driven holes on the material side of every local edge', () => {
+    const base = plate();
+    const upper = solidOf(base);
+    const face = top(upper);
+    for (const [edgePoint, holePoint] of [[[40, 0, 10], [40, 8, 10]], [[40, 30, 10], [40, 22, 10]], [[0, 15, 10], [8, 15, 10]], [[80, 15, 10], [72, 15, 10]]] as const) {
+      const edge = edgeAt(upper, edgePoint).ref;
+      const hole = add(base, 'hole', { face, at: [holePoint[0], holePoint[1]], diameterMm: 6, depthMm: null });
+      const driven = putModifier(hole, { ...hole.features.at(-1)!, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
+      expect(solidOf(driven).edges.some(item => near(item.midpoint, holePoint))).toBe(true);
+    }
+
+    const windowed = cut(base, rectangle(20, 10, 30, 10));
+    const windowedSolid = solidOf(windowed);
+    const windowFace = faceAlong(windowedSolid, [0, 0, 1]);
+    for (const [edgePoint, holePoint] of [[[30, 15, 10], [25, 15, 10]], [[50, 15, 10], [55, 15, 10]], [[40, 10, 10], [40, 5, 10]], [[40, 20, 10], [40, 25, 10]]] as const) {
+      const windowEdge = edgeAt(windowedSolid, edgePoint).ref;
+      const windowHole = add(windowed, 'hole', { face: windowFace.ref, at: [holePoint[0], holePoint[1]], diameterMm: 6, depthMm: null });
+      const windowDriven = putModifier(windowHole, { ...windowHole.features.at(-1)!, metadata: { holePosition: { edge: windowEdge, distanceMm: 5 } } } as ModifierFeature);
+      expect(solidOf(windowDriven).edges.some(item => near(item.midpoint, holePoint))).toBe(true);
+      const placed = edgeDistance(edgeAt(windowedSolid, edgePoint), windowFace.normal!, [holePoint[0], holePoint[1]], windowFace.ref)?.place(5);
+      expect(placed).toEqual([holePoint[0], holePoint[1]]);
+    }
+  });
+
+  it('keeps an explicit reopened hole move after clearing its edge dimension', () => {
+    const base = plate();
+    const original = solidOf(base);
+    const edge = edgeAt(original, [40, 0, 10]).ref;
+    const positioned = add(base, 'hole', { face: top(original), at: [40, 8], diameterMm: 6, depthMm: null });
+    const hole = positioned.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
+    const saved = putModifier(positioned, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
+    const savedHole = saved.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
+    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: false }, saved, 'mm', new Map()) as ModifierFeature;
+    expect(moved.metadata.holePosition).toBeUndefined();
+    const rebuilt = solidOf(putModifier(saved, moved));
+    expect(rebuilt.edges.some(item => near(item.midpoint, [40, 20, 10]))).toBe(true);
+  });
+
   it('builds every feature of the fixture both document readers share', () => {
     const solid = solidOf(openDocument(featuredFile).document as PartDocument);
     expect(solid.faces.map(face => face.ref.featureId)).toEqual(expect.arrayContaining(['extrude', 'cut-1', 'hole-1', 'fillet-1', 'chamfer-1']));

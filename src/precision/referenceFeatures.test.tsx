@@ -17,6 +17,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setWiring() {}
   setParts = spies.setParts;
   setPicking = spies.setPicking;
+  pin() { return () => {}; }
   setPoses() {}
   setGhosts() {}
   setJoint() {}
@@ -51,6 +52,7 @@ const shownSolid = () => (spies.setParts.mock.lastCall![0] as { feature: { kind:
 const volume = () => shownSolid().feature.solid!.volumeMm3;
 const picking = () => spies.setPicking.mock.lastCall as [string | null, Highlight];
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) press('Enter coordinates', 'Sketch');
   fill('Point U (mm)', String(u));
   fill('Point V (mm)', String(v));
   press('Add point', 'Sketch');
@@ -108,6 +110,33 @@ describe('planes, patterns, polygons and threads in the workspace', () => {
     vi.clearAllMocks();
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  it('draws a polygon by clicking on a plane of the part, free to turn, and extrudes it from there', async () => {
+    await workspace();
+    command('New part');
+    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+    command('Datum plane');
+    await screen.findByLabelText('From');
+    fill('Offset (mm)', '10');
+    press('Create plane', 'Plane');
+    await created('Plane made');
+    press('Sketch on this plane', 'Selected feature');
+
+    command('Polygon');
+    act(() => events().onSketchPoint([0, 0], 1));
+    act(() => events().onSketchPoint([20, 0], 1));
+    // Two of its sides come out level, and neither is held so: the polygon can still turn.
+    const drawn = sketchShown().sketches[0].sketch;
+    expect(drawn.entities.filter(entity => entity.kind === 'line')).toHaveLength(6);
+    expect(drawn.constraints.filter(item => item.kind === 'horizontal' || item.kind === 'vertical')).toHaveLength(0);
+    command('Finish sketch');
+
+    command('Extrude');
+    fill('Extrusion depth (mm)', '10');
+    press('Create extrusion', 'Feature');
+    // A hexagon 20 from centre to corner, 10 deep.
+    await waitFor(() => expect(volume()).toBeCloseTo(3 * Math.sqrt(3) / 2 * 400 * 10, 3));
   });
 
   it('makes a datum plane, draws a polygon on it, cuts it, and reopens the part', async () => {

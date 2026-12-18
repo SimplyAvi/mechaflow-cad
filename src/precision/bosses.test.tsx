@@ -36,6 +36,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setFilter() {}
   fit() {}
   setExploded() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 
@@ -52,6 +53,7 @@ const shownPart = () => (spies.setParts.mock.lastCall![0] as { id: string }[])[0
 const volume = () => shownSolid().feature.solid!.volumeMm3;
 const picking = () => spies.setPicking.mock.lastCall as [string | null, Highlight];
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) press('Enter coordinates', 'Sketch');
   fill('Point U (mm)', String(u));
   fill('Point V (mm)', String(v));
   press('Add point', 'Sketch');
@@ -173,6 +175,35 @@ describe('sketching on a face, adding bosses and revolving in the workspace', ()
     act(() => events().onPickFace(front, [20, 0, 5]));
     expect(screen.getByRole('heading', { name: 'Sketch on Front face' })).toBeInTheDocument();
     expect(drawn().frames![drawn().activePlane!]).toEqual({ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0] });
+  });
+
+  it('draws, sizes and dimensions freely on a face, and previews the boss from there', async () => {
+    await workspace();
+    plate();
+    await sketchOn('Front face');
+    command('Centerline');
+    act(() => events().onSketchPoint([5, 2], 1));
+    act(() => events().onSketchPoint([5, 8], 1));
+    // Drawn upright, the centerline is marked so on the face itself, which is the plane Y = 0.
+    expect(drawn().relations.length).toBeGreaterThan(0);
+    for (const mark of drawn().relations) expect(Math.abs(mark.at[1])).toBeLessThan(1);
+    command('Circle');
+    act(() => events().onSketchPoint([20, 5], 1));
+    fireEvent.keyDown(document.body, { key: '6' });
+    fireEvent.submit(await screen.findByRole('form', { name: 'Exact size' }));
+    expect(drawn().sketches[0].sketch.dimensions).toMatchObject([{ kind: 'diameter', valueMm: 6 }]);
+    act(() => events().onLabel(drawn().sketches[0].sketch.dimensions[0].id));
+    expect(screen.getByRole('form', { name: 'Dimension' })).toBeInTheDocument();
+    fireEvent.submit(screen.getByRole('form', { name: 'Dimension' }));
+    command('Finish sketch');
+    press('Extrude…', 'Next step');
+    // The boss is previewed leaving the front face, not the plate's own plane.
+    fill('Extrusion depth (mm)', '4');
+    const ys = picking()[1].preview!.flat().map(point => point[1]);
+    expect(Math.min(...ys)).toBeCloseTo(-4, 6);
+    expect(Math.max(...ys)).toBeCloseTo(0, 6);
+    press('Create extrusion', 'Feature');
+    await waitFor(() => expect(volume()).toBeCloseTo(12000 + 36 * Math.PI, 6));
   });
 
   it('starts on the face already selected', async () => {
