@@ -449,6 +449,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .canvas-box.is-chip { display: block; padding: 3px 7px; }
 .canvas-box.is-chip label { display: flex; align-items: center; gap: 4px; color: var(--pw-graphite); font-weight: 600; }
 .canvas-box.is-chip input { width: 58px; min-height: 26px; margin: 0; }
+/* The ring stays off the symbol before the field and the unit after it. */
+.precision-app .canvas-box.is-chip input:focus-visible { outline-offset: -1px; }
 .precision-app .canvas-box.is-chip .panel-problem { max-width: 220px; margin-top: 4px; }
 /* The depth is pulled along its axis; a hole is carried across its face. */
 .canvas-handle { position: absolute; top: 0; left: 0; z-index: 3; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid white; border-radius: 50%; background: var(--pw-blue); box-shadow: 0 0 0 1px var(--pw-blue), 0 2px 8px #1f2d3d40; cursor: ns-resize; touch-action: none; }
