@@ -348,7 +348,7 @@ describe('carrying a part and mating it where it lands', () => {
     });
   });
 
-  it('turns and places a part, then mates it there with the joint at zero, held', () => {
+  it('turns and places a part, then mates it there with the joint at zero, moving as its kind says', () => {
     const { assembly, ids } = build(bar('Base'), bar('Block', [10, 10, 10]));
     const base = setGrounded(assembly, ids[0], true);
     // The block, lifted 5 mm off the base's top face and turned a quarter about Z, meets it at its top.
@@ -357,7 +357,13 @@ describe('carrying a part and mating it where it lands', () => {
     const frame = new Matrix4().setPosition(top[0], top[1], top[2]);
     const next = addSnapMate(base, { baseId: ids[0], movingId: ids[1], kind: 'planar', transform, frame });
     expect(next.assembly.mates).toHaveLength(1);
-    expect(next.assembly.mates[0]).toMatchObject({ kind: 'planar', motion: 'static', name: 'Planar 1' });
+    expect(next.assembly.mates[0]).toMatchObject({ kind: 'planar', motion: null, name: 'Planar 1' });
+    // It rests there free to slide and turn; fixed, the same placement leaves nothing free.
+    expect(mobility(next.assembly).dof).toBe(3);
+    const fixed = addSnapMate(base, { baseId: ids[0], movingId: ids[1], kind: 'fastened', transform, frame, mateId: next.mateId });
+    expect(fixed.assembly.mates[0]).toMatchObject({ id: next.mateId, kind: 'fastened', name: 'Fastened 1' });
+    expect(fixed.assembly.instances).toEqual(next.assembly.instances);
+    expect(mobility(fixed.assembly).dof).toBe(0);
     const values = mateValues(next.assembly, next.assembly.mates[0]);
     for (const dof of ['tx', 'ty', 'tz', 'rz'] as const) expect(values[dof]).toBeCloseTo(0, 6);
     expect(next.assembly.instances[1].rotationRad[2]).toBeCloseTo(Math.PI / 2, 6);

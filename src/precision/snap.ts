@@ -2,8 +2,8 @@ import { Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
 import type { Vec3 } from './model';
 
 /*
- * What a part can be mated by when it is picked up and dropped: its flat faces and its round
- * ones (a hole, or a shaft that goes into one). They are read from the triangles that are drawn,
+ * What a part can be joined by when it is picked or dropped: its flat faces, its round ones (a
+ * hole, or a shaft that goes into one) and its straight edges. They are read from the triangles that are drawn,
  * so every kind of solid has them, whether it came from the kernel or is a plain box. Targets are
  * found once per mesh in its own coordinates and carried into the world when they are compared.
  * Lengths are millimetres.
@@ -35,7 +35,18 @@ export interface RoundTarget {
   /** True for a hole: the material is outside the axis. A shaft has it inside. */
   hole: boolean;
 }
-export type LocalTarget = FaceTarget | RoundTarget;
+/** A straight edge where two flat faces meet. */
+export interface EdgeTarget {
+  kind: 'edge';
+  /** An edge has no surface of its own: it is drawn as a line. */
+  triangles: number[];
+  center: Vec3;
+  direction: Vec3;
+  lengthMm: number;
+  /** The outward directions of the two faces that meet in it. */
+  normals: [Vec3, Vec3];
+}
+export type LocalTarget = FaceTarget | RoundTarget | EdgeTarget;
 /** A target placed in the world, and whose it is. */
 export type Target = LocalTarget & { instanceId: string };
 
@@ -131,6 +142,7 @@ export function targetsOfMesh(geometry: BufferGeometry): LocalTarget[] {
     if (smoothShare(group, normals[start]) > 0.5) continue;
     targets.push(flatFace(group, normals[start], point, indices));
   }
+  const faces = [...targets] as FaceTarget[];
   // Round faces: what is left, grouped by gently turning neighbours that all lie about one axis.
   const flat = new Set(targets.flatMap(target => target.triangles));
   const round = new Uint8Array(count);
@@ -149,7 +161,48 @@ export function targetsOfMesh(geometry: BufferGeometry): LocalTarget[] {
     const found = roundFace(group, normals, point, indices);
     if (found) targets.push(found);
   }
+  targets.push(...straightEdges(faces, corners, byEdge, point, indices));
   return targets;
+}
+
+/** The straight edges where two flat faces meet. Pieces of one line between the same two faces are one edge. */
+function straightEdges(faces: FaceTarget[], corners: number[][], byEdge: Map<string, number[]>, point: (vertex: number) => Vector3, indices: ArrayLike<number>): EdgeTarget[] {
+  const faceOfTriangle = new Map<number, number>();
+  faces.forEach((face, i) => face.triangles.forEach(triangle => faceOfTriangle.set(triangle, i)));
+  const lines = new Map<string, { a: number; b: number; origin: Vector3; direction: Vector3; spans: [number, number][] }>();
+  for (const [t, a] of faceOfTriangle) {
+    for (let i = 0; i < 3; i++) {
+      const [p, q] = [corners[t][i], corners[t][(i + 1) % 3]];
+      const across = byEdge.get(p < q ? `${p}-${q}` : `${q}-${p}`)!.find(other => other !== t && (faceOfTriangle.get(other) ?? a) !== a);
+      const b = across === undefined ? undefined : faceOfTriangle.get(across)!;
+      // Each pair is met from both sides: take it from the first.
+      if (b === undefined || b < a) continue;
+      const from = point(indices[t * 3 + i]), to = point(indices[t * 3 + (i + 1) % 3]);
+      const direction = to.clone().sub(from);
+      if (direction.length() < WELD) continue;
+      direction.normalize();
+      // One sign for a line, whichever way it was walked.
+      const lead = [direction.x, direction.y, direction.z].find(value => Math.abs(value) > 1e-6)!;
+      if (lead < 0) direction.negate();
+      const origin = from.clone().addScaledVector(direction, -from.dot(direction));
+      const key = [a, b, ...[...direction.toArray(), ...origin.toArray()].map(value => Math.round(value * 100))].join(',');
+      const line = lines.get(key) ?? lines.set(key, { a, b, origin, direction, spans: [] }).get(key)!;
+      const [start, end] = [from.dot(line.direction), to.dot(line.direction)].sort((m, n) => m - n);
+      line.spans.push([start, end]);
+    }
+  }
+  return [...lines.values()].flatMap(({ a, b, origin, direction, spans }) => {
+    const merged: [number, number][] = [];
+    for (const [start, end] of spans.sort((m, n) => m[0] - n[0])) {
+      const last = merged.at(-1);
+      if (last && start <= last[1] + WELD) last[1] = Math.max(last[1], end);
+      else merged.push([start, end]);
+    }
+    return merged.map(([start, end]): EdgeTarget => ({
+      kind: 'edge', triangles: [], center: tuple(origin.clone().addScaledVector(direction, (start + end) / 2)), direction: tuple(direction),
+      lengthMm: end - start, normals: [faces[a].normal, faces[b].normal],
+    }));
+  });
 }
 
 function flatFace(group: number[], normal: Vector3, point: (vertex: number) => Vector3, indices: ArrayLike<number>): FaceTarget {
@@ -242,6 +295,7 @@ export function placeTarget(target: LocalTarget, matrix: Matrix4, instanceId: st
   const normal = (value: Vec3) => tuple(v3(value).transformDirection(matrix));
   const point = (value: Vec3) => tuple(v3(value).applyMatrix4(matrix));
   if (target.kind === 'face') return { ...target, instanceId, center: point(target.center), normal: normal(target.normal), u: normal(target.u), v: normal(target.v) };
+  if (target.kind === 'edge') return { ...target, instanceId, center: point(target.center), direction: normal(target.direction), normals: [normal(target.normals[0]), normal(target.normals[1])] };
   return { ...target, instanceId, center: point(target.center), axis: normal(target.axis) };
 }
 
@@ -260,18 +314,26 @@ const frameAt = (origin: Vector3, z: Vector3, hint: Vector3): Matrix4 => {
   return new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z).setPosition(origin);
 };
 
+/** A turn about a point. */
+const turnAbout = (pivot: Vector3, turn: Quaternion): Matrix4 => new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
+  .multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+/** The least turn that lays one line along another, whichever way round each was read. */
+const alignLines = (from: Vector3, onto: Vector3): Quaternion =>
+  new Quaternion().setFromUnitVectors(from.dot(onto) < 0 ? from.clone().negate() : from, onto);
+
 /**
  * Where `moving` goes to meet `base`. Faces meet with their outward directions opposed, and the
  * part is turned the least that does it; its place along the face is where it already is.
- * Round faces share an axis, and the part keeps its place along it. Null when a face and a
- * round face are asked to meet, which has no meaning.
+ * Round faces share an axis, and the part keeps its place along it, except that two holes that
+ * would fill the same space are stacked end to end. Edges lie along one line, the part keeping its
+ * place along it and turned about it, if need be, so it does not sit inside the other. Null when
+ * two different kinds are asked to meet, which has no meaning.
  */
 export function fitTargets(moving: Target, base: Target): Fit | null {
   if (moving.kind === 'face' && base.kind === 'face') {
     const from = v3(moving.normal).normalize(), onto = v3(base.normal).normalize().negate();
-    const turn = new Quaternion().setFromUnitVectors(from, onto);
     const pivot = v3(moving.center);
-    const turned = new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    const turned = turnAbout(pivot, new Quaternion().setFromUnitVectors(from, onto));
     const onPlane = v3(base.center);
     const gap = pivot.clone().sub(onPlane).dot(v3(base.normal));
     const slide = new Matrix4().makeTranslation(...tuple(v3(base.normal).multiplyScalar(-gap)));
@@ -280,18 +342,74 @@ export function fitTargets(moving: Target, base: Target): Fit | null {
     return { transform, frame: frameAt(contact, v3(base.normal).normalize(), v3(base.u)) };
   }
   if (moving.kind === 'round' && base.kind === 'round') {
-    const axisBase = v3(base.axis).normalize(), axisMoving = v3(moving.axis).normalize();
-    const turn = new Quaternion().setFromUnitVectors(axisMoving.dot(axisBase) < 0 ? axisMoving.clone().negate() : axisMoving, axisBase);
+    const axisBase = v3(base.axis).normalize();
     const pivot = v3(moving.center);
-    const turned = new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    const turned = turnAbout(pivot, alignLines(v3(moving.axis).normalize(), axisBase));
     // Onto the base axis, keeping the place along it.
     const toBase = v3(base.center).sub(pivot);
-    const across = toBase.addScaledVector(axisBase, -toBase.dot(axisBase));
+    const along = -toBase.dot(axisBase);
+    const across = toBase.addScaledVector(axisBase, along);
+    // Two holes are two plates, or two bosses: they meet end to end rather than pass through each other.
+    const apart = (moving.lengthMm + base.lengthMm) / 2;
+    const up = Math.abs(along) > 1e-6 ? Math.sign(along) : axisBase.z < -1e-6 ? -1 : 1;
+    if (moving.hole && base.hole && Math.abs(along) < apart - 0.01) across.addScaledVector(axisBase, up * apart - along);
     const transform = new Matrix4().makeTranslation(across.x, across.y, across.z).multiply(turned);
     const onAxis = pivot.clone().add(across);
     return { transform, frame: frameAt(onAxis, axisBase, v3(base.axis).cross(new Vector3(0, 0, 1)).lengthSq() > 1e-6 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0)) };
   }
+  if (moving.kind === 'edge' && base.kind === 'edge') {
+    const line = v3(base.direction).normalize();
+    const pivot = v3(moving.center);
+    const align = alignLines(v3(moving.direction).normalize(), line);
+    const toLine = v3(base.center).sub(pivot);
+    const across = toLine.addScaledVector(line, -toLine.dot(line));
+    const onLine = pivot.clone().add(across);
+    // Which way each part's material lies from the shared line.
+    const inward = (normals: [Vec3, Vec3], turn: Quaternion) => v3(normals[0]).add(v3(normals[1])).negate().applyQuaternion(turn).normalize();
+    const material = inward(base.normals, new Quaternion()), mine = inward(moving.normals, align);
+    const roll = [0, Math.PI / 2, -Math.PI / 2, Math.PI].map(angle => new Quaternion().setFromAxisAngle(line, angle))
+      .find(turn => mine.clone().applyQuaternion(turn).dot(material) <= 0.1) ?? new Quaternion();
+    const transform = turnAbout(onLine, roll).multiply(new Matrix4().makeTranslation(across.x, across.y, across.z)).multiply(turnAbout(pivot, align));
+    return { transform, frame: frameAt(onLine, line, v3(base.normals[0])) };
+  }
   return null;
+}
+
+/**
+ * What a part dropped onto `base`, the thing under the pointer, joins it by: the dragged part's
+ * own geometry of the same kind that goes there with the least surprise. `moving` is already where
+ * it was dragged. A face takes the dragged part's face that already looks toward it, the outermost
+ * one, so nothing is left sticking through; a hole takes the shaft or hole nearest it in size; an
+ * edge takes the nearest edge that runs the same way.
+ */
+export function dropOnto(moving: Target[], base: Target): Candidate | null {
+  const found = moving.filter(mine => mine.instanceId !== base.instanceId).flatMap(mine => {
+    let cost: number;
+    if (mine.kind === 'face' && base.kind === 'face') {
+      const onto = v3(base.normal).normalize().negate();
+      // Turning comes first, then which of several faces looking that way reaches furthest.
+      cost = Math.round((1 - v3(mine.normal).dot(onto)) * 100) * 1e6 - v3(mine.center).dot(onto);
+    } else if (mine.kind === 'round' && base.kind === 'round') {
+      if (!mine.hole && !base.hole) return [];
+      cost = Math.abs(mine.radiusMm - base.radiusMm) * 1e3 + v3(mine.center).distanceTo(v3(base.center)) * 1e-3;
+    } else if (mine.kind === 'edge' && base.kind === 'edge') {
+      if (Math.abs(v3(mine.direction).dot(v3(base.direction))) < 0.9) return [];
+      cost = v3(mine.center).distanceTo(v3(base.center));
+    } else return [];
+    const fit = fitTargets(mine, base);
+    return fit ? [{ moving: mine, base, fit, cost }] : [];
+  });
+  return found.sort((a, b) => a.cost - b.cost)[0] ?? null;
+}
+
+/**
+ * What releasing a dragged part joins it to. A shaft or hole brought onto the axis of another
+ * wins; else whatever the pointer is over on another part; else a face brought close to a face.
+ */
+export function snapAt(moving: Target[], others: Target[], under: Target | null, reach: SnapReach): Candidate | null {
+  const near = bestSnap(moving, others, reach);
+  if (near?.base.kind === 'round') return near;
+  return (under && dropOnto(moving, under)) || near;
 }
 
 export interface Candidate { moving: Target; base: Target; fit: Fit; cost: number }
@@ -341,7 +459,9 @@ export function bestSnap(moving: Target[], others: Target[], { distanceMm }: Sna
 
 /** What a target is, in a word, for saying what was picked. */
 export const targetName = (target: Pick<LocalTarget, 'kind'> & { hole?: boolean }): string =>
-  target.kind === 'face' ? 'face' : target.hole ? 'hole' : 'round face';
+  target.kind === 'face' || target.kind === 'edge' ? target.kind : target.hole ? 'hole' : 'round face';
+/** Tells one target from another, for keeping what is marked on screen up to date. */
+export const targetKey = (target: Target): string => `${target.instanceId}:${target.kind}:${target.center.map(value => Math.round(value * 100)).join(',')}:${target.triangles.length}`;
 
 /** The face of a mesh a point lies on, or the round face whose axis it lies on, preferring one that runs along
  * `axis` and, with `round`, a round one. All in the mesh's own coordinates. Null when the point is on none. */
@@ -354,6 +474,8 @@ export function targetAt(targets: LocalTarget[], point: Vec3, axis: Vec3, round:
       const on = Math.abs(offset.dot(normal)) <= AT_MM && Math.abs(offset.dot(v3(target.u))) <= target.halfU + AT_MM && Math.abs(offset.dot(v3(target.v))) <= target.halfV + AT_MM;
       return on ? [{ target, aligned: Math.abs(normal.dot(along)) > 0.99, distance: offset.length() }] : [];
     }
+    // A straight edge has no surface or axis of its own to be on.
+    if (target.kind === 'edge') return [];
     const direction = v3(target.axis), travel = offset.dot(direction);
     const on = offset.addScaledVector(direction, -travel).length() <= AT_MM && Math.abs(travel) <= target.lengthMm / 2 + AT_MM;
     return on ? [{ target, aligned: Math.abs(direction.dot(along)) > 0.99, distance: Math.abs(travel) }] : [];

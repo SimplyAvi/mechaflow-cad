@@ -15,6 +15,7 @@ const spies = vi.hoisted(() => ({
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
+  setGhosts() {}
   setWiring() {}
   setParts = spies.setParts;
   setView = spies.setView;

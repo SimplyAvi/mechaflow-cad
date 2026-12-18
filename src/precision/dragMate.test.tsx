@@ -8,10 +8,12 @@ import { createGeometry, type SolidPart } from './model';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
-import { bestSnap, placeTarget, targetsOfMesh, type Target } from './snap';
+import { bestSnap, dropOnto, placeTarget, targetsOfMesh, type Target } from './snap';
+import type { DragJoint } from './jointDrag';
+import type { JointValues } from './mates';
 
 const spies = vi.hoisted(() => ({
-  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(),
+  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(), setGhosts: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -24,6 +26,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
   setStudyMarks() {}
+  setGhosts = spies.setGhosts;
   setWiring() {}
   setPicking() {}
   setView() {}
@@ -144,15 +147,179 @@ describe('dragging and mating parts', () => {
     expect(spies.setMatePicking).toHaveBeenLastCalledWith(null);
     const targets = worldTargets();
     // The link's end face is brought to the base's top, which turns the link on its side.
-    act(() => events().onMatePick(faceOf(targets, linkId, 0, 1)));
+    act(() => events().onMatePick(faceOf(targets, linkId, 0, 1), { x: 10, y: 10 }));
     expect(spies.setMatePicking).toHaveBeenLastCalledWith(expect.objectContaining({ instanceId: linkId }));
     expect(screen.getByRole('region', { name: 'New mate' })).toHaveTextContent('A face on Link is chosen');
-    act(() => events().onMatePick(faceOf(targets, baseId, 2, 1)));
+    act(() => events().onMatePick(faceOf(targets, baseId, 2, 1), { x: 20, y: 20 }));
     expect(tree().getByRole('button', { name: /^Planar 1/ })).toBeVisible();
     const turned = (spies.setPoses.mock.lastCall![0] as { id: string; rotation: number[] }[]).find(pose => pose.id === linkId)!.rotation;
     expect(turned.some(angle => Math.abs(angle) > 1)).toBe(true);
     undo();
     expect(tree().queryByRole('button', { name: /^Planar 1/ })).not.toBeInTheDocument();
+  });
+
+  const chip = () => within(screen.getByRole('group', { name: 'Joint' }));
+  const summary = () => screen.getByRole('region', { name: 'Assembly properties' });
+  /** Picks a face on the link, then one on the base, at a point in the view. */
+  const pickFaces = (linkId: string, baseId: string) => {
+    command('Mate');
+    const targets = worldTargets();
+    act(() => events().onMatePick(faceOf(targets, linkId, 2, -1), { x: 10, y: 10 }));
+    act(() => events().onMatePick(faceOf(targets, baseId, 2, 1), { x: 200, y: 120 }));
+  };
+
+  it('offers the inferred joint where the pick was made, and another choice is the same step to Undo', async () => {
+    const { linkId, baseId } = await workspace();
+    const before = [...linkAt(linkId)];
+    pickFaces(linkId, baseId);
+    expect(chip().getByRole('status')).toHaveTextContent('Link rests on Base');
+    expect(chip().getByRole('radio', { name: 'Rests on' })).toBeChecked();
+    expect(chip().getByRole('radio', { name: 'Rests on' })).toHaveFocus();
+    // Resting on a face, it can still slide and turn there.
+    expect(summary()).toHaveTextContent('Degrees of freedom3');
+    expect(events().onDragStart(linkId)).toMatchObject({ dofs: ['tx', 'ty', 'rz'] });
+    const resting = [...linkAt(linkId)];
+
+    // The arrows move between the choices, and the part stays where it is.
+    fireEvent.keyDown(chip().getByRole('radio', { name: 'Rests on' }), { key: 'ArrowRight' });
+    expect(chip().getByRole('radio', { name: 'Fixed' })).toBeChecked();
+    expect(chip().getByRole('status')).toHaveTextContent('Link is fixed to Base');
+    expect(tree().getByRole('button', { name: /^Fastened 1/ })).toBeVisible();
+    expect(tree().queryByRole('button', { name: /^Planar 1/ })).not.toBeInTheDocument();
+    expect(summary()).toHaveTextContent('Degrees of freedom0');
+    expect(linkAt(linkId)).toEqual(resting);
+
+    // One Undo takes back the pick, whatever was chosen since.
+    fireEvent.click(chip().getByRole('button', { name: 'Undo' }));
+    expect(tree().queryByRole('button', { name: /^(Fastened|Planar) 1/ })).not.toBeInTheDocument();
+    expect(linkAt(linkId)).toEqual(before);
+    expect(screen.queryByRole('group', { name: 'Joint' })).not.toBeInTheDocument();
+  });
+
+  it('closes the chip with Escape and keeps the joint', async () => {
+    const { linkId, baseId } = await workspace();
+    pickFaces(linkId, baseId);
+    fireEvent.keyDown(chip().getByRole('radio', { name: 'Rests on' }), { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Joint' })).not.toBeInTheDocument();
+    expect(tree().getByRole('button', { name: /^Planar 1/ })).toBeVisible();
+  });
+
+  it('joins a part dropped onto another, by the face under the pointer', async () => {
+    const { linkId, baseId } = await workspace();
+    events().onDragStart(linkId);
+    const targets = worldTargets();
+    const base = faceOf(targets, baseId, 2, 1), link = faceOf(targets, linkId, 2, -1);
+    // Held well above the base, too far to snap by nearness: the pointer says which face it is over.
+    const lift = new Vector3(base.center[0] - link.center[0], 0, 80);
+    const moved = new Matrix4().makeTranslation(lift.x, lift.y, lift.z);
+    const mine = targets.filter(item => item.instanceId === linkId).map(item => placeTarget(item, moved, linkId));
+    expect(bestSnap(mine, targets.filter(item => item.instanceId === baseId), { distanceMm: 6 })).toBeNull();
+    const snap = dropOnto(mine, base);
+    act(() => events().onFreeDrag(linkId, { translation: lift.toArray(), snap }));
+    expect(screen.getByRole('status', { name: 'Mate preview' })).toHaveTextContent('Link rests on Base. Release to mate.');
+    act(() => events().onDragEnd(true, { x: 50, y: 60 }));
+    expect(chip().getByRole('radio', { name: 'Rests on' })).toBeChecked();
+    // Its underside is on the base's top.
+    expect(linkAt(linkId)[2]).toBeCloseTo(10, 3);
+  });
+
+  it('turns about the shaft under the drop, and says shaft rather than hole', async () => {
+    const { linkId, baseId } = await workspace();
+    events().onDragStart(linkId);
+    const moving: Target = { instanceId: linkId, kind: 'round', triangles: [], center: [80, 0, 0], axis: [0, 0, 1], radiusMm: 4, lengthMm: 7, hole: true };
+    const shaft: Target = { instanceId: baseId, kind: 'round', triangles: [], center: [0, 0, 20], axis: [0, 0, 1], radiusMm: 4, lengthMm: 16, hole: false };
+    act(() => events().onFreeDrag(linkId, { translation: [-80, 0, 20], snap: dropOnto([moving], shaft) }));
+    act(() => events().onDragEnd(true, { x: 5, y: 5 }));
+    expect(chip().getByRole('status')).toHaveTextContent('Link turns about the shaft of Base');
+    expect(chip().getByRole('radio', { name: 'Turns about this shaft' })).toBeChecked();
+    expect(events().onDragStart(linkId)).toMatchObject({ dofs: ['rz'] });
+    fireEvent.click(chip().getByRole('radio', { name: 'Turns and slides' }));
+    expect(events().onDragStart(linkId)).toMatchObject({ dofs: ['tz', 'rz'] });
+  });
+
+  it('slides along picked edges, on the line of the edge', async () => {
+    const { linkId, baseId } = await workspace();
+    command('Mate');
+    const targets = worldTargets();
+    /** The long edge at a part's front, top or bottom. */
+    const front = (id: string, up: 1 | -1) => targets.filter(item => item.instanceId === id && item.kind === 'edge')
+      .find(item => item.kind === 'edge' && Math.abs(item.direction[0]) > 0.99 && item.normals.some(n => n[1] < -0.9) && item.normals.some(n => n[2] * up > 0.9))!;
+    act(() => events().onMatePick(front(linkId, -1), { x: 10, y: 10 }));
+    expect(screen.getByRole('region', { name: 'New mate' })).toHaveTextContent('An edge on Link is chosen');
+    act(() => events().onMatePick(front(baseId, 1), { x: 20, y: 20 }));
+    expect(chip().getByRole('status')).toHaveTextContent('Link slides along the edge of Base');
+    expect(chip().getByRole('radio', { name: 'Slides along this edge' })).toBeChecked();
+    expect(events().onDragStart(linkId)).toMatchObject({ dofs: ['tz'] });
+    // The joint runs along the picked edge, not an axis from a list.
+    const [ax, ay, az] = (events().onDragStart(linkId) as DragJoint).axis;
+    expect(Math.abs(ax)).toBeCloseTo(1, 6);
+    expect([ay, az]).toEqual([0, 0]);
+  });
+
+  it('sets a range by dragging to each end stop, shows both, and takes it back in one step', async () => {
+    const { linkId, baseId } = await workspace();
+    command('Mate');
+    const targets = worldTargets();
+    const front = (id: string, up: 1 | -1) => targets.find(item => item.instanceId === id && item.kind === 'edge'
+      && Math.abs(item.direction[0]) > 0.99 && item.normals.some(n => n[1] < -0.9) && item.normals.some(n => n[2] * up > 0.9))!;
+    act(() => events().onMatePick(front(linkId, -1), { x: 10, y: 10 }));
+    act(() => events().onMatePick(front(baseId, 1), { x: 20, y: 20 }));
+    const start = [...linkAt(linkId)];
+    fireEvent.click(chip().getByRole('button', { name: 'Set range by dragging' }));
+    const bar = () => within(screen.getByRole('group', { name: 'Joint range' }));
+    expect(bar().getByRole('status')).toHaveTextContent('Drag Link to one end stop and let go.');
+    // Only what the joint moves is dragged while the range is set.
+    expect(events().onDragStart(baseId)).toBeNull();
+    const still: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
+    const drag = (tz: number) => {
+      const found = events().onDragStart(linkId) as DragJoint;
+      act(() => events().onSelect(linkId));
+      act(() => events().onDrag(linkId, { ...still, tz: tz * found.axis[0] }));
+      act(() => events().onDragEnd(true));
+    };
+    drag(-20);
+    expect(bar().getByRole('status')).toHaveTextContent('Now drag Link to the other end stop.');
+    expect(linkAt(linkId)[0]).toBeCloseTo(start[0] - 20, 3);
+    expect(spies.setGhosts.mock.lastCall![0]).toHaveLength(1);
+    drag(50);
+    // Picking the part up selects it; the joint being set is what stays shown.
+    expect(screen.getByRole('region', { name: 'Selected mate' })).toBeVisible();
+    expect(bar().getByRole('status')).toHaveTextContent(/Slider 1 goes from -?20 mm to 30 mm\./);
+    // Both stops are shown, and the part is back where it was.
+    expect(spies.setGhosts.mock.lastCall![0].map((ghost: { position: number[] }) => Math.round(ghost.position[0] - start[0])).sort((a: number, b: number) => a - b)).toEqual([-20, 30]);
+    expect(linkAt(linkId)[0]).toBeCloseTo(start[0], 3);
+    expect(screen.getByRole('slider', { name: 'Travel slider' })).toHaveAttribute('min', '-20');
+    expect(screen.getByRole('slider', { name: 'Travel slider' })).toHaveAttribute('max', '30');
+    undo();
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Travel slider' })).not.toHaveAttribute('max', '30');
+    expect(spies.setGhosts.mock.lastCall![0]).toHaveLength(0);
+  });
+
+  it('cancels a range with Escape, and asks again when both stops are the same', async () => {
+    const { linkId, baseId } = await workspace();
+    command('Mate');
+    const targets = worldTargets();
+    const front = (id: string, up: 1 | -1) => targets.find(item => item.instanceId === id && item.kind === 'edge'
+      && Math.abs(item.direction[0]) > 0.99 && item.normals.some(n => n[1] < -0.9) && item.normals.some(n => n[2] * up > 0.9))!;
+    act(() => events().onMatePick(front(linkId, -1), { x: 10, y: 10 }));
+    act(() => events().onMatePick(front(baseId, 1), { x: 20, y: 20 }));
+    const start = [...linkAt(linkId)];
+    // From the mate's panel, which is where it is set again later.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Selected mate' })).getByRole('button', { name: 'Set range by dragging' }));
+    const still: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
+    const drag = (tz: number) => {
+      events().onDragStart(linkId);
+      act(() => events().onSelect(linkId));
+      act(() => events().onDrag(linkId, { ...still, tz }));
+      act(() => events().onDragEnd(true));
+    };
+    drag(15);
+    drag(0);
+    expect(within(screen.getByRole('group', { name: 'Joint range' })).getByRole('status')).toHaveTextContent('Both stops are in the same place.');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
+    expect(linkAt(linkId)).toEqual(start);
   });
 
   it('opens a menu from the part itself to anchor it, and from the keyboard', async () => {

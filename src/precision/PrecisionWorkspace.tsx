@@ -25,6 +25,9 @@ import { CommandButton } from './CommandButton';
 import { AssemblySummary, InsertDialog } from './AssemblyPanels';
 import { graspWorld } from './grasp';
 import { ComponentMenu } from './ComponentMenu';
+import { JointChip, RangeBar } from './JointChip';
+import type { GhostPose } from './jointRange';
+import { targetKey } from './snap';
 import { anchorRefusal } from './mates';
 import type { Point } from './jointDrag';
 import { massRollUp } from './massProperties';
@@ -558,8 +561,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onHoverFace: face => onHoverFace(face), onRevolveAngle: degrees => onRevolveAngle(degrees), onRevolveAxis: id => onRevolveAxis(id),
         onProbe: probe => onProbe(probe),
         onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
-        onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: commit => onDragEnd(commit),
-        onHover: id => onHover(id), onMatePick: target => onMatePick(target), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
+        onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: (commit, at) => onDragEnd(commit, at),
+        onHover: id => onHover(id), onMatePick: (target, at) => onMatePick(target, at), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -604,7 +607,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // While a mate is being made, clicks choose faces and holes, and the first one stays marked.
   const showMatePick = useEffectEvent(() => scene.current?.setMatePicking(assembling.matePick));
   const matePick = assembling.matePick;
-  const matePickKey = matePick === undefined ? 'off' : matePick ? `${matePick.instanceId}:${matePick.triangles[0]}` : 'on';
+  const matePickKey = matePick === undefined ? 'off' : matePick ? targetKey(matePick) : 'on';
   useEffect(() => {
     showMatePick();
   }, [matePickKey, solidKey]);
@@ -619,6 +622,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     if (pickedMate) uncoverJoint();
   }, [pickedMate]);
+
+  const ghostKey = JSON.stringify(assembling.ghosts);
+  useEffect(() => {
+    scene.current?.setGhosts(JSON.parse(ghostKey) as GhostPose[]);
+  }, [ghostKey]);
 
   useEffect(() => {
     scene.current?.setRelations(JSON.parse(relationKey) as RelationView | null);
@@ -1215,6 +1223,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (modeling.connector.draft) { modeling.connector.close(); focusViewport(); }
     else if (assembling.motion) stopMotion();
     else if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
+    else if (assembling.ranging) { assembling.cancelRange(); focusViewport(); }
+    else if (assembling.joined) { assembling.closeJoin(); focusViewport(); }
     else if (assembling.mating) { assembling.cancelMate(); focusViewport(); }
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
     else if (sketching) modeling.escape();
@@ -1282,8 +1292,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         : picking === 'face' ? `${modeling.connector.draft || !modeling.editor.draft ? 'Click a flat face to place the connector' : clickHint(modeling.editor.draft)} · Drag to orbit`
           : picking === 'edge' ? `${modeling.editor.draft ? clickHint(modeling.editor.draft) : 'Click edges to add or remove them'} · Drag to orbit`
             : assembling.matePick !== undefined
-              ? `${assembling.matePick ? 'Now click a face or hole on the part it mates to' : 'Click a face or hole on the part that moves'} · Escape cancels · Drag to orbit`
-              : assembling.shown?.instances.length ? 'Drag a part to move it, or to snap it to a face or hole · Alt-drag moves without snapping · Right-click a part to anchor it · Drag the background to orbit'
+              ? `${assembling.matePick ? 'Now click a face, hole or edge on the part it joins to' : 'Click a face, hole or edge on the part that moves'} · Escape cancels · Drag to orbit`
+              : assembling.ranging && assembling.ranging.stops.length < 2 ? `Drag ${assembling.ranging.partName} to an end stop · Escape cancels · Drag the background to orbit`
+              : assembling.shown?.instances.length ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <UnitsProvider system={system}><div className={toolLabels ? 'precision-app shows-tool-labels' : 'precision-app'} data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
@@ -1364,9 +1375,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
         {assembling.snapping && <p className="snap-chip" role="status" aria-label="Mate preview">{assembling.snapping}</p>}
-        {relation && !assembling.snapping && !error && <p className="relation-chip" role="status" aria-label="Relationship">
+        {relation && !assembling.snapping && !assembling.ranging && !error && <p className="relation-chip" role="status" aria-label="Relationship">
           <strong>{relation.text}</strong>{relation.hint && <span>{relation.hint}</span>}
         </p>}
+        {assembling.joined && !error && <JointChip assembling={assembling} onUndo={() => { documents.undo(); focusViewport(); }}
+          onClose={() => { assembling.closeJoin(); focusViewport(); }} />}
+        {assembling.ranging && !error && <RangeBar assembling={assembling} units={units} onClose={() => { assembling.cancelRange(); focusViewport(); }} />}
         {menu && assembling.assembly?.instances.some(item => item.id === menu.id) && (() => {
           const assembly = assembling.assembly!, instance = assembly.instances.find(item => item.id === menu.id)!;
           return <ComponentMenu name={instance.name} anchored={instance.grounded} anchorProblem={anchorRefusal(assembly, instance.id)} at={menu.at}

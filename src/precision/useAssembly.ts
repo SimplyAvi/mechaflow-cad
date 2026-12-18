@@ -6,12 +6,14 @@ import type { LibraryView } from '../library/view';
 import { isLibraryPart } from '../library/part';
 import { insertPart, referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
-import type { DragJoint, FreeDrag } from './jointDrag';
+import type { DragJoint, FreeDrag, Point } from './jointDrag';
+import { atStop, ghostsAt, movedBy, rangeDof, sameStop, withRange, type GhostPose } from './jointRange';
 import type { FreeMove } from './SceneController';
-import { fitTargets, targetName, type Target } from './snap';
+import { choiceLabel, choicesFor, jointChoices, jointInput, jointSentence, type JointChoice, type PickedPair } from './pickedJoint';
+import { fitTargets, type Target } from './snap';
 import {
   addMate, addSnapMate, carryGroup, carryRefusal, driveMates, drivenJoint, groupOf, jointFrame, mateRefusal, mateTree, mateValues, movableDofs,
-  movedValues, partOf, poseMatrix, removeInstance, removeMate, setGrounded, setMateLimits, type Joint, type JointValues, type MateInput, type SnapMateInput,
+  movedValues, partOf, poseMatrix, removeInstance, removeMate, setGrounded, setMateLimits, type Dof, type Joint, type JointValues, type MateInput,
 } from './mates';
 import {
   previewAssembly, previewDuration, previewSlowed, roleNames, setMateCoupling, setMateDrive, setMateMotion, setMotionRole, type MotionRole,
@@ -51,22 +53,31 @@ export function componentSize(assembly: AssemblyDocument, instanceId: string, re
 
 const INSERT_GAP_MM = 20;
 
-/** A part carried to where it would mate: what the mate is, and what it is called. */
-interface SnapPlan extends SnapMateInput { text: string; message: string }
-
 const placeName = (assembly: AssemblyDocument, id: string) => assembly.instances.find(instance => instance.id === id)?.name ?? 'component';
 
-/** The mate that carrying `moving` to `base` makes, and how it reads. */
-function snapPlan(assembly: AssemblyDocument, moving: Target, base: Target, { transform, frame }: Pick<SnapMateInput, 'transform' | 'frame'>): SnapPlan {
-  const kind = moving.kind === 'face' ? 'planar' : 'cylindrical';
-  const [from, to] = [placeName(assembly, moving.instanceId), placeName(assembly, base.instanceId)];
-  const pair = `${targetName(moving)} of ${from} to ${targetName(base)} of ${to}`;
-  return {
-    baseId: base.instanceId, movingId: moving.instanceId, kind, transform, frame,
-    text: `${pair[0].toUpperCase()}${pair.slice(1)}. Release to mate.`,
-    message: `Mated ${pair}. It is held where it sits; set Motion on the mate to Free to let it ${kind === 'planar' ? 'slide and turn on the face' : 'slide and turn on the axis'}.`,
-  };
+const sentence = (assembly: AssemblyDocument, { moving, base }: PickedPair, choice: JointChoice) =>
+  jointSentence(choice, placeName(assembly, moving.instanceId), placeName(assembly, base.instanceId), base);
+/** What the status line says once a joint is made. */
+const made = (assembly: AssemblyDocument, pair: PickedPair, choice: JointChoice) =>
+  `${sentence(assembly, pair, choice)}. ${jointChoices[choice].hint} Undo takes it back.`;
+
+/** A part carried to where it would join: what the joint is, and what it is called. */
+interface SnapPlan { pair: PickedPair; choice: JointChoice; text: string }
+
+/** A joint just made by picking or dropping, while its choice can still be changed. */
+interface Joined {
+  /** The assembly it was made in and the one it made. Anything else ends the choosing. */
+  before: AssemblyDocument;
+  after: AssemblyDocument;
+  pair: PickedPair;
+  choice: JointChoice;
+  mateId: string;
+  /** Where the pointer was, in canvas pixels, when it is known. */
+  at: Point | null;
 }
+
+/** A range being set by dragging a joint's part to each end stop, then shown until something else happens. */
+interface Ranging { mateId: string; on: AssemblyDocument; stops: number[]; problem?: string }
 
 /** Insert beside what is already there. The first component is grounded. `nodeId` is the
  * tree node being placed, when the request came from one. */
@@ -121,8 +132,15 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   // A preview belongs to the document it was made from, so an edit or Undo under it discards it.
-  const [pending, setPending] = useState<{ base: AssemblyDocument; next: AssemblyDocument; label: string; snap?: SnapPlan } | null>(null);
+  const [pending, setPending] = useState<{ base: AssemblyDocument; next: AssemblyDocument; label: string; snap?: SnapPlan; stop?: number } | null>(null);
   const preview = pending && pending.base === assembly ? pending : null;
+  const [joined, setJoined] = useState<Joined | null>(null);
+  if (joined && joined.after !== assembly) setJoined(null);
+  const [ranging, setRanging] = useState<Ranging | null>(null);
+  if (ranging && ranging.on !== assembly) setRanging(null);
+  const range = ranging && ranging.on === assembly ? ranging : null;
+  /** The range while its stops are still being dragged. */
+  const stopping = range && range.stops.length < 2 ? range : null;
   const [mating, setMating] = useState<{ movingId?: string } | null>(null);
   // The face or hole already clicked while mating, for the assembly it was clicked in.
   const [chosen, setChosen] = useState<{ target: Target; base: AssemblyDocument } | null>(null);
@@ -137,6 +155,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   if (run && run.base !== assembly) setRun(null);
   const running = run && run.base === assembly ? run : null;
   const posed = useMemo(() => running && previewAssembly(running.base, running.seconds), [running]);
+  // After the first stop the part waits there, so the second drag carries on from it.
+  const held = useMemo(() => stopping?.stops.length ? atStop(stopping.on, stopping.mateId, stopping.stops[0]) : null, [stopping]);
+  const ghosts = useMemo<GhostPose[]>(() => range ? range.stops.flatMap(value => ghostsAt(range.on, range.mateId, value)) : [], [range]);
   const playing = running?.playing ?? false;
   useEffect(() => {
     if (!playing) return;
@@ -179,6 +200,25 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     setPending(null);
   };
 
+  /** The joint whose range is being dragged, when this component is one it moves. */
+  const rangeDrag = (instanceId: string): { joint: Joint; drag: DragJoint; dof: Dof } | null => {
+    if (!stopping) return null;
+    const joint = mateTree(stopping.on).joints.find(item => item.mate.id === stopping.mateId);
+    const dof = joint && rangeDof(joint.mate);
+    if (!joint || !dof || !movedBy(stopping.on, stopping.mateId).has(instanceId)) return null;
+    return { joint, dof, drag: { dofs: [dof], ...jointFrame(stopping.on, joint) } };
+  };
+
+  /** Join what was picked or dropped, with the inferred joint, and offer the others. */
+  const join = (on: AssemblyDocument, pair: PickedPair, at: Point | null) => {
+    const [choice] = choicesFor(pair.base.kind);
+    const next = addSnapMate(on, jointInput(pair, choice));
+    const after = documents.apply(next.assembly, `Mate ${placeName(on, pair.moving.instanceId)} to ${placeName(on, pair.base.instanceId)}`, made(on, pair, choice));
+    setRanging(null);
+    setJoined(after?.kind === 'assembly' ? { before: on, after, pair, choice, mateId: next.mateId, at } : null);
+    selectMate(next.mateId);
+  };
+
   const jointOf = (instanceId: string): { joint: Joint; drag: DragJoint } | null => {
     if (!assembly) return null;
     const joint = drivenJoint(assembly, instanceId);
@@ -191,7 +231,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Components whose part has a newer saved version, by instance id. */
     newer,
     /** What to display: the assembly, or the drag in progress. */
-    shown: preview?.next ?? posed ?? assembly,
+    shown: preview?.next ?? posed ?? held ?? assembly,
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
     mating, showCenterOfMass, setShowCenterOfMass, rebuilt,
@@ -201,7 +241,49 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     hover: setHovered,
     /** A tree row was pointed at or focused, or (null) let go. */
     peek: setPeeked,
-    startMate(movingId?: string) { stopMotion(); setChosen(null); setMating({ movingId }); },
+    startMate(movingId?: string) { stopMotion(); setChosen(null); setJoined(null); setRanging(null); setMating({ movingId }); },
+
+    /** The joint just made by picking or dropping, with what else it could be; null once anything else happens. */
+    joined: joined && joined.after === assembly && !preview ? {
+      at: joined.at, mateId: joined.mateId, choice: joined.choice,
+      choices: choicesFor(joined.pair.base.kind).map(choice => ({ choice, label: choiceLabel(choice, joined.pair.base) })),
+      text: sentence(joined.before, joined.pair, joined.choice),
+      hint: jointChoices[joined.choice].hint,
+      canRange: assembly.mates.some(mate => mate.id === joined.mateId && rangeDof(mate) !== null),
+    } : null,
+    /** Make the joint just made another one of its choices, as the same step. */
+    chooseJoint(choice: JointChoice) {
+      attempt(() => {
+        if (!joined || joined.choice === choice) return;
+        const next = addSnapMate(joined.before, { ...jointInput(joined.pair, choice), mateId: joined.mateId });
+        const after = documents.amend(joined.after, next.assembly, made(joined.before, joined.pair, choice));
+        if (after?.kind === 'assembly') setJoined({ ...joined, after, choice });
+      });
+    },
+    closeJoin() { setJoined(null); },
+
+    /** The range being set by dragging, or just set; null otherwise. */
+    ranging: range && (() => {
+      const joint = mateTree(range.on).joints.find(item => item.mate.id === range.mateId);
+      const dof = joint && rangeDof(joint.mate);
+      return joint && dof ? {
+        mateId: range.mateId, mateName: joint.mate.name, partName: placeName(range.on, joint.childId), childId: joint.childId,
+        dof, stops: range.stops, problem: range.problem,
+      } : null;
+    })(),
+    /** Where the dragged end stops put the parts. */
+    ghosts,
+    startRange(mateId: string) {
+      if (!assembly) return;
+      stopMotion();
+      setMating(null);
+      setChosen(null);
+      setJoined(null);
+      setPending(null);
+      setRanging({ mateId, on: assembly, stops: [] });
+      selectMate(mateId);
+    },
+    cancelRange() { setRanging(null); setPending(null); },
     /** Faces and holes are being clicked to mate: the one chosen first, or null before any. Undefined when not mating. */
     matePick: mating ? firstPick : undefined,
     /** Where a dragged part would mate if it were let go now, said in a line. */
@@ -216,6 +298,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       if (!assembly) return;
       setMating(null);
       setPending(null);
+      setJoined(null);
+      setRanging(null);
       setRun({ base: assembly, seconds: 0, playing: autoplay });
     },
     playMotion(on: boolean) { setRun(current => current && { ...current, playing: on }); },
@@ -223,25 +307,22 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     stopMotion,
     cancelMate() { setMating(null); setChosen(null); },
     clearPick() { setChosen(null); },
-    /** A face or hole was clicked: the first chooses what moves, the second what it mates to. */
-    pickMate(target: Target) {
+    /** A face, hole or edge was clicked: the first chooses what moves, the second what it joins to. */
+    pickMate(target: Target, at: Point | null = null) {
       attempt(() => {
         if (!assembly) return;
         if (!firstPick) { setChosen({ target, base: assembly }); return; }
-        if (firstPick.instanceId === target.instanceId) throw Error('Pick a face or hole on a different component.');
+        if (firstPick.instanceId === target.instanceId) throw Error('Pick a face, hole or edge on a different component.');
         // What is anchored does not move, so the part clicked second comes to it.
         const swap = carryRefusal(assembly, firstPick.instanceId) !== null;
         const [moving, base] = swap ? [target, firstPick] : [firstPick, target];
         const refused = mateRefusal(assembly, base.instanceId, moving.instanceId) ?? carryRefusal(assembly, moving.instanceId);
         if (refused) throw Error(refused);
         const fit = fitTargets(moving, base);
-        if (!fit) throw Error('A face mates to a face and a hole to a hole. Pick two of the same kind.');
-        const plan = snapPlan(assembly, moving, base, fit);
-        const next = addSnapMate(assembly, plan);
-        documents.apply(next.assembly, `Mate ${placeName(assembly, moving.instanceId)} to ${placeName(assembly, base.instanceId)}`, plan.message);
+        if (!fit) throw Error('A face joins a face, a hole joins a hole or a shaft, and an edge joins an edge. Pick two of the same kind.');
+        join(assembly, { moving, base, fit }, at);
         setChosen(null);
         setMating(null);
-        selectMate(next.mateId);
       });
     },
 
@@ -320,6 +401,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     },
 
     dragStart(instanceId: string): DragJoint | FreeDrag | null {
+      // While a range is being set, only what that joint moves is dragged.
+      if (stopping) return rangeDrag(instanceId)?.drag ?? null;
       const drag = jointOf(instanceId)?.drag ?? null;
       if (drag) { stopMotion(); return drag; }
       // A part no joint moves and nothing anchors is carried, with what is mated to it.
@@ -330,44 +413,70 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     },
     /** Whether a drag from this component would move something. Changes nothing. */
     dragHover(instanceId: string): boolean {
+      if (stopping) return rangeDrag(instanceId) !== null;
       return Boolean(assembly && (drivenJoint(assembly, instanceId) || !carryRefusal(assembly, instanceId)));
     },
     drag(instanceId: string, moved: JointValues) {
+      if (stopping) {
+        const found = rangeDrag(instanceId);
+        if (!found) return;
+        const { dof, joint } = found;
+        const value = (stopping.stops.at(-1) ?? mateValues(stopping.on, joint.mate)[dof]) + (joint.reversed ? -1 : 1) * moved[dof];
+        setPending({ base: stopping.on, next: atStop(stopping.on, stopping.mateId, value), label: 'Set range', stop: value });
+        return;
+      }
       const found = jointOf(instanceId);
       if (!assembly || !found) return;
       const { mate, reversed } = found.joint;
       show(mate.id, movedValues(mateValues(assembly, mate), moved, reversed));
       selectMate(mate.id);
     },
-    /** A part carried across the view, snapping to the face or hole it comes to. */
+    /** A part carried across the view, snapping to the geometry it is dropped onto. */
     freeDrag(instanceId: string, move: FreeMove) {
       if (!assembly) return;
       const translate = new Matrix4().makeTranslation(...move.translation);
       // A pair that cannot be mated is not offered, so what is shown is what releasing does.
       const snap = move.snap && !mateRefusal(assembly, move.snap.base.instanceId, instanceId) ? move.snap : null;
       const moving = placeName(assembly, instanceId);
-      const plan = snap && snapPlan(assembly, snap.moving, snap.base, { transform: snap.fit.transform.clone().multiply(translate), frame: snap.fit.frame });
+      let plan: SnapPlan | undefined;
+      if (snap) {
+        const pair: PickedPair = { moving: snap.moving, base: snap.base, fit: { transform: snap.fit.transform.clone().multiply(translate), frame: snap.fit.frame } };
+        const [choice] = choicesFor(snap.base.kind);
+        plan = { pair, choice, text: `${sentence(assembly, pair, choice)}. Release to mate.` };
+      }
       setPending({
         base: assembly,
-        next: carryGroup(assembly, instanceId, plan ? plan.transform : translate),
-        label: plan ? `Mate ${moving} to ${placeName(assembly, plan.baseId)}` : `Move ${moving}`,
-        snap: plan ?? undefined,
+        next: carryGroup(assembly, instanceId, plan ? plan.pair.fit.transform : translate),
+        label: plan ? `Mate ${moving} to ${placeName(assembly, plan.pair.base.instanceId)}` : `Move ${moving}`,
+        snap: plan,
       });
       if (carrying.current !== instanceId) {
         carrying.current = instanceId;
         selectSolid(instanceId);
       }
     },
-    dragEnd(commit: boolean) {
+    dragEnd(commit: boolean, at: Point | null = null) {
       const current = preview;
       setPending(null);
       carrying.current = null;
       if (!commit || !current) return;
       attempt(() => {
+        if (current.stop !== undefined && stopping) {
+          const { mateId, on, stops } = stopping, mate = on.mates.find(item => item.id === mateId)!;
+          // Picking the part up selected it; the joint being set stays the thing shown.
+          selectMate(mateId);
+          if (!stops.length) { setRanging({ mateId, on, stops: [current.stop] }); return; }
+          if (sameStop(rangeDof(mate)!, stops[0], current.stop)) {
+            setRanging({ mateId, on, stops, problem: 'Both stops are in the same place. Drag it to the other end.' });
+            return;
+          }
+          const both: [number, number] = [stops[0], current.stop];
+          const after = documents.apply(withRange(on, mateId, both), `Set range of ${mate.name}`, `Range of ${mate.name} set.`);
+          if (after?.kind === 'assembly') setRanging({ mateId, on: after, stops: both });
+          return;
+        }
         if (!current.snap) { documents.apply(current.next, current.label); return; }
-        const next = addSnapMate(current.base, current.snap);
-        documents.apply(next.assembly, current.label, current.snap.message);
-        selectMate(next.mateId);
+        join(current.base, current.snap.pair, at);
       });
     },
     /** The joint to draw for a selected mate, or for the one a selected component would drag. */

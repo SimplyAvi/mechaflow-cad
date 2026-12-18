@@ -214,6 +214,19 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         replace({ ...active, file, history: record(active.history, label, active.file.document) });
       }
       setNotice(message);
+      return file.document;
+    },
+    /** Rewrite what the last step made, `from`, without recording another one: Undo still goes
+     * back to before that step. Does nothing once the document has changed again. */
+    amend(from: CadDocument, next: CadDocument, message: string) {
+      if (!active || active.file.document !== from) return;
+      const file = fileWith(active, next);
+      if (file !== active.file) {
+        changed();
+        replace({ ...active, file });
+      }
+      setNotice(message);
+      return file.document;
     },
     /** Take edited copies of documents that need not be on screen, each as one undoable
      * step named `label` in its own history. Saved ones are opened; nothing is saved. */

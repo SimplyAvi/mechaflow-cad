@@ -365,16 +365,18 @@ export function carryGroup(assembly: AssemblyDocument, instanceId: string, by: M
 export interface SnapMateInput {
   baseId: string;
   movingId: string;
-  /** Faces meet in a plane that holds them; round faces share an axis they turn and slide on. */
-  kind: 'planar' | 'cylindrical';
+  /** What the joint leaves free: see `pickedJoint.ts` for which the picked geometry offers. */
+  kind: Exclude<MateKind, 'unspecified'>;
+  /** Left out, a new one. */
+  mateId?: string;
   /** The world matrix that brings the moving component to the fit. */
   transform: Matrix4;
   /** Where the two meet in the world after that, with z along the mate's axis. */
   frame: Matrix4;
 }
 
-/** Carry a component to its fit and mate it there, in one edit. The mate holds it where it is;
- * Motion on the mate lets it slide or turn. */
+/** Carry a component to its fit and mate it there, in one edit. The joint moves as its kind says:
+ * dragging the part shows what it leaves free. */
 export function addSnapMate(assembly: AssemblyDocument, input: SnapMateInput): { assembly: AssemblyDocument; mateId: string } {
   const refused = mateRefusal(assembly, input.baseId, input.movingId);
   if (refused) throw Error(refused);
@@ -382,10 +384,10 @@ export function addSnapMate(assembly: AssemblyDocument, input: SnapMateInput): {
   const label = mateKinds.find(item => item.kind === input.kind)!.label;
   let number = 1;
   while (assembly.mates.some(mate => mate.name === `${label} ${number}`)) number++;
-  const mateId = identity();
+  const mateId = input.mateId ?? identity();
   const end = (instanceId: string): MateEnd => ({ instanceId, portId: null, frame: frameIn(instanceOf(carried, instanceId), input.frame) });
   const next = editDocument(carried, draft => {
-    draft.mates.push({ id: mateId, name: `${label} ${number}`, kind: input.kind, ends: [end(input.baseId), end(input.movingId)], motion: 'static', limits: null, metadata: {} });
+    draft.mates.push({ id: mateId, name: `${label} ${number}`, kind: input.kind, ends: [end(input.baseId), end(input.movingId)], motion: null, limits: null, metadata: {} });
   });
   return { assembly: next, mateId };
 }
