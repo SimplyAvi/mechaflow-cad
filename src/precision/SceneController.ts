@@ -204,8 +204,10 @@ export class SceneController {
   private mateMarks: (Mesh | Line2)[] = [];
   private mateMarkKey = '';
   /** The part in hand, and where the pointer last was over the view with it. */
-  private placing: { id: string; turn: Turn } | null = null;
+  private placing: { id: string; turn: Turn; snap: Candidate | null } | null = null;
   private placeAt: { point: Point; snap: boolean } | null = null;
+  /** A plane or a sketch point is being placed. */
+  private sketchPlacing = false;
   private rightDown: { x: number; y: number } | null = null;
   private result: ResultView | null = null;
   private overlay: Overlay | null = null;
@@ -564,7 +566,12 @@ export class SceneController {
   /** Click a point on a part to pin it, or stop. */
   setPinning(on: boolean): void {
     this.pinning = on;
-    this.canvas.style.cursor = on ? 'crosshair' : '';
+    this.canvas.style.cursor = this.idleCursor();
+  }
+
+  /** The pointer over nothing in particular: a crosshair while a click would put or choose something. */
+  private idleCursor(): string {
+    return this.placing || this.matePick || this.pinning || this.sketchPlacing ? 'crosshair' : '';
   }
 
   /** Mark the pinned point, or nothing. */
@@ -823,8 +830,8 @@ export class SceneController {
     this.sketch.show(presentation);
     this.sketch.hover(null);
     // The pointer only draws when something is being placed.
-    const placing = presentation.mode === 'pick-plane' || Boolean(presentation.pending);
-    this.canvas.style.cursor = placing ? 'crosshair' : '';
+    this.sketchPlacing = presentation.mode === 'pick-plane' || Boolean(presentation.pending);
+    this.canvas.style.cursor = this.idleCursor();
     this.invalidate();
   }
 
@@ -1050,26 +1057,27 @@ export class SceneController {
   setMatePicking(first: Target | null | undefined): void {
     this.matePick = first === undefined ? null : { first };
     if (!this.matePick) this.mateHover = null;
-    this.canvas.style.cursor = this.matePick ? 'crosshair' : '';
+    this.canvas.style.cursor = this.idleCursor();
     this.showMateMarks();
   }
 
-  /** Take a part in hand, or put it away: the pointer then places it rather than picking. */
-  setPlacing(placing: { id: string; turn: Turn } | null): void {
+  /** Take a part in hand, or put it away: the pointer then places it rather than picking. `snap` is what it would mate to, which is marked. */
+  setPlacing(placing: { id: string; turn: Turn; snap: Candidate | null } | null): void {
     const before = this.placing;
     this.placing = placing;
     if (!placing) {
       this.placeAt = null;
       delete this.canvas.dataset.placing;
       if (before) {
-        this.canvas.style.cursor = '';
+        this.canvas.style.cursor = this.idleCursor();
         this.showSnap(null);
       }
       return;
     }
     this.canvas.dataset.placing = placing.id;
     this.setHovered(null);
-    this.canvas.style.cursor = 'crosshair';
+    this.canvas.style.cursor = this.idleCursor();
+    this.showSnap(placing.snap);
     // Turned under a resting pointer, it is met against what is there again.
     if (before && before.turn.join() !== placing.turn.join() && this.placeAt) this.aimPlace(this.placeAt.point, this.placeAt.snap);
   }
@@ -1101,7 +1109,6 @@ export class SceneController {
       over: under ? { target: placeTarget(under, hit!.object.matrixWorld, hit!.object.userData.partId as string), at: hit!.point } : null,
       toViewer: forward.negate(),
     });
-    this.showSnap(aim.snap);
     this.events.onPlaceAim?.(aim);
     return aim;
   }
@@ -1216,7 +1223,7 @@ export class SceneController {
       if (this.sketch.mode !== 'view') return;
       const id = this.explosion === 0 ? this.hitAt(point) : null;
       const grabbable = id && (this.events.onDragHover ? this.events.onDragHover(id) : Boolean(this.events.onDragStart?.(id)));
-      this.canvas.style.cursor = grabbable ? 'grab' : '';
+      this.canvas.style.cursor = grabbable ? 'grab' : this.idleCursor();
       return;
     }
     if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
@@ -1241,7 +1248,7 @@ export class SceneController {
     window.removeEventListener('keydown', this.abandonKey, true);
     this.showSnap(null);
     if (drag.active) {
-      this.canvas.style.cursor = '';
+      this.canvas.style.cursor = this.idleCursor();
       // Where a carried part was let go is where what it joined is offered.
       if (at && drag.kind === 'free') this.events.onDragEnd?.(commit, at);
       else this.events.onDragEnd?.(commit);

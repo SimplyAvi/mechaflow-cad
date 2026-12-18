@@ -241,6 +241,31 @@ describe('placing an inserted part', () => {
     expect(inTree(/^Base/)).toBeVisible();
   });
 
+  it.each([
+    ['nudged with an arrow', () => fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'ArrowRight' })],
+    ['given a typed position', () => {
+      const x = placementBar().getByRole('textbox', { name: 'X' });
+      fireEvent.change(x, { target: { value: '25' } });
+      fireEvent.blur(x);
+    }],
+    ['turned from the bar', () => fireEvent.click(placementBar().getByRole('button', { name: 'Turn about Z' }))],
+  ])('stops marking the mate in the view once the part is %s', async (_, move) => {
+    await workspace();
+    take(/^Base/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 0], snap: null }));
+    take(/^Link/);
+    const [baseId, linkId] = ['Base', 'Link'].map(name => drawn().find(part => part.name.startsWith(name))!.id);
+    const face = (instanceId: string, z: number): Target => ({
+      kind: 'face', instanceId, triangles: [0], center: [0, 0, 10], normal: [0, 0, z], areaMm2: 400, halfU: 10, halfV: 10, u: [1, 0, 0], v: [0, 1, 0],
+    });
+    const moving = face(linkId, -1), base = face(baseId, 1);
+    const snap = { moving, base, fit: fitTargets(moving, base)!, cost: 0 };
+    act(() => events().onPlaceAim({ positionMm: [0, 0, 10], snap }));
+    expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ id: linkId, snap }));
+    move();
+    expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ id: linkId, snap: null }));
+  });
+
   const motor = (name: RegExp, action = 'Choose a standard part') => {
     fireEvent.keyDown(within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name: 'Shoulder motor' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: action }));

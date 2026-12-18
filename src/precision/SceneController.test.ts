@@ -1,9 +1,12 @@
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3, type Mesh, type MeshBasicMaterial, type Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
+import { emptyPresentation } from './SketchScene';
+import type { Aim } from './placement';
 
+const rendered = vi.hoisted(() => ({ scene: null as unknown }));
 // Only the GPU is unavailable in jsdom: real controls, projection and raycasting run.
 vi.mock('three', async importOriginal => {
   const three = await importOriginal<typeof import('three')>();
@@ -11,7 +14,7 @@ vi.mock('three', async importOriginal => {
     shadowMap = {};
     setPixelRatio() {}
     setSize() {}
-    render(scene: InstanceType<typeof three.Scene>, camera: InstanceType<typeof three.Camera>) { scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); }
+    render(scene: InstanceType<typeof three.Scene>, camera: InstanceType<typeof three.Camera>) { rendered.scene = scene; scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); }
     dispose() {}
   } };
 });
@@ -365,6 +368,41 @@ describe('scene controller', () => {
   const colors = (scene: SceneController) => Object.fromEntries((scene as unknown as { meshes: { userData: { partId: string }; material: { color: { getHexString(): string } } }[] }).meshes
     .map(mesh => [mesh.userData.partId, mesh.material.color.getHexString()]));
   const move = (canvas: HTMLCanvasElement, at: { clientX: number; clientY: number }) => canvas.dispatchEvent(new MouseEvent('pointermove', at));
+
+  it('marks both faces of the mate a part in hand is held to, until it is held to none', () => {
+    const w = workspace(), aims: Aim[] = [];
+    Object.assign(w.events, { onPlaceAim: (aim: Aim) => aims.push(aim) });
+    const marked = () => {
+      w.flush();
+      const found: string[] = [];
+      (rendered.scene as Scene).traverse(item => {
+        if ((item as Mesh).isMesh && item.parent?.userData.partId && ((item as Mesh).material as MeshBasicMaterial).opacity === 0.85) found.push(item.parent.userData.partId as string);
+      });
+      return found.sort();
+    };
+    const parts = [plate('left', -40), { ...plate('right', 40), carried: true }];
+    w.scene.setParts(parts);
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null });
+    expect(marked()).toEqual([]);
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', w.screen([-40, 0, 10])));
+    const { snap } = aims.at(-1)!;
+    expect(snap!.base.instanceId).toBe('left');
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap });
+    expect(marked()).toEqual(['left', 'right']);
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null });
+    expect(marked()).toEqual([]);
+  });
+
+  it('keeps the crosshair for a part in hand while the other tools say they are off', () => {
+    const w = workspace();
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null });
+    w.scene.setMatePicking(undefined);
+    w.scene.setPinning(false);
+    w.scene.setSketch(emptyPresentation);
+    expect(w.canvas.style.cursor).toBe('crosshair');
+    w.scene.setPlacing(null);
+    expect(w.canvas.style.cursor).toBe('');
+  });
 
   it('says which part is under the pointer once, and none off the parts', () => {
     const w = workspace(), onHover = vi.fn();

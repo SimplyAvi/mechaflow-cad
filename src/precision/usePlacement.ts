@@ -42,7 +42,9 @@ export interface Carried {
   total: number;
   turn: Turn;
   positionMm: Vec3;
-  /** What letting go here mates, said in a line, or null. */
+  /** What letting go here would mate, or null. */
+  snap: Aim['snap'];
+  /** The same, said in a line. */
   snapping: string | null;
 }
 
@@ -103,7 +105,7 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
   const carried: Carried | null = held && built && shown ? {
     key: held.key, instanceId: built.instanceId, name: held.source.name, via: held.via, number: held.done + 1, total: held.source.count,
     turn: held.turn, positionMm: shown.instances.find(item => item.id === built.instanceId)!.positionMm,
-    snapping: snap ? snapPlan(shown, snap, held.via === 'drag' ? 'Drop to mate.' : 'Click to mate.').text : null,
+    snap, snapping: snap ? snapPlan(shown, snap, held.via === 'drag' ? 'Drop to mate.' : 'Click to mate.').text : null,
   } : null;
 
   /** Record it where `aim` says, as one step, and pick up the next copy if there are more. */
