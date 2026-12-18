@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.27"
+DOCUMENT_SCHEMA_VERSION = "2.28"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -798,7 +798,8 @@ class Assumption(DocumentModel):
 class DesignBrief(DocumentModel):
     """What the user said they are building, and the requirements recorded from it."""
 
-    statement: Text
+    # Empty when nothing was said: a starter taken as it is, or requirements added by hand (2.28).
+    statement: Annotated[str, Field(max_length=4096, pattern=r"^$|\S")]
     # The domain template that asked the questions. Null when none applies.
     template_id: Text | None
     requirements: list[Requirement] = Records
@@ -1886,7 +1887,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.27"] = Field(alias="schema_version")
+    schema_version: Literal["2.28"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2007,7 +2008,9 @@ def upgrade_document(data: Any) -> Any:
     assembly's grasp point (2.24) and the optional pins an assembly leaves unconnected on
     purpose (2.25). Version 2.26 added the optional ``wiringRole`` on components and plan
     nodes; before it the wiring plan found parts by plan node keys, so those nodes gain the
-    role they were read as. Every change is deterministic, so a part and the copy
+    role they were read as. Version 2.27 added plane, pattern and thread features, construction
+    circles and reversed cuts, and 2.28 lets a design brief's statement be empty. Every
+    change is deterministic, so a part and the copy
     pinned inside an assembly stay identical.
     """
 

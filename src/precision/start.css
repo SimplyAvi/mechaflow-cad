@@ -1,0 +1,53 @@
+/* The ways to start a design, on the first screen and in the New design dialog. */
+.start { container: start / inline-size; }
+.start ul { margin: 0; padding: 0; list-style: none; }
+.start-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.start-choices li, .start-starters li { display: grid; }
+/* Two classes deep, so the panels' blanket button rules do not restyle the cards. */
+.precision-app .start button.start-choice, .precision-app .start-starters li button {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--pw-line);
+  border-radius: 8px;
+  background: white;
+  color: var(--pw-graphite);
+  text-align: left;
+  white-space: normal;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out, transform 120ms ease-out;
+}
+.precision-app .start button.start-choice:hover, .precision-app .start-starters li button:hover { border-color: var(--pw-blue); background: #f2f7fc; }
+.precision-app .start button.start-choice:active, .precision-app .start-starters li button:active { transform: translateY(1px); }
+.precision-app .start-starters li button[data-suggested] { border-color: var(--pw-blue); background: #e8f1fb; }
+.start-choice svg { width: 24px; height: 24px; margin-bottom: 4px; fill: none; stroke: var(--pw-blue); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.start-title { font-size: 13px; font-weight: 600; }
+.start-kicker { color: var(--pw-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.start-hint { color: var(--pw-muted); font-size: 12px; line-height: 1.35; }
+.start-hint strong { color: var(--pw-blue); font-weight: 600; }
+.precision-app .start .start-or { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 12px; }
+.precision-app .start-starters h3 { margin: 0 0 4px; color: var(--pw-graphite); font-size: 14px; }
+.precision-app .start .start-note { margin: 0 0 10px; color: var(--pw-muted); font-size: 12px; }
+.start-starters ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.precision-app .start button.start-back { margin-top: 10px; border: 1px solid var(--pw-line); background: white; color: var(--pw-graphite); }
+
+/* Narrow, a card reads across: its glyph, then its name over its line. */
+@container start (max-width: 439px) {
+  .start-choices, .start-starters ul { grid-template-columns: minmax(0, 1fr); }
+  .precision-app .start button.start-choice { grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; }
+  .start-choice svg { grid-row: span 2; align-self: center; margin: 0; }
+}
+
+/* Once the sentence's questions are open they are the only thing to answer. */
+.start:has(.intent-questions) :is(.start-choices, .start-or) { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .precision-app .start button { transition: none; }
+}
+
+/* The sentence is an extra here, so its button does not outweigh the three starts. */
+.start .start-describe form.intent-ask button.intent-primary { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
+.start .start-describe form.intent-ask button.intent-primary:hover { background: #e7edf3; filter: none; }

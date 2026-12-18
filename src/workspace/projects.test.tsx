@@ -402,16 +402,26 @@ describe('what a project is for', () => {
     expect(screen.getByRole('dialog', { name: 'What is Gantry for?' })).toHaveTextContent(/Accepted for this projectPayload2 kg/);
   });
 
-  it('is required of a new project and read into suggestions that wait for review', async () => {
+  it('is optional for a new project, which starts with a name alone', async () => {
+    await workspace();
+    pick('New project…');
+    const dialog = within(screen.getByRole('dialog', { name: 'New project' }));
+    expect(dialog.getByRole('textbox', { name: 'Project purpose' })).not.toBeRequired();
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Tentacle' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
+    await current('Tentacle');
+    expect(chip()).toHaveAccessibleName('Add a purpose for this project');
+    expect(screen.queryByRole('region', { name: 'Project charter' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    for (const name of ['Sketch a part', 'Lay out a machine', 'Use a starter']) expect(screen.getByRole('button', { name })).toBeEnabled();
+  });
+
+  it('is read into suggestions that wait for review', async () => {
     await workspace();
     pick('New project…');
     const dialog = within(screen.getByRole('dialog', { name: 'New project' }));
     const box = dialog.getByRole('textbox', { name: 'Project purpose' });
-    expect(box).toBeRequired();
     fireEvent.change(dialog.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Arm' } });
-    fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
-    expect(dialog.getByRole('alert')).toHaveTextContent('Say in one sentence');
-    expect(box).toHaveFocus();
     fireEvent.change(box, { target: { value: purpose } });
     fireEvent.click(dialog.getByRole('button', { name: 'Create project' }));
     await current('Arm');

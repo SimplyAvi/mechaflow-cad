@@ -1,0 +1,81 @@
+/* Where a design starts: three equal ways in, and below them the optional sentence that
+ * suggests requirements and a starter. Nothing here has to be answered to begin. */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { templateChoices } from '../workspace/charter';
+import './start.css';
+
+export type StarterChoice = (typeof templateChoices)[number];
+
+const glyphs = {
+  // A profile with its corner points, as a sketch shows them.
+  sketch: <><path d="M5 7h14v10H5z" /><path d="M3 5h4v4H3zM17 15h4v4h-4z" /></>,
+  // Links and the joints between them.
+  layout: <><circle cx="5" cy="18" r="2" /><circle cx="10" cy="7" r="2" /><circle cx="19" cy="12" r="2" /><path d="M5.8 16.2 9.2 8.8M11.8 7.9l5.4 3.2" /></>,
+  // Parts already made, ready to take.
+  starter: <><path d="M4 13h7v7H4zM13 13h7v7h-7zM8.5 4h7v7h-7z" /></>,
+};
+
+function Choice({ glyph, title, hint, onClick, buttonRef }: {
+  glyph: keyof typeof glyphs; title: string; hint: string; onClick: () => void; buttonRef?: React.Ref<HTMLButtonElement>;
+}) {
+  const id = useId();
+  return <li>
+    <button type="button" ref={buttonRef} className="start-choice" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">{glyphs[glyph]}</svg>
+      <span id={`${id}-title`} className="start-title">{title}</span>
+      <span id={`${id}-hint`} className="start-hint">{hint}</span>
+    </button>
+  </li>;
+}
+
+export function StartChoices({ onSketch, onLayout, onStarter, suggested, describe }: {
+  onSketch: () => void;
+  onLayout: () => void;
+  onStarter: (starter: StarterChoice) => void;
+  /** Starters the project's purpose points at. */
+  suggested: ReadonlySet<string>;
+  /** "What are you building?", for those who would rather say it. */
+  describe: ReactNode;
+}) {
+  const id = useId();
+  const [choosing, setChoosing] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasChoosing = useRef(false);
+
+  // Keyboard users land on a starter, and on the way back on the button that listed them.
+  useEffect(() => {
+    if (choosing) (list.current?.querySelector<HTMLElement>('[data-suggested]') ?? list.current?.querySelector<HTMLElement>('button'))?.focus();
+    else if (wasChoosing.current) trigger.current?.focus();
+    wasChoosing.current = choosing;
+  }, [choosing]);
+
+  if (choosing) return <div ref={list} className="start start-starters" role="group" aria-labelledby={`${id}-starters`}
+    onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setChoosing(false); } }}>
+    <h3 id={`${id}-starters`}>Choose a starter</h3>
+    <p className="start-note">It records what it assumes and proposes a part plan. Nothing is added until you accept.</p>
+    <ul>
+      {templateChoices.map(starter => <li key={starter.id}>
+        <button type="button" aria-labelledby={`${id}-${starter.id}-title`} aria-describedby={`${id}-${starter.id}-domain ${id}-${starter.id}-hint`}
+          data-suggested={suggested.has(starter.id) || undefined} onClick={() => onStarter(starter)}>
+          <span id={`${id}-${starter.id}-domain`} className="start-kicker">{starter.domain.label}</span>
+          <span id={`${id}-${starter.id}-title`} className="start-title">{starter.label}</span>
+          <span id={`${id}-${starter.id}-hint`} className="start-hint">{suggested.has(starter.id) && <strong>Suggested by your purpose. </strong>}{starter.kind.hint}</span>
+        </button>
+      </li>)}
+    </ul>
+    <button type="button" className="start-back" onClick={() => setChoosing(false)}>Back</button>
+  </div>;
+
+  return <div className="start">
+    <ul className="start-choices" aria-label="Ways to start">
+      <Choice glyph="sketch" title="Sketch a part" hint="Pick a plane and draw." onClick={onSketch} />
+      <Choice glyph="layout" title="Lay out a machine" hint="An empty assembly. Layout tools are coming." onClick={onLayout} />
+      <Choice glyph="starter" title="Use a starter" hint="Arm, hand or car, to change." onClick={() => setChoosing(true)} buttonRef={trigger} />
+    </ul>
+    <div className="start-describe">
+      <p className="start-or">Or describe it, if you like. It suggests requirements and a starter.</p>
+      {describe}
+    </div>
+  </div>;
+}

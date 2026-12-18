@@ -1,4 +1,4 @@
-/* The project charter: one sentence on what the project is for, and what was read
+/* The project charter: an optional sentence on what the project is for, and what was read
  * out of it. Reading only ever produces suggestions; a charter's facts are the
  * accepted ones and nothing else. See docs/workspace.md. */
 
@@ -45,22 +45,10 @@ export interface BudgetRate { currency: string; usdPerUnit: number }
 
 export const normalizePurpose = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-// A full stop after one of these does not end the sentence.
-const abbreviation = /\b(e\.g|i\.e|etc|vs|approx|no|in|ft|min|max|dia|incl|est|st|mr|ms|dr|u\.s|u\.k)\.$/i;
-
-/** Why this is not a usable one-sentence purpose, or null. */
+/** Why this purpose cannot be kept, or null. A purpose is optional and never holds anything up,
+ * so only its length is limited. */
 export function purposeProblem(text: string): string | null {
-  const purpose = normalizePurpose(text);
-  if (!purpose) return 'Say in one sentence what this project is for, such as “A pick-and-place arm for a classroom, 3D printed.”';
-  if (purpose.length > PURPOSE_LIMIT) return `Keep it to ${PURPOSE_LIMIT} characters or fewer.`;
-  // Chinese and Japanese put no spaces between words.
-  if (purpose.split(' ').filter(word => /\p{L}/u.test(word)).length < 2 && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{4,}/u.test(purpose)) {
-    return 'Say a little more: a few words on what this project is for.';
-  }
-  for (const end of purpose.matchAll(/[.!?]["'”’)]*(?= \p{Lu})/gu)) {
-    if (!abbreviation.test(purpose.slice(0, end.index + 1))) return 'Keep it to one sentence. Details can be added as requirements later.';
-  }
-  return null;
+  return normalizePurpose(text).length > PURPOSE_LIMIT ? `Keep it to ${PURPOSE_LIMIT} characters or fewer.` : null;
 }
 
 export const processNames: Readonly<Record<string, string>> = Object.fromEntries(
@@ -372,7 +360,8 @@ const isRate = (value: unknown): value is BudgetRate => {
 export function readCharter(value: unknown): Charter | null {
   if (value === undefined || value === null) return null;
   const charter = value as Partial<Charter>;
-  if (charter.version !== 1 || !isText(charter.purpose) || !charter.purpose.trim() || (charter.source !== 'typed' && charter.source !== 'voice')
+  // An empty purpose is a charter that only holds the project's settings.
+  if (charter.version !== 1 || !isText(charter.purpose) || (charter.source !== 'typed' && charter.source !== 'voice')
     || !Array.isArray(charter.suggestions) || !charter.suggestions.every(sound)
     || (charter.printEverything !== undefined && typeof charter.printEverything !== 'boolean')
     || (charter.requiredSafetyFactor !== undefined && (typeof charter.requiredSafetyFactor !== 'number' || requiredSafetyFactorProblem(charter.requiredSafetyFactor) !== null))

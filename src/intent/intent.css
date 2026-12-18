@@ -105,6 +105,42 @@
 .intent-source.is-inferred { border-style: dashed; }
 .intent-source.is-defaulted { border-style: dotted; border-color: var(--intent-muted); color: var(--intent-muted); }
 
+/* Adding a requirement by hand, in the narrow column the list lives in. */
+.intent-requirements button.requirement-new, .intent-requirements .requirement-form button {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--intent-line);
+  border-radius: 6px;
+  background: var(--intent-surface);
+  color: var(--intent-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.intent-requirements button.requirement-new { margin-top: 8px; }
+.intent-requirements button.requirement-new:hover, .intent-requirements .requirement-form button:hover { border-color: var(--intent-accent); background: var(--intent-selected); }
+.intent-requirements .requirement-form button.is-primary { border-color: var(--intent-strong); background: var(--intent-strong); color: var(--intent-on-strong); font-weight: 600; }
+.intent-requirements .requirement-form button.is-primary:hover { background: var(--intent-strong); filter: brightness(1.18); }
+.requirement-form { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--intent-line); }
+.requirement-form label { display: grid; gap: 2px; min-width: 0; color: var(--intent-muted); font-size: 11px; }
+.intent-requirements .requirement-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--intent-line);
+  border-radius: 6px;
+  background: var(--intent-surface);
+  color: var(--intent-text);
+  font: inherit;
+  font-size: 13px;
+}
+.intent-requirements .requirement-form input[aria-invalid="true"] { border-color: var(--intent-warn); }
+.requirement-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.requirement-form-actions { display: flex; gap: 6px; }
+.intent-requirements .requirement-problem { margin: 0; color: var(--intent-warn); font-size: 12px; }
+.intent-requirements :focus-visible { outline: 2px solid var(--intent-accent); outline-offset: 2px; }
+
 /* The 3D workspace's start card and New design dialog put the choices and the requirements
  * side by side when they have the width, so the questions fit without scrolling. */
 :is(.precision-empty.is-front-door, .precision-dialog) .intent-door { container: intent-door / inline-size; }

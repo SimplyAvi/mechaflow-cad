@@ -9,7 +9,7 @@ export interface Purpose {
   printEverything?: boolean;
 }
 
-/** The one sentence on what a project is for, typed or spoken. */
+/** The optional sentence on what a project is for, typed or spoken. */
 export function PurposeField({ value, onChange, problem, autoFocus = false, field }: {
   value: Purpose;
   onChange: (value: Purpose) => void;
@@ -32,7 +32,7 @@ export function PurposeField({ value, onChange, problem, autoFocus = false, fiel
 
   return <div className="purpose-field">
     <label htmlFor={id}>Project purpose</label>
-    <textarea ref={field} id={id} name="project-purpose" rows={3} required maxLength={PURPOSE_LIMIT} autoFocus={autoFocus}
+    <textarea ref={field} id={id} name="project-purpose" rows={3} maxLength={PURPOSE_LIMIT} autoFocus={autoFocus}
       placeholder="A pick-and-place arm for a classroom, 3D printed, under $200" value={value.text}
       aria-invalid={problem ? true : undefined} aria-describedby={`${problem ? `${id}-problem ` : ''}${id}-help`}
       // Clearing the box starts over, so what is typed next is typed.
@@ -40,7 +40,7 @@ export function PurposeField({ value, onChange, problem, autoFocus = false, fiel
       onKeyDown={onKeyDown} />
     {problem && <p id={`${id}-problem`} className="project-problem" role="alert">{problem}</p>}
     <div className="purpose-help">
-      <p id={`${id}-help`} className="project-help">One sentence. It is read into suggestions that you review.</p>
+      <p id={`${id}-help`} className="project-help">Optional, and can be added later. What you say is read into suggestions that you review.</p>
       <button type="button" className="purpose-speak" aria-pressed={speech.state === 'listening'} onClick={speech.start}>
         {speech.state === 'listening' ? 'Listening' : 'Speak'}
       </button>

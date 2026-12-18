@@ -35,7 +35,7 @@ export function CharterDialog({ projects, project, onReview, reviewHref, onClose
       if (found) { setProblem(found); field.current?.focus(); return; }
       dialog.current?.close();
       const printEverything = purpose.printEverything ?? false;
-      if (charter?.purpose === normalizePurpose(purpose.text) && (charter.printEverything ?? false) === printEverything) return;
+      if ((charter?.purpose ?? '') === normalizePurpose(purpose.text) && (charter?.printEverything ?? false) === printEverything) return;
       void projects.changeCharter(project.id, `${charter ? 'Edit' : 'Add'} purpose of ${project.name}`, `Saved what ${project.name} is for.`,
         current => withPrintEverything(revisePurpose(current, purpose.text, purpose.source), printEverything));
     }}>

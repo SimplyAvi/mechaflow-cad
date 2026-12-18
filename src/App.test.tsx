@@ -101,8 +101,8 @@ describe('MechaFlow input-first cockpit', () => {
 
     const kinds = screen.getByRole('group', { name: 'What kind of arm?' });
     for (const kind of within(kinds).getAllByRole('radio')) expect(kind).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Create blank design' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose what kind of arm first.');
+    // The list never forces a kind: it ends in the user's own.
+    expect(within(kinds).getAllByRole('radio').at(-1)).toHaveAccessibleName('Something else');
     await user.click(within(kinds).getByRole('radio', { name: 'Industrial pick-and-place' }));
     await user.click(screen.getByRole('button', { name: 'Create blank design' }));
 

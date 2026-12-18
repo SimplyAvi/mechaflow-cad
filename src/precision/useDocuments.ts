@@ -255,8 +255,11 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     redoLabel: active?.history.future.at(-1)?.label,
     undo: () => travel(undoStep, 'Undid'),
     redo: () => travel(redoStep, 'Redid'),
+    /** A blank document. Returns its id. */
     create(kind: 'part' | 'assembly') {
-      start(saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly'))), true);
+      const file = saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly')));
+      start(file, true);
+      return file.document.id;
     },
     /** A new assembly with a first change already made, so Undo takes it back. */
     startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {

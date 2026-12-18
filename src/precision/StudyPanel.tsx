@@ -316,7 +316,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
             onChange={event => { setRequiredDraft(event.target.value); setProblem(''); }} />
         </label>
         <button type="submit" disabled={!onRequired || requiredDraft === null || locked}>Set</button>
-        <p>{onRequired ? 'The result is judged against this. Screws and motors keep their own until they use it.' : 'Give the project a purpose to change this.'}</p>
+        <p>{onRequired ? 'The result is judged against this. Screws and motors keep their own until they use it.' : 'This project’s settings cannot be changed here.'}</p>
       </form>}
 
       <SolveSection solver={solver} prepared={prepared} state={solveState} density={density} onDensity={setDensity} locked={locked}

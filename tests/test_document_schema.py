@@ -724,3 +724,26 @@ def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> Non
     documented = re.findall(r"`([\d.]+)`", sentence.group(1))
     assert tuple(documented) == _READABLE_VERSIONS
     assert sentence.group(2) == DOCUMENT_SCHEMA_VERSION
+
+
+def test_a_brief_may_record_requirements_with_nothing_said_and_a_2_27_document_opens_at_2_28() -> None:
+    saved = load("full.mfassembly.json")
+    brief = {
+        "statement": "",
+        "templateId": None,
+        "requirements": [{"id": "custom:waterproof depth", "label": "Waterproof depth", "value": 2, "unit": "m", "provenance": "user-stated"}],
+    }
+    saved["document"]["brief"] = brief
+    saved["document"].pop("referenceLinks", None)
+    for node in saved["document"].get("nodes", []):
+        if node.get("origin"):
+            node["origin"]["requirementIds"] = []
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    earlier = copy.deepcopy(saved)
+    earlier["schema_version"] = "2.27"
+    assert dump_document(read_document(earlier)) == saved
+    assert saved["schema_version"] == "2.28"
+    with pytest.raises(ValueError):
+        read_document(patched(saved, {"document.brief.statement": "   "}))
