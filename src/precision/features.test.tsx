@@ -177,8 +177,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
-      'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Standard holes'],
-      Edges: ['Fillet', 'Chamfer'], Reference: ['Connector'],
+      'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Standard holes'],
+      Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'],
     });
     // The tooltip names the group; the description stays what the command says.
     const cut = commands().getByRole('button', { name: 'Cut' });
@@ -190,7 +190,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.keyDown(selected, { key: 'ArrowRight' });
     expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveFocus();
     expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
-    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc'] });
+    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'] });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
 

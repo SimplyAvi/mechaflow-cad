@@ -1,11 +1,12 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Line, LineBasicMaterial, Mesh, MeshStandardMaterial, Vector3, type Material, type Raycaster } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Points, PointsMaterial, Vector3, type Material, type Raycaster } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
 import type { KernelSolid } from '../kernel/types';
 import type { EdgeReference, FaceReference } from './documents';
-import type { Vec3 } from './model';
+import { DATUM_SIZE_MM, squareMatrix, type PlaneFrame, type Vec3 } from './model';
+import { framePoint } from './planes';
 
 /** Faces and edges to mark, by their reference keys. */
 export interface Highlight {
@@ -13,6 +14,12 @@ export interface Highlight {
   edges: string[];
   /** Outline of the hole being placed. */
   circle?: { center: Vec3; normal: Vec3; radius: number };
+  /** Outlines of the copies or the thread being previewed. */
+  loops?: Vec3[][];
+  /** The points a plane is being put through. */
+  marks?: Vec3[];
+  /** The plane being placed. */
+  plane?: PlaneFrame;
 }
 export const noHighlight: Highlight = { faces: [], edges: [] };
 export type Pick = { kind: 'face'; face: FaceReference; point: Vec3 } | { kind: 'edge'; edge: EdgeReference };
@@ -30,6 +37,16 @@ export class TopologyScene {
   show(solid: KernelSolid | null, highlight: Highlight): void {
     this.clear();
     this.solid = solid;
+    if (highlight.plane) this.plane(highlight.plane);
+    for (const loop of highlight.loops ?? []) {
+      this.line(loop.slice(1).flatMap((point, i) => [...loop[i], ...point]), MARK, 2);
+    }
+    if (highlight.marks?.length) {
+      const dots = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(highlight.marks.flat()), 3)),
+        new PointsMaterial({ color: MARK, size: 12, sizeAttenuation: false, depthTest: false, transparent: true }));
+      dots.renderOrder = 3;
+      this.group.add(dots);
+    }
     if (!solid) return;
     const positions = new BufferAttribute(solid.positions, 3), normals = new BufferAttribute(solid.normals, 3);
     for (const face of solid.faces) {
@@ -60,6 +77,19 @@ export class TopologyScene {
       for (let i = 3; i < edge.points.length; i += 3) segments.push(...edge.points.subarray(i - 3, i + 3));
       this.line(segments, MARK, 4);
     }
+  }
+
+  /** A translucent square, the size the datum planes are drawn. */
+  private plane(frame: PlaneFrame): void {
+    const geometry = new PlaneGeometry(DATUM_SIZE_MM, DATUM_SIZE_MM);
+    const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: '#e09a2b', transparent: true, opacity: 0.2, side: DoubleSide, depthWrite: false }));
+    mesh.applyMatrix4(squareMatrix(frame));
+    const half = DATUM_SIZE_MM / 2, [x, y] = frame.at ?? [0, 0];
+    this.line([[-half, -half], [half, -half], [half, half], [-half, half]].flatMap(([a, b], i, all) => {
+      const [c, d] = all[(i + 1) % 4];
+      return [...framePoint(frame, x + a, y + b), ...framePoint(frame, x + c, y + d)];
+    }), '#b4610a', 1.5);
+    this.group.add(mesh);
   }
 
   /** Constant width on screen, and visible through the solid, so a hidden edge can be checked. */
@@ -98,7 +128,7 @@ export class TopologyScene {
 
   clear(): void {
     this.group.traverse(object => {
-      if (object instanceof Mesh || object instanceof Line) {
+      if (object instanceof Mesh || object instanceof Line || object instanceof Points) {
         object.geometry.dispose();
         (object.material as Material).dispose();
       }

@@ -25,17 +25,18 @@ const columns = (size: CommandSize, ids: CommandId[]) =>
 const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] => ({
   features: [
     { label: 'Add material', large: ['extrude'], medium: ['editDepth'] },
-    { label: 'Remove material', large: ['cut'], medium: ['hole', 'fasteners'] },
+    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'fasteners'] },
+    { label: 'Pattern', medium: ['linearPattern', 'circularPattern', 'mirror'] },
     { label: 'Edges', medium: ['fillet', 'chamfer'] },
-    { label: 'Reference', medium: ['connector'] },
+    { label: 'Reference', medium: ['datumPlane', 'connector'] },
   ],
   sketch: sketching ? [
     { label: 'Sketch', large: ['finishSketch'], medium: ['cancelSketch', 'closeProfile', 'delete'] },
-    { label: 'Draw', small: ['select', 'line', 'rectangle', 'circle', 'arc'] },
+    { label: 'Draw', small: ['select', 'line', 'rectangle', 'circle', 'arc', 'polygon'] },
     { label: 'Constrain', large: ['dimension'], small: [...constraintKinds] },
   ] : [
     { label: 'Sketch', large: ['newSketch'], medium: ['editSketch'] },
-    { label: 'Draw', small: ['startLine', 'startRectangle', 'startCircle', 'startArc'] },
+    { label: 'Draw', small: ['startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon'] },
   ],
   assembly: [
     { label: 'Components', large: ['insert'], medium: ['parts', 'openPart', 'removeComponent'] },

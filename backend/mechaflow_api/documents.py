@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.26"
+DOCUMENT_SCHEMA_VERSION = "2.27"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -97,6 +97,8 @@ class SketchCircle(DocumentModel):
     kind: Literal["circle"]
     center: Text
     radius: Length
+    # Optional: a construction circle guides other geometry and is never part of the profile.
+    construction: bool = Field(default=None)
 
 
 SketchEntity = Annotated[SketchLine | SketchArc | SketchCircle, Field(discriminator="kind")]
@@ -251,7 +253,7 @@ class SketchFeature(DocumentModel):
         ``src/precision/sketchGeometry.ts``, which also checks that holes sit inside.
         """
 
-        circles = [entity for entity in self.entities if isinstance(entity, SketchCircle)]
+        circles = [entity for entity in self.entities if isinstance(entity, SketchCircle) and not entity.construction]
         if any(circle.radius < 0.01 for circle in circles):
             raise ValueError("degenerate profile edge")
         edges = [entity for entity in self.entities if not isinstance(entity, SketchCircle)]
@@ -373,6 +375,63 @@ class EdgeReference(DocumentModel):
     index: Annotated[int, Field(ge=0, le=1000)]
 
 
+# A plane of the user's own, to sketch on or mirror about.
+
+
+class PlanePlaneBase(DocumentModel):
+    """A datum plane of the part, or an earlier plane feature."""
+
+    kind: Literal["plane"]
+    plane_id: Text
+
+
+class FacePlaneBase(DocumentModel):
+    kind: Literal["face"]
+    face: FaceReference
+
+
+PlaneBase = Annotated[PlanePlaneBase | FacePlaneBase, Field(discriminator="kind")]
+
+
+class CornerPoint(DocumentModel):
+    """A corner of the solid, named by the faces that meet there."""
+
+    kind: Literal["corner"]
+    faces: Annotated[list[FaceReference], Field(min_length=3, max_length=64)]
+    index: Annotated[int, Field(ge=0, le=1000)]
+
+
+class SketchPlanePoint(DocumentModel):
+    kind: Literal["sketch-point"]
+    sketch_id: Text
+    point_id: Text
+
+
+PlanePoint = Annotated[CornerPoint | SketchPlanePoint, Field(discriminator="kind")]
+
+
+class OffsetPlane(DocumentModel):
+    kind: Literal["offset"]
+    from_: PlaneBase = Field(alias="from")
+    offset_mm: Coordinate
+
+
+class PointsPlane(DocumentModel):
+    kind: Literal["points"]
+    points: Annotated[list[PlanePoint], Field(min_length=3, max_length=3)]
+
+
+PlaneDefinition = Annotated[OffsetPlane | PointsPlane, Field(discriminator="kind")]
+
+
+class PlaneFeature(DocumentModel):
+    id: Text
+    kind: Literal["plane"]
+    name: Text
+    definition: PlaneDefinition
+    metadata: Metadata
+
+
 # Features that change the extruded solid. A null depth means through all.
 
 
@@ -382,6 +441,8 @@ class CutFeature(DocumentModel):
     name: Text
     sketch_id: Text
     depth_mm: Length | None
+    # Optional: a blind cut runs against its plane's normal.
+    reversed: bool = Field(default=None)
     metadata: Metadata
 
 
@@ -416,11 +477,70 @@ class ChamferFeature(DocumentModel):
     metadata: Metadata
 
 
-ModifierFeature = CutFeature | HoleFeature | FilletFeature | ChamferFeature
+WorldAxis = Literal["x", "y", "z"]
+CopyCount = Annotated[int, Field(ge=2, le=200)]
+
+
+class PatternRun(DocumentModel):
+    """One direction of a linear pattern. ``count`` includes the original."""
+
+    along: WorldAxis | EdgeReference
+    spacing_mm: Coordinate
+    count: CopyCount
+
+
+class LinearLayout(PatternRun):
+    kind: Literal["linear"]
+    second: PatternRun = Field(default=None)
+
+
+class CircularLayout(DocumentModel):
+    kind: Literal["circular"]
+    around: WorldAxis | FaceReference
+    count: CopyCount
+    angle_deg: Annotated[float, Field(gt=0, le=360)]
+
+
+class MirrorLayout(DocumentModel):
+    kind: Literal["mirror"]
+    about: PlaneBase
+
+
+PatternLayout = Annotated[LinearLayout | CircularLayout | MirrorLayout, Field(discriminator="kind")]
+
+
+class PatternFeature(DocumentModel):
+    """Copies of earlier cuts, holes and patterns."""
+
+    id: Text
+    kind: Literal["pattern"]
+    name: Text
+    sources: Annotated[list[Text], Field(min_length=1, max_length=100)]
+    layout: PatternLayout
+    metadata: Metadata
+
+
+class ThreadFeature(DocumentModel):
+    """A cosmetic thread on a hole or a shaft. ``designation`` names the standard size."""
+
+    id: Text
+    kind: Literal["thread"]
+    name: Text
+    face: FaceReference
+    designation: Text
+    diameter_mm: Length
+    pitch_mm: Length
+    length_mm: Length | None
+    # Optional: a shorter thread is measured from the face's other end.
+    from_far_end: bool = Field(default=None)
+    metadata: Metadata
+
+
+ModifierFeature = CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature
 
 
 PartFeature = Annotated[
-    SketchFeature | ExtrudeFeature | ImportedPrimitiveFeature | ModifierFeature, Field(discriminator="kind")
+    SketchFeature | ExtrudeFeature | ImportedPrimitiveFeature | PlaneFeature | ModifierFeature, Field(discriminator="kind")
 ]
 
 
@@ -1141,6 +1261,46 @@ class OnePiece(DocumentModel):
     reason: str = Field(max_length=500)
 
 
+def _feature_faces(feature: Any) -> list[FaceReference]:
+    """The faces a feature is placed on or built from."""
+
+    def of(base: Any) -> list[FaceReference]:
+        return [base.face] if isinstance(base, FacePlaneBase) else []
+
+    if isinstance(feature, HoleFeature | ThreadFeature):
+        return [feature.face]
+    if isinstance(feature, FilletFeature | ChamferFeature):
+        return [face for edge in feature.edges for face in edge.faces]
+    if isinstance(feature, PlaneFeature):
+        definition = feature.definition
+        if isinstance(definition, OffsetPlane):
+            return of(definition.from_)
+        return [face for point in definition.points if isinstance(point, CornerPoint) for face in point.faces]
+    if isinstance(feature, PatternFeature):
+        layout = feature.layout
+        if isinstance(layout, MirrorLayout):
+            return of(layout.about)
+        if isinstance(layout, CircularLayout):
+            return [] if isinstance(layout.around, str) else [layout.around]
+        runs = [layout, *([layout.second] if layout.second is not None else [])]
+        return [face for run in runs if not isinstance(run.along, str) for face in run.along.faces]
+    return []
+
+
+def _check_plane_feature(feature: PlaneFeature, plane_ids: set[str], sketches: dict[str, SketchFeature]) -> None:
+    definition = feature.definition
+    if isinstance(definition, OffsetPlane):
+        if isinstance(definition.from_, PlanePlaneBase) and definition.from_.plane_id not in plane_ids:
+            raise ValueError("a plane is offset from a datum plane or an earlier plane")
+        return
+    for point in definition.points:
+        if not isinstance(point, SketchPlanePoint):
+            continue
+        sketch = sketches.get(point.sketch_id)
+        if sketch is None or all(item.id != point.point_id for item in sketch.points):
+            raise ValueError("a plane goes through a point of an earlier sketch")
+
+
 class PartDocument(DocumentModel):
     kind: Literal["part"]
     id: Text
@@ -1185,12 +1345,20 @@ class PartDocument(DocumentModel):
         sketches: dict[str, SketchFeature] = {}
         used_sketches: set[str] = set()
         made: set[str] = set()  # features that make faces, in history order
+        sources: set[str] = set()  # cuts, holes and patterns, which can be copied
         solid: ExtrudeFeature | ImportedPrimitiveFeature | None = None
+        planes = set(plane_ids)  # datum planes, then each plane feature as it is made
         for feature in self.features:
             if isinstance(feature, SketchFeature):
-                if feature.plane_id not in plane_ids:
+                if feature.plane_id not in planes:
                     raise ValueError("sketch has a missing datum plane")
                 sketches[feature.id] = feature
+                continue
+            if any(face.feature_id not in made for face in _feature_faces(feature)):
+                raise ValueError("a feature refers to a face that no earlier feature makes")
+            if isinstance(feature, PlaneFeature):
+                _check_plane_feature(feature, planes, sketches)
+                planes.add(feature.id)
                 continue
             if isinstance(feature, ExtrudeFeature | CutFeature):
                 source = sketches.get(feature.sketch_id)
@@ -1207,16 +1375,16 @@ class PartDocument(DocumentModel):
             else:
                 if not isinstance(solid, ExtrudeFeature):
                     raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion")
-                faces = (
-                    [feature.face]
-                    if isinstance(feature, HoleFeature)
-                    else [face for edge in feature.edges for face in edge.faces]
-                    if isinstance(feature, FilletFeature | ChamferFeature)
-                    else []
-                )
-                if any(face.feature_id not in made for face in faces):
-                    raise ValueError("a feature refers to a face that no earlier feature makes")
-            made.add(feature.id)
+                if isinstance(feature, PatternFeature):
+                    if len(set(feature.sources)) != len(feature.sources) or not set(feature.sources) <= sources:
+                        raise ValueError("a pattern copies earlier cuts, holes and patterns")
+                    about = feature.layout.about if isinstance(feature.layout, MirrorLayout) else None
+                    if isinstance(about, PlanePlaneBase) and about.plane_id not in planes:
+                        raise ValueError("a mirror is about a datum plane, an earlier plane or a face")
+                if isinstance(feature, CutFeature | HoleFeature | PatternFeature):
+                    sources.add(feature.id)
+            if not isinstance(feature, ThreadFeature):
+                made.add(feature.id)
         if self.body is None:
             if solid is not None:
                 raise ValueError("solid feature is missing its body identity")
@@ -1226,7 +1394,7 @@ class PartDocument(DocumentModel):
         for proposal in self.proposals:
             for change in proposal.changes:
                 proposed = change.after if isinstance(change, FeatureChange) else None
-                if isinstance(proposed, SketchFeature) and proposed.plane_id not in plane_ids:
+                if isinstance(proposed, SketchFeature) and proposed.plane_id not in planes:
                     raise ValueError("sketch has a missing datum plane")
         if (self.manufacturing is not None and self.source.kind == "library"
                 and self.source.library_id != USER_LIBRARY_ID):
@@ -1718,7 +1886,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.26"] = Field(alias="schema_version")
+    schema_version: Literal["2.27"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata

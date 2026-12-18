@@ -53,7 +53,7 @@ export const figure = (mm: number, units: AuthoringUnit): string => String(Numbe
 const isBlend = (surface: DrawingSurface) => surface.ref.face.startsWith('blend:') || surface.ref.face.startsWith('corner');
 type Cylinder = Extract<DrawingSurface, { kind: 'cylinder' }>;
 /** One cylindrical hole, boss or arc, however many faces the kernel split it into. */
-export interface Round { key: string; featureId: string; axis: number; point: Vec3; radius: number; from: number; to: number; sweep: number; concave: boolean; mid: Vec3 }
+export interface Round { key: string; faces: string[]; featureId: string; axis: number; point: Vec3; radius: number; from: number; to: number; sweep: number; concave: boolean; mid: Vec3 }
 
 export function rounds(surfaces: DrawingSurface[]): Round[] {
   const found: Round[] = [];
@@ -65,7 +65,7 @@ export function rounds(surfaces: DrawingSurface[]): Round[] {
     const match = found.find(other => other.axis === axis && other.concave === item.concave && same(other.radius, item.radius)
       && item.point.every((value, i) => same(value, other.point[i])) && item.from <= other.to + TOLERANCE && item.to >= other.from - TOLERANCE);
     if (!match) {
-      found.push({ key: faceKey(item.ref), featureId: item.ref.featureId, axis, point: item.point, radius: item.radius, from: item.from, to: item.to, sweep: item.sweep, concave: item.concave, mid: item.mid });
+      found.push({ key: faceKey(item.ref), faces: [faceKey(item.ref)], featureId: item.ref.featureId, axis, point: item.point, radius: item.radius, from: item.from, to: item.to, sweep: item.sweep, concave: item.concave, mid: item.mid });
       continue;
     }
     // Faces side by side share their length; faces end to end share their angle.
@@ -73,6 +73,7 @@ export function rounds(surfaces: DrawingSurface[]): Round[] {
     match.from = Math.min(match.from, item.from);
     match.to = Math.max(match.to, item.to);
     const key = faceKey(item.ref);
+    match.faces.push(key);
     if (key < match.key) match.key = key;
   }
   return found;
@@ -128,6 +129,21 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   const callouts: Omit<Callout, 'shown' | 'label'>[] = [];
   const onCircle = new Set<Round>();
 
+  // A thread is called out by its designation, in place of the diameter it was drilled or turned at.
+  const threads = features.filter(feature => feature.kind === 'thread');
+  const threadOf = (round: Round) => threads.find(thread => round.faces.includes(faceKey(thread.face)));
+  const threadName = (round: Round) => {
+    const thread = threadOf(round);
+    return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
+  };
+  const roundText = (round: Round, count: number, depth: string) => {
+    const thread = threadOf(round), drilled = `Ø${length(round.radius * 2)}${depth}`;
+    if (!thread) return `${times(count)}${drilled}`;
+    const name = thread.designation.replace('x', '×');
+    if (thread.lengthMm === null) return `${times(count)}${name}${depth}`;
+    return `${times(count)}${name} × ${length(thread.lengthMm)} THREAD${round.concave ? `, ${drilled}` : ''}`;
+  };
+
   // Holes: alike ones share a callout. A floor of the same feature makes a hole blind.
   const floorOf = (round: Round) => surfaces.find(surface => surface.kind === 'plane' && surface.ref.featureId === round.featureId && surface.ref.face.startsWith('floor')
     && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, surface.offset * Math.sign(surface.normal[round.axis]))));
@@ -135,11 +151,11 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   for (const group of groups(holes, round => {
     const floor = floorOf(round);
     if (floor) floors.add(floor);
-    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}`;
+    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const depth = floorOf(first) ? ` × ${length(first.to - first.from)} DEEP` : ' THRU';
-    const text = `${times(group.length)}Ø${length(first.radius * 2)}${depth}`;
+    const text = roundText(first, group.length, depth);
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
       group.forEach(round => onCircle.add(round));
@@ -149,9 +165,9 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
       callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text, anchors: group.map(center), radius: first.radius, axis: first.axis });
     }
   }
-  for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}`)) {
+  for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}/${threadName(round)}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
-    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text: `${times(group.length)}Ø${length(first.radius * 2)}`, anchors: group.map(center), radius: first.radius, axis: first.axis });
+    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text: roundText(first, group.length, ''), anchors: group.map(center), radius: first.radius, axis: first.axis });
   }
   for (const group of groups(arcs, round => `${round.axis}/${round.radius.toFixed(5)}/${round.concave}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));

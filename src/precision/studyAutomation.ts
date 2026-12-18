@@ -17,6 +17,7 @@ import type { LibraryView } from '../library/view';
 import { massPending, partCenter, partMassKg, partWeight, type Weight } from './massProperties';
 import { anchorsOf, jointFrame, mateDofs, mateTree, partOf, poseMatrix, type Joint } from './mates';
 import type { Vec3 } from './model';
+import { profileEntities } from './sketchGeometry';
 import { jointMotion } from './motion';
 import type { Rebuilt } from './partSolid';
 import {
@@ -61,9 +62,9 @@ export function holeTargets(part: PartDocument, faces: Labelled<KernelFace>[]): 
   const base = part.features.find(feature => feature.id === part.body?.featureId);
   const sketch = base?.kind === 'extrude' ? part.features.find(feature => feature.id === base.sketchId) : undefined;
   if (sketch?.kind !== 'sketch') return found;
-  const circles = sketch.entities.flatMap(entity => entity.kind === 'circle' ? [entity] : []);
+  const circles = profileEntities(sketch).flatMap(entity => entity.kind === 'circle' ? [entity] : []);
   // With nothing but circles the largest is the outline itself.
-  const rim = circles.length === sketch.entities.length ? [...circles].sort((a, b) => b.radius - a.radius)[0] : undefined;
+  const rim = circles.length === profileEntities(sketch).length ? [...circles].sort((a, b) => b.radius - a.radius)[0] : undefined;
   let number = 0;
   for (const circle of circles.filter(item => item !== rim)) {
     const wall = faces.find(face => face.item.ref.featureId === base!.id && face.item.ref.face === `side:${circle.id}`);

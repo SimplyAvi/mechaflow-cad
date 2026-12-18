@@ -2,7 +2,7 @@
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DrawingSetup, PartDocument } from '../precision/documents';
-import { add, edgeAt, elbow, extruded, flange, geometryOf } from '../test/drawingParts';
+import { add, drilled, edgeAt, elbow, extruded, flange, geometryOf } from '../test/drawingParts';
 import type { AuthoringUnit } from '../types';
 import { AXES, figure, planDimensions, stationLabel, type DimensionPlan } from './dimensions';
 import type { DrawingGeometry, DrawingSurface } from './geometry';
@@ -49,6 +49,20 @@ describe('datum dimensioning', () => {
     expect(plan.callouts.map(item => item.axis)).toEqual([0, 0]);
     expect([along(plan, 0), along(plan, 1), along(plan, 2)]).toEqual([['80'], ['30'], ['10']]);
     expect(plan.findings).toEqual([]);
+  });
+
+  it('calls out a threaded hole or shaft by its designation, apart from plain holes of the same size', () => {
+    const holes = drilled(kernel, extruded('Plate', { rectangle: [80, 30] }, 10), [[10, 15, 4.2, null], [30, 15, 4.2, null], [50, 15, 4.2, 6], [70, 15, 4.2, null]]);
+    const [first, , blind, last] = holes.features.filter(feature => feature.kind === 'hole');
+    const m5 = { designation: 'M5x0.8', diameterMm: 5, pitchMm: 0.8 };
+    let part = add(holes, 'thread', { face: { featureId: first.id, face: 'wall' }, lengthMm: null, ...m5 });
+    part = add(part, 'thread', { face: { featureId: blind.id, face: 'wall' }, lengthMm: null, ...m5 });
+    part = add(part, 'thread', { face: { featureId: last.id, face: 'wall' }, lengthMm: 8, ...m5 });
+    expect(sizes(planOf(part))).toEqual(['M5×0.8 THRU', 'M5×0.8 × 6 DEEP', 'M5×0.8 × 8 THREAD, Ø4.2 THRU', 'Ø4.2 THRU']);
+    const pin = extruded('Pin', { circle: 3.175 }, 20);
+    const face = geometryOf(kernel, pin).surfaces.find(surface => surface.kind === 'cylinder')!.ref;
+    const threaded = add(pin, 'thread', { face, designation: '1/4-20 UNC', diameterMm: 6.35, pitchMm: 1.27, lengthMm: 15 });
+    expect(sizes(planOf(threaded))).toEqual(['1/4-20 UNC × 15 THREAD']);
   });
 
   it('gives the corners of a slanted face', () => {

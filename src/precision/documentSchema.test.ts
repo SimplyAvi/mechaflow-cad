@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import invalidCases from '../../tests/fixtures/documents/invalid-cases.json';
 import featured from '../../tests/fixtures/documents/featured.mfpart.json';
+import referenced from '../../tests/fixtures/documents/referenced.mfpart.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
+import invalidReferenceCases from '../../tests/fixtures/documents/invalid-reference-cases.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
@@ -144,7 +146,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  it.each([['full', full], ['featured', featured], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['referenced', referenced], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -154,6 +156,10 @@ describe('documents shared with the backend', () => {
     const [servo, link] = documentSolids(openDocument(full).document);
     expect(servo.position).toEqual([0, 0, 18]);
     expect(link.feature).toMatchObject({ kind: 'profile-extrusion', depthMm: 6 });
+  });
+
+  it.each(invalidReferenceCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(referenced, set as Record<string, unknown>))).toThrow();
   });
 
   it.each(invalidFeatureCases)('rejects $name', ({ set }) => {

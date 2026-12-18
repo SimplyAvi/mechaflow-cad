@@ -697,6 +697,24 @@ def test_an_invalid_pinion_coupling_or_grasp_point_is_rejected(case: dict[str, A
         read_document(patched(saved, _resolved(saved, case["set"])))
 
 
+def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_without_them() -> None:
+    saved = load("referenced.mfpart.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    kinds = {feature["kind"] for feature in saved["document"]["features"]}
+    assert {"plane", "pattern", "thread"} <= kinds
+
+    earlier = copy.deepcopy(load("featured.mfpart.json"))
+    earlier["schema_version"] = "2.26"
+    assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
+def test_invalid_planes_patterns_and_threads_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("referenced.mfpart.json"), case["set"]))
+
+
 def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> None:
     """docs/document-schema.md says which versions are read and which is written; so does the reader."""
     import re
