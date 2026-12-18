@@ -15,6 +15,7 @@ import { acceptableIds, proposeSystemTree } from './systemTree';
 vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setWiring() {} setParts() {} setPicking() {}
   setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
+  pin() { return () => {}; }
 } }));
 
 const heading = () => screen.getByRole('heading', { name: 'Design tree' });

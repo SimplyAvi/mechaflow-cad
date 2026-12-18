@@ -8,7 +8,7 @@ import { SavedDocuments } from './savedDocuments';
 vi.mock('./SceneController', () => ({ SceneController: class {
   setWiring() {} setParts() {} setView() {} fit() {} reveal() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {}
   setSketchLabels() {} setGlyphs() {} setRelations() {} setPicking() {} setMatePicking() {} setPinning() {} setPin() {} setExploded() {} setPoses() {} setJoint() {}
-  setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} dispose() {}
+  setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} pin() { return () => {}; } dispose() {}
 } }));
 
 const ribbon = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name }));

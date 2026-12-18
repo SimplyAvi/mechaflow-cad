@@ -78,13 +78,17 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
         {faces.map(face => <option key={face.key} value={face.key}>{face.label}</option>)}
       </select>
     </label>
-    <p className="panel-note">Or click a flat face in the view: the hole goes where you click.</p>
-    <div className="panel-pair">
-      <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
-      <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
-    </div>
-    <HoleSize key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
-    <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
+    <p className="panel-note">Or click a flat face in the view: the hole goes where you click. Drag it to move it, and type its size beside it.</p>
+    {/* A new hole needs none of these; one being changed is here for its numbers. */}
+    <details className="exact-values" open={Boolean(draft.id)}>
+      <summary>Exact values</summary>
+      <div className="panel-pair">
+        <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
+        <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
+      </div>
+      <HoleSize key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
+      <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
+    </details>
     <Depth modeling={modeling} draft={draft} from="Measured into the part from the start face." />
   </>;
 }
@@ -147,7 +151,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
     </div>
-    <form ref={form} className="feature-form" onSubmit={send} noValidate>
+    <form ref={form} id="feature-form" className="feature-form" onSubmit={send} noValidate>
       {fields}
       {kernelError && <div role="alert" className="panel-problem">
         <p>The geometry kernel is not running. {kernelError}</p>

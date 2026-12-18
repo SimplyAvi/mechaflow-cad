@@ -9,6 +9,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setWiring() {} setParts() {} setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {}
   reveal() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {} setRelations() {}
   setFilter() {} fit() {} setExploded() {} dispose() {}
+  pin() { return () => {}; }
 } }));
 
 const command = (name: string) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name }));
@@ -24,6 +25,7 @@ async function plate() {
   command('New sketch');
   press('XY', 'Sketch');
   for (const [u, v] of [[0, 0], [100, 0], [100, 80], [0, 80]]) {
+    if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
     fill('Point U (mm)', String(u));
     fill('Point V (mm)', String(v));
     press('Add point', 'Sketch');

@@ -6,7 +6,7 @@ import { newPart, type PartDocument } from './documents';
 import { createGeometry, volumeMm3, type SketchPlane } from './model';
 import { extrudeSketch, partVisibility, replaceSketch, setPartVisibility, sketchOf } from './partAuthoring';
 import { closedProfile, PROFILE_CHORD_TOLERANCE_MM } from './profile';
-import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch } from './sketchDraft';
+import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick } from './sketchDraft';
 import { isProfileClosed, profileOf } from './sketchGeometry';
 
 type Points = [number, number][];
@@ -164,5 +164,25 @@ describe('from sketch to solid', () => {
     expect([partVisibility(saved).body, partVisibility(saved).planes, partVisibility(saved).sketch(sketch.id)]).toEqual([false, true, true]);
     expect(saved.metadata.vendor).toEqual({ note: 'kept' });
     expect(documentSolids(saved)).toEqual(documentSolids(part));
+  });
+});
+
+describe('drawing freely', () => {
+  const square = closeLoop(draw(newPart(), rectangle)).sketch;
+
+  it('lands a click on a point, an edge, level or upright, else on the grid', () => {
+    const [first] = square.points;
+    expect(snapClick(square, null, [first.uv[0] + 0.3, first.uv[1]], 1)).toEqual({ uv: first.uv, relation: 'coincident' });
+    expect(snapClick(newSketch('plane'), [0, 0], [20.2, 0.4], 1)).toEqual({ uv: [20, 0], relation: 'horizontal' });
+    expect(snapClick(newSketch('plane'), [0, 0], [0.4, 20.2], 1)).toEqual({ uv: [0, 20], relation: 'vertical' });
+    expect(snapClick(newSketch('plane'), [0, 0], [20.2, 7.4], 1)).toEqual({ uv: [20, 7], relation: null });
+  });
+
+  it('finishes a shape at the typed size and measures what was typed', () => {
+    const started = addPoint(newDraft(newSketch('plane')), [10, 10], 'rectangle');
+    const made = sizedShape(started, 'rectangle', [3, 40], 30, 8);
+    expect(made.draft.sketch.points.map(point => point.uv)).toEqual([[10, 10], [-20, 10], [-20, 18], [10, 18]]);
+    expect(made.dimensions.map(item => item.kind)).toEqual(['distance', 'distance']);
+    expect(() => sizedShape(started, 'rectangle', null, 0, null)).toThrow(/greater than zero/);
   });
 });

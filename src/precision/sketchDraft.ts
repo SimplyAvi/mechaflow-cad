@@ -1,13 +1,15 @@
-import { identity, ORIGIN, type PartDocument, type SketchFeature } from './documents';
+import { identity, ORIGIN, type PartDocument, type SketchConstraint, type SketchDimension, type SketchEntity, type SketchFeature } from './documents';
 import { addSketch, replaceSketch } from './partAuthoring';
 import { closedProfile, type UV } from './profile';
-import { elementKind, entityEnds, entityPoints, isProfileClosed, pointAt, pointUv, profileOf, refsOf } from './sketchGeometry';
+import { measureDimension } from './sketchConstraints';
+import { elementKind, entityEnds, entityPoints, isProfileClosed, onCurve, pointAt, pointUv, profileOf, refsOf } from './sketchGeometry';
 
 /* A sketch being drawn. It is a detached copy until finishSketch, so cancelling
  * leaves the part untouched. Every command returns a new draft. */
 
 export type DrawTool = 'line' | 'rectangle' | 'circle' | 'arc';
-export type SketchTool = DrawTool | 'select';
+export type SketchTool = DrawTool | 'select' | 'dimension';
+export const isDrawTool = (tool: SketchTool): tool is DrawTool => tool !== 'select' && tool !== 'dimension';
 
 export interface Draft {
   sketch: SketchFeature;
@@ -20,7 +22,7 @@ export interface Draft {
 const SAME_POINT_MM = 0.01;
 /** Pointer clicks land on this grid unless they are near an existing point. */
 export const SKETCH_SNAP_MM = 1;
-export const SKETCH_SNAP_TEXT = `clicks snap to points and a ${SKETCH_SNAP_MM} mm grid`;
+export const SKETCH_SNAP_TEXT = `clicks snap to points, edges, level, upright and a ${SKETCH_SNAP_MM} mm grid`;
 
 export function newSketch(planeId: string): SketchFeature {
   return { id: identity(), kind: 'sketch', name: 'Sketch', planeId, points: [], entities: [], dimensions: [], constraints: [], metadata: {} };
@@ -166,11 +168,90 @@ export function removeItem(draft: Draft, id: string): Draft {
   return { ...draft, sketch };
 }
 
-/** Where a pointer click lands: on a nearby point, else on the grid. */
-export function snapPoint(draft: Draft, uv: UV, tolerance: number): UV {
+/** What a pointer position would tie new geometry to. */
+export type Relation = 'coincident' | 'on-edge' | 'horizontal' | 'vertical';
+export interface Snap { uv: UV; relation: Relation | null }
+
+/** How far off level or upright a line may be drawn and still be meant as one. */
+const ALIGN_SHARE = 0.6;
+
+/** Where a pointer lands while drawing: on a point, else on a curve, else on the grid,
+ * turned level or upright with `anchor`, the start of the line being drawn. A circle's
+ * rim only sets its size, so it ties to nothing but points. */
+export function snapClick(sketch: SketchFeature, anchor: UV | null, uv: UV, tolerance: number, rim = false): Snap {
+  const near = pointAt(sketch, uv, tolerance);
+  if (near) return { uv: [...pointUv(sketch, near)] as unknown as UV, relation: rim ? null : 'coincident' };
   const grid = uv.map(value => Math.round(value / SKETCH_SNAP_MM) * SKETCH_SNAP_MM + 0) as unknown as UV;
-  const near = pointAt(draft.sketch, uv, tolerance);
-  return near ? [...pointUv(draft.sketch, near)] as unknown as UV : grid;
+  if (rim) return { uv: grid, relation: null };
+  const curve = sketch.entities.map(entity => onCurve(sketch, entity, uv)).filter((at): at is UV => at !== null)
+    .map(at => ({ at, off: Math.hypot(at[0] - uv[0], at[1] - uv[1]) }))
+    .sort((a, b) => a.off - b.off)[0];
+  if (curve && curve.off <= tolerance * ALIGN_SHARE) return { uv: curve.at, relation: 'on-edge' };
+  if (anchor) {
+    const du = Math.abs(grid[0] - anchor[0]), dv = Math.abs(grid[1] - anchor[1]), reach = tolerance * ALIGN_SHARE;
+    if (dv <= reach && du > tolerance) return { uv: [grid[0], anchor[1]], relation: 'horizontal' };
+    if (du <= reach && dv > tolerance) return { uv: [anchor[0], grid[1]], relation: 'vertical' };
+  }
+  return { uv: grid, relation: null };
+}
+
+/** The relations new geometry was drawn into: lines that came out level or upright, and
+ * new points lying on a curve that was already there. The caller keeps those the solver
+ * accepts. */
+export function inferRelations(before: SketchFeature, after: SketchFeature): SketchConstraint[] {
+  const points = new Set(before.points.map(point => point.id));
+  const entities = new Set(before.entities.map(entity => entity.id));
+  const found: SketchConstraint[] = [];
+  const related = (kind: SketchConstraint['kind'], refs: string[]) => {
+    if (!after.constraints.some(item => item.kind === kind && refs.every(ref => item.refs.includes(ref)))) found.push({ id: identity(), kind, refs });
+  };
+  for (const entity of after.entities) {
+    if (entities.has(entity.id) || entity.kind !== 'line') continue;
+    const a = pointUv(after, entity.start), b = pointUv(after, entity.end);
+    if (Math.abs(a[1] - b[1]) < SAME_POINT_MM) related('horizontal', [entity.id]);
+    else if (Math.abs(a[0] - b[0]) < SAME_POINT_MM) related('vertical', [entity.id]);
+  }
+  for (const point of after.points) {
+    if (points.has(point.id) || !apart(point.uv, [0, 0])) continue;
+    const curve = before.entities.find(entity => {
+      const at = onCurve(before, entity, point.uv);
+      return at !== null && !apart(at, point.uv);
+    });
+    const ofArc = after.entities.some(entity => entity.kind === 'arc' && entity.center === point.id);
+    if (curve && !ofArc) related('coincident', [point.id, curve.id]);
+  }
+  return found;
+}
+
+/** A shape given its sizes by typing: the point that finishes it, and the dimensions that
+ * hold what was typed. `cursor` says which way the shape was being drawn, and supplies
+ * the second size when only the first was typed. */
+export function sizedShape(draft: Draft, tool: DrawTool, cursor: UV | null, first: number, second: number | null): { draft: Draft; dimensions: SketchDimension[] } {
+  const anchor = tool === 'line' && draft.chain ? pointUv(draft.sketch, draft.chain.last) : draft.pending[0];
+  if (!anchor || tool === 'arc') throw Error('Place the first point before typing a size.');
+  const size = (value: number) => {
+    if (!Number.isFinite(value) || value <= 0 || value > 100000) throw Error('Enter a size greater than zero and at most 100,000 mm.');
+    return value;
+  };
+  const toward: UV = cursor ? [cursor[0] - anchor[0], cursor[1] - anchor[1]] : [1, 1];
+  let to: UV;
+  if (tool === 'line') {
+    const angle = second === null ? Math.atan2(cursor ? toward[1] : 0, toward[0]) : second * Math.PI / 180;
+    if (!Number.isFinite(angle)) throw Error('Enter the angle in degrees.');
+    const along = (value: number) => Math.round(value * 1e9) / 1e9 + 0;
+    to = [along(anchor[0] + size(first) * Math.cos(angle)), along(anchor[1] + first * Math.sin(angle))];
+  } else if (tool === 'circle') {
+    to = [anchor[0] + size(first) / 2, anchor[1]];
+  } else {
+    const height = second ?? Math.max(SKETCH_SNAP_MM, Math.abs(Math.round(toward[1])));
+    to = [anchor[0] + (toward[0] < 0 ? -1 : 1) * size(first), anchor[1] + (toward[1] < 0 ? -1 : 1) * size(height)];
+  }
+  const next = addPoint(draft, to, tool);
+  const had = new Set(draft.sketch.entities.map(entity => entity.id));
+  const made: SketchEntity[] = next.sketch.entities.filter(entity => !had.has(entity.id));
+  // A rectangle's sizes go on its first two sides; a line or circle is the one new curve.
+  const sized = tool === 'rectangle' ? made.slice(0, second === null ? 1 : 2) : made.slice(0, 1);
+  return { draft: next, dimensions: sized.map(entity => measureDimension(next.sketch, [entity.id])!) };
 }
 
 /** Add or replace the part's sketch. */

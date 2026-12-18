@@ -36,6 +36,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
   setStudyMarks() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 
@@ -57,6 +58,7 @@ const row = (name: string | RegExp) => tree().getByRole('button', { name });
 const status = () => screen.getByRole('contentinfo');
 const unavailable = (name: string) => expect(commands().getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
   fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
   fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
   click('Add point');
@@ -177,13 +179,13 @@ describe('sketch and extrude a part', () => {
     command('Rectangle');
     addPoint(0, 0);
     addPoint(60, 20);
-    expect(definition()).toHaveTextContent('Under-defined · 2 degrees of freedom');
+    expect(definition()).toHaveTextContent('Under-defined · 2 sizes or positions left');
     command('Select');
     pick('Line 1');
     expect(browser().getByRole('button', { name: /^Line 1/ })).toHaveAttribute('aria-pressed', 'true');
     command('Dimension');
     enterLength('Distance (mm)', '80', 'Apply dimension');
-    expect(definition()).toHaveTextContent('1 degree of freedom');
+    expect(definition()).toHaveTextContent('1 size or position left');
     expect(browser().getByRole('button', { name: /^Line 1, ?fully defined$/ })).toBeVisible();
     expect(browser().getByRole('button', { name: /^Line 2, ?under-defined$/ })).toBeVisible();
     pick('Line 2');
@@ -224,7 +226,7 @@ describe('sketch and extrude a part', () => {
     expect(commands().getByRole('button', { name: 'Parallel' })).toHaveAccessibleDescription('Select two lines.');
     pick('Line 1');
     command('Horizontal');
-    expect(definition()).toHaveTextContent('1 degree of freedom');
+    expect(definition()).toHaveTextContent('1 size or position left');
     pick('Line 1');
     command('Vertical');
     expect(screen.getByRole('alert')).toHaveTextContent('collapse Line 1');
@@ -399,5 +401,86 @@ describe('sketch and extrude a part', () => {
     fireEvent.click(tree());
     expect(screen.queryByRole('navigation', { name: 'Feature tree' })).not.toBeInTheDocument();
     expect(tree()).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('drawing freely, dimensioning with a tool', () => {
+  const at = (u: number, v: number) => act(() => events().onSketchPoint([u, v], 1));
+  const sketch = () => sketchShown().sketches.at(-1)!.sketch;
+  const corners = () => sketch().points.map(point => point.uv.map(value => Math.round(value)));
+  const undoButton = () => commands().getByRole('button', { name: 'Undo' });
+  const rectangle = async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    command('Rectangle');
+    at(5, 5);
+    at(45, 25);
+  };
+
+  it('draws with no number fields and keeps what was drawn level and upright', async () => {
+    await rectangle();
+    expect(screen.queryByLabelText('Point U (mm)')).not.toBeInTheDocument();
+    expect(sketch().constraints.map(item => item.kind).sort()).toEqual(['horizontal', 'horizontal', 'vertical', 'vertical']);
+    expect(definition()).toHaveTextContent('Under-defined · 4 sizes or positions left');
+    expect(sketchShown().relations).toHaveLength(4);
+  });
+
+  it('opens the coordinate form on its key, ready to type in', async () => {
+    await rectangle();
+    fireEvent.keyDown(document.body, { key: 'u' });
+    expect(screen.getByLabelText('Point U (mm)')).toHaveFocus();
+  });
+
+  it('places a dimension by picking an edge and a spot, keeping the size as drawn', async () => {
+    await rectangle();
+    command('Dimension');
+    expect(screen.getByText('Dimension: Esc to stop')).toBeInTheDocument();
+    at(25, 5);
+    at(25, -8);
+    const value = screen.getByLabelText('Distance (mm)');
+    expect(value).toHaveValue('40');
+    fireEvent.submit(value.closest('form')!);
+    expect(labels()).toEqual(['40 mm']);
+    expect(definition()).toHaveTextContent('3 sizes or positions left');
+    // The tool stays in hand for the next one.
+    expect(commands().getByRole('button', { name: 'Dimension' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('gives the shape under way the size typed for it', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    fireEvent.keyDown(document.body, { key: '1' });
+    const size = screen.getByLabelText('Diameter (mm)');
+    expect(size).toHaveValue('1');
+    fireEvent.change(size, { target: { value: '12' } });
+    click('Place shape');
+    expect(labels()).toEqual(['Ø 12 mm']);
+  });
+
+  it('drags free geometry as one undo step', async () => {
+    await rectangle();
+    command('Select');
+    act(() => { expect(events().onSketchDragStart([45, 25], 1)).toBe(true); });
+    act(() => events().onSketchDrag([55, 30]));
+    act(() => events().onSketchDragEnd(true));
+    expect(corners()).toEqual([[5, 5], [55, 5], [55, 30], [5, 30]]);
+    expect(undoButton()).toHaveAccessibleDescription(/Undo Drag/);
+    fireEvent.click(undoButton());
+    expect(corners()).toEqual([[5, 5], [45, 5], [45, 25], [5, 25]]);
+  });
+
+  it('sets the depth on a handle that also answers the arrow keys', async () => {
+    await rectangle();
+    command('Finish sketch');
+    command('Extrude');
+    const handle = screen.getByRole('slider', { name: 'Depth handle' });
+    const depth = Number(handle.getAttribute('aria-valuenow'));
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
+    expect(screen.getByLabelText('Extrusion depth (mm)')).toHaveValue(String(depth + 1));
+    click('Create extrusion');
+    expect(row(/^Extrude/)).toHaveTextContent(`${depth + 1} mm`);
   });
 });

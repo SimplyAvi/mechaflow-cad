@@ -28,6 +28,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setFilter() {}
   fit() {}
   setExploded() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 
@@ -56,6 +57,7 @@ function plate() {
   command('New sketch');
   press('XY', 'Sketch');
   for (const [u, v] of [[0, 0], [80, 0], [80, 30], [0, 30]]) {
+    if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
     fill('Point U (mm)', String(u));
     fill('Point V (mm)', String(v));
     press('Add point', 'Sketch');

@@ -5,11 +5,15 @@ import {
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { ORIGIN, type SketchFeature } from './documents';
+import { lengthFromMm } from '../lib/visualAuthoring';
+import type { AuthoringUnit } from '../types';
+import type { CursorNote } from './LabelLayer';
+import { ORIGIN, type SketchDimension, type SketchFeature } from './documents';
 import { planeFrames, planeMatrix, type SketchPlane } from './model';
 import type { UV } from './profile';
-import type { DrawTool } from './sketchDraft';
+import { snapClick, type DrawTool, type SketchTool } from './sketchDraft';
 import { entityPoints, pointUv, samples } from './sketchGeometry';
+import { sketchLabel, type RelationMark, type SketchLabel } from './sketchLabels';
 import type { DefinitionState } from './sketchSolver';
 
 /** What to draw over the solids. Presentation only; the document keeps the geometry. */
@@ -25,9 +29,18 @@ export interface SketchPresentation {
   selection: string[];
   /** A shape being placed, for the rubber-band preview. */
   pending: { tool: DrawTool; anchors: UV[] } | null;
+  /** Constraints marked on the sketch being drawn. */
+  relations: RelationMark[];
+  /** A measured dimension waiting to be placed: it rides the pointer. */
+  placing: SketchDimension | null;
+  units: AuthoringUnit;
+  /** The tool in hand while drawing. */
+  tool: SketchTool | null;
 }
 
-export const emptyPresentation: SketchPresentation = { mode: 'view', planes: [], activePlane: null, sketches: [], selection: [], pending: null };
+export const emptyPresentation: SketchPresentation = {
+  mode: 'view', planes: [], activePlane: null, sketches: [], selection: [], pending: null, relations: [], placing: null, units: 'mm', tool: null,
+};
 
 export interface SketchPicks {
   onPlane: (plane: SketchPlane) => void;
@@ -36,7 +49,7 @@ export interface SketchPicks {
 }
 
 const DATUM_SIZE_MM = 120;
-const PICK_PIXELS = 9;
+export const PICK_PIXELS = 9;
 /** Blue can still move, graphite cannot, red contradicts. Over-defined is also dashed. */
 const stateColors: Record<DefinitionState, string> = { under: '#1c6dd0', full: '#16202c', over: '#c32a1b' };
 const SELECTED = '#d9820b';
@@ -86,12 +99,17 @@ export class SketchScene {
   private preview = new Group();
   private current: SketchPresentation = emptyPresentation;
   private planes: Mesh[] = [];
+  /** Where the pointer last would have placed a point, which a typed size is measured toward. */
+  pointer: UV | null = null;
 
   constructor(private picks: SketchPicks) {
     this.group.add(this.drawn, this.preview);
   }
 
   get mode(): SketchPresentation['mode'] { return this.current.mode; }
+  get tool(): SketchTool | null { return this.current.tool; }
+  /** Whether the shape being drawn has its first point. */
+  get anchored(): boolean { return Boolean(this.current.pending?.anchors.length); }
 
   show(presentation: SketchPresentation): void {
     this.clear();
@@ -141,22 +159,40 @@ export class SketchScene {
     if (drawing && !chosen.has(ORIGIN)) this.drawn.add(markers(plane, [[0, 0]], '#8a97a6', 11, 2));
   }
 
-  /** Rubber band from the clicks so far to the pointer. */
-  hover(ray: Raycaster | null): void {
+  /** Rubber band from the clicks so far to where the pointer would land, with the size so
+   * far; or the dimension waiting to be placed, following it. */
+  hover(ray: Raycaster | null, millimetresPerPixel = 0): { preview: SketchLabel | null; cursor: CursorNote | null } {
     release(this.preview);
-    const { activePlane, pending, mode } = this.current;
-    if (mode !== 'draw' || !activePlane || !pending?.anchors.length) return;
-    for (const anchor of pending.anchors) this.preview.add(markers(activePlane, [anchor], '#5d7189', 7));
-    const to = ray && this.planeHit(ray);
-    if (!to) return;
+    const none = { preview: null, cursor: null };
+    const { activePlane, pending, mode, placing, sketches, units } = this.current;
+    if (mode !== 'draw' || !activePlane) { this.pointer = null; return none; }
+    for (const anchor of pending?.anchors ?? []) this.preview.add(markers(activePlane, [anchor], '#5d7189', 7));
+    const at = ray && this.planeHit(ray);
+    const sketch = sketches[0]?.sketch;
+    if (!at || !sketch) return none;
+    if (placing) return { preview: sketchLabel(activePlane, sketch, placing, units, 'full', at), cursor: null };
+    if (!pending) return none;
     const from = pending.anchors[0];
-    let path: UV[] = [pending.anchors.at(-1)!, to];
-    if (pending.tool === 'rectangle') path = [from, [to[0], from[1]], to, [from[0], to[1]], from];
-    if (pending.tool === 'circle') {
+    const rim = pending.tool === 'circle' && pending.anchors.length > 0;
+    const snap = snapClick(sketch, pending.tool === 'line' ? pending.anchors.at(-1) ?? null : null, at, PICK_PIXELS * millimetresPerPixel, rim);
+    const to = snap.uv;
+    this.pointer = to;
+    let size = '';
+    if (from) {
+      let path: UV[] = [pending.anchors.at(-1)!, to];
+      const length = (mm: number) => String(Number(lengthFromMm(mm, units).toPrecision(4)));
       const radius = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      path = Array.from({ length: 65 }, (_, i): UV => [from[0] + radius * Math.cos(i * Math.PI / 32), from[1] + radius * Math.sin(i * Math.PI / 32)]);
+      if (pending.tool === 'rectangle') {
+        path = [from, [to[0], from[1]], to, [from[0], to[1]], from];
+        size = `${length(Math.abs(to[0] - from[0]))} × ${length(Math.abs(to[1] - from[1]))} ${units}`;
+      } else if (pending.tool === 'circle') {
+        path = Array.from({ length: 65 }, (_, i): UV => [from[0] + radius * Math.cos(i * Math.PI / 32), from[1] + radius * Math.sin(i * Math.PI / 32)]);
+        size = `Ø ${length(radius * 2)} ${units}`;
+      } else if (pending.tool === 'line') size = `${length(Math.hypot(to[0] - path[0][0], to[1] - path[0][1]))} ${units}`;
+      this.preview.add(stroke(activePlane, path, { color: '#5d7189', width: 1.5, dashed: true }));
     }
-    this.preview.add(stroke(activePlane, path, { color: '#5d7189', width: 1.5, dashed: true }));
+    const relation = snap.relation;
+    return { preview: null, cursor: size || relation ? { at: planePoint(activePlane, to[0], to[1]).toArray(), text: size, relation } : null };
   }
 
   /** Everything shown, for camera framing. */
@@ -165,8 +201,10 @@ export class SketchScene {
     return new Box3().setFromObject(this.drawn);
   }
 
-  private planeHit(ray: Raycaster): [number, number] | null {
-    const frame = planeFrames[this.current.activePlane!];
+  /** Where a ray meets the plane being drawn on. */
+  planeHit(ray: Raycaster): [number, number] | null {
+    if (!this.current.activePlane) return null;
+    const frame = planeFrames[this.current.activePlane];
     const point = ray.ray.intersectPlane(new Plane(new Vector3(...frame.n), 0), new Vector3());
     return point && [point.dot(new Vector3(...frame.u)), point.dot(new Vector3(...frame.v))];
   }

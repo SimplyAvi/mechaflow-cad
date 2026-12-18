@@ -126,6 +126,25 @@ const segmentDistance = (p: UV, a: UV, b: UV): number => {
   return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
 };
 
+/** The point of a curve nearest `uv`, or null where the curve has none beside it: off the
+ * end of a line or outside an arc's sweep. */
+export function onCurve(sketch: SketchFeature, entity: SketchEntity, uv: UV): UV | null {
+  if (entity.kind === 'line') {
+    const a = pointUv(sketch, entity.start), b = pointUv(sketch, entity.end);
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = dx * dx + dy * dy;
+    const t = length ? ((uv[0] - a[0]) * dx + (uv[1] - a[1]) * dy) / length : -1;
+    return t > 0 && t < 1 ? [a[0] + dx * t, a[1] + dy * t] : null;
+  }
+  const center = pointUv(sketch, entity.center), radius = radiusOf(sketch, entity);
+  const angle = Math.atan2(uv[1] - center[1], uv[0] - center[0]);
+  if (entity.kind === 'arc') {
+    const { start, sweep } = arcAngles(sketch, entity);
+    const turn = Math.PI * 2, from = (((angle - start) * Math.sign(sweep || 1)) % turn + turn) % turn;
+    if (from > Math.abs(sweep)) return null;
+  }
+  return [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+}
+
 /** The nearest point (including the origin) within `tolerance` millimetres. */
 export function pointAt(sketch: SketchFeature, uv: UV, tolerance: number): string | null {
   let best: string | null = null, distance = tolerance;

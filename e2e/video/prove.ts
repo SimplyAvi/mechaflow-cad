@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { assemblySummary, component, documentCommand, featureTree, nodePanel, ribbonTab, saveDocumentNamed, showTab, systemTree, treeNode } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, featureTree, nodePanel, openCoordinates, openExactValues, ribbonTab, saveDocumentNamed, showTab, systemTree, treeNode } from '../journeys/shared';
 import { assembly } from './design';
 import { beat, outputDirectory, recording, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
@@ -45,6 +45,7 @@ const modelBar = async (context: StepContext, name: string, [length, width, dept
   await documentCommand(page, 'New sketch').click();
   await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
   for (const [u, v] of [[0, 0], [length, 0], [length, width], [0, width]]) {
+    await openCoordinates(page);
     await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
     await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
     await page.getByRole('button', { name: 'Add point' }).click();
@@ -960,6 +961,7 @@ export const prove: Actions = {
       // A hole through the link, wider than the screw's head and washer, centred on the pivot.
       await documentCommand(page, 'Hole').click();
       await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+      await openExactValues(page);
       await type(page.getByRole('textbox', { name: /Center X/ }), '100');
       await type(page.getByRole('textbox', { name: /Center Y/ }), '20');
       await type(page.getByRole('textbox', { name: /Diameter/ }), '14');

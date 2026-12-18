@@ -20,6 +20,7 @@ import { useReferences } from '../references/useReferences';
 import { Vector3 } from 'three';
 import { SceneController, type ViewOrientation, type WiringOverlay } from './SceneController';
 import ViewCube from './ViewCube';
+import { CanvasEditors } from './CanvasEditors';
 import { CommandButton } from './CommandButton';
 import { AssemblySummary, InsertDialog } from './AssemblyPanels';
 import { graspWorld } from './grasp';
@@ -398,7 +399,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     return documentSolids(previewDocument(activeDocument)).filter(solid => !built.has(solid.id))
       .map(solid => ({ ...solid, proposed: true }));
   }, [previewing, activeDocument]);
-  const shown = proposed.length ? [...solids, ...proposed] : solids;
+  // A drafted extrusion is drawn like a proposal: see-through, and never picked.
+  const drafting = modeling.depthPreview?.solids ?? [];
+  const shown = proposed.length || drafting.length ? [...solids, ...drafting, ...proposed] : solids;
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
@@ -420,7 +423,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
   const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.plane,
-    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), shown.length > 0, Boolean(modeling.sketch) && !part?.body]);
+    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), solids.length + proposed.length > 0, Boolean(modeling.sketch) && !part?.body]);
   const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
@@ -488,6 +491,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onPlanePick = useEffectEvent(modeling.pickPlane);
   const onSketchPoint = useEffectEvent(modeling.click);
   const onLabel = useEffectEvent(modeling.openDimension);
+  const onLabelMove = useEffectEvent(modeling.moveDimension);
+  const onSketchDragStart = useEffectEvent(modeling.sketchDragStart);
+  const onSketchDragHover = useEffectEvent(modeling.sketchDragHover);
+  const onSketchDrag = useEffectEvent(modeling.sketchDrag);
+  const onSketchDragEnd = useEffectEvent(modeling.sketchDragEnd);
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
   const onPickEdge = useEffectEvent(modeling.editor.toggleEdge);
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
@@ -527,7 +535,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       scene.current = new SceneController(canvas.current!, {
         onSelect: (id, element) => onPick(id, element), onError: setError, onViewChange: setOrientation,
         onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
-        onLabel: id => onLabel(id),
+        onLabel: id => onLabel(id), onLabelMove: (id, uv, done) => onLabelMove(id, uv, done),
+        onSketchDragStart: (uv, tolerance) => onSketchDragStart(uv, tolerance), onSketchDragHover: (uv, tolerance) => onSketchDragHover(uv, tolerance),
+        onSketchDrag: uv => onSketchDrag(uv), onSketchDragEnd: commit => onSketchDragEnd(commit),
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
         onProbe: probe => onProbe(probe),
         onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
@@ -1190,6 +1200,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }
     if (event.key === 'Escape') { escape(); return; }
     const target = event.target as HTMLElement;
+    // With a shape under way, a number typed over the drawing is its size, not a view.
+    if (modeling.canType && /^[0-9.]$/.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey && (target === canvas.current || target === window.document.body)) {
+      event.preventDefault();
+      modeling.setEntry(event.key);
+      return;
+    }
     const applies = (shortcut: Shortcut) => {
       if (!matchesShortcut(event, shortcut)) return false;
       if (shortcut.viewport && target !== canvas.current && target !== window.document.body) return false;
@@ -1221,7 +1237,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const instructions = error ? '3D view unavailable'
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
-        ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
+        ? modeling.tool === 'select' ? 'Click geometry to select it · Drag blue geometry to move it · Escape steps back · Drag the background to orbit'
+          : modeling.tool === 'dimension' ? 'Click geometry, then where its value goes · Escape steps back · Drag to orbit'
+            : 'Click or drag to draw · Type a size for an exact one · Escape steps back · Alt-drag to orbit · Scroll to zoom'
         : picking === 'face' ? `Click a flat face to place the ${modeling.connector.draft ? 'connector' : 'hole'} · Drag to orbit`
           : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
             : assembling.matePick !== undefined
@@ -1390,6 +1408,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
         {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
+        {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}
         {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} />}
         {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node}
           model={nodePart} assembling={assembling} onChoose={chooseFor}

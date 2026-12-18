@@ -14,6 +14,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setWiring() {} setParts() {} setPicking() {}
   setMatePicking() {} setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
   fit() {} reveal() {} uncover() {} dispose() {}
+  pin() { return () => {}; }
 } }));
 vi.mock('../print/saveFile', () => ({
   saveFile: async (name: string, bytes: Uint8Array) => { spies.saved(name, new TextDecoder().decode(bytes.slice(0, 40))); return `Downloaded ${name}`; },

@@ -15,7 +15,6 @@ export const constraintNeeds: Record<ConstraintKind, string> = {
   equal: 'Select two lines, or two circles or arcs.',
   tangent: 'Select a line and a circle or arc, or two circles or arcs.',
 };
-export const DIMENSION_NEEDS = 'Select a line, circle or arc, two points, or two lines.';
 
 const isRound = (kind: ElementKind | undefined) => kind === 'circle' || kind === 'arc';
 

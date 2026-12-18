@@ -11,6 +11,8 @@ import type { Vec3 } from './model';
 export interface Highlight {
   faces: string[];
   edges: string[];
+  /** Edges a change would make, as polylines, shown before it is confirmed. */
+  preview?: readonly (readonly Vec3[])[];
   /** Outline of the hole being placed. */
   circle?: { center: Vec3; normal: Vec3; radius: number };
 }
@@ -18,6 +20,8 @@ export const noHighlight: Highlight = { faces: [], edges: [] };
 export type Pick = { kind: 'face'; face: FaceReference; point: Vec3 } | { kind: 'edge'; edge: EdgeReference };
 
 const MARK = '#e8890c';
+/** The blue of a proposal: shown, not built yet. */
+const PREVIEW = '#1459a6';
 const PICK_PIXELS = 7;
 
 /** Highlights and picking on the one exact solid whose faces or edges are being chosen. */
@@ -30,6 +34,10 @@ export class TopologyScene {
   show(solid: KernelSolid | null, highlight: Highlight): void {
     this.clear();
     this.solid = solid;
+    if (highlight.preview?.length) {
+      const segments = highlight.preview.flatMap(path => path.slice(1).flatMap((point, i) => [...path[i], ...point]));
+      if (segments.length) this.line(segments, PREVIEW, 1.75);
+    }
     if (!solid) return;
     const positions = new BufferAttribute(solid.positions, 3), normals = new BufferAttribute(solid.normals, 3);
     for (const face of solid.faces) {

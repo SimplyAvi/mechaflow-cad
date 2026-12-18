@@ -46,7 +46,7 @@ function draftOf(kind: ModifierKind, feature: ModifierFeature | undefined, units
 }
 
 /** The feature a complete draft describes. Throws what is still missing. */
-function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit): ModifierFeature {
+export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit): ModifierFeature {
   const existing = part.features.find((feature): feature is ModifierFeature => feature.id === draft.id);
   const base = { id: draft.id ?? crypto.randomUUID(), name: existing?.name ?? featureName(part, draft.kind), metadata: existing?.metadata ?? {} };
   // A value left as it was shown stays the stored number, whatever the display rounded it to.

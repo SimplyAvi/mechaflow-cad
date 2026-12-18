@@ -12,8 +12,8 @@ import type { StandardView } from './camera';
 import { isModifier, isStandardPart, type ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
-import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
-import { canCloseLoop, type SketchTool } from './sketchDraft';
+import { constraintKinds } from './sketchConstraints';
+import { canCloseLoop, isDrawTool, type SketchTool } from './sketchDraft';
 import { analysisRefusal, subjectOf } from './studies';
 import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
@@ -252,9 +252,15 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     startArc: startWith('arc', 'Arc'),
     ...constraints,
     dimension: {
-      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true, expanded: panel === 'dimension',
+      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true,
+      pressed: Boolean(drawing) && tool === 'dimension', expanded: panel === 'dimension',
+      hint: 'Put a dimension on the drawing',
       reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown || (!modeling.canDimension && DIMENSION_NEEDS),
-      run: () => modeling.openDimension(),
+      run: modeling.dimensionTool,
+    },
+    coordinates: {
+      label: 'Enter coordinates', shortcuts: [{ key: 'u' }],
+      reason: notDrawing || (!isDrawTool(tool) && 'Pick a drawing tool first.'), run: modeling.enterCoordinates,
     },
     delete: {
       icon: Trash2, label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }],
