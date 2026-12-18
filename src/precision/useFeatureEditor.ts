@@ -90,7 +90,9 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => millimetres(value, units, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    const metadata = draft.from && draft.distanceMm !== null ? { ...base.metadata, holePosition: { edge: draft.from, distanceMm: draft.distanceMm } } : base.metadata;
+    const metadata = draft.from && draft.distanceMm !== null
+      ? { ...base.metadata, holePosition: { edge: draft.from, distanceMm: Math.abs(draft.distanceMm) } }
+      : Object.fromEntries(Object.entries(base.metadata).filter(([key]) => key !== 'holePosition'));
     return { ...base, metadata, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
   }
   if (!draft.edges.length) throw Error('Choose at least one edge.');
@@ -154,6 +156,9 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     },
     rememberPosition(edge: EdgeReference, distanceMm: number) {
       setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm } : current);
+    },
+    setCenter(u: string, v: string) {
+      setDraft(current => current?.kind === 'hole' ? { ...current, u, v } : current);
     },
     positionHole(edge: EdgeReference, distanceMm: number) {
       setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: false } : current);

@@ -7,7 +7,7 @@ import { createGeometry, volumeMm3, type SketchPlane } from './model';
 import { extrudeSketch, partVisibility, replaceSketch, setPartVisibility, sketchOf } from './partAuthoring';
 import { closedProfile, PROFILE_CHORD_TOLERANCE_MM } from './profile';
 import { identity } from './documents';
-import { addPoint, closeLoop, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick, withJoins, type Draft } from './sketchDraft';
+import { addPoint, closeLoop, deleteElements, endShape, finishSketch, newDraft, newSketch, sizedShape, snapClick, withJoins, type Draft } from './sketchDraft';
 import { relationMarks } from './sketchLabels';
 import { isProfileClosed, profileOf } from './sketchGeometry';
 
@@ -213,5 +213,10 @@ describe('drawing freely', () => {
       ['on:0', 'on-edge', [20, 0, 0]],
       ['same:0', 'coincident', [...first.uv, 0]],
     ]);
+  });
+
+  it('ignores snap marks whose geometry was deleted', () => {
+    const held = { ...square, metadata: { snapRelations: [{ kind: 'coincident', refs: [square.points[0].id, 'deleted'] }] } };
+    expect(relationMarks('XY', deleteElements(newDraft(held), [square.entities[0].id]).sketch).filter(mark => mark.id.startsWith('snap:'))).toEqual([]);
   });
 });

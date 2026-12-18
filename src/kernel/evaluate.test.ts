@@ -342,9 +342,9 @@ describe('stable names across a parameter edit', () => {
     const hole = withHole.features.at(-1)!;
     const driven = putModifier(withHole, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
     const sketch = sketchOf(driven)!;
-    const moved = replaceSketch(driven, { ...sketch, points: sketch.points.map(point => ({ ...point, uv: [point.uv[0], point.uv[1] - 10] as [number, number] })) });
+    const moved = replaceSketch(driven, { ...sketch, points: sketch.points.map(point => ({ ...point, uv: [point.uv[0], point.uv[1] + 20] as [number, number] })) });
     const rebuilt = solidOf(moved);
-    expect(rebuilt.edges.some(item => near(item.midpoint, [20, -2, 10]))).toBe(true);
+    expect(rebuilt.edges.some(item => near(item.midpoint, [20, 28, 10]))).toBe(true);
   });
 
   it('builds every feature of the fixture both document readers share', () => {

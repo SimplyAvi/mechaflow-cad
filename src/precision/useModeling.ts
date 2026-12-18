@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
-import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
+import { edgeKey, faceKey, fromFaceUV, toFaceUV } from '../kernel/references';
 import { kernelPart, type KernelPart, type KernelSolid } from '../kernel/types';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
@@ -401,10 +401,12 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
     const measured = edgeDistance(edge, face.normal, center);
     if (!measured) return;
-    const distanceMm = drafted.distanceMm ?? measured.signedDistanceMm;
+    const interior = edgeDistance(edge, face.normal, toFaceUV(face.center, face.normal));
+    if (!interior) return;
+    const distanceMm = drafted.distanceMm ?? Math.abs(measured.signedDistanceMm);
     if (drafted.distanceMm === null) editor.rememberPosition(drafted.from, distanceMm);
-    const [u, v] = measured.placeSigned(distanceMm);
-    if (Math.hypot(u - center[0], v - center[1]) > 1e-6) editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
+    const [u, v] = measured.placeSigned(Math.sign(interior.signedDistanceMm || 1) * Math.abs(distanceMm));
+    if (Math.hypot(u - center[0], v - center[1]) > 1e-6) editor.setCenter(lengthFieldText(u, units), lengthFieldText(v, units));
   }, [editor.draft, topology, units]);
 
   /** Start dimensioning the hole's position from an edge of the part. */
@@ -423,7 +425,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
     const measured = edgeDistance(edge, face.normal, center);
     if (!measured) return;
-    editor.measureFrom(ref, measured.signedDistanceMm);
+    editor.measureFrom(ref, Math.abs(measured.signedDistanceMm));
   };
 
   /** Move the hole to stand `distanceMm` off the edge it is dimensioned from. */
@@ -435,7 +437,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     const [u, v] = holeEdge.place(distanceMm);
     editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
-    editor.positionHole(holeEdge.from, Math.sign(holeEdge.signedDistanceMm || 1) * distanceMm);
+    editor.positionHole(holeEdge.from, distanceMm);
   };
 
   /** Faces and edges marked on the model for the open panel. */

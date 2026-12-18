@@ -213,6 +213,7 @@ export function relationMarks(plane: SketchPlane, sketch: SketchFeature): Relati
     return [mark(`${constraint.id}:0`, refs.slice(1).some(ref => entityOf(sketch, ref)) ? 'on-edge' : 'coincident', middleOf(refs[0]))];
   });
   const pending = heldRelations.flatMap((relation, index) => {
+    if (!relation.refs.every(ref => elementKind(sketch, ref))) return [];
     if (!stillHolds(relation)) return [];
     if (sketch.constraints.some(item => item.kind === relation.kind && same(item.refs, relation.refs))) return [];
     const refs = relation.refs.filter(ref => elementKind(sketch, ref));
