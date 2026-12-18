@@ -121,9 +121,9 @@ export const fitLabels: Record<HoleFit, string> = { close: 'Close clearance', no
 export const fitsOfType = (type: ScrewType): HoleFit[] =>
   type === 'self-tapping' ? ['pilot'] : type === 'set' ? ['tapped'] : ['normal', 'close', 'loose', 'tapped'];
 export const isThreadedFit = (fit: HoleFit): boolean => fit === 'tapped' || fit === 'pilot';
-/** Whether a hole is threaded for a screw other than `thread`, a library key, however close the two drills are. */
-export const threadedForOther = (thread: string, carried: { designation: string } | undefined): boolean =>
-  carried !== undefined && threadKey(carried.designation) !== thread;
+/** The thread of a hole that a screw of `thread`, a library key, does not go into, however close the two drills are. */
+export const otherThread = (thread: string, carried: { designation: string }[] = []): string | undefined =>
+  carried.map(item => threadKey(item.designation)).find(key => key !== thread);
 
 /** The diameter of a hole of `fit` for a screw of this thread, or undefined where the table has none. */
 export function holeDiameterMm({ type, thread, fit }: { type: ScrewType; thread: string; fit: HoleFit }): number | undefined {

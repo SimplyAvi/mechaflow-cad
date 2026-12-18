@@ -655,11 +655,52 @@ describe('a hole threaded with the Thread feature', () => {
     // 4 mm of thread is the whole of one ear.
     const short = acceptAll(proposeStandardParts(cut(bare, 'U-hinge', 4.2, 'M5x0.8', 4), rebuilt));
     const [joint] = jointsOf(short, sharedView, rebuilt), ears = joint.holes.filter(hole => hole.partName === 'U-hinge');
-    expect(ears.map(hole => [Boolean(hole.thread), hole.role]).sort()).toEqual([[false, 'clearance'], [true, 'tapped']]);
+    expect(ears.map(hole => [Boolean(hole.threads), hole.role]).sort()).toEqual([[false, 'clearance'], [true, 'tapped']]);
     const check = row(short, 'joint:')!;
     expect(check).toMatchObject({ state: 'fail', fix: expect.stringContaining('drill them as separate holes') });
     expect(check.remedies ?? []).toEqual([]);
     expect(() => proposeThreadChange(short, [joint.id], 'M5', sharedView, rebuilt)).toThrow('threaded in one place');
+  });
+
+  it('reads a thread from each end of a U-hinge as both ears threaded', () => {
+    const { part, y } = hinge({ ...M5, fit: 'tapped' }), inner = tongue(y);
+    const bare: AssemblyDocument = { ...newAssembly('Hinge'), parts: [part, inner], instances: [place(part, 'fork', true), place(inner, 'tongue')] };
+    const both = cut(cut(bare, 'U-hinge', 4.2, 'M5x0.8', 4), 'U-hinge', 4.2, 'M5x0.8', 4, true);
+    const assembly = acceptAll(proposeStandardParts(both, rebuilt)), [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    const changed = acceptAll(proposeThreadChange(assembly, [joint.id], 'M4', sharedView, rebuilt));
+    expect(threadsOf(changed)).toEqual(['M4x0.7', 'M4x0.7']);
+    expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  // The screw enters Base by its higher end and Top by its lower one, whichever thread was added first.
+  it.each([['Base', false], ['Base', true], ['Top', false], ['Top', true]] as const)('engages the near one of two threads in a 20 mm %s, added from its far end first: %s', (name, farFirst) => {
+    const other = name === 'Base' ? 'Top' : 'Base';
+    const twice = cut(cut(stacked(M8, M8, [10], 20), name, 6.8, 'M8x1.25', 5, farFirst), name, 6.8, 'M8x1.25', 5, !farFirst);
+    const placed = acceptAll(proposeStandardParts(typed(twice, other, 9), rebuilt)), [joint] = jointsOf(placed, sharedView, rebuilt);
+    // 20 mm of plate and a 1.6 mm washer (ISO 7089), then half a diameter: 25.6 mm, with 15 mm to go before the far thread.
+    const lengthMm = joint.item.lengthMm!;
+    expect(lengthMm).toBeGreaterThanOrEqual(25.6);
+    expect(lengthMm).toBeLessThanOrEqual(41.6);
+    const engagedMm = 5 + Math.max(0, lengthMm - 21.6 - 15);
+    expect(row(carrying(placed, 1), 'bolt:')!.figures!.rows.find(item => item.name === `${name}: thread stripping`)!.note).toContain(`, ${Number(engagedMm.toFixed(2))} mm of thread engaged`);
+  });
+
+  it('counts thread that two features share once, and fails a second thread of another pitch', () => {
+    const made = (second: string) => typed(cut(cut(stacked(M8, M8, [10], 12), 'Base', 7, 'M8x1.25', 8), 'Base', 7, second, 8, true), 'Top', 9);
+    const placed = acceptAll(proposeStandardParts(made('M8x1.25'), rebuilt)), [joint] = jointsOf(placed, sharedView, rebuilt);
+    // Both are 8 mm long in a 12 mm hole, so it is threaded all the way: the shank left past Top and its washer engages.
+    const note = row(carrying(placed, 1), 'bolt:')!.figures!.rows.find(item => item.name === 'Base: thread stripping')!.note;
+    expect(note).toContain(`, ${Number((joint.item.lengthMm! - 13.6).toFixed(2))} mm of thread engaged`);
+    const crossed = acceptAll(proposeStandardParts(made('M8x1'), rebuilt));
+    expect(row(crossed, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('Base has a hole threaded for M8') });
+  });
+
+  it('quotes one hole with two threads once, as the sheet does', () => {
+    const part = cut(cut(stacked(M5), 'Base', 4.2, 'M5x0.8', 2), 'Base', 4.2, 'M5x0.8', 2, true).parts.find(item => item.name === 'Base')!;
+    const sheet = planDimensions({ geometry: evaluate(part).drawing!, features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } }).callouts.map(item => item.text);
+    expect(sheet).toHaveLength(1);
+    expect(holeCallouts(part, 'mm')).toEqual(sheet);
   });
 
   it('is quoted in the review as the sheet calls it out, one threaded hole of a pattern apart from the rest', () => {

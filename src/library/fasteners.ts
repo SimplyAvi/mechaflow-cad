@@ -49,9 +49,9 @@ export const holeKey = (ref: HoleRef): string =>
   ref.kind === 'circle' ? `circle:${ref.sketchId}:${ref.entityId}` : `${ref.kind}:${ref.featureId}${ref.kind === 'hole' && ref.span ? `:${ref.span}` : ''}`;
 
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
- * `standard` is the screw the hole is made for, while the hole is still the size it says. `thread` is the thread it
- * carries, from a thread feature on it or from the screw it is tapped for, and where it lies from `from`. */
-export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; thread?: { designation: string; fromMm: number; toMm: number } }
+ * `standard` is the screw the hole is made for, while the hole is still the size it says. `threads` is where it is
+ * threaded, measured from `from`, by the thread features on it or the screw it is tapped for. */
+export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[] }
 type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[] };
 
 /** The screw a hole feature is made for, while its diameter still follows it. */
@@ -71,22 +71,30 @@ export const threadsOn = (part: PartDocument, refs: HoleRef[]): ThreadFeature[] 
   const walls = refs.map(ref => wallFace(part, ref));
   return part.features.filter((item): item is ThreadFeature => item.kind === 'thread' && walls.some(wall => madeBy(item.face, wall.face, wall.featureId)));
 };
-/** What one wall of a hole is made for. A thread feature says what it is, over a screw it was drilled for, and
- * runs along all the walls of its face, so one that is cut short may not reach this one. */
-function madeFor(part: PartDocument, wall: Wall, walls: Wall[], standard?: HoleStandard): Pick<Hole, 'standard' | 'thread'> {
+/** What one wall of a hole is made for. Thread features say what it is, over a screw it was drilled for, and
+ * each runs along all the walls of its face, so one that is cut short may not reach this one. */
+function madeFor(part: PartDocument, wall: Wall, walls: Wall[], standard?: HoleStandard): Pick<Hole, 'standard' | 'threads'> {
   const own = standard && isThreadedFit(standard.fit) ? { designation: standard.thread, fromMm: 0, toMm: wall.lengthMm } : undefined;
-  const feature = part.features.find((item): item is ThreadFeature => item.kind === 'thread' && wall.faces.includes(unsplit(faceKey(item.face))));
-  if (!feature) return { ...standard && { standard }, ...own && { thread: own } };
+  const features = part.features.filter((item): item is ThreadFeature => item.kind === 'thread' && wall.faces.includes(unsplit(faceKey(item.face))));
+  if (!features.length) return { ...standard && { standard }, ...own && { threads: [own] } };
   const along = (point: Vec3) => dot(point, wall.axis) - dot(wall.from, wall.axis);
-  const run = walls.filter(item => item.faces.includes(unsplit(faceKey(feature.face))));
-  const mark = threadOn({
-    point: wall.from, direction: wall.axis, radiusMm: 0, internal: true,
-    fromMm: Math.min(...run.map(item => along(item.from))), toMm: Math.max(...run.map(item => along(item.from) + item.lengthMm)),
-  }, { ...feature, featureId: feature.id });
-  const start = along(mark.start), end = start + dot(mark.direction, wall.axis) * mark.lengthMm;
-  const fromMm = Math.max(0, Math.min(start, end)), toMm = Math.min(wall.lengthMm, Math.max(start, end));
-  if (toMm - fromMm < 1e-6) return standard && !own ? { standard } : {};
-  return { ...own?.designation === feature.designation && { standard }, thread: { designation: feature.designation, fromMm, toMm } };
+  const threads: NonNullable<Hole['threads']> = [];
+  for (const span of features.map(feature => {
+    const run = walls.filter(item => item.faces.includes(unsplit(faceKey(feature.face))));
+    const mark = threadOn({
+      point: wall.from, direction: wall.axis, radiusMm: 0, internal: true,
+      fromMm: Math.min(...run.map(item => along(item.from))), toMm: Math.max(...run.map(item => along(item.from) + item.lengthMm)),
+    }, { ...feature, featureId: feature.id });
+    const start = along(mark.start), end = start + dot(mark.direction, wall.axis) * mark.lengthMm;
+    return { designation: feature.designation, fromMm: Math.max(0, Math.min(start, end)), toMm: Math.min(wall.lengthMm, Math.max(start, end)) };
+  }).sort((a, b) => a.fromMm - b.fromMm)) {
+    if (span.toMm - span.fromMm < 1e-6) continue;
+    const met = threads.find(item => item.designation === span.designation && span.fromMm <= item.toMm + 1e-6);
+    if (met) met.toMm = Math.max(met.toMm, span.toMm);
+    else threads.push(span);
+  }
+  if (!threads.length) return standard && !own ? { standard } : {};
+  return { ...threads.every(item => item.designation === own?.designation) && { standard }, threads };
 }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -281,22 +289,36 @@ export const widest = (item: LibraryItem): number =>
 type ScrewSize = Pick<ScrewReference, 'type' | 'thread'>;
 /** Whether a screw can hold the part this hole is in. An opening that names no screw and is as wide as the
  * head and its washer gives neither anything to press on: it only lets something through. */
-export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'standard'> & { thread?: object }): boolean {
-  if (hole.standard || hole.thread) return true;
+export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'standard'> & { threads?: object }): boolean {
+  if (hole.standard || hole.threads) return true;
   const { headMm, diameterMm } = screwDims(screw), washerId = followsHole(screw.type) ? undefined : washerItemId(screw.thread);
   const washer = washerId ? itemById(washerId) : undefined;
   return hole.diameterMm < Math.max(headMm, diameterMm, washer ? widest(washer) : 0);
 }
 
-/** A hole on a screw's line, from `low` to `high` along it, and where its thread lies. */
-export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; thread?: { designation: string; low: number; high: number } }
-/** Where a hole and its thread lie on a line, `at` being how far along it a point of the part is. */
-export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineHole, 'low' | 'high' | 'thread'> {
+/** A hole on a screw's line, from `low` to `high` along it, and where it is threaded. */
+export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[] }
+/** Where a hole and its threads lie on a line, `at` being how far along it a point of the part is. */
+export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineHole, 'low' | 'high' | 'threads'> {
   const between = (...alongMm: number[]) => {
     const ends = alongMm.map(value => at(new Vector3(...unit(hole.from, hole.axis, value))));
     return { low: Math.min(...ends), high: Math.max(...ends) };
   };
-  return { ...between(0, hole.lengthMm), ...hole.thread && { thread: { designation: hole.thread.designation, ...between(hole.thread.fromMm, hole.thread.toMm) } } };
+  return { ...between(0, hole.lengthMm), ...hole.threads && { threads: hole.threads.map(({ designation, fromMm, toMm }) => ({ designation, ...between(fromMm, toMm) })) } };
+}
+/** How much of a hole's thread lies between `low` and `high`. One that records no thread is taken to have it all along. */
+export const threadWithin = (hole: LineHole, low: number, high: number): number =>
+  (hole.threads ?? [hole]).reduce((sum, span) => sum + Math.max(0, Math.min(span.high, high) - Math.max(span.low, low)), 0);
+/** How far a screw goes into a hole, from its high end or its low one, to have `engagedMm` of its thread. */
+export function threadDepth(hole: LineHole, engagedMm: number, fromHigh = true): number {
+  let depth = 0, left = engagedMm;
+  for (const [from, to] of (hole.threads ?? [hole]).map(({ low, high }) => fromHigh ? [hole.high - high, hole.high - low] : [low - hole.low, high - hole.low]).sort((a, b) => a[0] - b[0])) {
+    if (left <= 0) break;
+    const taken = Math.min(left, to - from);
+    depth = from + taken;
+    left -= taken;
+  }
+  return depth + left;
 }
 /** What a screw does with the holes on its line: the one whose thread holds it, every hole it may thread into,
  * those clamped between its head and that thread or its nut, and the ends of that stack. */
@@ -308,7 +330,7 @@ export interface Clamp<T extends LineHole> { clamped: T[]; threaded: T[]; tap?: 
  * placed: it may thread into either end, and needs a nut where neither end is drilled for its thread. */
 export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?: boolean): Clamp<T> {
   const thread = threadKey(screw.thread), holes = line.filter(hole => canHold(screw, hole));
-  const named = holes.filter(hole => hole.thread), rest = holes.filter(hole => !named.includes(hole));
+  const named = holes.filter(hole => hole.threads), rest = holes.filter(hole => !named.includes(hole));
   const ends = (list: T[]) => ({ low: Math.min(...list.map(hole => hole.low)), high: Math.max(...list.map(hole => hole.high)) });
   const drilled = (hole: T) => !hole.standard && holeFor(thread, hole.diameterMm) === 'tapped';
   const narrow = (hole: T) => !hole.standard && hole.diameterMm < holeSize(thread)!.screwMm - 1e-6;
@@ -323,7 +345,7 @@ export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?
   const threads = nutted ? [] : [...named, ...rest.filter(nutted === undefined || holes.length === 1 ? drilled : narrow)];
   const tap = threads.filter(atEnd).sort((a, b) => Number(named.includes(b)) - Number(named.includes(a)) || a.low - b.low).at(0);
   const clamped = holes.filter(hole => hole !== tap);
-  return { clamped, threaded: threads.filter(hole => hole.instanceId === tap?.instanceId && Boolean(hole.thread) === Boolean(tap.thread)), tap, ...ends(clamped) };
+  return { clamped, threaded: threads.filter(hole => hole.instanceId === tap?.instanceId && Boolean(hole.threads) === Boolean(tap.threads)), tap, ...ends(clamped) };
 }
 const REACH_MM = 0.01;
 /** Whether the shank, from `-lengthMm` to 0 under the head, goes into a hole lying from `low` to `high` along it. */
@@ -464,9 +486,9 @@ function byDiameter(line: Stack): Choice | null {
 function byReference(line: Stack, nameOf: (instanceId: string) => string): Choice | null {
   const like = line.spans.find(span => span.standard && !followsHole(span.standard.type))?.standard;
   // A thread feature names the thread and no more: the kind of screw is the one another hole asks for.
-  const asks = ({ standard, thread }: Span): HoleStandard | undefined => {
-    if (standard || !thread) return standard;
-    const made = referenceFor(like?.type ?? 'socket-head', thread.designation, like);
+  const asks = ({ standard, threads }: Span): HoleStandard | undefined => {
+    if (standard || !threads) return standard;
+    const made = referenceFor(like?.type ?? 'socket-head', threads[0].designation, like);
     return referenceProblem(made) ? undefined : { ...made, lengthMm: like?.thread === made.thread ? like.lengthMm : null, fit: 'tapped' };
   };
   const referenced = line.spans.flatMap(span => {
@@ -474,20 +496,20 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
     return standard ? [{ ...span, standard }] : [];
   });
   if (!referenced.length) return null;
-  const asked = referenced.find(span => span.thread) ?? referenced[0];
+  const asked = referenced.find(span => span.threads) ?? referenced[0];
   const { type, thread: designation, grade, lengthMm: stated } = asked.standard;
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const set = type === 'set', plain = followsHole(type);
   const clamp = clampOf({ type, thread: designation }, line.spans), { clamped, tap } = clamp;
   // A set screw works in its thread alone; every other screw has something to clamp.
-  if (set ? !tap : clamped.every(span => span.thread) || type === 'self-tapping' && !tap) return null;
+  if (set ? !tap : clamped.every(span => span.threads) || type === 'self-tapping' && !tap) return null;
   const washerId = plain ? undefined : washerItemId(designation), washer = washerId ? itemById(washerId) : undefined;
   const nutId = plain || tap ? undefined : nutItemId(designation), nut = nutId ? itemById(nutId) : undefined;
   const side = set ? { direction: line.direction, low: clamp.low, high: clamp.high } : headSide(line, clamp);
   const grip = set ? 0 : side.high - side.low + (washer?.lengthMm ?? 0);
   const depth = tap ? tap.high - tap.low : Infinity;
-  const start = !tap?.thread ? 0 : side.direction === line.direction ? tap.high - tap.thread.high : tap.thread.low - tap.low;
-  const least = set ? start : grip + start + (tap ? screwMm / 2 : screwMm), wanted = set ? Math.min(depth, start + screwMm) : grip + start + screwMm, most = set ? depth : grip + depth;
+  const into = (engagedMm: number) => tap ? threadDepth(tap, engagedMm, side.direction === line.direction) : screwMm;
+  const least = set ? into(REACH_MM) : grip + into(screwMm / 2), wanted = set ? Math.min(depth, into(screwMm)) : grip + into(screwMm), most = set ? depth : grip + depth;
   const reaches = (length: number) => length >= least - 1e-9 && length <= most + 1e-9;
   const lengths = lengthsOf(designation);
   const chosen = stated !== null && reaches(stated) ? stated
@@ -521,7 +543,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
   const unmatched = new Map<number, number>();
   let fitted = 0;
   for (const line of stacks(assembly, rebuilt)) {
-    const choice = line.spans.some(span => span.standard || span.thread) ? byReference(line, nameOf) : byDiameter(line);
+    const choice = line.spans.some(span => span.standard || span.threads) ? byReference(line, nameOf) : byDiameter(line);
     if (!choice && !line.spans.some(span => clearanceThread(span.diameterMm))) {
       for (const span of line.spans) unmatched.set(tidy(span.diameterMm), (unmatched.get(tidy(span.diameterMm)) ?? 0) + 1);
       continue;

@@ -6,6 +6,7 @@
 
 import { Euler, Vector3 } from 'three';
 import { holeCalloutText, threadMade, type NamedThread } from '../drawing/dimensions';
+import { faceKey, unsplit } from '../kernel/references';
 import { editDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, referenceTo, resolvePart,
@@ -21,11 +22,11 @@ import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
-  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, lineSpan, nutFor, screwOfLength, shankReaches, stacks, threadsOn, upward, washerFor, withHoleDiameter,
+  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, lineSpan, nutFor, screwOfLength, shankReaches, stacks, threadDepth, threadsOn, upward, washerFor, withHoleDiameter,
   type HoleRef, type JointMemory, type LineHole,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
-import { designationOfKey, fitsOfType, followsHole, holeDiameterMm, isThreadedFit, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
+import { designationOfKey, fitsOfType, followsHole, holeDiameterMm, isThreadedFit, nutItemId, otherThread, referenceFor, screwOfItemId, seriesOf, sizeKey, threadKey, typeName } from './standards';
 import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { libraryPartDocument } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -51,8 +52,8 @@ export interface JointHole {
   clamped: boolean;
   /** The screw the hole is made for, when it names one. */
   standard?: HoleStandard;
-  /** The thread it carries, when it has one, and where it lies, measured as the hole is. */
-  thread?: LineHole['thread'];
+  /** Where it is threaded, measured as the hole is. */
+  threads?: LineHole['threads'];
 }
 
 export interface Joint {
@@ -135,8 +136,8 @@ export interface Misfit { kind: 'hole' | 'hardware' | 'screw'; text: string; ins
 export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSize(thread)!.tapMm : holeSize(thread)!.holeMm;
 
 /** Whether a hole of a joint is the size a screw of `thread` needs for what it does there. */
-export const holeTakes = (thread: string, { diameterMm, thread: carried, role }: JointHole): boolean =>
-  holeFor(thread, diameterMm) === role && !threadedForOther(thread, carried);
+export const holeTakes = (thread: string, { diameterMm, threads: carried, role }: JointHole): boolean =>
+  holeFor(thread, diameterMm) === role && otherThread(thread, carried) === undefined;
 
 /** Why a joint whose remembered holes are not all found is not judged. */
 export const missingHoles = (joint: Joint): string =>
@@ -157,15 +158,16 @@ export function misfits(joint: Joint): Misfit[] {
       list.push({ kind: 'screw', instanceId: hole.instanceId, text: `${hole.partName} has a hole made for a ${thread} ${typeName(wanted.type)} of grade ${wanted.grade}, and ${joint.screw.name} is a ${typeName(screw.type)} of grade ${screw.grade}.` });
     }
     if (holeTakes(thread, hole)) continue;
-    if (hole.thread && threadedForOther(thread, hole.thread)) {
-      list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a hole threaded for ${threadKey(hole.thread.designation)}, which ${joint.screw.name} does not thread into: it is ${thread}.` });
+    const other = otherThread(thread, hole.threads);
+    if (other) {
+      list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a hole threaded for ${other}, which ${joint.screw.name} does not thread into: it is ${thread}.` });
       continue;
     }
     const designation = designationOfKey(thread)!;
     const near = hole.role === 'tapped'
       ? `a Ø${mm(size.tapMm)} mm hole to thread into`
       : `a Ø${mm(size.fineMm)} to ${mm(size.coarseMm)} mm clearance hole, ${seriesOf(designation) === 'inch' ? 'normal fit' : 'ISO 273 medium'} Ø${mm(size.holeMm)} mm`;
-    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a ${hole.thread ? 'threaded ' : ''}Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
+    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a ${hole.threads ? 'threaded ' : ''}Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
   }
   for (const { instance, item } of [...joint.washers, ...joint.nuts]) {
     // A washer goes on every thread of its nominal size, fine or coarse.
@@ -188,9 +190,9 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
   const extrude = part.features.find(item => item.kind === 'extrude' && item.id === part.body?.featureId);
   const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
   const read = holesOf(part), known = new Set(read.map(hole => holeKey(hole.ref)));
-  // A thread feature threads one hole of a pattern, and leaves the others as they were drilled.
+  // A thread feature threads one hole of a pattern, and leaves the others as they were drilled. The sheet names the first on each hole.
   const called = (hole: { diameterMm: number; standard?: HoleStandard }, ref: HoleRef, blindMm: number | null, counted: boolean) => {
-    const threads = threadsOn(part, [ref]), bodies = ref.kind === 'circle' ? 1 : bodyCount(part.features, ref.featureId), rest = bodies - threads.length;
+    const threads = threadsOn(part, [ref]).filter((thread, i, all) => all.findIndex(item => unsplit(faceKey(item.face)) === unsplit(faceKey(thread.face))) === i), bodies = ref.kind === 'circle' ? 1 : bodyCount(part.features, ref.featureId), rest = bodies - threads.length;
     return [
       ...threads.map(thread => ({ diameterMm: hole.diameterMm, blindMm, count: counted ? 1 : null, thread: thread as NamedThread | undefined })),
       ...rest > 0 ? [{ diameterMm: hole.diameterMm, blindMm, count: counted ? rest : null, thread: threadMade(hole) }] : [],
@@ -324,9 +326,9 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     const bottom = face === undefined || (clamped !== undefined && clamped < face - 0.01) ? clamped : face;
     const tapped = nut ? undefined : joint.tap;
     const grip = bottom === undefined ? undefined : top - bottom + washerNew.lengthMm!;
-    const screwSize = holeSize(thread)!.screwMm, start = tapped?.thread ? tapped.high - tapped.thread.high : 0;
+    const screwSize = holeSize(thread)!.screwMm;
     const screw = grip === undefined ? screwOfLength(thread, joint.item.lengthMm!, Infinity, joint.item.lengthMm!, like)
-      : tapped ? screwOfLength(thread, grip + start + screwSize, grip + (tapped.high - tapped.low), grip + start + screwSize / 2, like)
+      : tapped ? screwOfLength(thread, grip + threadDepth(tapped, screwSize), grip + (tapped.high - tapped.low), grip + threadDepth(tapped, screwSize / 2), like)
         : screwOfLength(thread, grip + screwSize, Infinity, grip + screwSize, like);
     if (!screw) throw Error(`No ${thread} screw in the library is long enough for the joint at ${joint.screw.name}.`);
     if (!nut && !tapped) notModeled.push(joint.screw.name);
