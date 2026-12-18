@@ -327,7 +327,7 @@ export const wire: Actions = {
       const finding = rules.getByRole('list', { name: 'Voltage and pin findings' }).getByRole('listitem').first();
       await expect(finding).toContainText('Gripper actuator V+');
       await expect(finding).toContainText('\u201c24 V switched\u201d');
-      await expect(finding).toContainText('it takes 4.8 V to 7.2 V (too high: it can damage the part)');
+      await expect(finding).toContainText('it takes 4.8 V to 7.2 V (too high: over the published maximum)');
       await expect(finding).toContainText('a DC-DC converter between this net and the supply');
       await said(page, 0.88);
       // Undo takes back the check, the wire and the removed net: the arm is wired as it was and the check stands.
