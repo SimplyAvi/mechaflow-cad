@@ -338,13 +338,62 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  /** Touches as a browser reports them: a finger is primary only if no other was down when it landed. */
+  const fingers = (canvas: HTMLCanvasElement) => {
+    const down = new Map<number, boolean>();
+    return (type: 'pointerdown' | 'pointermove' | 'pointerup', pointerId: number, clientX: number, clientY = 400) => {
+      if (type === 'pointerdown') down.set(pointerId, down.size === 0);
+      const isPrimary = down.get(pointerId)!;
+      if (type === 'pointerup') down.delete(pointerId);
+      canvas.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary, pointerType: 'touch', clientX, clientY, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true }));
+    };
+  };
+
+  it.each(['geometry in a sketch', 'a jointed part'])('pinches when the second finger lands on %s and the first on nothing', target => {
+    const w = workspace();
+    const onSketchDragStart = vi.fn(([u]: [number, number]) => Math.abs(u - 40) < 5), onSketchDragEnd = vi.fn();
+    Object.assign(w.events, { onSketchDragStart, onSketchDragEnd });
+    if (target !== 'a jointed part') w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', tool: 'select' });
+    w.scene.setView('top');
+    w.flush();
+    const touch = fingers(w.canvas);
+    const scale = () => w.screen([10, 0, 0]).clientX - w.screen([0, 0, 0]).clientX;
+    const before = scale(), on = w.screen([40, 0, 10]).clientX, away = w.screen([0, 0, 0]).clientX;
+    touch('pointerdown', 21, away);
+    touch('pointerdown', 22, on);
+    touch('pointermove', 22, on + (on - away));
+    w.flush();
+    const spread = scale();
+    expect(spread).toBeGreaterThan(before * 1.5);
+    // The second finger lifted and put down on it again still joins the first.
+    touch('pointerup', 22, on + (on - away));
+    const again = w.screen([40, 0, 10]).clientX;
+    touch('pointerdown', 23, again);
+    touch('pointermove', 23, again + (again - away));
+    touch('pointerup', 23, again + (again - away));
+    touch('pointerup', 21, away);
+    w.flush();
+    expect(scale()).toBeGreaterThan(spread * 1.2);
+    expect(onSketchDragEnd).not.toHaveBeenCalledWith(true);
+    expect(w.events.onDrag).not.toHaveBeenCalled();
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    // One finger alone still takes hold of it.
+    w.scene.fit();
+    w.flush();
+    const alone = w.screen([40, 0, 10]);
+    touch('pointerdown', 24, alone.clientX, alone.clientY);
+    touch('pointermove', 24, alone.clientX + 40, alone.clientY);
+    touch('pointerup', 24, alone.clientX + 40, alone.clientY);
+    expect(target === 'a jointed part' ? w.events.onDragEnd : onSketchDragEnd).toHaveBeenLastCalledWith(true);
+    w.scene.dispose();
+  });
+
   it('gives two fingers to the camera while drawing, and ignores a second one once a shape is under way', () => {
     const w = workspace();
     w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', pending: { tool: 'line', anchors: [] }, tool: 'line' });
     w.scene.setView('top');
     w.flush();
-    const touch = (type: string, pointerId: number, clientX: number, clientY = 400) =>
-      w.canvas.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', clientX, clientY, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true }));
+    const touch = fingers(w.canvas);
     const scale = () => w.screen([10, 0, 0]).clientX - w.screen([0, 0, 0]).clientX;
     const before = scale();
     touch('pointerdown', 11, 500);

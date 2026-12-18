@@ -193,7 +193,7 @@ export class SceneController {
   private highlight: Mesh | Line2 | null = null;
   private topology = new TopologyScene();
   private picking: PickKind | null = null;
-  private pointerStart: { x: number; y: number; pointerId: number } | null = null;
+  private pointerStart: { x: number; y: number } | null = null;
   /** A press on the sketch plane that may become a drag: drawing a shape, or moving geometry. */
   private stroke: { pointerId: number; kind: 'draw' | 'move'; start: Point; from: [number, number]; active: boolean } | null = null;
   /** HTML held over points of the model. */
@@ -1000,10 +1000,14 @@ export class SceneController {
     this.canvas.focus({ preventScroll: true });
     this.rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
     // Two fingers down are a gesture, and neither of them clicks.
-    const second = this.pointerStart !== null && this.pointerStart.pointerId !== event.pointerId;
     // A press that drags on the sketch still counts as a click if it goes nowhere.
-    this.pointerStart = !second && event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId } : null;
+    this.pointerStart = !this.joinsFinger(event) && event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
   };
+
+  /** Whether a finger goes down while another is: only the first of them is the primary one. */
+  private joinsFinger(event: PointerEvent): boolean {
+    return event.pointerType === 'touch' && !event.isPrimary;
+  }
 
   /** Whether a press or drag belongs to another pointer than this event's. */
   private othersGesture(event: PointerEvent): boolean {
@@ -1048,7 +1052,7 @@ export class SceneController {
       }
       return;
     }
-    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (this.joinsFinger(event) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (this.sketch.mode === 'draw') { this.press(event); return; }
     // An exploded view is a presentation, so its parts are not where the joints are.
     if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning) return;
