@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import drawn from '../../tests/fixtures/documents/drawn.mfpart.json';
 import earlierArm from '../../tests/fixtures/documents/v225-arm-nodes.mfassembly.json';
 import { wiringCoverage } from '../checks/wiringCoverage';
-import { newAssembly, newPart, referenceTo, type AssemblyDocument, type NetPin, type WiringRole } from '../precision/documents';
+import { newAssembly, referenceTo, type AssemblyDocument, type NetPin, type WiringRole } from '../precision/documents';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { chosen, node, placedArm, tree } from '../test/armFixtures';
 import { METRIC } from '../units/units';
@@ -53,7 +54,8 @@ describe('wiring a design made from no template', () => {
 
 describe('giving a part a role', () => {
   it('keeps all instances and roles when nodes share a custom part', () => {
-    const part = newPart('Shared bracket');
+    const part = openDocument(drawn).document;
+    if (part.kind !== 'part') throw Error('Expected a part fixture.');
     const reference = referenceTo(part);
     const instance = (id: string): AssemblyDocument['instances'][number] => ({ id, name: id, reference, positionMm: [0, 0, 0], rotationRad: [0, 0, 0], grounded: false, metadata: {} });
     const planNode = (id: string, name: string): AssemblyDocument['nodes'][number] => ({ id, parentId: null, kind: 'part', name, role: 'part', fidelity: 'placeholder', fidelitySource: 'user', part: reference, origin: null, metadata: {} });
@@ -62,6 +64,12 @@ describe('giving a part a role', () => {
     const first = setWiringRole(assembly, { nodeId: 'first' }, 'yaw-motor');
     expect(roleHolders(first).get('yaw-motor')!.map(item => item.id)).toEqual(['one', 'two']);
     expect(componentRoles(first).get('one')).toEqual(['yaw-motor']);
+
+    const cleared = setWiringRole(first, { instanceId: 'one' }, null);
+    expect(cleared.nodes[0].wiringRole).toBeUndefined();
+    expect(componentRoles(cleared).get('one')).toBeUndefined();
+    expect(componentRoles(cleared).get('two')).toEqual(['yaw-motor']);
+    expect(roleHolders(cleared).get('yaw-motor')!.map(item => item.id)).toEqual(['two']);
 
     const both = setWiringRole(first, { nodeId: 'second' }, 'elbow-motor');
     expect(roleHolders(both).get('yaw-motor')!.map(item => item.id)).toEqual(['one', 'two']);

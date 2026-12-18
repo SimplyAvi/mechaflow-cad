@@ -89,8 +89,10 @@ export function takenRoles(assembly: AssemblyDocument, target: RoleTarget): Map<
  * stands for a plan node is tagged on the node, so a different library part chosen for the node keeps the role. */
 export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
   const instance = 'instanceId' in target ? assembly.instances.find(item => item.id === target.instanceId) : undefined;
+  const associated = instance ? componentNodes(assembly).get(instance.id) ?? [] : [];
+  const inherited = associated.filter(item => item.wiringRole);
   const node = 'nodeId' in target ? assembly.nodes.find(item => item.id === target.nodeId)
-    : instance && (componentNodes(assembly).get(instance.id)?.length === 1 ? componentNodes(assembly).get(instance.id)![0] : undefined);
+    : instance && !instance.wiringRole && (associated.length === 1 ? associated[0] : role === null && inherited.length === 1 ? inherited[0] : undefined);
   if (!instance && !node) throw Error('That part is no longer in this design.');
   if (role && !WIRING_ROLES.includes(role)) throw Error(`${role} is not a wiring role.`);
   const placed = node ? nodeInstances(assembly, node).map(item => item.id) : [];
@@ -115,7 +117,10 @@ export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, ro
     const mine = draft.instances.find(item => item.id === instance!.id)!;
     if (role) mine.wiringRole = role;
     // Clearing a role the component has from its node clears the node's.
-    else if (node?.wiringRole) tag(node.id, null);
+    else if (node?.wiringRole) {
+      for (const item of draft.instances) if (placed.includes(item.id) && item.id !== instance.id) item.wiringRole = node.wiringRole;
+      tag(node.id, null);
+    }
   });
 }
 
