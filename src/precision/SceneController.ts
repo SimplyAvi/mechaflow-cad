@@ -13,6 +13,7 @@ import { fitCamera, orientCamera, resizeCamera, type StandardView } from './came
 import type { EdgeReference, FaceReference } from './documents';
 import { RevolveLayer, type RevolveShown } from './RevolveLayer';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
+import type { GhostPose } from './jointRange';
 import { fitMarkers, pinMarker, type FitView, type PinView } from './fitMarkers';
 import { centerOfMassMarker, connectorMarker, freedomMarker, graspPointMarker, jointMarker, RELATION_COLOR } from './markers';
 import type { LinkEnd, RelationView } from './relations';
@@ -25,7 +26,7 @@ import { StudyMarkLayer } from './StudyMarkLayer';
 import type { StudyMark } from '../solver/studyMarks';
 import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
-import { bestSnap, outlineOf, placeTarget, targetAt, targetOfTriangle, targetsOfMesh, type Candidate, type LocalTarget, type Target } from './snap';
+import { outlineOf, placeTarget, snapAt, targetAt, targetKey, targetOfTriangle, targetsOfMesh, type Candidate, type EdgeTarget, type LocalTarget, type Target } from './snap';
 import { threadLines } from './threads';
 import { solidTopology } from './topology';
 import { TopologyScene, type Highlight } from './TopologyScene';
@@ -34,18 +35,26 @@ import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
 /** What a click or a bracket key selects. */
 export type SelectionFilter = 'body' | 'face' | 'edge';
 const EDGE_PICK_PIXELS = 8;
+/** Closer than for a fillet, so an edge does not swallow the face beside it. */
+const JOINT_EDGE_PIXELS = 6;
 const HIGHLIGHT = '#e09a2b';
 /** The fill of the parts that move together with the one looked at. */
 const RELATED = '#9a83e6';
 const THREAD_LINE = '#17202b';
-/** How close, on screen, a dragged face or hole must come to another for them to snap. */
+/** How close, on screen, a dragged face or hole must come to another for them to snap without the pointer being over it. */
 const SNAP_PIXELS = 16;
-/** What marks a face or hole while mating: about to mate, under the pointer, or already chosen. */
+/** What marks a face, hole or edge while mating: about to mate, under the pointer, or already chosen. */
 const MATE_TONES = { snap: '#17a673', hover: '#2f7fd8', picked: '#e09a2b' } as const;
 export type MateTone = keyof typeof MATE_TONES;
 
 /** A part carried across the view: how far, and what it would mate to where it is now. */
 export interface FreeMove { translation: Vec3; snap: Candidate | null }
+
+/** The two ends of a straight edge in the world. */
+function edgeEnds({ center, direction, lengthMm }: EdgeTarget): [Vector3, Vector3] {
+  const along = new Vector3(...direction).multiplyScalar(lengthMm / 2), middle = new Vector3(...center);
+  return [middle.clone().sub(along), middle.add(along)];
+}
 
 /** The kernel's edge polylines as separate segments. */
 function edgeLines(solid: KernelSolid): BufferGeometry {
@@ -125,16 +134,16 @@ export interface SceneEvents {
   onDrag?: (id: string, moved: JointValues) => void;
   /** How far a carried solid has gone since the drag began, and what it would snap to. */
   onFreeDrag?: (id: string, move: FreeMove) => void;
-  /** A face or hole was clicked while mates are being picked. */
-  onMatePick?: (target: Target) => void;
+  /** A face, hole or edge was clicked while mates are being picked, at a point in canvas pixels. */
+  onMatePick?: (target: Target, at: Point) => void;
   /** A point on a part was clicked while a point is being pinned: the component, and where, in the world. */
   onPin?: (pin: { instanceId: string; at: Vec3; normal: Vec3 }) => void;
   /** The component under the pointer or stepped to by key, and null when there is none. */
   onHover?: (id: string | null) => void;
   /** A solid was right-clicked, or the menu key pressed on it. Returns true when a menu was opened for it. */
   onContextMenu?: (id: string, at: Point) => boolean;
-  /** `commit` is false when the drag was abandoned. */
-  onDragEnd?: (commit: boolean) => void;
+  /** `commit` is false when the drag was abandoned; `at` is where it was let go, in canvas pixels. */
+  onDragEnd?: (commit: boolean, at?: Point) => void;
 }
 
 /** A cosmetic thread: a fine helix on its hole or shaft, and a dashed circle where it starts. */
@@ -178,13 +187,13 @@ export class SceneController {
   private drag: ({ id: string; start: Point; active: boolean } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
   )) | null = null;
-  /** Faces and holes of each displayed solid, found when first needed. */
+  /** Faces, holes and edges of each displayed solid, found when first needed. */
   private targets = new WeakMap<BufferGeometry, LocalTarget[]>();
-  /** Set while faces and holes are being clicked to mate: the one already chosen, if any. */
+  /** Set while faces, holes and edges are being clicked to mate: the one already chosen, if any. */
   private matePick: { first: Target | null } | null = null;
   private mateHover: Target | null = null;
   private mateSnap: Candidate | null = null;
-  private mateMarks: Mesh[] = [];
+  private mateMarks: (Mesh | Line2)[] = [];
   private mateMarkKey = '';
   private rightDown: { x: number; y: number } | null = null;
   private result: ResultView | null = null;
@@ -207,6 +216,9 @@ export class SceneController {
   /** Set while a point on a part is being pinned. */
   private pinning = false;
   private connectors: Group[] = [];
+  /** See-through copies of solids where a joint's end stops put them. */
+  private ghosts = new Group();
+  private ghostPoses: GhostPose[] = [];
   private width = 1;
   private height = 1;
   /** True after Fit until the user navigates; a resize then refits. */
@@ -257,7 +269,7 @@ export class SceneController {
       onPoint: (uv, tolerance) => this.events.onSketchPoint?.(uv, tolerance),
     });
     this.revolve = new RevolveLayer(canvas, degrees => this.events.onRevolveAngle?.(degrees));
-    this.scene.add(this.floor, this.solids, this.sketch.group, this.topology.group, this.revolve.group);
+    this.scene.add(this.floor, this.solids, this.ghosts, this.sketch.group, this.topology.group, this.revolve.group);
 
     // Capture runs before OrbitControls, so a joint drag can claim the pointer.
     canvas.addEventListener('pointerdown', this.grab, true);
@@ -297,6 +309,7 @@ export class SceneController {
     this.height = height;
     this.renderer.setSize(width, height, false);
     this.topology.setResolution(width, height);
+    for (const mark of this.mateMarks) if (mark instanceof Line2) mark.material.resolution.set(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     this.wiring?.traverse(object => { if (object instanceof Line2) object.material.resolution.set(width, height); });
     if (aspectChanged && this.fitted) this.fit();
@@ -619,6 +632,37 @@ export class SceneController {
     this.setSelected(this.selected);
     this.showMateMarks();
     this.showRelations();
+    this.showGhosts();
+  }
+
+  /** Show where solids would be at a joint's end stops, or nothing. */
+  setGhosts(poses: GhostPose[]): void {
+    this.ghostPoses = poses;
+    this.showGhosts();
+  }
+
+  private showGhosts(): void {
+    for (const ghost of this.ghosts.children as Mesh[]) {
+      (ghost.material as MeshBasicMaterial).dispose();
+      const edges = ghost.children[0] as LineSegments;
+      edges.geometry.dispose();
+      (edges.material as LineBasicMaterial).dispose();
+    }
+    this.ghosts.clear();
+    for (const { id, position, rotation } of this.ghostPoses) {
+      const mesh = this.meshOf(id);
+      if (!mesh) continue;
+      // The solid's own triangles, so a ghost costs no new geometry.
+      const ghost = new Mesh(mesh.geometry, new MeshBasicMaterial({ color: MATE_TONES.hover, transparent: true, opacity: 0.14, depthWrite: false }));
+      ghost.add(new LineSegments(new EdgesGeometry(mesh.geometry, 30), new LineBasicMaterial({ color: PROPOSED_EDGE, transparent: true, opacity: 0.75 })));
+      ghost.position.fromArray(position);
+      ghost.rotation.set(...rotation);
+      this.ghosts.add(ghost);
+    }
+    // What is drawn, for a test to read.
+    if (this.ghosts.children.length) this.canvas.dataset.ghosts = String(this.ghosts.children.length);
+    else delete this.canvas.dataset.ghosts;
+    this.invalidate();
   }
 
   /** Draw a solved part's field in place of its solid, or go back to the solids. */
@@ -920,8 +964,8 @@ export class SceneController {
     this.solids.updateMatrixWorld(true);
     const mesh = this.meshOf(id)!, matrix = mesh.matrixWorld.clone();
     const mine = this.localTargets(mesh);
-    const others = this.pickable().filter(item => !carried.includes(item.userData.partId as string))
-      .flatMap(item => this.localTargets(item).map(target => placeTarget(target, item.matrixWorld, item.userData.partId as string)));
+    const rest = this.pickable().filter(item => !carried.includes(item.userData.partId as string));
+    const others = rest.flatMap(item => this.worldTargets(item));
     const hit = this.ray(start).intersectObject(mesh, false)[0];
     const plane = new Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new Vector3()), hit?.point ?? mesh.getWorldPosition(new Vector3()));
     const at = (point: Point) => {
@@ -937,21 +981,58 @@ export class SceneController {
       if (!snap || !mine.length || !others.length) return { translation: delta.toArray(), snap: null };
       const moved = new Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(matrix);
       const reach = Math.max(2, SNAP_PIXELS * this.mmPerPixel());
-      return { translation: delta.toArray(), snap: bestSnap(mine.map(target => placeTarget(target, moved, id)), others, { distanceMm: reach }) };
+      return { translation: delta.toArray(), snap: snapAt(mine.map(target => placeTarget(target, moved, id)), others, this.targetUnder(to, rest), { distanceMm: reach }) };
     };
   }
 
-  /** The face or hole under a point, in the world, or null. */
-  private targetUnder(point: Point): Target | null {
+  private worldTargets(mesh: Mesh): Target[] {
+    return this.localTargets(mesh).map(target => placeTarget(target, mesh.matrixWorld, mesh.userData.partId as string));
+  }
+
+  /** The edge, else the face or hole, under a point on one of these solids, in the world, or null. */
+  private targetUnder(point: Point, meshes = this.pickable()): Target | null {
     this.solids.updateMatrixWorld(true);
-    const hit = this.ray(point).intersectObjects(this.pickable(), false)[0];
+    const edge = this.edgeUnder(point, meshes);
+    if (edge) return edge;
+    const hit = this.ray(point).intersectObjects(meshes, false)[0];
     if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) return null;
     const mesh = hit.object as Mesh;
     const found = targetOfTriangle(this.localTargets(mesh), hit.faceIndex);
     return found && placeTarget(found, mesh.matrixWorld, mesh.userData.partId as string);
   }
 
-  /** Choose faces and holes by clicking them, or stop. `first` is the one already chosen. */
+  /** The straight edge in sight closest to the pointer, measured on screen. */
+  private edgeUnder(point: Point, meshes: Mesh[]): Target | null {
+    const pointer = new Vector2(point.x, point.y), found: { target: Target; distance: number; at: Vector3 }[] = [];
+    for (const mesh of meshes) {
+      for (const local of this.localTargets(mesh)) {
+        if (local.kind !== 'edge') continue;
+        const target = placeTarget(local, mesh.matrixWorld, mesh.userData.partId as string) as EdgeTarget & { instanceId: string };
+        const [from, to] = edgeEnds(target);
+        const a = this.onScreen(from), span = this.onScreen(to).sub(a);
+        const length = span.lengthSq();
+        const t = length ? Math.max(0, Math.min(1, pointer.clone().sub(a).dot(span) / length)) : 0;
+        const distance = pointer.distanceTo(a.addScaledVector(span, t));
+        if (distance <= JOINT_EDGE_PIXELS) found.push({ target, distance, at: from.lerp(to, t) });
+      }
+    }
+    return found.sort((a, b) => a.distance - b.distance).find(candidate => this.inSight(candidate.at, meshes))?.target ?? null;
+  }
+
+  private onScreen(world: Vector3): Vector2 {
+    const p = world.clone().project(this.camera);
+    return new Vector2((p.x + 1) * this.width / 2, (1 - p.y) * this.height / 2);
+  }
+
+  /** Whether nothing of these solids stands between the camera and a point on one of them. */
+  private inSight(at: Vector3, meshes: Mesh[]): boolean {
+    const p = at.clone().project(this.camera), ray = new Raycaster();
+    ray.setFromCamera(new Vector2(p.x, p.y), this.camera);
+    const depth = ray.ray.direction.dot(at.clone().sub(ray.ray.origin));
+    return !ray.intersectObjects(meshes, false).some(other => other.distance < depth - 0.1);
+  }
+
+  /** Choose faces, holes and edges by clicking them, or stop. `first` is the one already chosen. */
   setMatePicking(first: Target | null | undefined): void {
     this.matePick = first === undefined ? null : { first };
     if (!this.matePick) this.mateHover = null;
@@ -966,18 +1047,30 @@ export class SceneController {
   }
 
   private showMateMarks(): void {
-    const marks: { target: Pick<Target, 'instanceId' | 'triangles'>; tone: MateTone }[] = [];
+    const marks: { target: Target; tone: MateTone }[] = [];
     const first = this.matePick?.first;
     if (first) marks.push({ target: first, tone: 'picked' });
-    if (this.mateHover && this.mateHover.instanceId + this.mateHover.triangles[0] !== (first && first.instanceId + first.triangles[0])) marks.push({ target: this.mateHover, tone: 'hover' });
-    if (this.mateSnap) marks.push({ target: this.mateSnap.moving, tone: 'snap' }, { target: this.mateSnap.base, tone: 'snap' });
-    const key = marks.map(({ target, tone }) => `${tone}:${target.instanceId}:${target.triangles[0]}:${target.triangles.length}`).join('|');
+    if (this.mateHover && (!first || targetKey(this.mateHover) !== targetKey(first))) marks.push({ target: this.mateHover, tone: 'hover' });
+    // The dragged part's edge lands on the other one, which stands for both.
+    if (this.mateSnap) marks.push(...this.mateSnap.base.kind === 'edge' ? [] : [{ target: this.mateSnap.moving, tone: 'snap' as const }], { target: this.mateSnap.base, tone: 'snap' });
+    const key = marks.map(({ target, tone }) => `${tone}:${targetKey(target)}`).join('|');
     if (key === this.mateMarkKey) return;
     this.mateMarkKey = key;
     this.clearMateMarks();
     for (const { target, tone } of marks) {
       const mesh = this.meshOf(target.instanceId);
       if (!mesh) continue;
+      if (target.kind === 'edge') {
+        // Kept in the solid's own coordinates, so the mark goes where the solid does.
+        const geometry = new LineGeometry().setPositions(edgeEnds(target).flatMap(end => mesh.worldToLocal(end).toArray()));
+        const material = new LineMaterial({ color: MATE_TONES[tone], linewidth: 5, depthTest: false, transparent: true });
+        material.resolution.set(this.width, this.height);
+        const line = new Line2(geometry, material);
+        line.renderOrder = 2;
+        mesh.add(line);
+        this.mateMarks.push(line);
+        continue;
+      }
       const index = mesh.geometry.getIndex(), kept: number[] = [];
       for (const triangle of target.triangles) for (let corner = 0; corner < 3; corner++) kept.push(index ? index.getX(triangle * 3 + corner) : triangle * 3 + corner);
       const geometry = new BufferGeometry().setAttribute('position', mesh.geometry.getAttribute('position')).setIndex(kept);
@@ -1071,7 +1164,7 @@ export class SceneController {
   };
 
   /** Returns whether a drag had actually moved the joint. */
-  private endDrag(commit: boolean): boolean {
+  private endDrag(commit: boolean, at?: Point): boolean {
     const drag = this.drag;
     if (!drag) return false;
     this.drag = null;
@@ -1080,7 +1173,9 @@ export class SceneController {
     this.showSnap(null);
     if (drag.active) {
       this.canvas.style.cursor = '';
-      this.events.onDragEnd?.(commit);
+      // Where a carried part was let go is where what it joined is offered.
+      if (at && drag.kind === 'free') this.events.onDragEnd?.(commit, at);
+      else this.events.onDragEnd?.(commit);
     }
     return drag.active;
   }
@@ -1110,7 +1205,7 @@ export class SceneController {
   private pointerUp = (event: PointerEvent) => {
     const start = this.pointerStart;
     this.pointerStart = null;
-    if (this.endDrag(true)) return;
+    if (this.endDrag(true, this.local(event))) return;
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
@@ -1129,7 +1224,7 @@ export class SceneController {
     this.solids.updateMatrixWorld(true);
     if (this.matePick) {
       const target = this.targetUnder(point);
-      if (target) this.events.onMatePick?.(target);
+      if (target) this.events.onMatePick?.(target, point);
       return;
     }
     if (this.pinning) {
@@ -1293,6 +1388,8 @@ export class SceneController {
     this.canvas.removeEventListener('keydown', this.keyDown);
     this.canvas.removeEventListener('blur', this.blur);
     this.canvas.removeEventListener('webglcontextlost', this.contextLost);
+    this.ghostPoses = [];
+    this.showGhosts();
     this.clearSolids();
     this.sketch.clear();
     this.topology.clear();

@@ -11,6 +11,7 @@ import { loadSketchSolver } from './sketchSolver';
 const spies = vi.hoisted(() => ({ events: null as unknown, setSketch: vi.fn(), setSelected: vi.fn(), setFilter: vi.fn(), setView: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
+  setGhosts() {}
   setWiring() {}
   setParts() {}
   setView = spies.setView;

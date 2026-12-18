@@ -523,11 +523,17 @@ export const prove: Actions = {
       await beat(page, 1500);
       // The motor is carried onto the plate, over a corner the arm will not sweep: its flat underside meets the plate's top face.
       await drag(page, motor, plan.at(5, 75));
+      // The joint is offered where the motor was let go; resting on the plate could still slide, so fix it there.
+      const chip = page.getByRole('group', { name: 'Joint' });
+      await expect(chip.getByRole('status')).toHaveText('Shoulder motor rests on Base plate');
       await beat(page, 1500);
+      await chip.getByRole('radio', { name: 'Fixed' }).click();
+      await beat(page, 1500);
+      await chip.getByRole('button', { name: 'Done' }).click();
     },
     check: async ({ page, expect }) => {
-      await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
-      await expect(page.getByRole('contentinfo')).toContainText(/Mated .* held where it sits/);
+      await expect((await featureTree(page)).getByRole('button', { name: /^Fastened 1\b/ })).toBeVisible();
+      await expect(page.getByRole('contentinfo')).toContainText('Shoulder motor is fixed to Base plate.');
       const [, , z] = await centerOf(page, 'Shoulder motor');
       expect(Math.round(z), 'the motor rests on the plate, whose top is at 8 mm').toBe(8 + 36);
     },
@@ -545,7 +551,7 @@ export const prove: Actions = {
     check: async (context) => {
       const { page, expect } = context;
       await expect(await treeNode(page, 'Elbow motor')).toContainText('Placed');
-      await expect((await featureTree(page)).getByRole('button', { name: /^Fastened 1\b/ })).toBeVisible();
+      await expect((await featureTree(page)).getByRole('button', { name: /^Fastened 2\b/ })).toBeVisible();
       await savedNamed(context, assembly);
     },
   },

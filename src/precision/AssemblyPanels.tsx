@@ -147,9 +147,9 @@ export function MateForm({ modeling, onClose }: { modeling: Modeling; onClose: (
       <button type="button" className="panel-close" aria-label="Cancel mate" onClick={onClose}>×</button>
     </div>
     <div className="mate-pick" role="status">
-      <p><strong>Mate by clicking.</strong> {first
-        ? `${first.kind === 'face' ? 'A face' : first.hole ? 'A hole' : 'A round face'} on ${nameOf(first.instanceId)} is chosen. Now click a face or hole on the part it mates to.`
-        : 'Click a face or hole on the part that moves, then one on the part it mates to. The part turns to fit, and Undo takes it back. You can also drag a part toward another.'}</p>
+      <p><strong>Join by clicking.</strong> {first
+        ? `${first.kind === 'face' ? 'A face' : first.kind === 'edge' ? 'An edge' : first.hole ? 'A hole' : 'A round face'} on ${nameOf(first.instanceId)} is chosen. Now click the same kind of thing on the part it joins to.`
+        : 'Click a face, hole or edge on the part that moves, then one on the part it joins to. The part jumps into place and you choose the joint there. You can also drag a part onto another.'}</p>
       {first && <button type="button" onClick={assembling.clearPick}>Choose again</button>}
     </div>
     <p className="panel-note">Or choose exactly, with the keyboard:</p>
@@ -397,6 +397,7 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
     </fieldset>}
     {motion === 'static' && dofs.length > 0 && <p className="panel-note">Held at this position. Choose Driven or Free to move it.</p>}
     {dofs.map(dof => <DofControl key={dof} mate={mate} dof={dof} value={values[dof]} units={units} assembling={assembling} />)}
+    {assembling.canRange(mate.id) && <div className="panel-actions"><button type="button" onClick={() => assembling.startRange(mate.id)}>Set range by dragging</button></div>}
     {motion === 'driven' && !mate.coupling && <DriveForm key={JSON.stringify([mate.drive, units])} mate={mate} units={units} assembling={assembling} />}
     {mate.kind === 'slider' && <PinionForm key={JSON.stringify([mate.coupling, units, assembly.mates.length])} mate={mate} units={units} assembling={assembling} />}
     {dofs.length > 0 && <details className="mate-limits">

@@ -62,7 +62,7 @@ export function ComponentMenu({ name, anchored, anchorProblem, at, onAnchor, onM
     </button>
     <button type="button" role="menuitem" onClick={choose(onMate)}>
       Mate…
-      <span>Click a face or hole on it, then another</span>
+      <span>Click a face, hole or edge on it, then another</span>
     </button>
   </div>;
 }

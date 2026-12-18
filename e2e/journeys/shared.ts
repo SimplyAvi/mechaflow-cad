@@ -2263,10 +2263,11 @@ const worldCenter = async ({ page, expect }: StepContext, name: string): Promise
 
 /** Parts are picked up and dropped, not only mated by form: dragging moves the part and not the
  * camera, an anchored part stays put and is marked, a part dragged to another snaps and mates, and two
- * clicked faces mate and turn the part to fit. Each mate is one step to Undo. */
+ * clicked faces or edges mate and turn the part to fit. The joint is offered at the pointer in words,
+ * and its range is set by dragging it to each end stop. Each mate is one step to Undo. */
 export const dragMates = (id: string, assembly: string, [anchored, moving]: [LinkSpec, LinkSpec]): Step => ({
   id: `${id}.drag-mates`,
-  title: `Drag ${moving.name} and it moves, not the camera; anchor ${anchored.name}; snap or click faces and they mate, in one Undo`,
+  title: `Drag ${moving.name} and it moves, not the camera; anchor ${anchored.name}; drop, or click faces or edges, and they join in one Undo; drag the joint to its end stops`,
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
@@ -2331,18 +2332,32 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     // Drag it toward the anchored part, side to side with a gap between them: the faces snap, and releasing mates them.
     const pixelsPerMm = (movingFirst[0] - anchoredFirst[0]) / ((anchored.size[0] + moving.size[0]) / 2 + 20);
     await drag(movingFirst, [-20 * pixelsPerMm, 0]);
+    await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
+    // What was made is said where the part was let go, with the other thing it could be.
+    const chip = page.getByRole('group', { name: 'Joint' });
+    await expect(chip.getByRole('status')).toHaveText(`${moving.name} rests on ${anchored.name}`);
+    await expect(chip.getByRole('radio', { name: 'Rests on' })).toBeFocused();
     const made = (await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ });
-    await expect(made).toContainText(`${moving.name} rests on ${anchored.name}`);
+    await expect(made).toContainText(`${moving.name} slides and turns on ${anchored.name}`);
     // The row, by keyboard, shows the pair in the view.
     await made.focus();
-    await expect(page.getByRole('status', { name: 'Relationship' })).toHaveText(`${moving.name} rests on ${anchored.name}`);
-    await expect(viewport).toHaveAttribute('data-relation-parts', '2');
+    const caption = page.getByRole('status', { name: 'Relationship' });
+    await expect(caption.locator('strong')).toHaveText(`${moving.name} slides and turns on ${anchored.name}`);
+    await expect(caption.locator('span')).toHaveText(`Drag ${moving.name} to try it. Undo takes it back.`);
+    // Resting on the face it can still move, so only the dropped part is tinted, with what is left free.
+    await expect(viewport).toHaveAttribute('data-relation-parts', '1');
+    await expect(viewport).toHaveAttribute('data-relation-freedom', 'tx ty rz');
     await expect(viewport).toHaveAttribute('data-relation-links', '1');
+    await chip.getByRole('radio', { name: 'Rests on' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(chip.getByRole('status')).toHaveText(`${moving.name} is fixed to ${anchored.name}`);
+    await expect((await featureTree(page)).getByRole('button', { name: /^Fastened 1\b/ })).toBeVisible();
     const snapped = await worldCenter(context, moving.name);
     expect(snapped, `${moving.name} sits against ${anchored.name}`).not.toBe(movingBefore);
     expect(await worldCenter(context, anchored.name)).toBe(anchoredBefore);
     await documentCommand(page, 'Undo').click();
-    await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeHidden();
+    await expect((await featureTree(page)).getByRole('button', { name: /^(Planar|Fastened) 1\b/ })).toBeHidden();
+    await expect(chip).toBeHidden();
     expect(await worldCenter(context, moving.name), 'one Undo takes the mate and the move back').toBe(movingBefore);
 
     // Click a face on each part: the part turns to fit.
@@ -2355,6 +2370,36 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     await expect((await featureTree(page)).getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
     expect(await worldCenter(context, moving.name), `${moving.name} turned and moved to fit`).not.toBe(movingBefore);
     await documentCommand(page, 'Undo').click();
+    expect(await worldCenter(context, moving.name)).toBe(movingBefore);
+
+    // Click the edges that face each other: the part slides along them, with no axis to choose from a list.
+    await documentCommand(page, 'Mate').click();
+    await page.mouse.click(movingFirst[0] - (moving.size[0] / 2) * pixelsPerMm, movingFirst[1]);
+    await expect(form).toContainText('An edge');
+    await page.mouse.click(anchoredFirst[0] + (anchored.size[0] / 2) * pixelsPerMm, anchoredFirst[1]);
+    await expect(chip.getByRole('status')).toHaveText(`${moving.name} slides along the edge of ${anchored.name}`);
+    await expect((await featureTree(page)).getByRole('button', { name: /^Slider 1\b/ })).toBeVisible();
+
+    // Its range is set by dragging it to one end and then the other, and both are drawn.
+    await chip.getByRole('button', { name: 'Set range by dragging' }).click();
+    const range = page.getByRole('group', { name: 'Joint range' });
+    await expect(range.getByRole('status')).toHaveText(`Drag ${moving.name} to one end stop and let go.`);
+    const joinedAt = await screenAt(moving.name);
+    await drag(joinedAt, [0, -25 * pixelsPerMm]);
+    await expect(range.getByRole('status')).toContainText('Now drag');
+    await expect(viewport).toHaveAttribute('data-ghosts', '1');
+    await drag(await screenAt(moving.name), [0, 45 * pixelsPerMm]);
+    await expect(range.getByRole('status')).toContainText(/^Slider 1 goes from -?[\d.]+ mm to -?[\d.]+ mm\.$/);
+    await expect(viewport).toHaveAttribute('data-ghosts', '2');
+    const travel = page.getByRole('slider', { name: 'Travel slider' });
+    const [low, high] = [Number(await travel.getAttribute('min')), Number(await travel.getAttribute('max'))];
+    expect(Math.abs(high - low - 45), 'the stops are 45 mm apart').toBeLessThan(2);
+    await range.getByRole('button', { name: 'Done' }).click();
+    await expect(viewport).not.toHaveAttribute('data-ghosts');
+    // The range is one step, and the joint another.
+    await documentCommand(page, 'Undo').click();
+    await documentCommand(page, 'Undo').click();
+    await expect((await featureTree(page)).getByRole('button', { name: /^Slider 1\b/ })).toBeHidden();
     expect(await worldCenter(context, moving.name)).toBe(movingBefore);
 
     await saveDocumentNamed(context, assembly);

@@ -1159,6 +1159,18 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
   /* Under the open tree, and at the foot of the view, clear of the view cube. */
   .relation-chip { z-index: 3; top: auto; bottom: 96px; left: auto; right: 8px; transform: none; max-width: min(236px, calc(100% - 16px)); }
 }
+/* The joint just made, at the pointer, and the range being dragged for one. */
+.joint-chip { position: absolute; z-index: 6; display: grid; gap: 6px; width: max-content; max-width: min(400px, calc(100% - 16px)); padding: 8px 10px; border: 1px solid #17a673; border-radius: 8px; background: #fbfcfd; box-shadow: 0 8px 24px #1b2a3b33; animation: joint-arrive 140ms ease-out; }
+.precision-app .joint-chip-text { color: var(--pw-graphite); font-weight: 700; overflow-wrap: anywhere; }
+.joint-chip-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.precision-app .joint-chip-choices button { border-color: var(--pw-line); background: white; }
+.precision-app .joint-chip-choices button[aria-checked="true"] { border-color: #174f8a; background: #dce8f4; color: #174f8a; font-weight: 600; }
+.precision-app .joint-chip-hint { color: var(--pw-muted); font-size: 12px; }
+.joint-chip-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--pw-line); padding-top: 6px; }
+.precision-app .joint-chip button:focus-visible, .precision-app .range-bar button:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 1px; }
+.range-bar { position: absolute; top: 10px; left: 50%; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; width: max-content; max-width: calc(100% - 16px); transform: translateX(-50%); padding: 4px 6px 4px 12px; border: 1px solid #2f7fd8; border-radius: 8px; background: #f2f7fd; color: #174f8a; font-weight: 600; box-shadow: 0 4px 12px #1b2a3b22; }
+@keyframes joint-arrive { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .joint-chip { animation: none; } }
 .mate-pick { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid #b9c7d6; border-radius: 8px; background: #f2f6fa; }
 .mate-pick p { margin: 0; font-size: 13px; line-height: 1.4; }
 .mate-pick button { justify-self: start; }
