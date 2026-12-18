@@ -41,14 +41,20 @@ export function baseFeature(part: PartDocument): SolidFeature | null {
 export interface Extent { min: Vec3; max: Vec3; centroid: Vec3 }
 
 /** The box one boss reaches, worked out from its sketch. Null when the sketch is on a face
- * only the kernel can place. */
+ * only the kernel can place, or when its sketch no longer forms the sweep, such as a profile
+ * edited across the axis it turns about. */
 export function sweptExtent(part: PartDocument, feature: SweptFeature): Extent | null {
   const sketch = part.features.find(item => item.id === feature.sketchId);
   const frame = sketch?.kind === 'sketch' ? sketchFrame(part, sketch) : null;
   if (sketch?.kind !== 'sketch' || !frame) return null;
-  const points: ArrayLike<number> = feature.kind === 'extrude'
-    ? closedProfile(profileOf(sketch)).points.flatMap(uv => [...framePoint(frame, uv), ...framePoint(frame, uv, feature.depthMm)])
-    : revolveSweep(sketch, frame, revolveAxis(sketch, feature.axisId, frame), feature.angleDeg).positions;
+  let points: ArrayLike<number>;
+  try {
+    points = feature.kind === 'extrude'
+      ? closedProfile(profileOf(sketch)).points.flatMap(uv => [...framePoint(frame, uv), ...framePoint(frame, uv, feature.depthMm)])
+      : revolveSweep(sketch, frame, revolveAxis(sketch, feature.axisId, frame), feature.angleDeg).positions;
+  } catch {
+    return null;
+  }
   return extentOf(points);
 }
 
