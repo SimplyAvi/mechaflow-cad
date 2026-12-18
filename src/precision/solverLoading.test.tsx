@@ -39,7 +39,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPoses() {}
   setJoint() {}
   setMatePicking() {}
-  setPinning() {} setPin() {}
+  setPlacing() {} aimClient() { return null; } setPinning() {} setPin() {}
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
   setStudyMarks() {}

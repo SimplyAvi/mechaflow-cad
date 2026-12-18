@@ -5,7 +5,7 @@ import { massRollUp, partMassKg, partWeight } from './massProperties';
 import { estimatePrint, setProcess, setSetup } from './printing';
 import { filamentMm3, FDM_SHELL_MM } from './printedMaterial';
 import { solidToCheck, type CheckedSolid } from './findings';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 /** 100 × 100 × 10 mm, so 100 cm³ and 240 cm² of surface. */
 const SIZE: [number, number, number] = [100, 100, 10];

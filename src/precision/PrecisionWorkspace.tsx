@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { starterBrief, withRequirement } from '../intent/brief';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
@@ -115,6 +115,9 @@ import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
+import { PlacementBar } from './PlacementBar';
+import { nodeChoiceSource, PART_DRAG, type PlaceSource } from './placeSources';
+import { nodeInstanceId } from '../library/breakdown';
 import { componentBounds } from './useAssembly';
 import { UnitsProvider } from '../units/UnitsContext';
 import { DEFAULT_UNIT_SYSTEM, unitsFor, type UnitSystem } from '../units/units';
@@ -238,7 +241,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const quantities = unitsFor(system);
   const modeling = useModeling(documents, createKernel, library.view, system);
   const activeId = modeling.document?.id ?? '';
-  const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
+  const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted, placement } = modeling;
+  const carried = placement.carried;
   const drafted = modeling.editor.draft;
   // Set while the kernel still builds the solid too, so a click then is the tool's and not a selection.
   // A new sketch takes its datum planes meanwhile, and faces once they are known.
@@ -423,11 +427,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // A drafted extrusion is drawn like a proposal: see-through, and never picked.
   const drafting = modeling.depthPreview?.solids ?? [];
   const shown = proposed.length || drafting.length ? [...solids, ...drafting, ...proposed] : solids;
+  // A part still in hand is not the model yet: the camera and what counts as content leave it out.
+  const settled = shown.filter(part => !part.carried);
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
   // by its megabytes of mesh.
-  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
+  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost, carried: part.carried })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
   const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
   const jointKey = JSON.stringify(assembling.marker(modeling.selection));
   const wiringKey = JSON.stringify(wiringOverlay);
@@ -437,18 +443,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const sketchKey = JSON.stringify(presentation);
   // How the part or mate looked at relates to the rest. Not while the parts are off their joints, show a
   // result, or clicks are choosing something else.
-  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating
+  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating && !carried
     ? relationOf(assembling.shown, assembling.related, modeling.units) : null;
   const relationKey = JSON.stringify(relation && { moves: relation.moves, freedom: relation.freedom, links: relation.links } satisfies RelationView);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
   const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.planeId,
-    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), shown.length > 0, Boolean(modeling.sketch) && !part?.body]);
+    proposed.length > 0 || (part ? Boolean(part.body) : solids.some(solid => !solid.carried)), settled.length > 0, Boolean(modeling.sketch) && !part?.body]);
   // A face being sketched on for the first time is not part of the document yet.
   const sketchFrame = modeling.sessionFrame;
   const view: StandardView | Vec3 = sketchFrame ? planeView(sketchFrame) : 'isometric';
-  const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  const hasContent = settled.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -552,6 +558,15 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onDragEnd = useEffectEvent(assembling.dragEnd);
   const onHover = useEffectEvent(assembling.hover);
   const onMatePick = useEffectEvent(assembling.pickMate);
+  /** The empty assembly a part was just pointed into, so the camera does not jump from where it was put. */
+  const pointedInto = useRef<string | null>(null);
+  const dropAt = (aim?: Parameters<typeof placement.drop>[0]) => {
+    if (assembling.assembly && !assembling.assembly.instances.length) pointedInto.current = assembling.assembly.id;
+    placement.drop(aim);
+    focusViewport();
+  };
+  const onPlaceAim = useEffectEvent(placement.aim);
+  const onPlaceDrop = useEffectEvent(dropAt);
   const onPin = useEffectEvent((found: { instanceId: string; at: Vec3; normal: Vec3 }) => {
     if (!wired) return;
     setPin({ docId: wired.id, ...found });
@@ -583,6 +598,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: (commit, at) => onDragEnd(commit, at),
         onHover: id => onHover(id), onMatePick: (target, at) => onMatePick(target, at), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
+        onPlaceAim: aim => onPlaceAim(aim), onPlaceDrop: aim => onPlaceDrop(aim),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -619,6 +635,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     poseSolids();
   }, [poseKey]);
+
+  // After the two above, so the part in hand is in the scene.
+  const showPlacing = useEffectEvent(() => scene.current?.setPlacing(carried && { id: carried.instanceId, turn: carried.turn, snap: carried.snap, aimed: carried.aimed }));
+  const snapKey = carried?.snap && [carried.snap.moving, carried.snap.base].map(target => `${target.instanceId}:${target.triangles[0]}`).join();
+  const placingKey = carried ? `${carried.instanceId}|${carried.turn.join()}|${snapKey}` : 'off';
+  useEffect(() => {
+    showPlacing();
+  }, [placingKey, solidKey]);
 
   useEffect(() => {
     scene.current?.setJoint(JSON.parse(jointKey));
@@ -685,7 +709,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Components arriving or being brought together can end up out of view. Opening a document
   // is framed above; only changes to the one on screen are followed here.
   const assemblyId = assembling.assembly?.id;
-  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${shown.length}`;
+  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${settled.length}`;
   const lastLayout = useRef({ assemblyId, layout });
   useEffect(() => {
     const last = lastLayout.current;
@@ -695,6 +719,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   // After the two effects above, so Fit sees what is now on screen.
   useEffect(() => {
+    if (pointedInto.current && pointedInto.current === activeDocument?.id) { pointedInto.current = null; return; }
     if (hasContent) scene.current?.setView(view);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the camera follows the step, not the content.
   }, [frameKey]);
@@ -710,6 +735,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [highlighted, modeling.element, dimension, solidKey, poseKey]);
 
   const focusViewport = () => canvas.current?.focus({ preventScroll: true });
+  // The keyboard's next step is in the view, not where the part was asked for.
+  const inHand = carried?.via === 'insert' ? carried.key : null;
+  useEffect(() => {
+    if (inHand) focusViewport();
+  }, [inHand]);
   const stopMotion = () => { assembling.stopMotion(); focusViewport(); };
   const toggleMotion = () => {
     if (assembling.motion) { stopMotion(); return; }
@@ -787,6 +817,87 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (opener?.isConnected) opener.focus();
     else focusViewport();
   };
+  /** Put a part on the cursor. Without an assembly on screen, one is started to take it. */
+  const takeInHand = (source: PlaceSource) => {
+    // On a small screen a panel would cover the view the part is to be put in.
+    if (!roomForTree()) { setSide(null); setTreeOpen(false); }
+    modeling.place(source);
+  };
+  /** What is being dragged toward the view from a panel. */
+  const dragged = useRef<PlaceSource | null>(null);
+  const [receiving, setReceiving] = useState<PlaceSource | null>(null);
+  const stopReceiving = () => {
+    setReceiving(null);
+    if (carried?.via === 'drag') placement.abandon();
+  };
+  const dragPart = (source: PlaceSource | null) => {
+    dragged.current = source;
+    if (!source) stopReceiving();
+  };
+  const takes = (event: DragEvent) => !sketching && dragged.current !== null && event.dataTransfer.types.includes(PART_DRAG);
+  const dragOver = (event: DragEvent) => {
+    if (!takes(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setReceiving(dragged.current);
+    if (!assembling.assembly) return;
+    if (carried?.via !== 'drag') modeling.place(dragged.current!, 'drag');
+    else scene.current?.aimClient(event.clientX, event.clientY, !event.altKey);
+  };
+  const dragLeave = (event: DragEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stopReceiving();
+  };
+  const drop = (event: DragEvent) => {
+    if (!takes(event)) return;
+    event.preventDefault();
+    const source = dragged.current!;
+    dragged.current = null;
+    setReceiving(null);
+    if (assembling.assembly) {
+      if (carried?.via !== 'drag') return;
+      dropAt(scene.current?.aimClient(event.clientX, event.clientY, !event.altKey) ?? undefined);
+      // The node has its part, so the panel stops asking for one.
+      if (source.keepsSelection) { setChoosing(null); closeParts(); }
+      return;
+    }
+    // Nothing to point into: the assembly the drop starts takes the part at its origin.
+    let added = '';
+    modeling.attempt(() => documents.startAssembly(blank => {
+      const made = source.build(blank);
+      added = made.instanceId;
+      return made.assembly;
+    }, source.label, `Started an assembly with ${source.name}. Save to keep it.`));
+    if (added) modeling.select({ kind: 'solid', id: added });
+    focusViewport();
+  };
+  /** The keys of a part in hand, taken before anything else would read them. */
+  const onPlacingKey = useEffectEvent((event: KeyboardEvent) => {
+    if (carried?.via !== 'insert' || covered || window.document.querySelector('dialog[open]')) return;
+    const target = event.target as HTMLElement;
+    const inView = target === canvas.current || target === window.document.body;
+    const inBar = Boolean(target.closest?.('.placement-bar'));
+    const run = (step: () => void) => { event.preventDefault(); event.stopPropagation(); step(); };
+    // A field elsewhere, such as the parts search, keeps its own Escape.
+    if (event.key === 'Escape') {
+      if (inBar || !isTextEntry(target)) run(() => { placement.dropAtOrigin(); focusViewport(); });
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || isTextEntry(target) || !(inView || inBar)) return;
+    const axis = (['x', 'y', 'z'] as const).find(item => item === event.key.toLowerCase());
+    if (axis) { if (singleKeys) run(() => placement.turn(axis, event.shiftKey ? -1 : 1)); return; }
+    if (event.key === 'Delete' || event.key === 'Backspace') { run(() => { placement.abandon(); focusViewport(); }); return; }
+    // A focused button keeps its own Enter; arrows move the part only from the view.
+    if (!inView) return;
+    const step = event.shiftKey ? 1 : 10;
+    const nudges: Record<string, Vec3> = { ArrowLeft: [-step, 0, 0], ArrowRight: [step, 0, 0], ArrowUp: [0, step, 0], ArrowDown: [0, -step, 0], PageUp: [0, 0, step], PageDown: [0, 0, -step] };
+    if (nudges[event.key]) run(() => placement.nudge(nudges[event.key]));
+    else if (event.key === 'Enter') run(() => placement.drop());
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onPlacingKey(event);
+    window.addEventListener('keydown', listen, true);
+    return () => window.removeEventListener('keydown', listen, true);
+  }, []);
   const openParts = (view: PartsView = partsView, choice: Choosing | null = null) => {
     if (!partsOpen) partsOpener.current = window.document.activeElement as HTMLElement | null;
     setChoosing(choice);
@@ -802,7 +913,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const applyChoice = (itemId: string) => {
     if (activeDocument?.kind !== 'assembly' || !choice) return;
-    documents.apply(choosePart(activeDocument, choice.nodeId, itemId, library.projectPart(LIBRARY_ID, itemId)), 'Choose standard part', `${itemById(itemId)!.name} is now the part for ${choice.name}.`);
+    const name = itemById(itemId)!.name, pinned = library.projectPart(LIBRARY_ID, itemId);
+    // A node not yet placed has its part put where the user points; a placed one keeps its place.
+    const placed = activeDocument.instances.some(instance => instance.id === nodeInstanceId(choice.nodeId));
+    if (!placed) takeInHand(nodeChoiceSource(choice.nodeId, choice.name, itemId, name, pinned));
+    else documents.apply(choosePart(activeDocument, choice.nodeId, itemId, pinned), 'Choose standard part', `${name} is now the part for ${choice.name}.`);
     setChoosing(null);
     closeParts();
   };
@@ -879,6 +994,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
 
   const toggleExploded = () => {
+    placement.cancel();
     assembling.stopMotion();
     scene.current?.setExploded(!exploded);
     setExploded(!exploded);
@@ -1313,6 +1429,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // The filter outlives a document, but its bar is hidden until there is something to pick.
   const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[solids.length ? modeling.filter : 'body'];
   const instructions = error ? '3D view unavailable'
+    : carried?.via === 'drag' ? 'Drop to place · Point at a face or hole to mate · Alt places without mating'
+    : carried ? 'Click to place · Point at a face or hole to mate · Alt places without mating · X, Y, Z turn · Arrows nudge · Escape puts it at the origin'
     : presentation.mode === 'pick-plane' ? modeling.choosingFace ? 'Click a datum plane or a flat face of the solid · Drag to orbit' : 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? modeling.tool === 'select' ? 'Click geometry to select it · Drag blue geometry to move it · Escape steps back · Drag the background to orbit'
@@ -1365,7 +1483,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {sketching ? <SketchBrowser modeling={modeling} /> : dock === 'project' ? <ProjectBrowser library={library} documents={documents}
           project={projects.active} locked={sketching} exportBlocked={unsaved.has(id) && 'Save your documents before exporting.'}
           onExport={() => void projects.exportBundle(projects.active!, downloadBundle)} onImport={file => void projects.importBundle(file)}
-          onReview={reviewUpdates} /> : <>
+          onReview={reviewUpdates} onDragPart={dragPart} /> : <>
           <DocumentCard documents={documents} home={backToDesign} rebuilt={assembling.rebuilt} size={checkedPart?.state === 'checked' ? checkedPart.size : null} setupOpen={Boolean(setupPart)} onProcessSetup={() => setupPart ? closeSetup() : openSetup()}
             printOpen={Boolean(exported)} onPrintFile={() => exported ? closeSetup() : openPrintFile()}
             onRecommend={sketching ? undefined : recommendFabrication}
@@ -1391,7 +1509,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             </>} />
         </>}
       </aside>}
-      <div className="precision-viewport">
+      <div className={`precision-viewport${receiving ? ' is-receiving' : ''}`} onDragEnter={dragOver} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
         <canvas
           ref={canvas}
           className="precision-canvas"
@@ -1404,13 +1522,17 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         />
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
-        {assembling.snapping && <p className="snap-chip" role="status" aria-label="Mate preview">{assembling.snapping}</p>}
+        {(carried?.snapping ?? assembling.snapping) && <p className="snap-chip" role="status" aria-label="Mate preview">{carried?.snapping ?? assembling.snapping}</p>}
         {relation && !assembling.snapping && !assembling.ranging && !error && <p className="relation-chip" role="status" aria-label="Relationship">
           <strong>{relation.text}</strong>{relation.hint && <span>{relation.hint}</span>}
         </p>}
         {assembling.joined && !error && <JointChip assembling={assembling} onUndo={() => { documents.undo(); focusViewport(); }}
           onClose={() => { assembling.closeJoin(); focusViewport(); }} />}
         {assembling.ranging && !error && <RangeBar assembling={assembling} units={units} onClose={() => { assembling.cancelRange(); focusViewport(); }} />}
+        {receiving && <p className="drop-hint" data-workspace-overlay="true">{assembling.assembly ? `Drop to place ${receiving.name}` : `Drop to start an assembly with ${receiving.name}`}</p>}
+        {carried?.via === 'insert' && <PlacementBar carried={carried} unit={units} onTurn={placement.turn} onMove={placement.moveTo}
+          onPlace={() => { placement.drop(); focusViewport(); }} onOrigin={() => { placement.dropAtOrigin(); focusViewport(); }}
+          onCancel={() => { placement.abandon(); focusViewport(); }} />}
         {menu && assembling.assembly?.instances.some(item => item.id === menu.id) && (() => {
           const assembly = assembling.assembly!, instance = assembly.instances.find(item => item.id === menu.id)!;
           return <ComponentMenu name={instance.name} anchored={instance.grounded} anchorProblem={anchorRefusal(assembly, instance.id)} at={menu.at}
@@ -1443,7 +1565,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !shown.length && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
             <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
@@ -1494,7 +1616,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}
         {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} />}
-        {node && !modeling.panel && design && <NodeInspector documents={documents} document={design} entry={node}
+        {node && !modeling.panel && !carried && design && <NodeInspector documents={documents} document={design} entry={node}
           model={nodePart} assembling={assembling} onChoose={chooseFor}
           onOpenPart={() => openNodePart(nodePart!)}
           onSelectComponent={instanceId => { modeling.select({ kind: 'solid', id: instanceId }); focusViewport(); }}
@@ -1511,7 +1633,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
-        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews}
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onPlace={takeInHand} onDragPart={dragPart}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}

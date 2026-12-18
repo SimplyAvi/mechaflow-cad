@@ -5,7 +5,7 @@ import { statedNeeds } from '../checks/needs';
 import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
 import { addMate } from '../precision/mates';
 import { setMateCoupling } from '../precision/motion';
-import { insertComponent } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { UnitsProvider } from '../units/UnitsContext';
 import { GripSection } from './GripCheck';
 import { GRIP_CHECK, gripCheckOf, type GripCheck } from './gripForce';

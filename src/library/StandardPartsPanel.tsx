@@ -13,7 +13,9 @@ import {
 } from './catalog';
 import { harnessBill } from '../precision/harness';
 import { removeInstance } from '../precision/mates';
-import { insertItem, insertLibraryPart, isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import { isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import { dragsPart, libraryItemSource, nodeChoiceSource, ownPartSource, type PlaceSource } from '../precision/placeSources';
+import { nodeInstanceId } from './breakdown';
 import { DriverCoolingSection } from './DriverCooling';
 import { setDriverCooling, type Cooling } from './driverCheck';
 import { gripperOf } from '../precision/grasp';
@@ -48,6 +50,10 @@ interface Props {
   selectedId: string | null;
   onSelect: (instanceId: string) => void;
   onClose: () => void;
+  /** Take a part in hand, to be put where the user points. */
+  onPlace: (source: PlaceSource) => void;
+  /** A part is being dragged toward the view, or no longer is. */
+  onDragPart: (source: PlaceSource | null) => void;
   /** A sketch is open, so the document cannot be changed. */
   locked: boolean;
   /** The system tree node a part is being chosen for, if any. */
@@ -188,10 +194,12 @@ function Filters({ fields, onChange, active }: { fields: FilterFields; onChange:
   </details>;
 }
 
-function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, onInsert, onBrowse }: {
+function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, onInsert, onBrowse, dragging }: {
   assembly: AssemblyDocument | null; request: number; ask: { category: Category; request: number } | null; locked: boolean; choosing: Choosing | null;
   heldVersion: (itemId: string) => string | undefined;
   onInsert: (item: LibraryItem, count: number) => void; onBrowse: () => void;
+  /** What makes an item's option draggable into the view, if it is. */
+  dragging: (item: LibraryItem) => ReturnType<typeof dragsPart> | undefined;
 }) {
   const id = useId();
   const units = useUnits();
@@ -291,7 +299,7 @@ function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, on
     </div>
     {results.length ? <ul ref={list} id={`${id}-list`} className={`parts-list is-${layout}`} role="listbox" aria-label="Parts" onKeyDown={onKey}>
       {results.map(entry => <li key={entry.itemId} role="option" data-item={entry.itemId} aria-selected={entry === item}
-        tabIndex={entry.itemId === tabStop ? 0 : -1} title={layout === 'pictures' ? entry.name : undefined} onClick={() => choose(entry)}>
+        tabIndex={entry.itemId === tabStop ? 0 : -1} title={layout === 'pictures' ? entry.name : undefined} onClick={() => choose(entry)} {...dragging(entry)}>
         <PartThumbnail item={entry} />
         <span className="parts-text">
           <span className="parts-name">{entry.name}</span>
@@ -553,7 +561,7 @@ function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocum
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews }: Props) {
+export function StandardPartsPanel({ documents, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews, onPlace, onDragPart }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
@@ -572,31 +580,22 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
   };
   const panel = useRef<HTMLElement>(null);
 
+  const itemSource = (item: LibraryItem, count: number) => libraryItemSource(item.itemId, item.name, count, library.projectPart(LIBRARY_ID, item.itemId));
   const insert = (item: LibraryItem, count: number) => {
     if (choosing) {
       onChoose(item.itemId);
       return;
     }
-    place(count === 1 ? item.name : `${count} × ${item.name}`, target => insertItem(target, item.itemId, count, library.projectPart(LIBRARY_ID, item.itemId)));
+    onPlace(itemSource(item, count));
   };
-  const insertOwn = (record: UserRecord) => place(record.name, target => insertLibraryPart(target, library.partFor(record)));
-  const place = (what: string, build: (target: AssemblyDocument) => AssemblyDocument) => {
-    const added = (next: AssemblyDocument) => next.instances[next.instances.length - 1].id;
-    if (assembly) {
-      const next = build(assembly);
-      documents.apply(next, 'Insert part', `Inserted ${what}.`);
-      onSelect(added(next));
-    } else {
-      let id = '';
-      documents.startAssembly(blank => {
-        const next = build(blank);
-        id = added(next);
-        return next;
-      }, 'Insert part', `Started an assembly with ${what}. Save to keep it.`);
-      onSelect(id);
-    }
+  const insertOwn = (record: UserRecord) => onPlace(ownPartSource(library.partFor(record)));
+  /** What dragging an item would place, or null where a drag has nothing to add: a node already placed keeps its place. */
+  const dragSource = (item: LibraryItem): (() => PlaceSource) | null => {
+    if (locked) return null;
+    if (!choosing) return () => itemSource(item, 1);
+    if (assembly?.instances.some(instance => instance.id === nodeInstanceId(choosing.nodeId))) return null;
+    return () => nodeChoiceSource(choosing.nodeId, choosing.name, item.itemId, item.name, library.projectPart(LIBRARY_ID, item.itemId));
   };
-
   const demand = (entry: Placed, value: InstanceDemand | null) => {
     const next = setDemand(assembly!, entry.instance.id, value);
     documents.apply(next, 'Selection check', entry.item ? `${entry.instance.name}: ${verdictLabels[checkSelection(entry.item, value ?? undefined).verdict].toLowerCase()}.` : '');
@@ -655,9 +654,11 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
       </div>}
       <div className="parts-tier-body" hidden={shownTier !== 'standard'}>
         <p className="parts-shared">Shared by every project · read-only</p>
-        <LibraryView assembly={assembly} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onBrowse={onBrowse} />
+        <LibraryView assembly={assembly} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onBrowse={onBrowse}
+          dragging={item => { const source = dragSource(item); return source ? dragsPart(source, onDragPart) : undefined; }} />
       </div>
-      {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn} />}
+      {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn}
+        dragging={record => locked ? undefined : dragsPart(() => ownPartSource(library.partFor(record)), onDragPart)} />}
     </div>
     {view === 'check' && (placed.length
       ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onCool={cool} onGrip={grip} onRemove={remove} onChangeScrews={onChangeScrews} />

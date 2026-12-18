@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { insertFromDialog } from '../test/placing';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
@@ -13,14 +14,14 @@ import type { DragJoint } from './jointDrag';
 import { addMate, type JointValues } from './mates';
 
 const spies = vi.hoisted(() => ({
-  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(), setGhosts: vi.fn(),
+  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(), setGhosts: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setSelected = spies.setSelected;
   setPoses = spies.setPoses;
   setParts = spies.setParts;
-  setMatePicking = spies.setMatePicking;
+  setMatePicking = spies.setMatePicking; setPlacing = spies.setPlacing; aimClient = spies.aimClient;
   setPinning() {} setPin() {}
   setJoint() {}
   setCenterOfMass() {} setGraspPoint() {}
@@ -66,10 +67,9 @@ async function workspace() {
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
   command('New assembly');
   command('Insert component');
-  const dialog = within(screen.getByRole('dialog', { name: 'Insert a component' }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Base/ }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Link/ }));
-  fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  insertFromDialog(/^Base/);
+  command('Insert component');
+  insertFromDialog(/^Link/, 120);
   fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
   const linkId = spies.setSelected.mock.lastCall![0] as string;
   const poses = spies.setPoses.mock.lastCall![0] as { id: string }[];
@@ -348,6 +348,33 @@ describe('dragging and mating parts', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
     expect(linkAt(linkId)).toEqual(start);
+  });
+
+  it('puts the joint chip and a half-set range away when a part is taken in hand, and the part away when a range is started', async () => {
+    const { linkId, baseId } = await workspace();
+    const take = () => {
+      command('Insert component');
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Insert a component' })).getByRole('button', { name: /^Link/ }));
+    };
+    const inHand = () => screen.queryByRole('region', { name: /^Placing / });
+    command('Mate');
+    const targets = worldTargets();
+    const front = (id: string, up: 1 | -1) => targets.find(item => item.instanceId === id && item.kind === 'edge'
+      && Math.abs(item.direction[0]) > 0.99 && item.normals.some(n => n[1] < -0.9) && item.normals.some(n => n[2] * up > 0.9))!;
+    act(() => events().onMatePick(front(linkId, -1), { x: 10, y: 10 }));
+    act(() => events().onMatePick(front(baseId, 1), { x: 20, y: 20 }));
+    expect(screen.getByRole('group', { name: 'Joint' })).toBeVisible();
+    take();
+    expect(inHand()).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Joint' })).not.toBeInTheDocument();
+
+    fireEvent.click(tree().getByRole('button', { name: /^Slider 1/ }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Selected mate' })).getByRole('button', { name: 'Set range by dragging' }));
+    expect(screen.getByRole('group', { name: 'Joint range' })).toBeVisible();
+    expect(inHand()).not.toBeInTheDocument();
+    take();
+    expect(inHand()).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
   });
 
   it('names the stop a turning part goes to when its stops are across the circle, and none when it was inside them', async () => {

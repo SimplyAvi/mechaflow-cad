@@ -5,7 +5,7 @@ import materials from '../../schema/materials.json';
 import { statedNeeds } from '../checks/needs';
 import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
 import { addMate } from '../precision/mates';
-import { insertComponent } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { UnitsProvider } from '../units/UnitsContext';
 import { itemById } from './catalog';
 import { MotorDriveSection } from './MotorDrive';

@@ -13,7 +13,7 @@ import { SavedDocuments } from './savedDocuments';
 import { acceptableIds, proposeSystemTree } from './systemTree';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setSelected() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setGhosts() {} setWiring() {} setParts() {} setPicking() {}
+  setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setGhosts() {} setWiring() {} setParts() {} setPicking() {}
   setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
   pin() { return () => {}; }
 } }));

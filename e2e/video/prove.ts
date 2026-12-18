@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { assemblySummary, component, documentCommand, featureTree, nodePanel, openCoordinates, openExactValues, ribbonTab, saveDocumentNamed, showTab, systemTree, treeNode } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, featureTree, nodePanel, openCoordinates, openExactValues, placeInHand, ribbonTab, saveDocumentNamed, showTab, systemTree, treeNode } from '../journeys/shared';
 import { assembly } from './design';
 import { beat, outputDirectory, recording, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
@@ -59,10 +59,19 @@ const modelBar = async (context: StepContext, name: string, [length, width, dept
   await backToDesign(page);
 };
 
-const place = async (context: StepContext, name: string): Promise<void> => {
+/** Puts down the part in hand with its origin at this X, so each one the film places stands clear of the others. */
+export const putDown = async (page: Page, x: number): Promise<void> => {
+  await page.getByRole('region', { name: /^Placing / }).waitFor();
+  await beat(page, 600);
+  await placeInHand(page, x);
+};
+
+/** Places a modeled part of the plan at this X, in millimeters. */
+const place = async (context: StepContext, name: string, x: number): Promise<void> => {
   const { page, expect } = context;
   await (await treeNode(page, name)).click();
   await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+  await putDown(page, x);
   await expect(await component(page, name)).toBeVisible();
   await beat(page);
 };
@@ -387,11 +396,11 @@ export const prove: Actions = {
       const { page } = context;
       await backToDesign(page);
       quicken(true);
-      await place(context, 'Base plate');
+      await place(context, 'Base plate', 0);
       await modelBar(context, 'Upper arm link', [200, 40, 20]);
-      await place(context, 'Upper arm link');
+      await place(context, 'Upper arm link', 120);
       await modelBar(context, 'Forearm link', [160, 30, 16]);
-      await place(context, 'Forearm link');
+      await place(context, 'Forearm link', 340);
       quicken(false);
       await savedNamed(context, assembly);
     },
@@ -511,6 +520,7 @@ export const prove: Actions = {
       await found.click();
       await said(page, 0.85);
       await parts.getByRole('button', { name: 'Use this part' }).click();
+      await putDown(page, 310);
     },
     check: async (context) => {
       await context.expect(await treeNode(context.page, 'Shoulder motor')).toContainText('Placed');
@@ -545,6 +555,7 @@ export const prove: Actions = {
       await chooseStandardPart(page, 'Elbow motor', 'stepper', /NEMA 17/);
       await said(page, 0.4);
       await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Use this part' }).click();
+      await putDown(page, 310);
       await beat(page);
       await joinFaces(page, ['Upper arm link', '+Z face'], ['Elbow motor', '\u2212Z face'], 'Fastened');
       await beat(page, 1500);
@@ -559,9 +570,9 @@ export const prove: Actions = {
   G1: {
     actions: async (context) => {
       quicken(true);
-      for (const [name, size] of gripperParts) {
+      for (const [index, [name, size]] of gripperParts.entries()) {
         await modelBar(context, name, size);
-        await place(context, name);
+        await place(context, name, 400 + index * 80);
       }
       quicken(false);
       await savedNamed(context, assembly);
@@ -576,6 +587,7 @@ export const prove: Actions = {
       await chooseStandardPart(page, 'Gripper actuator', 'servo', /SG92R/);
       await said(page, 0.6);
       await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Use this part' }).click();
+      await putDown(page, 800);
     },
     check: async (context) => {
       const { page, expect } = context;
@@ -806,6 +818,7 @@ export const prove: Actions = {
       // A node that has had a part chosen and then taken out offers to change it.
       await chooseStandardPart(page, 'Gripper actuator', 'MG996R', /MG996R/, 'Change standard part');
       await parts.getByRole('button', { name: 'Use this part' }).click();
+      await putDown(page, 800);
       await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
       await joinFaces(page, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
       const strong = await checkStandardPart(page, /^Gripper actuator/);

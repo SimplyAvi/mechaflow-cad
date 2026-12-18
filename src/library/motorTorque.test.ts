@@ -9,7 +9,8 @@ import { openDocument, saveDocument } from '../precision/documentFile';
 import { graspWorld, localPoint, setGraspPoint } from '../precision/grasp';
 import { newAssembly, newPart, type AssemblyDocument, type DesignBrief, type PartDocument } from '../precision/documents';
 import { addMate, jointFrame, mateTree } from '../precision/mates';
-import { componentBounds, insertComponent } from '../precision/useAssembly';
+import { componentBounds } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { METRIC, US_CUSTOMARY, type Units } from '../units/units';
 import { itemById } from './catalog';
 import {

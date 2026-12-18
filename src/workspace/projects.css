@@ -163,7 +163,7 @@
   .project-charter .charter-short { display: inline; }
 }
 /* A phone has no room beside the project's name: the sentence takes its own line. */
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .precision-header .project-charter { flex: 1 0 100%; }
   .precision-header .project-charter button.charter-chip { width: 100%; justify-content: space-between; min-height: 28px; padding: 2px 4px; }
   .precision-header .project-charter .charter-text { display: block; max-width: none; }

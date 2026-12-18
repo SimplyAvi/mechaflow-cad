@@ -49,6 +49,8 @@ import { atRisk } from './documentTab';
 import { featureFrom } from './featureDraft';
 import { edgeDistance, partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
+import { usePlacement, type PlaceVia } from './usePlacement';
+import type { PlaceSource } from './placeSources';
 import type { StudyFaces } from '../solver/spec';
 
 /** `element` narrows a selected solid to one of its faces or edges. */
@@ -267,6 +269,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const choosingFace = Boolean(base && session && !session.editing && !session.draft?.sketch.points.length && !session.draft?.pending.length);
   const sketch = part && (sketchesOf(part).find(item => selection?.kind === 'sketch' && item.id === selection.id) ?? openOne ?? sketchOf(part));
 
+  const placement = usePlacement(documents, { attempt, onPlaced: id => select({ kind: 'solid', id }), onAbandon: (owner, back) => documents.discardStarted(owner, back), locked: sketching });
+  // A part in hand is drawn, and built, as though it were already in the assembly.
+  const holding = placement.assembly;
+
   // Parts with cuts, holes or blends are rebuilt by the geometry kernel.
   const picking = editor.draft && editor.draft.kind !== 'cut' && editor.draft.kind !== 'revolve' ? editor.draft : null;
   // A study binds to named faces and process rules are checked on them, so those parts are built by the kernel too.
@@ -278,13 +284,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
         && (Boolean(used.manufacturing) || Boolean(document && (studyFor(document, instanceId) || studied === instanceId))));
     if (part && exact(part, null)) list.push({ id: part.id, part: kernelPart(part) });
     if (document?.kind === 'assembly') {
-      for (const instance of document.instances) {
-        const used = resolvePart(document, instance.reference);
+      const assembly = holding ?? document;
+      for (const instance of assembly.instances) {
+        const used = resolvePart(assembly, instance.reference);
         if (exact(used, instance.id) && !list.some(job => job.id === used.versionId)) list.push({ id: used.versionId, part: kernelPart(used) });
       }
     }
     return list;
-  }, [document, part, studied]);
+  }, [document, holding, part, studied]);
   // A connector sits on a face of the finished solid; an imported solid has no exact faces.
   const placing = connector.draft !== null && Boolean(base);
   const pickJob = useMemo(() => part && (picking || placing || choosingFace) ? { id: `${part.id}:pick`, part: picking ? partBefore(part, picking.id) : kernelPart(part) } : null, [part, picking?.id, picking?.kind, placing, choosingFace]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
@@ -388,15 +395,28 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     rebuilt,
     selectSolid: id => select(id ? { kind: 'solid', id } : null),
     selectMate: id => select(id ? { kind: 'mate', id } : null),
+    place: source => place(source),
+    cancelPlacement: placement.cancel,
   });
+  /** Take a part in hand. The view is cleared of what would be in its way. */
+  const place = (source: PlaceSource, via: PlaceVia = 'insert') => {
+    assembling.stopMotion();
+    assembling.cancelMate();
+    assembling.closeJoin();
+    assembling.cancelRange();
+    select(null);
+    placement.start(source, via);
+  };
   // A joint being dragged is shown before it is recorded.
-  const displayed = assembling.shown ?? document;
+  const displayed = holding ?? assembling.shown ?? document;
   const solids = useMemo(() => {
     if (!displayed) return [];
     // While a profile is drawn the solid would cover it: hide it, or ghost it to place a cut.
     if (sketching && !drawingOnSolid) return [];
     if (displayed.kind === 'part' && !editor.draft && !connector.draft && !sketching && !partVisibility(displayed).body) return [];
     const shown = documentSolids(displayed, rebuilt);
+    const inHand = placement.carried?.instanceId;
+    if (inHand) return shown.map(item => item.id === inHand ? { ...item, carried: true } : item);
     // Solid while its faces are there to be chosen, see-through once something is drawn over it.
     return sketching && session.draft ? shown.map(item => ({ ...item, ghost: true })) : shown;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exactKey stands for the kernel's solids.
@@ -1277,7 +1297,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     : selected?.id ?? null;
 
   return {
-    assembling, selectedMate, highlighted,
+    assembling, selectedMate, highlighted, placement, place,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
     studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid, evaluateAssembly: kernel.evaluateAssembly,
     /** Build a candidate solid without touching the document, to compare options. */
@@ -1299,7 +1319,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     planes, frames, polygon, setPolygon, startSketch, editSketch, editSketchOf, editDepth, pickPlane, pickFace, choosingFace, faceChoices, revolving, base, setPreviewPlane, point, click, closeProfile, remove, deletePicked, cancel, escape, finish,
     undo, redo, undoLabel, redoLabel,
     panel, openPanel, extrude, setVisible, setUnits,
-    problem, presentation, labels, dimension,
+    attempt, problem, presentation, labels, dimension,
   };
 }
 export type Modeling = ReturnType<typeof useModeling>;

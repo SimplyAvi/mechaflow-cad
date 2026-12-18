@@ -175,6 +175,8 @@ describe('sizing the fasteners of a joint', () => {
     floating.instances[0].grounded = false;
     expect(() => proposeFastenerSizing(floating)).toThrow('Anchor the component');
     const loose = insertItem(insertItem(newAssembly(), 'bearing-608zz'), 'iso4762-m5x16-8.8');
+    // The screw is well clear of the bearing.
+    loose.instances[1].positionMm = [100, 0, 0];
     expect(() => proposeFastenerSizing(loose)).toThrow('is not fastened to anything');
   });
 });

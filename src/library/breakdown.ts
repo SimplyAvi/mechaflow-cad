@@ -58,10 +58,28 @@ export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: s
       { collection: 'parts', before: null, after: part },
       { collection: 'nodes', before: null, after: filled },
       { collection: 'instances', before: null, after: instance },
+      ...proposal.changes.filter(change => change.collection === 'mates' && !change.before && next.mates.some(mate => mate.id === change.after?.id)),
     ] satisfies AssemblyChange[],
   });
   return next;
 }
+
+/** The proposal that added a node's component owns it as it was put down, and the mate a snap made then. */
+export const recordPlacement = (assembly: AssemblyDocument, instanceId: string, mateId?: string): AssemblyDocument => {
+  const instance = assembly.instances.find(item => item.id === instanceId);
+  const mate = mateId && assembly.mates.find(item => item.id === mateId);
+  const adds = (change: AssemblyChange) => change.collection === 'instances' && !change.before && change.after?.id === instanceId;
+  return !instance ? assembly : {
+    ...assembly,
+    proposals: assembly.proposals.map(proposal => !proposal.changes.some(adds) ? proposal : {
+      ...proposal,
+      changes: [
+        ...proposal.changes.map((change): AssemblyChange => change.collection === 'instances' && adds(change) ? { ...change, after: instance } : change),
+        ...mate ? [{ collection: 'mates', before: null, after: mate } satisfies AssemblyChange] : [],
+      ],
+    }),
+  };
+};
 
 /** Nodes marked as standard parts that have no library part yet. */
 export const unfilledNodes = (assembly: AssemblyDocument): SystemNode[] => assembly.nodes.filter(node => {

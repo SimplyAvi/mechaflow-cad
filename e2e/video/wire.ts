@@ -4,7 +4,7 @@ import { assemblySummary, component, documentCommand, extrudeBlock, featureTree,
 import { assembly } from './design';
 import { rest, said, scrollAlong, type, type Actions } from './film';
 import { armPlanSize } from './plan';
-import { chooseStandardPart, joinFaces } from './prove';
+import { chooseStandardPart, joinFaces, putDown } from './prove';
 
 const viewportOf = (page: Page): Locator => page.getByRole('application', { name: '3D viewport' });
 const wiringPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Wiring' });
@@ -61,6 +61,8 @@ const electronics: { node: string; search: string; option: RegExp; at: [number, 
 const choosePart = async (page: Page, { node, search, option }: typeof electronics[number]): Promise<void> => {
   await chooseStandardPart(page, node, search, option);
   await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Use this part' }).click();
+  // Set out in a row beyond the arm and the plate, clear of each other, until each is mounted.
+  await putDown(page, 1100 + electronics.findIndex(part => part.node === node) * 180);
   await expect(await treeNode(page, node)).toContainText('Placed');
 };
 
@@ -111,6 +113,7 @@ export const wire: Actions = {
       await said(page, 0.8);
       await page.getByRole('button', { name: 'Back to design', exact: true }).click();
       await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+      await putDown(page, 700);
     },
     check: async ({ page, expect }) => {
       await expect(await component(page, 'Electronics plate')).toBeVisible();

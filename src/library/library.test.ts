@@ -92,14 +92,14 @@ describe('library parts in a design', () => {
     expect(() => libraryPartDocument('bearing-none')).toThrow('no part');
   });
 
-  it('shares one part between copies, standing them apart and numbering them', () => {
+  it('shares one part between copies, standing each on the floor and numbering them', () => {
     const assembly = insertItem(newAssembly(), 'bearing-608zz', 3);
     expect(assembly.parts).toHaveLength(1);
     expect(assembly.instances.map(instance => instance.name)).toEqual([
       '608ZZ deep groove ball bearing', '608ZZ deep groove ball bearing (2)', '608ZZ deep groove ball bearing (3)',
     ]);
-    const xs = assembly.instances.map(instance => instance.positionMm[0]);
-    expect(xs[1] - xs[0]).toBeGreaterThan(22);
+    // Where each copy goes is chosen by placing it in the view; until then they stand at the origin.
+    for (const instance of assembly.instances) expect(instance.positionMm).toEqual([0, 0, 0]);
     expect(assembly.revision).toBe(2);
     expect(reopened(assembly)).toEqual(assembly);
     expect(documentSolids(assembly).map(solid => featureSize(solid.feature))[0]).toEqual([22, 22, 7]);
