@@ -176,6 +176,24 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 9 * 4, 5));
   });
 
+  it('has clicks choose faces, not bodies, from the moment Hole is pressed', async () => {
+    let start = () => {};
+    const started = new Promise<void>(resolve => { start = resolve; });
+    await workspace(() => {
+      const real = inProcessKernel();
+      return { ...real, evaluate: async (part, options) => { await started; return real.evaluate(part, options); } };
+    });
+    plate();
+    command('Hole');
+    expect(region('Hole').getByText('Starting the geometry kernel…')).toBeVisible();
+    expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, false]);
+    start();
+    await screen.findByLabelText('Start face');
+    expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, true]);
+    press('Cancel', 'Hole');
+    expect(picking()[0]).toBeNull();
+  });
+
   it('dimensions a hole from the edges of the part, like a sketch point', async () => {
     const store = await workspace();
     plate();

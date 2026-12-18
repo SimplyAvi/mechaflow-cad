@@ -4,7 +4,12 @@ import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
 import { emptyPresentation } from './SketchScene';
-import { addPoint, newDraft } from './sketchDraft';
+import { addPoint, finishSketch, newDraft, newSketch } from './sketchDraft';
+import { newPart } from './documents';
+import { extrudeSketch, sketchOf } from './partAuthoring';
+import { kernelPart } from '../kernel/types';
+import { inProcessKernel } from '../test/inProcessKernel';
+import { noHighlight } from './TopologyScene';
 
 // Only the GPU is unavailable in jsdom: real controls, projection and raycasting run.
 vi.mock('three', async importOriginal => {
@@ -74,6 +79,46 @@ describe('scene controller', () => {
     w.events.onSelect.mockClear();
     const start = w.screen([40, 0, 10]);
     w.click(start, { clientX: start.clientX + 60, clientY: start.clientY });
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    w.scene.dispose();
+  });
+
+  it('keeps a face click made before the exact solid is built, and takes it once it is', async () => {
+    // A 40 x 30 x 10 plate from the origin: shown from its dimensions first, then as the kernel's solid.
+    const empty = newPart('Plate');
+    const drawn = [[0, 0], [40, 30]].reduce((draft, uv) => addPoint(draft, uv as [number, number], 'rectangle'), newDraft(newSketch(empty.datumPlanes.find(item => item.plane === 'XY')!.id)));
+    const sketched = finishSketch(empty, drawn.sketch);
+    const part = extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+    const { solid } = await inProcessKernel().evaluate(kernelPart(part));
+    const early: SolidPart = { ...plate('plate', 20), position: [20, 15, 5] };
+    const exact: SolidPart = { ...early, position: [0, 0, 0], feature: { kind: 'mesh', revision: 'built', solid: solid!, history: part } };
+    const onPickFace = vi.fn(), w = workspace();
+    Object.assign(w.events, { onPickFace });
+    w.scene.setParts([early]);
+    w.scene.fit();
+    w.flush();
+
+    w.scene.setPicking('face', noHighlight, false);
+    w.click(w.screen([12, 8, 10]));
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    expect(onPickFace).not.toHaveBeenCalled();
+    // The view may be turned while waiting; the click stays where it was made.
+    w.scene.setView('top');
+    w.flush();
+    w.scene.setParts([exact]);
+    w.scene.setPicking('face', noHighlight, true);
+    expect(onPickFace).toHaveBeenCalledTimes(1);
+    const [face, at] = onPickFace.mock.lastCall!;
+    expect(solid!.faces.find(item => item.ref.face === face.face)!.normal![2]).toBeCloseTo(1);
+    [12, 8, 10].forEach((value, i) => expect(at[i]).toBeCloseTo(value, 3));
+    // It is taken once, and not at all when the tool was put away first.
+    w.scene.setPicking('face', noHighlight, true);
+    expect(onPickFace).toHaveBeenCalledTimes(1);
+    w.scene.setPicking('face', noHighlight, false);
+    w.click(w.screen([12, 8, 10]));
+    w.scene.setPicking(null, noHighlight, false);
+    w.scene.setPicking('face', noHighlight, true);
+    expect(onPickFace).toHaveBeenCalledTimes(1);
     expect(w.events.onSelect).not.toHaveBeenCalled();
     w.scene.dispose();
   });

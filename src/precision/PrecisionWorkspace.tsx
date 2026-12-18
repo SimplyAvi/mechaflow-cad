@@ -234,8 +234,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const modeling = useModeling(documents, createKernel, library.view, system);
   const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
-  const picking = modeling.connector.draft && modeling.topology ? 'face'
-    : modeling.editor.draft && modeling.topology
+  // Set while the kernel still builds the solid too, so a click then is the tool's and not a selection.
+  const picking = !modeling.picksTopology ? null : modeling.connector.draft ? 'face'
+    : modeling.editor.draft
       // A placed hole also takes an edge, to dimension its position from.
       ? modeling.editor.draft.kind === 'hole' && modeling.editor.draft.face ? 'face-or-edge' : clickTarget(modeling.editor.draft) : null;
 
@@ -522,7 +523,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (modeling.connector.draft) modeling.connector.clickFace(face, point, modeling.places);
     else modeling.editor.chooseFace(face, point, modeling.topology);
   });
-  const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
+  const pickReady = modeling.topology !== null;
+  const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight, pickReady));
 
   const onDragStart = useEffectEvent(assembling.dragStart);
   const onDragHover = useEffectEvent(assembling.dragHover);
@@ -592,7 +594,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const highlightKey = JSON.stringify(highlight);
   useEffect(() => {
     showPicking();
-  }, [picking, highlightKey, solidKey]);
+  }, [picking, pickReady, highlightKey, solidKey]);
 
   useEffect(() => {
     poseSolids();

@@ -1144,6 +1144,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     selection, selected, element, select, filter, setFilter, feature,
     editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,
+    /** Whether the open panel takes faces or edges of the exact solid, which is `topology` once built. */
+    picksTopology: pickJob !== null,
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,
     session, sketching, draft, tool, chooseTool,
     picked, toggle, constrain, target, openDimension, applyDimension, dimensionTool, unplaced, editing, moveDimension,
