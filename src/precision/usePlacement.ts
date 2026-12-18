@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Box3, Vector3 } from 'three';
-import { nodeInstanceId } from '../library/breakdown';
+import { nodeInstanceId, recordPlacement } from '../library/breakdown';
 import { isLibraryPart } from '../library/part';
 import { identity, resolvePart, type AssemblyDocument } from './documents';
 import { addSnapMate, carryGroup, mateRefusal } from './mates';
@@ -109,7 +109,7 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, locked }
     const { instanceId } = built;
     const mated = aim.snap && !mateRefusal(pose, aim.snap.base.instanceId, instanceId) ? aim.snap : null;
     const choice = mated && choicesFor(mated.base.kind)[0];
-    const next = mated && choice ? addSnapMate(pose, jointInput(mated, choice)).assembly : pose;
+    const next = recordPlacement(mated && choice ? addSnapMate(pose, jointInput(mated, choice)).assembly : pose, instanceId);
     const { count, label, message } = held.source;
     const which = count > 1 ? ` ${held.done + 1} of ${count} placed.` : '';
     const left = count - held.done - 1;

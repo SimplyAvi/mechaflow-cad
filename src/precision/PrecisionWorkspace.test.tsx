@@ -712,5 +712,30 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(screen.getByRole('region', { name: 'Selected node' })).toHaveTextContent('Standard part: NEMA 17');
       expect(screen.queryByRole('complementary', { name: 'Standard parts' })).not.toBeInTheDocument();
     });
+
+    it('still undoes an accepted tree node whose part was placed away from the origin', async () => {
+      await project().mount();
+      ribbon('New design…');
+      const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
+      fireEvent.change(dialog.getByRole('textbox', { name: 'What are you building?' }), { target: { value: 'A robot arm, 5 lb payload' } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(dialog.getByRole('radio', { name: /industrial/i }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Create blank design' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Accept all \d+$/ }));
+      const node = within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name: 'Shoulder motor' });
+      fireEvent.keyDown(node, { key: 'Enter' });
+      click('Choose a standard part');
+      search('stepper');
+      fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+      fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
+      placeInHand(40);
+      if (!screen.queryByRole('complementary', { name: 'Proposals' })) fireEvent.click(screen.getByRole('button', { name: /^Proposals/ }));
+      const queue = within(screen.getByRole('complementary', { name: 'Proposals' }));
+      fireEvent.keyDown(within(queue.getByRole('tree', { name: 'Proposed parts' })).getByRole('treeitem', { name: /Shoulder motor/ }), { key: 'Enter' });
+      fireEvent.click(queue.getByRole('button', { name: 'Undo accept' }));
+      expect(queue.queryByRole('alert')).not.toBeInTheDocument();
+      expect(queue.getByRole('article', { name: 'Shoulder motor' })).toHaveTextContent('To review');
+      expect(screen.getByRole('contentinfo')).toHaveTextContent('is to review again.');
+    });
   });
 });

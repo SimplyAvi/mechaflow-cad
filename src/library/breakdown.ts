@@ -63,6 +63,17 @@ export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: s
   return next;
 }
 
+export const recordPlacement = (assembly: AssemblyDocument, instanceId: string): AssemblyDocument => {
+  const instance = assembly.instances.find(item => item.id === instanceId);
+  return !instance ? assembly : {
+    ...assembly,
+    proposals: assembly.proposals.map(proposal => !proposal.changes.some(change => change.collection === 'instances' && !change.before && change.after?.id === instanceId) ? proposal : {
+      ...proposal,
+      changes: proposal.changes.map(change => change.collection === 'instances' && !change.before && change.after?.id === instanceId ? { ...change, after: instance } : change),
+    }),
+  };
+};
+
 /** Nodes marked as standard parts that have no library part yet. */
 export const unfilledNodes = (assembly: AssemblyDocument): SystemNode[] => assembly.nodes.filter(node => {
   const source = node.part && assembly.parts.find(part => part.versionId === node.part!.versionId)?.source;
