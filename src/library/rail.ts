@@ -9,7 +9,7 @@ import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin 
 import { netOf, pinKey } from '../precision/wiring';
 import { itemFor, type LibraryView } from './view';
 import type { Category, LibraryItem, Rating } from './catalog';
-import { pinRolesOf, pinsWithRole, ratingWithRole, RAIL_PASSES, RAIL_SOURCES, electricalPorts, type PassKind, type RailPass } from './roles';
+import { GROUND_ROLES, hasRoleKeys, unreadableText, pinRolesOf, pinsWithRole, ratingWithRole, RAIL_PASSES, RAIL_SOURCES, electricalPorts, type PassKind, type RailPass } from './roles';
 
 export interface RailSource {
   instanceId: string;
@@ -55,7 +55,8 @@ export interface WalkOptions {
   follow?: readonly PassKind[];
   /** The categories that end the walk as a source of the rail. By default every category the rail table gives a pin for. */
   sources?: readonly Category[];
-  /** The pin role a source is met at, where it is not the one the rail table gives: a supply's return, to see that a coil reaches ground. */
+  /** The pin role a source is met at, where it is not the one the rail table gives: a supply's return, to see that a coil reaches ground.
+   * When it is a ground role, a part's ground pins are one point, so the walk crosses from one to the others. */
   sourceRole?: string;
 }
 
@@ -64,6 +65,7 @@ const PASSIVE: readonly PassKind[] = ['fuse', 'stop', 'contact', 'closed-contact
 /** Follow the nets from `from` through the parts a rail passes, and say what makes the rail and what takes from it. A source's own output pin is never a load. */
 export function walkRail(assembly: AssemblyDocument, from: NetPin, library: LibraryView, options: WalkOptions = {}): RailWalk {
   const { except, blocked, follow = PASSIVE, sources: sourceCategories, sourceRole } = options;
+  const grounds = sourceRole !== undefined && GROUND_ROLES.includes(sourceRole);
   const seen = new Set<string>();
   const found = new Map<string, RailSource>();
   const loads = new Map<string, RailLoadPin>();
@@ -90,6 +92,10 @@ export function walkRail(assembly: AssemblyDocument, from: NetPin, library: Libr
         if (!found.has(key)) found.set(key, { instanceId: instance.id, name: instance.name, item, pin: other.pin, output: outputVoltage(item), via });
         continue;
       }
+      if (grounds && role !== undefined && GROUND_ROLES.includes(role)) {
+        for (const next of pinsWithRole(assembly, instance, GROUND_ROLES)) queue.push({ pin: next, via });
+        continue;
+      }
       let passes = false;
       for (const pass of RAIL_PASSES[item.category] ?? []) {
         if (!follow.includes(pass.kind)) continue;
@@ -107,3 +113,14 @@ export function walkRail(assembly: AssemblyDocument, from: NetPin, library: Libr
 
 /** What the rail at `from` is made by: every library supply or converter its nets reach, each once. */
 export const railSources = (assembly: AssemblyDocument, from: NetPin, library: LibraryView): RailSource[] => walkRail(assembly, from, library).sources;
+
+/** Why the checks cannot read the wiring of the placed library parts that have pins none of which has a role, even from the library's current
+ * entry of the part, one sentence each. A check that reads pins by role is Not checked while there is one, rather than judging a wiring it cannot follow. */
+export function unreadableParts(assembly: AssemblyDocument, library: LibraryView): string[] {
+  return assembly.instances.flatMap(instance => {
+    const item = itemFor(resolvePart(assembly, instance.reference), library);
+    const ports = item ? electricalPorts(assembly, instance) : [];
+    return item && ports.length && !hasRoleKeys(ports)
+      ? [`${unreadableText(instance.name, item)}, so its wiring is not read`] : [];
+  });
+}

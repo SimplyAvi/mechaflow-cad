@@ -6,7 +6,7 @@
  * `scripts/validate_catalog.py` checks their form; `roles.test.ts` runs every rule against every shipped part. See docs/standard-parts.md. */
 import data from '../../data/standard-parts.seed.json';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin, type Port } from '../precision/documents';
-import type { Category, LibraryItem, Rating } from './catalog';
+import { itemById, LIBRARY_ID, type Category, type LibraryConnector, type LibraryItem, type Rating } from './catalog';
 
 /** The rating of an item that has this role, or undefined: a part of a version that carries none, or one the library gives no such figure. */
 export const ratingWithRole = (item: LibraryItem, role: string): Rating | undefined => item.ratings.find(rating => rating.role === role);
@@ -18,12 +18,57 @@ export function pinRolesOf(port: Pick<Port, 'metadata'>): Record<string, string>
     ? Object.fromEntries(Object.entries(roles).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {};
 }
 
-/** Whether any pin of a port carries a role. A part of a version that predates the role keys has none, and the rules cannot read it. */
+/** Whether any pin of a port carries a role. */
 export const hasRoleKeys = (ports: readonly Pick<Port, 'metadata'>[]): boolean => ports.some(port => Object.keys(pinRolesOf(port)).length > 0);
 
-/** The electrical ports of a placed part. */
-export const electricalPorts = (assembly: AssemblyDocument, instance: AssemblyInstance): Port[] =>
-  resolvePart(assembly, instance.reference).ports.filter(port => port.kind === 'electrical');
+/* A part of a version from before the role keys has the pins and ratings of the library's current entry of the same part, without their keys.
+ * They are read from that entry: a pin's role by its connector and pin name, a rating's by its quantity and label, and a motor's kind. What
+ * the current entry does not match stays without one, and `unreadableParts` names a part left with no pin roles at all. */
+const currentPinRoles = (connector: LibraryConnector | undefined, pins: readonly string[]): Record<string, string> | undefined => {
+  const roles = Object.entries(connector?.pinRoles ?? {}).filter(([pin]) => pins.includes(pin));
+  return roles.length ? Object.fromEntries(roles) : undefined;
+};
+const filled = new WeakMap<LibraryItem, LibraryItem>();
+/** A library item with the role keys of the current entry of the same part where its own version carries none. */
+export function withRoleKeys(item: LibraryItem): LibraryItem {
+  const current = itemById(item.itemId);
+  if (!current || current === item) return item;
+  const known = filled.get(item);
+  if (known) return known;
+  const found: LibraryItem = {
+    ...item,
+    ...!item.kind && current.kind ? { kind: current.kind } : {},
+    ratings: item.ratings.map(rating => {
+      const role = rating.role ?? current.ratings.find(entry => entry.quantity === rating.quantity && entry.label === rating.label)?.role;
+      return role && !rating.role ? { ...rating, role } : rating;
+    }),
+    ...item.connectors ? {
+      connectors: item.connectors.map(connector => {
+        const pinRoles = connector.pinRoles ?? currentPinRoles(current.connectors?.find(entry => entry.id === connector.id), connector.pins);
+        return pinRoles && !connector.pinRoles ? { ...connector, pinRoles } : connector;
+      }),
+    } : {},
+  };
+  filled.set(item, found);
+  return found;
+}
+
+/** The electrical ports of a placed part. A standard part of a version from before the role keys takes its pins' roles from the library's current entry. */
+export function electricalPorts(assembly: AssemblyDocument, instance: AssemblyInstance): Port[] {
+  const part = resolvePart(assembly, instance.reference);
+  const current = part.source.kind === 'library' && part.source.libraryId === LIBRARY_ID ? itemById(part.source.itemId) : undefined;
+  return part.ports.filter(port => port.kind === 'electrical').map(port => {
+    const pinRoles = current && port.metadata.pinRoles === undefined
+      ? currentPinRoles(current.connectors?.find(entry => port.id.endsWith(`:${entry.id}`)), port.pins) : undefined;
+    return pinRoles ? { ...port, metadata: { ...port.metadata, pinRoles } } : port;
+  });
+}
+
+/** What is said of a library part whose pins have no role, even from the library's current entry of it: the checks cannot read its wiring. */
+export const unreadableText = (name: string, item: Pick<LibraryItem, 'version' | 'name'>): string =>
+  `${name} is version ${item.version} of ${item.name}, and the library does not say what its pins are for`;
+/** What to do about a part `unreadableParts` names. */
+export const UNREADABLE_FIX = 'Update it to the library\u2019s newer version, or choose another part from Standard parts, then check again.';
 
 /** The pins of a placed part that have one of these roles, in the order its connectors list them. `connector` limits it to one connector (the end of its port id). */
 export function pinsWithRole(assembly: AssemblyDocument, instance: AssemblyInstance, roles: string | readonly string[], connector?: string): NetPin[] {

@@ -17,7 +17,7 @@ import { netOf, pinKey } from '../precision/wiring';
 import type { Units } from '../units/units';
 import { isServo, type Category, type LibraryItem, type Rating } from './catalog';
 import { railSources, type RailSource } from './rail';
-import { COIL_ROLES, GROUND_ROLES, electricalPorts, hasRoleKeys, pinRolesOf, ratingWithRole } from './roles';
+import { COIL_ROLES, GROUND_ROLES, electricalPorts, hasRoleKeys, pinRolesOf, ratingWithRole, unreadableText } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** Where the record of the last check is kept: on the assembly, so it travels with the design. */
@@ -190,17 +190,20 @@ export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, 
 
   for (const instance of assembly.instances) {
     const item = itemFor(resolvePart(assembly, instance.reference), library);
-    const { voltage, required } = rulesFor(item);
-    if (!item || (!voltage.length && !required.length)) continue;
-    parts += 1;
-    const placed = pinsOfInstance(assembly, instance);
-    // A version of the part from before the library gave its pins roles cannot be read by the rules: say so, and do not guess from its labels.
-    if (!hasRoleKeys(electricalPorts(assembly, instance))) {
+    if (!item) continue;
+    const ports = electricalPorts(assembly, instance);
+    // A part whose pins have no roles, even from the library's current entry of it, cannot be read by the rules: say so, and do not guess from its labels.
+    if (ports.length && !hasRoleKeys(ports)) {
+      parts += 1;
       findings.push({ kind: 'unknown', state: 'not-checked', instanceIds: [instance.id],
-        text: `${instance.name} is version ${item.version} of ${item.name}, from before the library gave its pins role keys, so its pins and voltages are not judged.`,
-        fix: `Update ${instance.name} to the library\u2019s newer version, then check again.` });
+        text: `${unreadableText(instance.name, item)}, so its pins and voltages are not judged.`,
+        fix: `Update ${instance.name} to the library\u2019s newer version, or choose another part from Standard parts, then check again.` });
       continue;
     }
+    const { voltage, required } = rulesFor(item);
+    if (!voltage.length && !required.length) continue;
+    parts += 1;
+    const placed = pinsOfInstance(assembly, instance);
     const anyWired = placed.some(pin => taken(pin));
 
     // Required pins: connected, or left alone with a reason. A part with nothing wired yet has not been started.

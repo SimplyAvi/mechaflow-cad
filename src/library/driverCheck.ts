@@ -16,8 +16,8 @@ import { resolvePart, type AssemblyDocument, type AssemblyInstance } from '../pr
 import { netOf } from '../precision/wiring';
 import type { Units } from '../units/units';
 import { items, ratingOf, type LibraryItem, type Rating } from './catalog';
-import { railSources, type RailSource } from './rail';
-import { COIL_ROLES, pinsWithRole, ratingWithRole } from './roles';
+import { railSources, unreadableParts, type RailSource } from './rail';
+import { COIL_ROLES, pinsWithRole, ratingWithRole, UNREADABLE_FIX } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** Where the cooling a driver has is kept: on its component, so it travels with the design. */
@@ -143,6 +143,8 @@ export function judgeDriver(assembly: AssemblyDocument, instance: AssemblyInstan
   let ratedForCarriers: number | null = null;
   let supplyVolts: number | null = null;
   let coolingNeeded = false;
+  const unread = unreadableParts(assembly, library);
+  if (unread.length) return result('not-checked', `${unread.join('. ')}. A driver is not passed while the wiring it is on cannot be read.`, UNREADABLE_FIX);
 
   // The motor's current, against what the driver gives with the cooling it has.
   if (!motors.length) missing.push(`${instance.name} is not wired to a motor: none of its motor coil pins (${pinsWithRole(assembly, instance, COIL_ROLES).map(pin => pin.pin).join(', ')}) is joined to one`);

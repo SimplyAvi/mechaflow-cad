@@ -9,7 +9,7 @@ import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Net, ty
 import { connectPins, netOf, pinKey, updateNet } from '../precision/wiring';
 import { nodeInstanceId } from './breakdown';
 import { ratingOf, type LibraryItem } from './catalog';
-import { pinRolesOf, ratingWithRole } from './roles';
+import { electricalPorts, hasRoleKeys, pinRolesOf, ratingWithRole, unreadableText } from './roles';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 /** The parts of the arm the plan wires, each by the node of the arm's plan it fills. */
@@ -90,6 +90,8 @@ export interface ArmWiringPlan {
   absent: string[];
   /** How many wires and pins `wireTheArm` has yet to do. Zero when the arm is wired as far as its placed parts go. */
   todo: number;
+  /** The placed parts whose pins the library gives no role, so the plan cannot find them: why, one sentence each. */
+  unreadable: string[];
 }
 
 const ROLE_NAMES: Record<Role, string> = {
@@ -106,8 +108,7 @@ export function armParts(assembly: AssemblyDocument, library: LibraryView = shar
       const node = assembly.nodes.find(entry => entry.origin?.nodeKey === key);
       const instance = node && assembly.instances.find(entry => entry.id === nodeInstanceId(node.id));
       if (!instance) continue;
-      const part = resolvePart(assembly, instance.reference);
-      found.set(role, { role, instance, item: itemFor(part, library), ports: part.ports.filter(port => port.kind === 'electrical') });
+      found.set(role, { role, instance, item: itemFor(resolvePart(assembly, instance.reference), library), ports: electricalPorts(assembly, instance) });
       break;
     }
   }
@@ -202,6 +203,9 @@ function stateOf(assembly: AssemblyDocument, pins: NetPin[]): { state: WireState
   return { state: nets.every(Boolean) ? 'wired' : 'to-finish' };
 }
 
+/** Why the plan cannot find the pins of a library part whose pins have no role, or null when it can. */
+const unreadableOf = (part: Wired): string | null => part.item && part.ports.length && !hasRoleKeys(part.ports) ? unreadableText(part.instance.name, part.item) : null;
+
 /** The wiring the arm's placed parts call for, and how much of it the assembly has. */
 export function planArmWiring(assembly: AssemblyDocument, library: LibraryView = sharedView): ArmWiringPlan {
   const parts = armParts(assembly, library);
@@ -212,7 +216,7 @@ export function planArmWiring(assembly: AssemblyDocument, library: LibraryView =
       const part = parts.get(end.role);
       if (!part) { missing.push(`${ROLE_NAMES[end.role]} is not placed`); continue; }
       const picked = end.pick(part);
-      if (picked) found.push({ pin: picked, end }); else missing.push(`${part.instance.name} has no ${end.label}`);
+      if (picked) found.push({ pin: picked, end }); else missing.push(unreadableOf(part) ?? `${part.instance.name} has no ${end.label}`);
     }
     // A wire needs two ends; one that is short of parts waits for them.
     if (found.length < 2 && !missing.length) continue;
@@ -228,7 +232,8 @@ export function planArmWiring(assembly: AssemblyDocument, library: LibraryView =
   const marked = new Set((assembly.unusedPins ?? []).map(pinKey));
   const todo = wires.filter(wire => wire.pins.length > 1 && (wire.state === 'to-wire' || wire.state === 'to-finish')).length
     + unused.filter(item => !marked.has(pinKey(item.pin)) && !netOf(assembly, item.pin)).length;
-  return { wires, unused, absent, todo };
+  const unreadable = [...parts.values()].flatMap(part => unreadableOf(part) ?? []);
+  return { wires, unused, absent, todo, unreadable };
 }
 
 /** Whether a pin is on a net, marked unused, or neither. */

@@ -5,7 +5,11 @@ import data from '../../data/standard-parts.seed.json';
 import { editDocument } from '../precision/documentFile';
 import { systemTemplates } from '../precision/systemTemplates';
 import { newAssembly, resolvePart, type AssemblyDocument } from '../precision/documents';
-import { placedArm } from '../test/armFixtures';
+import versions from '../../data/standard-parts.versions.json';
+import { power as powerCheck } from '../checks/power';
+import type { CheckInput, CheckProvider } from '../checks/types';
+import { wiringCoverage } from '../checks/wiringCoverage';
+import { chosen, node, placedArm, tree } from '../test/armFixtures';
 import { METRIC } from '../units/units';
 import { planArmWiring, wireTheArm } from './armWiring';
 import { choosePart } from './breakdown';
@@ -13,10 +17,10 @@ import { isElectronics, isServo, itemById, items, type LibraryItem } from './cat
 import { judgeDriver } from './driverCheck';
 import { insertItem } from './part';
 import { REQUIRED, VOLTAGE_RULES, judgePinRules, rulesFor } from './pinRules';
-import { partFromRecord, standardRecord } from './records';
-import { COIL_ROLES, GROUND_ROLES, RAIL_PASSES, RAIL_SOURCES, hasRoleKeys, pinRolesOf, pinsWithRole, ratingWithRole } from './roles';
-import { judgeStop } from './stopCheck';
-import { itemFor, libraryView, sharedView } from './view';
+import { contentHash, partFromRecord, standardRecord, type StandardRecord } from './records';
+import { COIL_ROLES, GROUND_ROLES, RAIL_PASSES, RAIL_SOURCES, electricalPorts, hasRoleKeys, pinRolesOf, pinsWithRole, ratingWithRole } from './roles';
+import { judgeStop, stopText } from './stopCheck';
+import { itemFor, libraryView, sharedView, type LibraryView } from './view';
 
 const parts = items.filter(item => item.category === 'motor' || isElectronics(item.category));
 const portsOf = (item: LibraryItem) => partFromRecord(standardRecord(item.itemId)!).ports;
@@ -195,21 +199,91 @@ describe('a data refresh that rewords labels and notes changes no check', () => 
   });
 });
 
-describe('a part from before the role keys', () => {
-  it('is Not checked by the pin rules, saying so, and is never a quiet Pass', () => {
-    const current = standardRecord('driver-pololu-a4988')!;
-    const old = structuredClone(current);
-    old.version = '1';
-    old.item.version = '1';
-    old.item.ratings = old.item.ratings.map(({ role: _role, ...rating }) => rating);
-    old.item.connectors = old.item.connectors!.map(({ pinRoles: _roles, ...connector }) => connector);
-    const part = partFromRecord(old);
-    expect(hasRoleKeys(part.ports)).toBe(false);
-    const assembly = insertItem(newAssembly('Old driver'), 'driver-pololu-a4988', 1, part);
-    const judged = judgePinRules(assembly, libraryView({ pins: [old] }), METRIC)!;
-    expect(judged.state).toBe('not-checked');
-    expect(judged.findings.map(finding => finding.text).join('\n')).toMatch(/version 1 of .* from before the library gave its pins role keys/);
-    expect(judged.findings.every(finding => finding.state === 'not-checked')).toBe(true);
+/** The version of a part shipped just before the role keys: the same part, without them or a motor's kind. */
+const earlier = (itemId: string): StandardRecord => {
+  const record = structuredClone(standardRecord(itemId)!);
+  record.version = record.item.version = String(Number(record.version) - 1);
+  delete record.item.kind;
+  record.item.ratings = record.item.ratings.map(({ role: _role, ...rating }) => rating);
+  if (record.item.connectors) record.item.connectors = record.item.connectors.map(({ pinRoles: _roles, ...connector }) => connector);
+  return record;
+};
+const armItems = [...new Set(Object.values(chosen))];
+/** The film's arm, every part of it pinned at the version shipped before the role keys. */
+const earlierArm = (): AssemblyDocument => {
+  let assembly = tree();
+  for (const [name, itemId] of Object.entries(chosen)) assembly = choosePart(assembly, node(assembly, name).id, itemId, partFromRecord(earlier(itemId)));
+  return assembly;
+};
+const run = (provider: CheckProvider, document: AssemblyDocument, library: LibraryView) => provider.run({ document, library, units: METRIC } as unknown as CheckInput);
+const states = (entries: { title: string; state: string }[]) => entries.map(({ title, state }) => [title.replace(/@\d+/, ''), state]);
+
+describe('a design pinned to the versions from before the role keys', () => {
+  const view = libraryView({ pins: armItems.map(itemId => earlier(itemId)) });
+  const before = wireTheArm(placedArm());
+  const after = wireTheArm(earlierArm(), view);
+
+  it('is the same parts as were shipped then', async () => {
+    const published = versions as Record<string, string>;
+    for (const { itemId } of parts) {
+      const record = earlier(itemId);
+      expect(await contentHash(record), named(record.item)).toBe(published[`${itemId}@${record.version}`]);
+    }
+  });
+
+  it('is wired by Wire the arm as the current versions are', () => {
+    expect(planArmWiring(after, view).wires.map(wire => [wire.key, wire.names, wire.missing])).toEqual(planArmWiring(before, sharedView).wires.map(wire => [wire.key, wire.names, wire.missing]));
+    expect(states(run(wiringCoverage, after, view))).toEqual([['Pins that matter are wired or left alone on purpose', 'pass']]);
+  });
+
+  it('keeps every electrical check, with the same verdicts', () => {
+    expect(judgePinRules(after, view, METRIC)!.state).toBe(judgePinRules(before, sharedView, METRIC)!.state);
+    expect(judgePinRules(after, view, METRIC)!.figures.map(figure => figure.takes)).toEqual(judgePinRules(before, sharedView, METRIC)!.figures.map(figure => figure.takes));
+    expect(judgeStop(after, view)!.state).toBe('pass');
+    for (const instance of after.instances.filter(entry => itemFor(resolvePart(after, entry.reference), view)?.category === 'driver')) {
+      const current = before.instances.find(entry => entry.name === instance.name)!;
+      expect(judgeDriver(after, instance, { library: view, units: METRIC })!.state).toBe(judgeDriver(before, current, { library: sharedView, units: METRIC })!.state);
+    }
+    const power = states(run(powerCheck, before, sharedView));
+    expect(power.map(([title]) => title)).toEqual(['Power supply: 24 V power budget', 'Servo converter: 6 V power budget', 'Motor rail fuse: fuse against the wire it protects']);
+    expect(states(run(powerCheck, after, view))).toEqual(power);
+  });
+
+  it('reads every motor by its kind, though those versions did not record it', () => {
+    for (const motor of items.filter(item => item.category === 'motor')) {
+      const old = earlier(motor.itemId);
+      const assembly = insertItem(newAssembly('Old motor'), motor.itemId, 1, partFromRecord(old));
+      const judged = judgePinRules(assembly, libraryView({ pins: [old] }), METRIC);
+      expect(judged?.findings.map(finding => finding.kind), named(motor)).toEqual(['unwired']);
+    }
+  });
+});
+
+describe('a part whose pins have no role, even from the library\u2019s current entry', () => {
+  const retired = earlier('driver-pololu-a4988');
+  retired.itemId = retired.item.itemId = 'driver-retired';
+  const view = libraryView({ pins: [...armItems.map(itemId => standardRecord(itemId)!), retired] });
+  const arm = wireTheArm(placedArm());
+  const yaw = node(arm, 'Yaw motor driver').id;
+  const assembly = choosePart(arm, yaw, 'driver-retired', partFromRecord(retired));
+  const driver = assembly.instances.find(instance => instance.name === 'Yaw motor driver')!;
+  const said = /Yaw motor driver is version \d+ of .*, and the library does not say what its pins are for/;
+
+  it('leaves every check that reads pins by role Not checked, naming it', () => {
+    expect(hasRoleKeys(electricalPorts(assembly, driver))).toBe(false);
+    const pins = judgePinRules(assembly, view, METRIC)!;
+    expect(pins.state).toBe('not-checked');
+    expect(pins.findings.map(finding => finding.text).join('\n')).toMatch(said);
+    for (const judged of [judgeDriver(assembly, driver, { library: view, units: METRIC })!, judgeStop(assembly, view)!, ...run(powerCheck, assembly, view), ...run(wiringCoverage, assembly, view)]) {
+      expect(judged.state).toBe('not-checked');
+      expect(judged.why).toMatch(said);
+    }
+  });
+
+  it('is not said to be missing pins it has', () => {
+    const missing = planArmWiring(assembly, view).wires.flatMap(wire => wire.missing);
+    expect(missing.some(text => /Yaw motor driver has no/.test(text))).toBe(false);
+    expect(missing.some(text => said.test(text))).toBe(true);
   });
 });
 
@@ -233,6 +307,21 @@ describe('the relay coil must reach the supply\u2019s return (N22)', () => {
     expect(judged.why).toMatch(/Motor power relay is fed through a stop, but its coil has no wire back to the power supply\u2019s return \(-V\), so it can never pull in and is not counted/);
     expect(judged.working!.steps.join('\n')).toMatch(/can never pull in/);
     expect(judged.fix).toMatch(/other end wired back to the supply\u2019s -V/);
+  });
+
+  it('counts a coil returned through another ground pin of the controller and drivers, which are one point on each board', () => {
+    const wired = wireTheArm(placedArm());
+    const relay = wired.instances.find(instance => /power relay/i.test(instance.name))!;
+    const [coilReturn] = pinsWithRole(wired, relay, 'coil-b');
+    const moved = editDocument(wired, draft => {
+      const power = draft.nets.find(net => net.metadata.arm === 'ground')!, logic = draft.nets.find(net => net.metadata.arm === 'logic-ground')!;
+      power.pins = power.pins.filter(pin => !(pin.instanceId === coilReturn!.instanceId && pin.pin === coilReturn!.pin));
+      logic.pins.push(coilReturn!);
+    });
+    expect(moved.nets.find(net => net.metadata.arm === 'logic-ground')!.pins.some(pin => pin.instanceId === relay.id)).toBe(true);
+    const judged = judgeStop(moved, sharedView)!;
+    expect(judged.state).toBe('pass');
+    expect(stopText(judged)).not.toMatch(/can never pull in/);
   });
 
   it('keeps isServo to the kind the library records', () => {

@@ -12,8 +12,8 @@ import type { CheckEntry, CheckState } from '../checks/types';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
 import { netOf } from '../precision/wiring';
 import type { Category, LibraryItem } from './catalog';
-import { walkRail, type WalkOptions } from './rail';
-import { pinsWithRole, type RailPass } from './roles';
+import { unreadableParts, walkRail, type WalkOptions } from './rail';
+import { pinsWithRole, UNREADABLE_FIX, type RailPass } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** What the row rests on, named and not reproduced: the standards the stop function is designed to. */
@@ -102,6 +102,14 @@ const names = (list: string[]): string => list.length < 3 ? list.join(' and ') :
 /** Null where the design has no motor power to judge: nothing is asked of it. */
 export function judgeStop(assembly: AssemblyDocument, library: LibraryView): StopJudgement | null {
   const wiring = new Wiring(assembly, library);
+  const unread = unreadableParts(assembly, library);
+  if (unread.length && (wiring.all('driver').length || wiring.all('converter').length)) {
+    return {
+      state: 'not-checked', why: `${unread.join('. ')}. Advisory: nothing is said about a stop until the wiring of the motor power can be followed.`, fix: UNREADABLE_FIX,
+      working: { source: `Advisory: whether a stop is present in the model's wiring. It points to ${STOP_STANDARDS.map(item => item.id).join(' and ')}.`, steps: [] },
+      entries: [], stops: [], stopIds: [], placed: wiring.all('estop').map(stop => stop.instance.name),
+    };
+  }
   const entries = powerEntries(wiring);
   if (!entries.length) return null;
   const stops = wiring.all('estop');
