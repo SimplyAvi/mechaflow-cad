@@ -721,10 +721,11 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
-def test_a_2_27_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version() -> None:
+@pytest.mark.parametrize("version", ["2.27", "2.28"])
+def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
     saved = load("referenced.mfpart.json")
-    opened = dump_document(read_document({**saved, "schema_version": "2.27"}))
-    assert opened == {**saved, "schema_version": "2.28"}
+    opened = dump_document(read_document({**saved, "schema_version": version}))
+    assert opened == {**saved, "schema_version": "2.29"}
 
 
 @pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
@@ -742,3 +743,26 @@ def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> Non
     documented = re.findall(r"`([\d.]+)`", sentence.group(1))
     assert tuple(documented) == _READABLE_VERSIONS
     assert sentence.group(2) == DOCUMENT_SCHEMA_VERSION
+
+
+def test_a_brief_may_record_requirements_with_nothing_said_and_a_2_27_document_opens_as_current() -> None:
+    saved = load("full.mfassembly.json")
+    brief = {
+        "statement": "",
+        "templateId": None,
+        "requirements": [{"id": "custom:waterproof depth", "label": "Waterproof depth", "value": 2, "unit": "m", "provenance": "user-stated"}],
+    }
+    saved["document"]["brief"] = brief
+    saved["document"].pop("referenceLinks", None)
+    for node in saved["document"].get("nodes", []):
+        if node.get("origin"):
+            node["origin"]["requirementIds"] = []
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    earlier = copy.deepcopy(saved)
+    earlier["schema_version"] = "2.27"
+    assert dump_document(read_document(earlier)) == saved
+    assert saved["schema_version"] == "2.29"
+    with pytest.raises(ValueError):
+        read_document(patched(saved, {"document.brief.statement": "   "}))

@@ -22,7 +22,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
     <h2 id="help-title">Using the workspace</h2>
     <dl>
       <dt>Start a design</dt>
-      <dd>New design asks what you are building and records the requirements on a blank assembly, each marked as yours, inferred or assumed.</dd>
+      <dd>Sketch a part, lay out a machine (an empty assembly: layout tools are not built yet) or use a starter, which records what it assumes and proposes a part plan. Saying what you are building is optional and records the requirements on a blank assembly, each marked as yours, inferred or assumed. An assembly also takes requirements of your own under Add a requirement.</dd>
       <dt>Projects</dt>
       <dd>The project menu beside the title switches, creates and closes projects. Each keeps its own documents. Closing one moves it to Recent and deletes nothing; Undo straight afterwards reopens it.</dd>
       <dt>Cross-reference requirements</dt>

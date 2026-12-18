@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from '../precision/commandStack';
 import type { UnitSystem } from '../units/units';
 import { migrateRecentProjects, settleCockpitSaves } from './cockpitSession';
-import { newCharter, purposeProblem, withPrintEverything, type Charter, type PurposeSource } from './charter';
+import { newCharter, normalizePurpose, purposeProblem, withPrintEverything, type Charter, type PurposeSource } from './charter';
 import { openProjects, projectNameProblem, Workspace, type OpenProjects, type ProjectEntry, type WorkspaceState } from './workspace';
 import type { WorkspaceDirectory } from './workspaceDirectory';
 
@@ -273,7 +273,9 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
       recorded(`New project ${name.trim()}`, `Created project ${name.trim()}.`, async current => {
         const problem = purposeProblem(purpose);
         if (problem) throw Error(problem);
-        const { id } = await current.create(name, { charter: withPrintEverything(newCharter(purpose, source), printEverything) });
+        // With nothing said there is nothing to keep, so no charter is written.
+        const charter = normalizePurpose(purpose) || printEverything ? withPrintEverything(newCharter(purpose, source), printEverything) : undefined;
+        const { id } = await current.create(name, { charter });
         setLoaded(previous => ({ ...previous, createdId: id }));
       }),
     close: (project: ProjectEntry) => recorded(`Close ${project.name}`, `Closed ${project.name}. It is under Recent projects.`, current => current.close(project.id)),

@@ -172,8 +172,8 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it('opens a 2.27 part with planes, patterns and threads unchanged as the current version', () => {
-    expect(openDocument({ ...referenced, schema_version: '2.27' })).toEqual({ ...referenced, schema_version: '2.28' });
+  it.each(['2.27', '2.28'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+    expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: '2.29' });
   });
 
   it('opens a 2.25 part with its content', () => {

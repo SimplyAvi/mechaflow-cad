@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.28';
+export const DOCUMENT_SCHEMA_VERSION = '2.29';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -467,6 +467,7 @@ export interface Requirement {
 }
 /** What the user said they are building, and the requirements recorded from it. */
 export interface DesignBrief {
+  /** Empty when nothing was said: a starter taken as it is, or requirements added by hand (2.28). */
   statement: string;
   /** The domain template that asked the questions. Null when none applies. */
   templateId: string | null;

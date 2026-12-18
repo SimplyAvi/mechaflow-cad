@@ -712,6 +712,14 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
         await page.setViewportSize(size);
         await openWorkspace(context);
         const card = page.getByRole('region', { name: 'Start a design' });
+        // Before anything is said, the whole first screen is in view: the three starts and the sentence.
+        for (const control of [
+          card.getByRole('button', { name: 'Sketch a part' }),
+          card.getByRole('button', { name: 'Lay out a machine' }),
+          card.getByRole('button', { name: 'Use a starter' }),
+          card.getByRole('textbox', { name: 'What are you building?' }),
+        ]) await expect(control).toBeInViewport({ ratio: 1 });
+        await expect.poll(() => card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
         await stateSentence(card, sentence, 'Continue');
         await card.getByRole('radio', { name: kind }).check();
         for (const control of [
@@ -723,6 +731,121 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
     } finally {
       await page.setViewportSize(full);
     }
+  },
+});
+
+/** New design, from the ribbon: the three starts and the optional sentence. */
+const newDesign = async ({ page }: StepContext): Promise<Locator> => {
+  await page.getByRole('button', { name: 'New design…' }).click();
+  return page.getByRole('dialog', { name: 'New design' });
+};
+
+export const threeStarts = (id: string): Step => ({
+  id: `${id}.three-starts`,
+  title: 'A design starts by sketching a part, laying out a machine or using a starter, and none asks a question first',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    let dialog = await newDesign(context);
+    const ways = dialog.getByRole('list', { name: 'Ways to start' }).getByRole('button');
+    await expect(ways).toHaveCount(3);
+    const widths = await ways.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
+    expect(new Set(widths).size).toBe(1);
+
+    // Sketching needs only the keyboard: the dialog opens on it, and the new part waits for a plane.
+    await expect(ways.first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' })).toBeFocused();
+    await page.getByRole('button', { name: 'Cancel sketch' }).click();
+
+    dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
+    await expect(page.getByRole('region', { name: 'This assembly is empty' })).toContainText('Layout tools are coming');
+
+    dialog = await newDesign(context);
+    const starter = dialog.getByRole('button', { name: 'Use a starter' });
+    await starter.click();
+    const starters = dialog.getByRole('group', { name: 'Choose a starter' });
+    await expect(starters.getByRole('button').first()).toBeFocused();
+    // Escape goes back to the three starts and leaves the dialog open.
+    await page.keyboard.press('Escape');
+    await expect(starter).toBeFocused();
+    await starter.click();
+    await starters.getByRole('button', { name: 'Robot hand or gripper' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('region', { name: /proposed (part|system) tree/i })).toBeVisible();
+    await expectRecorded(context, [['Fingers', '3', 'Assumed']]);
+
+    await leaveForCockpit(context);
+  },
+});
+
+export const ownDesign = (id: string): Step => ({
+  id: `${id}.own-design`,
+  title: 'A design of your own: no kind is forced, no part plan is offered, and requirements added by hand survive a reload',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await stateSentence(dialog, 'A cable-driven tentacle arm that sorts socks', 'Continue');
+    await dialog.getByRole('group', { name: 'What kind of arm?' }).getByRole('radio', { name: 'Something else' }).check();
+    await dialog.getByRole('button', { name: 'Create blank design' }).click();
+    const empty = page.getByRole('region', { name: 'Blank design' });
+    await expect(empty).toBeVisible();
+    await expect(empty.getByRole('button', { name: /part tree/i })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: /proposed (part|system) tree/i })).toHaveCount(0);
+
+    const list = await requirementList(page);
+    await list.getByRole('button', { name: 'Add a requirement' }).click();
+    const form = page.getByRole('form', { name: 'Add a requirement' });
+    await form.getByRole('combobox', { name: 'Name' }).fill('Waterproof depth');
+    await form.getByRole('textbox', { name: 'Value' }).fill('2');
+    await form.getByRole('textbox', { name: 'Unit (optional)' }).fill('m');
+    await form.getByRole('textbox', { name: 'Unit (optional)' }).press('Enter');
+    const added: Recorded[] = [['Waterproof depth', '2 m', 'You said']];
+    await expectRecorded(context, added);
+    await saveAndReload(context);
+    await expectRecorded(context, added);
+
+    await leaveForCockpit(context);
+  },
+});
+
+export const optionalPurpose = (id: string): Step => ({
+  id: `${id}.optional-purpose`,
+  title: 'A project starts with a name alone; a purpose added later is read into suggestions then',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const trigger = page.getByRole('button', { name: /^Switch project/ });
+    const menu = page.getByRole('menu', { name: 'Projects' });
+    await expect(trigger).not.toHaveAccessibleName(/Opening/);
+    const first = (await trigger.getAttribute('aria-label'))!.replace('Switch project, ', '');
+
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: 'New project…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill('Name only');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toContainText('Name only');
+
+    await page.getByRole('button', { name: 'Add a purpose for this project' }).click();
+    const about = page.getByRole('dialog', { name: 'What is Name only for?' });
+    await about.getByRole('textbox', { name: 'Project purpose' }).fill('A delivery car, 3D printed, 300 kg payload');
+    await about.getByRole('button', { name: 'Save purpose' }).click();
+    await expect(page.getByRole('button', { name: /^Project purpose: A delivery car/ })).toBeVisible();
+    await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Proposals/ }).click();
+    const queue = page.getByRole('region', { name: 'Project charter' });
+    for (const name of ['Payload: 300 kg', 'Process: FDM 3D printing']) {
+      await expect(queue.getByRole('article', { name, exact: true }).getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
+    }
+
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: first }).click();
+    await expect(trigger).toContainText(first);
+    await leaveForCockpit(context);
   },
 });
 
@@ -3270,7 +3393,7 @@ export interface CharterSpec {
 
 export const projectCharter = (id: string, spec: CharterSpec): Step => ({
   id: `${id}.project-charter`,
-  title: 'A new project requires a one-sentence purpose, read into suggestions that apply only when accepted',
+  title: 'A project’s purpose is optional, and what it says is read into suggestions that apply only when accepted',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
@@ -3289,14 +3412,9 @@ export const projectCharter = (id: string, spec: CharterSpec): Step => ({
     const dialog = page.getByRole('dialog', { name: 'New project' });
     const purpose = dialog.getByRole('textbox', { name: 'Project purpose' });
     const create = dialog.getByRole('button', { name: 'Create project' });
-    await expect(purpose).toHaveAttribute('required', '');
+    await expect(purpose).not.toHaveAttribute('required');
+    await expect(purpose).toHaveAttribute('maxlength', '300');
     await dialog.getByRole('textbox', { name: 'Project name' }).fill(spec.name);
-    for (const refused of ['', 'One thing for a start. And another.']) {
-      await purpose.fill(refused);
-      await create.click();
-      await expect(dialog.getByRole('alert')).toContainText(/one sentence/);
-      await expect(dialog).toBeVisible();
-    }
     await purpose.fill(spec.purpose);
     await create.click();
     await expect(trigger).toContainText(spec.name);
