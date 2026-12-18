@@ -69,14 +69,31 @@ function extentOf(points: ArrayLike<number>): Extent {
 }
 
 /** The extent of a part's solid: of the kernel's build when there is one, else worked out
- * from the bosses' sketches. Null while the part has no solid. */
+ * from the bosses' sketches. When no boss can be swept, such as a lone revolve whose profile
+ * was edited across its axis, the flat extent of their sketches. Null while the part has no solid. */
 export function partExtent(part: PartDocument, rebuilt: Rebuilt = () => null): Extent | null {
   const feature = solidFeature(part, rebuilt);
   if (feature) return solidExtent(feature);
   if (!part.body) return null;
   if (!part.features.some(item => item.kind === 'revolve') && part.features.filter(isSwept).length < 2) return solidExtent(baseFeature(part)!);
-  const boxes = part.features.filter(isSwept).flatMap(item => sweptExtent(part, item) ?? []);
-  return boxes.length ? extentOf(boxes.flatMap(box => [...box.min, ...box.max])) : null;
+  const bosses = part.features.filter(isSwept);
+  const boxes = bosses.flatMap(item => sweptExtent(part, item) ?? []);
+  if (boxes.length) return extentOf(boxes.flatMap(box => [...box.min, ...box.max]));
+  const outlines = bosses.flatMap(item => sketchOutline(part, item));
+  return outlines.length ? extentOf(outlines) : null;
+}
+
+function sketchOutline(part: PartDocument, feature: SweptFeature): number[] {
+  const sketch = part.features.find(item => item.id === feature.sketchId);
+  const frame = sketch?.kind === 'sketch' ? sketchFrame(part, sketch) : null;
+  if (sketch?.kind !== 'sketch' || !frame) return [];
+  const uvs = sketch.points.map(point => point.uv);
+  for (const entity of sketch.entities) {
+    if (entity.kind !== 'circle') continue;
+    const center = sketch.points.find(point => point.id === entity.center)?.uv ?? [0, 0];
+    uvs.push([center[0] - entity.radius, center[1] - entity.radius], [center[0] + entity.radius, center[1] + entity.radius]);
+  }
+  return uvs.flatMap(uv => framePoint(frame, uv));
 }
 
 /** Bounding box and volume centroid of a solid, in part coordinates. */

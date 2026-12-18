@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import modeledFile from '../../tests/fixtures/documents/modeled.mfpart.json';
 import { openDocument } from './documentFile';
-import type { PartDocument, SweptFeature } from './documents';
+import { newPart, type PartDocument, type SweptFeature } from './documents';
 import { partExtent, sweptExtent } from './partSolid';
 
 /** The modeled part with its revolved lug's sketch edited so the profile crosses the axis
@@ -23,5 +23,26 @@ describe('sizing a part without the kernel', () => {
     const extent = partExtent(part)!;
     expect(extent.min).toEqual([0, 0, 0]);
     expect(extent.max).toEqual([40, 30, 18]);
+  });
+
+  it('still sizes a part made only of a revolve whose profile was edited across its axis', () => {
+    const part = newPart();
+    // A 10 x 8 rectangle on XY from (0, -2) to (10, 6), across a centerline along U at v = 0.
+    part.features = [
+      { id: 's', kind: 'sketch', name: 'Sketch', planeId: part.datumPlanes[0].id, dimensions: [], constraints: [], metadata: {},
+        points: [{ id: 'a', uv: [0, -2] }, { id: 'b', uv: [10, -2] }, { id: 'c', uv: [10, 6] }, { id: 'd', uv: [0, 6] }, { id: 'e', uv: [-5, 0] }, { id: 'f', uv: [15, 0] }],
+        entities: [
+          { id: 'ab', kind: 'line', start: 'a', end: 'b' }, { id: 'bc', kind: 'line', start: 'b', end: 'c' },
+          { id: 'cd', kind: 'line', start: 'c', end: 'd' }, { id: 'da', kind: 'line', start: 'd', end: 'a' },
+          { id: 'axis', kind: 'line', start: 'e', end: 'f', construction: true },
+        ] },
+      { id: 'r', kind: 'revolve', name: 'Revolve', sketchId: 's', axisId: 'axis', angleDeg: 360, metadata: {} },
+    ];
+    part.body = { id: 'body', featureId: 'r', color: '#888888' };
+    expect(sweptExtent(part, part.features[1] as SweptFeature)).toBeNull();
+    // The sketch's points on XY: the rectangle and the centerline's ends, from (-5, -2) to (15, 6).
+    const extent = partExtent(part)!;
+    expect(extent.min).toEqual([-5, -2, 0]);
+    expect(extent.max).toEqual([15, 6, 0]);
   });
 });
