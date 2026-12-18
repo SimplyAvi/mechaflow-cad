@@ -108,7 +108,7 @@
 .precision-app.shows-tool-labels .command-button.is-small { justify-content: flex-start; width: auto; padding: 0 7px; }
 .precision-app.shows-tool-labels .command-button.is-small .command-label { position: static; width: auto; height: auto; clip-path: none; }
 /* Tools that shape geometry are blue, everything else graphite. */
-.ribbon-panel.is-geometry .command-icon { color: var(--pw-blue); }
+.command-button.is-geometry .command-icon { color: var(--pw-blue); }
 .precision-app .ribbon-commands button.is-primary { background: var(--pw-graphite); color: white; }
 .precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
 .precision-app .ribbon-commands button.is-primary .command-icon { color: white; }

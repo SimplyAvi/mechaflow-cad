@@ -38,6 +38,8 @@ export interface Command {
   pressed?: boolean;
   expanded?: boolean;
   primary?: boolean;
+  /** It draws, constrains, or makes or changes solid geometry, so its icon is blue. */
+  geometry?: boolean;
   /** A count of things waiting, shown beside the label. */
   badge?: { count: number; label: string };
 }
@@ -143,7 +145,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
   const editing = modeling.editor.draft?.kind;
   const modifier = feature && isModifier(feature) ? feature : null;
-  const onSolid = (label: string, icon: LucideIcon, kind: ModifierKind, hint: string, run: () => void): Command => ({ label, icon, hint, expanded: editing === kind, reason: needSolid, run });
+  const onSolid = (label: string, icon: LucideIcon, kind: ModifierKind, hint: string, run: () => void): Command => ({ label, icon, hint, geometry: true, expanded: editing === kind, reason: needSolid, run });
   const drawing = session?.draft ?? null;
   const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a datum plane first.';
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
@@ -152,17 +154,17 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon };
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
-    pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
+    geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
   });
   const sketchRefused = needPart || unready || noScene
     || (openSketch ? `Use ${openSketch.name} first: ${part!.body ? 'Cut' : 'Extrude'} it, or edit it.` : part!.body !== null && !extrusion && 'Imported solids cannot be sketched on yet.');
   // A sketch tool picked outside a sketch starts one, with that tool in hand.
   const startWith = (name: SketchTool, label: string): Command => ({
-    label, icon: toolIcons[name], hint: `Start a sketch with the ${label.toLowerCase()} tool`,
+    label, icon: toolIcons[name], hint: `Start a sketch with the ${label.toLowerCase()} tool`, geometry: true,
     reason: (sketching && 'Finish or cancel the sketch first.') || sketchRefused, run: () => modeling.startSketch(name),
   });
   const constraints = Object.fromEntries(constraintKinds.map(kind => [kind, {
-    label: constraintLabels[kind], icon: constraintIcons[kind], reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
+    label: constraintLabels[kind], icon: constraintIcons[kind], geometry: true, reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
   }])) as Record<ConstraintKind, Command>;
   const components = assembling.assembly?.instances ?? [];
   const component = components.find(item => item.id === selected?.id);
@@ -231,11 +233,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       // While a proposal waits, deciding it is the next step rather than drawing.
       // S draws the first sketch; after that it edits, so a second sketch for a cut takes no hotkey.
       icon: VectorSquare, label: 'New sketch', shortcuts: part?.features.length ? [] : [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
-      reason: sketchRefused,
+      geometry: true, reason: sketchRefused,
       run: () => modeling.startSketch(),
     },
     editSketch: {
-      icon: SquarePen, label: 'Edit sketch', shortcuts: [{ key: 's' }],
+      icon: SquarePen, label: 'Edit sketch', shortcuts: [{ key: 's' }], geometry: true,
       reason: needPart || unready || noScene || (!sketch && 'This part has no sketch yet.'),
       run: () => modeling.editSketch(),
     },
@@ -250,7 +252,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     startArc: startWith('arc', 'Arc'),
     ...constraints,
     dimension: {
-      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], expanded: panel === 'dimension',
+      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true, expanded: panel === 'dimension',
       reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown || (!modeling.canDimension && DIMENSION_NEEDS),
       run: () => modeling.openDimension(),
     },
@@ -268,20 +270,20 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       },
     },
     closeProfile: {
-      icon: CloseProfileIcon, label: 'Close profile', shortcuts: [{ key: 'c', shift: true }],
+      icon: CloseProfileIcon, label: 'Close profile', shortcuts: [{ key: 'c', shift: true }], geometry: true,
       reason: notDrawing || (!canCloseLoop(session!.draft!) && 'Draw an open run of edges first.'),
       run: modeling.closeProfile,
     },
-    finishSketch: { icon: Check, label: 'Finish sketch', shortcuts: [{ key: 'Enter', viewport: true }], primary: true, reason: noEdges, run: modeling.finish },
+    finishSketch: { icon: Check, label: 'Finish sketch', shortcuts: [{ key: 'Enter', viewport: true }], primary: true, geometry: true, reason: noEdges, run: modeling.finish },
     cancelSketch: { icon: X, label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
     extrude: {
-      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
+      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
       reason: needPart || locked || (part!.body !== null && 'This part already has a solid. Use Edit depth.') || (!sketch && 'Finish a closed sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
     editDepth: {
-      icon: MoveVertical, label: 'Edit depth', shortcuts: [{ key: 'e' }], expanded: panel === 'depth' && Boolean(extrusion),
+      icon: MoveVertical, label: 'Edit depth', shortcuts: [{ key: 'e' }], geometry: true, expanded: panel === 'depth' && Boolean(extrusion),
       reason: needPart || locked || (!extrusion && 'Extrude a sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
@@ -355,7 +357,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       // On a part this standardizes hole sizes; on an assembly it fastens the holes.
       icon: Bolt, label: assembling.assembly ? 'Add fasteners' : 'Standard holes',
       hint: assembling.assembly ? 'Propose library screws, washers and nuts for the clearance holes' : 'Propose standard sizes for holes that are close to one',
-      reason: noDocument || locked, run: onProposeFasteners,
+      geometry: !assembling.assembly, reason: noDocument || locked, run: onProposeFasteners,
     },
     sizing: {
       icon: Gauge, label: 'Size fasteners', hint: 'Compare the load on each screwed joint with the screws’ ratings',

@@ -132,7 +132,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
         {name === 'analyze' && toFix && <><span className="ribbon-badge" aria-hidden="true">{toFix.count}</span><span className="sr-only">, {toFix.label}</span></>}
       </button>)}
     </div>
-    {tab && <div className={`ribbon-panel${tab === 'features' || tab === 'sketch' ? ' is-geometry' : ''}`} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>
+    {tab && <div className="ribbon-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>
       {groupsOf(tab).map(panelGroup)}
     </div>}
   </div>;

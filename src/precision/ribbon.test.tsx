@@ -67,6 +67,22 @@ describe('icon ribbon', () => {
     expect(group('Edit').getAllByRole('button').map(item => item.textContent)).toEqual(['Undo', 'Redo']);
   });
 
+  it('marks the commands that draw, constrain or shape the solid as geometry, and no others', async () => {
+    await open();
+    press('New part');
+    fireEvent.click(commands().getByRole('tab', { name: 'Features' }));
+    const geometry = ['Extrude', 'Edit depth', 'Cut', 'Hole', 'Standard holes', 'Fillet', 'Chamfer'];
+    for (const name of geometry) expect(classOf(name), name).toContain('is-geometry');
+    for (const name of ['Connector', 'Open…', 'Save', 'Undo']) expect(classOf(name), name).not.toContain('is-geometry');
+
+    fireEvent.click(commands().getByRole('tab', { name: 'Sketch' }));
+    for (const name of ['New sketch', 'Edit sketch', 'Line', 'Rectangle', 'Circle', 'Arc']) expect(classOf(name), name).toContain('is-geometry');
+    press('Line');
+    fireEvent.click(screen.getByRole('button', { name: 'XY' }));
+    for (const name of ['Finish sketch', 'Close profile', 'Line', 'Arc', 'Dimension', 'Horizontal', 'Tangent']) expect(classOf(name), name).toContain('is-geometry');
+    for (const name of ['Cancel', 'Delete', 'Select']) expect(classOf(name), name).not.toContain('is-geometry');
+  });
+
   it('opens the Sketch tab for a sketch even after another tab was picked by hand', async () => {
     await open();
     press('New part');
