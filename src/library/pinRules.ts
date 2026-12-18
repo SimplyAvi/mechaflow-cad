@@ -15,9 +15,9 @@ import { editDocument } from '../precision/documentFile';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
 import { netOf, pinKey } from '../precision/wiring';
 import type { Units } from '../units/units';
-import type { Category, LibraryItem, Rating } from './catalog';
-import { isServo as servoGuard } from './gripForce';
+import { isServo, type Category, type LibraryItem, type Rating } from './catalog';
 import { railSources, type RailSource } from './rail';
+import { COIL_ROLES, GROUND_ROLES, electricalPorts, hasRoleKeys, pinRolesOf, ratingWithRole } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** Where the record of the last check is kept: on the assembly, so it travels with the design. */
@@ -44,7 +44,7 @@ export function recordPinRulesCheck(assembly: AssemblyDocument, library: Library
   return editDocument(assembly, draft => { draft.metadata[PIN_RULES_CHECK] = { fingerprint: judged.fingerprint }; });
 }
 
-/* ---- What each kind of part takes, in the library's words ---- */
+/* ---- What each kind of part takes, by the library's role keys ---- */
 
 /** How a voltage rating is read: a range the pin must sit inside, or a most it must stay under. */
 type Reading = 'range' | 'max';
@@ -53,72 +53,67 @@ interface VoltageRule {
   /** What the pin is, for the working. */
   what: string;
   applies: (item: LibraryItem) => boolean;
-  pin: (pin: string, note: string) => boolean;
-  rating: (item: LibraryItem) => Rating | undefined;
+  /** The pins it is asked of: those with one of these roles. */
+  pinRoles: readonly string[];
+  /** The rating it is judged against: the one with this role. */
+  ratingRole: string;
   reading: Reading;
 }
 
-/** A hobby servo, as a plain test rather than a type guard. */
-const isServo = (item: LibraryItem): boolean => servoGuard(item);
-const voltageOf = (item: LibraryItem, test: (rating: Rating) => boolean): Rating | undefined => item.ratings.find(rating => rating.quantity === 'voltageV' && test(rating));
-const called = (pattern: RegExp) => (rating: Rating) => pattern.test(rating.label);
 const category = (...found: Category[]) => (item: LibraryItem) => found.includes(item.category);
-const labelled = (...names: string[]) => (pin: string) => names.includes(pin);
-const noted = (pattern: RegExp) => (_: string, note: string) => pattern.test(note);
 
-const VOLTAGE_RULES: VoltageRule[] = [
-  { what: 'supply', applies: item => isServo(item), pin: labelled('V+'), rating: item => voltageOf(item, called(/^(supply|operating) voltage$/i)), reading: 'range' },
-  { what: 'bus supply', applies: item => item.category === 'motor' && !isServo(item), pin: labelled('V+'), rating: item => voltageOf(item, called(/\(bus\) voltage$/i)), reading: 'range' },
-  { what: 'input', applies: category('converter'), pin: labelled('VIN'), rating: item => voltageOf(item, called(/^input voltage$/i)), reading: 'range' },
-  { what: 'power input', applies: category('controller'), pin: labelled('VIN'), rating: item => voltageOf(item, rating => /limit/i.test(rating.label) && rating.min !== undefined), reading: 'range' },
-  { what: 'motor supply', applies: category('driver'), pin: (_, note) => /motor supply/i.test(note), rating: item => voltageOf(item, rating => rating.min !== undefined && /motor supply/i.test(rating.label)), reading: 'range' },
-  { what: 'logic supply', applies: category('driver'), pin: (_, note) => /logic supply/i.test(note), rating: item => voltageOf(item, rating => rating.min !== undefined && /logic supply/i.test(rating.label)), reading: 'range' },
-  { what: 'coil', applies: category('relay'), pin: labelled('Coil 1'), rating: item => voltageOf(item, called(/^coil operating voltage range$/i)), reading: 'range' },
-  { what: 'contact', applies: category('relay'), pin: labelled('C', 'NO', 'NC'), rating: item => voltageOf(item, called(/^maximum switching voltage/i)), reading: 'max' },
-  { what: 'blade', applies: category('fuse'), pin: labelled('Blade 1', 'Blade 2'), rating: item => voltageOf(item, called(/^rated voltage/i)), reading: 'max' },
+export const VOLTAGE_RULES: readonly VoltageRule[] = [
+  { what: 'supply', applies: isServo, pinRoles: ['supply'], ratingRole: 'supply-range', reading: 'range' },
+  { what: 'bus supply', applies: item => item.kind === 'industrial-servo', pinRoles: ['supply'], ratingRole: 'bus-range', reading: 'range' },
+  { what: 'input', applies: category('converter'), pinRoles: ['rail-in'], ratingRole: 'input-range', reading: 'range' },
+  { what: 'power input', applies: category('controller'), pinRoles: ['power-in'], ratingRole: 'input-range', reading: 'range' },
+  { what: 'motor supply', applies: category('driver'), pinRoles: ['motor-supply'], ratingRole: 'motor-supply-range', reading: 'range' },
+  { what: 'logic supply', applies: category('driver'), pinRoles: ['logic-supply'], ratingRole: 'logic-supply-range', reading: 'range' },
+  { what: 'coil', applies: category('relay'), pinRoles: ['coil-a'], ratingRole: 'coil-range', reading: 'range' },
+  { what: 'contact', applies: category('relay'), pinRoles: ['common', 'normally-open', 'normally-closed'], ratingRole: 'contact-voltage-max', reading: 'max' },
+  { what: 'blade', applies: category('fuse'), pinRoles: ['terminal-a', 'terminal-b'], ratingRole: 'rated-voltage', reading: 'max' },
 ];
 
 /** A pin is wanted by a part: all the pins `pins` stand for it, and any one of them is enough. */
 interface Requirement { label: string; pins: NetPin[] }
 
-/** The pins a kind of part needs to do its job, by label or by the library's note on the pin. */
-type PinTest = (pin: string, note: string) => boolean;
 interface RequiredPins {
   applies: (item: LibraryItem) => boolean;
-  /** Pins that are each needed, by label. */
-  names: string[];
-  /** Pins that are each needed, found by what the library says they are. */
-  each?: PinTest[];
+  /** Pins that are each needed: those with each of these roles. */
+  roles: readonly string[];
+  /** Roles of which every pin found is needed. */
+  each?: readonly string[];
   /** Kinds of pin of which any one is enough: a part's grounds are one point. */
-  oneOf?: { label: string; test: PinTest }[];
+  oneOf?: { label: string; roles: readonly string[] }[];
 }
 
-const GROUND = (pin: string, note: string): boolean => /^(GND(-\d)?|-V)$/.test(pin) || /^ground/i.test(note) || /DC output -V/i.test(note);
-const COIL_PINS = noted(/motor coil/i);
+const GROUND = { label: 'a ground pin', roles: GROUND_ROLES };
+const kind = (...found: LibraryItem['kind'][]) => (item: LibraryItem) => found.includes(item.kind);
 
-const REQUIRED: RequiredPins[] = [
-  { applies: item => item.category === 'motor' && !!item.frame, names: ['A+', 'A-', 'B+', 'B-'] },
-  { applies: item => isServo(item), names: ['SIGNAL', 'V+'], oneOf: [{ label: 'a ground pin', test: GROUND }] },
-  { applies: item => item.category === 'motor' && !item.frame && !isServo(item) && item.ratings.some(rating => /bus\) voltage/i.test(rating.label)), names: ['V+'], oneOf: [{ label: 'a ground pin', test: GROUND }] },
-  { applies: item => item.category === 'motor' && item.connectors?.some(connector => connector.pins.includes('M1') && connector.pins.includes('M2')) === true, names: ['M1', 'M2'] },
-  { applies: category('supply'), names: ['+V', 'AC/L', 'AC/N'], oneOf: [{ label: 'the -V output', test: (pin, note) => pin === '-V' || /DC output -V/i.test(note) }] },
-  { applies: category('converter'), names: ['VIN', 'VOUT'], oneOf: [{ label: 'a ground pin', test: GROUND }] },
-  { applies: category('controller'), names: [], oneOf: [{ label: 'a ground pin', test: GROUND }] },
-  { applies: category('driver'), names: ['STEP', 'DIR'], each: [noted(/motor supply/i), noted(/logic supply/i), COIL_PINS], oneOf: [{ label: 'a ground pin', test: GROUND }] },
-  { applies: category('relay'), names: ['Coil 1', 'Coil 2', 'C'] },
-  { applies: category('estop'), names: ['NC-1', 'NC-2'] },
-  { applies: category('fuse'), names: ['Blade 1', 'Blade 2'] },
-  { applies: category('limit-switch'), names: ['C'] },
+export const REQUIRED: readonly RequiredPins[] = [
+  { applies: kind('stepper'), roles: ['phase-a-plus', 'phase-a-minus', 'phase-b-plus', 'phase-b-minus'] },
+  { applies: isServo, roles: ['signal', 'supply'], oneOf: [GROUND] },
+  { applies: kind('industrial-servo'), roles: ['supply'], oneOf: [GROUND] },
+  { applies: kind('dc-gearmotor'), roles: ['motor-1', 'motor-2'] },
+  { applies: category('supply'), roles: ['rail-out', 'mains-line', 'mains-neutral'], oneOf: [{ label: 'the -V output', roles: ['rail-return'] }] },
+  { applies: category('converter'), roles: ['rail-in', 'rail-out'], oneOf: [GROUND] },
+  { applies: category('controller'), roles: [], oneOf: [GROUND] },
+  { applies: category('driver'), roles: ['step', 'direction'], each: ['motor-supply', 'logic-supply', ...COIL_ROLES], oneOf: [GROUND] },
+  { applies: category('relay'), roles: ['coil-a', 'coil-b', 'common'] },
+  { applies: category('estop'), roles: ['contact-a', 'contact-b'] },
+  { applies: category('fuse'), roles: ['terminal-a', 'terminal-b'] },
+  { applies: category('limit-switch'), roles: ['common'] },
 ];
 
-/** The pins of a placed part, with the library's note on each. */
-interface PlacedPin extends NetPin { note: string }
+/** The pins of a placed part, with the role the library gives each, where it gives one. */
+interface PlacedPin extends NetPin { role: string | undefined }
 function pinsOfInstance(assembly: AssemblyDocument, instance: AssemblyInstance): PlacedPin[] {
-  return resolvePart(assembly, instance.reference).ports.filter(port => port.kind === 'electrical').flatMap(port => {
-    const notes = Array.isArray(port.metadata.pinNotes) ? port.metadata.pinNotes as unknown[] : [];
-    return port.pins.map((pin, at): PlacedPin => ({ instanceId: instance.id, portId: port.id, pin, note: typeof notes[at] === 'string' ? notes[at] : '' }));
+  return electricalPorts(assembly, instance).flatMap(port => {
+    const roles = pinRolesOf(port);
+    return port.pins.map((pin): PlacedPin => ({ instanceId: instance.id, portId: port.id, pin, role: roles[pin] }));
   });
 }
+const withRole = (pins: PlacedPin[], roles: readonly string[]) => pins.filter(pin => pin.role !== undefined && roles.includes(pin.role));
 
 const rangeText = (rating: Rating, text: (value: number) => string, reading: Reading): string =>
   reading === 'range' && rating.min !== undefined ? `${text(rating.min)} to ${text(rating.limit)}` : reading === 'max' ? `up to ${text(rating.limit)}` : text(rating.limit);
@@ -174,7 +169,7 @@ function fingerprintOf(assembly: AssemblyDocument, library: LibraryView): string
 }
 
 /** The rules the library has for a placed part. */
-const rulesFor = (item: LibraryItem | undefined): { voltage: VoltageRule[]; required: RequiredPins[] } => ({
+export const rulesFor = (item: LibraryItem | undefined): { voltage: VoltageRule[]; required: RequiredPins[] } => ({
   voltage: item ? VOLTAGE_RULES.filter(rule => rule.applies(item)) : [],
   required: item ? REQUIRED.filter(rule => rule.applies(item)) : [],
 });
@@ -199,13 +194,20 @@ export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, 
     if (!item || (!voltage.length && !required.length)) continue;
     parts += 1;
     const placed = pinsOfInstance(assembly, instance);
+    // A version of the part from before the library gave its pins roles cannot be read by the rules: say so, and do not guess from its labels.
+    if (!hasRoleKeys(electricalPorts(assembly, instance))) {
+      findings.push({ kind: 'unknown', state: 'not-checked', instanceIds: [instance.id],
+        text: `${instance.name} is version ${item.version} of ${item.name}, from before the library gave its pins role keys, so its pins and voltages are not judged.`,
+        fix: `Update ${instance.name} to the library\u2019s newer version, then check again.` });
+      continue;
+    }
     const anyWired = placed.some(pin => taken(pin));
 
     // Required pins: connected, or left alone with a reason. A part with nothing wired yet has not been started.
     const wanted: Requirement[] = required.flatMap(rule => [
-      ...rule.names.flatMap(name => { const found = placed.filter(pin => pin.pin === name); return found.length ? [{ label: name, pins: found }] : []; }),
-      ...(rule.each ?? []).flatMap(test => placed.filter(pin => test(pin.pin, pin.note)).map(pin => ({ label: pin.pin, pins: [pin] }))),
-      ...(rule.oneOf ?? []).flatMap(one => { const found = placed.filter(pin => one.test(pin.pin, pin.note)); return found.length ? [{ label: one.label, pins: found }] : []; }),
+      ...rule.roles.flatMap(role => { const found = withRole(placed, [role]); return found.length ? [{ label: found[0]!.pin, pins: found }] : []; }),
+      ...withRole(placed, rule.each ?? []).map(pin => ({ label: pin.pin, pins: [pin] })),
+      ...(rule.oneOf ?? []).flatMap(one => { const found = withRole(placed, one.roles); return found.length ? [{ label: one.label, pins: found }] : []; }),
     ]);
     const missing = wanted.filter(entry => !entry.pins.some(taken));
     if (missing.length && !anyWired) {
@@ -218,7 +220,7 @@ export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, 
     }
 
     // Ground pins of one part are one point: the nets they sit on are one ground.
-    for (const pin of placed.filter(entry => GROUND(entry.pin, entry.note))) {
+    for (const pin of withRole(placed, GROUND_ROLES)) {
       const net = netOf(assembly, pin);
       if (!net) continue;
       const mine = groundOf.get(instance.id) ?? { name: instance.name, nets: new Set<string>() };
@@ -228,8 +230,8 @@ export function judgePinRules(assembly: AssemblyDocument, library: LibraryView, 
 
     // The voltage of the rail on each pin that has a range.
     for (const rule of voltage) {
-      const rating = rule.rating(item);
-      for (const pin of placed.filter(entry => rule.pin(entry.pin, entry.note))) {
+      const rating = ratingWithRole(item, rule.ratingRole);
+      for (const pin of withRole(placed, rule.pinRoles)) {
         const net = netOf(assembly, pin);
         const name = `${instance.name} ${pin.pin}`;
         if (!net) continue;

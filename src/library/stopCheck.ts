@@ -10,9 +10,10 @@
  * are not looked at. The row is advisory and says so; it never says an arm is safe or certified. See docs/checks.md. */
 import type { CheckEntry, CheckState } from '../checks/types';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
-import { netOf, pinKey } from '../precision/wiring';
+import { netOf } from '../precision/wiring';
 import type { Category, LibraryItem } from './catalog';
-import { pinsNoted } from './driverCheck';
+import { walkRail, type WalkOptions } from './rail';
+import { pinsWithRole, type RailPass } from './roles';
 import { itemFor, type LibraryView } from './view';
 
 /** What the row rests on, named and not reproduced: the standards the stop function is designed to. */
@@ -27,18 +28,9 @@ export const STOP_STANDARDS = [
 export const RESTART_ON_RELEASE = 'Releasing the stop can bring motor power back on its own: this check does not look for a reset.';
 export const RESTART_ON_RELEASE_PLANNED = 'Releasing the stop can bring motor power back on its own: this check does not look for a reset, and the arm\u2019s wiring plan has none (the standards ask that one is needed).';
 
-/** Where a supply gives its power, and how a rail passes the parts between a supply and a load. */
-const SUPPLY_PIN = '+V';
-type Kind = 'fuse' | 'stop' | 'contact' | 'closed-contact' | 'converter';
-interface Pass { kind: Kind; from: string; to: string; twoWay: boolean }
-const PASSES: Partial<Record<Category, readonly Pass[]>> = {
-  fuse: [{ kind: 'fuse', from: 'Blade 1', to: 'Blade 2', twoWay: true }],
-  estop: [{ kind: 'stop', from: 'NC-1', to: 'NC-2', twoWay: true }],
-  relay: [{ kind: 'contact', from: 'C', to: 'NO', twoWay: true }, { kind: 'closed-contact', from: 'C', to: 'NC', twoWay: true }],
-  // A converter is followed from its output to its input: what runs from it is fed through it.
-  converter: [{ kind: 'converter', from: 'VOUT', to: 'VIN', twoWay: false }],
-};
-const COIL = ['Coil 1', 'Coil 2'];
+/** How the walk goes: from a motor supply pin through a fuse, a stop's contact, a relay's contacts and a converter's output and input, to a supply's +V. */
+const POWER: Pick<WalkOptions, 'follow' | 'sources'> = { follow: ['fuse', 'stop', 'contact', 'closed-contact', 'converter'], sources: ['supply'] };
+const COIL = ['coil-a', 'coil-b'];
 
 interface Seen { instance: AssemblyInstance; item: LibraryItem }
 class Wiring {
@@ -56,31 +48,16 @@ class Wiring {
   all(category: Category): Seen[] {
     return this.assembly.instances.flatMap(instance => { const seen = this.part(instance.id); return seen?.item.category === category ? [seen] : []; });
   }
-  /** The power supplies a pin reaches, each with the parts passed on the way. `blocked` names passes that are open. */
-  reach(from: NetPin, blocked: (instanceId: string, pass: Pass) => boolean = () => false): { source: Seen; via: string[] }[] {
-    const seen = new Set<string>();
-    const found = new Map<string, { source: Seen; via: string[] }>();
-    const queue: { pin: NetPin; via: string[] }[] = [{ pin: from, via: [] }];
-    while (queue.length) {
-      const { pin, via } = queue.shift()!;
-      if (seen.has(pinKey(pin))) continue;
-      const net = netOf(this.assembly, pin);
-      for (const other of net ? net.pins : [pin]) {
-        seen.add(pinKey(other));
-        const here = this.part(other.instanceId);
-        if (!here) continue;
-        if (here.item.category === 'supply' && other.pin === SUPPLY_PIN) {
-          if (!found.has(here.instance.id)) found.set(here.instance.id, { source: here, via });
-          continue;
-        }
-        for (const pass of PASSES[here.item.category] ?? []) {
-          if (blocked(here.instance.id, pass)) continue;
-          const across = other.pin === pass.from ? pass.to : pass.twoWay && other.pin === pass.to ? pass.from : null;
-          if (across) queue.push({ pin: { ...other, pin: across }, via: [...via, here.instance.name] });
-        }
-      }
-    }
-    return [...found.values()];
+  /** The power supplies a pin reaches, each with the parts passed on the way. `blocked` names passes that are open. The walk is the rail walk (`rail.ts`). */
+  reach(from: NetPin, blocked: (instanceId: string, pass: RailPass) => boolean = () => false): { source: Seen; via: string[]; pin: string }[] {
+    return walkRail(this.assembly, from, this.library, { ...POWER, blocked }).sources.flatMap(found => {
+      const source = this.part(found.instanceId);
+      return source ? [{ source, via: found.via, pin: found.pin }] : [];
+    });
+  }
+  /** Whether a pin has a way back to a supply's return (-V), through the parts a rail passes. */
+  returns(from: NetPin): boolean {
+    return walkRail(this.assembly, from, this.library, { follow: POWER.follow, sources: ['supply'], sourceRole: 'rail-return' }).sources.length > 0;
   }
 }
 
@@ -91,19 +68,18 @@ function powerEntries(wiring: Wiring): PowerEntry[] {
   const { assembly } = wiring;
   const entries: PowerEntry[] = [];
   for (const { instance, item } of wiring.all('driver')) {
-    const [pin] = pinsNoted(assembly, instance, /motor supply/i);
+    const [pin] = pinsWithRole(assembly, instance, 'motor-supply');
     if (pin) entries.push({ pin, instance, item, what: instance.name });
     else entries.push({ pin: { instanceId: instance.id, portId: '', pin: '' }, instance, item, what: instance.name });
   }
   for (const { instance, item } of wiring.all('converter')) {
-    const part = resolvePart(assembly, instance.reference);
-    const input = part.ports.filter(port => port.kind === 'electrical').find(port => port.pins.includes('VIN'));
-    const output = part.ports.find(port => port.pins.includes('VOUT'));
+    const [input] = pinsWithRole(assembly, instance, 'rail-in');
+    const [output] = pinsWithRole(assembly, instance, 'rail-out');
     if (!input || !output) continue;
     // Only a converter that feeds a motor or a servo is motor power.
-    const feeds = (netOf(assembly, { instanceId: instance.id, portId: output.id, pin: 'VOUT' })?.pins ?? [])
+    const feeds = (netOf(assembly, output)?.pins ?? [])
       .map(pin => wiring.part(pin.instanceId)).filter((seen): seen is Seen => !!seen && seen.item.category === 'motor');
-    if (feeds.length) entries.push({ pin: { instanceId: instance.id, portId: input.id, pin: 'VIN' }, instance, item, what: `${instance.name} (it feeds ${[...new Set(feeds.map(seen => seen.instance.name))].join(' and ')})` });
+    if (feeds.length) entries.push({ pin: input, instance, item, what: `${instance.name} (it feeds ${[...new Set(feeds.map(seen => seen.instance.name))].join(' and ')})` });
   }
   return entries;
 }
@@ -133,18 +109,23 @@ export function judgeStop(assembly: AssemblyDocument, library: LibraryView): Sto
 
   /** The passes a press of `stop` opens: its own contact, and the normally open contact of each relay whose coil it feeds. */
   const controlled = new Map<string, string[]>();
+  /** Relays a stop feeds whose coil has no way back to the supply's return: the coil cannot energise, so they are not counted. */
+  const unreturned = new Set<string>();
   for (const stop of stops) {
-    const opened = (id: string, pass: Pass) => id === stop.instance.id && pass.kind === 'stop';
+    const opened = (id: string, pass: RailPass) => id === stop.instance.id && pass.kind === 'stop';
     const found: string[] = [];
     for (const relay of relays) {
-      const part = resolvePart(assembly, relay.instance.reference);
-      const coils = part.ports.flatMap(port => port.pins.filter(pin => COIL.includes(pin)).map(pin => ({ instanceId: relay.instance.id, portId: port.id, pin })));
-      // A coil is fed through the stop when it reaches a supply and no longer does with the stop's contact open.
-      if (coils.some(coil => wiring.reach(coil).length > 0 && wiring.reach(coil, opened).length === 0)) found.push(relay.instance.id);
+      const coils = pinsWithRole(assembly, relay.instance, COIL);
+      // A coil is fed through the stop when it reaches a supply and no longer does with the stop's contact open. It also needs its other
+      // end to reach the supply's return, or it can never pull in.
+      const fed = coils.find(coil => wiring.reach(coil).length > 0 && wiring.reach(coil, opened).length === 0);
+      if (!fed) continue;
+      if (coils.filter(coil => coil !== fed).some(coil => wiring.returns(coil))) found.push(relay.instance.id);
+      else unreturned.add(relay.instance.id);
     }
     controlled.set(stop.instance.id, found);
   }
-  const press = (stop: Seen) => (id: string, pass: Pass) =>
+  const press = (stop: Seen) => (id: string, pass: RailPass) =>
     (id === stop.instance.id && pass.kind === 'stop') || (pass.kind === 'contact' && controlled.get(stop.instance.id)!.includes(id));
 
   const open: string[] = [], unwired: string[] = [];
@@ -153,7 +134,7 @@ export function judgeStop(assembly: AssemblyDocument, library: LibraryView): Sto
   for (const entry of entries) {
     const supplies = entry.pin.pin ? wiring.reach(entry.pin) : [];
     if (!supplies.length) { unwired.push(entry.what); continue; }
-    routes.push(`${entry.what}: the motor supply is wired${supplies[0]!.via.length ? ` through ${names(supplies[0]!.via)}` : ''} to ${supplies[0]!.source.instance.name} ${SUPPLY_PIN}.`);
+    routes.push(`${entry.what}: the motor supply is wired${supplies[0]!.via.length ? ` through ${names(supplies[0]!.via)}` : ''} to ${supplies[0]!.source.instance.name} ${supplies[0]!.pin}.`);
     const found: Cut[] = [];
     for (const stop of stops) {
       if (wiring.reach(entry.pin, press(stop)).length) continue;
@@ -175,17 +156,19 @@ export function judgeStop(assembly: AssemblyDocument, library: LibraryView): Sto
     source: `Advisory: whether a stop is present in the model's wiring. It points to ${STOP_STANDARDS.map(item => `${item.id} (${item.title}, ${item.url}, read ${item.readOn})`).join(' and ')}; they are named here and not reproduced.`,
     steps: [
       ...routes,
+      ...unreturned.size ? [`${names([...unreturned].map(id => wiring.part(id)!.instance.name))} ${unreturned.size === 1 ? 'is' : 'are'} fed through a stop but ${unreturned.size === 1 ? 'its' : 'their'} coil has no wire back to the power supply\u2019s return (-V), so ${unreturned.size === 1 ? 'it' : 'they'} can never pull in. ${unreturned.size === 1 ? 'It is' : 'They are'} not counted.`] : [],
       'A stop counts when opening its normally closed contact alone leaves no route from a motor supply pin to a power supply: its contact is in the route, or it is in series with the coil of a relay whose normally open contact is. A relay\u2019s normally closed contact does not count, and a route round the stop defeats it.',
       'What this does not look at: whether the stop is wired to the controller, how fast the arm comes to rest, whether releasing the stop restarts motion on its own (the standards ask that a reset does not), which stop category the machine needs, or whether the contacts can break the load. The stop\u2019s own page in Standard parts lists the ratings of its contacts.',
       'It reads the wiring drawn in the model, not the machine. It does not certify anything: a stop being present is not a judgement of how the arm behaves or that it meets a standard.',
     ],
   };
-  const add = 'Add a latching emergency stop with a normally closed contact from Standard parts (type: Emergency stops), then wire it in Wiring: in series with the motor supply, or in series with the coil of the relay whose normally open contact is the motor supply.';
+  const add = 'Add a latching emergency stop with a normally closed contact from Standard parts (type: Emergency stops), then wire it in Wiring: in series with the motor supply, or in series with the coil of the relay whose normally open contact is the motor supply, with the coil\u2019s other end wired back to the supply\u2019s -V.';
   const result = (state: CheckState, why: string, fix?: string, caution?: string): StopJudgement => ({ state, why, ...fix ? { fix } : {}, ...caution ? { caution } : {}, working, entries, stops: stopsFound, stopIds, placed });
 
   if (open.length) {
+    const coils = unreturned.size ? ` ${names([...unreturned].map(id => wiring.part(id)!.instance.name))} ${unreturned.size === 1 ? 'is' : 'are'} fed through a stop, but ${unreturned.size === 1 ? 'its coil has' : 'their coils have'} no wire back to the power supply\u2019s return (-V), so ${unreturned.size === 1 ? 'it' : 'they'} can never pull in and ${unreturned.size === 1 ? 'is' : 'are'} not counted.` : '';
     const loose = placed.length ? ` ${names(placed)} ${placed.length === 1 ? 'is' : 'are'} in the design but not in ${open.length === 1 ? 'that' : 'those'} ${open.length === 1 ? 'path' : 'paths'}.` : '';
-    return result('fail', `No stop in the power path: ${names(open)} can be fed from a power supply with nothing a stop would open.${loose}${unwired.length ? ` ${names(unwired)} ${unwired.length === 1 ? 'is' : 'are'} not wired to a supply, so ${unwired.length === 1 ? 'its' : 'their'} path was not followed.` : ''} This is advisory: it only says whether a stop is in the wiring of the model.`, add);
+    return result('fail', `No stop in the power path: ${names(open)} can be fed from a power supply with nothing a stop would open.${loose}${coils}${unwired.length ? ` ${names(unwired)} ${unwired.length === 1 ? 'is' : 'are'} not wired to a supply, so ${unwired.length === 1 ? 'its' : 'their'} path was not followed.` : ''} This is advisory: it only says whether a stop is in the wiring of the model.`, add);
   }
   if (unwired.length) {
     return result('not-checked', `${names(unwired)} ${unwired.length === 1 ? 'is' : 'are'} not wired to a power supply, directly or through a fuse, stop, relay or converter, so the path of its motor power cannot be followed. Advisory: nothing is said about a stop until it can be.`,

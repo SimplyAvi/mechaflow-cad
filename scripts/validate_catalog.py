@@ -33,6 +33,7 @@ ELECTRONICS_CATEGORIES = {"controller", "driver", "supply", "converter", "estop"
 STOCK_CLAIM_RE = re.compile(r"in stock|out of stock|stock level|back-?order|availability|available now|ships (today|in)|lead time", re.IGNORECASE)
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ROLE_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 BACKEND_JOB_TYPES = {
     "import_design",
     "generate_exploded_view",
@@ -344,16 +345,66 @@ def validate_standard_parts(errors: list[str]) -> None:
             else:
                 ensure("peak" not in rating, f"{label} rating {rating.get('label')}: only a current or power is peak", errors)
         ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
+        validate_role_keys(part, label, errors)
 
     sources_by_id = {source.get("id"): source for source in library.get("sources", []) if isinstance(source, dict)}
     for part in electronics:
         validate_electronics_part(part, sources_by_id, errors)
+
+    validate_rails(library, parts, errors)
 
     kinds = load_json(SYSTEM_TEMPLATES).get("standardItems", {})
     for kind, fitting in library.get("templateItems", {}).items():
         ensure(kind in kinds, f"standard parts fill an unknown template item: {kind}", errors)
         for item_id in string_list(fitting, f"standard parts templateItems {kind}", errors):
             ensure(item_id in item_ids, f"template item {kind} names a missing part: {item_id}", errors)
+
+
+def connectors_of(part: dict[str, Any]) -> list[dict[str, Any]]:
+    """A part's connectors: an electronics part's own, or the leads of a motor."""
+    found = part.get("connectors")
+    if found is None:
+        found = (part.get("leads") or {}).get("connectors")
+    return [connector for connector in found or [] if isinstance(connector, dict)]
+
+
+def validate_role_keys(part: dict[str, Any], label: str, errors: list[str]) -> None:
+    """Ratings and pins carry stable machine keys the checks read them by, so a reworded label or note cannot change a check."""
+    roles = [rating["role"] for rating in part.get("ratings", []) if isinstance(rating, dict) and "role" in rating]
+    for role in roles:
+        ensure(isinstance(role, str) and bool(ROLE_RE.match(role)), f"{label} rating role {role!r} is lower-case words joined by hyphens", errors)
+    ensure(len(roles) == len(set(roles)), f"{label} has two ratings with the same role", errors)
+    for connector in connectors_of(part):
+        where = f"{label} connector {connector.get('id')}"
+        pin_roles = connector.get("pinRoles", {})
+        ensure(isinstance(pin_roles, dict), f"{where} pinRoles is a map from pin name to role", errors)
+        if not isinstance(pin_roles, dict):
+            continue
+        for pin, role in pin_roles.items():
+            ensure(pin in connector.get("pins", []), f"{where} gives a role to a pin it does not have: {pin}", errors)
+            ensure(isinstance(role, str) and bool(ROLE_RE.match(role)), f"{where} pin role {role!r} is lower-case words joined by hyphens", errors)
+
+
+def validate_rails(library: dict[str, Any], parts: list[dict[str, Any]], errors: list[str]) -> None:
+    """The rail table names pin roles, and every part of a category it names has them."""
+    rails = library.get("rails")
+    ensure(isinstance(rails, dict), "standard parts needs a rails table", errors)
+    if not isinstance(rails, dict):
+        return
+    pin_roles = lambda part: {role for connector in connectors_of(part) for role in (connector.get("pinRoles") if isinstance(connector.get("pinRoles"), dict) else {}).values()}
+    has_rating_role = lambda part, role: any(rating.get("role") == role for rating in part.get("ratings", []))
+    for category, role in (rails.get("sources") or {}).items():
+        ensure(category in ELECTRONICS_CATEGORIES, f"rails source names an unknown category: {category}", errors)
+        for part in [part for part in parts if part.get("category") == category]:
+            ensure(role in pin_roles(part), f"rails: {part.get('itemId')} has no {role} pin, where a {category} makes its rail", errors)
+            ensure(has_rating_role(part, "output-voltage"), f"rails: {part.get('itemId')} has no output-voltage rating, which a rail source gives", errors)
+    for category, passes in (rails.get("passes") or {}).items():
+        ensure(category in ELECTRONICS_CATEGORIES, f"rails pass names an unknown category: {category}", errors)
+        for entry in passes:
+            ensure(entry.get("kind") in {"fuse", "stop", "contact", "closed-contact", "converter"}, f"rails pass has an unknown kind: {entry.get('kind')}", errors)
+            for part in [part for part in parts if part.get("category") == category]:
+                for end in ("from", "to"):
+                    ensure(entry.get(end) in pin_roles(part), f"rails: {part.get('itemId')} has no {entry.get(end)} pin, which a {category} rail passes", errors)
 
 
 def validate_electronics_part(part: dict[str, Any], sources: dict[Any, Any], errors: list[str]) -> None:

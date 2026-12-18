@@ -882,7 +882,7 @@ export const electricalRatings = (id: string): Step => ({
     await search.fill('MG996R');
     await parts.getByRole('option', { name: /MG996R/ }).first().click();
     const servo = parts.getByRole('group', { name: /^Details of MG996R/ });
-    await expect(servo).toContainText('Version 3');
+    await expect(servo).toContainText('Version 4');
     await expect(rated(servo, 'Operating voltage')).toContainText('4.8 to 7.2 V');
     await expect(rated(servo, 'Running current at 6 V')).toContainText('0.9 A');
     await expect(rated(servo, 'Stall current at 6 V')).toContainText('2.5 A');

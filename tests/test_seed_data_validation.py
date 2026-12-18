@@ -86,7 +86,19 @@ class SeedDataValidationTest(unittest.TestCase):
             "coil operating voltage range must cite one of the part's sources": lambda data: coil(data).update(sourceId="nowhere"),
             "needs one Coil voltage rating": lambda data: relay(data)["ratings"].pop(next(at for at, rating in enumerate(relay(data)["ratings"]) if rating["label"] == "Coil voltage")),
         }
-        for message, breakage in {**breakages, **relay_breakages}.items():
+        role_breakages = {
+            "has two ratings with the same role": lambda data: part(data)["ratings"][1].update(role=part(data)["ratings"][0]["role"]),
+            "is lower-case words joined by hyphens": lambda data: part(data)["ratings"][0].update(role="Output Voltage"),
+            "gives a role to a pin it does not have": lambda data: part(data)["connectors"][0]["pinRoles"].update(NOPIN="ground"),
+            "pinRoles is a map from pin name to role": lambda data: part(data)["connectors"][0].update(pinRoles=["ground"]),
+            "has no rail-out pin, where a controller makes its rail": lambda data: part(data)["connectors"][1]["pinRoles"].pop("5V"),
+            "has no output-voltage rating": lambda data: part(data)["ratings"][0].pop("role"),
+            "rails pass names an unknown category": lambda data: data["rails"]["passes"].update(gadget=[]),
+            "rails pass has an unknown kind": lambda data: data["rails"]["passes"]["fuse"][0].update(kind="wire"),
+            "has no terminal-a pin, which a fuse rail passes": lambda data: next(item for item in data["electronics"] if item["category"] == "fuse")["connectors"][0]["pinRoles"].pop("Blade 1"),
+            "needs a rails table": lambda data: data.pop("rails"),
+        }
+        for message, breakage in {**breakages, **relay_breakages, **role_breakages}.items():
             with self.subTest(message), tempfile.TemporaryDirectory() as folder:
                 broken = copy.deepcopy(library)
                 breakage(broken)

@@ -61,7 +61,7 @@ function portOf(key: string, connector: LibraryConnector): Port {
     id: `${key}:${connector.id}`, name: connector.name, kind: 'electrical', face: null,
     frame: { originMm: [...connector.atMm], zAxis: [...connector.directionAxis], xAxis: sideways(connector.directionAxis) },
     pins: [...connector.pins], connector: connector.connector,
-    metadata: { pinout: connector.pinout, basis: connector.basis, ...connector.pinNotes ? { pinNotes: [...connector.pinNotes] } : {} },
+    metadata: { pinout: connector.pinout, basis: connector.basis, ...connector.pinNotes ? { pinNotes: [...connector.pinNotes] } : {}, ...connector.pinRoles ? { pinRoles: { ...connector.pinRoles } } : {} },
   };
 }
 
@@ -114,6 +114,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 const label = (value: unknown, max = 4096): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 /** A library part's links are shown to the user, so only web pages are accepted. */
 const webUrl = (value: unknown): boolean => typeof value === 'string' && /^https:\/\/[^\s]+$/i.test(value);
+/** A role key: lower-case words joined by hyphens. */
+const roleKey = (value: unknown): boolean => typeof value === 'string' && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(value);
 const finite = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
 
 function checkItem(item: LibraryItem): void {
@@ -121,7 +123,7 @@ function checkItem(item: LibraryItem): void {
     && item.category in categoryLabels && label(item.color, 40) && Array.isArray(item.sourceIds)
     && Array.isArray(item.facts) && item.facts.every(fact => Array.isArray(fact) && fact.length === 2 && fact.every(entry => typeof entry === 'string'))
     && Array.isArray(item.ratings) && item.ratings.every(rating => isRecord(rating) && rating.quantity in quantities && finite(rating.limit)
-      && (rating.min === undefined || finite(rating.min)) && label(rating.label) && typeof rating.basis === 'string' && label(rating.sourceId))
+      && (rating.min === undefined || finite(rating.min)) && (rating.role === undefined || roleKey(rating.role)) && label(rating.label) && typeof rating.basis === 'string' && label(rating.sourceId))
     && (item.price === null || (isRecord(item.price) && finite(item.price.amountUsd) && webUrl(item.price.url)
       && typeof item.price.note === 'string' && typeof item.price.retrievedOn === 'string'))
     && (item.connectors === undefined || (Array.isArray(item.connectors) && item.connectors.every(connector => isRecord(connector)
@@ -130,6 +132,7 @@ function checkItem(item: LibraryItem): void {
       && new Set(connector.pins).size === connector.pins.length
       && (connector.pinNotes === undefined || (Array.isArray(connector.pinNotes) && connector.pinNotes.length === connector.pins.length
         && connector.pinNotes.every(note => typeof note === 'string')))
+      && (connector.pinRoles === undefined || (isRecord(connector.pinRoles) && Object.entries(connector.pinRoles).every(([pin, role]) => connector.pins.includes(pin) && roleKey(role))))
       && (connector.pinout === 'published' || connector.pinout === 'generic')
       && [connector.atMm, connector.directionAxis].every(vector => Array.isArray(vector) && vector.length === 3 && vector.every(finite))
       && Math.abs(Math.hypot(...connector.directionAxis) - 1) < 1e-6)

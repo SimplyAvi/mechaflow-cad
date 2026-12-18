@@ -16,7 +16,7 @@ import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentSize, componentSpanAlong } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
-import { items, ratingOf, sourceById, type LibraryItem, type Rating } from './catalog';
+import { isServo, items, ratingOf, sourceById, type LibraryItem, type Rating } from './catalog';
 import { kilograms, metres, stated, swingOf, type MotorState } from './motorTorque';
 import { itemFor, type LibraryView } from './view';
 
@@ -84,9 +84,6 @@ export const pinionRadiusFor = (torqueNm: number, efficiency: number, forceN: nu
 export function countedTorque(rating: Rating, stallShare: number): { nm: number; stall: boolean } {
   return rating.stall ? { nm: rating.limit * stallShare, stall: true } : { nm: rating.limit, stall: false };
 }
-
-/** A library servo: the hobby kind a pinion can sit on. */
-export const isServo = (item: LibraryItem | undefined): item is LibraryItem => item?.category === 'motor' && item.itemId.startsWith('servo-');
 
 /** The library servo mated to the gripper's body, which turns the pinion. */
 export function gripperServo(assembly: AssemblyDocument, gripper: Gripper, library: LibraryView): AssemblyInstance | null {
