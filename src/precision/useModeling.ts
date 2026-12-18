@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
-import { edgeKey, faceKey, fromFaceUV, toFaceUV } from '../kernel/references';
+import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
 import { kernelPart, type KernelPart, type KernelSolid } from '../kernel/types';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
@@ -405,7 +405,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (drafted.distanceMm === null) editor.rememberPosition(drafted.from, distanceMm);
     const [u, v] = measured.place(Math.abs(distanceMm));
     if (Math.hypot(u - center[0], v - center[1]) > 1e-6) editor.setCenter(lengthFieldText(u, units), lengthFieldText(v, units));
-  }, [editor.draft, topology, units]);
+  }, [editor.draft, topology, units]); // eslint-disable-line react-hooks/exhaustive-deps -- editor's setters only set state.
 
   /** Start dimensioning the hole's position from an edge of the part. */
   const measureHoleFrom = (ref: EdgeReference) => {

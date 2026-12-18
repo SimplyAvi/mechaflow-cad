@@ -188,7 +188,7 @@ export function relationMarks(plane: SketchPlane, sketch: SketchFeature): Relati
   const mark = (id: string, kind: RelationMark['kind'], uv: UV): RelationMark => ({ id, kind, at: planePoint(plane, uv[0], uv[1]).toArray() });
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((ref, index) => ref === b[index]);
   const heldRelations = Array.isArray(sketch.metadata.snapRelations) ? sketch.metadata.snapRelations.filter((item): item is { kind: ConstraintKind; refs: string[] } =>
-    Boolean(item) && typeof item === 'object' && 'kind' in item && 'refs' in item && Array.isArray(item.refs) && item.refs.every(ref => typeof ref === 'string')) : [];
+    Boolean(item) && typeof item === 'object' && 'kind' in item && 'refs' in item && Array.isArray(item.refs) && item.refs.every((ref: unknown) => typeof ref === 'string')) : [];
   const stillHolds = (relation: { kind: ConstraintKind; refs: string[] }) => {
     if (relation.kind === 'horizontal' || relation.kind === 'vertical') {
       const entity = entityOf(sketch, relation.refs[0]);

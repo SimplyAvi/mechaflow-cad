@@ -191,7 +191,7 @@ describe('drawing freely', () => {
   it('keeps a mark where a line was started on a corner, and none where a run just continues', () => {
     const step = (draft: Draft, uv: [number, number]) => withJoins(draft, addPoint(draft, uv, 'line'));
     const box = addPoint(addPoint(newDraft(newSketch('plane')), [10, 10], 'rectangle'), [40, 30], 'rectangle');
-    const drawn = [[40, 30], [60, 30], [60, 50]].reduce(step, box);
+    const drawn = ([[40, 30], [60, 30], [60, 50]] as [number, number][]).reduce(step, box);
     const at = (uv: [number, number]) => drawn.sketch.points.find(point => point.uv[0] === uv[0] && point.uv[1] === uv[1])!.id;
     // The rectangle's own horizontal and vertical sides are constraints; the corner the line began on is the one join.
     const joins = relationMarks('XY', drawn.sketch).filter(mark => mark.kind === 'coincident');
