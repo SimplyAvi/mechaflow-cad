@@ -123,7 +123,7 @@ Picking two pieces of geometry, or dropping a part onto another, makes the joint
 
 The part keeps its place along the face, axis or edge. Two holes that would fill the same space are stacked end to end, on every hole-to-hole pick and drop, so a part never passes through the one it lands on. An edge joint turns the part about the edge when it would otherwise sit inside the other. A drop takes a shaft or hole brought onto another's axis first, then whatever is under the pointer, then a face brought close to a face.
 
-**Set range by dragging**, on the chip or on a turning or sliding mate, sets its limits by hand: drag the part to one end stop and let go, then to the other. Both stops are drawn as see-through ghosts, the part returns to where it was, and the limits are one Undo step. Escape cancels. The mate's **Limits** fields stay the exact and keyboard way.
+**Set range by dragging**, on the chip or on a turning or sliding mate, sets its limits by hand: drag the part to one end stop and let go, then to the other. Both stops are drawn as see-through ghosts, the part returns to where it was, and the limits are one Undo step; two stops on a turning joint a full turn or more apart clear its limits, and it is said to turn freely. Escape cancels. The mate's **Limits** fields stay the exact and keyboard way.
 
 ### Studies
 
