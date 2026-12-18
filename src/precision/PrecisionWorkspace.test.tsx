@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { placeInHand } from '../test/placing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import { partFromPrimitive } from './documentAdapter';
@@ -33,7 +34,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setGlyphs = spies.setGlyphs;
   setRelations = spies.setRelations;
   setPicking = spies.setPicking;
-  setMatePicking() {}
+  setMatePicking() {} setPlacing() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setExploded = spies.setExploded;
   setPoses = spies.setPoses;
@@ -585,6 +586,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(listed()[0]).toHaveFocus();
       expect(listed()[0]).toHaveAttribute('aria-selected', 'true');
       fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+      placeInHand();
       expect(tree().getByRole('button', { name: /608ZZ/ })).toHaveTextContent('standard');
       expect(tabs().getByRole('button', { name: /^Assembly 1,/ })).toBeInTheDocument();
       // One step, which Undo takes back.
@@ -705,6 +707,8 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(panel().getByRole('option', { name: /NEMA 17/ }).querySelector('svg.part-picture')).not.toBeNull();
       fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
       fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
+      // The motor is in hand, to be put where it goes.
+      placeInHand();
       expect(screen.getByRole('region', { name: 'Selected node' })).toHaveTextContent('Standard part: NEMA 17');
       expect(screen.queryByRole('complementary', { name: 'Standard parts' })).not.toBeInTheDocument();
     });

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { insertFromDialog } from '../test/placing';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
@@ -13,14 +14,14 @@ import type { DragJoint } from './jointDrag';
 import { addMate, type JointValues } from './mates';
 
 const spies = vi.hoisted(() => ({
-  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(), setGhosts: vi.fn(),
+  events: null as unknown, setSelected: vi.fn(), setPoses: vi.fn(), setParts: vi.fn(), setMatePicking: vi.fn(), setRelations: vi.fn(), setGhosts: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setSelected = spies.setSelected;
   setPoses = spies.setPoses;
   setParts = spies.setParts;
-  setMatePicking = spies.setMatePicking;
+  setMatePicking = spies.setMatePicking; setPlacing = spies.setPlacing; aimClient = spies.aimClient;
   setPinning() {} setPin() {}
   setJoint() {}
   setCenterOfMass() {} setGraspPoint() {}
@@ -65,10 +66,9 @@ async function workspace() {
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
   command('New assembly');
   command('Insert component');
-  const dialog = within(screen.getByRole('dialog', { name: 'Insert a component' }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Base/ }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Link/ }));
-  fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  insertFromDialog(/^Base/);
+  command('Insert component');
+  insertFromDialog(/^Link/, 120);
   fireEvent.click(tree().getByRole('button', { name: /^Link(,\s*\w+)?$/ }));
   const linkId = spies.setSelected.mock.lastCall![0] as string;
   const poses = spies.setPoses.mock.lastCall![0] as { id: string }[];

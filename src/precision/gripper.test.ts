@@ -5,7 +5,8 @@ import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from '
 import { gripperOf, graspWorld, localPoint, midpoint, setGraspPoint } from './grasp';
 import { addMate, clampValues, driveMates, jointSweep, mateTree, mateValues, mobility, movableDofs, removeInstance, removeMate } from './mates';
 import { couplingRefusal, movingJoints, previewAssembly, previewDuration, setMateCoupling, setMateDrive } from './motion';
-import { componentBounds, insertComponent } from './useAssembly';
+import { componentBounds } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 const block = (name: string, size: [number, number, number]): PartDocument => {
   const part = newPart(name), id = `${part.id}-box`;

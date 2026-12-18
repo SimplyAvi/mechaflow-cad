@@ -1159,6 +1159,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
   /* Under the open tree, and at the foot of the view, clear of the view cube. */
   .relation-chip { z-index: 3; top: auto; bottom: 96px; left: auto; right: 8px; transform: none; max-width: min(236px, calc(100% - 16px)); }
 }
+/* In a narrow view the chip drops below the selection filter and the view cube. */
+@container (max-width: 940px) { .snap-chip { top: 56px; } }
 /* The joint just made, at the pointer, and the range being dragged for one. */
 .joint-chip { position: absolute; z-index: 6; display: grid; gap: 6px; width: max-content; max-width: min(400px, calc(100% - 16px)); padding: 8px 10px; border: 1px solid #17a673; border-radius: 8px; background: #fbfcfd; box-shadow: 0 8px 24px #1b2a3b33; animation: joint-arrive 140ms ease-out; }
 .precision-app .joint-chip-text { color: var(--pw-graphite); font-weight: 700; overflow-wrap: anywhere; }
@@ -1175,3 +1177,47 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .mate-pick p { margin: 0; font-size: 13px; line-height: 1.4; }
 .mate-pick button { justify-self: start; }
 .precision-app .plan-size { margin: 2px 4px 8px; }
+
+/* A part in hand: how to turn it, where it is exactly, and the ways to put it down. */
+.placement-bar { position: absolute; bottom: 58px; left: 50%; z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 14px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); padding: 8px 10px; border: 1px solid var(--pw-blue); border-radius: 10px; background: var(--pw-surface); box-shadow: 0 8px 24px #1b2a3b2e; color: var(--pw-graphite); font-size: 12px; animation: placement-in 140ms ease-out; }
+@keyframes placement-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+.precision-app .placement-bar p { margin: 0; }
+.placement-what { display: flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 260px; }
+.placement-what span { color: var(--pw-muted); }
+.placement-what strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.placement-what .placement-count { flex: none; font-variant-numeric: tabular-nums; }
+.placement-turns, .placement-at, .placement-actions { display: flex; align-items: center; gap: 4px; }
+.precision-app .placement-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; min-height: 30px; margin: 0; padding: 0 9px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; color: var(--pw-graphite); font: 600 12px/1 inherit; font-family: inherit; cursor: pointer; }
+.precision-app .placement-bar button:hover:not(:disabled) { background: #e6eef7; }
+.precision-app .placement-bar button:disabled { color: #6d7a88; cursor: not-allowed; }
+.precision-app .placement-bar button.is-primary { border-color: var(--pw-blue); background: var(--pw-blue); color: white; }
+.precision-app .placement-bar button.is-primary:hover:not(:disabled) { background: #1b4f84; }
+.precision-app .placement-bar button.is-primary:disabled { border-color: var(--pw-line); background: #eef1f4; color: #6d7a88; }
+.precision-app .placement-bar button:focus-visible, .precision-app .placement-bar input:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.precision-app .placement-bar .placement-actions kbd { border-color: var(--pw-line); }
+.precision-app .placement-bar button.placement-cancel { padding: 0; font-size: 16px; font-weight: 400; }
+.placement-turn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* The axis colours of the view cube. */
+.placement-turn.is-x svg { color: #b3403a; }
+.placement-turn.is-y svg { color: #3d7a45; }
+.placement-turn.is-z svg { color: #225f9f; }
+.placement-at label { display: flex; align-items: center; gap: 3px; margin: 0; color: var(--pw-muted); font-weight: 700; }
+.precision-app .placement-at input { box-sizing: border-box; width: 72px; min-height: 30px; margin: 0; padding: 2px 6px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; color: var(--pw-graphite); font: 12px/1.4 inherit; font-family: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.precision-app .placement-at input[aria-invalid="true"] { border-color: var(--pw-amber); }
+.placement-unit { color: var(--pw-muted); }
+
+/* Where a dragged part will land. */
+.precision-viewport.is-receiving::after { content: ''; position: absolute; inset: 6px; z-index: 4; border: 2px dashed var(--pw-blue); border-radius: 10px; pointer-events: none; }
+.drop-hint { position: absolute; bottom: 58px; left: 50%; z-index: 6; max-width: calc(100% - 24px); transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--pw-blue); color: white; font-size: 13px; font-weight: 600; pointer-events: none; text-align: center; }
+.parts-panel li[draggable="true"], .browser-file[draggable="true"] { cursor: grab; }
+
+@media (max-width: 760px) {
+  .placement-bar { bottom: 58px; width: calc(100% - 16px); max-width: none; gap: 8px; }
+  .precision-app .placement-bar button { min-height: 36px; min-width: 36px; }
+  .precision-app .placement-at input { width: 56px; min-height: 36px; }
+  .precision-app .placement-bar kbd { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placement-bar { animation: none; }
+}

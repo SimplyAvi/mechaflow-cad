@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { placeInHand } from '../test/placing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildBrief } from '../intent/brief';
 import { billOfMaterials } from '../library/bom';
@@ -14,10 +15,11 @@ import { SavedDocuments } from './savedDocuments';
 import { loadSketchSolver } from './sketchSolver';
 import { acceptableIds, proposeSystemTree } from './systemTree';
 import { removeInstance } from './mates';
-import { insertComponent, updateComponent } from './useAssembly';
+import { updateComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setSelected() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
+  setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
   setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setRevolve() {} setGlyphs() {} setRelations() {} setGhosts() {} setWiring() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 
@@ -172,6 +174,7 @@ describe('from a breakdown to placed parts', () => {
       await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2. Not placed yet.'));
       expect(nodeRow(name)).toHaveTextContent('Modeled');
       click('Place in assembly', 'Selected node');
+      placeInHand();
       expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${placed ? 'Free' : 'Anchored'}$`) })).toBeVisible();
       expect(nodeRow(name)).toHaveTextContent('Placed');
     }
@@ -221,6 +224,7 @@ describe('from a breakdown to placed parts', () => {
     expect(within(panel()).queryByRole('button', { name: 'Open part' })).toBeNull();
     expect(commands().getByRole('button', { name: 'Open part' })).toHaveAttribute('aria-disabled', 'true');
     click('Place in assembly', 'Selected node');
+    placeInHand();
     expect(nodeRow('Drive bearing')).toHaveTextContent('Placed');
     select('Drive bearing');
     expect(within(panel()).getByRole('button', { name: 'Change standard part' })).toBeVisible();
@@ -231,6 +235,7 @@ describe('from a breakdown to placed parts', () => {
     await workspace(removeInstance(choosePart(accepted, id, 'bearing-6000zz'), `${id}:instance`));
     select('Drive bearing');
     click('Place in assembly', 'Selected node');
+    placeInHand();
     select('Drive bearing');
     click('Select component', 'Selected node');
     const solid = within(screen.getByRole('region', { name: 'Selected solid' }));
@@ -258,6 +263,7 @@ describe('from a breakdown to placed parts', () => {
     click('Back to design', 'Active document');
     await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2.'));
     click('Place in assembly', 'Selected node');
+    placeInHand();
     command('Save');
     await waitFor(() => expect(card()).toHaveTextContent('Saved'));
     // The plan and the tree each mark it, one tab at a time.

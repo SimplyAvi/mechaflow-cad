@@ -269,10 +269,9 @@ export const nets = (id: string, from: string, to: string, expected: RegExp[]): 
 
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, `${from} harness`);
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    for (const name of [to, from]) await dialog.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(to));
+    // Clear of the first, 60 mm long, along X.
+    await insertSaved(page, aluminumPart(from), 80);
 
     const panel = await openWiring(context);
     // Pins with the same label are already paired.
@@ -401,10 +400,8 @@ export const wirePassage = (id: string, controller: string, part: string): Step 
     // A controller, the part, and a second controller: the cable runs from one to the other over the part.
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, 'Cable passage');
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    for (const name of [controller, part, controller]) await dialog.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    // In a row along X, 20 mm apart, so the cable between the two controllers runs over the part.
+    for (const [name, x] of [[controller, 0], [part, 80], [controller, 142]] as const) await insertSaved(page, aluminumPart(name), x);
 
     const panel = await openWiring(context);
     await panel.getByRole('combobox', { name: 'From' }).selectOption({ index: 1 });
@@ -504,11 +501,8 @@ export const wireHeat = (id: string, to: string, from: string): Step => ({
 
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, `${from} heat harness`);
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    await dialog.getByRole('button', { name: new RegExp(`^${to}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: new RegExp(`^${from}\\s*Generic PETG printed polymer`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(to));
+    await insertSaved(page, new RegExp(`^${from}\\s*Generic PETG printed polymer`), 80);
     const panel = await openWiring(context);
     await panel.getByRole('button', { name: 'Connect 3 pins' }).click();
     const runs = panel.getByRole('list', { name: 'Cable runs' });
@@ -904,10 +898,11 @@ const openLibrary = async (context: StepContext): Promise<Locator> => {
   return parts;
 };
 
-const insertFromLibrary = async (parts: Locator, query: string, option: RegExp): Promise<void> => {
+const insertFromLibrary = async (parts: Locator, query: string, option: RegExp, x?: number): Promise<void> => {
   await parts.getByRole('searchbox', { name: 'Search parts' }).fill(query);
   await parts.getByRole('option', { name: option }).first().click();
   await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+  await placeInHand(parts.page(), x);
 };
 
 export const standardParts = (id: string): Step => ({
@@ -928,6 +923,7 @@ export const standardParts = (id: string): Step => ({
     await expect(detail).toContainText('8,230 N');
     await expect(detail.getByRole('link', { name: /Optimas/ }).first()).toHaveAttribute('href', /^https:/);
     await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+    await placeInHand(page);
 
     const tree = await featureTree(page);
     await expect(tree).toContainText('M5 × 16 socket head cap screw');
@@ -1021,6 +1017,7 @@ export const electricalRatings = (id: string): Step => ({
 
     // They are ratings to read, not loads to state: Check keeps its fields for loads, speed and temperature.
     await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+    await placeInHand(page);
     await parts.getByRole('button', { name: 'Check', exact: true }).click();
     await expect(parts.getByRole('textbox', { name: /^Torque/ })).toBeVisible();
     for (const name of [/^Voltage/, /^Current/, /^Power/]) await expect(parts.getByRole('textbox', { name })).toHaveCount(0);
@@ -1273,10 +1270,7 @@ export const screwHoleMismatch = (id: string): Step => ({
 
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, 'Bracket');
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    await dialog.getByRole('button', { name: /^Mounting plate/ }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, /^Mounting plate/);
     await page.getByRole('button', { name: 'Add fasteners' }).click();
     const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
     await assemblyQueue.getByRole('article', { name: /^4 × M4 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
@@ -1384,7 +1378,7 @@ export const motorCheck = (id: string, sentence: string, kind: RegExp): Step => 
     await page.getByRole('button', { name: 'Standard parts' }).click();
     const parts = page.getByRole('complementary', { name: 'Standard parts' });
     await insertFromLibrary(parts, 'NEMA 17', /NEMA 17/);
-    await insertFromLibrary(parts, '608', /608/);
+    await insertFromLibrary(parts, '608', /608/, 47.15);
     await parts.getByRole('button', { name: 'Close standard parts' }).click();
     await documentCommand(page, 'Mate').click();
     const form = page.getByRole('region', { name: 'New mate' });
@@ -1476,10 +1470,7 @@ export const boltCheck = (id: string, sentence: string, kind: RegExp): Step => (
     await design.getByRole('radio', { name: kind }).check();
     await design.getByRole('button', { name: 'Create blank design' }).click();
     await expect(design).toBeHidden();
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    await dialog.getByRole('button', { name: /^Bolt plate/ }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, /^Bolt plate/);
     await page.getByRole('button', { name: 'Add fasteners' }).click();
     const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
     await assemblyQueue.getByRole('article', { name: /^4 × M4 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
@@ -1555,10 +1546,7 @@ export const decisionEvidence = (id: string, sentence: string, kind: RegExp): St
     await design.getByRole('button', { name: 'Create blank design' }).click();
     await expect(design).toBeHidden();
     await nameDocument(context, 'Evidence rig');
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    await dialog.getByRole('button', { name: /^Evidence plate/ }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, /^Evidence plate/);
     await page.getByRole('button', { name: 'Add fasteners' }).click();
     const assemblyQueue = page.getByRole('complementary', { name: 'Proposals' });
     await assemblyQueue.getByRole('article', { name: /^4 × M4 × \d+ screws with washers$/ }).getByRole('button', { name: 'Accept' }).click();
@@ -1668,10 +1656,7 @@ export const partRollup = (id: string, sentence: string, kind: RegExp): Step => 
     await design.getByRole('button', { name: 'Create blank design' }).click();
     await expect(design).toBeHidden();
     await nameDocument(context, 'Rollup rig');
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    await dialog.getByRole('button', { name: /^Rollup plate/ }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, /^Rollup plate/);
 
     // The choice is recorded in the assembly, about the plate's component, and the form says where it will show.
     await ribbonTab(page, 'Analyze');
@@ -1754,6 +1739,7 @@ export const standardNode = (id: string, sentence: string, kind: RegExp, node: s
     await expect(parts).toContainText(`Choosing the part for ${node}`);
     await parts.getByRole('option', { name: /NEMA 17/ }).click();
     await parts.getByRole('button', { name: 'Use this part' }).click();
+    await placeInHand(page);
     await expect(selected).toContainText(/Standard part: NEMA 17/);
     await expect(await featureTree(page)).toContainText(node);
 
@@ -1974,6 +1960,24 @@ export const documentCommand = (page: StepContext['page'], name: string) =>
 export const viewCommand = (page: StepContext['page'], name: string) =>
   page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name, exact: true });
 
+/** Puts down the part in hand through the placement bar: at the origin, or with its origin at this X in millimeters. */
+export const placeInHand = async (page: StepContext['page'], x?: number): Promise<void> => {
+  const bar = page.getByRole('region', { name: /^Placing / });
+  // The unit is typed, since an assembly may be showing meters.
+  if (x !== undefined) await bar.getByRole('textbox', { name: 'X' }).fill(`${x} mm`);
+  await bar.getByRole('button', { name: 'Place', exact: true }).click();
+};
+
+/** Inserts a saved part from the Insert dialog and places it. */
+export const insertSaved = async (page: StepContext['page'], option: RegExp, x?: number): Promise<void> => {
+  await documentCommand(page, 'Insert component').click();
+  await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: option }).click();
+  await placeInHand(page, x);
+};
+
+/** A saved aluminum part's button in the Insert dialog: the whole name, so "Elbow plate" is not taken for "Elbow". */
+export const aluminumPart = (name: string): RegExp => new RegExp(`^${name}\\s*Aluminum 6061-T6`);
+
 /** Opens a tab of the command ribbon, as a user does before using a command on it.
  * Its accessible name can carry a count after it. */
 export const ribbonTab = async (page: StepContext['page'], name: 'Features' | 'Sketch' | 'Assembly' | 'Analyze') => {
@@ -2065,11 +2069,12 @@ export const assemblyInsert = (id: string, assembly: string, parts: LinkSpec[]):
 
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, assembly);
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    // The whole name, so another step's "Elbow plate" is not taken for "Elbow".
-    for (const part of parts) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    // Set out in a row along X, 20 mm apart.
+    let x = 0;
+    for (const part of parts) {
+      await insertSaved(page, aluminumPart(part.name), x);
+      x += part.size[0] + 20;
+    }
 
     for (const part of parts) await expect(await component(page, part.name)).toBeVisible();
     await expect(await component(page, parts[0]!.name)).toHaveText(/Anchored/);
@@ -2273,10 +2278,8 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     await openWorkspace(context);
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, assembly);
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    for (const part of [anchored, moving]) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(anchored.name));
+    await insertSaved(page, aluminumPart(moving.name), anchored.size[0] + 20);
     // Looking straight down, the view is the plan and a drag in the view is a drag across the plan.
     await page.getByRole('button', { name: 'Top', exact: true }).click();
     const viewport = page.getByRole('application', { name: '3D viewport' });
@@ -2407,16 +2410,99 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
   },
 });
 
+/** A part is put where the user points: an inserted part rides the cursor and lands where it is clicked, a face under
+ * it previews the mate that clicking makes, a standard part is dragged from its panel into the view, and Escape puts
+ * a part at the origin. */
+export const placeByHand = (id: string, assembly: string, [first, second]: [LinkSpec, LinkSpec]): Step => ({
+  id: `${id}.place-by-hand`,
+  title: `Place ${first.name} with a click, mate ${second.name} to it as it is placed, drag a bearing in from the parts panel, and drop one at the origin`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await documentCommand(page, 'New assembly').click();
+    await nameDocument(context, assembly);
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    const bar = page.getByRole('region', { name: /^Placing / });
+    const take = async (part: LinkSpec) => {
+      await documentCommand(page, 'Insert component').click();
+      await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: aluminumPart(part.name) }).click();
+      await expect(bar).toContainText(part.name);
+      await expect(viewport).toBeFocused();
+    };
+    const tree = await featureTree(page);
+
+    // In hand it is not yet a component; it becomes one where the view is clicked.
+    await take(first);
+    await expect(tree.getByRole('button', { name: new RegExp(`^${first.name}`) })).toHaveCount(0);
+    const box = (await viewport.boundingBox())!;
+    const spot: [number, number] = [box.x + box.width * 0.4, box.y + box.height * 0.45];
+    await page.mouse.move(...spot);
+    const pointed = await bar.getByRole('textbox', { name: 'X' }).inputValue();
+    expect(Number(pointed), 'the part follows the pointer').not.toBe(0);
+    await page.mouse.click(...spot);
+    await expect(bar).toHaveCount(0);
+    await expect(tree.getByRole('button', { name: new RegExp(`^${first.name}\\s*,\\s*Anchored$`) })).toBeVisible();
+    const origin = await worldCenter(context, first.name);
+
+    // Over a face of the first, the second shows the mate it would make, and the click makes both in one step.
+    await page.getByRole('button', { name: 'Top', exact: true }).click();
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await (await component(page, first.name)).click();
+    await expect.poll(async () => {
+      const at = await viewport.getAttribute('data-grab-point');
+      await page.waitForTimeout(200);
+      return at !== null && at === await viewport.getAttribute('data-grab-point');
+    }).toBe(true);
+    const [x, y] = (await viewport.getAttribute('data-grab-point'))!.split(',').map(Number) as [number, number];
+    const top = (await viewport.boundingBox())!;
+    await take(second);
+    await page.mouse.move(top.x + x, top.y + y);
+    const preview = page.getByRole('status', { name: 'Mate preview' });
+    await expect(preview).toContainText(`${second.name} rests on ${first.name}`);
+    await expect(preview).toContainText('Click to mate.');
+    await page.screenshot({ path: context.outputPath('place-snap.png') });
+    await page.mouse.click(top.x + x, top.y + y);
+    await expect(tree.getByRole('button', { name: /^Planar 1\b/ })).toBeVisible();
+    await expect(preview).toBeHidden();
+    await documentCommand(page, 'Undo').click();
+    await expect(tree.getByRole('button', { name: /^Planar 1\b/ })).toHaveCount(0);
+    await expect(tree.getByRole('button', { name: new RegExp(`^${second.name}`) })).toHaveCount(0);
+    expect(await worldCenter(context, first.name), 'one Undo takes only the second part back').toBe(origin);
+
+    // A standard part is dragged from its panel to where it goes.
+    await documentCommand(page, 'Standard parts').click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('608');
+    const view = (await viewport.boundingBox())!;
+    // Bare floor, clear of the first part and of the card about it.
+    await parts.getByRole('option', { name: /608ZZ/ }).dragTo(viewport, { targetPosition: { x: view.width * 0.12, y: view.height * 0.7 } });
+    await expect(tree.getByRole('button', { name: /^608ZZ/ })).toHaveCount(1);
+    await expect(bar).toHaveCount(0);
+
+    // Escape puts the part in hand at the origin.
+    await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+    await expect(bar).toContainText('608ZZ');
+    await page.keyboard.press('Escape');
+    await expect(bar).toHaveCount(0);
+    await expect(tree.getByRole('button', { name: /^608ZZ/ })).toHaveCount(2);
+    await (await tree.getByRole('button', { name: /^608ZZ/ }).last()).click();
+    const selected = page.getByRole('region', { name: 'Selected solid' });
+    await expect(selected.getByText('Center X, Y, Z').locator('xpath=following-sibling::dd')).toHaveText(/^0, 0, [\d.]+ /);
+    await page.screenshot({ path: context.outputPath('place-by-hand.png') });
+
+    await saveDocumentNamed(context, assembly);
+    await leaveWorkspace(context);
+  },
+});
+
 /** Two components of a new assembly, side by side with a gap, for the fit and export steps. */
 const insertTwo = async (context: StepContext, assembly: string, parts: [LinkSpec, LinkSpec]): Promise<void> => {
   const { page } = context;
   await openWorkspace(context);
   await documentCommand(page, 'New assembly').click();
   await nameDocument(context, assembly);
-  await documentCommand(page, 'Insert component').click();
-  const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-  for (const part of parts) await dialog.getByRole('button', { name: new RegExp(`^${part.name}\\s*Aluminum 6061-T6`) }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await insertSaved(page, aluminumPart(parts[0].name));
+  await insertSaved(page, aluminumPart(parts[1].name), parts[0].size[0] + 20);
 };
 /** Put the middle of the second component on the middle of the first, so they share the same place. */
 const centerOn = async ({ page }: StepContext, [base, moving]: [LinkSpec, LinkSpec]): Promise<void> => {
@@ -2875,10 +2961,8 @@ export const faceStudy = (id: string, part: string): Step => ({
     await modelLink(context, { name: part, size: [100, 30, 20] });
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, assembly);
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    for (const name of [mount, part]) await dialog.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(mount));
+    await insertSaved(page, aluminumPart(part), 80);
     await documentCommand(page, 'Mate').click();
     const mate = page.getByRole('region', { name: 'New mate' });
     await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: mount });
@@ -3751,6 +3835,7 @@ export const placeTreeNodes = (
     for (const node of [fixed, moving]) {
       await modelNode(context, node.name, node.size, 'Aluminum 6061-T6');
       await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+      await placeInHand(page);
       await expect(await component(page, node.name)).toBeVisible();
       await expect(await treeNode(page, node.name)).toContainText('Placed');
     }
@@ -3857,6 +3942,7 @@ const buildGripperInHand = async (context: StepContext, sentence: string, kind: 
   const place = async (name: string) => {
     await (await treeNode(page, name)).press('Enter');
     await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+    await placeInHand(page);
     await expect(await component(page, name)).toBeVisible();
   };
   const aluminum = 'Aluminum 6061-T6';
@@ -3881,6 +3967,7 @@ const buildGripperInHand = async (context: StepContext, sentence: string, kind: 
   const parts = page.getByRole('complementary', { name: 'Standard parts' });
   await parts.getByRole('option', { name: /SG92R/ }).click();
   await parts.getByRole('button', { name: 'Use this part' }).click();
+  await placeInHand(page);
   await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
 
   // The parts are millimeters long, and the assembly opens in meters.
@@ -4060,6 +4147,7 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
     await saveDocumentNamed(context, 'Electronics plate');
     await page.getByRole('button', { name: 'Back to design', exact: true }).click();
     await nodePanel(page).getByRole('button', { name: 'Place in assembly' }).click();
+    await placeInHand(page);
     await expect(await component(page, 'Electronics plate')).toBeVisible();
 
     // Each library part is chosen for its node: its picture is in the list, and its mass is its published one, or says none is.
@@ -4072,6 +4160,7 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
       await expect(chosen.locator('svg.part-picture')).toBeVisible();
       await chosen.click();
       await parts.getByRole('button', { name: 'Use this part' }).click();
+      await placeInHand(page);
       await expect(nodePanel(page)).toContainText(/Standard part: (?!Stepper motor driver|Limit switch|Fuse|Emergency stop|Power supply|DC-DC)/);
       await expect(await treeNode(page, node)).toContainText('Placed');
       const weight = nodePanel(page).getByRole('group', { name: `Weight of ${node}` });
@@ -4262,6 +4351,7 @@ export const motorWithGripper = (id: string, sentence: string, kind: RegExp): St
       const parts = page.getByRole('complementary', { name: 'Standard parts' });
       await parts.getByRole('option', { name: /NEMA 17/ }).click();
       await parts.getByRole('button', { name: 'Use this part' }).click();
+      await placeInHand(page);
       await expect(await treeNode(page, node)).toContainText('Placed');
     };
     await place('Shoulder motor');
@@ -4533,10 +4623,7 @@ export const sourcing = (id: string, part: string): Step => ({
     await saveDocumentNamed(context, name);
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, `${part} sourcing`);
-    await documentCommand(page, 'Insert component').click();
-    const insert = page.getByRole('dialog', { name: 'Insert a component' });
-    await insert.getByRole('button', { name: new RegExp(`^${name}\\s*Aluminum 6061-T6`) }).click();
-    await insert.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(name));
     await documentCommand(page, 'Standard parts').click();
     const library = page.getByRole('complementary', { name: 'Standard parts' });
     await insertFromLibrary(library, '608', /608ZZ/);
@@ -4874,10 +4961,8 @@ export const electronicsShops = (id: string): Step => ({
     await addConnector(context, drive, 'Servo or motor with driver');
     await documentCommand(page, 'New assembly').click();
     await nameDocument(context, name);
-    await documentCommand(page, 'Insert component').click();
-    const dialog = page.getByRole('dialog', { name: 'Insert a component' });
-    for (const part of [board, drive]) await dialog.getByRole('button', { name: new RegExp(`^${part}\\s*Aluminum 6061-T6`) }).click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(board));
+    await insertSaved(page, aluminumPart(drive), 80);
     const wiring = await openWiring(context);
     await wiring.getByRole('button', { name: 'Connect 3 pins' }).click();
     await expect(wiring.getByRole('table', { name: /nets/i }).getByRole('row', { name: /power/i })).toBeVisible();
@@ -4886,9 +4971,10 @@ export const electronicsShops = (id: string): Step => ({
     // Electronics from the library join the design: a controller, a driver and a supply.
     await documentCommand(page, 'Standard parts').click();
     const library = page.getByRole('complementary', { name: 'Standard parts' });
-    await insertFromLibrary(library, 'arduino', /Arduino Uno/);
-    await insertFromLibrary(library, 'driver', /A4988/);
-    await insertFromLibrary(library, 'power supply', /LRS-150-24/);
+    // On past the two saved parts along X, each clear of the last.
+    await insertFromLibrary(library, 'arduino', /Arduino Uno/, 171.3);
+    await insertFromLibrary(library, 'driver', /A4988/, 228.2);
+    await insertFromLibrary(library, 'power supply', /LRS-150-24/, 330.3);
 
     // Materials lists them, then the wire by gauge and colour with its cut length, and the connectors, from the wiring.
     await library.getByRole('button', { name: 'Materials', exact: true }).click();
@@ -5058,10 +5144,7 @@ export const rationaleReport = (id: string, part: string): Step => ({
     await dialog.getByRole('button', { name: 'Create blank design' }).click();
     const rig = `${part} decision rig`;
     await nameDocument(context, rig);
-    await documentCommand(page, 'Insert component').click();
-    const insert = page.getByRole('dialog', { name: 'Insert a component' });
-    await insert.getByRole('button', { name: new RegExp(`^${blank}\\s*Aluminum 6061-T6`) }).click();
-    await insert.getByRole('button', { name: 'Done' }).click();
+    await insertSaved(page, aluminumPart(blank));
     await (await component(page, blank)).click();
 
     await ribbonTab(page, 'Analyze');
@@ -5165,9 +5248,9 @@ export const driverCheck = (id: string): Step => ({
     await documentCommand(page, 'Standard parts').click();
     const library = page.getByRole('complementary', { name: 'Standard parts' });
     await insertFromLibrary(library, 'DRV8825', /DRV8825/);
-    await insertFromLibrary(library, 'NEMA 17', /NEMA 17/);
-    await insertFromLibrary(library, 'power supply', /LRS-150-24/);
-    await insertFromLibrary(library, 'step-down', /D36V50F6/);
+    await insertFromLibrary(library, 'NEMA 17', /NEMA 17/, 43.75);
+    await insertFromLibrary(library, 'power supply', /LRS-150-24/, 159.4);
+    await insertFromLibrary(library, 'step-down', /D36V50F6/, 266.6);
     await library.getByRole('button', { name: 'Close standard parts' }).click();
     await ribbonTab(page, 'Assembly');
 
@@ -5328,6 +5411,7 @@ const chooseForNode = async ({ page, expect }: StepContext, node: string, option
   await expect(parts).toContainText(`Choosing the part for ${node}`);
   await parts.getByRole('option', { name: option }).first().click();
   await parts.getByRole('button', { name: 'Use this part' }).click();
+  await placeInHand(page);
   await expect(await treeNode(page, node)).toContainText('Placed');
 };
 

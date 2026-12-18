@@ -3,7 +3,7 @@ import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from '
 import { addMate, driveMates, setGrounded, type MateInput } from './mates';
 import { setMateCoupling, setMateMotion } from './motion';
 import { jointSentence, relationOf } from './relations';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 const bar = (name: string): PartDocument => {
   const part = newPart(name), id = `${part.id}-box`;

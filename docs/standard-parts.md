@@ -2,7 +2,7 @@
 
 A design should use an existing part where one will do: it costs less, and its limits are already published. A library part is checked by selection, comparing what the design asks of it with its rating, instead of being analyzed.
 
-Open the library with **Standard parts** (`P`), in the command bar for a part and on the Assembly tab for an assembly, or **Insert component** in an assembly.
+Open the library with **Standard parts** (`P`), in the command bar for a part and on the Assembly tab for an assembly, or **Insert component** in an assembly. Press **Insert** and click in the view where the part goes, or drag its picture there ([placing a part](frontend.md#placing-a-part)).
 
 ## The library
 

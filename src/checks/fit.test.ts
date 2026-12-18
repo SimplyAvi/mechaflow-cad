@@ -4,7 +4,7 @@ import { sharedView } from '../library/view';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { fitFingerprint, type FitResult, type OverlapFinding } from '../precision/fit';
 import { partFromPrimitive } from '../precision/documentAdapter';
-import { insertComponent } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { METRIC } from '../units/units';
 import { assemblyNotes, exportNotes } from './exportNotes';
 import { requiredSafetyFactor, statedNeeds } from './needs';

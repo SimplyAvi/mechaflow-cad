@@ -1,16 +1,19 @@
 /* The user's own library: keep a custom part for reuse, and place kept parts. */
 import { useState } from 'react';
 import type { AssemblyDocument, PartDocument } from '../precision/documents';
+import type { dragsPart } from '../precision/placeSources';
 import type { UserRecord } from './records';
 import type { ProjectLibrary } from './useProjectLibrary';
 
-export function UserLibraryView({ library, part, assembly, locked, onInsert }: {
+export function UserLibraryView({ library, part, assembly, locked, onInsert, dragging }: {
   library: ProjectLibrary;
   /** The custom part on screen, if that is what is open. */
   part: PartDocument | null;
   assembly: AssemblyDocument | null;
   locked: boolean;
   onInsert: (record: UserRecord) => void;
+  /** What makes a kept part draggable into the view. */
+  dragging: (record: UserRecord) => ReturnType<typeof dragsPart> | undefined;
 }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const unavailable = library.status === 'unavailable';
@@ -24,7 +27,7 @@ export function UserLibraryView({ library, part, assembly, locked, onInsert }: {
     {library.status === 'loading' ? <p className="parts-hint" role="status">Reading your library…</p>
       : !library.own.length ? !unavailable && <p className="parts-hint">Nothing here yet.</p>
         : <ul className="parts-own" aria-label="My library parts">
-          {library.own.map(record => <li key={record.itemId}>
+          {library.own.map(record => <li key={record.itemId} {...dragging(record)}>
             <span className="parts-name">{record.name}</span>
             <span className="parts-meta">Version {record.version}</span>
             {removing === record.itemId ? <div className="parts-own-actions" role="group" aria-label={`Remove ${record.name}`}>

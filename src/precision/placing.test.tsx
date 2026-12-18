@@ -1,0 +1,231 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryProject } from '../test/memoryDirectory';
+import { insertFromDialog, placementBar } from '../test/placing';
+import { saveDocument } from './documentFile';
+import { newPart, type PartDocument } from './documents';
+import type { SolidPart } from './model';
+import { PART_DRAG } from './placeSources';
+import PrecisionWorkspace from './PrecisionWorkspace';
+import { SavedDocuments } from './savedDocuments';
+import type { SceneEvents } from './SceneController';
+import { fitTargets, type Target } from './snap';
+
+const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn() }));
+vi.mock('./SceneController', () => ({ SceneController: class {
+  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
+  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; aimClient = spies.aimClient;
+  setSelected() {} setGhosts() {} setMatePicking() {} setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
+  setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
+  setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
+} }));
+
+const events = () => spies.events as Required<SceneEvents>;
+const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
+const command = (name: string) => fireEvent.click(commands().getByRole('button', { name }));
+const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
+const inTree = (name: RegExp) => tree().queryByRole('button', { name });
+const undo = () => fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+const announced = () => screen.getByRole('contentinfo');
+const viewport = () => screen.getByLabelText('3D viewport').parentElement!;
+const panel = () => within(screen.getByRole('complementary', { name: 'Standard parts' }));
+const bearing = /608ZZ deep groove/;
+
+/** The parts the view was last given, and where they are. */
+const drawn = () => {
+  const parts = spies.setParts.mock.lastCall![0] as SolidPart[], poses = spies.setPoses.mock.lastCall![0] as SolidPart[];
+  return parts.map(part => ({ ...part, ...poses.find(pose => pose.id === part.id), carried: part.carried }));
+};
+
+const bar = (name: string): PartDocument => {
+  const part = newPart(name), id = `${name}-box`;
+  part.features = [{ id, kind: 'imported-primitive', name: 'Box', primitive: { kind: 'box', size: [100, 20, 10] }, metadata: {} }];
+  part.body = { id: `${name}-body`, featureId: id, color: '#356caa' };
+  part.material = { materialId: 'mat-aluminum-6061-t6', name: 'Aluminum 6061-T6' };
+  return part;
+};
+
+async function workspace({ assembly = true } = {}) {
+  const memory = memoryProject(), documents = new SavedDocuments(memory.directory);
+  for (const name of ['Base', 'Link']) await documents.save(saveDocument(bar(name)), null);
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
+  await screen.findByRole('button', { name: /^Switch project/ });
+  await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
+  if (assembly) command('New assembly');
+}
+/** Take a saved part in hand from the Insert dialog. */
+function take(name: RegExp) {
+  command('Insert component');
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Insert a component' })).getByRole('button', { name }));
+}
+function transfer() {
+  const data = new Map<string, string>();
+  return { setData: (type: string, value: string) => void data.set(type, value), get types() { return [...data.keys()]; }, effectAllowed: 'all', dropEffect: 'none' };
+}
+/** The option for the bearing in the Standard parts panel. */
+const option = () => {
+  command('Standard parts');
+  fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: '608' } });
+  return panel().getByRole('option', { name: bearing });
+};
+
+describe('placing an inserted part', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    spies.aimClient.mockReturnValue({ positionMm: [40, -30, 0], snap: null });
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  it('rides the cursor and is recorded only where it is put down, as one Undo step', async () => {
+    await workspace();
+    take(/^Base/);
+    expect(screen.queryByRole('dialog', { name: 'Insert a component' })).not.toBeInTheDocument();
+    // In hand: drawn, but not a component yet, and the keyboard is in the view.
+    expect(drawn()).toMatchObject([{ name: 'Base', carried: true, position: [0, 0, 0] }]);
+    expect(inTree(/^Base/)).not.toBeInTheDocument();
+    expect(screen.getByText('No components in this assembly.')).toBeVisible();
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+    expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ turn: [0, 0, 0, 1] }));
+
+    act(() => events().onPlaceAim({ positionMm: [12, 34, 5], snap: null }));
+    expect(drawn()).toMatchObject([{ position: [12, 34, 5] }]);
+    expect(placementBar().getByRole('textbox', { name: 'Y' })).toHaveValue('34');
+
+    act(() => events().onPlaceDrop({ positionMm: [12, 34, 5], snap: null }));
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(inTree(/^Base,\s*Anchored$/)).toBeVisible();
+    expect(drawn()).toMatchObject([{ position: [12, 34, 5] }]);
+    expect(announced()).toHaveTextContent('Inserted Base and anchored it.');
+    expect(spies.setPlacing).toHaveBeenLastCalledWith(null);
+    undo();
+    expect(inTree(/^Base/)).not.toBeInTheDocument();
+  });
+
+  it('drops it at the origin on Escape', async () => {
+    await workspace();
+    take(/^Base/);
+    act(() => events().onPlaceAim({ positionMm: [12, 34, 5], snap: null }));
+    fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'Escape' });
+    expect(inTree(/^Base,\s*Anchored$/)).toBeVisible();
+    expect(drawn()).toMatchObject([{ position: [0, 0, 0] }]);
+  });
+
+  it('turns by quarters, moves by arrows and typed figures, and is put away with Delete', async () => {
+    await workspace();
+    take(/^Base/);
+    const canvas = screen.getByLabelText('3D viewport');
+    fireEvent.click(placementBar().getByRole('button', { name: 'Turn about Z' }));
+    expect(drawn()[0].rotation![2]).toBeCloseTo(Math.PI / 2, 2);
+    fireEvent.keyDown(canvas, { key: 'Z', shiftKey: true });
+    expect(drawn()[0].rotation![2]).toBeCloseTo(0, 2);
+    fireEvent.keyDown(canvas, { key: 'ArrowRight' });
+    fireEvent.keyDown(canvas, { key: 'ArrowUp', shiftKey: true });
+    fireEvent.keyDown(canvas, { key: 'PageUp' });
+    expect(drawn()).toMatchObject([{ position: [10, 1, 10] }]);
+    fireEvent.change(placementBar().getByRole('textbox', { name: 'X' }), { target: { value: '2 in' } });
+    expect(drawn()).toMatchObject([{ position: [50.8, 1, 10] }]);
+    fireEvent.change(placementBar().getByRole('textbox', { name: 'X' }), { target: { value: 'far' } });
+    expect(placementBar().getByRole('button', { name: 'Place' })).toBeDisabled();
+    fireEvent.keyDown(canvas, { key: 'Delete' });
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(drawn()).toEqual([]);
+    expect(inTree(/^Base/)).not.toBeInTheDocument();
+  });
+
+  it('records the mate a snap previewed in the same step as the insert', async () => {
+    await workspace();
+    command('Insert component');
+    insertFromDialog(/^Base/);
+    take(/^Link/);
+    const id = drawn().find(part => part.carried)!.id;
+    const face = (instanceId: string, z: number, center: number): Target => ({
+      kind: 'face', instanceId, triangles: [], center: [0, 0, center], normal: [0, 0, z], areaMm2: 2000, halfU: 50, halfV: 10, u: [1, 0, 0], v: [0, 1, 0],
+    });
+    const baseId = drawn().find(part => !part.carried)!.id;
+    const moving = face(id, -1, 5), base = face(baseId, 1, 5);
+    const snap = { moving, base, fit: fitTargets(moving, base)!, cost: 0 };
+    act(() => events().onPlaceAim({ positionMm: [0, 0, 10], snap }));
+    expect(screen.getByRole('status', { name: 'Mate preview' })).toHaveTextContent('Link rests on Base. Click to mate.');
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 10], snap }));
+    expect(inTree(/^Fastened|^Planar/)).toBeVisible();
+    expect(announced()).toHaveTextContent('Inserted Link. Link rests on Base.');
+    undo();
+    expect(inTree(/^Link/)).not.toBeInTheDocument();
+    expect(inTree(/^Planar/)).not.toBeInTheDocument();
+    expect(inTree(/^Base/)).toBeVisible();
+  });
+
+  it('keeps the next copy in hand until the quantity is placed, and leaves out the rest on Escape', async () => {
+    await workspace();
+    fireEvent.click(option());
+    fireEvent.change(panel().getByRole('spinbutton', { name: 'Quantity' }), { target: { value: '3' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    expect(screen.getByRole('region', { name: /^Placing/ })).toHaveTextContent('1 of 3');
+    act(() => events().onPlaceDrop({ positionMm: [30, 0, 0], snap: null }));
+    expect(announced()).toHaveTextContent('1 of 3 placed. Click to place the next one.');
+    expect(screen.getByRole('region', { name: /^Placing/ })).toHaveTextContent('2 of 3');
+    fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'Escape' });
+    expect(announced()).toHaveTextContent('2 of 3 placed. The other 1 was not inserted.');
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(tree().getAllByRole('button', { name: bearing })).toHaveLength(2);
+  });
+
+  it('leaves Escape typed in another panel’s field to that field', async () => {
+    await workspace();
+    fireEvent.click(option());
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    fireEvent.keyDown(panel().getByRole('searchbox', { name: 'Search parts' }), { key: 'Escape' });
+    expect(screen.getByRole('region', { name: /^Placing/ })).toBeInTheDocument();
+    fireEvent.keyDown(placementBar().getByRole('textbox', { name: 'X' }), { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(tree().getByRole('button', { name: bearing })).toBeVisible();
+  });
+
+  it('takes a part dragged from the Standard parts panel, showing where it will land', async () => {
+    await workspace();
+    const source = option(), data = transfer();
+    expect(source).toHaveAttribute('draggable', 'true');
+    fireEvent.dragStart(source, { dataTransfer: data });
+    expect(data.types).toEqual([PART_DRAG]);
+    fireEvent.dragEnter(viewport(), { dataTransfer: data });
+    expect(viewport()).toHaveClass('is-receiving');
+    expect(screen.getByText(/^Drop to place 608ZZ/)).toBeVisible();
+    expect(drawn()).toMatchObject([{ carried: true }]);
+    // Leaving the view takes it off again.
+    fireEvent.dragLeave(viewport(), { dataTransfer: data });
+    expect(viewport()).not.toHaveClass('is-receiving');
+    expect(drawn()).toEqual([]);
+
+    fireEvent.dragEnter(viewport(), { dataTransfer: data });
+    fireEvent.dragOver(viewport(), { dataTransfer: data });
+    expect(spies.aimClient).toHaveBeenCalled();
+    fireEvent.drop(viewport(), { dataTransfer: data });
+    fireEvent.dragEnd(source, { dataTransfer: data });
+    expect(viewport()).not.toHaveClass('is-receiving');
+    expect(tree().getByRole('button', { name: bearing })).toBeVisible();
+    expect(drawn()).toMatchObject([{ carried: undefined, position: [40, -30, 0] }]);
+  });
+
+  it('takes a saved part dragged from the Files dock, and starts an assembly when none is open', async () => {
+    await workspace({ assembly: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    // The dock reads the project’s files before it lists them.
+    const source = await screen.findByRole('button', { name: /^Base/ }), data = transfer();
+    fireEvent.dragStart(source, { dataTransfer: data });
+    fireEvent.dragOver(viewport(), { dataTransfer: data });
+    expect(screen.getByText('Drop to start an assembly with Base')).toBeVisible();
+    fireEvent.drop(viewport(), { dataTransfer: data });
+    expect(screen.getByRole('button', { name: /^Assembly 1,/ })).toBeInTheDocument();
+    expect(drawn()).toMatchObject([{ name: 'Base', position: [0, 0, 0] }]);
+  });
+
+  it('ignores anything else dragged over the view', async () => {
+    await workspace();
+    const data = transfer();
+    data.setData('text/plain', 'hello');
+    fireEvent.dragOver(viewport(), { dataTransfer: data });
+    expect(viewport()).not.toHaveClass('is-receiving');
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+  });
+});

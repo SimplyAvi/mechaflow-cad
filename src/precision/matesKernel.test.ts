@@ -11,7 +11,7 @@ import { addMate, anchorsOf, type MateInput } from './mates';
 import { extrudeSketch, featureName, putModifier, sketchOf } from './partAuthoring';
 import type { Rebuilt } from './partSolid';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -47,6 +47,8 @@ function pair() {
     assembly = next.assembly;
     return next.instanceId;
   });
+  // The second bar stands clear of the first, along X.
+  assembly.instances[1].positionMm = [120, 0, 0];
   return { assembly, ids };
 }
 

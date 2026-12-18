@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
-import { nodeInstanceId, templateItemOf } from '../library/breakdown';
 import type { LibraryView } from '../library/view';
-import { isLibraryPart } from '../library/part';
-import { insertPart, referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
 import { atStop, fullTurn, ghostsAt, movedBy, nearerStop, rangeDof, rangeJoint, sameStop, withRange, type GhostPose } from './jointRange';
 import type { FreeMove } from './SceneController';
-import { choiceLabel, choicesFor, jointChoices, jointInput, jointSentence, type JointChoice, type PickedPair } from './pickedJoint';
+import { choiceLabel, choicesFor, jointChoices, jointInput, type JointChoice, type PickedPair } from './pickedJoint';
 import { fitTargets, type Target } from './snap';
+import { jointMade, jointText, placeName, snapPlan, type SnapPlan } from './snapPlan';
+import { savedPartSource, type PlaceSource } from './placeSources';
 import {
   addMate, addSnapMate, carryGroup, carryRefusal, driveMates, drivenJoint, groupOf, jointFrame, mateRefusal, mateTree, mateValues, movableDofs,
   movedValues, partOf, poseMatrix, removeInstance, removeMate, setGrounded, setMateLimits, type Dof, type Joint, type JointValues, type MateInput,
@@ -51,19 +51,6 @@ export function componentSize(assembly: AssemblyDocument, instanceId: string, re
   return [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
 }
 
-const INSERT_GAP_MM = 20;
-
-const placeName = (assembly: AssemblyDocument, id: string) => assembly.instances.find(instance => instance.id === id)?.name ?? 'component';
-
-const sentence = (assembly: AssemblyDocument, { moving, base }: PickedPair, choice: JointChoice) =>
-  jointSentence(choice, placeName(assembly, moving.instanceId), placeName(assembly, base.instanceId), base);
-/** What the status line says once a joint is made. */
-const made = (assembly: AssemblyDocument, pair: PickedPair, choice: JointChoice) =>
-  `${sentence(assembly, pair, choice)}. ${jointChoices[choice].hint} Undo takes it back.`;
-
-/** A part carried to where it would join: what the joint is, and what it is called. */
-interface SnapPlan { pair: PickedPair; choice: JointChoice; text: string }
-
 /** A joint just made by picking or dropping, while its choice can still be changed. */
 interface Joined {
   /** The assembly it was made in and the one it made. Anything else ends the choosing. */
@@ -78,32 +65,6 @@ interface Joined {
 
 /** A range being set by dragging a joint's part to each end stop, then shown until something else happens. */
 interface Ranging { mateId: string; on: AssemblyDocument; stops: number[]; problem?: string; moved?: number }
-
-/** Insert beside what is already there. The first component is grounded. `nodeId` is the
- * tree node being placed, when the request came from one. */
-export function insertComponent(assembly: AssemblyDocument, part: PartDocument, nodeId?: string): { assembly: AssemblyDocument; instanceId: string } {
-  const extent = partExtent(part)!;
-  const occupied = assembly.instances.reduce((box, instance) => box.union(componentBounds(assembly, instance.id)), new Box3());
-  const position: Vec3 = occupied.isEmpty() ? [0, 0, 0] : [Math.round((occupied.max.x + INSERT_GAP_MM - extent.min[0]) * 1000) / 1000, 0, 0];
-  // A standard node's component takes the node's id, so choosing a library part later swaps it.
-  // A library part only fills the node that asks for it.
-  const node = assembly.nodes.find(item => (nodeId ? item.id === nodeId : !isLibraryPart(part))
-    && item.part?.documentId === part.id && templateItemOf(item) !== null
-    && !assembly.instances.some(instance => instance.id === nodeInstanceId(item.id)));
-  const names = new Set(assembly.instances.map(instance => instance.name));
-  const base = node?.name ?? part.name;
-  let name = base;
-  for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
-  const inserted = insertPart(assembly, part, position);
-  const instance = inserted.instances[inserted.instances.length - 1];
-  instance.name = name;
-  if (node) instance.id = nodeInstanceId(node.id);
-  instance.grounded = assembly.instances.length === 0;
-  // A tree node whose part this is now stands for the version just placed.
-  followPart(inserted, part, node => node.part!.documentId === part.id);
-  // Saving advances the revision, once, like any other edit.
-  return { assembly: { ...inserted, revision: assembly.revision, versionId: assembly.versionId }, instanceId: instance.id };
-}
 
 /** Move every component pinned to this one's part version onto another saved version of it. */
 export function updateComponent(assembly: AssemblyDocument, instanceId: string, part: PartDocument): AssemblyDocument {
@@ -125,10 +86,14 @@ interface Host {
   rebuilt: Rebuilt;
   /** The library versions the project pins. */
   library: LibraryView;
+  /** Take a part in hand, to be put where the user points. */
+  place: (source: PlaceSource) => void;
+  /** Put away a part in hand: another command has taken over the view. */
+  cancelPlacement: () => void;
 }
 
 /** Commands on the active assembly, and the live preview of a joint being dragged. */
-export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library }: Host) {
+export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library, place, cancelPlacement }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   // A preview belongs to the document it was made from, so an edit or Undo under it discards it.
@@ -212,7 +177,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const join = (on: AssemblyDocument, pair: PickedPair, at: Point | null) => {
     const [choice] = choicesFor(pair.base.kind);
     const next = addSnapMate(on, jointInput(pair, choice));
-    const after = documents.apply(next.assembly, `Mate ${placeName(on, pair.moving.instanceId)} to ${placeName(on, pair.base.instanceId)}`, made(on, pair, choice));
+    const after = documents.apply(next.assembly, `Mate ${placeName(on, pair.moving.instanceId)} to ${placeName(on, pair.base.instanceId)}`, jointMade(on, pair, choice));
     setRanging(null);
     setJoined(after?.kind === 'assembly' ? { before: on, after, pair, choice, mateId: next.mateId, at } : null);
     selectMate(next.mateId);
@@ -240,13 +205,13 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     hover: setHovered,
     /** A tree row was pointed at or focused, or (null) let go. */
     peek: setPeeked,
-    startMate(movingId?: string) { stopMotion(); setChosen(null); setJoined(null); setRanging(null); setMating({ movingId }); },
+    startMate(movingId?: string) { cancelPlacement(); stopMotion(); setChosen(null); setJoined(null); setRanging(null); setMating({ movingId }); },
 
     /** The joint just made by picking or dropping, with what else it could be; null once anything else happens. */
     joined: joined && joined.after === assembly && !preview ? {
       at: joined.at, mateId: joined.mateId, choice: joined.choice,
       choices: choicesFor(joined.pair.base.kind).map(choice => ({ choice, label: choiceLabel(choice, joined.pair.base) })),
-      text: sentence(joined.before, joined.pair, joined.choice),
+      text: jointText(joined.before, joined.pair, joined.choice),
       hint: jointChoices[joined.choice].hint,
       canRange: rangeJoint(assembly, joined.mateId) !== null,
     } : null,
@@ -255,7 +220,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       attempt(() => {
         if (!joined || joined.choice === choice) return;
         const next = addSnapMate(joined.before, { ...jointInput(joined.pair, choice), mateId: joined.mateId });
-        const after = documents.amend(joined.after, next.assembly, made(joined.before, joined.pair, choice));
+        const after = documents.amend(joined.after, next.assembly, jointMade(joined.before, joined.pair, choice));
         if (after?.kind === 'assembly') setJoined({ ...joined, after, choice });
       });
     },
@@ -277,6 +242,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     ghosts,
     startRange(mateId: string) {
       if (!assembly || !rangeJoint(assembly, mateId)) return;
+      cancelPlacement();
       stopMotion();
       setMating(null);
       setChosen(null);
@@ -298,6 +264,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     },
     startMotion(autoplay: boolean) {
       if (!assembly) return;
+      cancelPlacement();
       setMating(null);
       setPending(null);
       setJoined(null);
@@ -328,13 +295,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       });
     },
 
+    /** Take a saved part in hand, to be put where the user points. */
     insert(part: PartDocument, nodeId?: string) {
-      attempt(() => {
-        if (!assembly) return;
-        const next = insertComponent(assembly, part, nodeId);
-        documents.apply(next.assembly, `Insert ${part.name}`, `Inserted ${part.name}${assembly.instances.length ? '' : ' and anchored it'}.`);
-        selectSolid(next.instanceId);
-      });
+      place(savedPartSource(part, nodeId));
     },
     setRole(instanceId: string, role: MotionRole) {
       const name = assembly!.instances.find(item => item.id === instanceId)!.name;
@@ -443,8 +406,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       let plan: SnapPlan | undefined;
       if (snap) {
         const pair: PickedPair = { moving: snap.moving, base: snap.base, fit: { transform: snap.fit.transform.clone().multiply(translate), frame: snap.fit.frame } };
-        const [choice] = choicesFor(snap.base.kind);
-        plan = { pair, choice, text: `${sentence(assembly, pair, choice)}. Release to mate.` };
+        plan = snapPlan(assembly, pair, 'Release to mate.');
       }
       setPending({
         base: assembly,

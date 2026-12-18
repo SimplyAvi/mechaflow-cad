@@ -14,7 +14,7 @@ import {
 } from './studies';
 import { proposeStudy, studyProposals } from './studyAutomation';
 import { faceLabels } from './topologyLabels';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 import { insertItem } from '../library/part';
 import { faceKey } from '../kernel/references';
 import { kernelPart } from '../kernel/types';

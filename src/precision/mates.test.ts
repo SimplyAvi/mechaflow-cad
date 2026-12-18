@@ -10,7 +10,7 @@ import {
 } from './mates';
 import { acceptProposal, proposalsOf, proposeDocument } from './proposals';
 import { acceptableIds, proposeSystemTree } from './systemTree';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 import { buildBrief } from '../intent/brief';
 import { acceptProposals } from './proposals';
 
@@ -270,9 +270,10 @@ describe('exploded view and mass', () => {
   it('rolls mass and center of mass up from part materials, and says what it left out', () => {
     const steel = bar('steel', [10, 10, 10], 'mat-low-carbon-steel'), plastic = bar('pla', [10, 10, 10], 'mat-pla-generic');
     const { assembly } = build(steel, plastic, bar('unknown'));
+    assembly.instances[1].positionMm = [30, 0, 0];
     const mass = massRollUp(assembly);
     expect(mass.massKg).toBeCloseTo(0.00785 + 0.00124);
-    // Placed at x = 0 and 30 (10 mm wide, 20 mm apart).
+    // At x = 0 and 30 (10 mm wide, 20 mm apart).
     expect(mass.centerMm![0]).toBeCloseTo(30 * 0.00124 / 0.00909);
     expect(mass).toMatchObject({ counted: 2, missing: ['unknown'] });
     expect(massRollUp(build(bar('none')).assembly)).toMatchObject({ massKg: 0, centerMm: null });

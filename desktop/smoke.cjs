@@ -133,6 +133,7 @@ module.exports = async function runSmoke(window, appName) {
     fill(await until('the part search', () => document.querySelector('.parts-find input')), 'M5 × 16 socket');
     (await until('the screw', () => document.querySelector('.parts-list [role="option"]'))).click();
     await press('Insert', '.parts-insert');
+    await press('Place', '.placement-bar');
     await press('Save', '.precision-commands');
     await saved('Assembly 1');
   `);

@@ -550,8 +550,7 @@ export function InsertDialog({ documents, assembling, dialog, onStandard }: {
   const parts = documents.savedDocuments.map(item => item.file.document).filter((item): item is PartDocument => item.kind === 'part')
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   const solid = parts.filter(part => part.body), empty = parts.length - solid.length;
-  const [added, setAdded] = useState<{ name: string; count: number }>({ name: '', count: 0 });
-  return <dialog ref={dialog} className="precision-dialog" aria-labelledby="insert-title" onClose={() => setAdded({ name: '', count: 0 })}>
+  return <dialog ref={dialog} className="precision-dialog" aria-labelledby="insert-title">
     <h2 id="insert-title">Insert a component</h2>
     <ul className="saved-list insert-standard"><li>
       <button type="button" onClick={() => { dialog.current?.close(); onStandard(); }}>
@@ -563,7 +562,7 @@ export function InsertDialog({ documents, assembling, dialog, onStandard }: {
     {!solid.length ? <p>No saved part has a solid yet. Create a part, extrude a sketch and save it.</p>
       : <ul className="saved-list">
         {solid.map(part => <li key={part.id}>
-          <button type="button" onClick={() => { assembling.insert(part); setAdded(current => ({ name: part.name, count: current.count + 1 })); }}>
+          <button type="button" onClick={() => { dialog.current?.close(); assembling.insert(part); }}>
             <span className="kind-glyph kind-part" aria-hidden="true" />
             <span className="saved-name">{part.name}</span>
             <span className="saved-meta">{part.material?.name ?? 'No material'} · revision {part.revision}</span>
@@ -571,9 +570,9 @@ export function InsertDialog({ documents, assembling, dialog, onStandard }: {
         </li>)}
       </ul>}
     {empty > 0 && <p>{empty === 1 ? '1 saved part has' : `${empty} saved parts have`} no solid yet and cannot be inserted.</p>}
-    <p role="status">{added.count ? `Added ${added.name}. ${added.count} ${added.count === 1 ? 'component' : 'components'} inserted.` : 'Choose a part to add it. You can add several.'}</p>
+    {solid.length > 0 && <p>Choose a part, then click in the view where it goes. Escape puts it at the origin.</p>}
     <div className="dialog-actions">
-      <button type="button" className="primary" onClick={() => dialog.current?.close()}>Done</button>
+      <button type="button" className="dialog-cancel" onClick={() => dialog.current?.close()}>Cancel</button>
     </div>
   </dialog>;
 }

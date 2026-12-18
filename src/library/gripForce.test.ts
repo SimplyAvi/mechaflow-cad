@@ -7,7 +7,7 @@ import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from '
 import { addMate } from '../precision/mates';
 import { setMateCoupling } from '../precision/motion';
 import { STANDARD_GRAVITY } from '../precision/studies';
-import { insertComponent } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { METRIC, US_CUSTOMARY, type Units } from '../units/units';
 import { setGripCheck, GRIP_CHECK, gripCheckOf, gripperServo, jawForceN, judgeGrip, pinionRadiusFor, requiredJawForceN, servosThatCarry, type GripCheck } from './gripForce';
 import { insertItem, standardInstances } from './part';
