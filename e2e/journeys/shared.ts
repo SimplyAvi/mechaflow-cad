@@ -2341,8 +2341,12 @@ export const dragMates = (id: string, assembly: string, [anchored, moving]: [Lin
     await expect(made).toContainText(`${moving.name} slides and turns on ${anchored.name}`);
     // The row, by keyboard, shows the pair in the view.
     await made.focus();
-    await expect(page.getByRole('status', { name: 'Relationship' })).toHaveText(`${moving.name} slides and turns on ${anchored.name}`);
-    await expect(viewport).toHaveAttribute('data-relation-parts', '2');
+    const caption = page.getByRole('status', { name: 'Relationship' });
+    await expect(caption.locator('strong')).toHaveText(`${moving.name} slides and turns on ${anchored.name}`);
+    await expect(caption.locator('span')).toHaveText(`Drag ${moving.name} to try it. Undo takes it back.`);
+    // Resting on the face it can still move, so only the dropped part is tinted, with what is left free.
+    await expect(viewport).toHaveAttribute('data-relation-parts', '1');
+    await expect(viewport).toHaveAttribute('data-relation-freedom', 'tx ty rz');
     await expect(viewport).toHaveAttribute('data-relation-links', '1');
     await chip.getByRole('radio', { name: 'Rests on' }).focus();
     await page.keyboard.press('ArrowRight');
