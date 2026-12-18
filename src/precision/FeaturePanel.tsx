@@ -10,7 +10,7 @@ import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
 import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
 import { edgeDistance } from './useFeatureEditor';
-import { featureDetail, type Modeling } from './useModeling';
+import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
 /* The feature panels, and the summary of a feature already made. */
@@ -79,6 +79,8 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
     return topology && part && face?.normal
       ? edgeLabels(topology, part, units).filter(edge => edge.item.ref?.faces.some(ref => faceKey(ref) === chosenKey) && edgeDistance(edge.item, face.normal!, [0, 0], face.ref)) : [];
   }, [topology, part, units, chosenKey]);
+  const holds = draft.held.map(({ edge, distanceMm }) =>
+    `${lengthText(Math.abs(distanceMm), units)} ${units} from ${straight.find(item => item.key === edgeKey(edge))?.label ?? 'an edge that is gone'}`);
   return <>
     <label className="panel-field">Start face
       <select value={chosen?.key ?? ''} onBlur={() => setPreview(noHighlight)}
@@ -87,7 +89,8 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
         {faces.map(face => <option key={face.key} value={face.key}>{face.label}</option>)}
       </select>
     </label>
-    <p className="panel-note">Or click a flat face in the view: the hole goes where you click. Drag it to move it, type its size beside it, and click an edge to dimension its position from that edge.</p>
+    <p className="panel-note">Or click a flat face in the view: the hole goes where you click. Drag it to move it, type its size beside it, and click one or two edges to dimension its position from them.</p>
+    {holds.length > 0 && <p className="panel-note" role="status">Held {holds.join(' and ')}.{draft.replaced && ' The last edge took the place of one that is parallel to it or gone.'}</p>}
     {/* A new hole needs none of these; one being changed is here for its numbers. */}
     <details className="exact-values" open={Boolean(draft.id)}>
       <summary>Exact values</summary>

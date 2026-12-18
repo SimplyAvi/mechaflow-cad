@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { starterBrief, withRequirement } from '../intent/brief';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
@@ -568,7 +569,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     try {
       scene.current = new SceneController(canvas.current!, {
         onSelect: (id, element) => onPick(id, element), onError: setError, onViewChange: setOrientation,
-        onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
+        onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => flushSync(() => onSketchPoint(uv, tolerance)),
         onLabel: id => onLabel(id), onLabelMove: (id, uv, done) => onLabelMove(id, uv, done),
         onSketchDragStart: (uv, tolerance) => onSketchDragStart(uv, tolerance), onSketchDragHover: (uv, tolerance) => onSketchDragHover(uv, tolerance),
         onSketchDrag: uv => onSketchDrag(uv), onSketchDragEnd: commit => onSketchDragEnd(commit),

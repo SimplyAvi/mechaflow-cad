@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
-import { edgeKey, faceKey, fromFaceUV, heldPosition } from '../kernel/references';
-import { kernelPart, type KernelPart, type KernelSolid } from '../kernel/types';
+import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, sameDirection, type EdgeDatum } from '../kernel/references';
+import { kernelPart, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
 import { placesOn, useConnectorEditor } from './useConnectorEditor';
@@ -111,11 +111,11 @@ function measurable(sketch: SketchFeature, ids: string[]): SketchDimension | nul
   return measured?.kind === 'angle' && (measured.valueDeg < 0.5 || measured.valueDeg > 179.5) ? null : measured;
 }
 
-/** What dragging `id` to `to`, grabbed at `from`, pulls on. A circle's edge sets its size;
- * everything else is carried along. */
-function pullOn(sketch: SketchFeature, id: string, from: UV, to: UV): Pull {
+/** What dragging `id` to `to`, grabbed at `from`, pulls on. A circle's edge sets its size, unless
+ * that is among the `sized`; everything else is carried along. */
+function pullOn(sketch: SketchFeature, id: string, from: UV, to: UV, sized: ReadonlySet<string>): Pull {
   const entity = entityOf(sketch, id);
-  if (entity?.kind === 'circle') {
+  if (entity?.kind === 'circle' && !sized.has(id)) {
     const [u, v] = pointUv(sketch, entity.center);
     return { radius: [entity.id, Math.max(0.1, Math.round(Math.hypot(to[0] - u, to[1] - v)))] };
   }
@@ -318,9 +318,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // The first feature of the open part that no longer rebuilds.
   const own = part && jobs.some(job => job.id === part.id) ? rebuilds[jobs.findIndex(job => job.id === part.id)] : null;
   const failure = own?.status === 'ready' ? own.evaluation.failure : null;
-  // A hole held off an edge moves when the edge does. Its recorded position follows once the part
+  // A hole held off edges moves when they do. Its recorded position follows once the part
   // is rebuilt, and the part is written out only then. One that is as it was saved is left so.
-  const held = Boolean(part?.features.some(item => item.kind === 'hole' && heldPosition(item.metadata)));
+  const held = Boolean(part?.features.some(item => item.kind === 'hole' && heldPositions(item.metadata).length));
   const unsaved = Boolean(documents.active && atRisk(documents.active));
   const settled = useMemo(() => part && unsaved && own?.status === 'ready' ? settleHoles(part, own.evaluation.holes) : part, [part, unsaved, own]);
   const settling = held && unsaved && (own?.status === 'building' || settled !== part);
@@ -467,51 +467,73 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const measured = edgeDistance(edge, face.normal, center, face.ref);
     if (!measured) return null;
     const line = [measured.foot, center].map(uv => fromFaceUV(uv, face.normal!, face.center));
-    return { ...measured, key: edgeKey(drafted.measuring), from: drafted.measuring, line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
+    return { ...measured, key: edgeKey(drafted.measuring), from: drafted.measuring, face, center, line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
   }, [editor.draft, topology, units]);
+
+  /** A straight edge of the hole's face that its position can be dimensioned from; null when it is not one. */
+  const datumOf = (ref: EdgeReference, face: KernelFace): EdgeDatum | null => {
+    const edge = topology?.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
+    return edge && face.normal ? edgeDistance(edge, face.normal, [0, 0], face.ref)?.datum ?? null : null;
+  };
 
   useEffect(() => {
     const drafted = editor.draft;
-    if (drafted?.kind !== 'hole' || !drafted.from || drafted.distanceMm === null || !drafted.face || !topology) return;
+    if (drafted?.kind !== 'hole' || !drafted.held.length || !drafted.face || !topology) return;
     const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
-    const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
-    if (!face?.normal || !edge?.ref) return;
+    if (!face) return;
+    const holds = drafted.held.flatMap(({ edge, distanceMm }) => {
+      const datum = datumOf(edge, face);
+      return datum ? [{ ...datum, distanceMm }] : [];
+    });
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
-    const measured = center.every(Number.isFinite) ? edgeDistance(edge, face.normal, center, face.ref) : null;
-    if (!measured) return;
-    const [u, v] = measured.place(drafted.distanceMm);
+    const at = holds.length === drafted.held.length ? holdCenter(center, holds) : null;
+    if (!at) return;
+    const [u, v] = at;
     const next = [lengthFieldText(u, units), lengthFieldText(v, units)] as const;
     if (next[0] !== drafted.u || next[1] !== drafted.v) editor.setCenter(next[0], next[1]);
   }, [editor.draft, topology, units]); // eslint-disable-line react-hooks/exhaustive-deps -- editor's setters only set state.
+
+  /** The edges that go on holding the hole beside one at `datum`: not those that run the same way or are gone. */
+  const heldBeside = (datum: EdgeDatum, face: KernelFace) => (editor.draft?.kind === 'hole' ? editor.draft.held : []).flatMap(held => {
+    const other = datumOf(held.edge, face);
+    return other && !sameDirection(other, datum) ? [{ held, datum: other }] : [];
+  });
 
   /** Start dimensioning the hole's position from an edge of the part. */
   const measureHoleFrom = (ref: EdgeReference) => {
     const drafted = editor.draft;
     const face = drafted?.kind === 'hole' && drafted.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
-    const edge = topology?.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
     const placed = drafted?.kind === 'hole' && [drafted.u, drafted.v].every(value => Number.isFinite(typedLength(value, units)));
-    if (!face || !face.normal || !edge || !placed) {
+    if (!face || !placed) {
       editor.setProblem('Place the hole on a face before dimensioning it from an edge.');
       return;
     }
-    if (!edge.ref?.faces.some(item => faceKey(item) === faceKey(face.ref)) || !edgeDistance(edge, face.normal, [0, 0], face.ref)) {
+    const datum = datumOf(ref, face);
+    if (!datum) {
       editor.setProblem('Dimension a hole from a straight edge that runs along its face.');
+      return;
+    }
+    if (heldBeside(datum, face).length > 1) {
+      editor.setProblem('Two edges already hold this hole. Choose one parallel to either to replace it, or move the hole to release both.');
       return;
     }
     editor.measureFrom(ref);
   };
 
-  /** Move the hole to stand `distanceMm` off the edge it is dimensioned from, on the side it is on, and hold it there. */
+  /** Move the hole to stand `distanceMm` off the edge it is dimensioned from, on the side it is on, and
+   * hold it there. Another edge that holds it goes on doing so, unless the two run the same way. */
   const placeHole = (distanceMm: number) => {
-    if (!holeEdge) return;
+    if (!holeEdge || editor.draft?.kind !== 'hole') return;
     if (!Number.isFinite(distanceMm) || distanceMm < 0 || distanceMm > 100000) {
       editor.setProblem('Enter a distance of zero or more, up to 100,000 mm.');
       return;
     }
     const signedMm = holeEdge.signedDistanceMm < 0 ? -distanceMm : distanceMm;
-    const [u, v] = holeEdge.place(signedMm);
-    editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
-    editor.positionHole(holeEdge.from, signedMm);
+    const kept = heldBeside(holeEdge.datum, holeEdge.face);
+    const at = holdCenter(holeEdge.center, [...kept.map(item => ({ ...item.datum, distanceMm: item.held.distanceMm })), { ...holeEdge.datum, distanceMm: signedMm }]);
+    if (!at) return;
+    const others = editor.draft.held.filter(item => edgeKey(item.edge) !== holeEdge.key);
+    editor.positionHole([...kept.map(item => item.held), { edge: holeEdge.from, distanceMm: signedMm }], others.length > kept.length, lengthFieldText(at[0], units), lengthFieldText(at[1], units));
   };
 
   /** Faces and edges marked on the model for the open panel. */
@@ -940,7 +962,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const sketchDrag = (uv: UV) => {
     const held = drag.current;
     if (!held || !solver) return;
-    const next = solver.drag(held.base, pullOn(held.base, held.id, held.from, uv));
+    const next = solver.drag(held.base, pullOn(held.base, held.id, held.from, uv, solver.analyze(held.base).sized));
     if (next) {
       held.moved = next;
       setDragged(next);

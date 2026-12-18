@@ -15,7 +15,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV, heldPosition, toFaceUV, unsplit } from './references';
+import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -199,19 +199,22 @@ function localMaterialSide(kernel: OcctKernel, face: ShapeHandle, edge: ShapeHan
   return length > 1e-6 ? cross(normal, tangent).map(value => value / length) as unknown as Vec3 : null;
 }
 
-/** Where a hole's center is on its face: at its own position, or off the edge that holds it. */
+/** Where a hole's center is on its face: at its own position, or off the edges that hold it. */
 function holeCenter(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
-  const held = heldPosition(feature.metadata);
-  if (!held) return feature.at;
-  const edge = edgeTable(kernel, solid).find(item => item.ref && edgeKey(item.ref) === edgeKey(held.edge));
-  const inward = edge && localMaterialSide(kernel, face, edge.shape, normal);
-  const [a, b] = edge ? kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex))) : [];
-  if (!edge || !inward || Math.abs(distance(a, b) - edge.length) > 1e-4 * Math.max(1, edge.length)) {
-    throw new FeatureError('The straight edge this hole is dimensioned from is no longer on its face. Move the hole, or dimension it from another edge.');
-  }
-  const start = toFaceUV(a, normal), toward = toFaceUV(inward, normal);
-  const by = held.distanceMm - (feature.at[0] - start[0]) * toward[0] - (feature.at[1] - start[1]) * toward[1];
-  return [feature.at[0] + toward[0] * by, feature.at[1] + toward[1] * by];
+  const held = heldPositions(feature.metadata);
+  if (!held.length) return feature.at;
+  const table = edgeTable(kernel, solid);
+  const center = holdCenter(feature.at, held.map(({ edge: ref, distanceMm }) => {
+    const edge = table.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
+    const inward = edge && localMaterialSide(kernel, face, edge.shape, normal);
+    const [a, b] = edge ? kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex))) : [];
+    if (!edge || !inward || Math.abs(distance(a, b) - edge.length) > 1e-4 * Math.max(1, edge.length)) {
+      throw new FeatureError('The straight edge this hole is dimensioned from is no longer on its face. Move the hole, or dimension it from another edge.');
+    }
+    return { start: toFaceUV(a, normal), toward: toFaceUV(inward, normal), distanceMm };
+  }));
+  if (!center) throw new FeatureError('The two edges this hole is dimensioned from are now parallel, so they no longer set its position. Move the hole, then dimension it again.');
+  return center;
 }
 
 /* Corners and round faces */
@@ -506,7 +509,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     const normal = planarNormal(kernel, target);
     const faceCenter = tuple(kernel.getSurfaceCenterOfMass(target));
     const at = holeCenter(kernel, solid, feature, normal, target);
-    if (heldPosition(feature.metadata)) build.holes[feature.id] = at;
+    if (heldPositions(feature.metadata).length) build.holes[feature.id] = at;
     const center = fromFaceUV(at, normal, faceCenter);
     const inward = add([0, 0, 0], normal, -1);
     const make: ToolMaker = (against, pad) => {

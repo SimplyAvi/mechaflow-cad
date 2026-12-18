@@ -21,6 +21,8 @@ export interface SketchAnalysis {
   redundant: string[];
   /** State of every point and entity, by id. */
   elements: Map<string, DefinitionState>;
+  /** Circles whose radius the constraints already fix. */
+  sized: ReadonlySet<string>;
   /** Why the constraints could not be applied, when they could not. */
   problem?: string;
 }
@@ -252,7 +254,7 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
 
   const empty = !sketch.entities.length && !sketch.points.length;
   return {
-    sketch, conflicting, redundant, elements, problem,
+    sketch, conflicting, redundant, elements, sized: radii, problem,
     state: over ? 'over' : !empty && dof === 0 ? 'full' : 'under',
     dof: Math.max(0, dof),
   };
