@@ -188,6 +188,8 @@ export function stripCapacityN(designation: string, engagementMm: number, shearM
 
 /* Library parts */
 
+/** Whether a screw takes its size from the hole it is driven into, with no washer or nut: a set or a tapping screw. */
+export const followsHole = (type: ScrewReference['type'] | undefined): boolean => type === 'set' || type === 'self-tapping';
 /** A screw's head and shank in the units of the model, with its origin under the head (a set screw's at
  * its top) and the shank running along -Z. */
 export function screwDims({ type, thread }: Pick<ScrewReference, 'type' | 'thread'>): { diameterMm: number; headMm: number; headHeightMm: number; socketMm: number } {
@@ -208,12 +210,14 @@ export function screwGeometry(reference: ScrewReference): PrimitiveFeature {
 
 const STEEL = '#9aa7b5';
 const STEEL_G_PER_MM3 = 0.00785;
+/** The source of a mass worked out here from the part's size, because none is published. */
+export const ESTIMATED_MASS_SOURCE = 'mechaflow-estimate';
 const estimatedMass = (volumeMm3: number): Mass => ({
-  g: Math.round(volumeMm3 * STEEL_G_PER_MM3 * 100) / 100, sourceId: 'mechaflow-estimate',
+  g: Math.round(volumeMm3 * STEEL_G_PER_MM3 * 100) / 100, sourceId: ESTIMATED_MASS_SOURCE,
   note: 'Estimated from its size as solid steel; no published mass is recorded for this one.',
 });
 componentSources.push({
-  id: 'mechaflow-estimate', issuingBody: 'MechaFlow', identifier: 'Estimate', title: 'Mass estimated from size',
+  id: ESTIMATED_MASS_SOURCE, issuingBody: 'MechaFlow', identifier: 'Estimate', title: 'Mass estimated from size',
   url: 'https://github.com/SimplyAvi/mechaflow-cad/blob/main/docs/standard-parts.md', retrievedOn: '2026-12-18', summary: 'Volume of the simplified shape at 7.85 g/cm³.',
 });
 const volumeOf = (geometry: PrimitiveFeature): number => geometry.kind !== 'stack' ? 0 : geometry.sections.reduce((sum, section) => {
@@ -254,7 +258,7 @@ function screwItem(reference: ScrewReference): LibraryItem {
       ...grades[grade].tensileMpa === undefined ? [['Strength', 'No published figure, so it is never called strong enough'] as [string, string]] : [['Stress area', `${round(stressAreaMm2(thread), 2)} mm²`] as [string, string]],
     ],
     geometry, color: STEEL, ratings: ratingsOf(reference), price: null, mass: estimatedMass(volumeOf(geometry)),
-    sourceIds: [...new Set([info.sourceIds[series]!, grades[grade].sourceId, ...grades[grade].tensileMpa === undefined ? [] : ['en1993-1-8'], 'mechaflow-estimate'])],
+    sourceIds: [...new Set([info.sourceIds[series]!, grades[grade].sourceId, ...grades[grade].tensileMpa === undefined ? [] : ['en1993-1-8'], ESTIMATED_MASS_SOURCE])],
   });
 }
 

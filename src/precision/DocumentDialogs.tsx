@@ -6,7 +6,7 @@ import { editDocument } from './documentFile';
 import { densityOf, materialOptions, partWeight } from './massProperties';
 import type { Rebuilt } from './partSolid';
 import { WeightValue, WeightWorking, weightNote } from './WeightFigure';
-import { isPrintSetup, isStandardPart, type PartDocument, type ProcessId } from './documents';
+import { isBought, isPrintSetup, isStandardPart, type PartDocument, type ProcessId } from './documents';
 import { fabricationLabel } from '../fabrication/label';
 import { printMaterialProblem, printProcesses, printsWith } from './printing';
 import { processes, processIds } from './processRules';
@@ -105,7 +105,8 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
 }) {
   const adviceNote = useId();
   const units = useUnits();
-  const waiting = awaitingAnalysis && !isStandardPart(part);
+  const bought = isBought(part);
+  const waiting = awaitingAnalysis && !bought;
   const choice = processChoiceOf(part);
   const current = part.material?.materialId ?? '';
   const known = materialOptions.some(item => item.materialId === current);
@@ -155,7 +156,7 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
         : <span id={`${weighId}-hint`} className="sr-only">What you read off a scale replaces the estimate. Leave it empty to use the estimate.</span>}
     </div>}
     {unprintable && <p className="document-material-problem" role="alert">{unprintable}</p>}
-    {part.source.kind === 'custom' && <label>Manufacturing process
+    {part.source.kind === 'custom' && !bought && <label>Manufacturing process
       <select name="process" value={process ?? ''} disabled={documents.busy} onChange={event => {
         const next = (event.target.value || null) as ProcessId | null;
         documents.apply(chooseProcess(part, next), 'Set manufacturing process');
@@ -166,13 +167,13 @@ function PartMaterial({ part, documents, size, setupOpen, onProcessSetup, printO
     </label>}
     {part.source.kind === 'custom' && process && choice?.process === process
       && <p className="document-process-note">Your choice, from {choice.from}.</p>}
-    {part.source.kind === 'custom' && !process && implied(part) && <p className="document-process-note">{implied(part)}</p>}
+    {part.source.kind === 'custom' && !bought && !process && implied(part) && <p className="document-process-note">{implied(part)}</p>}
     {printed && size?.check && <p className={`document-size is-${size.check.status}`}>
       Printer size: {statusText(size.check).toLowerCase()}{size.source === 'generic' && !size.printers.length ? '. Checked against a generic printer; add yours in print setup.' : ` on ${size.printer.name}`}
     </p>}
     {process && <button type="button" className="document-print" aria-expanded={setupOpen} onClick={onProcessSetup}>{printed ? 'Print setup and checks' : 'Process setup and checks'}</button>}
     {part.body && !isStandardPart(part) && <button type="button" className="document-print" aria-expanded={printOpen} onClick={onPrintFile}>Export STL or 3MF</button>}
-    {!isStandardPart(part) && <>
+    {!bought && <>
       {(process || part.fabrication) && <p className="document-label">Label <code>{fabricationLabel(part).code}</code></p>}
       {part.material && <button type="button" className="document-print" disabled={documents.busy || !onRecommend || waiting}
         aria-describedby={waiting ? adviceNote : undefined} onClick={() => onRecommend?.(part)}>Recommend fabrication</button>}

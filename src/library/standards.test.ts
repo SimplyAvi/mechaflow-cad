@@ -353,6 +353,18 @@ describe('a screw with no published strength', () => {
     expect(bolt.why).not.toContain('could not run');
   });
 
+  it('says which hole to resize where it does not fit, and offers no review that cannot be made', () => {
+    const assembly = screwedDown();
+    const wide = { ...assembly, parts: assembly.parts.map(part => part.name !== 'Top' ? part : {
+      ...part, features: part.features.map(feature => feature.kind === 'hole' ? { ...feature, diameterMm: 6 } : feature),
+    }) } as AssemblyDocument;
+    const joint = row(wide, 'joint:')!;
+    expect(joint.state).toBe('fail');
+    expect(joint.remedies ?? []).toEqual([]);
+    expect(joint.fix).toBe('Open Top and make its hole Ø4.2 mm for ST4.2 to pass through. Then add fasteners again.');
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
   it('does not stop Size fasteners, which records the load and says it is not checked', () => {
     const [review] = pendingProposals(proposeFastenerSizing(carrying(screwedDown(), 5), rebuilt));
     expect(review.title).toMatch(/not checked, no published strength$/);

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { ESTIMATED_MASS_SOURCE } from '../library/standards';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import materials from '../../schema/materials.json';
 import {
@@ -19,9 +20,9 @@ export const densityOf = (part: PartDocument): number | null =>
   materialOptions.find(item => item.materialId === part.material?.materialId)?.densityKgM3 ?? null;
 
 /** What a weight rests on. A figure never appears without one of these beside it. */
-export type WeightBasis = 'solid' | 'printed' | 'published' | 'measured';
+export type WeightBasis = 'solid' | 'printed' | 'published' | 'estimated' | 'measured';
 export const weightBasisNames: Readonly<Record<WeightBasis, string>> = {
-  solid: 'Solid', printed: 'Printed estimate', published: 'Published', measured: 'Measured',
+  solid: 'Solid', printed: 'Printed estimate', published: 'Published', estimated: 'Estimated', measured: 'Measured',
 };
 
 export interface Weight {
@@ -65,7 +66,7 @@ function calculatedWeight(part: PartDocument, rebuilt?: Rebuilt): Weight | null 
 export function partWeight(part: PartDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): Weight | null {
   const mass = isBought(part) ? itemFor(part, library)?.mass : undefined;
   if (isStandardPart(part) || (mass && part.measuredMassKg === undefined)) {
-    return mass ? { kg: mass.g / 1000, basis: 'published', beside: null, infillPercent: null, steps: [] } : null;
+    return mass ? { kg: mass.g / 1000, basis: mass.sourceId === ESTIMATED_MASS_SOURCE ? 'estimated' : 'published', beside: null, infillPercent: null, steps: [] } : null;
   }
   const calculated = calculatedWeight(part, rebuilt);
   if (part.measuredMassKg !== undefined) {
@@ -117,7 +118,7 @@ export interface MassRollUp {
   plan: PlanCoverage | null;
 }
 
-const emptyBases = (): MassRollUp['bases'] => ({ solid: { count: 0, kg: 0 }, printed: { count: 0, kg: 0 }, published: { count: 0, kg: 0 }, measured: { count: 0, kg: 0 } });
+const emptyBases = (): MassRollUp['bases'] => ({ solid: { count: 0, kg: 0 }, printed: { count: 0, kg: 0 }, published: { count: 0, kg: 0 }, estimated: { count: 0, kg: 0 }, measured: { count: 0, kg: 0 } });
 
 /** The part nodes at or below `rootId`, or all of them. */
 export function plannedParts(assembly: AssemblyDocument, rootId?: string): SystemNode[] {

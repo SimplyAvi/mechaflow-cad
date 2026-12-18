@@ -23,7 +23,7 @@ import {
   type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
-import { designationOfKey, holeDiameterMm, referenceFor, screwOfItemId, seriesOf, sizeKey, threadKey, typeName } from './standards';
+import { designationOfKey, followsHole, holeDiameterMm, referenceFor, screwOfItemId, seriesOf, sizeKey, threadKey, typeName } from './standards';
 import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { libraryPartDocument } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -215,7 +215,7 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   const chosen = jointIds.map(id => all.find(joint => joint.id === id));
   if (!chosen.length || chosen.some(joint => !joint)) throw Error('That screw is no longer in the assembly.');
   const joints = closure(assembly, all, chosen as Joint[]);
-  const unclamped = joints.find(joint => ['set', 'self-tapping'].includes(screwOfItemId(joint.item.itemId)?.type ?? ''));
+  const unclamped = joints.find(joint => followsHole(screwOfItemId(joint.item.itemId)?.type));
   if (unclamped) throw Error(`${unclamped.screw.name} takes its size from the hole it goes into. Change that hole in its part, then add fasteners again.`);
 
   /* Holes: each part is revised once, however many of its holes change. */

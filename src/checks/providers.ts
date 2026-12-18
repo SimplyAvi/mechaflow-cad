@@ -7,10 +7,10 @@ import { itemById, quantities, type Quantity as RatingQuantity } from '../librar
 import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
 import { asLoaded, planesCaution } from '../library/shearPlanes';
 import { shearPlanesAsDrawn } from '../library/fasteners';
-import { followsStandard, screwName, shearPerPlaneN } from '../library/standards';
+import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
 import { faceKey } from '../kernel/references';
-import { holeSize } from '../library/holeSizes';
-import { jointsOf, misfits, threadsFitting, type Joint } from '../library/joints';
+import { holeFor, holeSize } from '../library/holeSizes';
+import { jointsOf, misfits, threadsFitting, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
@@ -337,6 +337,13 @@ function remediesOf(joint: Joint): Remedy[] {
   return [...toFit, ...keep];
 }
 
+/** What to change for a screw that takes its size from its hole, which no review changes. */
+function resizeInPart(joint: Joint): string {
+  const holes = joint.holes.filter(hole => !holeFor(joint.thread, hole.diameterMm));
+  if (!holes.length) return `Remove ${listed([...joint.washers, ...joint.nuts].map(entry => entry.instance.name))}: this screw takes no washer or nut.`;
+  return `${holes.map(hole => `Open ${hole.partName} and make its hole ${mmText(wantedHole(joint.thread, hole.role))} for ${joint.thread}${hole.role === 'tapped' ? ' to thread into' : ' to pass through'}.`).join(' ')} Then add fasteners again.`;
+}
+
 /* A screw agrees with the hole in every part it joins, and with its washer and nut. Changing either is
  * proposed for review, never done. */
 const screwHoles: CheckProvider = {
@@ -358,6 +365,7 @@ const screwHoles: CheckProvider = {
         const why = shown(bad.map(item => item.text).join(' '));
         // Only the kind or grade differs: the sizes agree, so there is nothing to resize.
         if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: 'Remove this screw and use Add fasteners, which places the screw the hole is made for, or change the screw on the hole.' }];
+        if (followsHole(screwOfItemId(joint.item.itemId)?.type)) return [{ ...base, state: 'fail', why, fix: shown(resizeInPart(joint)) }];
         const remedies = remediesOf(joint), fits = threadsFitting(joint);
         return [{
           ...base, state: 'fail', why,

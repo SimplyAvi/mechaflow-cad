@@ -3,7 +3,7 @@ import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DrawingSetup, PartDocument } from '../precision/documents';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import { add, drilled, edgeAt, elbow, extruded, flange, geometryOf } from '../test/drawingParts';
+import { add, drilled, edgeAt, elbow, extruded, flange, geometryOf, topFace } from '../test/drawingParts';
 import type { AuthoringUnit } from '../types';
 import { AXES, figure, planDimensions, stationLabel, type DimensionPlan } from './dimensions';
 import type { DrawingGeometry, DrawingSurface } from './geometry';
@@ -79,6 +79,14 @@ describe('datum dimensioning', () => {
     expect(pieces.map(surface => surface.ref.face).sort()).toEqual(['wall#1', 'wall#2']);
     // Both pieces are the one threaded hole, called out by its designation and not by its drill size.
     expect(sizes(planOf(part))).toEqual(['2× M5×0.8 THRU']);
+  });
+
+  it('calls out every copy of a patterned tapped hole by its thread', () => {
+    const plate = extruded('Plate', { rectangle: [80, 30] }, 10);
+    const holed = add(plate, 'hole', { face: topFace(kernel, plate), at: [10, 15], diameterMm: 4.2, depthMm: null,
+      standard: { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: null, grade: '8.8', fit: 'tapped' } });
+    const part = add(holed, 'pattern', { sources: [holed.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 20, count: 4 } });
+    expect(sizes(planOf(part))).toEqual(['4× M5×0.8 THRU']);
   });
 
   it('gives the corners of a slanted face', () => {

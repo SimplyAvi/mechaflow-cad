@@ -121,7 +121,7 @@ import { nodeInstanceId } from '../library/breakdown';
 import { componentBounds } from './useAssembly';
 import { UnitsProvider } from '../units/UnitsContext';
 import { DEFAULT_UNIT_SYSTEM, unitsFor, type UnitSystem } from '../units/units';
-import { isPrintSetup, type ProfileProcess, type Study, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type Requirement, type SystemNode } from './documents';
+import { isPrintSetup, type ProfileProcess, type Study, isBought, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type Requirement, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
 import { portFrame } from './portFrames';
 import { checkHarness, filletPath, routeLines } from './routing';
@@ -992,9 +992,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   // The parts of your own on screen, once each, for the Checks panel and its count.
   const shownAssembly = assembling.assembly;
-  const onScreen: CheckedPart[] = part ? [{ part, instanceId: null }] : (shownAssembly?.instances ?? []).flatMap(instance => {
+  const onScreen: CheckedPart[] = part ? isBought(part) ? [] : [{ part, instanceId: null }] : (shownAssembly?.instances ?? []).flatMap(instance => {
     const used = resolvePart(shownAssembly!, instance.reference);
-    return isStandardPart(used) ? [] : [{ part: used, instanceId: instance.id }];
+    return isBought(used) ? [] : [{ part: used, instanceId: instance.id }];
   });
   const distinct = onScreen.filter((item, index) => onScreen.findIndex(other => other.part.versionId === item.part.versionId) === index);
   const checkable = distinct.filter(item => item.part.manufacturing);

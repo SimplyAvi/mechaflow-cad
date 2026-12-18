@@ -328,6 +328,22 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(screen.getByLabelText('Screw')).toHaveValue('socket-head');
   });
 
+  it('never asks how a standard screw is made, whose estimated weight says so', async () => {
+    await workspace();
+    command('New screw');
+    fill('Screw size', 'M10x1.25');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    const weight = await screen.findByRole('group', { name: 'Weight' });
+    await waitFor(() => expect(weight).toHaveTextContent('Estimated'));
+    expect(weight).not.toHaveTextContent(/publishes|Published/);
+    expect(screen.queryByRole('combobox', { name: 'Manufacturing process' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Recommend fabrication' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export STL or 3MF' })).toBeInTheDocument();
+    fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
+    fireEvent.click(commands().getByRole('button', { name: /^Checks/ }));
+    expect(screen.getByRole('region', { name: 'Checks' })).not.toHaveTextContent('no manufacturing process');
+  });
+
   it('undoes and redoes features as document edits, closing any open editor', async () => {
     await workspace();
     plate();

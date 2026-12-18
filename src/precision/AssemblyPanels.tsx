@@ -442,7 +442,7 @@ export function ComponentDetails({ modeling, documents, instanceId, onUsedBy }: 
   return <>
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
-      <div><dt>Weight</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
+      <div><dt>Weight</dt><dd title={published && weight && weight.basis !== 'measured' ? `${weight.basis === 'estimated' ? 'Estimated' : 'Published'} mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
         weight ? <WeightValue weight={weight} units={system} />
           : isBought(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
       {part.manufacturing && <div><dt>Process</dt><dd>{processes[part.manufacturing.process].name}</dd></div>}
@@ -539,7 +539,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
     {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No mass is known for'} {mass.missing.length} of {assembly.instances.length}.
       {mass.missing.length > mass.unpublished.length && ' Materials come from saved part documents: set one there, then insert or update the component.'}
       {mass.unpublished.length > 0 && ` No published mass: ${[...new Set(mass.unpublished)].join(', ')}.`}</p>}
-    {weighed > 0 && <p>Standard parts count their published mass, placed at the middle of their simplified shape.</p>}
+    {weighed > 0 && <p>Standard parts count their published mass{mass.bases.estimated.count > 0 && ', or an estimate from their size where none is published'}, placed at the middle of their simplified shape.</p>}
     {!grounded && <p>Nothing is anchored, so the whole assembly floats.</p>}
     {loops > 0 && <p className="is-warning">A closed loop of mates keeps its saved placement. Only open chains move.</p>}
     <label className="panel-check">

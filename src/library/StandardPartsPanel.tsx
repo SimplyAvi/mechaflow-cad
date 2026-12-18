@@ -30,7 +30,7 @@ import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
 import { jointsOf, misfits, threads, type Joint } from './joints';
-import { screwOfItemId } from './standards';
+import { followsHole, screwOfItemId } from './standards';
 import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
@@ -428,7 +428,7 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
   const hardware = [...joint.washers, ...joint.nuts].map(entry => entry.instance.name);
   const same = thread === joint.thread && !bad.some(item => item.kind !== 'screw');
   // A set screw or a tapping screw takes its size from its hole, so there is no joint to resize.
-  const fixedToHole = ['set', 'self-tapping'].includes(screwOfItemId(joint.item.itemId)?.type ?? '');
+  const fixedToHole = followsHole(screwOfItemId(joint.item.itemId)?.type);
   const options = threads.includes(joint.thread) ? threads : [joint.thread, ...threads];
   return <section className="parts-joint" aria-labelledby={`${id}-title`}>
     <h4 id={`${id}-title`}>Joint</h4>

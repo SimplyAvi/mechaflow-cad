@@ -16,7 +16,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV, unsplit } from './references';
+import { edgeKey, faceKey, fromFaceUV, madeBy, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -380,9 +380,7 @@ function impliedThreads(kernel: OcctKernel, handles: ShapeHandle[], solid: Named
   if (!size) return [];
   const face = feature.kind === 'fastener' ? 'shank' : 'wall';
   return solid.names.flatMap((name, i) => {
-    const [base, ...copies] = unsplit(name.face).split('@');
-    const made = copies.length ? copies.some(copy => copy.slice(copy.indexOf('.') + 1) === feature.id) : name.featureId === feature.id;
-    const cylinder = base === face && made ? cylinderOf(kernel, handles[i]) : null;
+    const cylinder = madeBy(name, face, feature.id) ? cylinderOf(kernel, handles[i]) : null;
     return cylinder ? [threadOn(cylinder, { featureId: feature.id, lengthMm: null, diameterMm: size.diameterMm, pitchMm: size.pitchMm })] : [];
   });
 }

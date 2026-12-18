@@ -81,6 +81,13 @@ describe('two holes joined', () => {
     expect(rebuilt(base)!.solid.threads).toHaveLength(1);
   });
 
+  it('keeps the load stated for the hole when it takes the matching size', () => {
+    const check = { shearN: 900, planes: 2, through: 'shank' as const };
+    const assembly = joined(plate('Base', 3.3, { ...screw('M4x0.7', 'tapped'), check }), plate('Top', 5.5, screw('M5x0.8', 'normal')));
+    const base = takeOffer(assembly, 'Review: make the Base hole an M5 threaded hole (Ø4.2 mm)').parts.find(part => part.name === 'Base')!;
+    expect(base.features.at(-1)).toMatchObject({ diameterMm: 4.2, standard: { thread: 'M5x0.8', check } });
+  });
+
   it.each([
     ['a clearance hole over a tapped hole of the same screw', 4.2, screw('M5x0.8', 'tapped'), 5.5, screw('M5x0.8', 'normal')],
     ['a self-tapping pilot under a hole its screw passes through', 3.36, tapping, 4.5, undefined],

@@ -258,7 +258,10 @@ export function proposeHoleSize<T extends CadDocument>(document: T, chosen: Hole
   if (!holesOf(before).some(hole => holes.some(ref => holeKey(ref) === holeKey(hole.ref))) && !before.features.some(feature => chosen.ref.kind === 'hole' && feature.id === chosen.ref.featureId)) {
     throw Error('That hole is no longer in the part.');
   }
-  let after = chosen.standard ? withReference(before, chosen.ref, chosen.standard) : before;
+  const { ref } = chosen;
+  const feature = ref.kind === 'hole' ? before.features.find(item => item.id === ref.featureId) : undefined;
+  const check = feature?.kind === 'hole' ? feature.standard?.check : undefined;
+  let after = chosen.standard ? withReference(before, chosen.ref, { ...chosen.standard, ...check && { check } }) : before;
   after = { ...withHoleDiameter(after, chosen.ref, chosen.diameterMm), revision: before.revision + 1, versionId: identity() };
   const groupId = identity();
   const changes: AssemblyChange[] = [{ collection: 'parts', before, after }, ...repinned(assembly, before, after)];

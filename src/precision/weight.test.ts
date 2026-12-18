@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { insertItem } from '../library/part';
+import { screwItemId } from '../library/standards';
+import { METRIC } from '../units/units';
 import { newAssembly, newPart, referenceTo, resolvePart, type AssemblyDocument, type PartDocument, type SystemNode } from './documents';
 import { massRollUp, partMassKg, partWeight } from './massProperties';
 import { estimatePrint, setProcess, setSetup } from './printing';
 import { filamentMm3, FDM_SHELL_MM } from './printedMaterial';
 import { solidToCheck, type CheckedSolid } from './findings';
+import { newScrewPart } from './partAuthoring';
+import { basisSummary, weightNote } from './WeightFigure';
 import { insertComponent } from './placeSources';
 
 /** 100 × 100 × 10 mm, so 100 cm³ and 240 cm² of surface. */
@@ -80,6 +84,17 @@ describe('what a part weighs, and on what basis', () => {
     const part = resolvePart(assembly, assembly.instances[0]!.reference);
     expect(partWeight(part)).toMatchObject({ basis: 'published', beside: null });
     expect(partWeight(part)!.kg).toBeCloseTo(0.0122, 9);
+  });
+
+  it('says a standard part’s mass is estimated where none is published', () => {
+    // No mass is published here for an ISO 4762 M10 × 1.25 screw; its size as solid steel gives one.
+    const size = { component: 'screw', type: 'socket-head', thread: 'M10x1.25', lengthMm: 30, grade: '8.8' } as const;
+    const weight = partWeight(newScrewPart(size))!;
+    expect(weight).toMatchObject({ basis: 'estimated', beside: null });
+    expect(weightNote(weight, METRIC)).toMatch(/^Estimated by the library/);
+    const total = massRollUp(insertItem(newAssembly(), screwItemId(size)));
+    expect(total.bases.estimated.count).toBe(1);
+    expect(basisSummary(total)).toBe('Counted: 1 estimated.');
   });
 
   it('gives every analysis that uses mass the same figure the part shows', () => {

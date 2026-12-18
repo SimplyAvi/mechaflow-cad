@@ -3,7 +3,7 @@
  * standard size for a hole that is close to one. Nothing here is applied without
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { fromFaceUV } from '../kernel/references';
+import { fromFaceUV, madeBy } from '../kernel/references';
 import { sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
@@ -18,7 +18,7 @@ import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
 import {
-  designationOfKey, fitLabels, followsStandard, isThreadedFit, referenceFor, lengthsOf, lengthText, nutItemId, screwDims, screwItemId, seriesOf, threadKey, washerItemId,
+  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, lengthsOf, lengthText, nutItemId, screwDims, screwItemId, seriesOf, threadKey, washerItemId,
 } from './standards';
 import { itemFor } from './view';
 
@@ -69,11 +69,6 @@ function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterM
 }
 
 const unit = (from: Vec3, direction: Vec3, along: number): Vec3 => plus(from, scaled(direction, along));
-/** Whether a kernel face is a wall drilled by this hole feature, as itself or as a pattern's copy. */
-const isWallOf = (ref: { featureId: string; face: string }, holeId: string): boolean => {
-  const [base, ...copies] = ref.face.replace(/#\d+$/, '').split('@');
-  return base === 'wall' && (copies.length ? copies.some(copy => copy.slice(copy.indexOf('.') + 1) === holeId) : ref.featureId === holeId);
-};
 
 /** The separate walls a hole feature leaves in the rebuilt solid, in order along their axes. */
 export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): { from: Vec3; axis: Vec3; lengthMm: number }[] {
@@ -82,7 +77,7 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   const lines: { foot: Vector3; axis: Vector3; spans: [number, number][] }[] = [];
   for (const face of solid.faces) {
     const cylinder = face.cylinder;
-    if (!cylinder?.internal || !isWallOf(face.ref, holeId)) continue;
+    if (!cylinder?.internal || !madeBy(face.ref, 'wall', holeId)) continue;
     const axis = upward(new Vector3(...cylinder.direction).normalize());
     const ends = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)));
     const foot = ends[0].clone().addScaledVector(axis, -ends[0].dot(axis));
@@ -243,12 +238,11 @@ export function withHoleDiameter(part: PartDocument, ref: HoleRef, diameterMm: n
 export const widest = (item: LibraryItem): number =>
   item.geometry.kind === 'stack' ? Math.max(...item.geometry.sections.map(section => section.sizeMm)) : 0;
 type ScrewSize = Pick<ScrewReference, 'type' | 'thread'>;
-const withoutWasher = (type: ScrewReference['type']): boolean => type === 'set' || type === 'self-tapping';
 /** Whether a screw can hold the part this hole is in. An opening that names no screw and is as wide as the
  * head and its washer gives neither anything to press on: it only lets something through. */
 export function canHold(screw: ScrewSize, hole: { diameterMm: number; standard?: HoleStandard }): boolean {
   if (hole.standard) return true;
-  const { headMm, diameterMm } = screwDims(screw), washerId = withoutWasher(screw.type) ? undefined : washerItemId(screw.thread);
+  const { headMm, diameterMm } = screwDims(screw), washerId = followsHole(screw.type) ? undefined : washerItemId(screw.thread);
   const washer = washerId ? itemById(washerId) : undefined;
   return hole.diameterMm < Math.max(headMm, diameterMm, washer ? widest(washer) : 0);
 }
@@ -398,7 +392,7 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const { type, thread: designation, grade, lengthMm: stated } = asked.standard!;
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const threaded = (span: Span) => span.standard ? isThreadedFit(span.standard.fit) : span.diameterMm < screwMm - 1e-6;
-  const set = type === 'set', plain = withoutWasher(type);
+  const set = type === 'set', plain = followsHole(type);
   const clearance = line.spans.filter(span => !threaded(span) && span.diameterMm >= screwMm - 1e-6 && canHold({ type, thread: designation }, span));
   const taps = line.spans.filter(threaded);
   const tap = set || !clearance.length ? taps[0] : taps.find(outside(clearance));

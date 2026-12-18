@@ -8,8 +8,8 @@
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
 import { followsStandard } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
-import { faceKey, unsplit } from '../kernel/references';
-import type { DrawingAxis, DrawingSetup, PartFeature } from '../precision/documents';
+import { faceKey, madeBy, unsplit } from '../kernel/references';
+import type { DrawingAxis, DrawingSetup, FaceReference, PartFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { AuthoringUnit } from '../types';
 import { axisOf, type DrawingGeometry, type DrawingSurface } from './geometry';
@@ -54,7 +54,7 @@ export const figure = (mm: number, units: AuthoringUnit): string => String(Numbe
 const isBlend = (surface: DrawingSurface) => surface.ref.face.startsWith('blend:') || surface.ref.face.startsWith('corner');
 type Cylinder = Extract<DrawingSurface, { kind: 'cylinder' }>;
 /** One cylindrical hole, boss or arc, however many faces the kernel split it into. */
-export interface Round { key: string; faces: string[]; featureId: string; axis: number; point: Vec3; radius: number; from: number; to: number; sweep: number; concave: boolean; mid: Vec3 }
+export interface Round { key: string; faces: FaceReference[]; featureId: string; axis: number; point: Vec3; radius: number; from: number; to: number; sweep: number; concave: boolean; mid: Vec3 }
 
 export function rounds(surfaces: DrawingSurface[]): Round[] {
   const found: Round[] = [];
@@ -66,7 +66,7 @@ export function rounds(surfaces: DrawingSurface[]): Round[] {
     const match = found.find(other => other.axis === axis && other.concave === item.concave && same(other.radius, item.radius)
       && item.point.every((value, i) => same(value, other.point[i])) && item.from <= other.to + TOLERANCE && item.to >= other.from - TOLERANCE);
     if (!match) {
-      found.push({ key: faceKey(item.ref), faces: [faceKey(item.ref)], featureId: item.ref.featureId, axis, point: item.point, radius: item.radius, from: item.from, to: item.to, sweep: item.sweep, concave: item.concave, mid: item.mid });
+      found.push({ key: faceKey(item.ref), faces: [item.ref], featureId: item.ref.featureId, axis, point: item.point, radius: item.radius, from: item.from, to: item.to, sweep: item.sweep, concave: item.concave, mid: item.mid });
       continue;
     }
     // Faces side by side share their length; faces end to end share their angle.
@@ -74,7 +74,7 @@ export function rounds(surfaces: DrawingSurface[]): Round[] {
     match.from = Math.min(match.from, item.from);
     match.to = Math.max(match.to, item.to);
     const key = faceKey(item.ref);
-    match.faces.push(key);
+    match.faces.push(item.ref);
     if (key < match.key) match.key = key;
   }
   return found;
@@ -132,10 +132,11 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
 
   // A thread is called out by its designation, in place of the diameter it was drilled or turned at.
   // A hole made to be tapped for a standard screw carries that thread without a thread feature.
-  const threads = [...features.filter(feature => feature.kind === 'thread'), ...features.flatMap(feature =>
+  const threads = [...features.flatMap(feature => feature.kind === 'thread'
+    ? [{ on: (ref: FaceReference) => unsplit(faceKey(ref)) === unsplit(faceKey(feature.face)), designation: feature.designation, lengthMm: feature.lengthMm }] : []), ...features.flatMap(feature =>
     feature.kind === 'hole' && feature.standard?.fit === 'tapped' && followsStandard(feature.diameterMm, feature.standard)
-      ? [{ face: { featureId: feature.id, face: 'wall' }, designation: feature.standard.thread, lengthMm: null }] : [])];
-  const threadOf = (round: Round) => threads.find(thread => round.faces.some(key => unsplit(key) === unsplit(faceKey(thread.face))));
+      ? [{ on: (ref: FaceReference) => madeBy(ref, 'wall', feature.id), designation: feature.standard.thread, lengthMm: null }] : [])];
+  const threadOf = (round: Round) => threads.find(thread => round.faces.some(thread.on));
   const threadName = (round: Round) => {
     const thread = threadOf(round);
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';

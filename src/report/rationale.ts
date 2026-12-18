@@ -18,7 +18,7 @@ import { basisLabels, chosenOption, decisionsOf, metricText, outdated } from '..
 import { evidenceKindLabels, evidenceLine, figureNotes, readEvidence, standingLabels, type Reading } from '../precision/evidence';
 import type { Rebuilt } from '../precision/partSolid';
 import {
-  isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
+  isBought, isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
   type Provenance, type Study,
 } from '../precision/documents';
 import { solidToCheck } from '../precision/findings';
@@ -439,7 +439,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     }
   }
   for (const document of all) {
-    if (document.kind !== 'part' || document.source.kind !== 'custom' || !document.body) continue;
+    if (document.kind !== 'part' || document.source.kind !== 'custom' || isBought(document) || !document.body) continue;
     const decided = decisions.some(item => item.decision.kind === 'material-process' && item.part?.id === document.id);
     if (!decided) open.push(`${document.name}: no material decision is recorded (${document.material?.name ?? 'no material set'}).`);
   }
