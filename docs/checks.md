@@ -62,7 +62,7 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 
 `src/checks/drivers.ts`, with the working in `src/library/driverCheck.ts`. One row for each stepper driver of the library in the open assembly, found by what the wiring joins:
 
-- **The motor** is any library motor whose leads are wired to the driver's four *Motor coil* pins (the pins the library notes as coils: `1A 1B 2A 2B` on the A4988, `A1 A2 B1 B2` on the DRV8825). Its rated current per phase is the library's number, in A.
+- **The motor** is any library motor whose leads are wired to the driver's four *Motor coil* pins (the pins with the library's `motor-coil-1` to `motor-coil-4` [roles](standard-parts.md#role-keys): `1A 1B 2A 2B` on the A4988, `A1 A2 B1 B2` on the DRV8825). Its rated current per phase is the library's number, in A.
 - **The supply** is found by following the nets from the driver's *Motor supply* pin (`VMOT`), straight through a fuse (`Blade 1` to `Blade 2`), an emergency stop's normally closed contact (`NC-1` to `NC-2`) and a relay's contacts (`C` to `NO` or `NC`), to the output of a library power supply (`+V`) or DC-DC converter (`VOUT`). Its voltage is the output the library gives. The row names what the rail passed through. A pin joined to nothing that makes a rail is Not checked. This is a walk through the wiring, not an electrical simulation (`src/library/rail.ts`).
 - **The cooling** is yours to say, under **Cooling and supply** for the driver in Standard parts, Check: *None: bare board* or *Heat sink or fan*. Saying nothing is the bare board. It is kept on the component, so it travels with the design, and MechaFlow takes your word for it: it does not check that a heat sink or fan is big enough.
 
