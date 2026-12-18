@@ -220,5 +220,7 @@ export function relationMarks(plane: SketchPlane | PlaneFrame, sketch: SketchFea
     if (!refs.length) return [];
     return [mark(`snap:${index}`, relation.kind === 'coincident' && refs.slice(1).some(ref => entityOf(sketch, ref)) ? 'on-edge' : relation.kind, middleOf(refs[0]))];
   });
-  return [...held, ...pending, ...joinedPoints(sketch).map(id => mark(`joined:${id}`, 'coincident', pointUv(sketch, id)))];
+  const marks = [...held, ...pending, ...joinedPoints(sketch).map(id => mark(`joined:${id}`, 'coincident', pointUv(sketch, id)))];
+  // Several constraints can say the same thing in the same place, as a polygon's equal sides do.
+  return [...new Map(marks.map(item => [`${item.kind}:${item.at.join()}`, item])).values()];
 }
