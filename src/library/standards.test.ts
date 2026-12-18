@@ -501,6 +501,23 @@ describe('the size of every hole a screw goes through', () => {
     expect(row(fixed, 'joint:')).toMatchObject({ state: 'pass' });
   });
 
+  // The M5 tapping drill is 4.2 mm; 4.7 mm is a thread drilled wrong.
+  it.each([[4.2, false], [4.7, true]])('keeps a Base drilled %s mm by hand the thread when Top is tapped too', (diameterMm, wrong) => {
+    const tapped: HoleStandard = { ...M5, fit: 'tapped' };
+    const placed = acceptAll(proposeStandardParts(typed(stacked(M5), 'Base', 4.2), rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const jammed = withHoles(typed(placed, 'Base', diameterMm), 'Top', feature => ({ ...feature, diameterMm: 4.2, standard: tapped }));
+    const check = row(jammed, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain('Top has a threaded Ø4.2 mm hole where M5 needs a Ø5.3 to 5.8 mm clearance hole');
+    expect(check.why.includes('Base has a Ø4.7 mm hole where M5 needs a Ø4.2 mm hole to thread into')).toBe(wrong);
+    expect(check.why.includes('Base has')).toBe(wrong);
+    expect(row(carrying(jammed, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain('Base: thread stripping');
+    const fixed = acceptAll(proposeThreadChange(jammed, [jointsOf(jammed, sharedView, rebuilt)[0].id], 'M5', sharedView, rebuilt));
+    expect(jointsOf(fixed, sharedView, rebuilt)[0].holes.map(hole => [hole.partName, hole.diameterMm, hole.role]).sort()).toEqual([['Base', 4.2, 'tapped'], ['Top', 5.5, 'clearance']]);
+    expect(row(fixed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
   it('puts no screw through two plates that are both tapped', () => {
     expect(() => proposeStandardParts(stacked({ ...M5, fit: 'tapped' }), rebuilt)).toThrow('No standard screw clearance holes');
   });

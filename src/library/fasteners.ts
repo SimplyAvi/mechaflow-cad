@@ -273,8 +273,8 @@ export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?
     const { low, high } = ends(holes.filter(other => other !== hole));
     return hole.high <= low + 1e-6 || (nutted === undefined && hole.low >= high - 1e-6);
   };
-  const threads = nutted ? [] : named.length ? named : rest.filter(nutted === undefined || rest.length === 1 ? drilled : narrow);
-  const tap = threads.filter(atEnd).sort((a, b) => a.low - b.low).at(0);
+  const threads = nutted ? [] : [...named, ...rest.filter(nutted === undefined || holes.length === 1 ? drilled : narrow)];
+  const tap = threads.filter(atEnd).sort((a, b) => Number(named.includes(b)) - Number(named.includes(a)) || a.low - b.low).at(0);
   const clamped = holes.filter(hole => hole !== tap);
   return { clamped, threaded: threads.filter(hole => hole.instanceId === tap?.instanceId), tap, ...ends(clamped) };
 }
