@@ -13,7 +13,7 @@ The current product direction is visual-authoring first, input-first, and 3D-fir
 - The app opens directly into an interactive visual CAD workspace with an XYZ grid.
 - Users can choose units, create editable primitives, select canvas geometry, orbit, pan, zoom, and explode before opening advanced panels.
 - The Design mode inspector edits dimensions, XYZ position, rotation, material, process, parent, joint type, motors, connectors, and visible wire routes.
-- One "What are you building?" entry captures intent and requirements before forcing detailed setup.
+- One "What are you building?" entry captures intent and requirements for anyone who wants it, without forcing detailed setup: no purpose, kind or template is required to start.
 - CAD-style contextual sidebars and a selected-part detail card keep part name, statistics, criteria, and material rationale near the canvas.
 - New, open/import, recent, reference catalog, and ready-example paths are visible but compact.
 - Reference images are accepted as local context only.

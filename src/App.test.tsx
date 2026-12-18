@@ -101,8 +101,8 @@ describe('MechaFlow input-first cockpit', () => {
 
     const kinds = screen.getByRole('group', { name: 'What kind of arm?' });
     for (const kind of within(kinds).getAllByRole('radio')) expect(kind).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Create blank design' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose what kind of arm first.');
+    // The list never forces a kind: it ends in the user's own.
+    expect(within(kinds).getAllByRole('radio').at(-1)).toHaveAccessibleName('Something else');
     await user.click(within(kinds).getByRole('radio', { name: 'Industrial pick-and-place' }));
     await user.click(screen.getByRole('button', { name: 'Create blank design' }));
 
@@ -121,6 +121,28 @@ describe('MechaFlow input-first cockpit', () => {
     expect(screen.getAllByRole('button', { name: /Select .* geometry/ })).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Payload target in pounds'), { target: { value: '30' } });
     expect(row('Payload')).toHaveTextContent(/You said.*30 lb/);
+  });
+
+  it('creates an arm design with no kind picked and records no kind', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const input = await screen.findByRole('textbox', { name: 'What are you building?' });
+    await user.click(input);
+    await user.paste('A robot arm with a 12 kg payload and 0.4 m reach');
+    await user.click(screen.getByRole('button', { name: /^Start design$/i }));
+
+    const kinds = screen.getByRole('group', { name: 'What kind of arm?' });
+    for (const kind of within(kinds).getAllByRole('radio')) expect(kind).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create blank design' }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'What kind of arm?' })).not.toBeInTheDocument();
+    const requirements = screen.getByRole('region', { name: 'Requirements' });
+    expect(within(requirements).getByText('Payload').closest('li')).toHaveTextContent(/You said.*12 kg/);
+    expect(within(requirements).queryByText('Kind')).not.toBeInTheDocument();
   });
 
   it('adds reference image metadata and falls back cleanly when speech is unavailable', async () => {

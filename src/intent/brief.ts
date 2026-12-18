@@ -202,6 +202,46 @@ export function buildBrief({ statement, domain, kind, entries }: Answers, defaul
   return { statement: statement.trim(), templateId: kindSpec?.templateId ?? null, requirements };
 }
 
+/** A starter taken as it is, with no sentence: its kind, what that assumes, and what the project's charter has settled. */
+export function starterBrief(domainId: string, kindId: string, defaults: IntentDefaults = noDefaults): DesignBrief {
+  const reading = scopedReading('', domainId, kindId, defaults);
+  const entries = Object.fromEntries(Object.entries(reading.values).map(([field, read]) => [field, { text: entryText(read), unit: read.unit }]));
+  return buildBrief({ statement: '', domain: { id: domainId, chosen: true }, kind: { id: kindId, chosen: true }, entries }, defaults);
+}
+
+/** What is wrong with a requirement being added by hand. */
+export interface RequirementProblem { field: 'label' | 'value' | 'unit'; message: string }
+
+/** A requirement the user adds to any design. One named like a field the checks read takes that
+ * field's id, so they bear on it; any other name is recorded as it is written. */
+export function addedRequirement(label: string, value: string, unit: string): Requirement | RequirementProblem {
+  const name = label.trim().replace(/\s+/g, ' '), text = value.trim(), measure = unit.trim();
+  if (!name) return { field: 'label', message: 'Name the requirement, for example “Payload” or “Waterproof depth”.' };
+  if (!text) return { field: 'value', message: `Say what ${name} has to be.` };
+  const number = /^-?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?$/.test(text) && /\d/.test(text) ? Number(text.replaceAll(',', '')) : null;
+  const id = (Object.keys(fields) as FieldId[]).find(field => fields[field].label.toLowerCase() === name.toLowerCase()
+    || field === name.toLowerCase() || (field === 'digits' && /^fingers$/i.test(name)));
+  if (!id) return { id: `custom:${name.toLowerCase()}`, label: name, value: number ?? text, unit: measure || null, provenance: 'user-stated' };
+
+  const spec = fields[id];
+  const written = spec.units.length ? spec.units.find(option => option.toLowerCase() === measure.toLowerCase()) ?? (measure ? undefined : spec.units[0]) : null;
+  if (number === null) return { field: 'value', message: `${spec.label} needs a number above zero.` };
+  const problem = entryProblem(id, { text: String(number), unit: null });
+  if (problem) return { field: 'value', message: problem };
+  if (written === undefined) return { field: 'unit', message: `${spec.label} is in ${spec.units.join(' or ')}.` };
+  return { id, label: id === 'digits' ? 'Fingers' : spec.label, value: number, unit: written, provenance: 'user-stated' };
+}
+
+/** The brief with this requirement, in place of one of the same id. A design that had no brief gets one. */
+export function withRequirement(brief: DesignBrief | undefined, requirement: Requirement): DesignBrief {
+  const from = brief ?? { statement: '', templateId: null, requirements: [] };
+  const known = from.requirements.some(item => item.id === requirement.id);
+  return {
+    ...from,
+    requirements: known ? from.requirements.map(item => item.id === requirement.id ? requirement : item) : [...from.requirements, requirement],
+  };
+}
+
 export const designName = (brief: DesignBrief): string =>
   domains.flatMap(domain => domain.kinds).find(kind => kind.templateId === brief.templateId)?.designName ?? 'New design';
 

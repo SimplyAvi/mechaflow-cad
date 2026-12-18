@@ -1716,8 +1716,7 @@
       "properties": {
         "statement": {
           "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
+          "pattern": "^$|\\S",
           "title": "Statement",
           "type": "string"
         },
@@ -6562,7 +6561,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.27",
+      "const": "2.28",
       "title": "Schema Version",
       "type": "string"
     },

@@ -15,6 +15,7 @@ const arm = 'An industrial pick-and-place arm for a classroom in Europe, 3D prin
 
 describe('a project purpose', () => {
   it.each([
+    '', '   ', 'arm', 'An arm for a classroom. It must be cheap.',
     'A pick-and-place arm for a classroom.',
     'Robot hand',
     'A 2.5 kg payload arm, e.g. for Small parts',
@@ -22,14 +23,7 @@ describe('a project purpose', () => {
     '教室用の機械手',
   ])('accepts %s', purpose => expect(purposeProblem(purpose)).toBeNull());
 
-  it.each([
-    ['   ', /Say in one sentence/],
-    ['arm', /Say a little more/],
-    ['12 34', /Say a little more/],
-    ['An arm for a classroom. It must be cheap.', /one sentence/],
-    ['Is it an arm? Yes it is', /one sentence/],
-    [`An arm ${'x'.repeat(300)}`, /300 characters/],
-  ])('refuses %j', (purpose, problem) => expect(purposeProblem(purpose)).toMatch(problem));
+  it('is refused only for its length', () => expect(purposeProblem(`An arm ${'x'.repeat(300)}`)).toMatch(/300 characters/));
 });
 
 describe('suggestions read from a purpose', () => {

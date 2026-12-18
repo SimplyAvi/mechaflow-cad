@@ -441,11 +441,12 @@ describe('undo, redo and the keyboard', () => {
 
   it('keeps focus on screen when the control that had it goes away', async () => {
     await workspace();
-    const start = within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'New part' });
+    const start = within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Sketch a part' });
     act(() => start.focus());
     fireEvent.click(start);
-    expect(viewport()).toHaveFocus();
-    modelBlockFromEmptyPart();
+    // Straight into the sketch, where choosing a plane is next.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());
+    drawAndFinishBlock();
     expect(viewport()).toHaveFocus();
   });
 
@@ -461,12 +462,8 @@ describe('undo, redo and the keyboard', () => {
   });
 });
 
-function modelBlockFromEmptyPart() {
-  const sketch = within(screen.getByRole('region', { name: 'This part has no solid yet' })).getByRole('button', { name: 'New sketch' });
-  act(() => sketch.focus());
-  fireEvent.click(sketch);
-  // Choosing a plane is next, so the keyboard lands there.
-  expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus();
+/** From a sketch waiting for its plane: draw the block's profile and finish. */
+function drawAndFinishBlock() {
   fireEvent.click(screen.getByRole('button', { name: 'XY' }));
   for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) addPoint(u, v);
   const close = within(screen.getByRole('region', { name: 'Sketch' })).getByRole('button', { name: 'Close profile' });

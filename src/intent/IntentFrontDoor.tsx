@@ -1,4 +1,5 @@
 /* "What are you building?": one sentence, then the questions that change the design.
+ * None of the questions has to be answered: every list ends in "Something else".
  * The host owns the statement, so anything that produces text (typing today, speech
  * later) can feed it, and the host turns the finished brief into its own blank project. */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -10,8 +11,8 @@ import {
 import { domains, fields, type FieldId } from './templates';
 import './intent.css';
 
-/** A design type no template covers. The brief then records only what was said. */
-const otherDomain = 'other';
+/** A design type or kind no template covers. The brief then records only what was said. */
+const other = 'other';
 export const STATEMENT_LIMIT = 500;
 
 export interface IntentFrontDoorProps {
@@ -52,7 +53,8 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
   const reading = current ? scopedReading(current.statement, current.domain.id, current.kind.id, defaults) : null;
   const domain = findDomain(current?.domain.id ?? null);
   const kind = findKind(domain, current?.kind.id ?? null);
-  const shownFields = reading && (kind || current!.domain.id === otherDomain) ? askedFields(kind, reading) : [];
+  // Without a kind, this is what the sentence itself gave.
+  const shownFields = reading ? askedFields(kind, reading) : [];
   const entryFor = (field: FieldId): Entry => current?.edits[field] ?? {
     text: entryText(reading?.values[field]),
     unit: reading?.values[field]?.unit ?? kind?.assumes[field]?.unit ?? fields[field].units[0] ?? null,
@@ -93,10 +95,8 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
   const create = (event: FormEvent) => {
     event.preventDefault();
     if (!current) return;
-    const missing = !current.domain.id ? 'Choose what you are designing.'
-      : domain && !kind ? domain.unanswered
-        : shownFields.map(field => entryProblem(field, entryFor(field))).find(Boolean);
-    if (missing) { setProblem(missing); return; }
+    const invalid = shownFields.map(field => entryProblem(field, entryFor(field))).find(Boolean);
+    if (invalid) { setProblem(invalid); return; }
     setProblem('');
     onCreate(buildBrief({
       statement: current.statement,
@@ -138,15 +138,16 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
       <div className="intent-choices">
         <fieldset className="intent-domain">
           <legend>{domain ? 'Design type' : 'What are you designing?'}</legend>
-          {[...domains, { id: otherDomain, label: 'Something else' }].map(option => <label key={option.id}>
+          {[...domains, { id: other, label: 'Something else' }].map(option => <label key={option.id}>
             <input type="radio" name={`${id}-domain`} checked={current.domain.id === option.id} onChange={() => chooseDomain(option.id)} />
             <span>{option.label}</span>
           </label>)}
         </fieldset>
 
-        {domain && <fieldset className="intent-kinds" data-question="kind">
-          <legend>{domain.question}</legend>
-          {domain.kinds.map(option => <label key={option.id}>
+        {domain && <fieldset className="intent-kinds" data-question="kind" aria-describedby={`${id}-kind-note`}>
+          {/* Hidden from the group's name; aria-describedby still reads it out as the description. */}
+          <legend>{domain.question} <span id={`${id}-kind-note`} className="intent-optional" aria-hidden="true">Optional</span></legend>
+          {[...domain.kinds, { id: other, label: 'Something else', hint: 'Starts blank, with no part plan.' }].map(option => <label key={option.id} className={option.id === other ? 'intent-kind-other' : undefined}>
             <input type="radio" name={`${id}-kind`} checked={current.kind.id === option.id}
               aria-labelledby={`${id}-${option.id}-label`} aria-describedby={`${id}-${option.id}-hint`}
               onChange={() => { setProblem(''); setAsked({ ...current, kind: { id: option.id, chosen: true } }); }} />
@@ -155,7 +156,7 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
           </label>)}
         </fieldset>}
 
-        {current.domain.id === otherDomain && <p className="intent-note">There is no template for this yet. Your words and any numbers in them are recorded.</p>}
+        {current.domain.id === other && <p className="intent-note">There is no template for this yet. Your words and any numbers in them are recorded.</p>}
       </div>
 
       {shownFields.length > 0 && <fieldset className="intent-fields">

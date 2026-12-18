@@ -306,5 +306,8 @@ export const vehicle: Journey = {
     solverResult,
     fabrication,
     sourcing,
+    shared.threeStarts('car'),
+    shared.ownDesign('car'),
+    shared.optionalPurpose('car'),
   ],
 };
