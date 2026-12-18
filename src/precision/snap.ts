@@ -314,6 +314,13 @@ const frameAt = (origin: Vector3, z: Vector3, hint: Vector3): Matrix4 => {
   return new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z).setPosition(origin);
 };
 
+/**
+ * Two holes whose middles are this close along their axis are level: neither was put above the
+ * other on purpose. The Top view leans 0.0001 toward -Y (see `viewDirections`), so dragging a part
+ * across it also lifts or lowers the part by 0.1 mm for each metre dragged.
+ */
+const LEVEL_MM = 0.1;
+
 /** A turn about a point. */
 const turnAbout = (pivot: Vector3, turn: Quaternion): Matrix4 => new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
   .multiply(new Matrix4().makeRotationFromQuaternion(turn)).multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
@@ -351,7 +358,7 @@ export function fitTargets(moving: Target, base: Target): Fit | null {
     const across = toBase.addScaledVector(axisBase, along);
     // Two holes are two plates, or two bosses: they meet end to end rather than pass through each other.
     const apart = (moving.lengthMm + base.lengthMm) / 2;
-    const up = Math.abs(along) > 1e-6 ? Math.sign(along) : axisBase.z < -1e-6 ? -1 : 1;
+    const up = Math.abs(along) > LEVEL_MM ? Math.sign(along) : axisBase.z < -1e-6 ? -1 : 1;
     if (moving.hole && base.hole && Math.abs(along) < apart - 0.01) across.addScaledVector(axisBase, up * apart - along);
     const transform = new Matrix4().makeTranslation(across.x, across.y, across.z).multiply(turned);
     const onAxis = pivot.clone().add(across);

@@ -1,6 +1,7 @@
 import { Box3, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createGeometry, type SolidFeature } from './model';
+import { viewDirections } from './camera';
 import { bestSnap, dropOnto, fitTargets, placeTarget, snapAt, targetsOfMesh, type Target } from './snap';
 
 const box = (size: [number, number, number]): SolidFeature => ({ kind: 'box', size });
@@ -158,6 +159,23 @@ describe('dropping a part onto another', () => {
     const at = new Vector3(...over.center).applyMatrix4(fit.transform);
     expect([at.x, at.y]).toEqual([expect.closeTo(under.center[0], 3), expect.closeTo(under.center[1], 3)]);
     expect(Math.abs(at.z - under.center[2])).toBeCloseTo(10, 2);
+  });
+
+  it('puts a level plate on top when it is dragged in the Top view, whichever way the pointer drifts', () => {
+    const under = placed(plate, 'under', [0, 0, 0]).find(target => target.kind === 'round')!;
+    const eye = new Vector3(...viewDirections.top).normalize();
+    const restsAt = (from: [number, number, number], to: [number, number, number]) => {
+      // A free drag slides the part across the screen, so it follows the view's slight lean.
+      const drag = new Vector3(...to).sub(new Vector3(...from)).projectOnPlane(eye);
+      const over = placed(plate, 'over', new Vector3(...from).add(drag).toArray()).find(target => target.kind === 'round')!;
+      return new Vector3(...over.center).applyMatrix4(fitTargets(over, under)!.transform).z - under.center[2];
+    };
+    for (const drift of [-1, 0, 1]) expect(restsAt([60, 0, 0], [1, drift, 0]), `drift ${drift} mm`).toBeCloseTo(10, 2);
+    // A drag right across a large robot leans no further than that.
+    expect(restsAt([0, 800, 0], [0, 0, 0])).toBeCloseTo(10, 2);
+    expect(restsAt([0, -800, 0], [0, 0, 0])).toBeCloseTo(10, 2);
+    // A plate that really was lower still goes underneath.
+    expect(restsAt([60, 0, -1], [1, 0, -1])).toBeCloseTo(-10, 2);
   });
 
   it('gives the face under the pointer the dragged face that already looks at it', () => {
