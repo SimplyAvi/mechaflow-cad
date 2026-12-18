@@ -56,7 +56,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dt>Motion</dt>
       <dd>Each component is Anchor (it does not move), Static (held to its parent), Driven (an actuator moves it) or Free (it moves passively or floats). Set it with Motion role, or Motion on a mate. A driven mate records speed and range; a motor that drives it is checked against them. Preview motion sweeps every driven and free joint and saves nothing: no forces or collisions.</dd>
       <dt>Pointer</dt>
-      <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
+      <dd>Drag orbits (Alt-drag while drawing), Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>
       <dd>Arrows pan, Shift + arrows orbit, + and - zoom, [ and ] step through whatever the selection filter allows.</dd>
       <dt>Keyboard, elsewhere</dt>
