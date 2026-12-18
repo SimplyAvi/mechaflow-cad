@@ -24,6 +24,11 @@ export function elementKind(sketch: SketchFeature, id: string): ElementKind | un
 export const entityPoints = (entity: SketchEntity): string[] =>
   entity.kind === 'circle' ? [entity.center] : entity.kind === 'arc' ? [entity.start, entity.end, entity.center] : [entity.start, entity.end];
 
+/** A construction circle guides other geometry and is never part of the profile. */
+export const isConstruction = (entity: SketchEntity): boolean => entity.kind === 'circle' && entity.construction === true;
+/** The curves a solid is built from. */
+export const profileEntities = (sketch: SketchFeature): SketchEntity[] => sketch.entities.filter(entity => !isConstruction(entity));
+
 /** The points where an entity can join another. */
 export const entityEnds = (entity: SketchEntity): string[] => entity.kind === 'circle' ? [] : [entity.start, entity.end];
 
@@ -56,7 +61,7 @@ export function joinedPoints(sketch: SketchFeature): (id: string) => string {
 export function profileOf(sketch: SketchFeature): ProfileOutline {
   const join = joinedPoints(sketch);
   const points = sketch.points.map(point => ({ id: point.id, uv: [...pointUv(sketch, point.id)] as [number, number] }));
-  const circles = sketch.entities.filter(entity => entity.kind === 'circle');
+  const circles = profileEntities(sketch).filter(entity => entity.kind === 'circle');
   const edges = sketch.entities.filter(entity => entity.kind !== 'circle');
   if (!edges.length) return { points, entities: structuredClone(circles) };
   const rest = edges.map(entity => {
@@ -91,7 +96,7 @@ export function profileOf(sketch: SketchFeature): ProfileOutline {
 }
 
 export const isProfileClosed = (sketch: SketchFeature): boolean => {
-  if (!sketch.entities.length) return false;
+  if (!profileEntities(sketch).length) return false;
   try {
     const edges = profileOf(sketch).entities.filter(entity => entity.kind !== 'circle');
     return !edges.length || (edges.length > 1 && edges.at(-1)!.end === edges[0].start);
@@ -177,7 +182,10 @@ const entityNames = { line: 'Line', arc: 'Arc', circle: 'Circle' } as const;
 export function elementNames(sketch: SketchFeature): Map<string, string> {
   const names = new Map<string, string>([[ORIGIN, 'Origin']]);
   const count = { line: 0, arc: 0, circle: 0 };
-  for (const entity of sketch.entities) names.set(entity.id, `${entityNames[entity.kind]} ${++count[entity.kind]}`);
+  let construction = 0;
+  for (const entity of sketch.entities) {
+    names.set(entity.id, isConstruction(entity) ? `Guide ${++construction}` : `${entityNames[entity.kind]} ${++count[entity.kind]}`);
+  }
   for (const entity of sketch.entities) {
     if (entity.kind !== 'line' && !names.has(entity.center)) names.set(entity.center, `Center of ${names.get(entity.id)}`);
   }

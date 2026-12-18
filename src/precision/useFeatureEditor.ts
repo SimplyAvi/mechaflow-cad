@@ -1,53 +1,19 @@
-import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useEffect, useRef, useState } from 'react';
-import { edgeKey, faceKey, toFaceUV } from '../kernel/references';
-import { kernelPart, type KernelEdge, type KernelFace, type KernelPart } from '../kernel/types';
+import { faceKey, toFaceUV } from '../kernel/references';
+import { kernelPart, type KernelEdge, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
-import type { EdgeReference, FaceReference, ModifierFeature, PartDocument } from './documents';
-import type { Vec3 } from './model';
-import { featureName, openSketch, putModifier, removeModifier } from './partAuthoring';
+import type { EdgeReference, FaceReference, PartDocument } from './documents';
+import { draftOf, earlier, featureFrom, pickedEdge, pickedFace, verbsFor, type AuthoredFeature, type DraftPatch, type FeatureDraft, type OpenKind } from './featureDraft';
+import type { PlaneFrame, Vec3 } from './model';
+import { putModifier, removeModifier } from './partAuthoring';
 import type { Documents } from './useDocuments';
 import type { Kernel } from './useKernel';
 
-/** A cut, hole, fillet or chamfer being defined. Values are typed text in display units. */
-export type FeatureDraft = { id: string | null } & (
-  | { kind: 'cut'; through: boolean; depth: string }
-  // `from` is the edge the hole's position is being dimensioned from.
-  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; from: EdgeReference | null; distanceMm: number | null; measuring: boolean }
-  | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
-);
-export type ModifierKind = ModifierFeature['kind'];
-export const featureVerbs: Record<ModifierKind, { title: string; create: string; done: string }> = {
-  cut: { title: 'Cut', create: 'Create cut', done: 'Cut made' },
-  hole: { title: 'Hole', create: 'Create hole', done: 'Hole made' },
-  fillet: { title: 'Fillet', create: 'Create fillet', done: 'Edges filleted' },
-  chamfer: { title: 'Chamfer', create: 'Create chamfer', done: 'Edges chamfered' },
-};
-
-const text = lengthFieldText;
-const millimetres = typedLength;
+export type { FeatureDraft } from './featureDraft';
 
 /** The part as it stood before `featureId`: what that feature's faces and edges are chosen from. */
 export function partBefore(part: PartDocument, featureId: string | null): KernelPart {
-  const index = featureId ? part.features.findIndex(feature => feature.id === featureId) : -1;
-  return { datumPlanes: part.datumPlanes, features: index < 0 ? part.features : part.features.slice(0, index) };
-}
-
-function draftOf(kind: ModifierKind, feature: ModifierFeature | undefined, units: AuthoringUnit): FeatureDraft {
-  const id = feature?.id ?? null;
-  if (kind === 'cut' || kind === 'hole') {
-    const made = feature && (feature.kind === 'cut' || feature.kind === 'hole') ? feature : undefined;
-    const through = made ? made.depthMm === null : true;
-    const depth = text(made?.depthMm ?? 5, units);
-    if (kind === 'cut') return { kind, id, through, depth };
-    const hole = feature?.kind === 'hole' ? feature : undefined;
-    const position = hole?.metadata.holePosition;
-    const from = position && typeof position === 'object' && 'edge' in position ? position.edge as EdgeReference : null;
-    const distanceMm = position && typeof position === 'object' && 'distanceMm' in position && typeof position.distanceMm === 'number' && Number.isFinite(position.distanceMm) ? position.distanceMm : null;
-    return { kind, id, through, depth, face: hole?.face ?? null, u: text(hole?.at[0] ?? 0, units), v: text(hole?.at[1] ?? 0, units), diameter: text(hole?.diameterMm ?? 5, units), from, distanceMm, measuring: false };
-  }
-  const blend = feature?.kind === 'fillet' || feature?.kind === 'chamfer' ? feature : undefined;
-  return { kind, id, edges: blend?.edges ?? [], size: text(blend ? (blend.kind === 'fillet' ? blend.radiusMm : blend.distanceMm) : 2, units) };
+  return { datumPlanes: part.datumPlanes, features: earlier(part, featureId) };
 }
 
 /** How far a hole's center, at `center` on a face with this normal, is from a straight
@@ -74,39 +40,8 @@ export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [n
   };
 }
 
-/** The feature a complete draft describes. Throws what is still missing. */
-export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit): ModifierFeature {
-  const existing = part.features.find((feature): feature is ModifierFeature => feature.id === draft.id);
-  const base = { id: draft.id ?? crypto.randomUUID(), name: existing?.name ?? featureName(part, draft.kind), metadata: existing?.metadata ?? {} };
-  // A value left as it was shown stays the stored number, whatever the display rounded it to.
-  const positive = (value: string, what: string, original?: number) => {
-    const result = millimetres(value, units, original);
-    if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
-    return result;
-  };
-  if (draft.kind === 'cut') {
-    const sketchId = existing?.kind === 'cut' ? existing.sketchId : openSketch(part)?.id;
-    if (!sketchId) throw Error('Sketch the area to remove first.');
-    return { ...base, kind: 'cut', sketchId, depthMm: draft.through ? null : positive(draft.depth, 'a depth', existing?.kind === 'cut' && existing.depthMm !== null ? existing.depthMm : undefined) };
-  }
-  if (draft.kind === 'hole') {
-    if (!draft.face) throw Error('Choose the flat face the hole starts on.');
-    const held = existing?.kind === 'hole' ? existing : undefined;
-    const at = [draft.u, draft.v].map((value, i) => millimetres(value, units, held?.at[i])) as [number, number];
-    if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    const metadata = draft.from && draft.distanceMm !== null
-      ? { ...base.metadata, holePosition: { edge: draft.from, distanceMm: Math.abs(draft.distanceMm) } }
-      : Object.fromEntries(Object.entries(base.metadata).filter(([key]) => key !== 'holePosition'));
-    return { ...base, metadata, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
-  }
-  if (!draft.edges.length) throw Error('Choose at least one edge.');
-  return draft.kind === 'fillet'
-    ? { ...base, kind: 'fillet', edges: draft.edges, radiusMm: positive(draft.size, 'a radius', existing?.kind === 'fillet' ? existing.radiusMm : undefined) }
-    : { ...base, kind: 'chamfer', edges: draft.edges, distanceMm: positive(draft.size, 'a distance', existing?.kind === 'chamfer' ? existing.distanceMm : undefined) };
-}
-
-/** State and rules for the cut, hole, fillet and chamfer panels. A feature is
- * applied only after the kernel has built it and checked the result. */
+/** State and rules for the feature panels. A feature is applied only after the
+ * kernel has built it and checked the result. */
 export function useFeatureEditor(documents: Documents, part: PartDocument | undefined, units: AuthoringUnit) {
   const [draft, setDraft] = useState<FeatureDraft | null>(null);
   const [problem, setProblem] = useState('');
@@ -123,9 +58,10 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     setChecking(false);
   }
 
-  const change = (patch: Partial<Record<'through', boolean> & Record<'depth' | 'u' | 'v' | 'diameter' | 'size', string>>) => {
+  const change = (patch: DraftPatch) => {
     setDraft(current => {
       if (!current) return current;
+      // Moving a hole by hand stops an edge holding it.
       const moved = current.kind === 'hole' && ('u' in patch || 'v' in patch);
       return { ...current, ...patch, ...(moved ? { from: null, distanceMm: null, measuring: false } : {}) } as FeatureDraft;
     });
@@ -137,21 +73,22 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
   return {
     draft, problem, checking, change, close,
     setProblem,
-    open(kind: ModifierKind, featureId: string | null = null) {
-      const feature = part?.features.find((item): item is ModifierFeature => item.id === featureId);
-      setDraft(draftOf(kind, feature, units));
+    open(kind: OpenKind, featureId: string | null = null, selected?: string) {
+      if (!part) return;
+      const feature = part.features.find((item): item is AuthoredFeature => item.id === featureId);
+      setDraft(draftOf(kind, part, feature, units, selected));
       setProblem('');
       setChecking(false);
     },
-    /** Put a hole on a face, at a clicked point or the face's middle, to the nearest millimetre. */
-    chooseFace(face: KernelFace, point?: readonly [number, number, number]) {
-      if (!face.normal) {
-        setProblem('A hole starts on a flat face.');
-        return;
+    /** A face clicked in the view or chosen in a list. */
+    chooseFace(face: KernelFace, point?: Vec3, solid: KernelSolid | null = null) {
+      if (!part || !draft) return;
+      const picked = pickedFace(draft, part, solid, face, units, point);
+      if ('problem' in picked) setProblem(picked.problem);
+      else {
+        setDraft(picked.draft);
+        setProblem('');
       }
-      const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
-      setDraft(current => current?.kind === 'hole' ? { ...current, face: face.ref, u: text(u, units), v: text(v, units), from: null, distanceMm: null, measuring: false } : current);
-      setProblem('');
     },
     /** Dimension the hole's position from an edge, or stop. */
     measureFrom(edge: EdgeReference | null, distanceMm?: number) {
@@ -169,18 +106,19 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     positionHole(edge: EdgeReference, distanceMm: number) {
       setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: false } : current);
     },
-    toggleEdge(edge: EdgeReference) {
-      setDraft(current => {
-        if (current?.kind !== 'fillet' && current?.kind !== 'chamfer') return current;
-        const rest = current.edges.filter(item => edgeKey(item) !== edgeKey(edge));
-        return { ...current, edges: rest.length < current.edges.length ? rest : [...current.edges, edge] };
-      });
-      setProblem('');
+    toggleEdge(edge: EdgeReference, solid: KernelSolid | null = null) {
+      if (!draft) return;
+      const picked = pickedEdge(draft, solid, edge);
+      if ('problem' in picked) setProblem(picked.problem);
+      else {
+        setDraft(picked.draft);
+        setProblem('');
+      }
     },
-    async submit(kernel: Kernel) {
+    async submit(kernel: Kernel, frames: ReadonlyMap<string, PlaneFrame>) {
       if (!part || !draft || checking) return null;
       try {
-        const feature = featureFrom(draft, part, units);
+        const feature = featureFrom(draft, part, units, frames);
         const candidate = putModifier(part, feature);
         setChecking(true);
         setProblem('');
@@ -193,8 +131,8 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
           setChecking(false);
           return null;
         }
-        const done = draft.id ? `${feature.name} updated` : featureVerbs[feature.kind].done;
-        latest.current.documents.apply(candidate, draft.id ? `Edit ${feature.name}` : featureVerbs[feature.kind].title, failure
+        const done = draft.id ? `${feature.name} updated` : verbsFor(draft).done;
+        latest.current.documents.apply(candidate, draft.id ? `Edit ${feature.name}` : verbsFor(draft).title, failure
           ? `${done}. ${candidate.features[failedAt].name} no longer rebuilds.`
           : `${done}. Save the part to keep it.`);
         close();

@@ -7,9 +7,15 @@ import { elementKind, entityEnds, entityPoints, isProfileClosed, onCurve, pointA
 /* A sketch being drawn. It is a detached copy until finishSketch, so cancelling
  * leaves the part untouched. Every command returns a new draft. */
 
-export type DrawTool = 'line' | 'rectangle' | 'circle' | 'arc';
+export type DrawTool = 'line' | 'rectangle' | 'circle' | 'arc' | 'polygon';
 export type SketchTool = DrawTool | 'select' | 'dimension';
 export const isDrawTool = (tool: SketchTool): tool is DrawTool => tool !== 'select' && tool !== 'dimension';
+
+/** A regular polygon: how many sides, and whether the second point is the middle of a side
+ * (sized across the flats) or a corner (sized across the corners). */
+export interface PolygonShape { sides: number; acrossFlats: boolean }
+export const HEXAGON: PolygonShape = { sides: 6, acrossFlats: false };
+export const MIN_SIDES = 3, MAX_SIDES = 64;
 
 export interface Draft {
   sketch: SketchFeature;
@@ -78,7 +84,7 @@ function circumcenter(a: UV, b: UV, c: UV): UV {
 }
 
 /** Take one point, typed or clicked, with the current drawing tool. */
-export function addPoint(draft: Draft, uv: UV, tool: DrawTool): Draft {
+export function addPoint(draft: Draft, uv: UV, tool: DrawTool, polygon: PolygonShape = HEXAGON): Draft {
   requireCoordinates(uv);
   const pending = [...draft.pending, uv];
   if (tool === 'line') {
@@ -107,7 +113,8 @@ export function addPoint(draft: Draft, uv: UV, tool: DrawTool): Draft {
   if (pending.length < 2) return { ...draft, pending };
   const [a, b] = pending;
   const sketch = structuredClone(draft.sketch);
-  if (tool === 'circle') {
+  if (tool === 'polygon') addPolygon(sketch, a, b, polygon);
+  else if (tool === 'circle') {
     if (!apart(a, b)) throw Error('Place the rim away from the center.');
     const center = pointFor(sketch, a);
     sketch.entities.push({ id: identity(), kind: 'circle', center, radius: Math.hypot(b[0] - a[0], b[1] - a[1]) });
@@ -122,6 +129,39 @@ export function addPoint(draft: Draft, uv: UV, tool: DrawTool): Draft {
     });
   }
   return { sketch, chain: null, pending: [] };
+}
+
+/** A regular polygon that stays regular: its corners sit on a construction circle and its
+ * sides are equal. Sized across the flats, a second construction circle touches the first side,
+ * so that width can be dimensioned too. */
+function addPolygon(sketch: SketchFeature, center: UV, to: UV, { sides, acrossFlats }: PolygonShape): void {
+  if (!Number.isInteger(sides) || sides < MIN_SIDES || sides > MAX_SIDES) throw Error(`A polygon has ${MIN_SIDES} to ${MAX_SIDES} sides.`);
+  if (!apart(center, to)) throw Error(acrossFlats ? 'Place the middle of a side away from the center.' : 'Place the corner away from the center.');
+  const reach = Math.hypot(to[0] - center[0], to[1] - center[1]);
+  const radius = acrossFlats ? reach / Math.cos(Math.PI / sides) : reach;
+  const first = Math.atan2(to[1] - center[1], to[0] - center[0]) - (acrossFlats ? Math.PI / sides : 0);
+  const middle = pointFor(sketch, center);
+  const ring = identity();
+  sketch.entities.push({ id: ring, kind: 'circle', center: middle, radius, construction: true });
+  const corners = Array.from({ length: sides }, (_, i): UV => {
+    const angle = first + i * 2 * Math.PI / sides;
+    return [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+  });
+  requireCoordinates([Math.abs(center[0]) + radius, Math.abs(center[1]) + radius]);
+  const ids = corners.map(corner => pointFor(sketch, corner));
+  if (new Set(ids).size !== sides) throw Error('The sides are too short. Draw the polygon larger.');
+  const lines = ids.map((start, i) => {
+    const id = identity();
+    sketch.entities.push({ id, kind: 'line', start, end: ids[(i + 1) % sides] });
+    sketch.constraints.push({ id: identity(), kind: 'coincident', refs: [start, ring] });
+    return id;
+  });
+  for (const line of lines.slice(1)) sketch.constraints.push({ id: identity(), kind: 'equal', refs: [lines[0], line] });
+  if (acrossFlats) {
+    const inner = identity();
+    sketch.entities.push({ id: inner, kind: 'circle', center: middle, radius: reach, construction: true });
+    sketch.constraints.push({ id: identity(), kind: 'tangent', refs: [lines[0], inner] });
+  }
 }
 
 /** Join the end of the open run back to where it started. */

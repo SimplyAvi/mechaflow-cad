@@ -2,7 +2,7 @@
  * the recipe, so the queue shows what accepting would actually do. */
 
 import type {
-  AssemblyDocument, CadDocument, DatumPlane, Mate, PartChange, PartDocument, PartFeature, Port, Proposal,
+  AssemblyDocument, CadDocument, Mate, PartChange, PartDocument, PartFeature, Port, Proposal,
   SketchFeature, StudyChange, StudyProvenance,
 } from './documents';
 import { quantities } from '../library/catalog';
@@ -29,8 +29,10 @@ export interface DiffLine {
 
 const verb = (before: unknown, after: unknown): DiffLine['kind'] => !before ? 'add' : !after ? 'remove' : 'change';
 
-function describeSketch(sketch: SketchFeature, planes: DatumPlane[], units: AuthoringUnit): string {
-  const plane = planes.find(item => item.id === sketch.planeId)?.name;
+type Planes = Pick<PartDocument, 'datumPlanes' | 'features'>;
+
+function describeSketch(sketch: SketchFeature, part: Planes, units: AuthoringUnit): string {
+  const plane = part.datumPlanes.find(item => item.id === sketch.planeId)?.name ?? part.features.find(item => item.id === sketch.planeId)?.name;
   const name = `Sketch “${sketch.name}”${plane ? ` on ${plane}` : ''}`;
   try {
     const outline = profileOf(sketch);
@@ -49,8 +51,8 @@ function describeSketch(sketch: SketchFeature, planes: DatumPlane[], units: Auth
   }
 }
 
-function describeFeature(feature: PartFeature, planes: DatumPlane[], units: AuthoringUnit): string {
-  if (feature.kind === 'sketch') return describeSketch(feature, planes, units);
+function describeFeature(feature: PartFeature, part: Planes, units: AuthoringUnit): string {
+  if (feature.kind === 'sketch') return describeSketch(feature, part, units);
   if (feature.kind === 'extrude') return `Extrude ${lengthText(feature.depthMm, units)} ${units}`;
   if (feature.kind === 'hole') return `${feature.name}: Ø${lengthText(feature.diameterMm, units)} ${units}`;
   return feature.name;
@@ -64,7 +66,7 @@ const portLine = (ports: Port[], kind: DiffLine['kind']): DiffLine[] =>
 const partDetail = (part: PartDocument, units: AuthoringUnit): DiffLine[] => part.source.kind === 'library' ? [
   { kind: 'add', text: `From the standard-parts library: ${itemFor(part)?.designation ?? part.source.itemId}` },
 ] : [
-  ...part.features.map(feature => ({ kind: 'add' as const, text: describeFeature(feature, part.datumPlanes, units) })),
+  ...part.features.map(feature => ({ kind: 'add' as const, text: describeFeature(feature, part, units) })),
   ...portLine(part.ports, 'add'),
 ];
 
@@ -135,7 +137,7 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
         kind: verb(change.before, change.after),
         text: change.before?.kind === 'hole' && change.after?.kind === 'hole'
           ? `${change.after.name}: Ø${lengthText(change.before.diameterMm, units)} becomes Ø${lengthText(change.after.diameterMm, units)} ${units}`
-          : describeFeature((change.after ?? change.before)!, document.datumPlanes, units),
+          : describeFeature((change.after ?? change.before)!, document, units),
       }]
       : []);
     const ports = changes.flatMap(change => change.collection === 'ports' ? [change] : []);

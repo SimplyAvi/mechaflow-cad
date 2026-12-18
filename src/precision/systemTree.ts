@@ -104,7 +104,7 @@ export function systemTreeProposals(brief: DesignBrief, groupId: string = identi
     };
     return {
       id, title: spec.name, status: 'pending', requires: parentPath ? [idOf(parentPath)] : [],
-      source: { recipeId: SYSTEM_TREE_RECIPE, recipeVersion: template.version, groupId, prompt: brief.statement, parameters: [] },
+      source: { recipeId: SYSTEM_TREE_RECIPE, recipeVersion: template.version, groupId, prompt: brief.statement || null, parameters: [] },
       rationale: rationale(planned, template, uncovered),
       changes: [
         ...part ? [{ collection: 'parts' as const, before: null, after: part }] : [],

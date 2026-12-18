@@ -776,6 +776,52 @@
       "title": "ChamferFeature",
       "type": "object"
     },
+    "CircularLayout": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "circular",
+          "title": "Kind",
+          "type": "string"
+        },
+        "around": {
+          "anyOf": [
+            {
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FaceReference"
+            }
+          ],
+          "title": "Around"
+        },
+        "count": {
+          "maximum": 200,
+          "minimum": 2,
+          "title": "Count",
+          "type": "integer"
+        },
+        "angleDeg": {
+          "exclusiveMinimum": 0,
+          "maximum": 360,
+          "title": "Angledeg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "around",
+        "count",
+        "angleDeg"
+      ],
+      "title": "CircularLayout",
+      "type": "object"
+    },
     "CitedReference": {
       "additionalProperties": false,
       "description": "What a link points at, copied from the index entry.\n\nThe copy keeps a design readable where the index lacks the entry, and pins the edition.",
@@ -859,6 +905,39 @@
       "title": "CitedReference",
       "type": "object"
     },
+    "CornerPoint": {
+      "additionalProperties": false,
+      "description": "A corner of the solid, named by the faces that meet there.",
+      "properties": {
+        "kind": {
+          "const": "corner",
+          "title": "Kind",
+          "type": "string"
+        },
+        "faces": {
+          "items": {
+            "$ref": "#/$defs/FaceReference"
+          },
+          "maxItems": 64,
+          "minItems": 3,
+          "title": "Faces",
+          "type": "array"
+        },
+        "index": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "faces",
+        "index"
+      ],
+      "title": "CornerPoint",
+      "type": "object"
+    },
     "CustomSource": {
       "additionalProperties": false,
       "properties": {
@@ -915,6 +994,11 @@
             }
           ],
           "title": "Depthmm"
+        },
+        "reversed": {
+          "default": null,
+          "title": "Reversed",
+          "type": "boolean"
         },
         "metadata": {
           "additionalProperties": true,
@@ -1632,8 +1716,7 @@
       "properties": {
         "statement": {
           "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
+          "pattern": "^$|\\S",
           "title": "Statement",
           "type": "string"
         },
@@ -2106,6 +2189,25 @@
       "title": "FabricationChange",
       "type": "object"
     },
+    "FacePlaneBase": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "face",
+          "title": "Kind",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        }
+      },
+      "required": [
+        "kind",
+        "face"
+      ],
+      "title": "FacePlaneBase",
+      "type": "object"
+    },
     "FaceReference": {
       "additionalProperties": false,
       "description": "A face named relative to the feature that makes it.",
@@ -2215,7 +2317,10 @@
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
-                  "sketch": "#/$defs/SketchFeature"
+                  "pattern": "#/$defs/PatternFeature",
+                  "plane": "#/$defs/PlaneFeature",
+                  "sketch": "#/$defs/SketchFeature",
+                  "thread": "#/$defs/ThreadFeature"
                 },
                 "propertyName": "kind"
               },
@@ -2230,6 +2335,9 @@
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
                 },
                 {
+                  "$ref": "#/$defs/PlaneFeature"
+                },
+                {
                   "$ref": "#/$defs/CutFeature"
                 },
                 {
@@ -2240,6 +2348,12 @@
                 },
                 {
                   "$ref": "#/$defs/ChamferFeature"
+                },
+                {
+                  "$ref": "#/$defs/PatternFeature"
+                },
+                {
+                  "$ref": "#/$defs/ThreadFeature"
                 }
               ]
             },
@@ -2260,7 +2374,10 @@
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
-                  "sketch": "#/$defs/SketchFeature"
+                  "pattern": "#/$defs/PatternFeature",
+                  "plane": "#/$defs/PlaneFeature",
+                  "sketch": "#/$defs/SketchFeature",
+                  "thread": "#/$defs/ThreadFeature"
                 },
                 "propertyName": "kind"
               },
@@ -2275,6 +2392,9 @@
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
                 },
                 {
+                  "$ref": "#/$defs/PlaneFeature"
+                },
+                {
                   "$ref": "#/$defs/CutFeature"
                 },
                 {
@@ -2285,6 +2405,12 @@
                 },
                 {
                   "$ref": "#/$defs/ChamferFeature"
+                },
+                {
+                  "$ref": "#/$defs/PatternFeature"
+                },
+                {
+                  "$ref": "#/$defs/ThreadFeature"
                 }
               ]
             },
@@ -2947,6 +3073,56 @@
         "url"
       ],
       "title": "LimitSource",
+      "type": "object"
+    },
+    "LinearLayout": {
+      "additionalProperties": false,
+      "properties": {
+        "along": {
+          "anyOf": [
+            {
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/EdgeReference"
+            }
+          ],
+          "title": "Along"
+        },
+        "spacingMm": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Spacingmm",
+          "type": "number"
+        },
+        "count": {
+          "maximum": 200,
+          "minimum": 2,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "linear",
+          "title": "Kind",
+          "type": "string"
+        },
+        "second": {
+          "$ref": "#/$defs/PatternRun",
+          "default": null
+        }
+      },
+      "required": [
+        "along",
+        "spacingMm",
+        "count",
+        "kind"
+      ],
+      "title": "LinearLayout",
       "type": "object"
     },
     "MachineLimits": {
@@ -3616,6 +3792,40 @@
       "title": "MaterialReference",
       "type": "object"
     },
+    "MirrorLayout": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "mirror",
+          "title": "Kind",
+          "type": "string"
+        },
+        "about": {
+          "discriminator": {
+            "mapping": {
+              "face": "#/$defs/FacePlaneBase",
+              "plane": "#/$defs/PlanePlaneBase"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlanePlaneBase"
+            },
+            {
+              "$ref": "#/$defs/FacePlaneBase"
+            }
+          ],
+          "title": "About"
+        }
+      },
+      "required": [
+        "kind",
+        "about"
+      ],
+      "title": "MirrorLayout",
+      "type": "object"
+    },
     "MoldProcess": {
       "additionalProperties": false,
       "properties": {
@@ -3967,6 +4177,47 @@
       "title": "NumberLimit",
       "type": "object"
     },
+    "OffsetPlane": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "offset",
+          "title": "Kind",
+          "type": "string"
+        },
+        "from": {
+          "discriminator": {
+            "mapping": {
+              "face": "#/$defs/FacePlaneBase",
+              "plane": "#/$defs/PlanePlaneBase"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlanePlaneBase"
+            },
+            {
+              "$ref": "#/$defs/FacePlaneBase"
+            }
+          ],
+          "title": "From"
+        },
+        "offsetMm": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Offsetmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "offsetMm"
+      ],
+      "title": "OffsetPlane",
+      "type": "object"
+    },
     "OnePiece": {
       "additionalProperties": false,
       "description": "The user requires the part to be made in one piece, whatever it is made on.",
@@ -4158,7 +4409,10 @@
                 "fillet": "#/$defs/FilletFeature",
                 "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
-                "sketch": "#/$defs/SketchFeature"
+                "pattern": "#/$defs/PatternFeature",
+                "plane": "#/$defs/PlaneFeature",
+                "sketch": "#/$defs/SketchFeature",
+                "thread": "#/$defs/ThreadFeature"
               },
               "propertyName": "kind"
             },
@@ -4173,6 +4427,9 @@
                 "$ref": "#/$defs/ImportedPrimitiveFeature"
               },
               {
+                "$ref": "#/$defs/PlaneFeature"
+              },
+              {
                 "$ref": "#/$defs/CutFeature"
               },
               {
@@ -4183,6 +4440,12 @@
               },
               {
                 "$ref": "#/$defs/ChamferFeature"
+              },
+              {
+                "$ref": "#/$defs/PatternFeature"
+              },
+              {
+                "$ref": "#/$defs/ThreadFeature"
               }
             ]
           },
@@ -4512,6 +4775,240 @@
         "versionId"
       ],
       "title": "PartReference",
+      "type": "object"
+    },
+    "PatternFeature": {
+      "additionalProperties": false,
+      "description": "Copies of earlier cuts, holes and patterns.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "pattern",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        },
+        "layout": {
+          "discriminator": {
+            "mapping": {
+              "circular": "#/$defs/CircularLayout",
+              "linear": "#/$defs/LinearLayout",
+              "mirror": "#/$defs/MirrorLayout"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/LinearLayout"
+            },
+            {
+              "$ref": "#/$defs/CircularLayout"
+            },
+            {
+              "$ref": "#/$defs/MirrorLayout"
+            }
+          ],
+          "title": "Layout"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "sources",
+        "layout",
+        "metadata"
+      ],
+      "title": "PatternFeature",
+      "type": "object"
+    },
+    "PatternRun": {
+      "additionalProperties": false,
+      "description": "One direction of a linear pattern. ``count`` includes the original.",
+      "properties": {
+        "along": {
+          "anyOf": [
+            {
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/EdgeReference"
+            }
+          ],
+          "title": "Along"
+        },
+        "spacingMm": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Spacingmm",
+          "type": "number"
+        },
+        "count": {
+          "maximum": 200,
+          "minimum": 2,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "along",
+        "spacingMm",
+        "count"
+      ],
+      "title": "PatternRun",
+      "type": "object"
+    },
+    "PlaneFeature": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "plane",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "definition": {
+          "discriminator": {
+            "mapping": {
+              "offset": "#/$defs/OffsetPlane",
+              "points": "#/$defs/PointsPlane"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/OffsetPlane"
+            },
+            {
+              "$ref": "#/$defs/PointsPlane"
+            }
+          ],
+          "title": "Definition"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "definition",
+        "metadata"
+      ],
+      "title": "PlaneFeature",
+      "type": "object"
+    },
+    "PlanePlaneBase": {
+      "additionalProperties": false,
+      "description": "A datum plane of the part, or an earlier plane feature.",
+      "properties": {
+        "kind": {
+          "const": "plane",
+          "title": "Kind",
+          "type": "string"
+        },
+        "planeId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Planeid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "planeId"
+      ],
+      "title": "PlanePlaneBase",
+      "type": "object"
+    },
+    "PointsPlane": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "points",
+          "title": "Kind",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "corner": "#/$defs/CornerPoint",
+                "sketch-point": "#/$defs/SketchPlanePoint"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CornerPoint"
+              },
+              {
+                "$ref": "#/$defs/SketchPlanePoint"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "points"
+      ],
+      "title": "PointsPlane",
       "type": "object"
     },
     "Port": {
@@ -5084,6 +5581,11 @@
           "maximum": 100000,
           "title": "Radius",
           "type": "number"
+        },
+        "construction": {
+          "default": null,
+          "title": "Construction",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5294,6 +5796,37 @@
         "end"
       ],
       "title": "SketchLine",
+      "type": "object"
+    },
+    "SketchPlanePoint": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "sketch-point",
+          "title": "Kind",
+          "type": "string"
+        },
+        "sketchId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Sketchid",
+          "type": "string"
+        },
+        "pointId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pointid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "sketchId",
+        "pointId"
+      ],
+      "title": "SketchPlanePoint",
       "type": "object"
     },
     "SketchPoint": {
@@ -5894,6 +6427,89 @@
       "title": "SystemNode",
       "type": "object"
     },
+    "ThreadFeature": {
+      "additionalProperties": false,
+      "description": "A cosmetic thread on a hole or a shaft. ``designation`` names the standard size.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "thread",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "designation": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Designation",
+          "type": "string"
+        },
+        "diameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "pitchMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Pitchmm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lengthmm"
+        },
+        "fromFarEnd": {
+          "default": null,
+          "title": "Fromfarend",
+          "type": "boolean"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "designation",
+        "diameterMm",
+        "pitchMm",
+        "lengthMm",
+        "metadata"
+      ],
+      "title": "ThreadFeature",
+      "type": "object"
+    },
     "UnusedPin": {
       "additionalProperties": false,
       "description": "A pin the design leaves unconnected on purpose, and why (2.25).",
@@ -5945,7 +6561,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.26",
+      "const": "2.28",
       "title": "Schema Version",
       "type": "string"
     },

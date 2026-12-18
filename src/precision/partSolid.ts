@@ -2,10 +2,12 @@ import { Vector3 } from 'three';
 import type { KernelSolid } from '../kernel/types';
 import { isModifier, type PartDocument } from './documents';
 import { createGeometry, type SolidFeature, type Vec3 } from './model';
+import { planeFramesOf } from './planes';
 import { profileOf } from './sketchGeometry';
 
-/** A cut, hole, fillet or chamfer needs the geometry kernel; a plain extrusion does not. */
-export const needsKernel = (part: PartDocument): boolean => part.features.some(isModifier);
+/** A cut, hole, pattern or blend needs the geometry kernel, and so does placing a plane on the
+ * solid; a plain extrusion does not. */
+export const needsKernel = (part: PartDocument): boolean => part.features.some(feature => isModifier(feature) || feature.kind === 'plane');
 /** The kernel's rebuild of a part, when there is one. */
 export type Rebuilt = (part: PartDocument) => { solid: KernelSolid; revision: string } | null;
 
@@ -27,9 +29,24 @@ export function baseFeature(part: PartDocument): SolidFeature | null {
   if (feature?.kind !== 'extrude') throw Error('Missing solid-producing feature. No substitute primitive will be displayed.');
   const sketch = part.features.find(f => f.id === feature.sketchId);
   if (sketch?.kind !== 'sketch') throw Error('Extrusion has a missing sketch dependency.');
-  const plane = part.datumPlanes.find(p => p.id === sketch.planeId);
+  // The first extrusion's sketch is on a datum plane or one placed from datum planes and sketches.
+  const datum = part.datumPlanes.find(p => p.id === sketch.planeId);
+  const plane = datum?.plane ?? planeFramesOf(part).get(sketch.planeId);
   if (!plane) throw Error('Sketch has a missing datum plane.');
-  return { kind: 'profile-extrusion', plane: plane.plane, profile: profileOf(sketch), depthMm: feature.depthMm };
+  return { kind: 'profile-extrusion', plane, profile: profileOf(sketch), depthMm: feature.depthMm };
+}
+
+/** The middle of the part's block, or null before it has one. */
+export function partMiddle(part: PartDocument): Vec3 | null {
+  try {
+    const base = baseFeature(part);
+    if (!base) return null;
+    const { min, max } = solidExtent(base);
+    return [0, 1, 2].map(i => (min[i] + max[i]) / 2) as unknown as Vec3;
+  } catch {
+    // A part that cannot be built yet says so where its solid should be.
+    return null;
+  }
 }
 
 /** Bounding box and volume centroid of a solid, in part coordinates. */

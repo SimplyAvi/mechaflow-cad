@@ -2,7 +2,7 @@
  * kernel shape, and the kernel never sees React state. Lengths are millimetres. */
 import type { DrawingGeometry } from '../drawing/geometry';
 import type { DatumPlane, EdgeReference, FaceReference, PartDocument, PartFeature } from '../precision/documents';
-import type { Vec3 } from '../precision/model';
+import type { PlaneFrame, Vec3 } from '../precision/model';
 
 /** The part of a document that determines its solid. */
 export interface KernelPart {
@@ -19,9 +19,34 @@ export interface KernelFace {
   /** Outward unit normal of a planar face; null for curved faces. */
   normal: Vec3 | null;
   areaMm2: number;
+  /** The axis of a cylindrical face; null for any other. */
+  cylinder: KernelCylinder | null;
   /** This face's run of triangles in `indices`. */
   triangleStart: number;
   triangleCount: number;
+}
+export interface KernelCylinder {
+  /** A point on the axis, and the unit direction `fromMm` and `toMm` are measured along from it. */
+  point: Vec3;
+  direction: Vec3;
+  radiusMm: number;
+  fromMm: number;
+  toMm: number;
+  /** A hole's wall, rather than a shaft's surface. */
+  internal: boolean;
+}
+/** A corner of the solid, where three or more faces meet. */
+export interface KernelCorner { faces: FaceReference[]; index: number; point: Vec3 }
+/** A cosmetic thread to draw: along `direction` from `start` for `lengthMm`, on a surface of `radiusMm`. */
+export interface KernelThread {
+  featureId: string;
+  start: Vec3;
+  direction: Vec3;
+  lengthMm: number;
+  radiusMm: number;
+  majorMm: number;
+  pitchMm: number;
+  internal: boolean;
 }
 export interface KernelEdge {
   /** Null for a seam, which belongs to one face and cannot be referenced. */
@@ -39,6 +64,8 @@ export interface KernelSolid {
   indices: Uint32Array;
   faces: KernelFace[];
   edges: KernelEdge[];
+  corners: KernelCorner[];
+  threads: KernelThread[];
   volumeMm3: number;
   areaMm2: number;
   bounds: [Vec3, Vec3];
@@ -48,6 +75,8 @@ export interface KernelEvaluation {
   solid: KernelSolid | null;
   /** The first feature that could not be rebuilt. Later features were not applied. */
   failure: { featureId: string; message: string } | null;
+  /** Where each plane feature sits, by its id. */
+  planes: Record<string, PlaneFrame>;
   /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
   brep?: string;
   /** The solid as STEP, only when asked for, for a shop's quote packet. */

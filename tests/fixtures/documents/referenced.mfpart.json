@@ -1,0 +1,523 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.28",
+  "document": {
+    "kind": "part",
+    "id": "bearing-plate",
+    "definitionId": "eda4c65c-e120-4d0c-bf22-a7d945374c84",
+    "revision": 1,
+    "versionId": "bearing-plate-v1",
+    "name": "Bearing plate",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "plane-xy",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "plane-xz",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "plane-yz",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "outline",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "plane-xy",
+        "points": [
+          {
+            "id": "outline-1",
+            "uv": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "outline-2",
+            "uv": [
+              80,
+              0
+            ]
+          },
+          {
+            "id": "outline-3",
+            "uv": [
+              80,
+              40
+            ]
+          },
+          {
+            "id": "outline-4",
+            "uv": [
+              0,
+              40
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "outline-5",
+            "kind": "line",
+            "start": "outline-1",
+            "end": "outline-2"
+          },
+          {
+            "id": "outline-6",
+            "kind": "line",
+            "start": "outline-2",
+            "end": "outline-3"
+          },
+          {
+            "id": "outline-7",
+            "kind": "line",
+            "start": "outline-3",
+            "end": "outline-4"
+          },
+          {
+            "id": "outline-8",
+            "kind": "line",
+            "start": "outline-4",
+            "end": "outline-1"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [
+          {
+            "id": "outline-9",
+            "kind": "coincident",
+            "refs": [
+              "outline-1",
+              "origin"
+            ]
+          },
+          {
+            "id": "outline-10",
+            "kind": "horizontal",
+            "refs": [
+              "outline-5"
+            ]
+          },
+          {
+            "id": "outline-11",
+            "kind": "vertical",
+            "refs": [
+              "outline-6"
+            ]
+          },
+          {
+            "id": "outline-12",
+            "kind": "horizontal",
+            "refs": [
+              "outline-7"
+            ]
+          },
+          {
+            "id": "outline-13",
+            "kind": "vertical",
+            "refs": [
+              "outline-8"
+            ]
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "outline",
+        "depthMm": 10,
+        "metadata": {}
+      },
+      {
+        "id": "raised",
+        "kind": "plane",
+        "name": "Plane 1",
+        "definition": {
+          "kind": "offset",
+          "from": {
+            "kind": "face",
+            "face": {
+              "featureId": "extrude",
+              "face": "end"
+            }
+          },
+          "offsetMm": 5
+        },
+        "metadata": {}
+      },
+      {
+        "id": "hexagon",
+        "kind": "sketch",
+        "name": "Sketch 2",
+        "planeId": "raised",
+        "points": [
+          {
+            "id": "hexagon-14",
+            "uv": [
+              40,
+              20
+            ]
+          },
+          {
+            "id": "hexagon-15",
+            "uv": [
+              48,
+              15.381197846482994
+            ]
+          },
+          {
+            "id": "hexagon-16",
+            "uv": [
+              48,
+              24.618802153517006
+            ]
+          },
+          {
+            "id": "hexagon-17",
+            "uv": [
+              40,
+              29.23760430703401
+            ]
+          },
+          {
+            "id": "hexagon-18",
+            "uv": [
+              32,
+              24.618802153517006
+            ]
+          },
+          {
+            "id": "hexagon-19",
+            "uv": [
+              32,
+              15.381197846482998
+            ]
+          },
+          {
+            "id": "hexagon-20",
+            "uv": [
+              40,
+              10.762395692965988
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "hexagon-21",
+            "kind": "circle",
+            "center": "hexagon-14",
+            "radius": 9.237604307034012,
+            "construction": true
+          },
+          {
+            "id": "hexagon-22",
+            "kind": "line",
+            "start": "hexagon-15",
+            "end": "hexagon-16"
+          },
+          {
+            "id": "hexagon-23",
+            "kind": "line",
+            "start": "hexagon-16",
+            "end": "hexagon-17"
+          },
+          {
+            "id": "hexagon-24",
+            "kind": "line",
+            "start": "hexagon-17",
+            "end": "hexagon-18"
+          },
+          {
+            "id": "hexagon-25",
+            "kind": "line",
+            "start": "hexagon-18",
+            "end": "hexagon-19"
+          },
+          {
+            "id": "hexagon-26",
+            "kind": "line",
+            "start": "hexagon-19",
+            "end": "hexagon-20"
+          },
+          {
+            "id": "hexagon-27",
+            "kind": "line",
+            "start": "hexagon-20",
+            "end": "hexagon-15"
+          },
+          {
+            "id": "hexagon-28",
+            "kind": "circle",
+            "center": "hexagon-14",
+            "radius": 8,
+            "construction": true
+          }
+        ],
+        "dimensions": [],
+        "constraints": [
+          {
+            "id": "hexagon-29",
+            "kind": "coincident",
+            "refs": [
+              "hexagon-15",
+              "hexagon-21"
+            ]
+          },
+          {
+            "id": "hexagon-30",
+            "kind": "coincident",
+            "refs": [
+              "hexagon-16",
+              "hexagon-21"
+            ]
+          },
+          {
+            "id": "hexagon-31",
+            "kind": "coincident",
+            "refs": [
+              "hexagon-17",
+              "hexagon-21"
+            ]
+          },
+          {
+            "id": "hexagon-32",
+            "kind": "coincident",
+            "refs": [
+              "hexagon-18",
+              "hexagon-21"
+            ]
+          },
+          {
+            "id": "hexagon-33",
+            "kind": "coincident",
+            "refs": [
+              "hexagon-19",
+              "hexagon-21"
+            ]
+          },
+          {
+            "id": "hexagon-34",
+            "kind": "coincident",
+            "refs": [
+              "hexagon-20",
+              "hexagon-21"
+            ]
+          },
+          {
+            "id": "hexagon-35",
+            "kind": "equal",
+            "refs": [
+              "hexagon-22",
+              "hexagon-23"
+            ]
+          },
+          {
+            "id": "hexagon-36",
+            "kind": "equal",
+            "refs": [
+              "hexagon-22",
+              "hexagon-24"
+            ]
+          },
+          {
+            "id": "hexagon-37",
+            "kind": "equal",
+            "refs": [
+              "hexagon-22",
+              "hexagon-25"
+            ]
+          },
+          {
+            "id": "hexagon-38",
+            "kind": "equal",
+            "refs": [
+              "hexagon-22",
+              "hexagon-26"
+            ]
+          },
+          {
+            "id": "hexagon-39",
+            "kind": "equal",
+            "refs": [
+              "hexagon-22",
+              "hexagon-27"
+            ]
+          },
+          {
+            "id": "hexagon-40",
+            "kind": "tangent",
+            "refs": [
+              "hexagon-22",
+              "hexagon-28"
+            ]
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "id": "pocket",
+        "kind": "cut",
+        "name": "Cut 1",
+        "sketchId": "hexagon",
+        "depthMm": 9,
+        "reversed": true,
+        "metadata": {}
+      },
+      {
+        "id": "hole",
+        "kind": "hole",
+        "name": "Hole 1",
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "at": [
+          8,
+          8
+        ],
+        "diameterMm": 4.2,
+        "depthMm": null,
+        "metadata": {}
+      },
+      {
+        "id": "thread",
+        "kind": "thread",
+        "name": "Thread 1",
+        "face": {
+          "featureId": "hole",
+          "face": "wall"
+        },
+        "designation": "M5x0.8",
+        "diameterMm": 5,
+        "pitchMm": 0.8,
+        "lengthMm": 6,
+        "fromFarEnd": true,
+        "metadata": {}
+      },
+      {
+        "id": "row",
+        "kind": "pattern",
+        "name": "Linear pattern 1",
+        "sources": [
+          "hole"
+        ],
+        "layout": {
+          "kind": "linear",
+          "along": {
+            "faces": [
+              {
+                "featureId": "extrude",
+                "face": "end"
+              },
+              {
+                "featureId": "extrude",
+                "face": "side:outline-5"
+              }
+            ],
+            "index": 0
+          },
+          "spacingMm": 32,
+          "count": 3,
+          "second": {
+            "along": "y",
+            "spacingMm": 24,
+            "count": 2
+          }
+        },
+        "metadata": {}
+      },
+      {
+        "id": "middle",
+        "kind": "plane",
+        "name": "Plane 2",
+        "definition": {
+          "kind": "offset",
+          "from": {
+            "kind": "plane",
+            "planeId": "plane-yz"
+          },
+          "offsetMm": 40
+        },
+        "metadata": {}
+      },
+      {
+        "id": "slot",
+        "kind": "hole",
+        "name": "Hole 2",
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "at": [
+          18,
+          20
+        ],
+        "diameterMm": 3,
+        "depthMm": 4,
+        "metadata": {}
+      },
+      {
+        "id": "pair",
+        "kind": "pattern",
+        "name": "Mirror 1",
+        "sources": [
+          "slot"
+        ],
+        "layout": {
+          "kind": "mirror",
+          "about": {
+            "kind": "plane",
+            "planeId": "middle"
+          }
+        },
+        "metadata": {}
+      },
+      {
+        "id": "ring",
+        "kind": "pattern",
+        "name": "Circular pattern 1",
+        "sources": [
+          "slot"
+        ],
+        "layout": {
+          "kind": "circular",
+          "around": {
+            "featureId": "hole",
+            "face": "wall"
+          },
+          "count": 2,
+          "angleDeg": 30
+        },
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "body",
+      "featureId": "extrude",
+      "color": "#356caa"
+    },
+    "ports": [],
+    "material": null,
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

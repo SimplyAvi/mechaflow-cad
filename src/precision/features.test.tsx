@@ -205,9 +205,9 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(y).toBe('8.1235');
     expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
 
-    // The other long edge, chosen from the list, measures to the far side.
+    // The other long edge, chosen from the list, measures to the far side: the plate is 30 wide.
     fireEvent.change(from, { target: { value: long[1].value } });
-    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('22');
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('21.8765');
     fireEvent.click(screen.getByRole('button', { name: 'Stop dimensioning' }));
     expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
 
@@ -218,7 +218,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
     fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
     fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
-    expect(screen.getByLabelText('Center Y (in)')).toHaveValue('0.3198');
+    expect(await screen.findByLabelText('Center Y (in)')).toHaveValue('0.3198');
   });
 
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {
@@ -229,8 +229,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
-      'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Standard holes'],
-      Edges: ['Fillet', 'Chamfer'], Reference: ['Connector'],
+      'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Standard holes'],
+      Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'],
     });
     // The tooltip names the group; the description stays what the command says.
     const cut = commands().getByRole('button', { name: 'Cut' });
@@ -242,7 +242,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.keyDown(selected, { key: 'ArrowRight' });
     expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveFocus();
     expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
-    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc'] });
+    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'] });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
 

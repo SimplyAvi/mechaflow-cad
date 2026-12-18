@@ -59,7 +59,7 @@ function EntryBox({ modeling, scene, first, onDone }: { modeling: Modeling; scen
   const { chain, pending, sketch } = draft!;
   const start = tool === 'line' && chain ? pointUv(sketch, chain.last) : pending[0];
   const [u, v] = pointer ?? start;
-  const held = useHeld<HTMLFormElement>(scene, planePoint(session!.plane!, u, v).toArray(), [16, 16]);
+  const held = useHeld<HTMLFormElement>(scene, planePoint(modeling.frames.get(session!.planeId!)!, u, v).toArray(), [16, 16]);
   const labels = tool === 'line' ? ['Length', 'Angle'] : tool === 'rectangle' ? ['Width', 'Height'] : ['Diameter'];
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -186,7 +186,7 @@ function SizeChip({ modeling, scene }: { modeling: Modeling; scene: Scene }) {
       moveTo(u + (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0), v + (key === 'ArrowUp' ? 1 : key === 'ArrowDown' ? -1 : 0));
     },
   );
-  if (!draft || draft.kind === 'cut' || !at) return null;
+  if (!draft || (draft.kind !== 'hole' && draft.kind !== 'fillet' && draft.kind !== 'chamfer') || !at) return null;
   const key = draft.kind === 'hole' ? 'diameter' : 'size';
   const value = draft.kind === 'hole' ? draft.diameter : draft.size;
   return <>

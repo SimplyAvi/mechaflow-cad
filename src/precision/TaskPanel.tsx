@@ -7,11 +7,11 @@ import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
-import { canCloseLoop, isDrawTool, SKETCH_SNAP_TEXT, type Draft, type SketchTool } from './sketchDraft';
-import { elementNames, isProfileClosed } from './sketchGeometry';
+import { canCloseLoop, isDrawTool, MAX_SIDES, MIN_SIDES, SKETCH_SNAP_TEXT, type Draft, type PolygonShape, type SketchTool } from './sketchDraft';
+import { elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
 import type { Documents } from './useDocuments';
-import { lengthText, sketchPlanes, type Modeling } from './useModeling';
+import { lengthText, type Modeling } from './useModeling';
 import { FeatureDraftPanel, FeatureSummary } from './FeaturePanel';
 
 /* The panel over the bottom-right of the viewport: whatever the current step needs. */
@@ -52,11 +52,12 @@ function SolverStatus({ modeling }: { modeling: Modeling }) {
 }
 
 /** What the current tool expects next. */
-function nextStep(draft: Draft, tool: SketchTool, placing: boolean): string {
+function nextStep(draft: Draft, tool: SketchTool, placing: boolean, { acrossFlats }: PolygonShape): string {
   const { chain, pending, sketch } = draft;
   if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension. Drag blue geometry to move it.';
   if (tool === 'dimension') return placing ? 'Click where the value goes, or pick a second item.' : 'Click a line or circle to dimension it, or two items.';
   if (tool === 'rectangle') return pending.length ? 'Place the opposite corner.' : 'Place one corner.';
+  if (tool === 'polygon') return pending.length ? (acrossFlats ? 'Place the middle of a side.' : 'Place a corner.') : 'Place the center.';
   if (tool === 'circle') return pending.length ? 'Place a point on the circle.' : 'Place the center.';
   if (tool === 'arc') {
     const step = pending.length + (chain ? 1 : 0);
@@ -65,6 +66,32 @@ function nextStep(draft: Draft, tool: SketchTool, placing: boolean): string {
   if (!chain) return isProfileClosed(sketch) ? 'Loop closed. Finish the sketch.' : 'Click or drag on the plane to draw.';
   return chain.first === chain.last ? 'Start point placed. Add the next point.'
     : 'Add points, then close the loop: click the start point or use Close profile.';
+}
+
+/** The polygon tool's sides, and what its second point is. */
+function PolygonOptions({ modeling }: { modeling: Modeling }) {
+  const { polygon, setPolygon } = modeling;
+  const [typed, setTyped] = useState(String(polygon.sides));
+  const sides = Number(typed);
+  const valid = Number.isInteger(sides) && sides >= MIN_SIDES && sides <= MAX_SIDES;
+  return <div className="polygon-options">
+    <div className="panel-pair">
+      <label className="panel-field">Sides
+        <input inputMode="numeric" value={typed} aria-invalid={!valid} onChange={event => {
+          setTyped(event.target.value);
+          const next = Number(event.target.value);
+          if (Number.isInteger(next) && next >= MIN_SIDES && next <= MAX_SIDES) setPolygon({ ...polygon, sides: next });
+        }} />
+      </label>
+      <label className="panel-field">Size by
+        <select value={polygon.acrossFlats ? 'flats' : 'corners'} onChange={event => setPolygon({ ...polygon, acrossFlats: event.target.value === 'flats' })}>
+          <option value="corners">Corners</option>
+          <option value="flats">Flats</option>
+        </select>
+      </label>
+    </div>
+    {!valid && <p className="panel-problem" role="alert">Enter {MIN_SIDES} to {MAX_SIDES} sides. The last good number, {polygon.sides}, is still in use.</p>}
+  </div>;
 }
 
 function SketchPanel({ modeling }: { modeling: Modeling }) {
@@ -82,7 +109,8 @@ function SketchPanel({ modeling }: { modeling: Modeling }) {
     answered.current = modeling.coordinatesAsked;
     firstCoordinate.current?.focus({ preventScroll: true });
   }, [modeling.coordinatesAsked]);
-  const choosingPlane = !session!.editing && !session!.plane;
+  const choosingPlane = !session!.editing && !session!.planeId;
+  const plane = modeling.planes.find(item => item.planeId === session!.planeId);
   // Choosing the plane is the next step, so the keyboard starts there.
   useEffect(() => { if (choosingPlane) firstPlane.current?.focus({ preventScroll: true }); }, [choosingPlane]);
   const add = (event: FormEvent) => {
@@ -92,24 +120,26 @@ function SketchPanel({ modeling }: { modeling: Modeling }) {
   };
   const canChangePlane = !session!.editing && !draft?.sketch.points.length && !draft?.pending.length;
   const names = draft && picked.length ? elementNames(draft.sketch) : null;
-  const edges = draft?.sketch.entities.length ?? 0;
+  // Construction circles guide the shape and are not edges of it.
+  const edges = draft ? profileEntities(draft.sketch).length : 0;
   const drawing = isDrawTool(tool);
 
   return <section className="task-panel" data-workspace-overlay="true" aria-label="Sketch">
     <div className="panel-heading">
-      <h2>{session!.plane ? `Sketch on ${session!.plane}` : 'New sketch'}</h2>
+      <h2>{plane ? `Sketch on ${plane.label}` : 'New sketch'}</h2>
       <button type="button" onClick={modeling.cancel}>Cancel sketch</button>
     </div>
     {canChangePlane && <div className="plane-buttons" role="group" aria-label="Sketch plane">
-      {sketchPlanes.map((plane, index) => <button key={plane} ref={index ? undefined : firstPlane} type="button" aria-pressed={session!.plane === plane}
-        onClick={() => modeling.pickPlane(plane)}
-        onPointerEnter={() => modeling.setPreviewPlane(plane)} onPointerLeave={() => modeling.setPreviewPlane(null)}
-        onFocus={() => modeling.setPreviewPlane(plane)} onBlur={() => modeling.setPreviewPlane(null)}>{plane}</button>)}
+      {modeling.planes.map((item, index) => <button key={item.key} ref={index ? undefined : firstPlane} type="button" aria-pressed={session!.planeId === item.planeId}
+        onClick={() => modeling.pickPlane(item.key)}
+        onPointerEnter={() => modeling.setPreviewPlane(item.key)} onPointerLeave={() => modeling.setPreviewPlane(null)}
+        onFocus={() => modeling.setPreviewPlane(item.key)} onBlur={() => modeling.setPreviewPlane(null)}>{item.label}</button>)}
     </div>}
     {!draft ? <p>Click a plane in the viewport, or use a button above.</p> : <>
       {analysis && <Definition analysis={analysis} />}
       <SolverStatus modeling={modeling} />
-      <p className="panel-progress">{nextStep(draft, tool, Boolean(unplaced))}</p>
+      <p className="panel-progress">{nextStep(draft, tool, Boolean(unplaced), modeling.polygon)}</p>
+      {tool === 'polygon' && <PolygonOptions modeling={modeling} />}
       {drawing ? <>
         {canType && <p className="panel-note">Type a number to set an exact size.</p>}
         <p className="panel-note">{edges} {edges === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}</p>

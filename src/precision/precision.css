@@ -185,6 +185,9 @@
 .glyph-hole { border-radius: 50%; border-width: 3px; }
 .glyph-fillet { background: var(--pw-blue); border-top-right-radius: 7px; }
 .glyph-chamfer { border: 0; background: var(--pw-blue); clip-path: polygon(0 0, 55% 0, 100% 45%, 100% 100%, 0 100%); }
+/* Four copies of one thing, and a screw's slanted flights. */
+.glyph-pattern { border: 0; background: radial-gradient(circle at center, var(--pw-blue) 2.2px, transparent 2.7px) 0 0 / 5.5px 5.5px; }
+.glyph-thread { background: repeating-linear-gradient(-30deg, var(--pw-blue) 0 1.5px, transparent 1.5px 3.5px); }
 .tree-row.is-failed .tree-detail { color: #8a4c06; font-weight: 600; }
 .tree-row.is-failed .tree-glyph { border-color: var(--pw-amber); }
 .precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
@@ -329,7 +332,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .empty-actions button + button:hover { background: #e7edf3; }
 .precision-empty > p:last-child { margin-bottom: 0; }
 /* Centred, so the same room is left above as the view bar needs below. */
-.precision-empty.is-front-door { width: min(480px, calc(100% - 32px)); max-height: calc(100% - 112px); }
+.precision-empty.is-front-door { width: min(580px, calc(100% - 32px)); max-height: calc(100% - 112px); }
 /* The open questions take width rather than height: a short window must not cut them off. */
 .precision-empty.is-front-door:has(.intent-questions) { width: min(780px, calc(100% - 32px)); max-height: calc(100% - 96px); padding-block: 14px; }
 .precision-dialog:has(.intent-questions) { width: min(780px, calc(100vw - 32px)); }
@@ -337,12 +340,12 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 @container (max-width: 1027px) {
   .precision-viewport:has(.is-front-door .intent-questions) .view-cube { display: none; }
 }
-.precision-app .precision-empty .empty-or { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--pw-line); font-size: 12px; }
-/* Under the front door the question is the primary action, so these stay quiet. */
+/* Under the ways to start, these stay quiet. */
+.precision-app .is-front-door .empty-actions { margin-top: 12px; }
 .precision-app .is-front-door .empty-actions button { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 .precision-app .is-front-door .empty-actions button:hover { background: #e7edf3; }
 /* Once the questions are open they are the only thing to answer. */
-.is-front-door:has(.intent-questions) :is(.empty-or, .empty-actions) { display: none; }
+.is-front-door:has(.intent-questions, .start-starters) :is(h2, .empty-actions) { display: none; }
 /* The design tree: one heading and three tabs, with one panel at a time scrolling under them, so
  * nothing pushes another out of sight. */
 .design-tree { display: flex; flex: 1 0 280px; flex-direction: column; min-height: 0; }
@@ -357,6 +360,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .design-tree-panel .intent-requirements { padding: 10px 12px 16px; }
 .precision-app .design-tree-panel .intent-requirements > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .design-tree-panel .assembly-summary { max-height: none; overflow: visible; margin-top: 8px; }
+/* A design with no requirements yet offers the first one under its tree, without a tab of its own. */
+.precision-app .design-tree-panel .intent-requirements.is-first { padding-top: 0; }
 
 .task-panel { right: 12px; bottom: 12px; width: 280px; max-height: calc(100% - 148px); box-sizing: border-box; overflow: auto; padding: 10px 12px 12px; border-top: 3px solid var(--pw-blue); }
 .task-panel.is-selection { border-top-color: var(--pw-amber); }
@@ -373,6 +378,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .task-panel button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .task-panel button.is-primary:hover:not(:disabled) { background: #3a4b60; }
 .plane-buttons button, .panel-actions button { flex: 1; }
+.plane-buttons button { white-space: nowrap; }
 .point-form { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }
 .point-form label { flex: 1; min-width: 0; }
 .task-panel label { display: block; color: var(--pw-muted); font-size: 12px; }
@@ -1052,6 +1058,11 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .task-panel .panel-choice > label { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--pw-graphite); }
 .task-panel .panel-choice input[type="radio"] { width: auto; min-height: 0; margin: 0; }
 .task-panel .panel-choice .panel-field { display: block; }
+/* A list choice, and the button that lets the next click in the view make it. */
+.panel-aimed { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.feature-form .panel-aimed .panel-field { flex: 1; min-width: 0; margin-top: 0; }
+.precision-app .task-panel .panel-aim { flex: none; min-height: 30px; border-color: var(--pw-line); white-space: nowrap; }
+.precision-app .task-panel .panel-aim[aria-pressed="true"] { border-color: var(--pw-amber); background: #fff4de; color: var(--pw-graphite); }
 .edge-list { max-height: 168px; margin: 4px 0 0; padding: 2px 0; overflow: auto; list-style: none; border: 1px solid var(--pw-line); border-radius: 5px; background: white; }
 .task-panel .edge-list label { display: flex; align-items: center; gap: 7px; padding: 3px 8px; color: var(--pw-graphite); cursor: pointer; font-variant-numeric: tabular-nums; }
 .task-panel .edge-list label:hover, .task-panel .edge-list label:focus-within { background: #fdf0db; }

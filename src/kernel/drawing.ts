@@ -158,5 +158,8 @@ export function drawingGeometry(kernel: OcctKernel, shape: ShapeHandle, names: F
   };
 }
 
-/** The extrusion direction, as a world axis. */
-export const extrusionNormal = (plane: 'XY' | 'XZ' | 'YZ'): Vec3 => axisVector(plane === 'XY' ? 2 : plane === 'XZ' ? 1 : 0);
+/** The extrusion direction, as a world axis. Null when the sketch plane is slanted. */
+export const extrusionNormal = (normal: Vec3): Vec3 | null => {
+  const axis = [0, 1, 2].find(i => Math.abs(normal[i]) > 1 - 1e-6);
+  return axis === undefined ? null : axisVector(axis);
+};

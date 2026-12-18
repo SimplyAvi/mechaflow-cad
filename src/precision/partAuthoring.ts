@@ -1,5 +1,5 @@
 import { editDocument } from './documentFile';
-import { identity, isModifier, type ModifierFeature, type PartDocument, type PartFeature, type SketchFeature } from './documents';
+import { featureRefs, identity, isModifier, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type SketchFeature } from './documents';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 
@@ -14,7 +14,8 @@ export const sketchOf = (part: PartDocument): SketchFeature | undefined => sketc
 
 /** A sketch no feature has been built from yet, waiting for an extrude or a cut. */
 export function openSketch(part: PartDocument): SketchFeature | undefined {
-  const used = new Set(part.features.flatMap(feature => feature.kind === 'extrude' || feature.kind === 'cut' ? [feature.sketchId] : []));
+  // A sketch a plane goes through has done its job too.
+  const used = new Set(part.features.flatMap(featureRefs));
   return sketchesOf(part).find(sketch => !used.has(sketch.id));
 }
 
@@ -57,17 +58,19 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
   });
 }
 
-const modifierNames: Record<ModifierFeature['kind'], string> = { cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer' };
+type AuthoredKind = ModifierFeature['kind'] | 'plane';
+const kindNames: Record<AuthoredKind, string> = { cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern' };
+export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. */
-export function featureName(part: PartDocument, kind: ModifierFeature['kind']): string {
-  const label = modifierNames[kind];
+export function featureName(part: PartDocument, kind: AuthoredKind | PatternLayout['kind']): string {
+  const label = kind === 'linear' || kind === 'circular' || kind === 'mirror' ? patternNames[kind] : kindNames[kind];
   const used = part.features.map(feature => Number(new RegExp(`^${label} (\\d+)$`).exec(feature.name)?.[1] ?? 0));
   return `${label} ${Math.max(0, ...used) + 1}`;
 }
 
-/** Append a feature that changes the solid, or replace the one with the same identity. */
-export function putModifier(part: PartDocument, feature: ModifierFeature): PartDocument {
+/** Append a feature, or replace the one with the same identity, keeping its place in the history. */
+export function putModifier(part: PartDocument, feature: ModifierFeature | PlaneFeature): PartDocument {
   return editDocument(part, draft => {
     const next = structuredClone(feature) as PartFeature;
     if (draft.features.some(item => item.id === feature.id)) draft.features = draft.features.map(item => item.id === feature.id ? next : item);
@@ -75,13 +78,16 @@ export function putModifier(part: PartDocument, feature: ModifierFeature): PartD
   });
 }
 
-/** Take a modifier out again, with the sketch only it used. Refused while a later
- * feature stands on one of its faces. */
+/** The first feature built on this one: on one of its faces, on the plane, or copying it. */
+export const dependentOf = (part: PartDocument, featureId: string): PartFeature | undefined =>
+  part.features.find(item => item.id !== featureId && featureRefs(item).includes(featureId));
+
+/** Take a modifier or plane out again, with the sketch only a cut used. Refused while a later
+ * feature is built on it. */
 export function removeModifier(part: PartDocument, featureId: string): PartDocument {
   const feature = part.features.find(item => item.id === featureId);
-  if (!feature || !isModifier(feature)) throw Error('Choose a cut, hole, fillet or chamfer to remove.');
-  const dependent = part.features.find(item => (item.kind === 'hole' && item.face.featureId === featureId)
-    || ((item.kind === 'fillet' || item.kind === 'chamfer') && item.edges.some(edge => edge.faces.some(face => face.featureId === featureId))));
+  if (!feature || !(isModifier(feature) || feature.kind === 'plane')) throw Error('Choose a cut, hole, pattern, thread, blend or plane to remove.');
+  const dependent = dependentOf(part, featureId);
   if (dependent) throw Error(`Remove ${dependent.name} first: it is built on ${feature.name}.`);
   return editDocument(part, draft => {
     const sketchId = feature.kind === 'cut' ? feature.sketchId : null;
@@ -91,7 +97,7 @@ export function removeModifier(part: PartDocument, featureId: string): PartDocum
 
 /** Drop a sketch that nothing has been built from. */
 export function removeSketch(part: PartDocument, sketchId: string): PartDocument {
-  if (part.features.some(feature => (feature.kind === 'extrude' || feature.kind === 'cut') && feature.sketchId === sketchId)) {
+  if (dependentOf(part, sketchId)) {
     throw Error('A feature is built on this sketch.');
   }
   return editDocument(part, draft => { draft.features = draft.features.filter(feature => feature.id !== sketchId); });
@@ -99,18 +105,20 @@ export function removeSketch(part: PartDocument, sketchId: string): PartDocument
 
 /* Show/hide choices are saved with the part, beside its geometry and never in it. */
 
-export type VisibilityTarget = { kind: 'body' } | { kind: 'planes' } | { kind: 'sketch'; id: string };
+export type VisibilityTarget = { kind: 'body' } | { kind: 'planes' } | { kind: 'sketch' | 'plane'; id: string };
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
 export function partVisibility(part: PartDocument) {
-  const value = record(part.metadata.precision_view), sketches = record(value.sketches);
+  const value = record(part.metadata.precision_view), sketches = record(value.sketches), planes = record(value.planeFeatures);
   return {
     body: value.body !== false,
     planes: value.planes === true,
     // A sketch is shown until a feature is built from it.
     sketch: (id: string): boolean => typeof sketches[id] === 'boolean' ? sketches[id] as boolean : openSketch(part)?.id === id,
+    // A plane is shown until something is drawn on it.
+    plane: (id: string): boolean => typeof planes[id] === 'boolean' ? planes[id] as boolean : !part.features.some(feature => feature.kind === 'sketch' && feature.planeId === id),
   };
 }
 
@@ -120,6 +128,8 @@ export function setPartVisibility(part: PartDocument, target: VisibilityTarget, 
     if (target.kind === 'sketch') {
       sketchIn(draft, target.id);
       draft.metadata.precision_view = { ...value, sketches: { ...record(value.sketches), [target.id]: visible } };
+    } else if (target.kind === 'plane') {
+      draft.metadata.precision_view = { ...value, planeFeatures: { ...record(value.planeFeatures), [target.id]: visible } };
     } else draft.metadata.precision_view = { ...value, [target.kind]: visible };
   });
 }

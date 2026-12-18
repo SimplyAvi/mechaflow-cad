@@ -20,7 +20,7 @@ export function useProjectUndoKeys(projects: Projects, enabled: boolean) {
   }, []);
 }
 
-/** The active project's purpose, beside the switcher. Without one it asks, quietly. */
+/** The active project's purpose, beside the switcher. Without one it offers, quietly. */
 export function ProjectCharter({ projects, onReview, reviewHref, ownUndo = false }: {
   projects: Projects;
   onReview?: () => void;
@@ -35,13 +35,14 @@ export function ProjectCharter({ projects, onReview, reviewHref, ownUndo = false
   // Undefined means it could not be read, which opening the project explains.
   if (!project || charter === undefined) return null;
   const waiting = pendingSuggestions(charter).length;
+  const purpose = charter?.purpose || null;
 
   return <div className="project-charter">
-    <button type="button" ref={trigger} className={`charter-chip${charter ? '' : ' is-missing'}`} aria-haspopup="dialog"
-      aria-label={charter ? `Project purpose: ${charter.purpose}${waiting ? `, ${waiting} to review` : ''}` : 'Add a purpose for this project'}
-      title={charter?.purpose ?? 'Say what this project is for'} onClick={() => setEditing(true)}>
-      <span className="charter-text">{charter?.purpose ?? 'Add a purpose'}</span>
-      <span className="charter-short">{charter ? 'Purpose' : 'Add purpose'}</span>
+    <button type="button" ref={trigger} className={`charter-chip${purpose ? '' : ' is-missing'}`} aria-haspopup="dialog"
+      aria-label={purpose ? `Project purpose: ${purpose}${waiting ? `, ${waiting} to review` : ''}` : 'Add a purpose for this project'}
+      title={purpose ?? 'Say what this project is for, if you like'} onClick={() => setEditing(true)}>
+      <span className="charter-text">{purpose ?? 'Add a purpose'}</span>
+      <span className="charter-short">{purpose ? 'Purpose' : 'Add purpose'}</span>
       {waiting > 0 && <span className="charter-count" aria-hidden="true">{waiting}</span>}
     </button>
     {ownUndo && projects.charterUndoLabel && <button type="button" className="charter-undo" title={`Undo ${projects.charterUndoLabel}`}

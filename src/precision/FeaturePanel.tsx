@@ -6,24 +6,24 @@ import { clearanceThread, holeSizes, tappingThread } from '../library/holeSizes'
 import { isModifier } from './documents';
 import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
-import { edgeDistance, featureVerbs, type FeatureDraft } from './useFeatureEditor';
+import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
+import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
+import { edgeDistance } from './useFeatureEditor';
 import { featureDetail, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
-/* The cut, hole, fillet and chamfer panels, and the summary of one already made. */
+/* The feature panels, and the summary of a feature already made. */
 
 const axisName = (axis: Vec3, fallback: string) => {
   const index = axis.findIndex(value => Math.abs(value) === 1);
   return index < 0 ? fallback : 'XYZ'[index];
 };
 
-function Field({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (value: string) => void; autoFocus?: boolean }) {
-  return <label className="panel-field">{label}
-    <input autoFocus={autoFocus} inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} />
-  </label>;
-}
-
-function Depth({ modeling, draft, from }: { modeling: Modeling; draft: Extract<FeatureDraft, { through: boolean }>; from: string }) {
+function Depth({ modeling, draft, from, reversed }: {
+  modeling: Modeling; draft: Extract<FeatureDraft, { through: boolean }>; from: string;
+  /** A blind cut's direction, which can be turned round. */
+  reversed?: boolean;
+}) {
   const { units, editor } = modeling;
   return <fieldset className="panel-choice">
     <legend>How far</legend>
@@ -32,6 +32,7 @@ function Depth({ modeling, draft, from }: { modeling: Modeling; draft: Extract<F
     {!draft.through && <>
       <Field label={`Depth (${units})`} value={draft.depth} onChange={depth => editor.change({ depth })} />
       <p className="panel-note">{from}</p>
+      {reversed !== undefined && <label><input type="checkbox" checked={reversed} onChange={event => editor.change({ reversed: event.target.checked })} />Cut the other way</label>}
     </>}
   </fieldset>;
 }
@@ -61,7 +62,7 @@ function HoleSize({ modeling, draft }: { modeling: Modeling; draft: Extract<Feat
         {Object.entries(holeSizes).map(([name, item]) => <option key={name} value={name}>{name}, {inUnits(item[type])} {units}</option>)}
       </select>
     </label>
-    {type === 'tapMm' && <p className="panel-note panel-wide">The hole is drilled for tapping. The thread is not modeled.</p>}
+    {type === 'tapMm' && <p className="panel-note panel-wide">The hole is drilled for tapping. The thread is not modeled: use Thread to record its size.</p>}
   </div>;
 }
 
@@ -106,7 +107,7 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
   </>;
 }
 
-function EdgeFields({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'fillet' | 'chamfer' }> }) {
+function EdgeFields({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { edges: unknown }> }) {
   const { units, editor, topology, part, setPreview } = modeling;
   const edges = useMemo(() => topology && part ? edgeLabels(topology, part, units) : [], [topology, part, units]);
   const chosen = new Set(draft.edges.map(edgeKey));
@@ -133,20 +134,16 @@ function EdgeFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
 export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Modeling; onClose: () => void; onDone: () => void }) {
   const { editor, topology, kernelError, retryKernel, submitFeature, part, document } = modeling;
   const draft = editor.draft!;
-  const verbs = featureVerbs[draft.kind];
+  const verbs = verbsFor(draft);
   const existing = part?.features.find(feature => feature.id === draft.id);
-  const needsTopology = draft.kind !== 'cut';
+  // A cut needs no faces, and a plane can be placed before there is any solid.
+  const needsTopology = draft.kind !== 'cut' && !(draft.kind === 'plane' && !part?.body);
   const form = useRef<HTMLFormElement>(null);
   const ready = !needsTopology || Boolean(topology);
   // Opening a feature takes the keyboard to its first control, once there is one.
   useEffect(() => {
     if (ready) form.current?.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true });
   }, [ready, draft.kind, draft.id]);
-  const sketchPlane = () => {
-    const sketchId = existing?.kind === 'cut' ? existing.sketchId : modeling.openSketch?.id;
-    const sketch = part?.features.find(feature => feature.id === sketchId);
-    return part?.datumPlanes.find(plane => sketch?.kind === 'sketch' && plane.id === sketch.planeId)?.name ?? 'sketch';
-  };
   const send = (event: FormEvent) => {
     event.preventDefault();
     void submitFeature().then(made => { if (made) onDone(); });
@@ -155,8 +152,13 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   if (needsTopology && !topology) {
     fields = !kernelError && <p role="status" aria-busy="true">Starting the geometry kernel…</p>;
   } else if (draft.kind === 'cut') {
-    fields = <Depth modeling={modeling} draft={draft} from={`Measured from the ${sketchPlane()} plane.`} />;
+    const sketch = part!.features.find(feature => feature.id === (existing?.kind === 'cut' ? existing.sketchId : modeling.openSketch?.id));
+    const reversed = draft.reversed ?? cutsBackward(part!, sketch?.kind === 'sketch' ? modeling.frames.get(sketch.planeId) : undefined);
+    fields = <Depth modeling={modeling} draft={draft} from={`Measured from the ${planeText(part!, draft, modeling.openSketch?.id)}.`} reversed={reversed} />;
   } else if (draft.kind === 'hole') fields = <HoleFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'plane') fields = <PlaneFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'pattern') fields = <PatternFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'thread') fields = <ThreadFields modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
   return <section key={document?.id} className="task-panel" data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
@@ -181,16 +183,19 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   </section>;
 }
 
-/** A cut, hole, fillet or chamfer picked in the tree: what it is, and why it failed. */
+/** A feature picked in the tree: what it is, and why it failed. */
 export function FeatureSummary({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
-  const { feature, units, failure, editor, openFeature, removeFeature, select } = modeling;
-  if (!feature || !isModifier(feature)) return null;
+  const { feature, units, failure, editor, openFeature, removeFeature, select, startSketch, frames } = modeling;
+  if (!feature || !(isModifier(feature) || feature.kind === 'plane')) return null;
   return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected feature">
     <div className="panel-heading">
       <h2>{feature.name}</h2>
       <button type="button" className="panel-close" aria-label="Clear selection" onClick={() => { select(null); onDone(); }}>×</button>
     </div>
     <p>{featureDetail(feature, units)}</p>
+    {feature.kind === 'plane' && <div className="panel-actions">
+      <button type="button" disabled={!frames.has(feature.id)} onClick={() => { startSketch('line', feature.id); onDone(); }}>Sketch on this plane</button>
+    </div>}
     {failure?.featureId === feature.id && <p className="panel-problem" role="alert">{failure.message} Features after this one are not built.</p>}
     {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
     <div className="panel-actions">

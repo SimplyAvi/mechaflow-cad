@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { starterBrief, withRequirement } from '../intent/brief';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
-import { RequirementList } from '../intent/RequirementList';
+import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
 import { proposeFastenerSizing } from '../library/sizing';
@@ -32,7 +33,7 @@ import { componentMotions, movingJoints } from './motion';
 import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
 import type { StandardView } from './camera';
-import type { SketchPlane, SolidPart, Vec3 } from './model';
+import type { PlaneFrame, SolidPart, Vec3 } from './model';
 import type { EdgeReference, FaceReference } from './documents';
 import { faceKey } from '../kernel/references';
 import { cockpitHref } from './route';
@@ -43,7 +44,7 @@ import { RecoveryNotice } from './RecoveryNotice';
 import { NoProject } from '../workspace/NoProject';
 import { ProjectCharter } from '../workspace/ProjectCharter';
 import { ProjectSwitcher } from '../workspace/ProjectSwitcher';
-import { budgetRateFor, intentDefaults, pendingSuggestions, requiredSafetyFactorOf, withBudgetRate, withRequiredSafetyFactor } from '../workspace/charter';
+import { budgetRateFor, intentDefaults, newCharter, pendingSuggestions, requiredSafetyFactorOf, withBudgetRate, withRequiredSafetyFactor } from '../workspace/charter';
 import { useWorkspace, type Projects } from '../workspace/useWorkspace';
 import { openDefaultWorkspace, type WorkspaceDirectory } from '../workspace/workspaceDirectory';
 import { DiscardDialog, DocumentCard, DocumentTabs, OpenDialog } from './DocumentDialogs';
@@ -102,6 +103,7 @@ import { SketchBrowser } from './SketchBrowser';
 import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
+import { StartChoices } from './StartChoices';
 import { workspaceCommands, type Command } from './commands';
 import { UnitSelects } from './UnitSelects';
 import { SelectionFilterBar, ViewBar } from './ViewportBars';
@@ -112,18 +114,24 @@ import { sizeText, useModeling } from './useModeling';
 import { componentBounds } from './useAssembly';
 import { UnitsProvider } from '../units/UnitsContext';
 import { DEFAULT_UNIT_SYSTEM, unitsFor, type UnitSystem } from '../units/units';
-import { isPrintSetup, type ProfileProcess, type Study, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
+import { isPrintSetup, type ProfileProcess, type Study, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type Requirement, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
 import { portFrame } from './portFrames';
 import { checkHarness, filletPath, routeLines } from './routing';
 import { cableRuns, connectorsOf } from './wiring';
 import { poseMatrix } from './mates';
 import { relationOf, type RelationView } from './relations';
+import { clickTarget } from './featureDraft';
+import { clickHint } from './FeatureDraftFields';
 import './precision.css';
 import '../library/library.css';
 
-/** Looking straight at a plane puts its U axis to the right and V up. */
-const planeViews: Record<SketchPlane, StandardView> = { XY: 'top', XZ: 'front', YZ: 'right' };
+/** The named view most nearly facing a plane, which puts its U axis to the right and V up. */
+const planeView = ({ n }: PlaneFrame): StandardView => {
+  const views = ['right', 'left', 'back', 'front', 'top', 'bottom'] as const;
+  const toward = [n[0], -n[0], n[1], -n[1], n[2], -n[2]];
+  return views[toward.indexOf(Math.max(...toward))];
+};
 
 const SINGLE_KEYS = 'mechaflow.single-key-shortcuts';
 /** Whether the tools shown as icons alone also show their labels. Like the shortcuts, a setting of the person. */
@@ -226,8 +234,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
-    : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
-      ? modeling.editor.draft.kind === 'hole' ? modeling.editor.draft.face ? 'face-or-edge' : 'face' : 'edge' : null;
+    : modeling.editor.draft && modeling.topology
+      // A placed hole also takes an edge, to dimension its position from.
+      ? modeling.editor.draft.kind === 'hole' && modeling.editor.draft.face ? 'face-or-edge' : clickTarget(modeling.editor.draft) : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -253,6 +262,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [showGlyphs, setShowGlyphs] = useState(true);
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
+  /** Null is a project with no charter yet, which the first setting makes. Undefined could not be read, and is left alone. */
+  const canSetProject = Boolean(projects.active) && charter !== undefined;
   const suggested = pendingSuggestions(charter).length;
   /** The safety factor this project asks of its parts, which a result is judged against. */
   const required = requiredSafetyFactorOf(charter);
@@ -422,9 +433,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
-  const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.plane,
-    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), solids.length + proposed.length > 0, Boolean(modeling.sketch) && !part?.body]);
-  const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
+  const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.planeId,
+    proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), shown.length > 0, Boolean(modeling.sketch) && !part?.body]);
+  const sketchFrame = session?.planeId ? modeling.frames.get(session.planeId) : undefined;
+  const view: StandardView = sketchFrame ? planeView(sketchFrame) : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
@@ -432,6 +444,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   if (nodeId && (modeling.selection || assembling.mating)) setNodeId(null);
   const node = activeDocument?.kind === 'assembly' ? builtTree(activeDocument).find(entry => entry.node.id === nodeId) : undefined;
   const briefed = activeDocument?.kind === 'assembly' && activeDocument.brief ? activeDocument : undefined;
+  /** Started from a starter or a purpose, not only told its requirements by hand. */
+  const started = briefed && (briefed.brief!.templateId || briefed.brief!.statement.trim()) ? briefed : undefined;
   const treePending = briefed?.proposals.some(item => item.status === 'pending' && item.source.recipeId === SYSTEM_TREE_RECIPE);
 
   // How far each node of the design on screen has come, from its part's documents.
@@ -499,13 +513,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
   const onPickEdge = useEffectEvent((edge: EdgeReference) => {
     if (modeling.editor.draft?.kind === 'hole') modeling.measureHoleFrom(edge);
-    else modeling.editor.toggleEdge(edge);
+    else modeling.editor.toggleEdge(edge, modeling.topology);
   });
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
     const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
     if (!face) return;
     if (modeling.connector.draft) modeling.connector.clickFace(face, point, modeling.places);
-    else modeling.editor.chooseFace(face, point);
+    else modeling.editor.chooseFace(face, point, modeling.topology);
   });
   const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
@@ -692,6 +706,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (designing) designDialog.current?.showModal();
   }, [designing]);
 
+  /** The part opened to be sketched on, until its sketch has started. */
+  const [toSketch, setToSketch] = useState<string | null>(null);
+  /** The assembly opened to lay a machine out in, which says so while it is empty. */
+  const [layoutId, setLayoutId] = useState<string | null>(null);
+  const sketchNewPart = useEffectEvent(() => {
+    setToSketch(null);
+    modeling.startSketch();
+  });
+  useEffect(() => {
+    if (toSketch && modeling.part?.id === toSketch) sketchNewPart();
+  }, [toSketch, modeling.part?.id]);
+
   const startDesign = (brief: DesignBrief) => {
     designDialog.current?.close();
     documents.startDesign(brief);
@@ -704,8 +730,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setCharterAsked(true);
     setQueueOpen(true);
   };
-  const frontDoor = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue"
+  const describe = <IntentFrontDoor statement={statement} onStatementChange={setStatement} onCreate={startDesign} submitLabel="Continue"
     scope={projects.active ? { project: projects.active.name, purpose: charter?.purpose, defaults: intentDefaults(charter), waiting: suggested, onReview: reviewCharter } : undefined} />;
+  const startChoices = <StartChoices describe={describe}
+    onSketch={() => { designDialog.current?.close(); setToSketch(documents.create('part')); }}
+    onLayout={() => { designDialog.current?.close(); setLayoutId(documents.create('assembly')); focusViewport(); }}
+    onStarter={starter => { startDesign(starterBrief(starter.domain.id, starter.kind.id, intentDefaults(charter))); focusViewport(); }}
+    suggested={new Set(charter?.suggestions.flatMap(item => item.field === 'template' && item.status !== 'rejected' ? [item.value] : []))} />;
 
   const openReferences = (view: ReferencesView) => {
     if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
@@ -768,6 +799,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
+  /** Any design can be told what it has to meet, however it was started. */
+  const recordRequirement = (requirement: Requirement) => {
+    if (!design) return;
+    const known = design.brief?.requirements.some(item => item.id === requirement.id);
+    documents.apply(editDocument(design, draft => { draft.brief = withRequirement(draft.brief, requirement); }),
+      known ? 'Change requirement' : 'Add requirement', `${requirement.label} ${known ? 'changed' : 'added'}. Undo takes it back.`);
+    setTreeTabs(current => ({ ...current, [design.id]: 'requirements' }));
+  };
   // Mounted only while open, like the design dialog, so it starts empty and focused.
   useEffect(() => {
     if (proposing) proposeDialog.current?.showModal();
@@ -1243,10 +1282,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       : presentation.mode === 'draw'
         ? modeling.tool === 'select' ? 'Click geometry to select it · Drag blue geometry to move it · Escape steps back · Drag the background to orbit'
           : modeling.tool === 'dimension' ? 'Click geometry, then where its value goes · Escape steps back · Drag to orbit'
-            : 'Click or drag to draw · Type a size for an exact one · Escape steps back · Alt-drag to orbit · Scroll to zoom'
-        : picking === 'face' ? `Click a flat face to place the ${modeling.connector.draft ? 'connector' : 'hole'} · Drag to orbit`
+            : `Click or drag to draw${modeling.tool === 'arc' || modeling.tool === 'polygon' ? '' : ' · Type a size for an exact one'} · Escape steps back · Alt-drag to orbit · Scroll to zoom`
+        : picking === 'face' ? `${modeling.connector.draft || !modeling.editor.draft ? 'Click a flat face to place the connector' : clickHint(modeling.editor.draft)} · Drag to orbit`
           : picking === 'face-or-edge' ? 'Click a face to move the hole, or an edge to dimension it from · Drag to orbit'
-          : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
+          : picking === 'edge' ? `${modeling.editor.draft ? clickHint(modeling.editor.draft) : 'Click edges to add or remove them'} · Drag to orbit`
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face or hole on the part it mates to' : 'Click a face or hole on the part that moves'} · Escape cancels · Drag to orbit`
               : assembling.shown?.instances.length ? 'Drag a part to move it, or to snap it to a face or hole · Alt-drag moves without snapping · Right-click a part to anchor it · Drag the background to orbit'
@@ -1304,13 +1343,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               const found = treeParts.find(item => item.entry.node.id === id);
               if (found) openNodePart(found.model);
             }}
-            requirements={design?.brief ? <RequirementList brief={design.brief} references={{
+            requirements={design?.brief ? <RequirementList key={design.id} brief={design.brief} references={{
               links: requirementId => linksFor(design, requirementId),
               onAdd: requirement => openReferences({ view: 'index', requirementId: requirement.id, focus: 'search' }),
               onOpen: link => openReferences({ view: 'design', requirementId: link.requirementId, focus: { linkId: link.id } }),
-            }} /> : null}
-            summary={assembling.shown && assembling.shown.instances.length > 0 ? <AssemblySummary assembling={assembling} units={units} building={building}
-              showMotionLabels={showGlyphs} onShowMotionLabels={setShowGlyphs} /> : null} />
+            }} onRecord={recordRequirement} /> : null}
+            summary={<>
+              {assembling.shown && assembling.shown.instances.length > 0 && <AssemblySummary assembling={assembling} units={units} building={building}
+                showMotionLabels={showGlyphs} onShowMotionLabels={setShowGlyphs} />}
+              {design && !design.brief && <div key={design.id} className="intent-requirements is-first"><AddRequirement onRecord={recordRequirement} /></div>}
+            </>} />
         </>}
       </aside>}
       <div className="precision-viewport">
@@ -1341,11 +1383,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <p>Opening saved documents…</p>
         </section>}
         {storage !== 'opening' && !active && !error && <section className="precision-empty is-front-door" data-workspace-overlay="true" aria-label="Start a design">
-          {!designing && frontDoor}
-          <p className="empty-or">Or start with a document</p>
+          <h2>How do you want to start?</h2>
+          {!designing && startChoices}
           <div className="empty-actions">
-            <button type="button" onClick={() => documents.create('part')}>New part</button>
-            <button type="button" onClick={() => documents.create('assembly')}>New assembly</button>
             <button type="button" onClick={() => { documents.openSample(); focusViewport(); }}>Sample assembly</button>
             <button type="button" onClick={() => setProposing(true)}>Propose…</button>
           </div>
@@ -1374,20 +1414,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
             </div>
           </> : <>
-            <h2 id="empty-title">{briefed ? 'Blank design' : 'This assembly is empty'}</h2>
+            <h2 id="empty-title">{started ? 'Blank design' : 'This assembly is empty'}</h2>
             <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
-              : briefed ? 'Its requirements are recorded. Start with standard parts, and model a custom part only where none fits.'
-                : 'Use standard parts where they fit. Insert saved parts, then mate them to make them move.'}</p>
+              : activeDocument.id === layoutId ? 'Layout tools are coming: drawing links and joints first is not built yet. For now, bring parts in and mate them to make them move.'
+                : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move.`}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
                 if (queueOpen) focusReview();
                 else { reviewNext.current = true; setQueueOpen(true); }
               }}>Review part tree</button>
-                : briefed && !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+                : started && !systemTreeProblem(started) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
               <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
-              {briefed && <button type="button" onClick={() => documents.create('part')}>New part</button>}
+              {started && <button type="button" onClick={() => documents.create('part')}>New part</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
-              {briefed && <button type="button" onClick={() => setProposing(true)}>Propose…</button>}
+              {started && <button type="button" onClick={() => setProposing(true)}>Propose…</button>}
             </div>
           </>}
         </section>}
@@ -1451,8 +1491,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {studyOpen && <StudyPanel key={`${activeDocument?.id}:${modeling.studying!.instanceId}`} modeling={modeling} documents={documents}
         instanceId={modeling.studying!.instanceId} locked={sketching} onClose={closeStudy}
         solver={solver} display={displayOf} onDisplay={setDisplay} onRecommend={sketching ? undefined : recommendFabrication}
-        required={required} onRequired={charter ? value => projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
-          current => current && withRequiredSafetyFactor(current, value)) : undefined}
+        required={required} onRequired={canSetProject ? value => projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
+          current => withRequiredSafetyFactor(current ?? newCharter('', 'typed'), value)) : undefined}
         onReview={proposalId => { reviewNext.current = proposalId; setQueueOpen(true); }} />}
       {setupPart && <ProcessPanel key={setupPart.id} modeling={modeling} documents={documents} part={setupPart} profiles={machineProfiles} locked={sketching}
         context={{ documents: projectWide, facesOf: modeling.facesOf, solved: solvedRun, shared: sharedDirectory }}
@@ -1466,12 +1506,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
       {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
-        safetyFactor={safetyFactor} canSetSafetyFactor={Boolean(projects.active && charter)}
+        safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject}
         budget={statedBudget ? { ...statedBudget, rate: budgetRateFor(charter, statedBudget.currency) } : null}
         onBudgetRate={rate => statedBudget && void projects.changeCharter(id, 'Budget rate', rate === null ? `The rate for ${statedBudget.currency} was cleared.` : `1 ${statedBudget.currency} is now ${rate} US dollars in this project.`,
-          current => current && withBudgetRate(current, statedBudget.currency, rate))}
+          current => withBudgetRate(current ?? newCharter('', 'typed'), statedBudget.currency, rate))}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
-          current => current && withRequiredSafetyFactor(current, value))}
+          current => withRequiredSafetyFactor(current ?? newCharter('', 'typed'), value))}
         onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
@@ -1498,7 +1538,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <UpgradeDialog dialog={upgradeDialog} updates={library.updates} onUpgrade={library.upgrade} />
     <dialog ref={designDialog} className="precision-dialog" aria-labelledby="design-title" onClose={() => setDesigning(false)}>
       <h2 id="design-title">New design</h2>
-      {designing && frontDoor}
+      {designing && startChoices}
       <div className="dialog-actions">
         <button type="button" className="dialog-cancel" onClick={() => designDialog.current?.close()}>Cancel</button>
       </div>

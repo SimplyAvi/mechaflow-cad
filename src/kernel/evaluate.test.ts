@@ -16,7 +16,7 @@ import { profileOf } from '../precision/sketchGeometry';
 import { evaluatePart } from './evaluate';
 import { edgeKey, faceKey, toFaceUV } from './references';
 import { kernelPart, type KernelEdge, type KernelFace, type KernelSolid } from './types';
-import { featureFrom } from '../precision/useFeatureEditor';
+import { featureFrom } from '../precision/featureDraft';
 import { edgeDistance } from '../precision/useFeatureEditor';
 
 let kernel: OcctKernel;
@@ -381,7 +381,7 @@ describe('stable names across a parameter edit', () => {
     const hole = positioned.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
     const saved = putModifier(positioned, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
     const savedHole = saved.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
-    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: false }, saved, 'mm');
+    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: false }, saved, 'mm', new Map());
     expect(moved.metadata.holePosition).toBeUndefined();
     const rebuilt = solidOf(putModifier(saved, moved));
     expect(rebuilt.edges.some(item => near(item.midpoint, [40, 20, 10]))).toBe(true);

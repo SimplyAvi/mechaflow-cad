@@ -64,17 +64,27 @@ Open the page again after a crash, a reload or a closed tab and, when a copy hol
 
 The leave-page warning stays only while autosave is off or has failed, plus the moment between a change and its copy. Switching to another project copies its unsaved work as it leaves, so it does not hold the page back either.
 
+## Starting a design
+
+The start screen, and **New design…**, offer three equal ways to start. None asks a question first, and none needs a project purpose.
+
+- **Sketch a part** opens a new part with its sketch waiting for a plane.
+- **Lay out a machine** opens an empty assembly. Drawing links and joints first is not built yet, and the empty assembly says so.
+- **Use a starter** lists the built-in kinds (arms, hands, cars). Choosing one records what it assumes as requirements and proposes a part plan; nothing is added until it is accepted.
+
+Under them, **What are you building?** is an extra: a sentence is read into requirements and a suggested starter. Design type and kind are optional, and each list ends in **Something else**, which starts a blank design with no part plan. Any assembly takes a requirement of your own under **Add a requirement**: a name, a value and an optional unit. It is recorded as yours, and Undo takes it back.
+
 ## Project charter
 
-A project says what it is for in one sentence. Creating a project requires it, typed or spoken through the browser's speech recognition. A project from before charters opens as usual, with a quiet **Add a purpose** button beside the project switcher. The sentence is shown there and in the switcher, and editing it can be undone.
+A project may say what it is for in a sentence. It is optional: a project starts with a name alone, and the sentence is added or changed later with the button beside the project switcher, typed or spoken through the browser's speech recognition. The sentence is shown there and in the switcher, and editing it can be undone.
 
-![A new project asks for its purpose](screenshots/charter-new-project.png)
+![A new project can say what it is for](screenshots/charter-new-project.png)
 
 The sentence is read, by rule, into suggestions: the design template (the intent front door's classification), requirements including a budget, fabrication process, region, and standards to check. They wait in the **Project charter** section of the Proposals panel, and each is accepted, edited or rejected there. Only accepted ones count, except that the sentence's own statement that the thing is 3D printed is applied to parts, as is the **I will 3D print every part I make** box (`printEverything` in the manifest); see [fabrication](fabrication.md#not-decided-until-you-or-the-analysis-say). Accepted suggestions are what a new design in the project starts from, where its own sentence does not say otherwise. Accepted standards are recorded on the charter. They are pointers to check, not a compliance claim.
 
 ### Required safety factor
 
-A project holds all its parts to one safety factor, kept in the charter (`requiredSafetyFactor` in the manifest, 1 to 100, absent meaning the default of **2**). It is changed in the **Required safety factor** box of the study panel, with undo, and travels with the project in a bundle. A solver result is judged against it: the safety factor view's bands and the one-line verdict follow it (see [part solver](part-solver.md)). The value is read with `requiredSafetyFactorOf(charter)` in `src/workspace/charter.ts`. Screw and motor checks still read their own (`DEFAULT_SAFETY_FACTOR`, 1.5, in `src/library/selection.ts`) until their tasks switch to it. A project with no purpose has no charter to keep it in, so the box is disabled there.
+A project holds all its parts to one safety factor, kept in the charter (`requiredSafetyFactor` in the manifest, 1 to 100, absent meaning the default of **2**). It is changed in the **Required safety factor** box of the study panel, with undo, and travels with the project in a bundle. A solver result is judged against it: the safety factor view's bands and the one-line verdict follow it (see [part solver](part-solver.md)). The value is read with `requiredSafetyFactorOf(charter)` in `src/workspace/charter.ts`. Screw and motor checks still read their own (`DEFAULT_SAFETY_FACTOR`, 1.5, in `src/library/selection.ts`) until their tasks switch to it. A project with no purpose keeps it in a charter whose purpose is empty.
 
 A project can also keep **one currency rate** for its budget (`budgetRate` in the manifest: a three-letter currency and the US dollars one unit of it is worth, as the user entered it, with no source or date because it is theirs). It is set in the **Budget rate** box of the Checks panel, which appears only when the stated budget is in a currency other than US dollars, and is used only for that currency: a rate for euros is not read against a budget in pounds. See [checks](checks.md).
 

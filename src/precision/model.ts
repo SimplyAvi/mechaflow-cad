@@ -11,9 +11,22 @@ export const planeFrames: Record<SketchPlane, { u: Vec3; v: Vec3; n: Vec3 }> = {
   XZ: { u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0] },
   YZ: { u: [0, 1, 0], v: [0, 0, 1], n: [1, 0, 0] },
 };
-export function planeMatrix(plane: SketchPlane): Matrix4 {
-  const f = planeFrames[plane];
-  return new Matrix4().makeBasis(new Vector3(...f.u), new Vector3(...f.v), new Vector3(...f.n));
+/** Where a sketch plane sits: its origin, the directions of U and V, and its normal, all in part coordinates. */
+export interface PlaneFrame {
+  origin: Vec3; u: Vec3; v: Vec3; n: Vec3;
+  /** Where the square that stands for the plane is centered, in its own U and V. Sketch coordinates still count from the origin. */
+  at?: [number, number];
+}
+/** How large a plane is drawn. */
+export const DATUM_SIZE_MM = 120;
+export const datumFrame = (plane: SketchPlane): PlaneFrame => ({ origin: [0, 0, 0], ...planeFrames[plane] });
+export const frameOf = (plane: SketchPlane | PlaneFrame): PlaneFrame => typeof plane === 'string' ? datumFrame(plane) : plane;
+export function planeMatrix({ origin, u, v, n }: PlaneFrame): Matrix4 {
+  return new Matrix4().makeBasis(new Vector3(...u), new Vector3(...v), new Vector3(...n)).setPosition(...origin);
+}
+/** The transform of the square drawn for a plane. */
+export function squareMatrix({ at = [0, 0], ...frame }: PlaneFrame): Matrix4 {
+  return planeMatrix(frame).multiply(new Matrix4().makeTranslation(at[0], at[1], 0));
 }
 export function animationProgress(from: number, to: number, elapsed: number, reduced: boolean): number {
   const t = reduced ? 1 : Math.min(1, Math.max(0, elapsed / 480));
@@ -32,7 +45,8 @@ export type PrimitiveFeature =
   | { kind: 'stack'; baseMm: number; sections: StackSection[] };
 /** A disposable document-to-scene projection, never a backend-v1 primitive. */
 export type SolidFeature = PrimitiveFeature
-  | { kind: 'profile-extrusion'; plane: SketchPlane; profile: ProfileOutline; depthMm: number }
+  // `plane` is a datum plane's name, or the frame of a plane of the user's own.
+  | { kind: 'profile-extrusion'; plane: SketchPlane | PlaneFrame; profile: ProfileOutline; depthMm: number }
   // An exact solid rebuilt by the geometry kernel; `revision` identifies its features.
   | { kind: 'mesh'; revision: string; solid: KernelSolid; history: FeatureHistory };
 export interface SolidPart {
@@ -96,7 +110,7 @@ export function createGeometry(feature: SolidFeature): BufferGeometry {
     trace(shape, profile.points);
     shape.holes = profile.holes.map(hole => trace(new Path(), hole));
     // One closed, capped prism. Arcs use bounded chord samples, not a box surrogate.
-    return new ExtrudeGeometry(shape, { depth: feature.depthMm, steps: 1, bevelEnabled: false }).applyMatrix4(planeMatrix(feature.plane));
+    return new ExtrudeGeometry(shape, { depth: feature.depthMm, steps: 1, bevelEnabled: false }).applyMatrix4(planeMatrix(frameOf(feature.plane)));
   }
   if (feature.kind === 'mesh') {
     const geometry = new BufferGeometry();
@@ -110,7 +124,7 @@ export function createGeometry(feature: SolidFeature): BufferGeometry {
     assertPositive(...feature.size);
     const geometry = new BoxGeometry(...feature.size);
     // Exact rectangle extrusion, no bevel; first sketch corner is the local origin.
-    if (feature.kind === 'extrusion') geometry.translate(feature.size[0] / 2, feature.size[1] / 2, feature.size[2] / 2).applyMatrix4(planeMatrix(feature.plane));
+    if (feature.kind === 'extrusion') geometry.translate(feature.size[0] / 2, feature.size[1] / 2, feature.size[2] / 2).applyMatrix4(planeMatrix(datumFrame(feature.plane)));
     return geometry;
   }
   assertPositive(feature.radius, feature.length);

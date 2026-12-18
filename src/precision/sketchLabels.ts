@@ -1,7 +1,7 @@
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import type { ConstraintKind, SketchDimension, SketchFeature } from './documents';
-import type { SketchPlane, Vec3 } from './model';
+import type { PlaneFrame, SketchPlane, Vec3 } from './model';
 import type { UV } from './profile';
 import { arcAngles, elementKind, entityOf, onCurve, pointUv, radiusOf, refsOf, samples } from './sketchGeometry';
 import { joinedPoints } from './sketchDraft';
@@ -160,7 +160,7 @@ function draw(sketch: SketchFeature, dimension: SketchDimension, placed: UV | nu
 
 /** One dimension drawn on `plane`. `at`, a point of the plane, overrides its placement:
  * a dimension not yet placed follows the pointer this way. */
-export function sketchLabel(plane: SketchPlane, sketch: SketchFeature, dimension: SketchDimension, units: AuthoringUnit, state: DefinitionState, at?: UV): SketchLabel {
+export function sketchLabel(plane: SketchPlane | PlaneFrame, sketch: SketchFeature, dimension: SketchDimension, units: AuthoringUnit, state: DefinitionState, at?: UV): SketchLabel {
   const placed = at ? minus(at, dimensionOrigin(sketch, dimension)) : placementOf(sketch, dimension.id);
   const drawn = draw(sketch, dimension, placed, frame(sketch));
   const world = (uv: UV): Vec3 => planePoint(plane, uv[0], uv[1]).toArray();
@@ -171,13 +171,13 @@ export function sketchLabel(plane: SketchPlane, sketch: SketchFeature, dimension
   };
 }
 
-export function sketchLabels(plane: SketchPlane, sketch: SketchFeature, units: AuthoringUnit, analysis: SketchAnalysis | null): SketchLabel[] {
+export function sketchLabels(plane: SketchPlane | PlaneFrame, sketch: SketchFeature, units: AuthoringUnit, analysis: SketchAnalysis | null): SketchLabel[] {
   const over = new Set([...analysis?.conflicting ?? [], ...analysis?.redundant ?? []]);
   return sketch.dimensions.map(dimension => sketchLabel(plane, sketch, dimension, units, over.has(dimension.id) ? 'over' : 'full'));
 }
 
 /** Where each constraint's mark goes: beside the middle of a curve it names, or on its point. */
-export function relationMarks(plane: SketchPlane, sketch: SketchFeature): RelationMark[] {
+export function relationMarks(plane: SketchPlane | PlaneFrame, sketch: SketchFeature): RelationMark[] {
   const middleOf = (ref: string): UV => {
     const entity = entityOf(sketch, ref);
     if (!entity) return pointUv(sketch, ref);

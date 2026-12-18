@@ -697,6 +697,24 @@ def test_an_invalid_pinion_coupling_or_grasp_point_is_rejected(case: dict[str, A
         read_document(patched(saved, _resolved(saved, case["set"])))
 
 
+def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_without_them() -> None:
+    saved = load("referenced.mfpart.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    kinds = {feature["kind"] for feature in saved["document"]["features"]}
+    assert {"plane", "pattern", "thread"} <= kinds
+
+    earlier = copy.deepcopy(load("featured.mfpart.json"))
+    earlier["schema_version"] = "2.26"
+    assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
+def test_invalid_planes_patterns_and_threads_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("referenced.mfpart.json"), case["set"]))
+
+
 def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> None:
     """docs/document-schema.md says which versions are read and which is written; so does the reader."""
     import re
@@ -706,3 +724,26 @@ def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> Non
     documented = re.findall(r"`([\d.]+)`", sentence.group(1))
     assert tuple(documented) == _READABLE_VERSIONS
     assert sentence.group(2) == DOCUMENT_SCHEMA_VERSION
+
+
+def test_a_brief_may_record_requirements_with_nothing_said_and_a_2_27_document_opens_at_2_28() -> None:
+    saved = load("full.mfassembly.json")
+    brief = {
+        "statement": "",
+        "templateId": None,
+        "requirements": [{"id": "custom:waterproof depth", "label": "Waterproof depth", "value": 2, "unit": "m", "provenance": "user-stated"}],
+    }
+    saved["document"]["brief"] = brief
+    saved["document"].pop("referenceLinks", None)
+    for node in saved["document"].get("nodes", []):
+        if node.get("origin"):
+            node["origin"]["requirementIds"] = []
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+    earlier = copy.deepcopy(saved)
+    earlier["schema_version"] = "2.27"
+    assert dump_document(read_document(earlier)) == saved
+    assert saved["schema_version"] == "2.28"
+    with pytest.raises(ValueError):
+        read_document(patched(saved, {"document.brief.statement": "   "}))

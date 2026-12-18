@@ -48,8 +48,6 @@ export interface DomainSpec {
   id: string;
   label: string;
   question: string;
-  /** Said when the design is asked for before the question is answered. */
-  unanswered: string;
   /** Which of the fields that belong to one sort of design this one reads. */
   reads: NonNullable<FieldSpec['only']>;
   cues: RegExp;
@@ -64,7 +62,6 @@ export const domains: readonly DomainSpec[] = [
     id: 'arm',
     label: 'Robot arm',
     question: 'What kind of arm?',
-    unanswered: 'Choose what kind of arm first.',
     reads: 'manipulator',
     cues: /\b((fore)?arms?|manipulator|scara|pick[- ](and|&|n)[- ]place)\b/i,
     kinds: [
@@ -92,7 +89,6 @@ export const domains: readonly DomainSpec[] = [
     id: 'hand',
     label: 'Hand',
     question: 'What kind of hand?',
-    unanswered: 'Choose what kind of hand first.',
     reads: 'manipulator',
     // Not "hand-built" or "by hand", which say how something is made.
     cues: /(?<!\bby |\bon )\b(hand(?![-\w])|hands\b|fingers?|thumb|gripper)\b/i,
@@ -121,7 +117,6 @@ export const domains: readonly DomainSpec[] = [
     id: 'vehicle',
     label: 'Car',
     question: 'What kind of car?',
-    unanswered: 'Choose what kind of car first.',
     reads: 'vehicle',
     cues: /\b(cars?|vehicles?|automobiles?|roadster|sedan|saloon|hatchback|coupe|go[- ]?kart)\b/i,
     kinds: [

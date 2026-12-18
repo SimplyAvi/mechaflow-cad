@@ -277,6 +277,13 @@ describe('scene controller', () => {
     expect(arcPoints).toHaveLength(3);
     const drawn = arcPoints.reduce((draft, point) => addPoint(draft, point, 'arc'), newDraft(sketch));
     expect(drawn.sketch.entities.filter(entity => entity.kind === 'arc')).toHaveLength(1);
+    // A polygon drags from its center to a corner, like the other tools.
+    w.events.onSketchPoint.mockClear();
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: { tool: 'polygon', anchors: [] }, tool: 'polygon' });
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...arcStart, button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...arcEnd, buttons: 1 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointerup', { ...arcEnd, button: 0 }));
+    expect(w.events.onSketchPoint).toHaveBeenCalledTimes(2);
     w.events.onSelect.mockClear();
     w.press('Escape');
     w.press(']');

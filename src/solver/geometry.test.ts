@@ -70,6 +70,6 @@ describe('solver geometry', () => {
   it('refuses a part that does not rebuild, and a face that is gone', () => {
     const evaluation = evaluatePart(kernel, parts.cantilever, { brep: true });
     expect(() => solveGeometry(evaluation, ['extrude/nowhere'])).toThrow('no longer on the part');
-    expect(() => solveGeometry({ solid: evaluation.solid, failure: { featureId: 'x', message: 'Broken.' }, brep: evaluation.brep }, [])).toThrow('does not rebuild');
+    expect(() => solveGeometry({ solid: evaluation.solid, failure: { featureId: 'x', message: 'Broken.' }, brep: evaluation.brep, planes: {} }, [])).toThrow('does not rebuild');
   });
 });
