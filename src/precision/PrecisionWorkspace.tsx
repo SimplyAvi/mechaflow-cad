@@ -604,7 +604,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     scene.current?.setJoint(JSON.parse(jointKey));
   }, [jointKey]);
 
-  // While a mate is being made, clicks choose faces and holes, and the first one stays marked.
+  // While a mate is being made, clicks choose faces, holes and edges, and the first one stays marked.
   const showMatePick = useEffectEvent(() => scene.current?.setMatePicking(assembling.matePick));
   const matePick = assembling.matePick;
   const matePickKey = matePick === undefined ? 'off' : matePick ? targetKey(matePick) : 'on';

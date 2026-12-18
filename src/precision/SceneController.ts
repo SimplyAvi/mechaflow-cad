@@ -41,9 +41,9 @@ const HIGHLIGHT = '#e09a2b';
 /** The fill of the parts that move together with the one looked at. */
 const RELATED = '#9a83e6';
 const THREAD_LINE = '#17202b';
-/** How close, on screen, a dragged face or hole must come to another for them to snap. */
+/** How close, on screen, a dragged face or hole must come to another for them to snap without the pointer being over it. */
 const SNAP_PIXELS = 16;
-/** What marks a face or hole while mating: about to mate, under the pointer, or already chosen. */
+/** What marks a face, hole or edge while mating: about to mate, under the pointer, or already chosen. */
 const MATE_TONES = { snap: '#17a673', hover: '#2f7fd8', picked: '#e09a2b' } as const;
 export type MateTone = keyof typeof MATE_TONES;
 
@@ -187,9 +187,9 @@ export class SceneController {
   private drag: ({ id: string; start: Point; active: boolean } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
   )) | null = null;
-  /** Faces and holes of each displayed solid, found when first needed. */
+  /** Faces, holes and edges of each displayed solid, found when first needed. */
   private targets = new WeakMap<BufferGeometry, LocalTarget[]>();
-  /** Set while faces and holes are being clicked to mate: the one already chosen, if any. */
+  /** Set while faces, holes and edges are being clicked to mate: the one already chosen, if any. */
   private matePick: { first: Target | null } | null = null;
   private mateHover: Target | null = null;
   private mateSnap: Candidate | null = null;
@@ -1032,7 +1032,7 @@ export class SceneController {
     return !ray.intersectObjects(meshes, false).some(other => other.distance < depth - 0.1);
   }
 
-  /** Choose faces and holes by clicking them, or stop. `first` is the one already chosen. */
+  /** Choose faces, holes and edges by clicking them, or stop. `first` is the one already chosen. */
   setMatePicking(first: Target | null | undefined): void {
     this.matePick = first === undefined ? null : { first };
     if (!this.matePick) this.mateHover = null;

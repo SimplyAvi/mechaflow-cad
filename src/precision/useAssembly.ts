@@ -142,7 +142,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   /** The range while its stops are still being dragged. */
   const stopping = range && range.stops.length < 2 ? range : null;
   const [mating, setMating] = useState<{ movingId?: string } | null>(null);
-  // The face or hole already clicked while mating, for the assembly it was clicked in.
+  // The face, hole or edge already clicked while mating, for the assembly it was clicked in.
   const [chosen, setChosen] = useState<{ target: Target; base: AssemblyDocument } | null>(null);
   const firstPick = chosen && chosen.base === assembly && mating ? chosen.target : null;
   const carrying = useRef<string | null>(null);
@@ -286,7 +286,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       selectMate(mateId);
     },
     cancelRange() { setRanging(null); setPending(null); },
-    /** Faces and holes are being clicked to mate: the one chosen first, or null before any. Undefined when not mating. */
+    /** Faces, holes and edges are being clicked to mate: the one chosen first, or null before any. Undefined when not mating. */
     matePick: mating ? firstPick : undefined,
     /** Where a dragged part would mate if it were let go now, said in a line. */
     snapping: preview?.snap?.text ?? null,
