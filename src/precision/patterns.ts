@@ -1,6 +1,6 @@
 /* Where the copies of a mirror or pattern go. The kernel builds them and the panel previews
  * them from the same matrices, so what is shown is what is made. */
-import type { EdgeReference, FaceReference, PatternLayout, PlaneBase, WorldAxis } from './documents';
+import type { EdgeReference, FaceReference, PartFeature, PatternLayout, PlaneBase, WorldAxis } from './documents';
 import type { PlaneFrame, Vec3 } from './model';
 
 /** A rigid move or mirror as a 3x4 row-major matrix, millimetres. */
@@ -13,6 +13,27 @@ export interface PatternReferences {
   mirrorPlane: (about: PlaneBase) => PlaneFrame | null;
 }
 export const MAX_COPIES = 200;
+
+/** How many copies a layout makes of each thing it copies, the original left out. */
+export const copiesOf = (layout: PatternLayout): number =>
+  layout.kind === 'mirror' ? 1 : layout.kind === 'circular' ? layout.count - 1 : layout.count * (layout.second?.count ?? 1) - 1;
+
+/** How many cut and hole bodies copying these features copies: a pattern brings what it copies and
+ * every copy of it, and a body reached twice is copied once. */
+export function toolCount(features: readonly PartFeature[], sources: readonly string[]): number {
+  const keys = (ids: readonly string[]): Set<string> => new Set(ids.flatMap(id => {
+    const feature = features.find(item => item.id === id);
+    if (feature?.kind !== 'pattern') return [id];
+    const inner = [...keys(feature.sources)];
+    return [...inner, ...Array.from({ length: copiesOf(feature.layout) }, (_, i) => inner.map(key => `${key}@${i + 1}.${feature.id}`)).flat()];
+  }));
+  return keys(sources).size;
+}
+
+/** Throws when a pattern of `tools` bodies would make more copies than a part can carry. */
+export function checkCopies(tools: number, copies: number): void {
+  if (tools * copies > MAX_COPIES) throw Error(`A pattern makes at most ${MAX_COPIES} copies in all, and this one makes ${tools * copies}. Copy fewer features or lower the count.`);
+}
 
 const axes: Record<WorldAxis, Vec3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 

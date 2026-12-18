@@ -10,7 +10,7 @@ import type {
 import type { PlaneFrame, Vec3 } from './model';
 import { featureName, openSketch } from './partAuthoring';
 import { baseFeature, solidExtent } from './partSolid';
-import { edgeDirection } from './patterns';
+import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
 import { fittingThreads, threadSize } from './threads';
 
 export type FeatureKind = ModifierFeature['kind'] | 'plane';
@@ -225,6 +225,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
       ...(draft.second ? { second: run(draft.along2, draft.spacing2, draft.count2, linear?.second?.spacingMm) } : {}),
     };
   }
+  checkCopies(toolCount(part.features, draft.sources), copiesOf(layout));
   return { ...base, kind: 'pattern', sources: draft.sources, layout };
 }
 

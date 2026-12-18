@@ -9,7 +9,8 @@ import {
   identity, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
   type Metadata, type PartDocument, type PartFeature, type Proposal, type SketchFeature, isStandardPart } from '../precision/documents';
-import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
+import type { Vec3 } from '../precision/model';
+import { framePoint, planeFramesOf } from '../precision/planes';
 import { profileEntities } from '../precision/sketchGeometry';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeSizes, tappingThread } from './holeSizes';
@@ -61,13 +62,11 @@ export function holesOf(part: PartDocument): Hole[] {
   const extrude = part.features.find((item): item is Extract<PartFeature, { kind: 'extrude' }> => item.kind === 'extrude');
   if (!extrude) return [];
   const sketch = (id: string) => part.features.find((item): item is SketchFeature => item.kind === 'sketch' && item.id === id)!;
-  // A sketch on a plane of the user's own is not read for holes.
-  const planeOf = (feature: SketchFeature): SketchPlane | undefined => part.datumPlanes.find(item => item.id === feature.planeId)?.plane;
-  const base = sketch(extrude.sketchId), plane = planeOf(base);
-  if (!plane) return [];
-  const { u, v, n } = planeFrames[plane];
+  const base = sketch(extrude.sketchId), frame = planeFramesOf(part).get(base.planeId);
+  if (!frame) return [];
+  const { n } = frame;
   const depth = extrude.depthMm;
-  const onPlane = ([a, b]: [number, number]): Vec3 => plus(scaled(u, a), scaled(v, b));
+  const onPlane = ([a, b]: [number, number]): Vec3 => framePoint(frame, a, b);
   const holes: Hole[] = sketchCircles(base).map(circle => ({
     from: onPlane(circle.at), axis: n, lengthMm: depth, diameterMm: circle.diameterMm, ref: { kind: 'circle', sketchId: base.id, entityId: circle.entityId },
   }));
@@ -75,14 +74,14 @@ export function holesOf(part: PartDocument): Hole[] {
     if (feature.kind === 'cut') {
       const source = sketch(feature.sketchId), entities = profileEntities(source), [circle] = entities;
       // A cut is a round hole only when its profile is one circle.
-      if (planeOf(source) !== plane || entities.length !== 1 || circle.kind !== 'circle') continue;
+      if (source.planeId !== base.planeId || entities.length !== 1 || circle.kind !== 'circle') continue;
       const center = source.points.find(point => point.id === circle.center)!.uv;
       holes.push({ from: onPlane(center), axis: n, lengthMm: Math.min(depth, feature.depthMm ?? depth), diameterMm: circle.radius * 2, ref: { kind: 'cut', featureId: feature.id } });
     }
     if (feature.kind === 'hole' && feature.face.featureId === extrude.id && (feature.face.face === 'start' || feature.face.face === 'end')) {
       const top = feature.face.face === 'end';
       const normal = scaled(n, top ? 1 : -1);
-      const center = fromFaceUV(feature.at, normal, scaled(n, top ? depth : 0));
+      const center = fromFaceUV(feature.at, normal, framePoint(frame, 0, 0, top ? depth : 0));
       const lengthMm = Math.min(depth, feature.depthMm ?? depth);
       // Stored from its low end along the plane normal, whichever cap it starts on.
       holes.push({ from: top ? plus(center, scaled(n, -lengthMm)) : center, axis: n, lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id } });

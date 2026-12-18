@@ -3,12 +3,15 @@
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import referenced from '../../tests/fixtures/documents/referenced.mfpart.json';
+import { holesOf } from '../library/fasteners';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type ModifierFeature, type PartDocument, type PatternLayout, type PlaneDefinition } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import { extrudeSketch, featureName, putModifier, removeModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, finishSketch, newDraft, newSketch, type DrawTool, type PolygonShape } from '../precision/sketchDraft';
+import { toolCount } from '../precision/patterns';
 import { normalFrame } from '../precision/planes';
+import { portFrame } from '../precision/portFrames';
 import { loadSketchSolver } from '../precision/sketchSolver';
 import { fittingThreads, tapDrillMm, threadFits, threadSize, threadSizes } from '../precision/threads';
 import { evaluatePart } from './evaluate';
@@ -119,6 +122,21 @@ describe('planes of the user’s own', () => {
     expect(() => removeModifier(sketched, 'plane')).toThrow(/Remove .* first: it is built on Plane 1/);
     expect(removeModifier(raised, 'plane').features).toEqual(part.features);
   });
+
+  it('finds the holes and caps of a part extruded from a plane of its own', () => {
+    const base = newPart('Raised plate');
+    const raised = plane(base, { kind: 'offset', from: { kind: 'plane', planeId: datum(base, 'XY') }, offsetMm: 10 });
+    const sketched = finishSketch(raised, drawn('plane', [[0, 0], [80, 40]], 'rectangle').sketch);
+    const extruded = extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+    const top = faceAlong(solidOf(extruded), [0, 0, 1]).ref;
+    expect(top.face).toBe('end');
+    const part = add(extruded, 'hole', { face: top, at: [10, 10], diameterMm: 4, depthMm: null }, 'hole');
+    // The plate spans z = 10 to 20, so the hole runs up from (10, 10, 10).
+    expect(holesOf(part)).toEqual([{ from: [10, 10, 10], axis: [0, 0, 1], lengthMm: 10, diameterMm: 4, ref: { kind: 'hole', featureId: 'hole' } }]);
+    const port = { id: 'port', name: 'Port', kind: 'electrical' as const, pins: [], face: top, frame: { originMm: [20, 20, 20] as Vec3, zAxis: [0, 0, 1] as Vec3, xAxis: [1, 0, 0] as Vec3 } };
+    const taller = { ...part, features: part.features.map(item => item.kind === 'extrude' ? { ...item, depthMm: 15 } : item) };
+    expect(portFrame(taller, port)).toMatchObject({ originMm: [20, 20, 25], zAxis: [0, 0, 1] });
+  });
 });
 
 describe('mirrors and patterns', () => {
@@ -175,6 +193,15 @@ describe('mirrors and patterns', () => {
     const made = pattern(drilled(), { kind: 'linear', along: 'x', spacingMm: 30, count: 3 });
     const wider = { ...made, features: made.features.map(item => item.id === 'hole' && item.kind === 'hole' ? { ...item, diameterMm: 6 } : item) };
     expect(solidOf(wider).volumeMm3).toBeCloseTo(32000 - 3 * circle(6) * 10, 4);
+  });
+
+  it('refuses a pattern of a pattern that would make more than 200 copies in all', () => {
+    const row = pattern(drilled(), { kind: 'linear', along: 'x', spacingMm: 6, count: 10 });
+    // The row is its hole and nine copies, however the hole is chosen.
+    expect(toolCount(row.features, ['pattern'])).toBe(10);
+    expect(toolCount(row.features, ['hole', 'pattern'])).toBe(10);
+    const grid = pattern(row, { kind: 'linear', along: 'y', spacingMm: 1, count: 22 }, ['pattern'], 'grid');
+    expect(evaluate(grid).failure).toEqual({ featureId: 'grid', message: 'A pattern makes at most 200 copies in all, and this one makes 210. Copy fewer features or lower the count.' });
   });
 
   it('refuses a copy that removes nothing, and keeps what is copied', () => {

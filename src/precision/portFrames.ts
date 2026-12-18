@@ -1,10 +1,11 @@
 /* Where a port is on its part. A port bound to a named face of an extrusion follows that
  * face when the part is resized; any other keeps the frame it was saved with. No kernel
  * here: an extrusion's caps and straight walls are known from its sketch. */
-import { faceAxes, fromFaceUV } from '../kernel/references';
+import { faceAxes, fromFaceUV, unsplit } from '../kernel/references';
 import type { KernelFace } from '../kernel/types';
 import type { FaceReference, Frame, PartDocument, Port } from './documents';
-import { planeFrames, type Vec3 } from './model';
+import type { Vec3 } from './model';
+import { framePoint, planeFramesOf } from './planes';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 
@@ -21,13 +22,13 @@ export function facePlane(part: PartDocument, face: FaceReference): FacePlane | 
   if (feature?.kind !== 'extrude') return null;
   const sketch = part.features.find(item => item.id === feature.sketchId);
   if (sketch?.kind !== 'sketch') return null;
-  const plane = part.datumPlanes.find(item => item.id === sketch.planeId);
-  if (!plane) return null;
-  const { u, v, n } = planeFrames[plane.plane];
+  const frame = planeFramesOf(part).get(sketch.planeId);
+  if (!frame) return null;
+  const { u, v, n } = frame;
   // A face split by a later cut is named `end#1`; its pieces share the plane.
-  const name = face.face.replace(/#\d+$/, '');
-  if (name === 'start') return { point: [0, 0, 0], normal: tidyVec([-n[0], -n[1], -n[2]]) };
-  if (name === 'end') return { point: tidyVec(combine(n, n, feature.depthMm, 0)), normal: n };
+  const name = unsplit(face.face);
+  if (name === 'start') return { point: tidyVec(frame.origin), normal: tidyVec([-n[0], -n[1], -n[2]]) };
+  if (name === 'end') return { point: tidyVec(framePoint(frame, 0, 0, feature.depthMm)), normal: n };
   if (!name.startsWith('side:')) return null;
   const outline = profileOf(sketch);
   const edge = outline.entities.find(item => item.id === name.slice('side:'.length));
@@ -38,7 +39,7 @@ export function facePlane(part: PartDocument, face: FaceReference): FacePlane | 
   // Walking the loop counterclockwise, outward is to the right.
   const turn = area > 0 ? 1 : -1, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return {
-    point: tidyVec(combine(u, v, a[0], a[1])),
+    point: tidyVec(framePoint(frame, a[0], a[1])),
     normal: tidyVec(combine(u, v, turn * (b[1] - a[1]) / length, -turn * (b[0] - a[0]) / length)),
   };
 }

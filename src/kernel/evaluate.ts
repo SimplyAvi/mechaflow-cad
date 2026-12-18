@@ -8,13 +8,13 @@
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import type { EdgeReference, FaceReference, PartFeature, PlaneBase, PlanePoint, SketchFeature, ThreadFeature } from '../precision/documents';
 import { type PlaneFrame, type Vec3 } from '../precision/model';
-import { edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
+import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
 import { datumFrames, framePoint, normalFrame, offsetFrame, pointsFrame } from '../precision/planes';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV } from './references';
+import { edgeKey, faceKey, fromFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -333,7 +333,7 @@ function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: 
   return part.features.slice(0, built).flatMap(feature => {
     if (feature.kind !== 'thread') return [];
     // A face a later feature split keeps the name, with a number.
-    const pieces = solid.names.flatMap((name, i) => name.featureId === feature.face.featureId && name.face.replace(/#\d+$/, '') === feature.face.face.replace(/#\d+$/, '') ? [i] : []);
+    const pieces = solid.names.flatMap((name, i) => name.featureId === feature.face.featureId && unsplit(name.face) === unsplit(feature.face.face) ? [i] : []);
     const cylinders = pieces.flatMap(i => cylinderOf(kernel, handles[i]) ?? []);
     if (!cylinders.length) return [];
     const [first] = cylinders;
@@ -381,6 +381,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     }).map(tool => [faceKey(tool.names[0]), tool])).values()];
     const transforms = patternTransforms(feature.layout, references(kernel, build, solid));
     const tools = originals(solid, diagonal(kernel, solid.shape));
+    checkCopies(tools.length, transforms.length);
     const copies = transforms.flatMap((matrix, i) => tools.map(tool => copyOf(kernel, tool, matrix, feature.id, i + 1)));
     const next = copies.reduce((current, copy, i) => removeMaterial(kernel, current, copy, feature.id,
       `Copy ${Math.floor(i / tools.length) + 1} removes nothing: it lands off the solid or on material already removed. ${feature.layout.kind === 'mirror' ? 'Choose another mirror plane.' : 'Change the spacing, angle or count.'}`), solid);

@@ -7,7 +7,7 @@
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
 import { lengthFromMm } from '../lib/visualAuthoring';
-import { faceKey } from '../kernel/references';
+import { faceKey, unsplit } from '../kernel/references';
 import type { DrawingAxis, DrawingSetup, PartFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { AuthoringUnit } from '../types';
@@ -131,7 +131,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
 
   // A thread is called out by its designation, in place of the diameter it was drilled or turned at.
   const threads = features.filter(feature => feature.kind === 'thread');
-  const threadOf = (round: Round) => threads.find(thread => round.faces.includes(faceKey(thread.face)));
+  const threadOf = (round: Round) => threads.find(thread => round.faces.some(key => unsplit(key) === unsplit(faceKey(thread.face))));
   const threadName = (round: Round) => {
     const thread = threadOf(round);
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
