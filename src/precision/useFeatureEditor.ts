@@ -3,19 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { edgeKey, toFaceUV } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelPart } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
-import type { EdgeReference, FaceReference, ModifierFeature, PartDocument } from './documents';
-import { featureName, openSketch, putModifier, removeModifier } from './partAuthoring';
+import type { EdgeReference, FaceReference, ModifierFeature, PartDocument, RevolveFeature } from './documents';
+import { featureName, openSketch, putBoss, putModifier, removeFeature } from './partAuthoring';
 import type { Documents } from './useDocuments';
 import type { Kernel } from './useKernel';
 
-/** A cut, hole, fillet or chamfer being defined. Values are typed text in display units. */
+/** A revolve, cut, hole, fillet or chamfer being defined. Values are typed text in display
+ * units, and an angle in degrees. */
 export type FeatureDraft = { id: string | null } & (
+  | { kind: 'revolve'; sketchId: string; axisId: string; angle: string }
   | { kind: 'cut'; through: boolean; depth: string }
   | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string }
   | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
 );
 export type ModifierKind = ModifierFeature['kind'];
-export const featureVerbs: Record<ModifierKind, { title: string; create: string; done: string }> = {
+export type DraftKind = FeatureDraft['kind'];
+export const featureVerbs: Record<DraftKind, { title: string; create: string; done: string }> = {
+  revolve: { title: 'Revolve', create: 'Create revolve', done: 'Revolved' },
   cut: { title: 'Cut', create: 'Create cut', done: 'Cut made' },
   hole: { title: 'Hole', create: 'Create hole', done: 'Hole made' },
   fillet: { title: 'Fillet', create: 'Create fillet', done: 'Edges filleted' },
@@ -46,9 +50,16 @@ function draftOf(kind: ModifierKind, feature: ModifierFeature | undefined, units
 }
 
 /** The feature a complete draft describes. Throws what is still missing. */
-function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit): ModifierFeature {
-  const existing = part.features.find((feature): feature is ModifierFeature => feature.id === draft.id);
-  const base = { id: draft.id ?? crypto.randomUUID(), name: existing?.name ?? featureName(part, draft.kind), metadata: existing?.metadata ?? {} };
+function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit): ModifierFeature | RevolveFeature {
+  const made = part.features.find(feature => feature.id === draft.id);
+  const base = { id: draft.id ?? crypto.randomUUID(), name: made?.name ?? featureName(part, draft.kind), metadata: made && 'metadata' in made ? made.metadata : {} };
+  if (draft.kind === 'revolve') {
+    const angleDeg = draft.angle.trim() ? Number(draft.angle) : NaN;
+    if (!draft.axisId) throw Error('Choose the line to turn about.');
+    if (!(angleDeg >= 1 && angleDeg <= 360)) throw Error('Enter an angle from 1 to 360 degrees.');
+    return { ...base, kind: 'revolve', sketchId: draft.sketchId, axisId: draft.axisId, angleDeg };
+  }
+  const existing = made as ModifierFeature | undefined;
   // A value left as it was shown stays the stored number, whatever the display rounded it to.
   const positive = (value: string, what: string, original?: number) => {
     const result = millimetres(value, units, original);
@@ -73,7 +84,7 @@ function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUn
     : { ...base, kind: 'chamfer', edges: draft.edges, distanceMm: positive(draft.size, 'a distance', existing?.kind === 'chamfer' ? existing.distanceMm : undefined) };
 }
 
-/** State and rules for the cut, hole, fillet and chamfer panels. A feature is
+/** State and rules for the revolve, cut, hole, fillet and chamfer panels. A feature is
  * applied only after the kernel has built it and checked the result. */
 export function useFeatureEditor(documents: Documents, part: PartDocument | undefined, units: AuthoringUnit) {
   const [draft, setDraft] = useState<FeatureDraft | null>(null);
@@ -91,17 +102,51 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     setChecking(false);
   }
 
-  const change = (patch: Partial<Record<'through', boolean> & Record<'depth' | 'u' | 'v' | 'diameter' | 'size', string>>) => {
+  const change = (patch: Partial<Record<'through', boolean> & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'angle', string>>) => {
     setDraft(current => current && { ...current, ...patch } as FeatureDraft);
     setProblem('');
   };
 
-  const close = () => { setDraft(null); setProblem(''); setChecking(false); };
+  // A kernel answer is only good while the panel that asked is still the one open.
+  const asked = useRef(0);
+  const close = () => { asked.current++; setDraft(null); setProblem(''); setChecking(false); };
+
+  /** Apply `candidate` once the kernel has built it up to the feature being made. */
+  const commit = async (kernel: Kernel, candidate: PartDocument, featureId: string, label: string, done: string): Promise<boolean> => {
+    const asking = ++asked.current;
+    const stale = () => asking !== asked.current || latest.current.part !== part;
+    try {
+      setChecking(true);
+      setProblem('');
+      const { failure } = await kernel.check(kernelPart(candidate));
+      if (stale()) return false;
+      const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
+      if (failure && failedAt <= candidate.features.findIndex(item => item.id === featureId)) {
+        setProblem(failure.message);
+        setChecking(false);
+        return false;
+      }
+      latest.current.documents.apply(candidate, label, failure ? `${done.replace(/ Save the part to keep it\.$/, '')} ${candidate.features[failedAt].name} no longer rebuilds.` : done);
+      close();
+      return true;
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+      setChecking(false);
+      return false;
+    }
+  };
 
   return {
-    draft, problem, checking, change, close,
+    draft, problem, checking, change, close, commit,
     setProblem,
+    openRevolve(next: Extract<FeatureDraft, { kind: 'revolve' }>) {
+      asked.current++;
+      setDraft(next);
+      setProblem('');
+      setChecking(false);
+    },
     open(kind: ModifierKind, featureId: string | null = null) {
+      asked.current++;
       const feature = part?.features.find((item): item is ModifierFeature => item.id === featureId);
       setDraft(draftOf(kind, feature, units));
       setProblem('');
@@ -129,24 +174,10 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       if (!part || !draft || checking) return null;
       try {
         const feature = featureFrom(draft, part, units);
-        const candidate = putModifier(part, feature);
-        setChecking(true);
-        setProblem('');
-        const { failure } = await kernel.check(kernelPart(candidate));
-        // The answer is only good for the part and the panel it was asked about.
-        if (latest.current.part !== part || !latest.current.draft) return null;
-        const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
-        if (failure && failedAt <= candidate.features.findIndex(item => item.id === feature.id)) {
-          setProblem(failure.message);
-          setChecking(false);
-          return null;
-        }
+        const candidate = feature.kind === 'revolve' ? putBoss(part, feature) : putModifier(part, feature);
         const done = draft.id ? `${feature.name} updated` : featureVerbs[feature.kind].done;
-        latest.current.documents.apply(candidate, draft.id ? `Edit ${feature.name}` : featureVerbs[feature.kind].title, failure
-          ? `${done}. ${candidate.features[failedAt].name} no longer rebuilds.`
-          : `${done}. Save the part to keep it.`);
-        close();
-        return feature.id;
+        const applied = await commit(kernel, candidate, feature.id, draft.id ? `Edit ${feature.name}` : featureVerbs[feature.kind].title, `${done}. Save the part to keep it.`);
+        return applied ? feature.id : null;
       } catch (cause) {
         setProblem(cause instanceof Error ? cause.message : String(cause));
         setChecking(false);
@@ -157,7 +188,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       if (!part) return false;
       try {
         const name = part.features.find(item => item.id === featureId)?.name ?? 'Feature';
-        documents.apply(removeModifier(part, featureId), `Remove ${name}`, `${name} removed.`);
+        documents.apply(removeFeature(part, featureId), `Remove ${name}`, `${name} removed.`);
         close();
         return true;
       } catch (cause) {

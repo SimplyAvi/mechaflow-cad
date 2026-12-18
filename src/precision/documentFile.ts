@@ -1,5 +1,5 @@
 import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, MachineProfile, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, isStandardPart, resolvePart } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -34,7 +34,8 @@ function json(value: unknown, depth = 0): void {
   Object.values(value as object).forEach(v => json(v, depth + 1));
 }
 function sketch(value: SketchFeature, planeIds: Set<string>): void {
-  if (!planeIds.has(value.planeId)) fail('Sketch has a missing datum plane.');
+  if ((value.planeId === null) === (value.face === undefined)) fail('A sketch is on one datum plane or on one face.');
+  if (value.planeId !== null && !planeIds.has(value.planeId)) fail('Sketch has a missing datum plane.');
   const ids = unique(value.points), entityIds = unique(value.entities);
   if ([...ids, ...entityIds].includes(ORIGIN) || [...entityIds].some(id => ids.has(id))) fail('Sketch identities must be distinct.');
   const dimensionIds = unique(value.dimensions);
@@ -134,21 +135,33 @@ function part(doc: PartDocument): void {
   let solid: PartDocument['features'][number] | null = null;
   for (const f of doc.features) {
     json(f.metadata);
-    if (f.kind === 'sketch') { sketch(f, planeIds); priorSketches.set(f.id, f); continue; }
-    if (f.kind === 'extrude' || f.kind === 'cut') {
+    if (f.kind === 'sketch') {
+      sketch(f, planeIds);
+      if (f.face && !made.has(f.face.featureId)) fail('A sketch is on a face that no earlier feature makes.');
+      priorSketches.set(f.id, f);
+      continue;
+    }
+    if (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'cut') {
       const source = priorSketches.get(f.sketchId);
       if (!source) fail('A feature must depend on an earlier sketch.');
       if (usedSketches.has(f.sketchId)) fail('A sketch drives one feature.');
       usedSketches.add(f.sketchId);
       closedProfile(profileOf(source!));
+      if (f.kind === 'revolve' && !source!.entities.some(entity => entity.id === f.axisId && entity.kind === 'line')) {
+        fail(`${f.name} turns about a line of ${source!.name}. Keep that line, or give the revolve another axis first.`);
+      }
     }
     if (isModifier(f)) {
-      if (solid?.kind !== 'extrude') fail('Cut, hole, fillet and chamfer need an earlier extrusion.');
+      if (!solid || !isSwept(solid)) fail('Cut, hole, fillet and chamfer need an earlier extrusion or revolve.');
       const faces = f.kind === 'hole' ? [f.face] : f.kind === 'cut' ? [] : f.edges.flatMap(edge => edge.faces);
       if (faces.some(face => !made.has(face.featureId))) fail('A feature refers to a face that no earlier feature makes.');
-    } else {
-      if (solid) fail('One solid-producing feature per part is supported, not implicit Boolean unions.');
+    } else if (f.kind === 'imported-primitive') {
+      if (solid) fail('An imported primitive is a part’s only solid.');
       solid = f;
+    } else {
+      // The first one makes the solid, and each later one adds to it.
+      if (solid?.kind === 'imported-primitive') fail('An imported primitive cannot be added to.');
+      solid ??= f;
     }
     made.add(f.id);
   }

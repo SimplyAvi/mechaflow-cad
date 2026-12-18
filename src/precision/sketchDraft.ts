@@ -1,12 +1,12 @@
-import { identity, ORIGIN, type PartDocument, type SketchFeature } from './documents';
+import { identity, ORIGIN, type FaceReference, type PartDocument, type SketchFeature } from './documents';
 import { addSketch, replaceSketch } from './partAuthoring';
 import { closedProfile, type UV } from './profile';
-import { elementKind, entityEnds, entityPoints, isProfileClosed, pointAt, pointUv, profileOf, refsOf } from './sketchGeometry';
+import { elementKind, entityEnds, entityPoints, isProfileClosed, pointAt, pointUv, profileEntities, profileOf, refsOf } from './sketchGeometry';
 
 /* A sketch being drawn. It is a detached copy until finishSketch, so cancelling
  * leaves the part untouched. Every command returns a new draft. */
 
-export type DrawTool = 'line' | 'rectangle' | 'circle' | 'arc';
+export type DrawTool = 'line' | 'rectangle' | 'circle' | 'arc' | 'centerline';
 export type SketchTool = DrawTool | 'select';
 
 export interface Draft {
@@ -22,8 +22,10 @@ const SAME_POINT_MM = 0.01;
 export const SKETCH_SNAP_MM = 1;
 export const SKETCH_SNAP_TEXT = `clicks snap to points and a ${SKETCH_SNAP_MM} mm grid`;
 
-export function newSketch(planeId: string): SketchFeature {
-  return { id: identity(), kind: 'sketch', name: 'Sketch', planeId, points: [], entities: [], dimensions: [], constraints: [], metadata: {} };
+/** On a datum plane, or on a flat face of the solid. */
+export function newSketch(on: string | FaceReference): SketchFeature {
+  const place = typeof on === 'string' ? { planeId: on } : { planeId: null, face: on };
+  return { id: identity(), kind: 'sketch', name: 'Sketch', ...place, points: [], entities: [], dimensions: [], constraints: [], metadata: {} };
 }
 
 export const newDraft = (sketch: SketchFeature): Draft => ({ sketch, chain: null, pending: [] });
@@ -51,7 +53,7 @@ function extend(draft: Draft, uv: UV, via: UV | null): Draft {
   const last = pointUv(sketch, chain.last);
   if (!apart(uv, last)) throw Error('Place the next point away from the previous one.');
   const end = pointFor(sketch, uv);
-  const uses = sketch.entities.filter(entity => entityEnds(entity).includes(end)).length;
+  const uses = profileEntities(sketch).filter(entity => entityEnds(entity).includes(end)).length;
   if (uses > 1) throw Error('The profile cannot pass through the same point twice.');
   const closing = uses === 1;
   if (via) {
@@ -105,7 +107,15 @@ export function addPoint(draft: Draft, uv: UV, tool: DrawTool): Draft {
   if (pending.length < 2) return { ...draft, pending };
   const [a, b] = pending;
   const sketch = structuredClone(draft.sketch);
-  if (tool === 'circle') {
+  if (tool === 'centerline') {
+    if (!apart(a, b)) throw Error('Place the other end away from the first.');
+    const [start, end] = [pointFor(sketch, a), pointFor(sketch, b)];
+    const id = identity();
+    sketch.entities.push({ id, kind: 'line', start, end, construction: true });
+    // Snapped level or upright, it is meant to stay so.
+    if (a[1] === b[1]) sketch.constraints.push({ id: identity(), kind: 'horizontal', refs: [id] });
+    if (a[0] === b[0]) sketch.constraints.push({ id: identity(), kind: 'vertical', refs: [id] });
+  } else if (tool === 'circle') {
     if (!apart(a, b)) throw Error('Place the rim away from the center.');
     const center = pointFor(sketch, a);
     sketch.entities.push({ id: identity(), kind: 'circle', center, radius: Math.hypot(b[0] - a[0], b[1] - a[1]) });

@@ -86,7 +86,7 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["full.mfassembly.json", "featured.mfpart.json", "standard-parts.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"],
+    ["full.mfassembly.json", "featured.mfpart.json", "modeled.mfpart.json", "standard-parts.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"],
 )
 def test_current_documents_round_trip_unchanged(name: str) -> None:
     saved = load(name) if name.startswith(("full", "featured", "standard")) else load_current(name)
@@ -353,6 +353,18 @@ def test_a_project_design_brief_reaches_its_first_assembly() -> None:
 def test_invalid_features_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("featured.mfpart.json"), case["set"]))
+
+
+@pytest.mark.parametrize("case", load("invalid-modeling-cases.json"), ids=lambda case: case["name"])
+def test_invalid_bosses_revolves_and_face_sketches_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("modeled.mfpart.json"), case["set"]))
+
+
+def test_a_2_25_part_opens_with_its_content() -> None:
+    earlier = load("featured.mfpart.json")
+    earlier["schema_version"] = "2.25"
+    assert dump_document(read_document(earlier)) == load("featured.mfpart.json")
 
 
 @pytest.mark.parametrize("name", ["v2-mated", "v21-mated", "v22-assembly", "v24-mated", "v25-assembly", "v26-assembly", "v27-mated"])

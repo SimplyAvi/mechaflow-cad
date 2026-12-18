@@ -1,0 +1,299 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.27",
+  "document": {
+    "kind": "part",
+    "id": "modeled",
+    "definitionId": "modeled-def",
+    "revision": 1,
+    "versionId": "modeled-v1",
+    "name": "Modeled bracket",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "modeled-XY",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "modeled-XZ",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "modeled-YZ",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "outline",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "modeled-XY",
+        "points": [
+          {
+            "id": "outline-a",
+            "uv": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "outline-b",
+            "uv": [
+              40,
+              0
+            ]
+          },
+          {
+            "id": "outline-c",
+            "uv": [
+              40,
+              30
+            ]
+          },
+          {
+            "id": "outline-d",
+            "uv": [
+              0,
+              30
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "outline-bottom",
+            "kind": "line",
+            "start": "outline-a",
+            "end": "outline-b"
+          },
+          {
+            "id": "outline-right",
+            "kind": "line",
+            "start": "outline-b",
+            "end": "outline-c"
+          },
+          {
+            "id": "outline-top",
+            "kind": "line",
+            "start": "outline-c",
+            "end": "outline-d"
+          },
+          {
+            "id": "outline-left",
+            "kind": "line",
+            "start": "outline-d",
+            "end": "outline-a"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "extrude",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "outline",
+        "depthMm": 10,
+        "metadata": {}
+      },
+      {
+        "id": "post",
+        "kind": "sketch",
+        "name": "Sketch 2",
+        "planeId": null,
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "points": [
+          {
+            "id": "post-o",
+            "uv": [
+              10,
+              15
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "post-rim",
+            "kind": "circle",
+            "center": "post-o",
+            "radius": 5
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "extrude-2",
+        "kind": "extrude",
+        "name": "Extrude 2",
+        "sketchId": "post",
+        "depthMm": 8,
+        "metadata": {}
+      },
+      {
+        "id": "lug",
+        "kind": "sketch",
+        "name": "Sketch 3",
+        "planeId": null,
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "points": [
+          {
+            "id": "lug-a",
+            "uv": [
+              30,
+              10
+            ]
+          },
+          {
+            "id": "lug-b",
+            "uv": [
+              34,
+              10
+            ]
+          },
+          {
+            "id": "lug-c",
+            "uv": [
+              34,
+              14
+            ]
+          },
+          {
+            "id": "lug-d",
+            "uv": [
+              30,
+              14
+            ]
+          },
+          {
+            "id": "lug-from",
+            "uv": [
+              28,
+              10
+            ]
+          },
+          {
+            "id": "lug-to",
+            "uv": [
+              36,
+              10
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "lug-bottom",
+            "kind": "line",
+            "start": "lug-a",
+            "end": "lug-b"
+          },
+          {
+            "id": "lug-right",
+            "kind": "line",
+            "start": "lug-b",
+            "end": "lug-c"
+          },
+          {
+            "id": "lug-top",
+            "kind": "line",
+            "start": "lug-c",
+            "end": "lug-d"
+          },
+          {
+            "id": "lug-left",
+            "kind": "line",
+            "start": "lug-d",
+            "end": "lug-a"
+          },
+          {
+            "id": "lug-axis",
+            "kind": "line",
+            "start": "lug-from",
+            "end": "lug-to",
+            "construction": true
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "revolve-1",
+        "kind": "revolve",
+        "name": "Revolve 1",
+        "sketchId": "lug",
+        "axisId": "lug-axis",
+        "angleDeg": 180,
+        "metadata": {}
+      },
+      {
+        "id": "pocket",
+        "kind": "sketch",
+        "name": "Sketch 4",
+        "planeId": null,
+        "face": {
+          "featureId": "extrude",
+          "face": "end"
+        },
+        "points": [
+          {
+            "id": "pocket-o",
+            "uv": [
+              22,
+              15
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "pocket-rim",
+            "kind": "circle",
+            "center": "pocket-o",
+            "radius": 3
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "cut-1",
+        "kind": "cut",
+        "name": "Cut 1",
+        "sketchId": "pocket",
+        "depthMm": 4,
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "modeled-body",
+      "featureId": "extrude",
+      "color": "#356caa"
+    },
+    "ports": [],
+    "material": null,
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

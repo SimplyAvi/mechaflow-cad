@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { CheckMark, type CheckMarkData } from '../checks/CheckMark';
 import { jointText } from './AssemblyPanels';
-import { isModifier, isStandardPart, resolvePart, type AssemblyInstance, type PartDocument } from './documents';
+import { isModifier, isStandardPart, isSwept, resolvePart, type AssemblyInstance, type PartDocument } from './documents';
 import { isFastenerPart } from '../library/fasteners';
 import { NewerRevision } from './NewerRevision';
 import { stateNames } from './SketchBrowser';
@@ -91,9 +91,10 @@ function ComponentFeatures({ part, units, label }: { part: PartDocument; units: 
     {part.features.map(feature => {
       const detail = feature.kind === 'sketch' ? undefined
         : isModifier(feature) ? featureDetail(feature, units).split(', ')[0]
-          : feature.kind === 'extrude' ? system.text('length', feature.depthMm) : undefined;
+          : feature.kind === 'extrude' ? system.text('length', feature.depthMm)
+            : feature.kind === 'revolve' ? featureDetail(feature, units) : undefined;
       return <li key={feature.id} className="tree-row tree-feature">
-        <span className={`tree-glyph glyph-${feature.kind === 'sketch' || isModifier(feature) ? feature.kind : 'solid'}`} aria-hidden="true" />
+        <span className={`tree-glyph glyph-${feature.kind === 'imported-primitive' || feature.kind === 'extrude' ? 'solid' : feature.kind}`} aria-hidden="true" />
         <span className="tree-label">{feature.name}</span>
         {detail && <><span className="sr-only">, </span><span className="tree-detail">{detail}</span></>}
       </li>;
@@ -112,7 +113,7 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
   /** What the checks say about each component, by component id. */
   checks: ReadonlyMap<string, CheckMarkData>;
 }) {
-  const { document, part, units, extrusion, visibility, selection, failure, sketching: locked, assembling } = modeling;
+  const { document, part, units, visibility, selection, failure, sketching: locked, assembling } = modeling;
   const assembly = assembling.shown;
   const failedAt = failure ? part?.features.findIndex(item => item.id === failure.featureId) ?? -1 : -1;
   // A new selection takes the tab stop with it.
@@ -199,17 +200,20 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
               onToggle={() => modeling.setVisible({ kind: 'sketch', id: feature.id }, !shown)} />
           </li>;
         }
-        if (isModifier(feature)) {
+        // The first extrusion stands for the solid; a revolve or a later boss is a feature of its own.
+        if (isModifier(feature) || (isSwept(feature) && (feature.kind === 'revolve' || feature.id !== part.body?.featureId))) {
           const broken = failure?.featureId === feature.id, unbuilt = failedAt >= 0 && position > failedAt;
           return <li key={feature.id}>
-            <Row glyph={feature.kind} label={feature.name} failed={broken} column
+            <Row glyph={feature.kind === 'extrude' ? 'solid' : feature.kind} label={feature.name} failed={broken} column
               detail={broken ? 'Failed' : unbuilt ? 'Not built' : featureDetail(feature, units).split(', ')[0]}
               locked={locked} selected={is('feature', feature.id)}
-              onSelect={() => modeling.select({ kind: 'feature', id: feature.id })} onOpen={() => modeling.openFeature(feature.kind, feature.id)} />
+              onSelect={() => modeling.select({ kind: 'feature', id: feature.id })}
+              onOpen={() => feature.kind === 'extrude' ? modeling.editDepth(feature.id) : modeling.openFeature(feature.kind, feature.id)} />
           </li>;
         }
         return <li key={feature.id}>
-          <Row glyph="solid" label={feature.name} detail={feature === extrusion ? `${lengthText(extrusion.depthMm, units)} ${units}` : undefined}
+          <Row glyph="solid" label={feature.name} detail={feature.kind === 'extrude' ? `${lengthText(feature.depthMm, units)} ${units}` : undefined}
+            failed={failure?.featureId === feature.id}
             locked={locked} selected={part.body?.featureId === feature.id && is('solid', part.body.id)}
             onSelect={() => { if (part.body) modeling.select({ kind: 'solid', id: part.body.id }); }}
             visible={visibility!.body} subject="solid"

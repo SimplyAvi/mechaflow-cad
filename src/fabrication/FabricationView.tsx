@@ -4,7 +4,7 @@ import { useUnits } from '../units/UnitsContext';
 
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/types';
-import type { CadDocument, MachineProfile, PartDocument } from '../precision/documents';
+import { isSwept, type CadDocument, type MachineProfile, type PartDocument } from '../precision/documents';
 import { kernelKey } from '../precision/useKernel';
 import { useChecks, type PartCheck } from '../precision/useChecks';
 import { BasisList } from './BasisList';
@@ -15,7 +15,7 @@ import './fabrication.css';
 /** Extruded and cut parts can only be checked once the kernel has built them. */
 function useRebuilt(parts: PartDocument[], evaluate: (part: KernelPart) => Promise<KernelEvaluation>) {
   const [built, setBuilt] = useState<ReadonlyMap<string, KernelEvaluation | null>>(() => new Map());
-  const kernelled = parts.filter(part => part.features.some(feature => feature.kind === 'extrude'));
+  const kernelled = parts.filter(part => part.features.some(isSwept));
   const wanted = JSON.stringify(kernelled.map(part => kernelKey(kernelPart(part))));
   useEffect(() => {
     let live = true;

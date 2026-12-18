@@ -6,7 +6,7 @@ import { type MateMotion, newAssembly, newPart, resolvePart } from './documents'
 import { openDocument, saveDocument } from './documentFile';
 import { addMate, anchorsOf, removeInstance, removeMate } from './mates';
 import type { Rebuilt } from './partSolid';
-import { extrudeSketch, extrusionOf, putModifier, removeModifier, setExtrusionDepth } from './partAuthoring';
+import { extrudeSketch, extrusionOf, putModifier, removeFeature, setExtrusionDepth } from './partAuthoring';
 import { acceptProposal, acceptProposals, pendingProposals, reopenProposal } from './proposals';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
 import {
@@ -158,7 +158,7 @@ describe('checking a study', () => {
     expect(after.faces.find(item => item.key === faceKey(wall))!.item.areaMm2).toBeGreaterThan(before.faces.find(item => item.key === faceKey(wall))!.item.areaMm2);
     expect(checkStudy(document, study(), after.known)).toMatchObject({ state: 'defined', issues: [] });
 
-    document = removeModifier(document, 'hole');
+    document = removeFeature(document, 'hole');
     const gone = checkStudy(document, study(), (await facesOf(document)).known);
     expect(gone.state).toBe('unresolved');
     expect(gone.issues).toEqual(['Base held: its face is no longer on the part.']);

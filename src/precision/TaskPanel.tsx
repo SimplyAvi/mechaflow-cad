@@ -14,6 +14,7 @@ import type { SketchAnalysis } from './sketchSolver';
 import type { Documents } from './useDocuments';
 import { lengthText, sketchPlanes, type Modeling } from './useModeling';
 import { FeatureDraftPanel, FeatureSummary } from './FeaturePanel';
+import { noHighlight } from './TopologyScene';
 
 /* The panel over the bottom-right of the viewport: whatever the current step needs. */
 
@@ -55,11 +56,14 @@ function Heading({ title, onClose }: { title: string; onClose: () => void }) {
 
 /** Extrusion depth, whichever the ribbon or the on-model size opened. */
 function DepthEditor({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
-  const { units, extrusion } = modeling;
+  const { units, panel, editor } = modeling;
+  const edited = panel === 'depth' ? modeling.extrusion : undefined;
   return <>
-    <Heading title={extrusion ? 'Edit depth' : 'Extrude'} onClose={onClose} />
-    <LengthForm key="depth" label="Extrusion depth" submit={extrusion ? 'Apply depth' : 'Create extrusion'}
-      initial={extrusion?.depthMm ?? 10} units={units} onSubmit={modeling.extrude} />
+    <Heading title={edited ? 'Edit depth' : 'Extrude'} onClose={onClose} />
+    <LengthForm key={edited?.id ?? 'new'} label="Extrusion depth" submit={edited ? 'Apply depth' : 'Create extrusion'}
+      initial={edited?.depthMm ?? 10} units={units} onSubmit={value => void modeling.extrude(value)} />
+    {editor.checking && <p className="panel-note" role="status">Checking…</p>}
+    {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
   </>;
 }
 
@@ -100,25 +104,50 @@ function SolverStatus({ modeling }: { modeling: Modeling }) {
 function nextStep(draft: Draft, tool: SketchTool): string {
   const { chain, pending, sketch } = draft;
   if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension.';
+  if (tool === 'centerline') return pending.length ? 'Place the other end of the centerline.' : 'Place one end of the centerline.';
   if (tool === 'rectangle') return pending.length ? 'Place the opposite corner.' : 'Place one corner.';
   if (tool === 'circle') return pending.length ? 'Place a point on the circle.' : 'Place the center.';
   if (tool === 'arc') {
     const step = pending.length + (chain ? 1 : 0);
     return step === 0 ? 'Place the start of the arc.' : step === 1 ? 'Place the end of the arc.' : 'Place a point the arc passes through.';
   }
-  if (!chain) return isProfileClosed(sketch) ? 'Loop closed. Finish the sketch.' : 'Click the plane to place the first point, or enter U and V.';
+  if (!chain) return isProfileClosed(sketch) ? 'Loop closed. Finish the sketch.' : `Click the ${sketch.face ? 'face' : 'plane'} to place the first point, or enter U and V.`;
   return chain.first === chain.last ? 'Start point placed. Add the next point.'
     : 'Add points, then close the loop: click the start point or use Close profile.';
 }
 
+/** The flat faces of the solid, for starting a sketch on one without a pointer. */
+function FaceChoice({ modeling, faces }: { modeling: Modeling; faces: Modeling['faceChoices'] }) {
+  const { setPreview, pickFace, kernelError, retryKernel } = modeling;
+  const [chosen, setChosen] = useState('');
+  const face = faces?.find(item => item.key === chosen);
+  if (kernelError) return <div role="alert" className="panel-problem">
+    <p>The faces cannot be listed: the geometry kernel is not running. {kernelError}</p>
+    <button type="button" onClick={retryKernel}>Retry</button>
+  </div>;
+  if (!faces) return <p className="panel-note" role="status" aria-busy="true">Listing the faces of the solid…</p>;
+  // Choosing only marks the face, so arrowing through the list never leaves it.
+  return <form className="face-choice" onSubmit={event => { event.preventDefault(); if (face) pickFace(face.item.ref); }}>
+    <label className="panel-field">Or a flat face
+      <select value={chosen} onBlur={() => setPreview(noHighlight)}
+        onChange={event => { setChosen(event.target.value); setPreview({ faces: [event.target.value], edges: [] }); }}>
+        <option value="" disabled>Choose a face</option>
+        {faces.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+      </select>
+    </label>
+    <button type="submit" disabled={!face}>Sketch on face</button>
+  </form>;
+}
+
 function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
-  const { session, draft, units, tool, panel, target, picked, analysis } = modeling;
+  const { session, draft, units, tool, panel, target, picked, analysis, choosingFace, faceChoices } = modeling;
   const [u, setU] = useState('0');
   const [v, setV] = useState('0');
   // While nothing is being typed, undo in these fields means undo the last point.
   const [typing, setTyping] = useState(false);
   const firstPlane = useRef<HTMLButtonElement>(null);
-  const choosingPlane = !session!.editing && !session!.plane;
+  const choosingPlane = !session!.editing && !session!.place;
+  const place = session!.place;
   // Choosing the plane is the next step, so the keyboard starts there.
   useEffect(() => { if (choosingPlane) firstPlane.current?.focus({ preventScroll: true }); }, [choosingPlane]);
   const add = (event: FormEvent) => {
@@ -132,16 +161,17 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
 
   return <section className="task-panel" data-workspace-overlay="true" aria-label="Sketch">
     <div className="panel-heading">
-      <h2>{session!.plane ? `Sketch on ${session!.plane}` : 'New sketch'}</h2>
+      <h2>{place ? `Sketch on ${place.plane ?? place.name}` : 'New sketch'}</h2>
       <button type="button" onClick={modeling.cancel}>Cancel sketch</button>
     </div>
     {canChangePlane && <div className="plane-buttons" role="group" aria-label="Sketch plane">
-      {sketchPlanes.map((plane, index) => <button key={plane} ref={index ? undefined : firstPlane} type="button" aria-pressed={session!.plane === plane}
+      {sketchPlanes.map((plane, index) => <button key={plane} ref={index ? undefined : firstPlane} type="button" aria-pressed={place?.plane === plane}
         onClick={() => modeling.pickPlane(plane)}
         onPointerEnter={() => modeling.setPreviewPlane(plane)} onPointerLeave={() => modeling.setPreviewPlane(null)}
         onFocus={() => modeling.setPreviewPlane(plane)} onBlur={() => modeling.setPreviewPlane(null)}>{plane}</button>)}
     </div>}
-    {!draft ? <p>Click a plane in the viewport, or use a button above.</p> : <>
+    {canChangePlane && choosingFace && !place && <FaceChoice modeling={modeling} faces={faceChoices} />}
+    {!draft ? <p>{choosingFace ? 'Click a plane or a flat face in the view, or choose one above.' : 'Click a plane in the viewport, or use a button above.'}</p> : <>
       {analysis && <Definition analysis={analysis} />}
       <SolverStatus modeling={modeling} />
       {panel === 'dimension' && target ? <DimensionEditor modeling={modeling} target={target} onClose={onClose} /> : <>
@@ -198,7 +228,7 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling:
     <Problem modeling={modeling} />
   </section>;
 
-  if (panel === 'depth') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
+  if (panel === 'depth' || panel === 'extrude') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
     <DepthEditor modeling={modeling} onClose={close} />
     <Problem modeling={modeling} />
   </section>;
@@ -217,6 +247,9 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling:
         ? <div><dt>Area</dt><dd>{format(element.value * lengthFromMm(1, units) ** 2)} {units}²</dd></div>
         : <div><dt>Length</dt><dd>{lengthText(element.value, units)} {units}</dd></div>}
     </dl>
+    {element.type === 'face' && element.flat && modeling.base && !openSketch && <div className="panel-actions">
+      <button type="button" onClick={() => modeling.startSketch()}>Sketch on this face</button>
+    </div>}
   </section>;
 
   if (selected) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected solid">
@@ -237,11 +270,13 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling:
   if (part && openSketch && selection?.kind !== 'plane') return <section className="task-panel" data-workspace-overlay="true" aria-label="Next step">
     <div className="panel-heading"><h2>Sketch ready</h2></div>
     {modeling.analysis && sketch?.id === openSketch.id && <Definition analysis={modeling.analysis} />}
-    <p>{part.body ? 'Cut the closed profile out of the solid.' : 'Extrude the closed profile to make a solid.'}</p>
+    <p>{part.body ? 'Add the closed profile to the solid, or cut it away.' : 'Extrude or revolve the closed profile to make a solid.'}</p>
     <div className="panel-actions">
       {part.body && <button type="button" onClick={() => { modeling.discardSketch(); onDone(); }}>Discard sketch</button>}
       <button type="button" onClick={() => modeling.editSketch()}>Edit sketch</button>
-      <button type="button" className="is-primary" onClick={() => part.body ? modeling.openFeature('cut') : modeling.openPanel('depth')}>{part.body ? 'Cut…' : 'Extrude…'}</button>
+      {part.body && <button type="button" onClick={() => modeling.openFeature('cut')}>Cut…</button>}
+      <button type="button" onClick={() => modeling.openFeature('revolve')}>Revolve…</button>
+      <button type="button" className="is-primary" onClick={() => modeling.openPanel('extrude')}>Extrude…</button>
     </div>
     <Problem modeling={modeling} />
   </section>;

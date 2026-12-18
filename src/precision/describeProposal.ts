@@ -52,6 +52,7 @@ function describeSketch(sketch: SketchFeature, planes: DatumPlane[], units: Auth
 function describeFeature(feature: PartFeature, planes: DatumPlane[], units: AuthoringUnit): string {
   if (feature.kind === 'sketch') return describeSketch(feature, planes, units);
   if (feature.kind === 'extrude') return `Extrude ${lengthText(feature.depthMm, units)} ${units}`;
+  if (feature.kind === 'revolve') return `${feature.name}: ${feature.angleDeg}°`;
   if (feature.kind === 'hole') return `${feature.name}: Ø${lengthText(feature.diameterMm, units)} ${units}`;
   return feature.name;
 }

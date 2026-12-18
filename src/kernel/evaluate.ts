@@ -1,14 +1,16 @@
 /* A part's features evaluated on OpenCascade. Runs in the kernel worker, and in
  * Node for tests.
  *
- * Naming: every face is named after the feature that made it ("end",
+ * Naming: every face is named after the feature that made it ("start", "end",
  * "side:<sketch entity>", "wall", "blend:<edge>"), and OpenCascade's operation
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import type { EdgeReference, FaceReference, PartFeature, SketchFeature } from '../precision/documents';
-import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
+import type { Vec3 } from '../precision/model';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
+import { revolveAxis } from '../precision/revolve';
+import { datumFrame, faceFrame, framePoint, type SketchFrame } from '../precision/sketchFrame';
 import { profileOf } from '../precision/sketchGeometry';
 import { drawingGeometry, extrusionNormal } from './drawing';
 import { edgeKey, faceKey, fromFaceUV } from './references';
@@ -64,11 +66,10 @@ function disambiguate(kernel: OcctKernel, shape: ShapeHandle, names: FaceReferen
 
 /* Profiles and prisms */
 
-/** A profile's face in a plane, lifted `offset` along the plane normal, with its edges and their entity ids. */
-function profileFace(kernel: OcctKernel, plane: SketchPlane, profile: ProfileOutline, offset: number) {
+/** A profile's face in a sketch frame, lifted `offset` off it, with its edges and their entity ids. */
+function profileFace(kernel: OcctKernel, frame: SketchFrame, profile: ProfileOutline, offset: number) {
   closedProfile(profile); // refuses crossings and degenerate loops with a readable reason
-  const frame = planeFrames[plane];
-  const at = ([u, v]: readonly [number, number]): Vec3 => add(add(add([0, 0, 0], frame.u, u), frame.v, v), frame.n, offset);
+  const at = (uv: readonly [number, number]): Vec3 => framePoint(frame, uv, offset);
   const points = new Map(profile.points.map(point => [point.id, point.uv]));
   const edges = profile.entities.map(entity => {
     if (entity.kind === 'circle') return kernel.makeCircleEdge(xyz(at(points.get(entity.center)!)), xyz(frame.n), entity.radius);
@@ -92,9 +93,10 @@ function profileFace(kernel: OcctKernel, plane: SketchPlane, profile: ProfileOut
   return { face, edges, ids: profile.entities.map(entity => entity.id) };
 }
 
-/** Sweep a profile along its normal, naming the caps and one wall per entity. */
-function prism(kernel: OcctKernel, loop: { face: ShapeHandle; edges: ShapeHandle[]; ids: string[] }, along: Vec3, featureId: string, caps: { start: string; end: string }, wall: (id: string) => string): Named {
-  const history = kernel.extrudeWithHistory(loop.face, ...along, hashes(kernel, loop.face), HASHES);
+type Loop = ReturnType<typeof profileFace>;
+
+/** Name the solid swept from a profile: its caps, and one wall per entity. */
+function swept(kernel: OcctKernel, loop: Loop, history: EvolutionData, featureId: string, caps: { start: string; end: string }, wall: (id: string) => string): Named {
   // The wire may copy and reorder edges, so each one is matched back to its entity by shape.
   const signature = (edge: ShapeHandle) => ({ center: tuple(kernel.getLinearCenterOfMass(edge)), length: kernel.getLength(edge) });
   const sources = loop.edges.map(signature);
@@ -110,9 +112,13 @@ function prism(kernel: OcctKernel, loop: { face: ShapeHandle; edges: ShapeHandle
   history.lastShapeIndexed.forEach(position => name(position, caps.end));
   for (const record of records(history.edgeGeneratedIndexed)) record.faces.forEach(position => name(position, wall(entityOf[record.index])));
   const count = faces(kernel, history.result).length;
-  for (let i = 0; i < count; i++) if (!names[i]) throw new FeatureError('The kernel could not name every face of the extrusion.');
+  for (let i = 0; i < count; i++) if (!names[i]) throw new FeatureError('The kernel could not name every face it made.');
   return { shape: history.result, names };
 }
+
+/** Sweep a profile along a straight line. */
+const prism = (kernel: OcctKernel, loop: Loop, along: Vec3, featureId: string, caps: { start: string; end: string }, wall: (id: string) => string): Named =>
+  swept(kernel, loop, kernel.extrudeWithHistory(loop.face, ...along, hashes(kernel, loop.face), HASHES), featureId, caps, wall);
 
 /* Carrying names through an operation */
 
@@ -179,12 +185,26 @@ function edgeTable(kernel: OcctKernel, solid: Named) {
 
 /* Features */
 
-function sketchFor(part: KernelPart, sketchId: string): { plane: SketchPlane; profile: ProfileOutline } {
-  const profile = part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
-  if (!profile) throw new FeatureError('The sketch this feature uses is missing.');
-  const plane = part.datumPlanes.find(item => item.id === profile.planeId);
-  if (!plane) throw new FeatureError('The sketch has a missing datum plane.');
-  return { plane: plane.plane, profile: profileOf(profile) };
+/** Where each sketch on a face lies, found as the history reaches it. */
+type Frames = Record<string, SketchFrame>;
+
+function sketchFor(part: KernelPart, sketchId: string, frames: Frames): { sketch: SketchFeature; frame: SketchFrame; profile: ProfileOutline } {
+  const sketch = part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
+  if (!sketch) throw new FeatureError('The sketch this feature uses is missing.');
+  const plane = sketch.planeId === null ? null : part.datumPlanes.find(item => item.id === sketch.planeId);
+  const frame = plane ? datumFrame(plane.plane) : frames[sketch.id];
+  if (!frame) throw new FeatureError('The sketch has a missing datum plane.');
+  return { sketch, frame, profile: profileOf(sketch) };
+}
+
+/** A sketch on a face takes its plane from the solid as it stands at this point of the history. */
+function placeSketch(kernel: OcctKernel, sketch: SketchFeature, solid: Named | null, frames: Frames): void {
+  if (!sketch.face) return;
+  const position = solid?.names.findIndex(name => faceKey(name) === faceKey(sketch.face!)) ?? -1;
+  if (position < 0) throw new FeatureError('The face this sketch was drawn on no longer exists.');
+  const face = faces(kernel, solid!.shape)[position];
+  if (kernel.surfaceType(face) !== 'plane') throw new FeatureError('A sketch is drawn on a flat face, and this one is now curved.');
+  frames[sketch.id] = faceFrame({ point: tuple(kernel.getSurfaceCenterOfMass(face)), normal: planarNormal(kernel, face) });
 }
 
 /** How far the solid reaches along `direction`, from the plane through the origin. */
@@ -210,31 +230,78 @@ function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {
   return normal.map(value => Math.abs(value) < 1e-12 ? 0 : value) as unknown as Vec3;
 }
 
+/** Join a new boss to the solid. Faces that now lie on one surface become one, under the
+ * name the earlier feature gave it. */
+function addMaterial(kernel: OcctKernel, part: KernelPart, solid: Named, boss: Named, featureId: string): Named {
+  const before = kernel.getVolume(solid.shape);
+  const fused = kernel.fuseWithHistory(solid.shape, boss.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, boss.shape)], HASHES);
+  if (kernel.getSubShapes(fused.result, 'solid').length > 1) {
+    throw new FeatureError('This does not touch the solid. A part is one piece, so move its sketch onto the part.');
+  }
+  const joined: Named = { shape: fused.result, names: inherit(kernel, [solid, boss], fused, () => ({ featureId, face: 'boss' })) };
+  const merged = kernel.unifySameDomainWithHistory(joined.shape, hashes(kernel, joined.shape), HASHES);
+  const age = (name: FaceReference) => part.features.findIndex(feature => feature.id === name.featureId);
+  const earliestFirst = joined.names.map((name, index) => ({ name, index }))
+    .sort((a, b) => age(a.name) - age(b.name) || a.name.face.localeCompare(b.name.face));
+  const into = new Map<number, number[]>();
+  for (const record of records(merged.modifiedIndexed)) into.set(record.index, record.faces);
+  const results = faces(kernel, merged.result), handles = faces(kernel, joined.shape);
+  const names: (FaceReference | undefined)[] = results.map(() => undefined);
+  for (const { name, index } of earliestFirst) {
+    const positions = into.get(index) ?? [results.findIndex(result => kernel.isSame(result, handles[index]))];
+    for (const position of positions) if (position >= 0) names[position] ??= name;
+  }
+  const next = onlySolid(kernel, merged.result, names.map(name => name ?? { featureId, face: 'boss' }));
+  if (!(kernel.getVolume(next.shape) - before > before * 1e-9)) {
+    throw new FeatureError('This adds nothing: it is inside the solid already. Make it larger or move its sketch.');
+  }
+  return next;
+}
+
 function findFace(kernel: OcctKernel, solid: Named, ref: FaceReference): ShapeHandle {
   const position = solid.names.findIndex(name => faceKey(name) === faceKey(ref));
   if (position < 0) throw new FeatureError('The face this feature was placed on no longer exists.');
   return faces(kernel, solid.shape)[position];
 }
 
-function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid: Named | null): Named | null {
-  if (feature.kind === 'sketch') return solid;
-  if (feature.kind === 'extrude') {
-    const { plane, profile } = sketchFor(part, feature.sketchId);
-    const n = planeFrames[plane].n;
-    const built = prism(kernel, profileFace(kernel, plane, profile, 0), add([0, 0, 0], n, feature.depthMm), feature.id, { start: 'start', end: 'end' }, id => `side:${id}`);
-    return onlySolid(kernel, built.shape, built.names);
+function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid: Named | null, frames: Frames): Named | null {
+  if (feature.kind === 'sketch') {
+    placeSketch(kernel, feature, solid, frames);
+    return solid;
+  }
+  if (feature.kind === 'extrude' || feature.kind === 'revolve') {
+    const { sketch, frame, profile } = sketchFor(part, feature.sketchId, frames);
+    const loop = profileFace(kernel, frame, profile, 0);
+    const caps = { start: 'start', end: 'end' }, wall = (id: string) => `side:${id}`;
+    let built: Named;
+    if (feature.kind === 'extrude') built = prism(kernel, loop, add([0, 0, 0], frame.n, feature.depthMm), feature.id, caps, wall);
+    else {
+      const axis = revolveAxis(sketch, feature.axisId, frame);
+      const angle = Math.min(feature.angleDeg, 360) * Math.PI / 180;
+      let history: EvolutionData;
+      try {
+        history = kernel.revolveWithHistory(loop.face, { point: xyz(axis.point), direction: xyz(axis.direction) }, angle, hashes(kernel, loop.face), HASHES);
+      } catch {
+        throw new FeatureError('The kernel could not turn this profile about that line. Try another axis or move the profile off it.');
+      }
+      built = swept(kernel, loop, history, feature.id, caps, wall);
+    }
+    const made = onlySolid(kernel, built.shape, built.names);
+    return solid ? addMaterial(kernel, part, solid, made, feature.id) : made;
   }
   if (feature.kind === 'imported-primitive') throw new FeatureError('Imported primitives have no exact solid yet.');
   if (!solid) throw new FeatureError('There is no solid to change yet.');
 
   if (feature.kind === 'cut') {
-    const { plane, profile } = sketchFor(part, feature.sketchId);
-    const n = planeFrames[plane].n;
+    const { sketch, frame, profile } = sketchFor(part, feature.sketchId, frames);
+    // A sketch on a face is cut into the part; one on a datum plane, the way the plane faces.
+    const sense = sketch.face ? -1 : 1;
+    const direction = add([0, 0, 0], frame.n, sense);
     // Through all reaches past both ends of the body; a blind cut starts at the sketch.
-    const [low, high] = reach(kernel, solid.shape, n);
-    const from = feature.depthMm === null ? low - 1 : 0;
+    const [low, high] = reach(kernel, solid.shape, direction);
+    const from = feature.depthMm === null ? low - 1 - dot(frame.origin, direction) : 0;
     const length = feature.depthMm === null ? high - low + 2 : feature.depthMm;
-    const tool = prism(kernel, profileFace(kernel, plane, profile, from), add([0, 0, 0], n, length), feature.id, { start: 'start', end: 'floor' }, id => `side:${id}`);
+    const tool = prism(kernel, profileFace(kernel, frame, profile, from * sense), add([0, 0, 0], direction, length), feature.id, { start: 'start', end: 'floor' }, id => `side:${id}`);
     return removeMaterial(kernel, solid, tool, feature.id, 'The cut does not reach into the solid. Move the sketch over it.');
   }
   if (feature.kind === 'hole') {
@@ -289,7 +356,7 @@ function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid
 
 /* Display data */
 
-function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): KernelSolid {
+function describe(kernel: OcctKernel, solid: Named, frames: Frames, tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
   const mesh = kernel.meshShape(solid.shape, tolerance
@@ -324,32 +391,35 @@ function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): 
     positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges,
     volumeMm3: kernel.getVolume(solid.shape), areaMm2: kernel.getSurfaceArea(solid.shape),
     bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
+    sketchFrames: frames,
   };
 }
 
 /** The views of the finished solid, turned to suit how it was extruded and cut. */
 function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named) {
-  const extrude = part.features.find(feature => feature.kind === 'extrude');
-  const plane = extrude ? sketchFor(part, extrude.sketchId).plane : null;
+  const base = part.features.find(feature => feature.kind === 'extrude' || feature.kind === 'revolve');
+  const sketch = base?.kind === 'extrude' ? part.features.find(feature => feature.id === base.sketchId) : undefined;
+  const plane = sketch?.kind === 'sketch' ? part.datumPlanes.find(item => item.id === sketch.planeId)?.plane : undefined;
   const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' ? [feature.id] : []));
   return drawingGeometry(kernel, solid.shape, solid.names, plane ? extrusionNormal(plane) : null, cuts);
 }
 
 /** Apply a part's features one after another. A feature that fails stops the build there, and
  * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
-export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure'] } {
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Record<string, SketchFrame> } {
   let solid: Named | null = null;
+  const frames: Frames = {};
   for (const feature of part.features) {
     try {
-      solid = apply(kernel, part, feature, solid);
+      solid = apply(kernel, part, feature, solid, frames);
     } catch (cause) {
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message
           : 'The geometry kernel could not build this feature.';
-      return { solid, failure: { featureId: feature.id, message } };
+      return { solid, failure: { featureId: feature.id, message }, frames };
     }
   }
-  return { solid, failure: null };
+  return { solid, failure: null, frames };
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
@@ -357,9 +427,9 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   try {
-    const { solid, failure } = buildSolid(kernel, part);
+    const { solid, failure, frames } = buildSolid(kernel, part);
     return {
-      solid: solid ? describe(kernel, solid, tolerance) : null, failure,
+      solid: solid ? describe(kernel, solid, frames, tolerance) : null, failure,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
       // A part that stopped part way is not the part to make, so it is neither drawn nor sent.
       ...(step && solid && !failure ? { step: kernel.exportStep(solid.shape) } : {}),

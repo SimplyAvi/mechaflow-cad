@@ -12,7 +12,7 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setSketch() {}
   setFilter() {}
   setSketchLabels() {}
-  setGlyphs() {} setRelations() {}
+  setRevolve() {} setGlyphs() {} setRelations() {}
   setPicking() {}
   setPoses() {}
   setJoint() {}

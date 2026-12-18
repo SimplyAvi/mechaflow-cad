@@ -11,7 +11,7 @@ import type { SceneEvents } from './SceneController';
 
 const spies = vi.hoisted(() => ({
   fail: false, events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), fit: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(), setPoses: vi.fn(), setJoint: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) {
@@ -28,6 +28,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketch = spies.setSketch;
   setFilter() {}
   setSketchLabels = spies.setSketchLabels;
+    setRevolve = spies.setRevolve;
   setGlyphs = spies.setGlyphs;
   setRelations = spies.setRelations;
   setPicking = spies.setPicking;

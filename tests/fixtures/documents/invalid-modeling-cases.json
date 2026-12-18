@@ -1,0 +1,66 @@
+[
+  {
+    "name": "a sketch on a datum plane and a face at once",
+    "set": {
+      "/document/features/2/planeId": "modeled-XY"
+    }
+  },
+  {
+    "name": "a sketch on neither a plane nor a face",
+    "set": {
+      "/document/features/0/planeId": null
+    }
+  },
+  {
+    "name": "a sketch on a face made by a later feature",
+    "set": {
+      "/document/features/2/face/featureId": "revolve-1"
+    }
+  },
+  {
+    "name": "a sketch on a face of a missing feature",
+    "set": {
+      "/document/features/2/face/featureId": "gone"
+    }
+  },
+  {
+    "name": "a revolve about a line its sketch does not have",
+    "set": {
+      "/document/features/5/axisId": "post-rim"
+    }
+  },
+  {
+    "name": "a revolve through no angle",
+    "set": {
+      "/document/features/5/angleDeg": 0
+    }
+  },
+  {
+    "name": "a revolve past a full turn",
+    "set": {
+      "/document/features/5/angleDeg": 361
+    }
+  },
+  {
+    "name": "a revolve of a sketch already extruded",
+    "set": {
+      "/document/features/5/sketchId": "outline",
+      "/document/features/5/axisId": "outline-left"
+    }
+  },
+  {
+    "name": "a boss whose profile is only construction lines",
+    "set": {
+      "/document/features/0/entities/0/construction": true,
+      "/document/features/0/entities/1/construction": true,
+      "/document/features/0/entities/2/construction": true,
+      "/document/features/0/entities/3/construction": true
+    }
+  },
+  {
+    "name": "a line marked as not construction",
+    "set": {
+      "/document/features/4/entities/4/construction": false
+    }
+  }
+]

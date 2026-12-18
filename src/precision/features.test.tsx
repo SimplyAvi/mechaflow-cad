@@ -30,7 +30,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setDimensions() {}
   setSketch() {}
   setSketchLabels() {}
-  setGlyphs() {} setRelations() {}
+  setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {}
   fit() {}
   setExploded() {}
@@ -177,7 +177,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
-      'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Standard holes'],
+      'Add material': ['Extrude', 'Revolve', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Standard holes'],
       Edges: ['Fillet', 'Chamfer'], Reference: ['Connector'],
     });
     // The tooltip names the group; the description stays what the command says.

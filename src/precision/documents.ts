@@ -6,12 +6,13 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.26';
+export const DOCUMENT_SCHEMA_VERSION = '2.27';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
 export type SketchEntity =
-  | { id: string; kind: 'line'; start: string; end: string }
+  // A construction line (a centerline) guides the sketch or is a revolve's axis; it is never part of the profile.
+  | { id: string; kind: 'line'; start: string; end: string; construction?: true }
   | { id: string; kind: 'arc'; start: string; end: string; center: string; clockwise: boolean }
   | { id: string; kind: 'circle'; center: string; radius: number };
 /** The sketch plane's origin: a fixed point every sketch has and none stores. */
@@ -26,7 +27,11 @@ export type SketchDimension =
   // From line a to line b, each read start to end unless flipped. `sign` is the turn direction.
   | { id: string; kind: 'angle'; a: string; b: string; flipA: boolean; flipB: boolean; sign: 1 | -1; valueDeg: number };
 export interface SketchFeature {
-  id: string; kind: 'sketch'; name: string; planeId: string;
+  id: string; kind: 'sketch'; name: string;
+  /** The datum plane drawn on, or null for a sketch on a face of the solid. */
+  planeId: string | null;
+  /** The flat face drawn on, as it is where this sketch comes in the history. Set exactly when `planeId` is null. */
+  face?: FaceReference;
   points: SketchPoint[]; entities: SketchEntity[]; dimensions: SketchDimension[];
   // Connected edges share point identities; constraints join or relate what is separate.
   constraints: SketchConstraint[];
@@ -35,8 +40,19 @@ export interface SketchFeature {
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
+  | RevolveFeature
   | ModifierFeature;
-/** A feature that changes the solid made by the extrusion before it. `depthMm: null` is through all. */
+export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
+/** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
+ * sketch plane toward the side an extrusion would go. */
+export interface RevolveFeature { id: string; kind: 'revolve'; name: string; sketchId: string; axisId: string; angleDeg: number; metadata: Metadata }
+/** A feature that adds material from a sketch: the part's solid starts with one, and each later one adds to it. */
+export type SweptFeature = ExtrudeFeature | RevolveFeature;
+export const isSwept = (feature: PartFeature): feature is SweptFeature => feature.kind === 'extrude' || feature.kind === 'revolve';
+/** The sketch a feature is built from, when it is built from one. */
+export const sketchUsedBy = (feature: PartFeature): string | null =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? feature.sketchId : null;
+/** A feature that changes the solid made before it. `depthMm: null` is through all. */
 export type ModifierFeature =
   | { id: string; kind: 'cut'; name: string; sketchId: string; depthMm: number | null; metadata: Metadata }
   | { id: string; kind: 'hole'; name: string; face: FaceReference; at: [number, number]; diameterMm: number; depthMm: number | null; metadata: Metadata }

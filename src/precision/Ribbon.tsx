@@ -24,14 +24,14 @@ const columns = (size: CommandSize, ids: CommandId[]) =>
 
 const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] => ({
   features: [
-    { label: 'Add material', large: ['extrude'], medium: ['editDepth'] },
+    { label: 'Add material', large: ['extrude', 'revolve'], medium: ['editDepth'] },
     { label: 'Remove material', large: ['cut'], medium: ['hole', 'fasteners'] },
     { label: 'Edges', medium: ['fillet', 'chamfer'] },
     { label: 'Reference', medium: ['connector'] },
   ],
   sketch: sketching ? [
     { label: 'Sketch', large: ['finishSketch'], medium: ['cancelSketch', 'closeProfile', 'delete'] },
-    { label: 'Draw', small: ['select', 'line', 'rectangle', 'circle', 'arc'] },
+    { label: 'Draw', small: ['select', 'line', 'rectangle', 'circle', 'arc', 'centerline'] },
     { label: 'Constrain', large: ['dimension'], small: [...constraintKinds] },
   ] : [
     { label: 'Sketch', large: ['newSketch'], medium: ['editSketch'] },

@@ -68,6 +68,7 @@ export const robotArm: Journey = {
     shared.undoRedo('arm'),
     shared.keyboardSelection('arm'),
     shared.kernelFeatures('arm', 'Elbow'),
+    shared.bossAndRevolve('arm', 'Elbow'),
     shared.assemblyInsert('arm', 'Arm linkage', links),
     shared.mateMovesChain('arm', 'Arm linkage', chain, 'Gripper'),
     shared.designTree('arm', 'Arm linkage', chain),

@@ -7,7 +7,13 @@ import { planeFrames, sectionAreaMm2, sectionCorners, type SolidFeature, type St
 import { closedProfile, type ProfileOutline, type UV } from './profile';
 import { edgeNames, faceLabels, type FeatureHistory } from './topologyLabels';
 
-export interface FaceInfo { key: string; label: string; areaMm2: number }
+export interface FaceInfo {
+  key: string;
+  label: string;
+  areaMm2: number;
+  /** A sketch can be drawn on it. */
+  flat?: boolean;
+}
 export interface EdgeInfo {
   key: string;
   label: string;
@@ -33,7 +39,7 @@ function boxTopology(size: Vec3, axes: { u: Vec3; v: Vec3; n: Vec3 }, min: Vec3,
   const directions = [axes.u, axes.v, axes.n];
   const faces: FaceInfo[] = names.map((label, index) => {
     const axis = Math.floor(index / 2);
-    return { key: `face-${index}`, label, areaMm2: size.filter((_, i) => i !== axis).reduce((a, b) => a * b, 1) };
+    return { key: `face-${index}`, label, areaMm2: size.filter((_, i) => i !== axis).reduce((a, b) => a * b, 1), flat: true };
   });
   const edges: EdgeInfo[] = [];
   for (let axis = 0; axis < 3; axis++) {
@@ -171,9 +177,9 @@ function profileTopology(feature: Extract<SolidFeature, { kind: 'profile-extrusi
   sides.forEach((side, i) => { if (feature.profile.entities[i].kind !== 'circle') edge(depth, [local(side.at(0), 0), local(side.at(0), depth)]); });
   return {
     faces: [
-      { key: 'face-start', label: 'Sketch face', areaMm2: area },
-      { key: 'face-end', label: 'Extruded face', areaMm2: area },
-      ...sides.map((side, i) => ({ key: `face-side-${i}`, label: `${lines[i] ? 'Side' : 'Curved side'} ${i + 1}`, areaMm2: side.length * depth })),
+      { key: 'face-start', label: 'Sketch face', areaMm2: area, flat: true },
+      { key: 'face-end', label: 'Extruded face', areaMm2: area, flat: true },
+      ...sides.map((side, i) => ({ key: `face-side-${i}`, label: `${lines[i] ? 'Side' : 'Curved side'} ${i + 1}`, areaMm2: side.length * depth, flat: lines[i] })),
     ],
     edges,
     faceAt: (point, normal) => {
@@ -191,7 +197,7 @@ function kernelTopology(solid: KernelSolid, history: FeatureHistory): Topology {
   for (const face of solid.faces) owners.fill(faceKey(face.ref), face.triangleStart, face.triangleStart + face.triangleCount);
   const points = (flat: Float32Array) => Array.from({ length: flat.length / 3 }, (_, i) => [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]] as Vec3);
   return {
-    faces: faceLabels(solid, history).map(({ key, label, item }) => ({ key, label, areaMm2: item.areaMm2 })),
+    faces: faceLabels(solid, history).map(({ key, label, item }) => ({ key, label, areaMm2: item.areaMm2, flat: item.surface === 'plane' })),
     edges: edgeNames(solid, history).map(({ label, item }) => ({ key: edgeKey(item.ref!), label, lengthMm: item.lengthMm, points: points(item.points) })),
     faceAt: (_, __, triangle) => owners[triangle!],
   };

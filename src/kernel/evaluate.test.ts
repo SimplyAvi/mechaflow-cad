@@ -3,9 +3,12 @@
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import featuredFile from '../../tests/fixtures/documents/featured.mfpart.json';
+import modeledFile from '../../tests/fixtures/documents/modeled.mfpart.json';
 import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type SketchFeature } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
-import { extrudeSketch, featureName, putModifier, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
+import { extrudeSketch, featureName, putModifier, removeFeature, revolveSketch, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
+import { axisChoices } from '../precision/revolve';
+import { datumFrame, faceFrame, frameUv, sketchFrame } from '../precision/sketchFrame';
 import { measureDimension, withDimension } from '../precision/sketchConstraints';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch, type DrawTool } from '../precision/sketchDraft';
 import { loadSketchSolver } from '../precision/sketchSolver';
@@ -58,6 +61,7 @@ const edgeAt = (solid: KernelSolid, midpoint: Vec3): KernelEdge & { ref: EdgeRef
   expect(edge, `no edge at ${midpoint}`).toBeDefined();
   return edge as KernelEdge & { ref: EdgeReference };
 };
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1] + 0, a[2] * b[0] - a[0] * b[2] + 0, a[0] * b[1] - a[1] * b[0] + 0];
 const names = (solid: KernelSolid) => solid.faces.map(face => faceKey(face.ref)).sort();
 
 /** Each edge of a closed manifold mesh is shared by exactly two triangles, in opposite directions. */
@@ -415,5 +419,137 @@ describe('stable names across a parameter edit', () => {
     expect(evaluate(gone).failure?.message).toMatch(/no longer exists/);
     const floating = add(base, 'hole', { face: { featureId: base.features[1].id, face: 'side:removed' }, at: [1, 1], diameterMm: 1, depthMm: null });
     expect(evaluate(floating).failure?.message).toMatch(/no longer exists/);
+  });
+});
+
+/** A finished sketch on a datum plane or a face, with any lines marked as centerlines. */
+function sketched(part: PartDocument, on: SketchPlane | FaceReference, points: Point[], tool: DrawTool = 'rectangle', axis?: [Point, Point]): PartDocument {
+  const place = typeof on === 'string' ? part.datumPlanes.find(item => item.plane === on)!.id : on;
+  let draft = points.reduce((next, uv) => addPoint(next, uv, tool), newDraft(newSketch(place)));
+  for (const uv of axis ?? []) draft = addPoint(draft, uv, 'centerline');
+  return finishSketch(part, draft.sketch);
+}
+const latest = (part: PartDocument) => part.features.at(-1)!.id;
+const boss = (part: PartDocument, depth: number) => extrudeSketch(part, latest(part), depth);
+/** Turn the last sketch about its centerline, or about the line given. */
+function turn(part: PartDocument, angle = 360, pick = (sketch: SketchFeature) => sketch.entities.find(item => item.kind === 'line' && item.construction)!.id): PartDocument {
+  const sketch = part.features.at(-1) as SketchFeature;
+  return revolveSketch(part, sketch.id, pick(sketch), angle);
+}
+const endOf = (part: PartDocument, featureId = part.body!.featureId): FaceReference => ({ featureId, face: 'end' });
+
+describe('more than one boss', () => {
+  it('builds sketches on a face, a second boss, a revolve and a cut into the face', () => {
+    const part = openDocument(modeledFile).document as PartDocument;
+    const solid = solidOf(part);
+    // Plate, post, half a turned lug, less the pocket cut down into the top face.
+    expect(solid.volumeMm3).toBeCloseTo(40 * 30 * 10 + 200 * Math.PI + 32 * Math.PI - 36 * Math.PI, 6);
+    expect(solid.bounds[1][2]).toBeCloseTo(18, 6);
+    expectWatertight(solid);
+    expectOutlines(solid);
+    expect(names(solid)).toContain('cut-1/floor');
+    expect(names(solid)).toContain('extrude-2/end');
+    // What is worked out without the kernel is what the kernel found.
+    for (const id of ['post', 'lug', 'pocket']) {
+      expect(sketchFrame(part, part.features.find(item => item.id === id) as SketchFeature)).toEqual(solid.sketchFrames[id]);
+    }
+  });
+
+  it('keeps a sketch on a face where the face goes when an earlier depth changes', () => {
+    const part = openDocument(modeledFile).document as PartDocument;
+    const taller = setExtrusionDepth(part, 'extrude', 25);
+    const solid = solidOf(taller);
+    expect(solid.bounds[1][2]).toBeCloseTo(33, 6);
+    expect(solid.sketchFrames.post.origin).toEqual([0, 0, 25]);
+  });
+
+  it('places a face sketch on a side wall where the kernel does', () => {
+    const base = plate(40, 30, 10);
+    const walls = solidOf(base).faces.filter(face => face.ref.face.startsWith('side:'));
+    expect(walls).toHaveLength(4);
+    for (const wall of walls) {
+      // In the middle of the wall, in its own U and V.
+      const frame = faceFrame({ point: wall.center, normal: wall.normal! });
+      const [u, v] = frameUv(frame, wall.center).map(Math.round);
+      const part = boss(sketched(base, wall.ref, [[u - 3, v - 2], [u + 3, v + 2]]), 4);
+      const solid = solidOf(part);
+      expect(solid.volumeMm3).toBeCloseTo(40 * 30 * 10 + 6 * 4 * 4, 6);
+      const sketch = part.features.at(-2) as SketchFeature;
+      expect(sketchFrame(part, sketch)).toEqual(solid.sketchFrames[sketch.id]);
+      // Seen from outside, U runs right and V up, as on a datum plane.
+      expect(cross(frame.u, frame.v)).toEqual(wall.normal);
+    }
+  });
+
+  it('merges faces that now lie together under the name the earlier feature gave', () => {
+    const base = plate(40, 30, 10);
+    const solid = solidOf(boss(sketched(base, 'XY', [[40, 0], [60, 30]]), 10));
+    expect(solid.volumeMm3).toBeCloseTo(60 * 30 * 10, 6);
+    expect(solid.faces).toHaveLength(6);
+    expect(top(solid)).toEqual(endOf(base));
+    expectWatertight(solid);
+  });
+
+  it('refuses a boss that does not touch the solid, or adds nothing to it', () => {
+    const base = plate(40, 30, 10);
+    expect(evaluate(boss(sketched(base, 'XY', [[50, 0], [60, 10]]), 10)).failure?.message).toMatch(/does not touch the solid/);
+    expect(evaluate(boss(sketched(base, 'XY', [[5, 5], [15, 15]]), 8)).failure?.message).toMatch(/adds nothing/);
+  });
+
+  it('says so when the face a sketch was drawn on is gone', () => {
+    const base = plate(40, 30, 10);
+    const part = boss(sketched(base, { featureId: base.body!.featureId, face: 'side:gone' }, [[0, 0], [5, 5]]), 4);
+    expect(evaluate(part).failure?.message).toMatch(/face this sketch was drawn on no longer exists/);
+  });
+});
+
+describe('revolve', () => {
+  const profile = (angle: number) => turn(sketched(newPart('Ring'), 'XZ', [[5, 0], [8, 10]], 'rectangle', [[0, 0], [0, 10]]), angle);
+
+  it('turns a profile about a centerline, a full turn or part of one', () => {
+    const ring = solidOf(profile(360));
+    expect(ring.volumeMm3).toBeCloseTo(Math.PI * (64 - 25) * 10, 6);
+    expectWatertight(ring);
+    expectOutlines(ring);
+    const quarter = solidOf(profile(90));
+    expect(quarter.volumeMm3).toBeCloseTo(Math.PI * (64 - 25) * 10 / 4, 6);
+    // It leaves the XZ plane the way an extrusion from it would: toward -Y.
+    expect(quarter.bounds[0][1]).toBeCloseTo(-8, 6);
+    expect(quarter.bounds[1][1]).toBeCloseTo(0, 6);
+    expect(quarter.faces.map(face => face.ref.face).filter(name => name === 'start' || name === 'end').sort()).toEqual(['end', 'start']);
+  });
+
+  it('turns about a straight side of the profile', () => {
+    const part = sketched(newPart('Disc'), 'XY', [[0, 0], [10, 5]]);
+    // Offered first: the sides through the sketch origin, here the bottom and the left.
+    const sides = axisChoices(part.features[0] as SketchFeature, datumFrame('XY'));
+    const volumes = sides.slice(0, 2).map(side => Math.round(solidOf(turn(part, 360, () => side)).volumeMm3));
+    expect(volumes.sort((a, b) => a - b)).toEqual([Math.round(Math.PI * 25 * 10), Math.round(Math.PI * 100 * 5)]);
+  });
+
+  it('refuses a profile on both sides of its axis, and offers no such line', () => {
+    const part = turn(sketched(newPart('Across'), 'XY', [[-5, 0], [5, 4]], 'rectangle', [[0, -2], [0, 6]]));
+    expect(evaluate(part).failure?.message).toMatch(/crosses the axis/);
+    const sketch = part.features[0] as SketchFeature;
+    expect(axisChoices(sketch, datumFrame('XY'))).toHaveLength(4);
+    expect(axisChoices(sketch, datumFrame('XY'))).not.toContain(sketch.entities.at(-1)!.id);
+  });
+
+  it('takes holes, fillets and cuts like an extrusion does', () => {
+    const disc = turn(sketched(newPart('Disc'), 'XZ', [[0, 0], [20, 6]], 'rectangle', [[0, 0], [0, 10]]));
+    const solid = solidOf(disc);
+    const holed = add(disc, 'hole', { face: top(solid), at: [0, 0], diameterMm: 8, depthMm: null });
+    expect(solidOf(holed).volumeMm3).toBeCloseTo(Math.PI * (400 - 16) * 6, 6);
+  });
+
+  it('keeps a removed boss out, and will not remove one a later sketch is drawn on', () => {
+    const base = plate(40, 30, 10);
+    const posted = boss(sketched(base, endOf(base), [[10, 10], [15, 10]], 'circle'), 6);
+    const post = latest(posted);
+    expect(solidOf(removeFeature(posted, post)).volumeMm3).toBeCloseTo(12000, 6);
+    expect(removeFeature(posted, post).features).toHaveLength(2);
+    const stacked = boss(sketched(posted, endOf(posted, post), [[10, 10], [12, 10]], 'circle'), 3);
+    expect(() => removeFeature(stacked, post)).toThrow(`Remove ${stacked.features.at(-1)!.name} first`);
+    expect(() => removeFeature(stacked, base.body!.featureId)).toThrow();
   });
 });

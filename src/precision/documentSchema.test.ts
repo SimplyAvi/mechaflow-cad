@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import invalidCases from '../../tests/fixtures/documents/invalid-cases.json';
 import featured from '../../tests/fixtures/documents/featured.mfpart.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
+import invalidModelingCases from '../../tests/fixtures/documents/invalid-modeling-cases.json';
+import modeled from '../../tests/fixtures/documents/modeled.mfpart.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
@@ -144,7 +146,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  it.each([['full', full], ['featured', featured], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['modeled', modeled], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -158,6 +160,14 @@ describe('documents shared with the backend', () => {
 
   it.each(invalidFeatureCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(featured, set as Record<string, unknown>))).toThrow();
+  });
+
+  it.each(invalidModelingCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('opens a 2.25 part with its content', () => {
+    expect(openDocument({ ...featured, schema_version: '2.25' })).toEqual(featured);
   });
 
   it.each(invalidCases)('rejects $name', ({ set }) => {

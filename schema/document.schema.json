@@ -2215,6 +2215,7 @@
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                  "revolve": "#/$defs/RevolveFeature",
                   "sketch": "#/$defs/SketchFeature"
                 },
                 "propertyName": "kind"
@@ -2225,6 +2226,9 @@
                 },
                 {
                   "$ref": "#/$defs/ExtrudeFeature"
+                },
+                {
+                  "$ref": "#/$defs/RevolveFeature"
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -2260,6 +2264,7 @@
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                  "revolve": "#/$defs/RevolveFeature",
                   "sketch": "#/$defs/SketchFeature"
                 },
                 "propertyName": "kind"
@@ -2270,6 +2275,9 @@
                 },
                 {
                   "$ref": "#/$defs/ExtrudeFeature"
+                },
+                {
+                  "$ref": "#/$defs/RevolveFeature"
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -4158,6 +4166,7 @@
                 "fillet": "#/$defs/FilletFeature",
                 "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                "revolve": "#/$defs/RevolveFeature",
                 "sketch": "#/$defs/SketchFeature"
               },
               "propertyName": "kind"
@@ -4168,6 +4177,9 @@
               },
               {
                 "$ref": "#/$defs/ExtrudeFeature"
+              },
+              {
+                "$ref": "#/$defs/RevolveFeature"
               },
               {
                 "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -4975,6 +4987,67 @@
       "title": "Requirement",
       "type": "object"
     },
+    "RevolveFeature": {
+      "additionalProperties": false,
+      "description": "A sketch turned about one of its own lines (2.27).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "revolve",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "sketchId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Sketchid",
+          "type": "string"
+        },
+        "axisId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Axisid",
+          "type": "string"
+        },
+        "angleDeg": {
+          "exclusiveMinimum": 0,
+          "maximum": 360,
+          "title": "Angledeg",
+          "type": "number"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "sketchId",
+        "axisId",
+        "angleDeg",
+        "metadata"
+      ],
+      "title": "RevolveFeature",
+      "type": "object"
+    },
     "RouteWaypoint": {
       "additionalProperties": false,
       "description": "A point the wire passes, in one instance's part coordinates, so it moves with it.",
@@ -5163,11 +5236,22 @@
           "type": "string"
         },
         "planeId": {
-          "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Planeid",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Planeid"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference",
+          "default": null
         },
         "points": {
           "items": {
@@ -5259,6 +5343,7 @@
     },
     "SketchLine": {
       "additionalProperties": false,
+      "description": "A construction line (a centerline) guides the sketch or is a revolve's axis; it is never part\nof the profile (2.27).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -5285,6 +5370,12 @@
           "pattern": "\\S",
           "title": "End",
           "type": "string"
+        },
+        "construction": {
+          "const": true,
+          "default": null,
+          "title": "Construction",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5945,7 +6036,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.26",
+      "const": "2.27",
       "title": "Schema Version",
       "type": "string"
     },

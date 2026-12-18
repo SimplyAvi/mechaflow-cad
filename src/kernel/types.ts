@@ -3,6 +3,7 @@
 import type { DrawingGeometry } from '../drawing/geometry';
 import type { DatumPlane, EdgeReference, FaceReference, PartDocument, PartFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
+import type { SketchFrame } from '../precision/sketchFrame';
 
 /** The part of a document that determines its solid. */
 export interface KernelPart {
@@ -40,6 +41,8 @@ export interface KernelSolid {
   volumeMm3: number;
   areaMm2: number;
   bounds: [Vec3, Vec3];
+  /** Where each sketch on a face lies, by sketch id. */
+  sketchFrames: Record<string, SketchFrame>;
 }
 export interface KernelEvaluation {
   /** The solid after every feature that rebuilt; null if not even the base did. */

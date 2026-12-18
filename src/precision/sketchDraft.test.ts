@@ -147,7 +147,7 @@ describe('from sketch to solid', () => {
     expect(volumeMm3(documentSolids(next)[0].feature)).toBe(80 * 20 * 10);
     expect(next.features.map(feature => feature.id)).toEqual(part.features.map(feature => feature.id));
     expect(part).toEqual(before);
-    expect(() => extrudeSketch(part, sketch.id, 3)).toThrow(/already has a solid/);
+    expect(() => extrudeSketch(part, sketch.id, 3)).toThrow(/already used by Extrude/);
     expect(() => replaceSketch(part, { ...sketch, id: 'other' })).toThrow(/existing sketch/);
   });
 

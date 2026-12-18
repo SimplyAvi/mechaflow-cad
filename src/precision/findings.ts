@@ -6,9 +6,10 @@
 import type { KernelFace } from '../kernel/types';
 import { faceKey } from '../kernel/references';
 import { excessText, sizeCheck } from '../print/printerFit';
-import { isMoldSetup, isPrintSetup, type LimitSource, type MachineProfile, type ManufacturingSetup, type PartDocument } from './documents';
+import { isMoldSetup, isPrintSetup, isSwept, type LimitSource, type MachineProfile, type ManufacturingSetup, type PartDocument } from './documents';
 import { createGeometry, type Vec3 } from './model';
 import { needsKernel, solidFeature, type Rebuilt } from './partSolid';
+import { profileEntities } from './sketchGeometry';
 import { buildFit, draft, overhangs, sharpInsideCorners, thickestSection, thinnestWall, type Mesh } from './printChecks';
 import { isBuiltInProfile, isMetal, limitText, machineFor, materialName, moldRules, processes, type MoldRules } from './processRules';
 
@@ -75,23 +76,25 @@ function facesAt(solid: CheckedSolid, triangles: number[]): string[] {
 /** The round holes the part's own features make, with the depth where the model states it. */
 export function roundHoles(part: PartDocument): { diameterMm: number; depthMm: number | null }[] {
   const extrude = part.features.find(feature => feature.id === part.body?.featureId);
-  if (extrude?.kind !== 'extrude') return [];
+  if (!extrude || !isSwept(extrude)) return [];
+  // How deep a through hole goes is stated only by the first extrusion it goes through.
+  const depth = extrude.kind === 'extrude' ? extrude.depthMm : null;
   return part.features.flatMap(feature => {
     if (feature.kind === 'hole') {
       // A hole through all from a side face is as deep as the part is there, which is not stated.
-      const through = feature.face.featureId === extrude.id && ['start', 'end'].includes(feature.face.face) ? extrude.depthMm : null;
+      const through = feature.face.featureId === extrude.id && ['start', 'end'].includes(feature.face.face) ? depth : null;
       return [{ diameterMm: feature.diameterMm, depthMm: feature.depthMm ?? through }];
     }
     if (feature.kind !== 'extrude' && feature.kind !== 'cut') return [];
     const sketch = part.features.find(item => item.id === feature.sketchId);
     if (sketch?.kind !== 'sketch') return [];
     const circles = sketch.entities.flatMap(entity => entity.kind === 'circle' ? [entity.radius * 2] : []);
-    const edges = sketch.entities.length - circles.length;
+    const edges = profileEntities(sketch).length - circles.length;
     // A circle inside an outline is a hole through the extrusion, and an island in a cut.
     // With no edges the largest circle is the outline: the part itself, or the hole a cut makes.
     const inner = circles.sort((a, b) => b - a).slice(edges ? 0 : 1);
     const holes = feature.kind === 'extrude' ? inner : !edges && circles.length === 1 ? circles : [];
-    const depthMm = feature.kind === 'extrude' ? feature.depthMm : feature.depthMm ?? extrude.depthMm;
+    const depthMm = feature.kind === 'extrude' ? feature.depthMm : feature.depthMm ?? depth;
     return holes.map(diameterMm => ({ diameterMm, depthMm }));
   });
 }

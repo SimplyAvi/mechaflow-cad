@@ -182,6 +182,7 @@
 .glyph-solid { background: var(--pw-blue); }
 /* Features that change the solid: what is left of the block after each. */
 .glyph-cut { background: linear-gradient(135deg, var(--pw-blue) 50%, transparent 50%); }
+.glyph-revolve { border-radius: 50%; background: conic-gradient(var(--pw-blue) 270deg, transparent 0); }
 .glyph-hole { border-radius: 50%; border-width: 3px; }
 .glyph-fillet { background: var(--pw-blue); border-top-right-radius: 7px; }
 .glyph-chamfer { border: 0; background: var(--pw-blue); clip-path: polygon(0 0, 55% 0, 100% 45%, 100% 100%, 0 100%); }
@@ -404,6 +405,12 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .sketch-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .sketch-label { position: absolute; top: 0; left: 0; width: max-content; padding: 1px 6px; border: 1px solid var(--pw-line); border-radius: 4px; background: var(--pw-surface); color: var(--pw-full); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: auto; cursor: pointer; }
 .sketch-label:hover { background: #dce8f4; }
+.precision-app .revolve-handle { position: absolute; top: 0; left: 0; z-index: 1; min-width: 44px; min-height: 28px; padding: 2px 9px; border: 2px solid var(--pw-amber); border-radius: 14px; background: var(--pw-surface); color: var(--pw-graphite); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: grab; touch-action: none; }
+.precision-app .revolve-handle:active { cursor: grabbing; }
+.precision-app .revolve-handle[hidden] { display: none; }
+.face-choice { display: flex; align-items: flex-end; gap: 6px; margin-top: 2px; }
+.face-choice label { flex: 1; min-width: 0; }
+.precision-app .face-choice button { flex: none; border-color: var(--pw-line); }
 .sketch-label.is-over { border-color: var(--pw-over); color: var(--pw-over); }
 
 .projected-dimensions { position: absolute; inset: 0; pointer-events: none; }

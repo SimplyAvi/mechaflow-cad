@@ -11,7 +11,7 @@ import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -23,6 +23,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketch = spies.setSketch;
   setFilter() {}
   setSketchLabels = spies.setSketchLabels;
+    setRevolve = spies.setRevolve;
   setGlyphs = spies.setGlyphs;
   setRelations = spies.setRelations;
   setPicking = spies.setPicking;
@@ -156,7 +157,7 @@ describe('sketch and extrude a part', () => {
 
     fireEvent.click(row(/Sketch/));
     expect(spies.setSelected).toHaveBeenLastCalledWith(null, undefined);
-    expect(sketchShown().sketches).toMatchObject([{ plane: 'XY', highlighted: true }]);
+    expect(sketchShown().sketches).toMatchObject([{ frame: { n: [0, 0, 1] }, highlighted: true }]);
     fireEvent.click(row('YZ plane'));
     expect(sketchShown()).toMatchObject({ planes: ['YZ'], activePlane: 'YZ' });
 

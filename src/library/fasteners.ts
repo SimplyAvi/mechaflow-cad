@@ -4,12 +4,15 @@
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { fromFaceUV } from '../kernel/references';
+import { sweptExtent, type Extent } from '../precision/partSolid';
+import { framePoint, sketchFrame } from '../precision/sketchFrame';
+import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
 import {
   identity, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type Metadata, type PartDocument, type PartFeature, type Proposal, type SketchFeature, isStandardPart } from '../precision/documents';
-import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
+  type Metadata, type PartDocument, type PartFeature, type Proposal, type SketchFeature, isStandardPart, isSwept } from '../precision/documents';
+import type { Vec3 } from '../precision/model';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
@@ -40,6 +43,7 @@ export const holeKey = (ref: HoleRef): string =>
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`. */
 export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef }
 
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const scaled = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
 const plus = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
@@ -47,44 +51,64 @@ const plus = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterMm: number; entityId: string }[] {
   const points = new Map(sketch.points.map(point => [point.id, point.uv]));
   const circles = sketch.entities.flatMap(entity => entity.kind === 'circle' ? [{ at: points.get(entity.center)!, diameterMm: entity.radius * 2, entityId: entity.id }] : []);
-  if (circles.length === sketch.entities.length && circles.length) {
+  if (circles.length === profileEntities(sketch).length && circles.length) {
     circles.splice(circles.findIndex(circle => circle.diameterMm === Math.max(...circles.map(item => item.diameterMm))), 1);
   }
   return circles;
 }
 
-/** The holes that run along the extrusion: from its sketch, from cuts on the same
- * plane and from hole features on its two caps. Holes in side faces are not read. */
+/** The holes that run along the first extrusion: from its sketch, from cuts on the same
+ * plane or on one of its caps, and from hole features on its caps. Holes in side faces and
+ * in later bosses are not read, and a hole that a later boss reaches is left out. */
 export function holesOf(part: PartDocument): Hole[] {
   if (isStandardPart(part)) return [];
-  const extrude = part.features.find((item): item is Extract<PartFeature, { kind: 'extrude' }> => item.kind === 'extrude');
+  const extrude = part.features.find((item): item is Extract<PartFeature, { kind: 'extrude' }> => item.kind === 'extrude' && item.id === part.body?.featureId);
   if (!extrude) return [];
   const sketch = (id: string) => part.features.find((item): item is SketchFeature => item.kind === 'sketch' && item.id === id)!;
-  const planeOf = (feature: SketchFeature): SketchPlane => part.datumPlanes.find(item => item.id === feature.planeId)!.plane;
-  const base = sketch(extrude.sketchId), plane = planeOf(base), { u, v, n } = planeFrames[plane];
+  const base = sketch(extrude.sketchId), frame = sketchFrame(part, base)!, { n } = frame;
   const depth = extrude.depthMm;
-  const onPlane = ([a, b]: [number, number]): Vec3 => plus(scaled(u, a), scaled(v, b));
   const holes: Hole[] = sketchCircles(base).map(circle => ({
-    from: onPlane(circle.at), axis: n, lengthMm: depth, diameterMm: circle.diameterMm, ref: { kind: 'circle', sketchId: base.id, entityId: circle.entityId },
+    from: framePoint(frame, circle.at), axis: n, lengthMm: depth, diameterMm: circle.diameterMm, ref: { kind: 'circle', sketchId: base.id, entityId: circle.entityId },
   }));
   for (const feature of part.features) {
     if (feature.kind === 'cut') {
-      const source = sketch(feature.sketchId), [circle] = source.entities;
-      // A cut is a round hole only when its profile is one circle.
-      if (planeOf(source) !== plane || source.entities.length !== 1 || circle.kind !== 'circle') continue;
-      const center = source.points.find(point => point.id === circle.center)!.uv;
-      holes.push({ from: onPlane(center), axis: n, lengthMm: Math.min(depth, feature.depthMm ?? depth), diameterMm: circle.radius * 2, ref: { kind: 'cut', featureId: feature.id } });
+      const source = sketch(feature.sketchId), [circle] = profileEntities(source);
+      const on = sketchFrame(part, source);
+      // A cut is a round hole only when its profile is one circle, square to the extrusion.
+      if (!on || Math.abs(Math.abs(dot(on.n, n)) - 1) > 1e-9 || profileEntities(source).length !== 1 || circle.kind !== 'circle') continue;
+      // Only the faces of this extrusion are known to start the cut.
+      if (source.face && source.face.featureId !== extrude.id) continue;
+      const center = framePoint(on, source.points.find(point => point.id === circle.center)!.uv);
+      // Heights along the extrusion, from its sketch. A cut on a face runs into the part.
+      const start = dot(center, n) - dot(frame.origin, n);
+      const run = dot(on.n, n) * (source.face ? -1 : 1);
+      const end = feature.depthMm === null ? start + run * (source.face ? depth : Infinity) : start + run * feature.depthMm;
+      const [low, high] = [Math.max(0, Math.min(start, end)), Math.min(depth, Math.max(start, end))];
+      if (high - low <= 0) continue;
+      holes.push({ from: plus(center, scaled(n, low - start)), axis: n, lengthMm: high - low, diameterMm: circle.radius * 2, ref: { kind: 'cut', featureId: feature.id } });
     }
     if (feature.kind === 'hole' && feature.face.featureId === extrude.id && (feature.face.face === 'start' || feature.face.face === 'end')) {
       const top = feature.face.face === 'end';
       const normal = scaled(n, top ? 1 : -1);
-      const center = fromFaceUV(feature.at, normal, scaled(n, top ? depth : 0));
+      const center = fromFaceUV(feature.at, normal, plus(frame.origin, scaled(n, top ? depth : 0)));
       const lengthMm = Math.min(depth, feature.depthMm ?? depth);
       // Stored from its low end along the plane normal, whichever cap it starts on.
       holes.push({ from: top ? plus(center, scaled(n, -lengthMm)) : center, axis: n, lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id } });
     }
   }
-  return holes;
+  const bosses = part.features.filter(isSwept).filter(item => item.id !== extrude.id).map(item => sweptExtent(part, item));
+  return holes.filter(hole => bosses.every(box => box !== null && !reaches(box, hole)));
+}
+
+/** Whether a boss may cover or fill a hole: its box meets the hole's, ends included. */
+function reaches(box: Extent, hole: Hole): boolean {
+  const end = plus(hole.from, scaled(hole.axis, hole.lengthMm));
+  return [0, 1, 2].every(i => {
+    const along = Math.abs(hole.axis[i]) > 0.5;
+    // Touching an end covers it; touching only the side of the hole does not.
+    const slack = along ? 1e-6 : hole.diameterMm / 2 - 1e-6;
+    return Math.min(hole.from[i], end[i]) - slack <= box.max[i] && Math.max(hole.from[i], end[i]) + slack >= box.min[i];
+  });
 }
 
 /** The holes that change together when one is resized: itself, and the circles of its sketch it is

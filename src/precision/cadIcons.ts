@@ -67,3 +67,16 @@ export const TangentIcon = createLucideIcon('cad-tangent', [
   ['path', { d: 'M3 6h18', key: 'line' }],
   ['circle', { cx: '12', cy: '14', r: '8', key: 'circle' }],
 ]);
+
+export const RevolveIcon = createLucideIcon('cad-revolve', [
+  ['path', { d: 'M12 3v18', key: 'axis' }],
+  ['path', { d: 'M12 5h5v6h-5', key: 'profile' }],
+  ['path', { d: 'M4 15a8 3 0 0 0 16 0', key: 'sweep' }],
+  ['path', { d: 'm17 13 3 2 1-3', key: 'head' }],
+]);
+
+export const CenterlineIcon = createLucideIcon('cad-centerline', [
+  ['path', { d: 'M3 21 9 15', key: 'long-start' }],
+  ['path', { d: 'm11 13 2-2', key: 'short' }],
+  ['path', { d: 'm15 9 6-6', key: 'long-end' }],
+]);

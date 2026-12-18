@@ -20,7 +20,7 @@ The business direction is cloud-assisted, not cloud-dependent. Local-first CAD p
 
 The repository now contains a working local MVP foundation plus planning docs:
 
-- A 3D modeling workspace in `src/precision/`, the default entry: part and assembly documents, sketch on a datum plane with a 2D constraint solver, extrude, and a feature tree. See [3D workspace](docs/frontend.md#3d-workspace).
+- A 3D modeling workspace in `src/precision/`, the default entry: part and assembly documents, sketch on a datum plane or a face of the solid with a 2D constraint solver, extrude and revolve, and a feature tree. See [3D workspace](docs/frontend.md#3d-workspace).
 - A Vite, React, and TypeScript cockpit in `src/`, at `?workspace=cockpit`, with a visual-authoring-first opening, SVG XYZ grid, orbit/pan/zoom/explode controls, selectable and editable primitives, unit selection, motor and connector placement, visible wire routing, compact CAD-style sidebars, "What are you building?" intent entry, reference-image intake, project/example paths, and mode buttons for Design, Analysis, Manufacturing, Reports, and Backend surfaces.
 - A Node mock backend in `scripts/mock-backend.mjs` for one-command desktop and frontend work.
 - An Electron desktop-openable path in `desktop/` and `scripts/desktop-dev.mjs`, launched with `npm start`.

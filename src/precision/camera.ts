@@ -15,10 +15,18 @@ export const viewDirections: Record<StandardView, Vec3> = {
   bottom: [0, -0.0001, -1],
 };
 
+/** The eye direction that looks head-on at a plane with `v` up the screen. Looking along Z,
+ * it leans a hair so that screen-up stays defined, as the top and bottom views do. */
+export function facingDirection(normal: Vec3, v: Vec3): Vec3 {
+  if (Math.abs(normal[2]) < 1 - 1e-9) return normal;
+  const lean = -Math.sign(normal[2]) * 0.0001;
+  return [normal[0] + v[0] * lean, normal[1] + v[1] * lean, normal[2]];
+}
+
 /** Turn the camera around its target without changing distance, zoom or frustum. */
-export function orientCamera(camera: OrthographicCamera, target: Vector3, view: StandardView): void {
+export function orientCamera(camera: OrthographicCamera, target: Vector3, view: StandardView | Vec3): void {
   const distance = camera.position.distanceTo(target) || 100;
-  camera.position.copy(target).addScaledVector(new Vector3(...viewDirections[view]).normalize(), distance);
+  camera.position.copy(target).addScaledVector(new Vector3(...typeof view === 'string' ? viewDirections[view] : view).normalize(), distance);
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
 }
