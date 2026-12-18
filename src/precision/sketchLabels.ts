@@ -23,6 +23,8 @@ export interface SketchLabel {
   lines: Vec3[][];
   /** Arrow heads, each at `tip` pointing away from `tail`. */
   arrows: { tip: Vec3; tail: Vec3 }[];
+  /** Put down, but its value not taken yet: drawn as a preview. */
+  waiting?: boolean;
 }
 
 /** A relation shown as a small mark beside the geometry it holds. */

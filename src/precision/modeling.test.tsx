@@ -410,6 +410,12 @@ describe('drawing freely, dimensioning with a tool', () => {
   const at = (u: number, v: number) => act(() => events().onSketchPoint([u, v], 1));
   const sketch = () => sketchShown().sketches.at(-1)!.sketch;
   const corners = () => sketch().points.map(point => point.uv.map(value => Math.round(value)));
+  const submit = (label: string, value: string) => {
+    const field = screen.getByLabelText(label);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.submit(field.closest('form')!);
+    return field;
+  };
   const undoButton = () => commands().getByRole('button', { name: 'Undo' });
   const rectangle = async () => {
     await workspace();
@@ -448,6 +454,47 @@ describe('drawing freely, dimensioning with a tool', () => {
     expect(definition()).toHaveTextContent('3 sizes or positions left');
     // The tool stays in hand for the next one.
     expect(commands().getByRole('button', { name: 'Dimension' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps a new dimension drawn where it was put while its value box is open', async () => {
+    const drawn = () => spies.setSketchLabels.mock.lastCall![0] as SketchLabel[];
+    const expectAt = (u: number, v: number) => {
+      expect(drawn()[0].anchor[0]).toBeCloseTo(u, 6);
+      expect(drawn()[0].anchor[1]).toBeCloseTo(v, 6);
+      expect(drawn()[0].arrows).toHaveLength(2);
+    };
+    await rectangle();
+    command('Dimension');
+    at(25, 5);
+    at(25, -8);
+    expect(labels()).toEqual(['40 mm']);
+    expectAt(25, -8);
+    // It is only a preview: closing the box takes it away, and the sketch never had it.
+    expect(sketch().dimensions).toHaveLength(0);
+    click('Close editor');
+    expect(labels()).toEqual([]);
+
+    // Two square edges: the corner of their crossing that was clicked stays drawn.
+    // The first edge is still picked.
+    at(45, 15);
+    at(35, 12);
+    expect(labels()).toEqual(['90°']);
+    expectAt(35, 12);
+    click('Close editor');
+    expect(labels()).toEqual([]);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    // One already there, put somewhere else, is drawn once, at its new place.
+    at(25, 5);
+    at(25, -8);
+    submit('Distance (mm)', '40');
+    at(25, 5);
+    at(20, -12);
+    expect(labels()).toEqual(['40 mm']);
+    expectAt(20, -12);
+    submit('Distance (mm)', '40');
+    expect(labels()).toEqual(['40 mm']);
+    expectAt(20, -12);
   });
 
   it('gives the shape under way the size typed for it', async () => {
@@ -538,12 +585,6 @@ describe('drawing freely, dimensioning with a tool', () => {
 
   it('keeps the keyboard in a box whose value was refused, and gives it back once one is taken', async () => {
     await rectangle();
-    const submit = (label: string, value: string) => {
-      const field = screen.getByLabelText(label);
-      fireEvent.change(field, { target: { value } });
-      fireEvent.submit(field.closest('form')!);
-      return field;
-    };
     command('Circle');
     at(20, 15);
     fireEvent.keyDown(document.body, { key: '0' });

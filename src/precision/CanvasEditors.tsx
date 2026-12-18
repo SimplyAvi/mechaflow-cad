@@ -33,7 +33,8 @@ function DimensionBox({ modeling, scene, target, at, onDone }: { modeling: Model
   const units = target.kind === 'angle' ? '°' : modeling.units;
   const initial = target.kind === 'angle' ? target.valueDeg : target.valueMm;
   const [value, setValue] = useState(() => target.kind === 'angle' ? String(Number(initial.toFixed(4))) : lengthFieldText(initial, modeling.units));
-  const held = useHeld<HTMLFormElement>(scene, at, [-70, -20]);
+  // Below and beside the value, so the line and what it measures stay in sight.
+  const held = useHeld<HTMLFormElement>(scene, at, [16, 16]);
   const send = (event: FormEvent) => {
     event.preventDefault();
     // A length may carry a unit of either system; one left as it was shown stays what it was.

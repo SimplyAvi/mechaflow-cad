@@ -1238,17 +1238,22 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     };
   }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, solver, editor.draft === null, picking === null, revolveDraft?.sketchId, revolveDraft?.axisId]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
 
+  /** The dimension being entered, as it is drawn. One that is new or put somewhere else waits
+   * where it was put until its value is taken. */
+  const editing = useMemo(() => {
+    if (panel !== 'dimension' || !target || !sessionFrame || !draft) return null;
+    const label = sketchLabel(sessionFrame, draft.sketch, target, units, 'full', placed ?? undefined);
+    const waiting = Boolean(placed) || !draft.sketch.dimensions.some(item => item.id === target.id);
+    return { target, at: label.anchor, waiting: waiting ? { ...label, waiting } : null };
+  }, [panel, target, sessionFrame, draft, units, placed]);
+
   /** Dimension values shown on the sketch itself. */
   const labels = useMemo(() => {
     const onSketch = presentation.sketches.find(item => presentation.mode === 'draw' || item.highlighted);
-    return onSketch && !revolveDraft ? sketchLabels(presentation.frames?.[onSketch.plane] ?? onSketch.plane as SketchPlane, onSketch.sketch, units, analysis) : [];
-  }, [presentation, units, analysis, revolveDraft === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether revolving matters.
-
-  /** Where the value of the dimension being entered sits on the drawing. */
-  const editing = useMemo(() => {
-    if (panel !== 'dimension' || !target || !sessionFrame || !draft) return null;
-    return { target, at: sketchLabel(sessionFrame, draft.sketch, target, units, 'full', placed ?? undefined).anchor };
-  }, [panel, target, sessionFrame, draft, units, placed]);
+    const kept = onSketch && !revolveDraft ? sketchLabels(presentation.frames?.[onSketch.plane] ?? onSketch.plane as SketchPlane, onSketch.sketch, units, analysis) : [];
+    const waiting = editing?.waiting;
+    return waiting ? [...kept.filter(label => label.id !== waiting.id), waiting] : kept;
+  }, [presentation, units, analysis, editing, revolveDraft === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether revolving matters.
 
   /** The size shown on the selected solid. */
   const dimension = useMemo((): DimensionContent | null => {
