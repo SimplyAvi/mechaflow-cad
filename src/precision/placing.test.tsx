@@ -207,7 +207,13 @@ describe('placing an inserted part', () => {
       fireEvent.keyDown(window, { key: 'Delete' });
       expect(inTree(/^Planar/)).not.toBeInTheDocument();
     }],
-  ])('still undoes an accepted tree node whose part was snapped %s', async (_, after) => {
+    ['and the part it was snapped to then removed', () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
+      fireEvent.click(inTree(/^Base/)!);
+      fireEvent.keyDown(window, { key: 'Delete' });
+      expect(inTree(/^Base/)).not.toBeInTheDocument();
+    }, false],
+  ])('still undoes an accepted tree node whose part was snapped %s', async (_, after, keepsBase = true) => {
     await workspace({ assembly: false });
     fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name: 'New design…' }));
     const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
@@ -237,7 +243,7 @@ describe('placing an inserted part', () => {
     expect(queue.getByRole('article', { name: 'Shoulder motor' })).toHaveTextContent('To review');
     fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
     expect(inTree(/^Planar|^Fastened/)).not.toBeInTheDocument();
-    expect(inTree(/^Base/)).toBeVisible();
+    if (keepsBase) expect(inTree(/^Base/)).toBeVisible();
   });
 
   it('keeps the next copy in hand until the quantity is placed, and leaves out the rest on Escape', async () => {

@@ -8,7 +8,7 @@ import {
   addMate, addSnapMate, anchorRefusal, anchorsOf, carryGroup, carryRefusal, driveMates, groupOf, drivenJoint, mateTree, mateValues, mobility, movedValues, poseMatrix,
   removeInstance, removeMate, setGrounded, setMateLimits, type MateInput,
 } from './mates';
-import { acceptProposal, proposalsOf, proposeDocument } from './proposals';
+import { acceptProposal, proposalsOf, proposeDocument, reopenProposal } from './proposals';
 import { acceptableIds, proposeSystemTree } from './systemTree';
 import { insertComponent } from './placeSources';
 import { buildBrief } from '../intent/brief';
@@ -228,6 +228,13 @@ describe('a proposed motor joint', () => {
   // Proposals saved before mates had connectors named ports a clearance gap apart.
   const unframed = (assembly: AssemblyDocument): AssemblyDocument =>
     ({ ...assembly, mates: assembly.mates.map(mate => ({ ...mate, ends: mate.ends.map(end => ({ ...end, frame: null })) as typeof mate.ends })) });
+
+  it('still refuses to reopen once its joint is deleted, instead of forgetting it added one', () => {
+    const assembly = accepted(), joint = proposalsOf(assembly).find(item => item.changes.some(change => change.collection === 'mates'))!;
+    const deleted = removeMate(assembly, assembly.mates[0].id);
+    expect(proposalsOf(deleted).find(item => item.id === joint.id)!.changes).toEqual(joint.changes);
+    expect(() => reopenProposal(deleted, joint.id)).toThrow();
+  });
 
   it.each([['records its connectors', accepted], ['saved without connectors', () => unframed(accepted())]])('turns about the shaft and keeps its clearance when it %s', (_, build) => {
     const assembly = build(), mate = assembly.mates[0];

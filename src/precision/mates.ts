@@ -1,4 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { nodeInstanceId } from '../library/breakdown';
 import { editDocument } from './documentFile';
 import { identity, resolvePart, type AssemblyDocument, type AssemblyInstance, type Frame, type Mate, type MateEnd } from './documents';
 import type { Vec3 } from './model';
@@ -413,11 +414,19 @@ export function removeMate(assembly: AssemblyDocument, mateId: string): Assembly
   return editDocument(assembly, draft => {
     draft.mates = draft.mates.filter(mate => mate.id !== mateId);
     releaseFollowers(draft);
-    draft.proposals = draft.proposals.map(proposal => ({
-      ...proposal,
-      changes: proposal.changes.filter(change => !(change.collection === 'mates' && !change.before && change.after?.id === mateId)),
-    }));
+    forgetSnapMates(draft, assembly.mates.filter(mate => mate.id === mateId));
   });
+}
+
+/** A tree node's proposal owns the mate its part was snapped with; once that mate is gone, so is the record. */
+function forgetSnapMates(draft: AssemblyDocument, removed: Mate[]): void {
+  for (const mate of removed) {
+    const ends = new Set(mate.ends.map(end => end.instanceId));
+    draft.proposals = draft.proposals.map(proposal => !proposal.changes.some(change => change.collection === 'nodes' && change.after && ends.has(nodeInstanceId(change.after.id))) ? proposal : {
+      ...proposal,
+      changes: proposal.changes.filter(change => !(change.collection === 'mates' && !change.before && change.after?.id === mate.id)),
+    });
+  }
 }
 
 export function removeInstance(assembly: AssemblyDocument, instanceId: string): AssemblyDocument {
@@ -425,6 +434,7 @@ export function removeInstance(assembly: AssemblyDocument, instanceId: string): 
     draft.instances = draft.instances.filter(instance => instance.id !== instanceId);
     draft.mates = draft.mates.filter(mate => mate.ends.every(end => end.instanceId !== instanceId));
     releaseFollowers(draft);
+    forgetSnapMates(draft, assembly.mates.filter(mate => mate.ends.some(end => end.instanceId === instanceId)));
     if (draft.graspPoint?.instanceId === instanceId) delete draft.graspPoint;
     pruneWiring(draft);
     draft.relationships = draft.relationships
