@@ -81,6 +81,7 @@
 .intent-kinds label:has(input:checked) { border-color: var(--intent-accent); background: var(--intent-selected); }
 .intent-kind-label { font-weight: 600; }
 .intent-kind-hint { grid-column: 2; color: var(--intent-muted); font-size: 12px; }
+.intent-optional { margin-left: 4px; color: var(--intent-muted); font-size: 12px; font-weight: 400; }
 
 .intent-field { display: grid; grid-template-columns: minmax(0, 1fr) 96px 72px; align-items: center; gap: 2px 8px; margin-bottom: 8px; }
 /* Where a unit is a phrase, such as "s to 100 km/h", its column is as wide as the phrase. */
@@ -149,6 +150,9 @@
   .intent-questions { max-width: none; margin-top: 10px; }
   .intent-questions fieldset { margin-bottom: 8px; }
   .intent-questions .intent-kinds label { margin-bottom: 4px; padding-block: 5px; }
+  /* The way out of the list is one line: its hint is short enough to sit beside its name. */
+  .intent-questions .intent-kinds label.intent-kind-other { grid-template-columns: auto auto minmax(0, 1fr); }
+  .intent-kind-other .intent-kind-hint { grid-column: 3; }
   .intent-door .intent-scope { flex-wrap: nowrap; }
   .intent-scope > span { min-width: 0; }
   .intent-scope > button { flex: none; }

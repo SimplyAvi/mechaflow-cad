@@ -145,15 +145,15 @@ export function IntentFrontDoor({ statement, onStatementChange, onCreate, submit
         </fieldset>
 
         {domain && <fieldset className="intent-kinds" data-question="kind" aria-describedby={`${id}-kind-note`}>
-          <legend>{domain.question}</legend>
-          {[...domain.kinds, { id: other, label: 'Something else', hint: 'Your own design. It starts blank, with no part plan.' }].map(option => <label key={option.id}>
+          {/* Hidden from the group's name; aria-describedby still reads it out as the description. */}
+          <legend>{domain.question} <span id={`${id}-kind-note`} className="intent-optional" aria-hidden="true">Optional</span></legend>
+          {[...domain.kinds, { id: other, label: 'Something else', hint: 'Starts blank, with no part plan.' }].map(option => <label key={option.id} className={option.id === other ? 'intent-kind-other' : undefined}>
             <input type="radio" name={`${id}-kind`} checked={current.kind.id === option.id}
               aria-labelledby={`${id}-${option.id}-label`} aria-describedby={`${id}-${option.id}-hint`}
               onChange={() => { setProblem(''); setAsked({ ...current, kind: { id: option.id, chosen: true } }); }} />
             <span id={`${id}-${option.id}-label`} className="intent-kind-label">{option.label}</span>
             <span id={`${id}-${option.id}-hint`} className="intent-kind-hint">{option.hint}</span>
           </label>)}
-          <p id={`${id}-kind-note`} className="intent-note">Optional. A kind brings a starter part plan for you to review.</p>
         </fieldset>}
 
         {current.domain.id === other && <p className="intent-note">There is no template for this yet. Your words and any numbers in them are recorded.</p>}
