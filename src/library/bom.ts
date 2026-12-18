@@ -1,6 +1,8 @@
 /* The bill of materials of an assembly, split into what is bought and what is made.
  * Standard parts are priced from the library; custom parts have no price here, and the
  * totals say how much is missing. */
+import type { Rebuilt } from '../precision/partSolid';
+import { asLoaded } from './bolts';
 import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
 import type { HarnessLine } from '../precision/harness';
 import { processes } from '../precision/processRules';
@@ -38,7 +40,8 @@ const money = (value: number) => Math.round(value * 1e4) / 1e4;
 const decimal = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false });
 const worst = ['over', 'incomplete', 'not-checked', 'within'] as const;
 
-export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView): Bom {
+export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): Bom {
+  const loaded = asLoaded(assembly, view, rebuilt);
   const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][] }>();
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
@@ -60,7 +63,7 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
       quantity: 0, verdicts: [],
     };
     group.quantity++;
-    if (item) group.verdicts.push(checkSelection(item, instance.demand).verdict);
+    if (item) group.verdicts.push(checkSelection(loaded(instance, item), instance.demand).verdict);
     groups.set(key, group);
   }
   const lines = [...groups.values()]

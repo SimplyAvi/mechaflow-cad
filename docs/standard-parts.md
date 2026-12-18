@@ -88,6 +88,27 @@ What the change makes **Out of date** is listed in the review and shown in Check
 
 Not here: the strength of the bolt and of the plastic under its head is the [bolt check](bolt-check.md), which is worked out on its own and needs no button.
 
+## A hole made for a screw
+
+The Hole panel names the screw a hole is for: a **screw** (socket head or button head cap screw, hex head bolt, pan head machine screw, set screw or self-tapping screw), a **size** (ISO metric coarse and fine, UNC, UNF, or ST tapping), a **length** (or left to suit the joint) and a **strength grade**. The diameter is the standard one for that screw, as a clearance fit (ISO 273 close, medium or free), a tap drill or a self-tapping pilot, and it follows when the size changes. A diameter typed by hand names no screw. A tapped hole is drawn with its thread and called out on the drawing. Add fasteners places the screw the hole names, at its length and grade, and Change the screw keeps the holes' screw kind. The sizes, dimensions and strengths are in `data/standard-components.seed.json`, each with its source; nothing is estimated where a figure is not published.
+
+**Will the screw shear off?** takes a load across the screw, the number of shear planes (read from the walls the hole drills, or chosen) and whether a plane crosses the thread or the plain shank. It answers with the capacity, the share used and the project's required safety factor, and Checks carries the same row for a part on its own. A placed screw is judged with its joint: see the [bolt check](bolt-check.md). In **Standard parts, Check**, a placed screw has the number of planes and where they cross.
+
+**New screw** makes a standard screw or bolt as a part of its own, built from the same table, so it can be exported and inserted like any part. Its shape comes from its size alone: nothing is sketched on it, cut from it or added to it, and it has no 2D drawing because it is bought.
+
+## Sizes of joined parts
+
+A [mate](document-schema.md#mates) only lines two axes up. What it joins is also checked for size (`src/library/holeFit.ts`), however it was joined: picked, dropped or made in the Mate form.
+
+| Joined | Suits when |
+| --- | --- |
+| Two holes | one pin or one screw takes both: plain holes of one size, two clearance holes of one screw, or a clearance hole with a hole tapped for the same screw. Two tapped holes do not: a screw cannot draw two threads together. |
+| Shaft or pin in a hole | the shaft goes in, and in a joint that turns or slides it is not loose by more than a tenth of its diameter |
+| Bearing in a bore | the bore is the bearing's outside diameter (from 0.05 mm under to 0.15 mm over) |
+| Shaft in a bearing | the shaft is the bearing's bore (from 0.1 mm under to 0.02 mm over) |
+
+When they do not suit, a plain **note** names the mismatch, such as "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt", in the message of the join, on the selected mate and as a **Note** row in [Checks](checks.md). Where a hole of your own part can be resized to match, a button puts that one change in the review queue. A note is not a failure: it counts nothing to fix and blocks nothing, because the designer may mean what they drew. Parts that a placed screw already joins are judged by the screw's own row instead. Pins, shafts and bearings are read from the round faces on the mate's axis; they are not yet standard parts of their own.
+
 ## Sizing a joint
 
 **Size fasteners** (on the ribbon, in an assembly) compares the load on each screwed joint with the screws' ratings (`src/library/sizing.ts`). It queues one proposal per joint with the load, the tension and shear per screw, the rating each is compared with and the margin. Accepting records the two loads as each screw's `demand`, for the selection check and the bill of materials; nothing else changes. Recorded loads are not updated by the design, but Checks marks them Out of date when it changes. The pass or fail of each joint does not wait for this button: see the [bolt check](bolt-check.md).

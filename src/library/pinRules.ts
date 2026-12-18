@@ -10,7 +10,7 @@
  * It reads published ratings and the wiring. It is not an electrical simulation: nothing drops along a wire, no load is applied, and
  * the order of switching on is not considered. The result is recorded when the user checks it, and says it is out of date when a net,
  * a pin mark or a part changes afterwards. See docs/wiring-electronics.md. */
-import type { CheckFigure, CheckState } from '../checks/types';
+import type { CheckFigure, Verdict } from '../checks/types';
 import { editDocument } from '../precision/documentFile';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
 import { netOf, pinKey } from '../precision/wiring';
@@ -141,7 +141,7 @@ export interface Finding {
 
 export interface PinRulesJudgement {
   /** What the findings say, before the record is taken into account. */
-  state: Exclude<CheckState, 'out-of-date'>;
+  state: Exclude<Verdict, 'out-of-date'>;
   findings: Finding[];
   /** One row for each pin whose voltage was judged, passing or not. */
   figures: CheckFigure[];

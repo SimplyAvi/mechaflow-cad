@@ -6,6 +6,7 @@
  * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
+import { followsStandard } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { faceKey, unsplit } from '../kernel/references';
 import type { DrawingAxis, DrawingSetup, PartFeature } from '../precision/documents';
@@ -130,7 +131,10 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   const onCircle = new Set<Round>();
 
   // A thread is called out by its designation, in place of the diameter it was drilled or turned at.
-  const threads = features.filter(feature => feature.kind === 'thread');
+  // A hole made to be tapped for a standard screw carries that thread without a thread feature.
+  const threads = [...features.filter(feature => feature.kind === 'thread'), ...features.flatMap(feature =>
+    feature.kind === 'hole' && feature.standard?.fit === 'tapped' && followsStandard(feature.diameterMm, feature.standard)
+      ? [{ face: { featureId: feature.id, face: 'wall' }, designation: feature.standard.thread, lengthMm: null }] : [])];
   const threadOf = (round: Round) => threads.find(thread => round.faces.some(key => unsplit(key) === unsplit(faceKey(thread.face))));
   const threadName = (round: Round) => {
     const thread = threadOf(round);

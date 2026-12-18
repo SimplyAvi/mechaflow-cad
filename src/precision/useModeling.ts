@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { AuthoredFeature } from './featureDraft';
+import { standardName } from '../library/standards';
 import { typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
 import { faceKey, fromFaceUV } from '../kernel/references';
@@ -9,7 +11,7 @@ import { placesOn, useConnectorEditor } from './useConnectorEditor';
 import type { AuthoringUnit } from '../types';
 import { documentSolids, needsKernel } from './documentAdapter';
 import { sharedView, type LibraryView } from '../library/view';
-import { isSwept, resolvePart, type FaceReference, type ModifierFeature, type PartDocument, type PlaneFeature, type SweptFeature, isStandardPart } from './documents';
+import { isSwept, resolvePart, type FaceReference, type PartDocument, type SweptFeature, isStandardPart } from './documents';
 import type { DraftKind } from './featureDraft';
 import { featurePreview } from './featurePreview';
 import { partMiddle } from './partSolid';
@@ -73,10 +75,14 @@ export const sizeText = (part: SolidPart, units: AuthoringUnit) =>
   `${featureSize(part.feature).map(value => lengthText(value, units)).join(' × ')} ${units}`;
 
 /** A feature's size in one line. */
-export function featureDetail(feature: ModifierFeature | PlaneFeature | SweptFeature, units: AuthoringUnit): string {
+export function featureDetail(feature: AuthoredFeature | SweptFeature, units: AuthoringUnit): string {
   const length = (valueMm: number) => `${lengthText(valueMm, units)} ${units}`;
   if (feature.kind === 'extrude') return length(feature.depthMm);
   if (feature.kind === 'revolve') return `${feature.angleDeg}°`;
+  if (feature.kind === 'fastener') {
+    const { type, thread, grade } = feature.standard;
+    return `${standardName(type, thread)}, ${grade === 'tapping' ? 'hardened' : grade}`;
+  }
   if (feature.kind === 'plane') return feature.definition.kind === 'offset' ? `Offset ${length(feature.definition.offsetMm)}` : 'Through 3 points';
   if (feature.kind === 'thread') return `${feature.designation}, ${feature.lengthMm === null ? 'full length' : `${length(feature.lengthMm)} long`}`;
   if (feature.kind === 'pattern') {
@@ -190,7 +196,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const holding = placement.assembly;
 
   // Parts with cuts, holes or blends are rebuilt by the geometry kernel.
-  const picking = editor.draft && editor.draft.kind !== 'cut' && editor.draft.kind !== 'revolve' ? editor.draft : null;
+  const picking = editor.draft && editor.draft.kind !== 'cut' && editor.draft.kind !== 'revolve' && editor.draft.kind !== 'fastener' ? editor.draft : null;
   // A study binds to named faces and process rules are checked on them, so those parts are built by the kernel too.
   const studied = studying?.instanceId;
   const jobs = useMemo(() => {
@@ -227,6 +233,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // The first feature of the open part that no longer rebuilds.
   const own = part && jobs.some(job => job.id === part.id) ? rebuilds[jobs.findIndex(job => job.id === part.id)] : null;
   const failure = own?.status === 'ready' ? own.evaluation.failure : null;
+  // The open part with every feature, which `topology` is not while one is being edited.
+  const finished = own ? solidFrom(own) ?? null : null;
   // Where each plane is: worked out here where it can be, else where the kernel last put it.
   const evaluated = (rebuild: typeof own) => rebuild?.status === 'ready' ? rebuild.evaluation.planes
     : rebuild?.status === 'building' ? rebuild.previous?.planes : undefined;
@@ -418,6 +426,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     kernel.retry();
   };
 
+  /** A standard screw as a new part, with its panel open to size it. */
+  const newScrew = () => editor.openScrew(documents.createScrew());
   /** The revolve panel turns the waiting sketch, or reopens a revolve already made. */
   const openRevolve = (featureId?: string | null) => {
     if (!part) return;
@@ -865,13 +875,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     : selected?.id ?? null;
 
   return {
-    assembling, selectedMate, highlighted, placement, place,
+    finished, assembling, selectedMate, highlighted, placement, place,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
     studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid, evaluateAssembly: kernel.evaluateAssembly,
     /** Build a candidate solid without touching the document, to compare options. */
     evaluate: kernel.check,
     selection, selected, element, select, filter, setFilter, feature,
-    editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
+    editor, openFeature, newScrew, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,
     session, sketching, draft, tool, chooseTool,

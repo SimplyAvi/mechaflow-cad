@@ -69,7 +69,7 @@ function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryIt
     const part = resolvePart(assembly, instance.reference);
     const matrix = poseMatrix(instance);
     const threaded = item && componentBounds(assembly, instance.id, rebuilt).expandByScalar(1e-6).containsPoint(tip);
-    const passes = holesOf(part).some(hole => {
+    const passes = holesOf(part, rebuilt).some(hole => {
       const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
         .map(point => point.applyMatrix4(matrix));
       if (fromLine(ends[0], head, axis) > LINE_TOLERANCE_MM || fromLine(ends[1], head, axis) > LINE_TOLERANCE_MM) return false;

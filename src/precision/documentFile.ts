@@ -1,4 +1,5 @@
 import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import { referenceProblem } from '../library/standards';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -157,6 +158,11 @@ function part(doc: PartDocument): void {
     }
     if (featureFaces(f).some(face => !made.has(face.featureId))) fail('A feature refers to a face that no earlier feature makes.');
     if (f.kind === 'plane') { planeFeature(f, planes, priorSketches); planes.add(f.id); continue; }
+    if (f.kind === 'fastener') {
+      // A screw's shape is read from the table, so one the table does not list has none.
+      const problem = referenceProblem(f.standard);
+      if (problem) fail(problem);
+    }
     if (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'cut') {
       const source = priorSketches.get(f.sketchId);
       if (!source) fail('A feature must depend on an earlier sketch.');
@@ -175,12 +181,12 @@ function part(doc: PartDocument): void {
         if (about?.kind === 'plane' && !planes.has(about.planeId)) fail('A mirror is about a datum plane, an earlier plane or a face.');
       }
       if (f.kind === 'cut' || f.kind === 'hole' || f.kind === 'pattern') copyable.add(f.id);
-    } else if (f.kind === 'imported-primitive') {
-      if (solid) fail('An imported primitive is a part’s only solid.');
+    } else if (f.kind === 'imported-primitive' || f.kind === 'fastener') {
+      if (solid) fail('An imported primitive or a standard screw is a part’s only solid.');
       solid = f;
     } else {
       // The first one makes the solid, and each later one adds to it.
-      if (solid?.kind === 'imported-primitive') fail('An imported primitive cannot be added to.');
+      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard screw cannot be added to.');
       solid ??= f;
     }
     // A cosmetic thread makes no face of its own.

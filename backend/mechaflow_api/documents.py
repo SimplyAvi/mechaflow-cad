@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.29"
+DOCUMENT_SCHEMA_VERSION = "2.30"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -470,6 +470,51 @@ class CutFeature(DocumentModel):
     metadata: Metadata
 
 
+ScrewType = Literal["socket-head", "button-head", "hex", "pan-head", "set", "self-tapping"]
+ScrewGrade = Literal["4.6", "4.8", "5.8", "8.8", "10.9", "12.9", "A2-70", "A4-80", "A574", "18-8", "45H", "tapping"]
+
+
+class ScrewReference(DocumentModel):
+    """An industry-standard screw: what it is and its size (2.30). Its dimensions and strength come
+    from the standard's table in the frontend, never from the document."""
+
+    component: Literal["screw"]
+    type: ScrewType
+    thread: Text
+    length_mm: Length
+    grade: ScrewGrade
+
+
+class ShearCheck(DocumentModel):
+    """The load across a screw that the designer states for a hole."""
+
+    shear_n: Annotated[float, Field(ge=0, le=1e9)]
+    planes: Annotated[int, Field(ge=1, le=8)] | None
+    through: Literal["threads", "shank"]
+
+
+class HoleStandard(DocumentModel):
+    """The screw a hole is made for. A null length is whatever reaches through what the screw holds."""
+
+    component: Literal["screw"]
+    type: ScrewType
+    thread: Text
+    length_mm: Length | None
+    grade: ScrewGrade
+    fit: Literal["close", "normal", "loose", "tapped", "pilot"]
+    check: ShearCheck = Field(default=None)
+
+
+class FastenerFeature(DocumentModel):
+    """The solid of a standard screw modelled as its own part (2.30)."""
+
+    id: Text
+    kind: Literal["fastener"]
+    name: Text
+    standard: ScrewReference
+    metadata: Metadata
+
+
 class HoleFeature(DocumentModel):
     """A round hole on a flat face, centred at U, V in that face's frame."""
 
@@ -480,6 +525,7 @@ class HoleFeature(DocumentModel):
     at: Vec2
     diameter_mm: Length
     depth_mm: Length | None
+    standard: HoleStandard = Field(default=None)
     metadata: Metadata
 
 
@@ -564,7 +610,7 @@ ModifierFeature = CutFeature | HoleFeature | FilletFeature | ChamferFeature | Pa
 
 
 PartFeature = Annotated[
-    SketchFeature | ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | PlaneFeature | ModifierFeature,
+    SketchFeature | ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | FastenerFeature | PlaneFeature | ModifierFeature,
     Field(discriminator="kind")
 ]
 
@@ -1372,7 +1418,7 @@ class PartDocument(DocumentModel):
         used_sketches: set[str] = set()
         made: set[str] = set()  # features that make faces, in history order
         sources: set[str] = set()  # cuts, holes and patterns, which can be copied
-        solid: ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | None = None
+        solid: ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | FastenerFeature | None = None
         planes = set(plane_ids)  # datum planes, then each plane feature as it is made
         for feature in self.features:
             if isinstance(feature, SketchFeature):
@@ -1400,14 +1446,14 @@ class PartDocument(DocumentModel):
                     entity.id == feature.axis_id and isinstance(entity, SketchLine) for entity in source.entities
                 ):
                     raise ValueError("a revolve turns about a line of its own sketch")
-            if isinstance(feature, ImportedPrimitiveFeature):
+            if isinstance(feature, ImportedPrimitiveFeature | FastenerFeature):
                 if solid is not None:
                     raise ValueError("an imported primitive is a part's only solid")
                 solid = feature
             elif isinstance(feature, ExtrudeFeature | RevolveFeature):
                 # The first one makes the solid, and each later one adds to it.
-                if isinstance(solid, ImportedPrimitiveFeature):
-                    raise ValueError("an imported primitive cannot be added to")
+                if isinstance(solid, ImportedPrimitiveFeature | FastenerFeature):
+                    raise ValueError("an imported primitive or a standard screw cannot be added to")
                 solid = solid or feature
             else:
                 if not isinstance(solid, ExtrudeFeature | RevolveFeature):
@@ -1491,6 +1537,13 @@ WiringRole = Literal[
 ]
 
 
+class ShearPlane(DocumentModel):
+    """How a placed screw is loaded across. A null count is the parts it holds."""
+
+    count: Annotated[int, Field(ge=1, le=8)] | None
+    through: Literal["threads", "shank"]
+
+
 class AssemblyInstance(DocumentModel):
     """One placement of a pinned part version. Transform is position plus XYZ Euler rotation."""
 
@@ -1504,6 +1557,8 @@ class AssemblyInstance(DocumentModel):
     metadata: Metadata
     # Optional (2.26): what this component is in the wiring.
     wiring_role: WiringRole = Field(default=None)
+    # Optional (2.30): a screw's shear planes where the joint does not show them.
+    shear_plane: ShearPlane = Field(default=None)
 
 
 class MateEnd(DocumentModel):
@@ -1923,7 +1978,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.29"] = Field(alias="schema_version")
+    schema_version: Literal["2.30"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2046,9 +2101,10 @@ def upgrade_document(data: Any) -> Any:
     nodes; before it the wiring plan found parts by plan node keys, so those nodes gain the
     role they were read as. Version 2.27 added plane, pattern and thread features, construction
     circles and reversed cuts, and 2.28 lets a design brief's statement be empty. Version 2.29
-    added sketches on faces, construction lines, revolves and more than one extrusion. Every
-    change is deterministic, so a part and the copy
-    pinned inside an assembly stay identical.
+    added sketches on faces, construction lines, revolves and more than one extrusion, and 2.30
+    added the optional standard screw a hole is made for, the fastener feature and a component's
+    shear planes. Every change is deterministic, so a part and the copy pinned inside an
+    assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

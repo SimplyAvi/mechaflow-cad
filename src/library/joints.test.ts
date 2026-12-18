@@ -208,7 +208,7 @@ describe('changing the screw', () => {
     const proposed = proposeThreadChange(before, [id], 'M6');
     expect(() => proposeThreadChange(proposed, [id], 'M4')).toThrow('already waiting');
     expect(() => proposeThreadChange(before, [id], 'M5')).toThrow('already has M5');
-    expect(() => proposeThreadChange(before, [id], 'M12')).toThrow('no M12');
+    expect(() => proposeThreadChange(before, [id], 'M7')).toThrow('no M7');
     expect(() => proposeThreadChange(before, ['gone'], 'M6')).toThrow('no longer in the assembly');
   });
 

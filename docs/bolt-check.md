@@ -10,7 +10,7 @@ The screws that hold the same components, as in [sizing a joint](standard-parts.
 
 ## What it checks
 
-**The screws.** The load each screw takes is the one Size fasteners proposes: the weight of what comes loose from the anchored component without the joint, plus the payload of the brief at the farthest point of what is carried, at the worst pose (gravity may act in any direction, so each moment is taken at its worst direction), plus the torque of a motor the joint holds. Tension is compared with the screw's published proof load and shear with its estimated shear rating, each multiplied by the required safety factor.
+**The screws.** The load each screw takes is the one Size fasteners proposes: the weight of what comes loose from the anchored component without the joint, plus the payload of the brief at the farthest point of what is carried, at the worst pose (gravity may act in any direction, so each moment is taken at its worst direction), plus the torque of a motor the joint holds. Tension is compared with the screw's published proof load and shear with its estimated shear rating, each multiplied by the required safety factor. Where the joint's parts are cut apart in more than one plane, as a bolt through both ears of a clevis, the shear is shared by those planes; the number and where they cross (thread or plain shank) can be set on the placed screw in **Standard parts, Check**.
 
 **The material under the screws.** Under the head, or its washer, and under the nut or its washer, the part with the clearance hole is held to two limits, both from the tension on the screw:
 

@@ -1,0 +1,122 @@
+// @vitest-environment node
+/* The size check for joined holes, on parts built by the real OpenCascade and joined the way the workspace
+ * joins them. The sizes are the published ones: M4 and M5 coarse tap drills 3.3 and 4.2, ISO 273 medium
+ * clearance 5.5 for M5, and the 22 mm outside and 8 mm bore of a 608 bearing. */
+import { OcctKernel } from 'occt-wasm';
+import { Matrix4 } from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import { runChecks } from '../checks/run';
+import type { CheckInput } from '../checks/types';
+import { evaluatePart } from '../kernel/evaluate';
+import { kernelPart } from '../kernel/types';
+import { newAssembly, referenceTo, type AssemblyDocument, type HoleStandard, type PartDocument } from '../precision/documents';
+import { addSnapMate } from '../precision/mates';
+import type { Vec3 } from '../precision/model';
+import type { Rebuilt } from '../precision/partSolid';
+import { acceptProposals, pendingProposals } from '../precision/proposals';
+import { add, extruded, topFace } from '../test/drawingParts';
+import { METRIC } from '../units/units';
+import { libraryPartDocument } from './part';
+import { proposeHoleSize } from './holeFit';
+import { sharedView } from './view';
+
+let kernel: OcctKernel;
+beforeAll(async () => { kernel = await OcctKernel.init(); });
+
+// Kept per object: an edit returns a new part, but with the same version id until it is saved.
+const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
+const rebuilt: Rebuilt = part => {
+  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
+  const { solid } = solids.get(part)!;
+  return solid ? { solid, revision: part.versionId } : null;
+};
+
+const screw = (thread: string, fit: HoleStandard['fit']): HoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
+
+/** A 40 × 40 plate 5 mm thick with one hole through its middle. */
+const plate = (name: string, diameterMm: number, standard?: HoleStandard): PartDocument => {
+  const blank = extruded(name, { rectangle: [40, 40] }, 5);
+  return add(blank, 'hole', { face: topFace(kernel, blank), at: [20, 20], diameterMm, depthMm: null, ...standard && { standard } });
+};
+
+/** Two parts, the second set down on the first with their axes on one line, and mated there. */
+function joined(under: PartDocument, over: PartDocument, at: { under: Vec3; over: Vec3 } = { under: [20, 20, 0], over: [20, 20, 0] }) {
+  const place = (part: PartDocument, id: string, positionMm: Vec3, grounded: boolean) =>
+    ({ id, name: part.name, reference: referenceTo(part), positionMm, rotationRad: [0, 0, 0] as Vec3, grounded, metadata: {} });
+  const lifted: Vec3 = [at.under[0] - at.over[0], at.under[1] - at.over[1], 5];
+  const assembly: AssemblyDocument = { ...newAssembly('Joined'), parts: [under, over], instances: [place(under, 'under', [0, 0, 0], true), place(over, 'over', lifted, false)] };
+  return addSnapMate(assembly, { baseId: 'under', movingId: 'over', kind: 'cylindrical', transform: new Matrix4(), frame: new Matrix4().setPosition(at.under[0], at.under[1], 5) }).assembly;
+}
+
+const input = (document: AssemblyDocument): CheckInput => ({
+  document, units: METRIC, library: sharedView, rebuilt, safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(document, null),
+  facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts: [], partChecks: new Map(), unchosen: 0,
+});
+const report = (assembly: AssemblyDocument) => runChecks(input(assembly));
+const notes = (assembly: AssemblyDocument) => report(assembly).checks.filter(item => item.id.startsWith('hole-fit:'));
+/** Takes the first offer of the note, as its button does, and accepts the review. */
+function takeOffer(assembly: AssemblyDocument, label: string): AssemblyDocument {
+  const remedy = notes(assembly)[0].remedies!.find(item => item.label === label)!;
+  if (remedy.action.kind !== 'hole-size') throw Error('Not a hole change.');
+  const proposed = proposeHoleSize(assembly, remedy.action.offer);
+  return acceptProposals(proposed, pendingProposals(proposed).map(item => item.id));
+}
+
+describe('two holes joined', () => {
+  it('names a bolt mismatch, and the matching size on offer clears it', () => {
+    const assembly = joined(plate('Base', 3.3, screw('M4x0.7', 'tapped')), plate('Top', 5.5, screw('M5x0.8', 'normal')));
+    const [note] = notes(assembly);
+    expect(note.state).toBe('note');
+    expect(note.why).toBe('M4 threaded hole in Base and M5 clearance hole in Top: these don\'t take the same bolt.');
+    // A note is never something to fix.
+    expect(report(assembly).toFix).toBe(0);
+
+    const fixed = takeOffer(assembly, 'Review: make the Base hole an M5 threaded hole (Ø4.2 mm)');
+    expect(notes(fixed)).toEqual([]);
+    const base = fixed.parts.find(part => part.name === 'Base')!;
+    expect(base.features.at(-1)).toMatchObject({ kind: 'hole', diameterMm: 4.2, standard: { thread: 'M5x0.8', fit: 'tapped' } });
+    expect(rebuilt(base)!.solid.threads).toHaveLength(1);
+  });
+
+  it.each([
+    ['a clearance hole over a tapped hole of the same screw', 4.2, screw('M5x0.8', 'tapped'), 5.5, screw('M5x0.8', 'normal')],
+    ['plain holes drilled to the same two sizes', 4.2, undefined, 5.5, undefined],
+    ['two plain holes of one size, for a pin', 8, undefined, 8, undefined],
+    ['two clearance holes for one bolt and nut', 5.5, screw('M5x0.8', 'normal'), 5.3, screw('M5x0.8', 'close')],
+  ] as const)('says nothing about %s', (_, under, underScrew, over, overScrew) => {
+    expect(notes(joined(plate('Base', under, underScrew), plate('Top', over, overScrew)))).toEqual([]);
+  });
+
+  it('says two threads cannot be drawn together', () => {
+    const [note] = notes(joined(plate('Base', 4.2, screw('M5x0.8', 'tapped')), plate('Top', 4.2, screw('M5x0.8', 'tapped'))));
+    expect(note.why).toContain('a screw cannot draw two threads together');
+  });
+
+  it('says when no one pin or bolt suits two plain holes', () => {
+    const assembly = joined(plate('Base', 8), plate('Top', 6));
+    expect(notes(assembly)[0].why).toContain('Ø6 mm hole in Top');
+    expect(notes(takeOffer(assembly, notes(assembly)[0].remedies![0].label.toString()))).toEqual([]);
+  });
+});
+
+describe('a shaft or bearing joined into a hole', () => {
+  const pin = (diameterMm: number) => extruded('Pin', { circle: diameterMm / 2 }, 20);
+  const bearing = () => libraryPartDocument('bearing-608zz');
+  const onAxis = (under: Vec3, over: Vec3) => ({ under, over });
+
+  it.each([[8, []], [7.95, []]])('takes a Ø%d mm pin in a Ø8 mm hole', (diameter, expected) => {
+    expect(notes(joined(plate('Base', 8), pin(diameter), onAxis([20, 20, 0], [0, 0, 0])))).toEqual(expected);
+  });
+
+  it('says a pin does not go into a smaller hole', () => {
+    expect(notes(joined(plate('Base', 6), pin(8), onAxis([20, 20, 0], [0, 0, 0])))[0].why).toBe('Ø8 mm shaft of Pin does not go into the Ø6 mm hole in Base.');
+  });
+
+  it('sizes a bearing seat to the outside of the bearing', () => {
+    expect(notes(joined(plate('Housing', 22), bearing(), onAxis([20, 20, 0], [0, 0, 0])))).toEqual([]);
+    const assembly = joined(plate('Housing', 21), bearing(), onAxis([20, 20, 0], [0, 0, 0]));
+    expect(notes(assembly)[0].why).toBe('Ø21 mm bore in Housing for the 608ZZ bearing with a Ø22 mm outside: it will not go in.');
+    expect(notes(takeOffer(assembly, 'Review: make the Housing hole Ø22 mm'))).toEqual([]);
+  });
+});

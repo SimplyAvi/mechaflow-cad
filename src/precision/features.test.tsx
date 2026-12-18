@@ -271,7 +271,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(screen.getByLabelText('Diameter (mm)')).toHaveValue('5.5');
     fireEvent.change(type, { target: { value: 'tapMm' } });
     expect(screen.getByLabelText('Diameter (mm)')).toHaveValue('4.2');
-    expect(screen.getByText(/The thread is not modeled/)).toBeVisible();
+    // A size chosen from the list names a screw, so the hole carries its thread.
+    expect(screen.getByText(/Drilled for tapping M5x0\.8\. The thread is drawn on the hole/)).toBeVisible();
     // A diameter typed by hand is its own size.
     fill('Diameter (mm)', '7');
     expect(size).toHaveValue('');

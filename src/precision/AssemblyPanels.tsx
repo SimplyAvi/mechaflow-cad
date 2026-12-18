@@ -1,3 +1,4 @@
+import { holeFitNotes, lowerFirst, type HoleOffer } from '../library/holeFit';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
@@ -351,9 +352,11 @@ function PinionForm({ mate, units, assembling }: { mate: Mate; units: AuthoringU
   </form>;
 }
 
-export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mate: Mate; onClose: () => void }) {
+export function MatePanel({ modeling, mate, onResize, onClose }: { modeling: Modeling; mate: Mate; onResize: (offer: HoleOffer) => void; onClose: () => void }) {
   const { assembling, units } = modeling;
   const assembly = assembling.shown!;
+  const fit = holeFitNotes(assembly, assembling.library, assembling.rebuilt).find(note => note.mateId === mate.id);
+  const system = useUnits();
   const values = mateValues(assembly, mate);
   const dofs = mateDofs(mate.kind);
   const name = (id: string) => assembly.instances.find(item => item.id === id)!.name;
@@ -387,6 +390,12 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
       <button type="button" className="panel-close" aria-label="Clear selection" onClick={onClose}>×</button>
     </div>
     <p className="panel-note">{mateKinds.find(item => item.kind === mate.kind)?.label ?? 'Not solved'} · {end(mate.ends[0].instanceId)} to {end(mate.ends[1].instanceId)}</p>
+    {fit && <div className="mate-fit-note">
+      <p><strong>Note.</strong> {system.prose(fit.text)}</p>
+      {fit.offers.length > 0 && <div className="panel-actions">
+        {fit.offers.map(offer => <button key={offer.label} type="button" onClick={() => onResize(offer)}>Review: {lowerFirst(system.prose(offer.label))}</button>)}
+      </div>}
+    </div>}
     {!dofs.length && <p>{mate.kind === 'fastened' ? 'Static. Fastened components move together.' : 'This connection is recorded but does not constrain motion.'}</p>}
     {dofs.length > 0 && <fieldset className="motion-choice">
       <legend>Motion</legend>

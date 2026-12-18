@@ -6,6 +6,7 @@
 import { trustLabels } from '../analysis/registry';
 import { analyzeDesign, type DesignAnalyses } from '../analysis/run';
 import { requirementText } from '../intent/brief';
+import { asLoaded } from '../library/bolts';
 import { billOfMaterials } from '../library/bom';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';
@@ -389,14 +390,15 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
 
   // Standard parts
   heading(2, 'Standard parts and selection checks');
-  const bought = designs.flatMap(design => billOfMaterials(design, library).lines.filter(line => line.kind === 'standard').map(line => {
+  const bought = designs.flatMap(design => billOfMaterials(design, library, rebuilt).lines.filter(line => line.kind === 'standard').map(line => {
+    const loaded = asLoaded(design, library, rebuilt);
     const placed = design.instances.filter(instance => {
       const part = resolvePart(design, instance.reference);
       const item = itemFor(part, library);
       return item ? `${item.itemId}@${item.version}` === line.key : part.versionId === line.key;
     });
     const item = itemFor(resolvePart(design, placed[0].reference), library);
-    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(item, instance.demand).checks.map(check => checkText(check, units))))] : [];
+    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(loaded(instance, item), instance.demand).checks.map(check => checkText(check, units))))] : [];
     const source = item?.ratings[0] && library.source(item.ratings[0].sourceId);
     return [
       design.name, String(line.quantity), line.name, line.designation, line.check || 'Not checked', checks.join(' ') || 'No demand stated',

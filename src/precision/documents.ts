@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.29';
+export const DOCUMENT_SCHEMA_VERSION = '2.30';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -38,11 +38,41 @@ export interface SketchFeature {
   constraints: SketchConstraint[];
   metadata: Metadata;
 }
+/** The kinds of screw and bolt a design can reference (2.30). */
+export type ScrewType = 'socket-head' | 'button-head' | 'hex' | 'pan-head' | 'set' | 'self-tapping';
+export type ScrewGrade = '4.6' | '4.8' | '5.8' | '8.8' | '10.9' | '12.9' | 'A2-70' | 'A4-80' | 'A574' | '18-8' | '45H' | 'tapping';
+/** An industry-standard screw: what it is and its size. Its dimensions and strength come from the
+ * standard's table (`library/standards.ts`), never from the document. */
+export interface ScrewReference {
+  component: 'screw';
+  type: ScrewType;
+  /** A standard thread designation, `M5x0.8` or `1/4-20 UNC`, or `ST4.2` for a tapping screw. */
+  thread: string;
+  lengthMm: number;
+  grade: ScrewGrade;
+}
+/** How a hole takes its screw: a clearance fit it passes through, or a hole it threads into. */
+export type HoleFit = 'close' | 'normal' | 'loose' | 'tapped' | 'pilot';
+/** The load across a screw that the designer states for a hole, to check the screw in shear. */
+export interface ShearCheck {
+  shearN: number;
+  /** How many planes cut the screw; null counts the walls the hole passes through. */
+  planes: number | null;
+  through: 'threads' | 'shank';
+}
+/** The screw a hole is made for. The hole's diameter follows it, and a tapped hole carries its thread. */
+export interface HoleStandard extends Omit<ScrewReference, 'lengthMm'> {
+  /** Null is whatever length reaches through what the screw holds. */
+  lengthMm: number | null;
+  fit: HoleFit;
+  check?: ShearCheck;
+}
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
   | RevolveFeature
   | PlaneFeature
+  | { id: string; kind: 'fastener'; name: string; standard: ScrewReference; metadata: Metadata }
   | ModifierFeature;
 export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
 /** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
@@ -86,7 +116,7 @@ export interface ThreadFeature {
  * A blind cut runs along its plane's normal, or into the part from a face it is sketched on; `reversed` turns it round. */
 export type ModifierFeature =
   | { id: string; kind: 'cut'; name: string; sketchId: string; depthMm: number | null; reversed?: boolean; metadata: Metadata }
-  | { id: string; kind: 'hole'; name: string; face: FaceReference; at: [number, number]; diameterMm: number; depthMm: number | null; metadata: Metadata }
+  | { id: string; kind: 'hole'; name: string; face: FaceReference; at: [number, number]; diameterMm: number; depthMm: number | null; standard?: HoleStandard; metadata: Metadata }
   | { id: string; kind: 'fillet'; name: string; edges: EdgeReference[]; radiusMm: number; metadata: Metadata }
   | { id: string; kind: 'chamfer'; name: string; edges: EdgeReference[]; distanceMm: number; metadata: Metadata }
   /** Copies of earlier cuts, holes and patterns. */
@@ -387,11 +417,18 @@ export const WIRING_ROLES = [
   'yaw-end-stop', 'elbow-end-stop', 'yaw-motor', 'elbow-motor', 'servo',
 ] as const;
 export type WiringRole = typeof WIRING_ROLES[number];
+export interface ShearPlane {
+  /** How many planes cut the screw; null counts the parts it holds. */
+  count: number | null;
+  through: 'threads' | 'shank';
+}
 export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
   positionMm: Vec3; rotationRad: Vec3; grounded: boolean; demand?: InstanceDemand; metadata: Metadata;
   /** What this component is in the wiring (2.26). Its plan node's tag applies when it has none of its own. */
   wiringRole?: WiringRole;
+  /** How a screw is loaded across, where that differs from what its joint shows (2.30). */
+  shearPlane?: ShearPlane;
 }
 /** `static` holds a joint where it is, `driven` is moved by an actuator, `free` moves passively. */
 export type MateMotion = 'static' | 'driven' | 'free';

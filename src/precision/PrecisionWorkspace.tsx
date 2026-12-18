@@ -4,6 +4,8 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
+import { proposeHoleSize, type HoleOffer } from '../library/holeFit';
+import { SafetyFactorContext } from './safetyFactorContext';
 import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
 import { itemById, LIBRARY_ID, type Category } from '../library/catalog';
@@ -923,8 +925,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       documents.announce(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  const proposeFasteners = () => queueStandard('Propose standard parts', proposeStandardParts);
-  const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library));
+  const proposeFasteners = () => queueStandard('Propose standard parts', document => proposeStandardParts(document, assembling.rebuilt));
+  const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library, assembling.rebuilt));
+  const changeHole = (offer: HoleOffer) => queueStandard('Change hole size', document => proposeHoleSize(document, offer));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** Any design can be told what it has to meet, however it was started. */
@@ -1584,7 +1587,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
         {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
-        {!error && <TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} />}
+        {!error && <SafetyFactorContext.Provider value={safetyFactor.value}><TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onResize={changeHole} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} /></SafetyFactorContext.Provider>}
         {node && !modeling.panel && !carried && design && <NodeInspector documents={documents} document={design} entry={node}
           model={nodePart} assembling={assembling} onChoose={chooseFor}
           onOpenPart={() => openNodePart(nodePart!)}
@@ -1642,7 +1645,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           current => withBudgetRate(current ?? newCharter('', 'typed'), statedBudget.currency, rate))}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
           current => withRequiredSafetyFactor(current ?? newCharter('', 'typed'), value))}
-        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => changeScrews(action.jointIds, action.thread)}
+        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
       {usePart && <UsedByDesign key={usePart.id} part={usePart} documents={documents} checks={checkReport} openAssembly={activeDocument?.kind === 'assembly' ? activeDocument.id : undefined}

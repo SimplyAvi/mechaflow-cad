@@ -8,7 +8,7 @@
  * count, and a route round the stop defeats it. Whether pressing it brings the machine to rest in time, whether
  * releasing it restarts motion, which stop category the machine needs and whether a contact can break the load
  * are not looked at. The row is advisory and says so; it never says an arm is safe or certified. See docs/checks.md. */
-import type { CheckEntry, CheckState } from '../checks/types';
+import type { CheckEntry, Verdict } from '../checks/types';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
 import { netOf } from '../precision/wiring';
 import type { Category, LibraryItem } from './catalog';
@@ -171,7 +171,7 @@ export function judgeStop(assembly: AssemblyDocument, library: LibraryView): Sto
     ],
   };
   const add = 'Add a latching emergency stop with a normally closed contact from Standard parts (type: Emergency stops), then wire it in Wiring: in series with the motor supply, or in series with the coil of the relay whose normally open contact is the motor supply, with the coil\u2019s other end wired back to the supply\u2019s -V.';
-  const result = (state: CheckState, why: string, fix?: string, caution?: string): StopJudgement => ({ state, why, ...fix ? { fix } : {}, ...caution ? { caution } : {}, working, entries, stops: stopsFound, stopIds, placed });
+  const result = (state: Verdict, why: string, fix?: string, caution?: string): StopJudgement => ({ state, why, ...fix ? { fix } : {}, ...caution ? { caution } : {}, working, entries, stops: stopsFound, stopIds, placed });
 
   if (open.length) {
     const coils = unreturned.size ? ` ${names([...unreturned].map(id => wiring.part(id)!.instance.name))} ${unreturned.size === 1 ? 'is' : 'are'} fed through a stop, but ${unreturned.size === 1 ? 'its coil has' : 'their coils have'} no wire back to the power supply\u2019s return (-V), so ${unreturned.size === 1 ? 'it' : 'they'} can never pull in and ${unreturned.size === 1 ? 'is' : 'are'} not counted.` : '';

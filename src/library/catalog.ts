@@ -5,6 +5,7 @@
 import data from '../../data/standard-parts.seed.json';
 import type { PrimitiveFeature, Vec3 } from '../precision/model';
 import type { Quantity as UnitQuantity } from '../units/units';
+import { componentSources, standardItem } from './standards';
 
 export const LIBRARY_ID = data.libraryId;
 export const LIBRARY_TITLE = data.title;
@@ -127,8 +128,8 @@ export interface LibraryItem {
   sourceIds: string[];
 }
 
-export const sources: Source[] = data.sources.map(({ id, issuingBody, identifier, title, url, retrievedOn, summary }) =>
-  ({ id, issuingBody, identifier, title, url, retrievedOn, summary }));
+export const sources: Source[] = [...data.sources.map(({ id, issuingBody, identifier, title, url, retrievedOn, summary }) =>
+  ({ id, issuingBody, identifier, title, url, retrievedOn, summary })), ...componentSources];
 export const sourceById = (id: string): Source => {
   const source = sources.find(item => item.id === id);
   if (!source) throw Error(`The library names a missing source: ${id}.`);
@@ -360,4 +361,5 @@ const byId = new Map(items.map(item => [item.itemId, item]));
 export const isServo = (item: LibraryItem | undefined): item is LibraryItem =>
   item?.category === 'motor' && (item.kind ? item.kind === 'servo' : item.itemId.startsWith('servo-'));
 
-export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId);
+/** A listed part, or a screw, nut or washer of a size the tables of `standards.ts` hold. */
+export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId) ?? standardItem(itemId);

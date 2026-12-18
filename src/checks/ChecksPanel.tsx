@@ -13,6 +13,7 @@ const summaryText = (report: ChecksReport): string => {
   const { counts, toFix } = report;
   const parts = [
     toFix > 0 ? `${toFix} to fix` : 'Nothing to fix',
+    ...counts.note ? [`${counts.note} ${counts.note === 1 ? 'note' : 'notes'}`] : [],
     ...counts['not-checked'] ? [`${counts['not-checked']} not checked`] : [],
     ...counts.pass ? [`${counts.pass} ${counts.pass === 1 ? 'passes' : 'pass'}`] : [],
   ];

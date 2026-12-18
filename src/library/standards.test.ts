@@ -1,0 +1,244 @@
+// @vitest-environment node
+/* A hole made for a standard screw, and a screw as its own part, built on the real OpenCascade.
+ * The sizes asserted are the published ones: ISO 273 clearance, coarse tap drills, ISO 898-1 stress
+ * areas, ASME B18.2.8 and the #7 tap drill of 1/4-20. */
+import { OcctKernel } from 'occt-wasm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { runChecks } from '../checks/run';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import type { CheckInput } from '../checks/types';
+import { evaluatePart } from '../kernel/evaluate';
+import { toFaceUV } from '../kernel/references';
+import { kernelPart } from '../kernel/types';
+import { openDocument, saveDocument } from '../precision/documentFile';
+import materials from '../../schema/materials.json';
+import { isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type HoleStandard, type PartDocument, type ScrewReference } from '../precision/documents';
+import type { SketchPlane, Vec3 } from '../precision/model';
+import { extrudeSketch, firstScrew, newScrewPart, sketchOf } from '../precision/partAuthoring';
+import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import type { Rebuilt } from '../precision/partSolid';
+import { acceptProposals, pendingProposals } from '../precision/proposals';
+import { add } from '../test/drawingParts';
+import { METRIC } from '../units/units';
+import { itemById } from './catalog';
+import { proposeStandardParts, holesOf, shearPlanesAsDrawn } from './fasteners';
+import { jointsOf, proposeThreadChange } from './joints';
+import { setDemand, setShearPlane } from './part';
+import { holeDiameterMm, screwItemId, stressAreaMm2 } from './standards';
+import { itemFor, sharedView } from './view';
+
+let kernel: OcctKernel;
+beforeAll(async () => { kernel = await OcctKernel.init(); });
+
+// Kept per object: an edit returns a new part, but with the same version id until it is saved.
+const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
+const evaluate = (part: PartDocument) => {
+  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
+  return solids.get(part)!;
+};
+const rebuilt: Rebuilt = part => {
+  const { solid } = evaluate(part);
+  return solid ? { solid, revision: part.versionId } : null;
+};
+
+/** A closed outline drawn on `plane` and extruded. */
+function outline(name: string, plane: SketchPlane, points: [number, number][], depth: number): PartDocument {
+  const part = { ...newScrewPart(firstScrew), name, features: [], body: null } as PartDocument;
+  const draft = points.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === plane)!.id)));
+  const sketched = finishSketch(part, closeLoop(draft).sketch);
+  return extrudeSketch(sketched, sketchOf(sketched)!.id, depth);
+}
+
+const M5: HoleStandard = { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: null, grade: '8.8', fit: 'normal' };
+
+/** A hole for a screw through the face facing `normal`, at a point in space. */
+function screwHole(part: PartDocument, normal: Vec3, at: Vec3, standard: HoleStandard): PartDocument {
+  // Outermost first: a U has two faces looking the same way, the outside of one ear and the inside of the other.
+  const [face] = evaluate(part).solid!.faces
+    .filter(item => item.normal?.every((value, i) => Math.abs(value - normal[i]) < 1e-9))
+    .sort((a, b) => b.center.reduce((sum, value, i) => sum + value * normal[i], 0) - a.center.reduce((sum, value, i) => sum + value * normal[i], 0));
+  const made = add(part, 'hole', { face: face.ref, at: toFaceUV(at, face.normal!), diameterMm: holeDiameterMm(standard)!, depthMm: null, standard });
+  expect(evaluate(made).failure).toBeNull();
+  return made;
+}
+
+/** A U-shaped bracket, 20 wide with 4 mm ears, and the middle of each ear's face in space. */
+function hinge(standard: HoleStandard) {
+  const part = outline('U-hinge', 'XZ', [[0, 0], [20, 0], [20, 20], [16, 20], [16, 4], [4, 4], [4, 20], [0, 20]], 10);
+  const box = evaluate(part).solid!.faces.flatMap(face => face.normal?.[0] === 1 ? [face.center] : []);
+  const [, y] = box.sort((a, b) => b[0] - a[0])[0];
+  return { part: screwHole(part, [1, 0, 0], [20, y, 14], standard), y };
+}
+
+/** The tongue that sits between the ears. */
+function tongue(y: number): PartDocument {
+  const part = outline('Tongue', 'XZ', [[4, 6], [16, 6], [16, 20], [4, 20]], 10);
+  return screwHole(part, [1, 0, 0], [16, y, 14], M5);
+}
+
+const acceptAll = <T extends AssemblyDocument>(document: T): T => acceptProposals(document, pendingProposals(document).map(item => item.id));
+const place = (part: PartDocument, id: string, grounded = false) =>
+  ({ id, name: part.name, reference: referenceTo(part), positionMm: [0, 0, 0] as Vec3, rotationRad: [0, 0, 0] as Vec3, grounded, metadata: {} });
+
+function hinged(standard: HoleStandard = M5) {
+  const { part, y } = hinge(standard), inner = tongue(y);
+  const assembly: AssemblyDocument = { ...newAssembly('Hinge'), parts: [part, inner], instances: [place(part, 'fork', true), place(inner, 'tongue')] };
+  return { assembly: acceptAll(proposeStandardParts(assembly, rebuilt)), fork: part };
+}
+
+const input = (document: CadDocument, parts: CheckInput['parts'] = []): CheckInput => ({
+  document, units: METRIC, library: sharedView, rebuilt, safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(document, null),
+  facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts, partChecks: new Map(), unchosen: 0,
+});
+const row = (document: CadDocument, prefix: string, parts: CheckInput['parts'] = []) => runChecks(input(document, parts)).checks.find(item => item.id.startsWith(prefix));
+
+describe('standard sizes', () => {
+  it('drills the published diameter for each fit, in millimetres and in inches', () => {
+    const socket = { type: 'socket-head' } as const;
+    expect([holeDiameterMm({ ...socket, thread: 'M5x0.8', fit: 'close' }), holeDiameterMm({ ...socket, thread: 'M5x0.8', fit: 'normal' }), holeDiameterMm({ ...socket, thread: 'M5x0.8', fit: 'loose' })]).toEqual([5.3, 5.5, 5.8]);
+    expect(holeDiameterMm({ ...socket, thread: 'M5x0.8', fit: 'tapped' })).toBe(4.2);
+    expect(holeDiameterMm({ ...socket, thread: '1/4-20 UNC', fit: 'tapped' })).toBeCloseTo(0.201 * 25.4, 2);
+    expect(stressAreaMm2('M5x0.8')).toBeCloseTo(14.2, 1);
+    expect(stressAreaMm2('M8x1.25')).toBeCloseTo(36.6, 1);
+    expect(stressAreaMm2('1/4-20 UNC')).toBeCloseTo(0.0318 * 645.16, 0);
+  });
+
+  it('has a library screw for an inch size, rated from its grade', () => {
+    const item = itemById(screwItemId({ component: 'screw', type: 'socket-head', thread: '1/4-20 UNC', lengthMm: 25.4, grade: 'A574' }))!;
+    expect(item).toMatchObject({ category: 'screw', thread: '1/4-20 UNC', lengthMm: 25.4 });
+    expect(item.ratings.map(rating => rating.quantity)).toEqual(['axialN', 'shearN']);
+  });
+});
+
+describe('a screw as its own part', () => {
+  it('builds the screw of its standard and follows a change of size', () => {
+    const part = newScrewPart(firstScrew);
+    expect(part.name).toBe('M5 × 16 socket head cap screw, class 8.8');
+    const { solid, failure, drawing } = evaluate(part);
+    expect(failure).toBeNull();
+    // 16 mm of shank under a 5 mm head of 8.5 mm.
+    const [low, high] = drawing!.bounds;
+    expect(low[2]).toBeCloseTo(-16, 3);
+    expect(high[2]).toBeCloseTo(5, 3);
+    expect(high[0]).toBeCloseTo(4.25, 3);
+    expect(solid!.threads).toHaveLength(1);
+    expect(itemFor(part, sharedView)).toMatchObject({ itemId: 'iso4762-m5x16-8.8' });
+
+    const longer: ScrewReference = { ...firstScrew, thread: 'M8x1.25', lengthMm: 30 };
+    expect(evaluate(newScrewPart(longer)).drawing!.bounds[0][2]).toBeCloseTo(-30, 3);
+  });
+
+  it.each(['button-head', 'hex', 'pan-head', 'set', 'self-tapping'] as const)('builds a %s screw', type => {
+    const thread = type === 'self-tapping' ? 'ST4.2' : 'M5x0.8';
+    const grade = ({ 'button-head': '10.9', hex: '8.8', 'pan-head': '4.8', set: '45H', 'self-tapping': 'tapping' } as const)[type];
+    const { solid, failure } = evaluate(newScrewPart({ component: 'screw', type, thread, lengthMm: 16, grade }));
+    expect(failure).toBeNull();
+    expect(solid!.faces.some(face => face.ref.face.startsWith('shank'))).toBe(true);
+  });
+
+  it('is saved and read again, and a screw no table lists is refused', () => {
+    const part = newScrewPart(firstScrew);
+    const file = saveDocument(part);
+    expect(openDocument(JSON.parse(JSON.stringify(file))).document).toEqual(part);
+    const unknown = { ...part, features: [{ ...part.features[0], standard: { ...firstScrew, thread: 'M99x1' } }] };
+    expect(() => openDocument({ ...file, document: unknown })).toThrow('no M99x1');
+  });
+});
+
+describe('standard screws beside revolves and added bosses', () => {
+  it('reads a screw hole in the end of a revolved body, which no extrusion holds', () => {
+    // A 20 x 10 rectangle turned about its bottom edge: a 20 mm long round bar, 20 across.
+    const blank = { ...newScrewPart(firstScrew), name: 'Bar', features: [], body: null } as PartDocument;
+    const drawn = ([[0, 0], [20, 0], [20, 10], [0, 10]] as [number, number][])
+      .reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(blank.datumPlanes.find(item => item.plane === 'XY')!.id)));
+    const sketch = closeLoop(drawn).sketch;
+    const bar: PartDocument = {
+      ...blank,
+      features: [...finishSketch(blank, sketch).features, { id: 'turn', kind: 'revolve', name: 'Revolve', sketchId: sketch.id, axisId: sketch.entities[0].id, angleDeg: 360, metadata: {} }],
+      body: { id: 'body', featureId: 'turn', color: '#888888' },
+    };
+    const [hole, ...others] = holesOf(screwHole(bar, [1, 0, 0], [20, 0, 0], M5), rebuilt);
+    expect(others).toEqual([]);
+    expect(hole).toMatchObject({ diameterMm: 5.5, standard: M5 });
+    expect(hole.lengthMm).toBeCloseTo(20, 6);
+    expect(Math.abs(hole.axis[0])).toBeCloseTo(1, 9);
+  });
+
+  it('refuses a boss on a standard screw, whose shape is only its size', () => {
+    const screw = newScrewPart(firstScrew);
+    const drawn = ([[0, 0], [4, 0], [4, 4]] as [number, number][])
+      .reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(screw.datumPlanes.find(item => item.plane === 'XY')!.id)));
+    const sketched = finishSketch(screw, closeLoop(drawn).sketch);
+    expect(() => extrudeSketch(sketched, sketchOf(sketched)!.id, 5)).toThrow('A standard screw cannot be added to.');
+  });
+});
+
+describe('a U-hinge with a standard bolt through both ears', () => {
+  it('reads one hole through each ear of a side face, cut twice by the screw', () => {
+    const { part } = hinge(M5);
+    const holes = holesOf(part, rebuilt);
+    expect(holes).toHaveLength(2);
+    expect(holes.map(hole => [hole.diameterMm, Number(hole.lengthMm.toFixed(3))])).toEqual([[5.5, 4], [5.5, 4]]);
+    expect(shearPlanesAsDrawn(part, part.features.at(-1)!.id, rebuilt)).toBe(2);
+  });
+
+  it.each([
+    [100, 'pass', /will not shear off/],
+    // 13.6 kN across two planes carries 10 kN, but not with the project's factor of 2 on it.
+    [10_000, 'fail', /would not shear off yet, but it is inside the safety factor of 2/],
+    [20_000, 'fail', /The screw will shear off/],
+  ] as const)('says whether the bolt shears under %i N stated on the part', (shearN, state, sentence) => {
+    const { part } = hinge({ ...M5, check: { shearN, planes: null, through: 'threads' } });
+    const found = row(part, 'hole-shear:', [{ part, instanceId: null }])!;
+    expect(found.state).toBe(state);
+    expect(found.why).toMatch(sentence);
+    expect(found.why).toContain('2 shear planes through the thread');
+  });
+
+  it('places the named screw with its washer and nut, and judges it in double shear', () => {
+    const { assembly } = hinged();
+    const [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.item.itemId).toMatch(/^iso4762-m5x\d+-8\.8$/);
+    // Through one ear, the tongue and the other ear.
+    expect(joint.holes).toHaveLength(3);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([1, 1]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+
+    // 6 kN stated across the bolt: two planes carry it with the project's factor of 2, one would not.
+    const loaded = setDemand(assembly, joint.screw.id, { shearN: 6000, safetyFactor: 2 });
+    expect(row(loaded, `rating:${joint.screw.id}`)).toMatchObject({ state: 'pass' });
+    expect(row(setShearPlane(loaded, joint.screw.id, { count: 1, through: 'threads' }), `rating:${joint.screw.id}`)).toMatchObject({ state: 'fail' });
+    expect(row(setShearPlane(loaded, joint.screw.id, { count: null, through: 'shank' }), `rating:${joint.screw.id}`)!.why).toContain('across 2 planes');
+  });
+
+  it('judges the joint the bolt makes across both planes', () => {
+    const { assembly } = hinged();
+    const pla = materials.find(item => item.materialId === 'mat-pla-generic')!;
+    const weighed: AssemblyDocument = {
+      ...assembly, parts: assembly.parts.map(part => isStandardPart(part) ? part : { ...part, material: { materialId: pla.materialId, name: pla.name } }),
+      instances: assembly.instances.map(item => ({ ...item, reference: referenceTo(assembly.parts.find(part => part.versionId === item.reference.versionId)!) })),
+      brief: { statement: 'A hinge', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value: 5, unit: 'kg', provenance: 'user-stated' }] },
+    };
+    const bolt = row(weighed, 'bolt:')!;
+    expect(bolt.figures!.rows.find(item => item.name === 'Screw shear')!.note).toBe('estimated shear rating, 2 shear planes through the thread');
+  });
+
+  it('takes the screw the hole names, and the holes follow a change of size', () => {
+    const { assembly } = hinged({ ...M5, type: 'button-head', grade: '10.9' });
+    const [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.item.itemId).toMatch(/^screw~button-head~M5x0\.8~\d+~10\.9$/);
+    const changed = acceptAll(proposeThreadChange(assembly, [joint.id], 'M6', sharedView, rebuilt));
+    const holes = changed.parts.flatMap(part => part.features).flatMap(feature => feature.kind === 'hole' ? [[feature.diameterMm, feature.standard!.thread, feature.standard!.type]] : []);
+    expect(holes).toContainEqual([6.6, 'M6x1', 'button-head']);
+    expect(holes.every(([diameter]) => diameter === 6.6)).toBe(true);
+  });
+});
+
+describe('a tapped hole made for a standard screw', () => {
+  it('carries the thread on the solid and calls it out on the drawing', () => {
+    const plate = outline('Plate', 'XY', [[0, 0], [30, 0], [30, 20], [0, 20]], 10);
+    const tapped = screwHole(plate, [0, 0, 1], [15, 10, 10], { ...M5, fit: 'tapped' });
+    expect(evaluate(tapped).solid!.threads).toHaveLength(1);
+    expect(evaluate(screwHole(plate, [0, 0, 1], [15, 10, 10], M5)).solid!.threads).toHaveLength(0);
+  });
+});
