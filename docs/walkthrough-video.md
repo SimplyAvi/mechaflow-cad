@@ -22,7 +22,7 @@ This runs every step without recording or waiting for narration. It needs what t
 
 ## Make the video
 
-Also needed: `ffmpeg`, and for the voice an Apple Silicon Mac with `pip install mlx-audio "misaki[en]" soundfile` in a virtual environment. The voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), downloaded on first use.
+Also needed: `ffmpeg`, and for the voice an Apple Silicon Mac with a native arm64 Python 3.12 virtual environment (Python 3.14 cannot build spaCy, and an Intel conda Python cannot install MLX) holding `mlx-audio "misaki[en]" soundfile pip "torch==2.8.0"`. The pins are needed: misaki downloads its spaCy model with pip, and torch 2.16 has no `torch.jit.script`, which curated-transformers needs. The voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), downloaded on first use.
 
 ```
 export VIDEO_OUT=video-out                                  # where the media goes
@@ -36,7 +36,7 @@ node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. 1-design.mp4, 2
 
 The recording is headless, 1440x900, with a drawn pointer and click rings; nothing appears on screen.
 
-Step 3 is the exception. It opens the recorded slice in PrusaSlicer's G-code viewer, steps through its layers and views with key presses sent to that process alone, captures that window alone with `screencapture`, and closes it. The terminal needs screen-recording and Accessibility permission. The viewer runs on a settings folder of its own under `<out>/prusaslicer/`, so your presets and account are untouched and there is nothing to sign in to. Without the permissions, skip the step: the episodes assemble without the clip.
+Step 3 is the exception. It opens the recorded slice in PrusaSlicer's G-code viewer, steps through its layers and views with key presses sent to that process alone, captures that window alone with `screencapture`, and closes it. The terminal needs screen-recording and Accessibility permission, and the screen must be awake and unlocked: on a locked screen the viewer has no window to capture and the step stops. The viewer runs on a settings folder of its own under `<out>/prusaslicer/`, so your presets and account are untouched and there is nothing to sign in to. Without the permissions, skip the step: the episodes assemble without the clip.
 
 ## Changing it
 
