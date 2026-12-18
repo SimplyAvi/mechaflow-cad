@@ -473,8 +473,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
             return;
           }
           const both: [number, number] = [stops[0], current.stop];
-          const moved = nearerStop(on, mateId, both) ?? undefined;
-          const after = documents.apply(withRange(on, mateId, both), `Set range of ${mate.name}`,
+          const next = withRange(on, mateId, both), moved = nearerStop(on, next, mateId) ?? undefined;
+          const after = documents.apply(next, `Set range of ${mate.name}`,
             fullTurn(rangeDof(mate)!, ...both) ? `${mate.name} turns freely: the stops are a full turn or more apart.`
               : moved === undefined ? `Range of ${mate.name} set.` : `Range of ${mate.name} set; it moved to the nearer stop.`);
           if (after?.kind === 'assembly') setRanging({ mateId, on: after, stops: both, moved });

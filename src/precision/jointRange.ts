@@ -59,12 +59,11 @@ export function withRange(assembly: AssemblyDocument, mateId: string, [a, b]: [n
   return setMateLimits(assembly, mateId, limits);
 }
 
-/** The stop a joint moves to when two stops leave its value outside them, or null when it stays put. */
-export function nearerStop(assembly: AssemblyDocument, mateId: string, [a, b]: [number, number]): number | null {
-  const mate = assembly.mates.find(item => item.id === mateId)!, dof = rangeDof(mate)!;
-  if (fullTurn(dof, a, b)) return null;
-  const value = mateValues(assembly, mate)[dof], low = Math.min(a, b), high = Math.max(a, b);
-  return value < low ? low : value > high ? high : null;
+/** Where setting limits moved a joint, read in the new limits' frame as the solver reads it, or null when it stayed put. */
+export function nearerStop(before: AssemblyDocument, after: AssemblyDocument, mateId: string): number | null {
+  const mate = after.mates.find(item => item.id === mateId)!, dof = rangeDof(mate)!;
+  const from = mateValues(before, mate)[dof], to = mateValues(after, mate)[dof];
+  return Math.abs(from - to) < 1e-6 ? null : to;
 }
 
 /** Two stops too close to be a range: under half a degree or half a millimetre. */

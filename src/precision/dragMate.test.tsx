@@ -349,6 +349,46 @@ describe('dragging and mating parts', () => {
     expect(linkAt(linkId)).toEqual(start);
   });
 
+  it('names the stop a turning part goes to when its stops are across the circle, and none when it was inside them', async () => {
+    const { linkId, baseId } = await workspace();
+    events().onDragStart(linkId);
+    const moving: Target = { instanceId: linkId, kind: 'round', triangles: [], center: [80, 0, 0], axis: [0, 0, 1], radiusMm: 4, lengthMm: 7, hole: true };
+    const shaft: Target = { instanceId: baseId, kind: 'round', triangles: [], center: [0, 0, 20], axis: [0, 0, 1], radiusMm: 4, lengthMm: 16, hole: false };
+    act(() => events().onFreeDrag(linkId, { translation: [-80, 0, 20], snap: dropOnto([moving], shaft) }));
+    act(() => events().onDragEnd(true, { x: 5, y: 5 }));
+    const start = new Vector3(...linkAt(linkId));
+    const { origin, axis } = events().onDragStart(linkId) as DragJoint;
+    const still: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
+    const drag = (degrees: number) => {
+      events().onDragStart(linkId);
+      act(() => events().onSelect(linkId));
+      act(() => events().onDrag(linkId, { ...still, rz: degrees * Math.PI / 180 }));
+      act(() => events().onDragEnd(true));
+    };
+    const bar = () => within(screen.getByRole('group', { name: 'Joint range' }));
+    /** How far round the joint axis the part is from where it started, either way, in degrees. */
+    const turnedBy = () => {
+      const pivot = new Vector3(...origin), around = new Vector3(...axis).normalize();
+      const from = start.clone().sub(pivot).projectOnPlane(around), to = new Vector3(...linkAt(linkId)).sub(pivot).projectOnPlane(around);
+      return Math.round(from.angleTo(to) * 180 / Math.PI);
+    };
+    // At 0°, with stops at 200° and 300°: 0° is 360° round, so 300° is the nearer stop, 60° away.
+    fireEvent.click(chip().getByRole('button', { name: 'Set range by dragging' }));
+    drag(200);
+    drag(100);
+    expect(bar().getByRole('status')).toHaveTextContent('Revolute 1 goes from 200° to 300°. Link moved to the nearer stop at 300°.');
+    expect(turnedBy()).toBe(60);
+    undo();
+    expect(turnedBy()).toBe(0);
+    // Stops at 340° and 380°: 0° is 360° round, inside them, so the part stays.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Selected mate' })).getByRole('button', { name: 'Set range by dragging' }));
+    drag(340);
+    drag(40);
+    expect(bar().getByRole('status')).toHaveTextContent('Revolute 1 goes from 340° to 380°.');
+    expect(bar().getByRole('status')).not.toHaveTextContent(/nearer stop/);
+    expect(turnedBy()).toBe(0);
+  });
+
   it('says a range a full turn or more wide turns freely, and saves no limit', async () => {
     const { linkId, baseId } = await workspace();
     events().onDragStart(linkId);
