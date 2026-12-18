@@ -14,7 +14,7 @@ import { closedProfile } from '../precision/profile';
 import { acceptProposal, proposeDocument } from '../precision/proposals';
 import { profileOf } from '../precision/sketchGeometry';
 import { evaluatePart } from './evaluate';
-import { edgeKey, faceKey, toFaceUV } from './references';
+import { edgeKey, faceKey, toFaceUV, holdCenter } from './references';
 import { kernelPart, type KernelEdge, type KernelFace, type KernelSolid } from './types';
 import { featureFrom } from '../precision/featureDraft';
 import { edgeDistance } from '../precision/useFeatureEditor';
@@ -369,8 +369,8 @@ describe('stable names across a parameter edit', () => {
       const windowHole = add(windowed, 'hole', { face: windowFace.ref, at: [holePoint[0], holePoint[1]], diameterMm: 6, depthMm: null });
       const windowDriven = putModifier(windowHole, { ...windowHole.features.at(-1)!, metadata: { holePosition: { edge: windowEdge, distanceMm: 5 } } } as ModifierFeature);
       expect(solidOf(windowDriven).edges.some(item => near(item.midpoint, holePoint))).toBe(true);
-      const placed = edgeDistance(edgeAt(windowedSolid, edgePoint), windowFace.normal!, [holePoint[0], holePoint[1]], windowFace.ref)?.place(5);
-      expect(placed).toEqual([holePoint[0], holePoint[1]]);
+      const { datum } = edgeDistance(edgeAt(windowedSolid, edgePoint), windowFace.normal!, [0, 0], windowFace.ref)!;
+      expect(holdCenter([holePoint[0], holePoint[1]], [{ ...datum, distanceMm: 5 }])).toEqual([holePoint[0], holePoint[1]]);
     }
   });
 
@@ -393,7 +393,7 @@ describe('stable names across a parameter edit', () => {
   it('leaves a hole on its own side of an edge whose material lies on the other', () => {
     const { held, measured } = heldAcrossTheCorner();
     expect(measured.distanceMm).toBeCloseTo(20, 6);
-    expect(measured.place(measured.signedDistanceMm)).toEqual([expect.closeTo(5, 6), expect.closeTo(30, 6)]);
+    expect(holdCenter([5, 30], [{ ...measured.datum, distanceMm: measured.signedDistanceMm }])).toEqual([expect.closeTo(5, 6), expect.closeTo(30, 6)]);
     expect(solidOf(held).edges.some(item => near(item.midpoint, [5, 30, 10]))).toBe(true);
     expect(solidOf(moveInnerEdge(held, 14)).edges.some(item => near(item.midpoint, [5, 34, 10]))).toBe(true);
   });
@@ -419,6 +419,39 @@ describe('stable names across a parameter edit', () => {
     expect(evaluate(without).failure).toEqual({ featureId: hole.id, message: expect.stringMatching(/edge this hole is dimensioned from is no longer/) });
   });
 
+  /** A plate with a slanted right side, and a hole 8 above its front edge and 10 in from another. */
+  function heldByTwo(points: Point[], other: Vec3) {
+    const base = newPart('Plate');
+    const sketched = finishSketch(base, loop(base, points, 'XY'));
+    const part = extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+    const solid = solidOf(part);
+    const drilled = add(part, 'hole', { face: top(solid), at: [30, 15], diameterMm: 4, depthMm: null });
+    const holePosition = [{ edge: edgeAt(solid, [40, 0, 10]).ref, distanceMm: 8 }, { edge: edgeAt(solid, other).ref, distanceMm: 10 }];
+    return putModifier(drilled, { ...drilled.features.at(-1)!, metadata: { holePosition } } as ModifierFeature);
+  }
+  const reshape = (part: PartDocument, points: Point[]) => {
+    const sketch = sketchOf(part)!;
+    return replaceSketch(part, { ...sketch, points: sketch.points.map((point, i) => ({ ...point, uv: points[i] })) });
+  };
+  const centers = (part: PartDocument) => holesOf(settleHoles(part, evaluate(part).holes)).map(hole => hole.from.slice(0, 2));
+
+  it('holds a hole off two edges at once, whichever of them moves', () => {
+    const held = heldByTwo(rectangle(80, 30), [0, 15, 10]);
+    expect(centers(held)).toEqual([[expect.closeTo(10, 6), expect.closeTo(8, 6)]]);
+    expect(centers(reshape(held, [[5, 0], [80, 0], [80, 30], [5, 30]]))).toEqual([[expect.closeTo(15, 6), expect.closeTo(8, 6)]]);
+    expect(centers(reshape(held, [[0, -4], [80, -4], [80, 30], [0, 30]]))).toEqual([[expect.closeTo(10, 6), expect.closeTo(4, 6)]]);
+  });
+
+  it('meets both distances from edges that are not square, and says so when they become parallel', () => {
+    // The right side climbs inward at 45 degrees from (80, 0): 10 square to it is 10√2 along X.
+    const held = heldByTwo([[0, 0], [80, 0], [50, 30], [0, 30]], [65, 15, 10]);
+    expect(centers(held)).toEqual([[expect.closeTo(72 - 10 * Math.SQRT2, 5), expect.closeTo(8, 5)]]);
+    const back = heldByTwo([[0, 0], [80, 0], [80, 10], [0, 30]], [40, 20, 10]);
+    expect(evaluate(back).failure).toBeNull();
+    const parallel = reshape(back, [[0, 0], [80, 0], [80, 30], [0, 30]]);
+    expect(evaluate(parallel).failure).toEqual({ featureId: back.features.at(-1)!.id, message: expect.stringMatching(/two edges .* are now parallel/) });
+  });
+
   it('keeps an explicit reopened hole move after clearing its edge dimension', () => {
     const base = plate();
     const original = solidOf(base);
@@ -427,7 +460,7 @@ describe('stable names across a parameter edit', () => {
     const hole = positioned.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
     const saved = putModifier(positioned, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
     const savedHole = saved.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
-    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: null }, saved, 'mm', new Map());
+    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', held: [], replaced: false, measuring: null }, saved, 'mm', new Map());
     expect(moved.metadata.holePosition).toBeUndefined();
     const rebuilt = solidOf(putModifier(saved, moved));
     expect(rebuilt.edges.some(item => near(item.midpoint, [40, 20, 10]))).toBe(true);

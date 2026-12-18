@@ -1,6 +1,6 @@
 /* What a feature panel holds while a feature is being defined, and the feature it describes.
  * Values are typed text in display units. No React here. */
-import { edgeKey, faceKey, heldPosition, toFaceUV } from '../kernel/references';
+import { edgeKey, faceKey, heldPositions, toFaceUV, type HeldPosition } from '../kernel/references';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
@@ -29,8 +29,9 @@ export interface PatternDraft {
 }
 export type FeatureDraft = { id: string | null } & (
   | { kind: 'cut'; through: boolean; depth: string; reversed: boolean | null }
-  // `from` is the edge that holds the hole, `distanceMm` off it; `measuring` is one picked to, until its distance is accepted.
-  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; from: EdgeReference | null; distanceMm: number | null; measuring: EdgeReference | null }
+  // `held` are the edges that hold the hole, and `replaced` whether the last one took the place of another;
+  // `measuring` is an edge picked to, until its distance is accepted.
+  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; held: HeldPosition[]; replaced: boolean; measuring: EdgeReference | null }
   | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
   | { kind: 'plane'; mode: 'offset' | 'points'; from: PlaneBase | null; offset: string; points: (PlanePoint | null)[] }
   | PatternDraft
@@ -87,8 +88,7 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
   }
   if (kind === 'hole') {
     const hole = feature?.kind === 'hole' ? feature : undefined;
-    const held = hole ? heldPosition(hole.metadata) : null;
-    return { kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5), from: held?.edge ?? null, distanceMm: held?.distanceMm ?? null, measuring: null };
+    return { kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5), held: hole ? heldPositions(hole.metadata) : [], replaced: false, measuring: null };
   }
   if (kind === 'fillet' || kind === 'chamfer') {
     const blend = feature?.kind === 'fillet' || feature?.kind === 'chamfer' ? feature : undefined;
@@ -170,8 +170,8 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => length(value, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    const metadata = draft.from && draft.distanceMm !== null
-      ? { ...base.metadata, holePosition: { edge: draft.from, distanceMm: draft.distanceMm } }
+    const metadata = draft.held.length
+      ? { ...base.metadata, holePosition: draft.held.length === 1 ? draft.held[0] : draft.held }
       : Object.fromEntries(Object.entries(base.metadata).filter(([key]) => key !== 'holePosition'));
     return { ...base, metadata, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
   }
@@ -263,7 +263,7 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
     if (!face.normal) return { problem: 'A hole starts on a flat face.' };
     // At the clicked point to the nearest millimetre, or the face's middle.
     const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
-    return { draft: { ...draft, face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units), from: null, distanceMm: null, measuring: null } };
+    return { draft: { ...draft, face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units), held: [], replaced: false, measuring: null } };
   }
   if (draft.kind === 'plane') {
     if (draft.mode === 'offset') {

@@ -472,6 +472,40 @@ describe('drawing freely, dimensioning with a tool', () => {
     expect(corners()).toEqual([[5, 5], [45, 5], [45, 25], [5, 25]]);
   });
 
+  it('moves a circle of a set size by its edge, and sizes one that has none', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    fireEvent.keyDown(document.body, { key: '6' });
+    click('Place shape');
+    at(35, 15);
+    at(38, 15);
+    command('Select');
+    const circles = () => sketch().entities.flatMap(entity => entity.kind === 'circle' ? [[...sketch().points.find(point => point.id === entity.center)!.uv, entity.radius]] : []);
+    const pull = (from: [number, number], to: [number, number]) => {
+      act(() => { expect(events().onSketchDragStart(from, 0.5)).toBe(true); });
+      act(() => events().onSketchDrag(to));
+      act(() => events().onSketchDragEnd(true));
+    };
+    pull([23, 15], [26, 17]);
+    expect(circles()).toEqual([[23, 17, 3], [35, 15, 3]]);
+    pull([38, 15], [40, 15]);
+    expect(circles()).toEqual([[23, 17, 3], [35, 15, 5]]);
+  });
+
+  it('draws the whole shape when a drag starts and ends between two renders', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    command('Rectangle');
+    act(() => {
+      events().onSketchPoint([5, 5], 1);
+      events().onSketchPoint([45, 25], 1);
+    });
+    expect(corners()).toEqual([[5, 5], [45, 5], [45, 25], [5, 25]]);
+  });
+
   it('moves a line without changing its length, whatever its coordinates', async () => {
     await workspace();
     command('New part');

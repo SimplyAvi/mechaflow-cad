@@ -254,6 +254,55 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(saved.features.at(-1)!.metadata).not.toHaveProperty('holePosition');
   });
 
+  it('holds a hole from two edges, replaces a parallel one, and lets both go when it is moved', async () => {
+    const store = await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    const [front, back] = longEdges();
+    const [left, right] = [...screen.getByLabelText<HTMLSelectElement>('Dimension from edge').options].filter(option => /, 30 mm$/.test(option.textContent ?? ''));
+    const center = () => ['X', 'Y'].map(axis => Number(screen.getByLabelText<HTMLInputElement>(`Center ${axis} (mm)`).value));
+    const hold = (value: string, mm: string) => {
+      measureFrom(value);
+      fill('Distance from edge (mm)', mm);
+      fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
+    };
+    hold(front.value, '8');
+    const [, y] = center();
+    expect([8, 22]).toContain(y);
+    hold(left.value, '12');
+    const [x] = center();
+    expect([12, 68]).toContain(x);
+    // The second edge moves the hole along the first only.
+    expect(center()).toEqual([x, y]);
+    const held = () => region('Hole').getByText(/^Held/);
+    expect(held()).toHaveTextContent(/^Held 8 mm from .* and 12 mm from /);
+    expect(held()).not.toHaveTextContent('took the place');
+
+    // Cancelling another dimension leaves both that were accepted.
+    measureFrom(right.value);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dimensioning' }));
+    expect(held()).toHaveTextContent(/^Held 8 mm from .* and 12 mm from /);
+
+    // The back edge runs the same way as the front one, 30 across from it.
+    hold(back.value, '5');
+    expect(center()).toEqual([x, y === 8 ? 25 : 5]);
+    expect(held()).toHaveTextContent(/^Held 12 mm from .* and 5 mm from .*took the place/);
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved Part 1'));
+    const saved = (await store.documents.open())!.file.document as PartDocument;
+    expect((saved.features.at(-1)!.metadata.holePosition as { distanceMm: number }[]).map(item => item.distanceMm)).toEqual([12, 5]);
+    expect(holesOf(saved).map(hole => hole.from.slice(0, 2))).toEqual([[x, y === 8 ? 25 : 5]]);
+
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    await screen.findByLabelText('Center X (mm)');
+    expect(region('Edit Hole 1').getByText(/^Held 12 mm from .* and 5 mm from /)).toBeVisible();
+    fill('Center X (mm)', '30');
+    expect(region('Edit Hole 1').queryByText(/^Held/)).not.toBeInTheDocument();
+  });
+
   it('records where a held hole went when its edge moved, without an undo step of its own', async () => {
     const store = await workspace();
     command('New part');
