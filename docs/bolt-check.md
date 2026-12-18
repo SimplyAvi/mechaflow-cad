@@ -19,7 +19,7 @@ The screws that hold the same components, as in [sizing a joint](standard-parts.
 | Crushing | tension over the ring the head or washer presses on, from the hole's edge to the washer's outside (or the head's) | what the material bears pressed on its surface |
 | Pull-through | tension over the wall the head would shear out: the washer's outside perimeter times the thickness that carries load | the material's shear strength, 0.6 of its tensile strength |
 
-**The thread in a tapped hole.** Where a screw threads into a modeled part, the tension is also held against what strips that thread: 0.5 π × pitch diameter × the length of thread engaged, times the material's shear strength. The least engaged screw of the set decides.
+**The thread in a tapped hole.** Where a screw threads into a modeled part, the tension is also held against what strips that thread: 0.5 π × pitch diameter × the length of thread engaged, times the material's shear strength. Only thread the shank reaches counts: a **Thread** feature cut short is taken where it lies in its hole, from the end it starts at. The least engaged screw of the set decides.
 
 Printed material is taken at its **across-layers** strength, the weaker of the two, because which way the screw loads the layers is not worked out. The wall that carries load is the thickness of an FDM part's two shells plus its infill share of what lies between (the shell is the generic profile's, `data/print-processes.seed.json`), the same split the printed weight uses. Other material is taken at its handbook tensile strength.
 

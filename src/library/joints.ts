@@ -21,8 +21,8 @@ import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
-  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, shankReaches, stacks, threadsOn, upward, washerFor, withHoleDiameter,
-  type HoleRef, type JointMemory,
+  canHold, clampOf, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, lineSpan, nutFor, screwOfLength, shankReaches, stacks, threadsOn, upward, washerFor, withHoleDiameter,
+  type HoleRef, type JointMemory, type LineHole,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { designationOfKey, fitsOfType, followsHole, holeDiameterMm, isThreadedFit, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
@@ -51,8 +51,8 @@ export interface JointHole {
   clamped: boolean;
   /** The screw the hole is made for, when it names one. */
   standard?: HoleStandard;
-  /** The thread it carries, when it has one. */
-  thread?: NamedThread;
+  /** The thread it carries, when it has one, and where it lies, measured as the hole is. */
+  thread?: LineHole['thread'];
 }
 
 export interface Joint {
@@ -114,9 +114,7 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
       if (owner && !hole) missing.add(owner.name);
       if (!owner || !hole) return [];
       const matrix = poseMatrix(owner), along = zAxis(instance);
-      const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
-        .map(point => point.applyMatrix4(matrix).sub(head).dot(along));
-      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, low: Math.min(...ends), high: Math.max(...ends), ...hole.standard && { standard: hole.standard }, ...hole.thread && { thread: hole.thread } }];
+      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, ...lineSpan(hole, point => point.applyMatrix4(matrix).sub(head).dot(along)), ...hole.standard && { standard: hole.standard } }];
     });
     const nuts = remembered.filter(entry => entry.item.category === 'nut');
     const clamp = clampOf(screw ?? { type: 'socket-head', thread }, found, nuts.length > 0);
@@ -218,13 +216,27 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
 const pluralOf = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
 
+/** The hole, and those resized with it, as its part's version names them. */
+function keysOf(assembly: AssemblyDocument, hole: JointHole): string[] {
+  const part = resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference);
+  return holeGroup(part, hole.ref).map(ref => `${part.versionId}/${holeKey(ref)}`);
+}
+
+/** Why no one size suits the holes of these joints: one hole would have to be threaded in one place and open in another. */
+export function twoWays(assembly: AssemblyDocument, joints: Joint[]): string | undefined {
+  const roles = new Map<string, JointHole['role']>();
+  const torn = joints.flatMap(joint => joint.holes).find(hole => keysOf(assembly, hole).some(key => {
+    const role = roles.get(key) ?? hole.role;
+    roles.set(key, role);
+    return role !== hole.role;
+  }));
+  return torn && `One hole of ${torn.partName} would have to be threaded in one place and let the screw pass in another, and it has one size. Open its part and drill them as separate holes, or thread it all the way through.`;
+}
+
 /** The joints that have to change together: any whose hole is the one resized, or tied equal to it. */
 function closure(assembly: AssemblyDocument, all: Joint[], chosen: Joint[]): Joint[] {
   const selected = new Map(chosen.map(joint => [joint.id, joint]));
-  const reach = (joint: Joint) => joint.holes.flatMap(hole => {
-    const part = resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference);
-    return holeGroup(part, hole.ref).map(ref => `${part.versionId}/${holeKey(ref)}`);
-  });
+  const reach = (joint: Joint) => joint.holes.flatMap(hole => keysOf(assembly, hole));
   const touched = new Set([...selected.values()].flatMap(reach));
   for (let grown = true; grown;) {
     grown = false;
@@ -264,6 +276,8 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   if (absent) throw Error(missingHoles(absent));
   const unclamped = joints.find(joint => followsHole(screwOfItemId(joint.item.itemId)?.type));
   if (unclamped) throw Error(`${unclamped.screw.name} takes its size from the hole it goes into. Change that hole in its part, then add fasteners again.`);
+  const torn = twoWays(assembly, joints);
+  if (torn) throw Error(torn);
 
   /* Holes: each part is revised once, however many of its holes change. */
   const revised = new Map<string, { before: PartDocument; after: PartDocument }>();
@@ -310,9 +324,9 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     const bottom = face === undefined || (clamped !== undefined && clamped < face - 0.01) ? clamped : face;
     const tapped = nut ? undefined : joint.tap;
     const grip = bottom === undefined ? undefined : top - bottom + washerNew.lengthMm!;
-    const screwSize = holeSize(thread)!.screwMm;
+    const screwSize = holeSize(thread)!.screwMm, start = tapped?.thread ? tapped.high - tapped.thread.high : 0;
     const screw = grip === undefined ? screwOfLength(thread, joint.item.lengthMm!, Infinity, joint.item.lengthMm!, like)
-      : tapped ? screwOfLength(thread, grip + screwSize, grip + (tapped.high - tapped.low), grip + screwSize / 2, like)
+      : tapped ? screwOfLength(thread, grip + start + screwSize, grip + (tapped.high - tapped.low), grip + start + screwSize / 2, like)
         : screwOfLength(thread, grip + screwSize, Infinity, grip + screwSize, like);
     if (!screw) throw Error(`No ${thread} screw in the library is long enough for the joint at ${joint.screw.name}.`);
     if (!nut && !tapped) notModeled.push(joint.screw.name);

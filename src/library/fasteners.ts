@@ -3,7 +3,6 @@
  * standard size for a hole that is close to one. Nothing here is applied without
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import type { NamedThread } from '../drawing/dimensions';
 import { faceKey, fromFaceUV, madeBy, unsplit } from '../kernel/references';
 import { sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
@@ -15,6 +14,7 @@ import {
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
+import { threadOn } from '../precision/threads';
 import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeFor, holeSize, holeSizes, tappingThread } from './holeSizes';
@@ -50,8 +50,9 @@ export const holeKey = (ref: HoleRef): string =>
 
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
  * `standard` is the screw the hole is made for, while the hole is still the size it says. `thread` is the thread it
- * carries, from a thread feature on it or from the screw it is tapped for. */
-export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; thread?: NamedThread }
+ * carries, from a thread feature on it or from the screw it is tapped for, and where it lies from `from`. */
+export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; thread?: { designation: string; fromMm: number; toMm: number } }
+type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[] };
 
 /** The screw a hole feature is made for, while its diameter still follows it. */
 export const holeStandard = (feature: PartFeature): HoleStandard | undefined =>
@@ -70,12 +71,22 @@ export const threadsOn = (part: PartDocument, refs: HoleRef[]): ThreadFeature[] 
   const walls = refs.map(ref => wallFace(part, ref));
   return part.features.filter((item): item is ThreadFeature => item.kind === 'thread' && walls.some(wall => madeBy(item.face, wall.face, wall.featureId)));
 };
-/** What a hole with these walls is made for. A thread feature says what it is, over a screw it was drilled for. */
-function madeFor(part: PartDocument, faces: string[], standard?: HoleStandard): Pick<Hole, 'standard' | 'thread'> {
-  const own = standard && isThreadedFit(standard.fit) ? { designation: standard.thread, lengthMm: null } : undefined;
-  const feature = part.features.find((item): item is ThreadFeature => item.kind === 'thread' && faces.includes(unsplit(faceKey(item.face))));
+/** What one wall of a hole is made for. A thread feature says what it is, over a screw it was drilled for, and
+ * runs along all the walls of its face, so one that is cut short may not reach this one. */
+function madeFor(part: PartDocument, wall: Wall, walls: Wall[], standard?: HoleStandard): Pick<Hole, 'standard' | 'thread'> {
+  const own = standard && isThreadedFit(standard.fit) ? { designation: standard.thread, fromMm: 0, toMm: wall.lengthMm } : undefined;
+  const feature = part.features.find((item): item is ThreadFeature => item.kind === 'thread' && wall.faces.includes(unsplit(faceKey(item.face))));
   if (!feature) return { ...standard && { standard }, ...own && { thread: own } };
-  return { ...own?.designation === feature.designation && { standard }, thread: { designation: feature.designation, lengthMm: feature.lengthMm } };
+  const along = (point: Vec3) => dot(point, wall.axis) - dot(wall.from, wall.axis);
+  const run = walls.filter(item => item.faces.includes(unsplit(faceKey(feature.face))));
+  const mark = threadOn({
+    point: wall.from, direction: wall.axis, radiusMm: 0, internal: true,
+    fromMm: Math.min(...run.map(item => along(item.from))), toMm: Math.max(...run.map(item => along(item.from) + item.lengthMm)),
+  }, { ...feature, featureId: feature.id });
+  const start = along(mark.start), end = start + dot(mark.direction, wall.axis) * mark.lengthMm;
+  const fromMm = Math.max(0, Math.min(start, end)), toMm = Math.min(wall.lengthMm, Math.max(start, end));
+  if (toMm - fromMm < 1e-6) return standard && !own ? { standard } : {};
+  return { ...own?.designation === feature.designation && { standard }, thread: { designation: feature.designation, fromMm, toMm } };
 }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -95,7 +106,7 @@ function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterM
 const unit = (from: Vec3, direction: Vec3, along: number): Vec3 => plus(from, scaled(direction, along));
 
 /** The separate walls a hole feature leaves in the rebuilt solid, in order along their axes. */
-export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): { from: Vec3; axis: Vec3; lengthMm: number; faces: string[] }[] {
+export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): Wall[] {
   const solid = rebuilt?.(part)?.solid;
   if (!solid) return [];
   const lines: { foot: Vector3; axis: Vector3; spans: { low: number; high: number; faces: string[] }[] }[] = [];
@@ -144,15 +155,18 @@ export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: 
  * on any face of any solid, through every wall it crosses. */
 export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   if (isStandardPart(part)) return [];
-  const holes = extrusionHoles(part).map((hole): Hole => ({ ...hole, ...madeFor(part, [faceKey(wallFace(part, hole.ref))], hole.standard) }));
+  const holes = extrusionHoles(part).map((hole): Hole => {
+    const wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))] };
+    return { ...hole, ...madeFor(part, wall, [wall], hole.standard) };
+  });
   for (const feature of part.features) {
     if (feature.kind !== 'hole') continue;
     const standard = holeStandard(feature);
     const walls = wallsOf(part, feature.id, rebuilt);
     if (!walls.length) continue;
     const others = holes.filter(hole => hole.ref.kind !== 'hole' || hole.ref.featureId !== feature.id);
-    holes.splice(0, holes.length, ...others, ...walls.map(({ faces, ...wall }, span): Hole => ({
-      ...wall, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, ...madeFor(part, faces, standard),
+    holes.splice(0, holes.length, ...others, ...walls.map((wall, span): Hole => ({
+      from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, ...madeFor(part, wall, walls, standard),
     })));
   }
   return holes;
@@ -267,21 +281,29 @@ export const widest = (item: LibraryItem): number =>
 type ScrewSize = Pick<ScrewReference, 'type' | 'thread'>;
 /** Whether a screw can hold the part this hole is in. An opening that names no screw and is as wide as the
  * head and its washer gives neither anything to press on: it only lets something through. */
-export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'standard' | 'thread'>): boolean {
+export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'standard'> & { thread?: object }): boolean {
   if (hole.standard || hole.thread) return true;
   const { headMm, diameterMm } = screwDims(screw), washerId = followsHole(screw.type) ? undefined : washerItemId(screw.thread);
   const washer = washerId ? itemById(washerId) : undefined;
   return hole.diameterMm < Math.max(headMm, diameterMm, washer ? widest(washer) : 0);
 }
 
-/** A hole on a screw's line, from `low` to `high` along it. */
-export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; thread?: NamedThread }
+/** A hole on a screw's line, from `low` to `high` along it, and where its thread lies. */
+export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; thread?: { designation: string; low: number; high: number } }
+/** Where a hole and its thread lie on a line, `at` being how far along it a point of the part is. */
+export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineHole, 'low' | 'high' | 'thread'> {
+  const between = (...alongMm: number[]) => {
+    const ends = alongMm.map(value => at(new Vector3(...unit(hole.from, hole.axis, value))));
+    return { low: Math.min(...ends), high: Math.max(...ends) };
+  };
+  return { ...between(0, hole.lengthMm), ...hole.thread && { thread: { designation: hole.thread.designation, ...between(hole.thread.fromMm, hole.thread.toMm) } } };
+}
 /** What a screw does with the holes on its line: the one whose thread holds it, every hole it may thread into,
  * those clamped between its head and that thread or its nut, and the ends of that stack. */
 export interface Clamp<T extends LineHole> { clamped: T[]; threaded: T[]; tap?: T; low: number; high: number }
 /** Decides which holes a screw passes and which it threads into, for a screw to be placed and for one that is.
  * One thread at the end of the joint holds the screw, or its nut does. It has to pass every other hole, threaded or
- * not, since it cannot draw two threads together; only a second wall of the part that holds it may share the thread.
+ * not, since it cannot draw two threads together; only a second threaded wall of the part that holds it may share the thread.
  * `nutted` says whether a placed screw, its head at the high end, has a nut. Left out, the screw is still to be
  * placed: it may thread into either end, and needs a nut where neither end is drilled for its thread. */
 export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?: boolean): Clamp<T> {
@@ -301,7 +323,7 @@ export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?
   const threads = nutted ? [] : [...named, ...rest.filter(nutted === undefined || holes.length === 1 ? drilled : narrow)];
   const tap = threads.filter(atEnd).sort((a, b) => Number(named.includes(b)) - Number(named.includes(a)) || a.low - b.low).at(0);
   const clamped = holes.filter(hole => hole !== tap);
-  return { clamped, threaded: threads.filter(hole => hole.instanceId === tap?.instanceId), tap, ...ends(clamped) };
+  return { clamped, threaded: threads.filter(hole => hole.instanceId === tap?.instanceId && Boolean(hole.thread) === Boolean(tap.thread)), tap, ...ends(clamped) };
 }
 const REACH_MM = 0.01;
 /** Whether the shank, from `-lengthMm` to 0 under the head, goes into a hole lying from `low` to `high` along it. */
@@ -332,8 +354,7 @@ export function stacks(assembly: AssemblyDocument, rebuilt?: Rebuilt): Stack[] {
       const foot = start.clone().addScaledVector(direction, -start.dot(direction));
       let line = lines.find(item => item.direction.dot(direction) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
       if (!line) lines.push(line = { direction, foot, spans: [] });
-      const ends = [start.dot(direction), end.dot(direction)];
-      line.spans.push({ low: Math.min(...ends), high: Math.max(...ends), diameterMm: hole.diameterMm, instanceId: instance.id, ref: hole.ref, ...hole.standard && { standard: hole.standard }, ...hole.thread && { thread: hole.thread } });
+      line.spans.push({ ...lineSpan(hole, point => point.applyMatrix4(matrix).dot(direction)), diameterMm: hole.diameterMm, instanceId: instance.id, ref: hole.ref, ...hole.standard && { standard: hole.standard } });
     }
   }
   return lines;
@@ -465,7 +486,8 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const side = set ? { direction: line.direction, low: clamp.low, high: clamp.high } : headSide(line, clamp);
   const grip = set ? 0 : side.high - side.low + (washer?.lengthMm ?? 0);
   const depth = tap ? tap.high - tap.low : Infinity;
-  const least = set ? 0 : grip + (tap ? screwMm / 2 : screwMm), wanted = set ? Math.min(depth, screwMm) : grip + screwMm, most = set ? depth : grip + depth;
+  const start = !tap?.thread ? 0 : side.direction === line.direction ? tap.high - tap.thread.high : tap.thread.low - tap.low;
+  const least = set ? start : grip + start + (tap ? screwMm / 2 : screwMm), wanted = set ? Math.min(depth, start + screwMm) : grip + start + screwMm, most = set ? depth : grip + depth;
   const reaches = (length: number) => length >= least - 1e-9 && length <= most + 1e-9;
   const lengths = lengthsOf(designation);
   const chosen = stated !== null && reaches(stated) ? stated

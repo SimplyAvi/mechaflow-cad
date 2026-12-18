@@ -10,7 +10,7 @@ import { shearPlanesAsDrawn } from '../library/fasteners';
 import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
 import { faceKey } from '../kernel/references';
 import { holeSize } from '../library/holeSizes';
-import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, threadsFitting, wantedHole, type Joint } from '../library/joints';
+import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
@@ -369,6 +369,8 @@ const screwHoles: CheckProvider = {
         if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: 'Remove this screw and use Add fasteners, which places the screw the hole is made for, or change the screw on the hole.' }];
         if (followsHole(screwOfItemId(joint.item.itemId)?.type)) return [{ ...base, state: 'fail', why, fix: shown(resizeInPart(joint)) }];
         if (joint.missing.length) return [{ ...base, state: 'fail', why, fix: `${missingHoles(joint)} ${putBack}` }];
+        const torn = twoWays(document, [joint]);
+        if (torn) return [{ ...base, state: 'fail', why, fix: torn }];
         const remedies = remediesOf(joint), fits = threadsFitting(joint);
         if (!hasNuts(joint)) return [{
           ...base, state: 'fail', why, remedies,

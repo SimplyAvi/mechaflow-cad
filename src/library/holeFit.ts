@@ -82,7 +82,8 @@ function refOf(part: PartDocument, rebuilt: Rebuilt | undefined, face: RoundTarg
 function threadOf(part: PartDocument, rebuilt: Rebuilt | undefined, face: RoundTarget): string | undefined {
   const center = new Vector3(...face.center), axis = new Vector3(...face.axis).normalize();
   const mark = rebuilt?.(part)?.solid.threads.find(thread => Math.abs(thread.radiusMm - face.radiusMm) <= SAME_MM
-    && onAxis(new Vector3(...thread.start), new Vector3(...thread.direction).normalize(), center, axis));
+    && onAxis(new Vector3(...thread.start), new Vector3(...thread.direction).normalize(), center, axis)
+    && Math.abs(new Vector3(...thread.start).addScaledVector(new Vector3(...thread.direction), thread.lengthMm / 2).sub(center).dot(axis)) < (thread.lengthMm + face.lengthMm) / 2 - 1e-3);
   const feature = mark && part.features.find(item => item.id === mark.featureId);
   return feature?.kind === 'thread' ? feature.designation : feature?.kind === 'hole' ? feature.standard?.thread : undefined;
 }

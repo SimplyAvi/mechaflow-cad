@@ -567,10 +567,10 @@ describe('a hole threaded for another screw', () => {
 
 describe('a hole threaded with the Thread feature', () => {
   /** The design with one plate's hole drilled by hand and given a thread of its own. */
-  const cut = (assembly: AssemblyDocument, name: string, diameterMm: number, designation: string, lengthMm: number | null = null): AssemblyDocument => {
+  const cut = (assembly: AssemblyDocument, name: string, diameterMm: number, designation: string, lengthMm: number | null = null, fromFarEnd = false): AssemblyDocument => {
     const drilled = typed(assembly, name, diameterMm), { diameterMm: majorMm, pitchMm } = threadSize(designation)!;
     return { ...drilled, parts: drilled.parts.map(part => part.name !== name ? part
-      : add(part, 'thread', { face: { featureId: part.features.find(item => item.kind === 'hole')!.id, face: 'wall' }, designation, diameterMm: majorMm, pitchMm, lengthMm })) };
+      : add(part, 'thread', { face: { featureId: part.features.find(item => item.kind === 'hole')!.id, face: 'wall' }, designation, diameterMm: majorMm, pitchMm, lengthMm, ...fromFarEnd && { fromFarEnd } })) };
   };
   const threadsOf = (assembly: AssemblyDocument) => assembly.parts.flatMap(part => part.features).flatMap(item => item.kind === 'thread' ? [item.designation] : []);
   const M8: HoleStandard = { ...M5, thread: 'M8x1.25' };
@@ -615,6 +615,51 @@ describe('a hole threaded with the Thread feature', () => {
       .figures!.rows.find(item => item.name === 'Base: thread stripping')!.note;
     expect(engaged(3)).toContain(', 3 mm of thread engaged');
     expect(engaged(null)).not.toContain(', 3 mm of thread engaged');
+  });
+
+  it.each([
+    // Under a 1.6 mm washer (ISO 7089), M8 x 25 goes 11.4 mm into the second of two 12 mm plates and M8 x 30 goes 8.4 mm into
+    // the second of two 20 mm ones. A 3 mm thread starts at the higher end of its hole, or at the lower one from its far end.
+    ['Base', false, 12, 25, 3], ['Base', true, 12, 25, 2.4], ['Base', true, 20, 30, 0],
+    ['Top', true, 12, 25, 3], ['Top', false, 12, 25, 2.4], ['Top', false, 20, 30, 0],
+  ] as const)('engages the thread in %s (from its far end: %s) of %s mm only where an M8 x %s reaches it: %s mm', (name, fromFarEnd, thickMm, lengthMm, engagedMm) => {
+    const tapped: HoleStandard = { ...M8, fit: 'tapped' };
+    const placed = acceptAll(proposeStandardParts(name === 'Base' ? stacked(tapped, M8, [10], thickMm) : stacked(M8, tapped, [10], thickMm), rebuilt));
+    expect(jointsOf(placed, sharedView, rebuilt)[0].item.lengthMm).toBe(lengthMm);
+    const bolt = row(carrying(cut(placed, name, 6.8, 'M8x1.25', 3, fromFarEnd), 1), 'bolt:')!;
+    const strip = bolt.figures!.rows.find(item => item.name === `${name}: thread stripping`)!;
+    expect(strip.note).toContain(`, ${engagedMm} mm of thread engaged`);
+    if (!engagedMm) expect(bolt.state).toBe('fail');
+  });
+
+  it.each(['Base', 'Top'])('picks a screw that reaches into a thread at the far end of %s', name => {
+    const other = name === 'Base' ? 'Top' : 'Base';
+    const made = typed(cut(stacked(M8, M8, [10], 20), name, 6.8, 'M8x1.25', 12, name === 'Base'), other, 9);
+    const reached = (assembly: AssemblyDocument) => {
+      const [joint] = jointsOf(assembly, sharedView, rebuilt);
+      expect(joint.tap).toMatchObject({ partName: name });
+      // 20 mm of plate, its washer and the 8 mm that are not threaded come first; half a diameter has to engage.
+      return joint.item.lengthMm! - 20 - joint.washers[0].item.lengthMm! - 8;
+    };
+    const placed = acceptAll(proposeStandardParts(made, rebuilt));
+    expect(reached(placed)).toBeGreaterThanOrEqual(4);
+    const changed = acceptAll(proposeThreadChange(placed, [jointsOf(placed, sharedView, rebuilt)[0].id], 'M6', sharedView, rebuilt));
+    expect(reached(changed)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('does not count an ear a short thread never reaches as threaded, nor offer one size for both', () => {
+    const { part, y } = hinge({ ...M5, fit: 'tapped' }), inner = tongue(y);
+    const bare = typed({ ...newAssembly('Hinge'), parts: [part, inner], instances: [place(part, 'fork', true), place(inner, 'tongue')] }, 'U-hinge', 4.2);
+    const through = acceptAll(proposeStandardParts(cut(bare, 'U-hinge', 4.2, 'M5x0.8'), rebuilt));
+    expect(row(through, 'joint:')).toMatchObject({ state: 'pass' });
+    // 4 mm of thread is the whole of one ear.
+    const short = acceptAll(proposeStandardParts(cut(bare, 'U-hinge', 4.2, 'M5x0.8', 4), rebuilt));
+    const [joint] = jointsOf(short, sharedView, rebuilt), ears = joint.holes.filter(hole => hole.partName === 'U-hinge');
+    expect(ears.map(hole => [Boolean(hole.thread), hole.role]).sort()).toEqual([[false, 'clearance'], [true, 'tapped']]);
+    const check = row(short, 'joint:')!;
+    expect(check).toMatchObject({ state: 'fail', fix: expect.stringContaining('drill them as separate holes') });
+    expect(check.remedies ?? []).toEqual([]);
+    expect(() => proposeThreadChange(short, [joint.id], 'M5', sharedView, rebuilt)).toThrow('threaded in one place');
   });
 
   it('is quoted in the review as the sheet calls it out, one threaded hole of a pattern apart from the rest', () => {
