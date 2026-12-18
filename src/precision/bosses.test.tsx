@@ -224,6 +224,34 @@ describe('sketching on a face, adding bosses and revolving in the workspace', ()
     await waitFor(() => expect(volume()).toBeCloseTo(Math.PI * (64 - 25) * 10 / 4, 6));
   });
 
+  it('lets a part that starts with a revolve select, hide and show its solid from the tree, and edit the revolve', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    press('XZ', 'Sketch');
+    for (const uv of [[5, 0], [8, 0], [8, 10], [5, 10]]) addPoint(uv[0], uv[1]);
+    press('Close profile', 'Sketch');
+    command('Centerline');
+    addPoint(0, 0);
+    addPoint(0, 10);
+    command('Finish sketch');
+    press('Revolve…', 'Next step');
+    press('Create revolve', 'Revolve');
+    await waitFor(() => expect(status()).toHaveTextContent('Revolved'));
+
+    const hide = tree().getByRole('button', { name: 'Hide solid' });
+    fireEvent.click(hide);
+    expect(hide).toHaveTextContent('Show');
+    expect(hide).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(hide);
+    expect(hide).toHaveTextContent('Hide');
+
+    fireEvent.click(tree().getByRole('button', { name: /^Revolve 1/ }));
+    press('Edit Revolve 1', 'Selected solid');
+    expect(screen.getByLabelText('Angle (°)')).toHaveValue('360');
+    expect(screen.getByRole('region', { name: 'Edit Revolve 1' })).toBeInTheDocument();
+  });
+
   it('keeps the panel open and says why a boss cannot be joined', async () => {
     await workspace();
     plate();

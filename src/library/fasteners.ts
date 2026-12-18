@@ -59,7 +59,8 @@ function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterM
 
 /** The holes that run along the first extrusion: from its sketch, from cuts on the same
  * plane or on one of its caps, and from hole features on its caps. Holes in side faces and
- * in later bosses are not read, and a hole that a later boss reaches is left out. */
+ * in later bosses are not read, and a hole that a later boss reaches is left out. A boss only
+ * the kernel can place, or that can no longer be swept, is not known to reach any hole. */
 export function holesOf(part: PartDocument): Hole[] {
   if (isStandardPart(part)) return [];
   const extrude = part.features.find((item): item is Extract<PartFeature, { kind: 'extrude' }> => item.kind === 'extrude' && item.id === part.body?.featureId);
@@ -96,8 +97,8 @@ export function holesOf(part: PartDocument): Hole[] {
       holes.push({ from: top ? plus(center, scaled(n, -lengthMm)) : center, axis: n, lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id } });
     }
   }
-  const bosses = part.features.filter(isSwept).filter(item => item.id !== extrude.id).map(item => sweptExtent(part, item));
-  return holes.filter(hole => bosses.every(box => box !== null && !reaches(box, hole)));
+  const bosses = part.features.filter(isSwept).filter(item => item.id !== extrude.id).flatMap(item => sweptExtent(part, item) ?? []);
+  return holes.filter(hole => bosses.every(box => !reaches(box, hole)));
 }
 
 /** Whether a boss may cover or fill a hole: its box meets the hole's, ends included. */

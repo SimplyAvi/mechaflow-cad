@@ -200,8 +200,8 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
               onToggle={() => modeling.setVisible({ kind: 'sketch', id: feature.id }, !shown)} />
           </li>;
         }
-        // The first extrusion stands for the solid; a revolve or a later boss is a feature of its own.
-        if (isModifier(feature) || (isSwept(feature) && (feature.kind === 'revolve' || feature.id !== part.body?.featureId))) {
+        // The first extrusion or revolve stands for the solid; a later boss is a feature of its own.
+        if (isModifier(feature) || (isSwept(feature) && feature.id !== part.body?.featureId)) {
           const broken = failure?.featureId === feature.id, unbuilt = failedAt >= 0 && position > failedAt;
           return <li key={feature.id}>
             <Row glyph={feature.kind === 'extrude' ? 'solid' : feature.kind} label={feature.name} failed={broken} column
@@ -212,8 +212,10 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
           </li>;
         }
         return <li key={feature.id}>
-          <Row glyph="solid" label={feature.name} detail={feature.kind === 'extrude' ? `${lengthText(feature.depthMm, units)} ${units}` : undefined}
+          <Row glyph="solid" label={feature.name}
+            detail={feature.kind === 'extrude' ? `${lengthText(feature.depthMm, units)} ${units}` : feature.kind === 'revolve' ? featureDetail(feature, units) : undefined}
             failed={failure?.featureId === feature.id}
+            onOpen={feature.kind === 'revolve' ? () => modeling.openFeature('revolve', feature.id) : undefined}
             locked={locked} selected={part.body?.featureId === feature.id && is('solid', part.body.id)}
             onSelect={() => { if (part.body) modeling.select({ kind: 'solid', id: part.body.id }); }}
             visible={visibility!.body} subject="solid"

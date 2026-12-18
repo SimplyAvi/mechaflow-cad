@@ -252,6 +252,8 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling:
     </div>}
   </section>;
 
+  const bodyFeatureId = part?.body?.featureId;
+  const revolvedBody = part?.features.find(item => item.id === bodyFeatureId && item.kind === 'revolve');
   if (selected) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected solid">
     <div className="panel-heading">
       <h2>{selected.name}</h2>
@@ -262,6 +264,9 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling:
       <div><dt>Volume</dt><dd>{volume(volumeMm3(selected.feature), units)} {units}³</dd></div>
     </dl>
     {assembling.assembly && <ComponentDetails modeling={modeling} documents={documents} instanceId={selected.id} onUsedBy={onUsedBy} />}
+    {!assembling.assembly && revolvedBody && <div className="panel-actions">
+      <button type="button" onClick={() => modeling.openFeature('revolve', revolvedBody.id)}>Edit {revolvedBody.name}</button>
+    </div>}
     <StudyAction modeling={modeling} documents={documents} instanceId={assembling.assembly ? selected.id : null} />
     <Problem modeling={modeling} />
   </section>;

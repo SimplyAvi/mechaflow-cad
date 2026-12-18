@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { holesOf } from '../library/fasteners';
 import modeledFile from '../../tests/fixtures/documents/modeled.mfpart.json';
 import { openDocument } from './documentFile';
 import { newPart, type PartDocument, type SweptFeature } from './documents';
@@ -44,5 +45,14 @@ describe('sizing a part without the kernel', () => {
     const extent = partExtent(part)!;
     expect(extent.min).toEqual([-5, -2, 0]);
     expect(extent.max).toEqual([15, 6, 0]);
+  });
+
+  it('keeps the first extrusion\'s holes when a later boss can no longer be swept', () => {
+    // The fixture's 6 mm pocket at (22, 15), cut 4 mm into the block's 10 mm top.
+    const holes = holesOf(crossedPart());
+    expect(holes.map(hole => hole.ref)).toEqual([{ kind: 'cut', featureId: 'cut-1' }]);
+    expect(holes[0].diameterMm).toBe(6);
+    expect(holes[0].from).toEqual([22, 15, 6]);
+    expect(holes[0].lengthMm).toBe(4);
   });
 });

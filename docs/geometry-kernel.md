@@ -138,7 +138,7 @@ It is a young package from a single maintainer. Only `src/kernel/` imports it, s
 
 - One solid per part. Bosses are joined to it, and there is no pattern, shell or multi-body.
 - Sketches are on the three datum planes or a flat face of the solid; there are no other planes. A blind cut from a datum plane is measured along its normal and one from a face into the part; a hole starts on any flat face.
-- Faces of a revolved solid are placed by the kernel only, so ports bound to them keep their saved frames and hole callouts read the first extrusion's holes only.
+- Faces of a revolved solid are placed by the kernel only, so ports bound to them keep their saved frames and hole callouts read the first extrusion's holes only. A later boss that only the kernel can place, or that can no longer be swept, is not known to cover any of those holes, so a hole it covers may still get a callout.
 - Imported box and cylinder primitives have no exact solid and cannot be modified.
 - Split-face numbers follow position. If an edit moves the pieces past each other, `#1` and `#2` swap.
 - Deleting a sketch edge and drawing it again gives it a new identity. Features on the old face report it as missing rather than guess.
