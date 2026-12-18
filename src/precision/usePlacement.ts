@@ -27,6 +27,8 @@ interface Held {
   turn: Turn;
   positionMm: Vec3;
   snap: Aim['snap'];
+  /** What was on screen before `owner` was started to take this part, so not inserting it goes back there. */
+  back?: string | null;
 }
 
 /** What is riding the cursor, for the view and the placement bar. */
@@ -47,6 +49,8 @@ export interface Carried {
 interface Host {
   attempt: (step: () => void) => void;
   onPlaced: (instanceId: string) => void;
+  /** The assembly `owner` was started for a part that was then not inserted: take it away and show `back`. */
+  onAbandon: (owner: string, back: string | null) => void;
   /** A sketch is open, so nothing can be placed. */
   locked: boolean;
 }
@@ -73,7 +77,7 @@ const posed = (built: Built, positionMm: Vec3, turn: Turn): AssemblyDocument => 
 const atOrigin = (built: Built, turn: Turn): Vec3 => built.library ? [0, 0, -turnedBox(built.box, turn).min.z || 0] : [0, 0, 0];
 
 /** A part held on the cursor until it is put down. Nothing is recorded before then. */
-export function usePlacement(documents: Documents, { attempt, onPlaced, locked }: Host) {
+export function usePlacement(documents: Documents, { attempt, onPlaced, onAbandon, locked }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   const [state, setState] = useState<Held | null>(null);
@@ -123,14 +127,21 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, locked }
     carried,
     /** The assembly with the held part in it, to draw, or null. */
     assembly: shown,
-    /** Take a part in hand. `owner` names an assembly made in the same step, which is not on screen yet. */
-    start(next: PlaceSource, via: PlaceVia, owner?: string) {
-      const target = owner ?? assembly?.id;
-      if (!target || locked) return;
+    /** Take a part in hand. Without an assembly on screen, one is started to take it, unless the part cannot be built. */
+    start(next: PlaceSource, via: PlaceVia) {
+      if (locked) return;
       attempt(() => {
-        // Fails here, with its reason, rather than leaving nothing on the cursor.
-        const made = assembly && !owner ? build(assembly, next, identity()) : null;
-        setState({ key: identity(), owner: target, source: next, via, done: 0, turn: unturned, positionMm: made ? atOrigin(made, unturned) : [0, 0, 0], snap: null });
+        let target = assembly;
+        const back = target ? undefined : document?.id ?? null;
+        let made: Built | undefined;
+        if (!target) documents.startAssembly(blank => {
+          made = build(blank, next, identity());
+          target = blank;
+          return blank;
+        },
+          'Start assembly', 'Started an assembly. Click in the view to place the part.');
+        const placed = made ?? build(target!, next, identity());
+        setState({ key: identity(), owner: target!.id, source: next, via, done: 0, turn: unturned, positionMm: atOrigin(placed, unturned), snap: null, ...back !== undefined && { back } });
       });
     },
     aim(aim: Aim) { setState(current => current && { ...current, positionMm: aim.positionMm, snap: aim.snap }); },
@@ -143,6 +154,11 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, locked }
       if (held && built) put({ positionMm: atOrigin(built, held.turn), snap: null }, true);
     },
     cancel() { setState(null); },
+    /** Not insert it after all. An assembly started only to take it is taken away again. */
+    abandon() {
+      if (held && held.back !== undefined && !held.done) onAbandon(held.owner, held.back);
+      setState(null);
+    },
     /** A quarter turn about the part's middle, keeping it standing on the same spot. */
     turn(axis: Axis, quarters: 1 | -1) {
       if (!held || !built || !carried) return;

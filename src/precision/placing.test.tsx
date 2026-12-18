@@ -133,6 +133,38 @@ describe('placing an inserted part', () => {
     expect(inTree(/^Base/)).not.toBeInTheDocument();
   });
 
+  it('goes back to the part on screen when a part that started an assembly is not inserted', async () => {
+    await workspace({ assembly: false });
+    command('New part');
+    const open = () => within(screen.getByRole('navigation', { name: 'Open documents' }));
+    expect(open().getByRole('button', { name: /^Part 1,/ })).toHaveAttribute('aria-current', 'page');
+    const before = open().getAllByRole('button', { name: /^Close / }).length;
+    const undoing = () => commands().getByRole('button', { name: /^Undo/ });
+    const undoBefore = [undoing().getAttribute('aria-label') ?? undoing().textContent, (undoing() as HTMLButtonElement).disabled];
+    fireEvent.click(option());
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    expect(open().getByRole('button', { name: /^Assembly 1,/ })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: /^Placing/ })).toBeInTheDocument();
+
+    fireEvent.click(placementBar().getByRole('button', { name: 'Don’t insert' }));
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(open().queryByRole('button', { name: /^Assembly 1,/ })).not.toBeInTheDocument();
+    expect(open().getByRole('button', { name: /^Part 1,/ })).toHaveAttribute('aria-current', 'page');
+    expect(open().getAllByRole('button', { name: /^Close / })).toHaveLength(before);
+    expect([undoing().getAttribute('aria-label') ?? undoing().textContent, (undoing() as HTMLButtonElement).disabled]).toEqual(undoBefore);
+  });
+
+  it('keeps the assembly a part started once Escape has put the part in it', async () => {
+    await workspace({ assembly: false });
+    command('New part');
+    fireEvent.click(option());
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'Escape' });
+    const open = within(screen.getByRole('navigation', { name: 'Open documents' }));
+    expect(open.getByRole('button', { name: /^Assembly 1,/ })).toHaveAttribute('aria-current', 'page');
+    expect(tree().getByRole('button', { name: bearing })).toBeVisible();
+  });
+
   it('records the mate a snap previewed in the same step as the insert', async () => {
     await workspace();
     command('Insert component');

@@ -800,10 +800,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const takeInHand = (source: PlaceSource) => {
     // On a small screen a panel would cover the view the part is to be put in.
     if (!roomForTree()) { setSide(null); setTreeOpen(false); }
-    if (assembling.assembly) { modeling.place(source); return; }
-    let started = '';
-    documents.startAssembly(blank => { started = blank.id; return blank; }, 'Start assembly', 'Started an assembly. Click in the view to place the part.');
-    modeling.place(source, 'insert', started);
+    modeling.place(source);
   };
   /** What is being dragged toward the view from a panel. */
   const dragged = useRef<PlaceSource | null>(null);
@@ -844,12 +841,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }
     // Nothing to point into: the assembly the drop starts takes the part at its origin.
     let added = '';
-    documents.startAssembly(blank => {
+    modeling.attempt(() => documents.startAssembly(blank => {
       const made = source.build(blank);
       added = made.instanceId;
       return made.assembly;
-    }, source.label, `Started an assembly with ${source.name}. Save to keep it.`);
-    modeling.select({ kind: 'solid', id: added });
+    }, source.label, `Started an assembly with ${source.name}. Save to keep it.`));
+    if (added) modeling.select({ kind: 'solid', id: added });
     focusViewport();
   };
   /** The keys of a part in hand, taken before anything else would read them. */
@@ -867,7 +864,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (event.ctrlKey || event.metaKey || event.altKey || isTextEntry(target) || !(inView || inBar)) return;
     const axis = (['x', 'y', 'z'] as const).find(item => item === event.key.toLowerCase());
     if (axis) { if (singleKeys) run(() => placement.turn(axis, event.shiftKey ? -1 : 1)); return; }
-    if (event.key === 'Delete' || event.key === 'Backspace') { run(() => { placement.cancel(); focusViewport(); }); return; }
+    if (event.key === 'Delete' || event.key === 'Backspace') { run(() => { placement.abandon(); focusViewport(); }); return; }
     // A focused button keeps its own Enter; arrows move the part only from the view.
     if (!inView) return;
     const step = event.shiftKey ? 1 : 10;
@@ -1504,7 +1501,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {receiving && <p className="drop-hint" data-workspace-overlay="true">{assembling.assembly ? `Drop to place ${receiving.name}` : `Drop to start an assembly with ${receiving.name}`}</p>}
         {carried?.via === 'insert' && !error && <PlacementBar carried={carried} unit={units} onTurn={placement.turn} onMove={placement.moveTo}
           onPlace={() => { placement.drop(); focusViewport(); }} onOrigin={() => { placement.dropAtOrigin(); focusViewport(); }}
-          onCancel={() => { placement.cancel(); focusViewport(); }} />}
+          onCancel={() => { placement.abandon(); focusViewport(); }} />}
         {menu && assembling.assembly?.instances.some(item => item.id === menu.id) && (() => {
           const assembly = assembling.assembly!, instance = assembly.instances.find(item => item.id === menu.id)!;
           return <ComponentMenu name={instance.name} anchored={instance.grounded} anchorProblem={anchorRefusal(assembly, instance.id)} at={menu.at}

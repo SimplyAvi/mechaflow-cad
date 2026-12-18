@@ -185,7 +185,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const choosingFace = Boolean(base && session && !session.editing && !session.draft?.sketch.points.length && !session.draft?.pending.length);
   const sketch = part && (sketchesOf(part).find(item => selection?.kind === 'sketch' && item.id === selection.id) ?? openOne ?? sketchOf(part));
 
-  const placement = usePlacement(documents, { attempt, onPlaced: id => select({ kind: 'solid', id }), locked: sketching });
+  const placement = usePlacement(documents, { attempt, onPlaced: id => select({ kind: 'solid', id }), onAbandon: (owner, back) => documents.discardStarted(owner, back), locked: sketching });
   // A part in hand is drawn, and built, as though it were already in the assembly.
   const holding = placement.assembly;
 
@@ -279,14 +279,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     place: source => place(source),
     cancelPlacement: placement.cancel,
   });
-  /** Take a part in hand. The view is cleared of what would be in its way; `owner` names an assembly made in this same step. */
-  const place = (source: PlaceSource, via: PlaceVia = 'insert', owner?: string) => {
+  /** Take a part in hand. The view is cleared of what would be in its way. */
+  const place = (source: PlaceSource, via: PlaceVia = 'insert') => {
     assembling.stopMotion();
     assembling.cancelMate();
     assembling.closeJoin();
     assembling.cancelRange();
     select(null);
-    placement.start(source, via, owner);
+    placement.start(source, via);
   };
   // A joint being dragged is shown before it is recorded.
   const displayed = holding ?? assembling.shown ?? document;
@@ -882,7 +882,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     planes, frames, polygon, setPolygon, startSketch, editSketch, editSketchOf, editDepth, pickPlane, pickFace, choosingFace, faceChoices, revolving, base, setPreviewPlane, point, click, closeProfile, remove, deletePicked, cancel, escape, finish,
     undo, redo, undoLabel, redoLabel,
     panel, openPanel, extrude, setVisible, setUnits,
-    problem, presentation, labels, dimension,
+    attempt, problem, presentation, labels, dimension,
   };
 }
 export type Modeling = ReturnType<typeof useModeling>;
