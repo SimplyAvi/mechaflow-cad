@@ -101,16 +101,16 @@ module.exports = async function runSmoke(window, appName) {
 
   await inPage(window, 'two isolated projects', `
     await current('My project');
-    await press('New part', '.precision-ribbon');
-    await press('Save', '.precision-ribbon');
+    await press('New part', '.precision-commands');
+    await press('Save', '.precision-commands');
     await saved('Part 1');
 
     document.querySelector('.project-trigger').click();
     await press('New project…', '.project-menu');
     await nameProject('Smoke second', 'Create project', 'A second project for the smoke test');
     await expectDocuments([]);
-    await press('New assembly', '.precision-ribbon');
-    await press('Save', '.precision-ribbon');
+    await press('New assembly', '.precision-commands');
+    await press('Save', '.precision-commands');
     await saved('Assembly 1');
 
     await switchTo('My project');
@@ -129,11 +129,11 @@ module.exports = async function runSmoke(window, appName) {
   `);
   console.log(`${appName} renamed a project and kept its documents`);
   await inPage(window, 'a standard part in the assembly', `
-    await press('Standard parts', '.precision-ribbon');
+    await press('Standard parts', '.precision-commands');
     fill(await until('the part search', () => document.querySelector('.parts-find input')), 'M5 × 16 socket');
     (await until('the screw', () => document.querySelector('.parts-list [role="option"]'))).click();
     await press('Insert', '.parts-insert');
-    await press('Save', '.precision-ribbon');
+    await press('Save', '.precision-commands');
     await saved('Assembly 1');
   `);
   if (process.env.MECHAFLOW_SMOKE_EXPORT) {

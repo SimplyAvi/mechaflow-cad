@@ -102,6 +102,7 @@ import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
 import { workspaceCommands, type Command } from './commands';
+import { UnitSelects } from './UnitSelects';
 import { SelectionFilterBar, ViewBar } from './ViewportBars';
 import type { SketchPresentation } from './SketchScene';
 import { TaskPanel } from './TaskPanel';
@@ -109,8 +110,7 @@ import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import { componentBounds } from './useAssembly';
 import { UnitsProvider } from '../units/UnitsContext';
-import { DEFAULT_UNIT_SYSTEM, unitSystemNames, unitsFor, type UnitSystem } from '../units/units';
-import type { AuthoringUnit } from '../types';
+import { DEFAULT_UNIT_SYSTEM, unitsFor, type UnitSystem } from '../units/units';
 import { isPrintSetup, type ProfileProcess, type Study, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
 import { portFrame } from './portFrames';
@@ -122,9 +122,10 @@ import '../library/library.css';
 
 /** Looking straight at a plane puts its U axis to the right and V up. */
 const planeViews: Record<SketchPlane, StandardView> = { XY: 'top', XZ: 'front', YZ: 'right' };
-const unitNames: Record<AuthoringUnit, string> = { mm: 'Millimeters', cm: 'Centimeters', m: 'Meters', in: 'Inches' };
 
 const SINGLE_KEYS = 'mechaflow.single-key-shortcuts';
+/** Whether the tools shown as icons alone also show their labels. Like the shortcuts, a setting of the person. */
+const TOOL_LABELS = 'mechaflow.tool-labels';
 const storedSingleKeys = () => {
   try { return window.localStorage.getItem(SINGLE_KEYS) !== 'off'; } catch { return true; }
 };
@@ -244,6 +245,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [error, setError] = useState('');
   const [orientation, setOrientation] = useState<ViewOrientation | null>(null);
   const [singleKeys, setSingleKeys] = useState(storedSingleKeys);
+  const [toolLabels, setToolLabels] = useState(() => {
+    try { return window.localStorage.getItem(TOOL_LABELS) === 'on'; } catch { return false; }
+  });
   const [showGlyphs, setShowGlyphs] = useState(true);
   const focused = useRef<Element | null>(null);
   const charter = projects.active ? projects.charters[id] : undefined;
@@ -1125,11 +1129,17 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onPropose: () => setProposing(true), onProposeTree: proposeTree, onToggleProposals: () => setSide(current => current === 'proposals' ? null : 'proposals'), proposalsOpen: queueOpen, waiting,
   });
   const explain = documents.announce;
-  const bar = { commands, singleKeys, onExplain: explain, system, onSystem: (next: UnitSystem) => { if (id) void projects.changeUnitSystem(id, next); } };
+  const bar = { commands, singleKeys, onExplain: explain };
+  const chooseSystem = (next: UnitSystem) => { if (id) void projects.changeUnitSystem(id, next); };
 
   const chooseSingleKeys = (on: boolean) => {
     setSingleKeys(on);
     try { window.localStorage.setItem(SINGLE_KEYS, on ? 'on' : 'off'); } catch { /* kept for this visit */ }
+  };
+
+  const chooseToolLabels = (on: boolean) => {
+    setToolLabels(on);
+    try { window.localStorage.setItem(TOOL_LABELS, on ? 'on' : 'off'); } catch { /* kept for this visit */ }
   };
 
   /** Escape backs out one thing at a time, and never throws away drawn geometry. */
@@ -1208,7 +1218,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               : assembling.shown?.instances.length ? 'Drag a part to move it, or to snap it to a face or hole · Alt-drag moves without snapping · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
-  return <UnitsProvider system={system}><div className="precision-app" data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
+  return <UnitsProvider system={system}><div className={toolLabels ? 'precision-app shows-tool-labels' : 'precision-app'} data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>
     <header className="precision-header">
       <div className="precision-brand">
         <span className="brand-symbol" aria-hidden="true">M</span>
@@ -1221,10 +1231,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
       {/* The whole project's, not the open document's, so it sits apart from the ribbon. */}
       <div className="header-lookup">
-        <CommandButton command={commands.fabrication} singleKeys={singleKeys} onExplain={explain} />
+        <CommandButton command={commands.fabrication} size="medium" singleKeys={singleKeys} onExplain={explain} />
       </div>
       <nav className="header-actions" aria-label="Workspace">
-        <CommandButton command={commands.help} singleKeys={singleKeys} onExplain={explain} />
+        <CommandButton command={commands.help} size="medium" singleKeys={singleKeys} onExplain={explain} />
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
       </nav>
     </header>
@@ -1441,7 +1451,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         <span role="status">{documents.notice}</span>
         <AutosaveStatus autosave={documents.autosave} storage={storage} />
         <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
-        <span>{unitSystemNames[system]} · {unitNames[units]} · Z up</span>
+        <UnitSelects modeling={modeling} system={system} onSystem={chooseSystem} />
       </span>
     </footer>
     <p className="sr-only" role="status">{selected ? `Selected ${selected.name}, ${sizeText(selected, units)}` : ''}</p>
@@ -1468,7 +1478,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
     {editingProfile !== null && <ProfilesDialog initialId={editingProfile.id} add={editingProfile.add} boxUnit={units === 'in' ? 'in' : 'mm'}
       profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
-    <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} />
+    <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} toolLabels={toolLabels} onToolLabels={chooseToolLabels} />
   </div>
     {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
       undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}

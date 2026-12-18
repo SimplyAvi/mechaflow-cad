@@ -178,7 +178,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
       'Add material': ['Extrude', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Standard holes'],
-      Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'],
+      Edges: ['Fillet', 'Chamfer'], Reference: ['Connector'],
     });
     // The tooltip names the group; the description stays what the command says.
     const cut = commands().getByRole('button', { name: 'Cut' });
@@ -197,7 +197,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     command('New assembly');
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);
     expect(groups()).toEqual({
-      Components: ['Insert component', 'Standard parts', 'Open part', 'Edit in context', 'Remove'], Position: ['Mate', 'Anchor'],
+      Components: ['Insert component', 'Standard parts', 'Open part', 'Remove'], Position: ['Mate', 'Anchor'],
       Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));

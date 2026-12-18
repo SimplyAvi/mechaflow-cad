@@ -41,7 +41,7 @@
 .precision-app a { color: var(--pw-blue); }
 .precision-app :focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
 
-.precision-header, .precision-ribbon, .precision-status {
+.precision-header, .precision-status {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -74,26 +74,44 @@
   .precision-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-.precision-ribbon { position: relative; z-index: 5; justify-content: flex-start; align-items: stretch; flex-wrap: wrap; padding: 2px 8px; border-bottom: 1px solid var(--pw-line); gap: 4px 0; }
-/* The tabbed modeling tools sit between the commands that stay whichever tab is open. */
-.ribbon-side { display: flex; align-items: flex-end; }
-.ribbon-side.is-trailing { margin-left: auto; }
-.ribbon-tabbed { display: flex; flex: 1 0 auto; flex-direction: column; gap: 1px; border-inline: 1px solid var(--pw-line); }
+.precision-commands { position: relative; z-index: 5; min-width: 0; background: var(--pw-surface); border-bottom: 1px solid var(--pw-line); }
+/* The commands of the whole document, whichever tab is open: a slim bar above the modeling tools. */
+.document-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; padding: 2px 8px; border-bottom: 1px solid var(--pw-line); }
+.bar-group { display: flex; align-items: center; gap: 1px; padding: 0 5px; border-left: 1px solid var(--pw-line); }
+.bar-group:first-child { border-left: 0; padding-left: 4px; }
+.bar-group:last-child { margin-left: auto; border-left: 0; padding-right: 0; }
+.precision-app .bar-group button { min-height: 28px; padding: 2px 7px; font-size: 12px; white-space: nowrap; }
+.precision-ribbon { display: flex; flex-direction: column; gap: 1px; padding: 0 8px 2px; }
 .ribbon-tabs { display: flex; gap: 2px; padding: 0 5px; border-bottom: 1px solid var(--pw-line); }
 .precision-app .ribbon-tabs button { display: flex; align-items: center; min-height: 22px; padding: 0 10px; border: 0; border-radius: 5px 5px 0 0; color: var(--pw-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .precision-app .ribbon-tabs button[aria-selected="true"] { color: var(--pw-graphite); box-shadow: inset 0 -2px 0 var(--pw-blue); }
 .precision-app .ribbon-tabs button:focus-visible { outline-offset: -2px; }
 .precision-app .ribbon-tabs .ribbon-badge { min-width: 16px; line-height: 16px; }
-.ribbon-panel { display: flex; flex: 1; }
-.ribbon-group { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 0 5px; border-left: 1px solid var(--pw-line); }
+/* One height whatever the tab holds, so the view below never moves when tabs change. */
+.ribbon-panel { display: flex; min-height: 77px; }
+.ribbon-group { display: flex; flex-direction: column; justify-content: space-between; align-items: center; min-width: 0; padding: 0 6px; border-left: 1px solid var(--pw-line); }
 .ribbon-group:first-child { border-left: 0; padding-left: 4px; }
-/* Two stacked rows per group, as in a CAD ribbon, so every command stays on screen. */
-.ribbon-commands { display: grid; grid-template-rows: repeat(2, 30px); grid-auto-flow: column; grid-auto-columns: max-content; align-items: stretch; gap: 1px 2px; }
-.ribbon-caption { align-self: center; padding: 0 3px; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
-.precision-app .ribbon-commands button { width: 100%; min-height: 30px; padding: 3px 7px; text-align: left; white-space: nowrap; }
+/* A large command beside pairs of smaller ones, as in a CAD ribbon. */
+.ribbon-commands { display: flex; align-items: stretch; gap: 2px; height: 61px; }
+.ribbon-column { display: flex; flex-direction: column; gap: 1px; }
+.ribbon-caption { padding: 0 3px; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; white-space: nowrap; }
+.precision-app .command-button { display: flex; align-items: center; gap: 6px; }
+.command-icon { flex: none; width: 16px; height: 16px; }
+.precision-app .command-button .ribbon-badge { margin-left: 0; }
+.precision-app .ribbon-commands button { width: 100%; height: 30px; min-height: 30px; padding: 3px 7px; text-align: left; white-space: nowrap; }
+.precision-app .ribbon-commands button.is-large { flex-direction: column; justify-content: center; gap: 2px; height: 61px; min-width: 56px; max-width: 76px; padding: 2px 5px; line-height: 1.15; text-align: center; white-space: normal; }
+.ribbon-commands .is-large .command-icon { width: 24px; height: 24px; stroke-width: 1.75; }
+.precision-app .command-button.is-small { justify-content: center; width: 30px; padding: 0; }
+.command-button.is-small .command-icon { width: 18px; height: 18px; }
+.command-button.is-small .command-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Help's "Show labels on all tools": the icons alone get their words back. */
+.precision-app.shows-tool-labels .command-button.is-small { justify-content: flex-start; width: auto; padding: 0 7px; }
+.precision-app.shows-tool-labels .command-button.is-small .command-label { position: static; width: auto; height: auto; clip-path: none; }
+/* Tools that shape geometry are blue, everything else graphite. */
+.ribbon-panel.is-geometry .command-icon { color: var(--pw-blue); }
 .precision-app .ribbon-commands button.is-primary { background: var(--pw-graphite); color: white; }
 .precision-app .ribbon-commands button.is-primary:hover { background: #3a4b60; }
-.precision-app .ribbon-commands select { min-height: 30px; padding: 3px 7px; border-color: var(--pw-line); background: white; }
+.precision-app .ribbon-commands button.is-primary .command-icon { color: white; }
 .command { position: relative; display: flex; }
 /* What a command does, its hotkey, or why it is unavailable. */
 .command-tip { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: max-content; max-width: 240px; padding: 6px 9px; border-radius: 5px; background: var(--pw-graphite); color: white; font-size: 12px; line-height: 1.45; text-align: left; white-space: normal; pointer-events: none; }
@@ -101,11 +119,12 @@
 /* A pointer resting shows it after a moment; keyboard focus shows it at once. */
 .command:hover .command-tip { display: block; animation: pw-tip 1ms 450ms backwards; }
 .command:has(:focus-visible) .command-tip { display: block; animation: none; }
-/* From the upper row, drop below the lower one so it covers no other command. */
-.ribbon-commands .command:nth-child(odd) .command-tip { top: calc(200% + 7px); }
-.ribbon-side.is-trailing .ribbon-group:last-child .command-tip, :is(.header-actions, .header-lookup) .command-tip { left: auto; right: 0; }
+/* From the upper of two, drop below the lower one so it covers no other command. */
+.ribbon-column .command:first-child:not(:only-child) .command-tip { top: calc(200% + 7px); }
+.bar-group[aria-label="Parts"] .command-tip, :is(.header-actions, .header-lookup) .command-tip { left: auto; right: 0; }
 .view-bar .command-tip { top: auto; bottom: calc(100% + 8px); }
 .command-group { display: block; color: #c3d0df; font-size: 11px; }
+.command-name { display: block; font-weight: 600; }
 
 .document-tabs { position: relative; display: flex; align-items: flex-end; min-height: 36px; padding: 4px 12px 0; overflow-x: auto; background: #e4e9ef; border-bottom: 1px solid var(--pw-line); }
 .document-tabs ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -392,8 +411,10 @@
 .precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
 /* One line, cut short when there is no room, so what the bar says never changes how tall it is. */
 .precision-status #viewport-instructions { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status-document { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
+.status-document { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
 .status-document span:empty { display: none; }
+.status-units { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.precision-app .status-units select { min-height: 22px; padding: 0 2px; border-color: var(--pw-line); background: white; color: var(--pw-graphite); font-size: 11px; }
 .status-document .autosave-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
 .autosave-status input { margin: 0; }
 .autosave-text.is-off, .autosave-text.is-failed, .autosave-status.is-failed { color: #8a4c06; }
@@ -947,21 +968,17 @@
 .precision-app .wiring-components button { flex: none; min-height: 28px; padding: 2px 8px; font-size: 12px; }
 .glyph-port { border-radius: 50% 50% 2px 2px; border-color: var(--pw-graphite); }
 
-/* Tighter commands, then smaller labels, so every group stays on the ribbon's one row. */
-@media (max-width: 1600px) {
-  .ribbon-group { padding: 0 3px; }
-  .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 4px; }
-}
-@media (min-width: 761px) and (max-width: 1519px) {
-  .precision-ribbon { padding-inline: 2px; }
-  .ribbon-group { padding: 0 2px; }
-  .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 3px; font-size: 12px; }
-}
-/* Then closer columns, down to 1280. */
+/* Tighter commands and smaller labels, so the bar and the ribbon keep one row each down to 1280. */
 @media (min-width: 761px) and (max-width: 1365px) {
-  .ribbon-group { padding: 0 1px; }
-  .ribbon-commands { column-gap: 1px; }
-  .precision-app .ribbon-commands button, .precision-app .ribbon-commands select { padding-inline: 2px; }
+  .document-bar, .precision-ribbon { padding-inline: 2px; }
+  .bar-group { padding: 0 3px; }
+  .precision-app .bar-group button { padding-inline: 4px; }
+  .precision-app:not(.shows-tool-labels) .bar-group .command-button.is-small { width: 26px; padding: 0; }
+  /* With every tool labelled, closer still. */
+  .precision-app.shows-tool-labels .bar-group button, .precision-app.shows-tool-labels .bar-group .command-button.is-small { padding-inline: 2px; }
+  .precision-app .bar-group .command-button { gap: 4px; }
+  .ribbon-group { padding: 0 3px; }
+  .precision-app .ribbon-commands button.is-medium { padding-inline: 4px; font-size: 12px; }
 }
 @media (max-width: 1100px) {
   .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 280px; }
@@ -994,17 +1011,28 @@
   .precision-app h1 span { display: none; }
   /* One scrolling row keeps the canvas tall on a small screen. The edge shadow
    * says there is more, and the covers that scroll with the content hide it at the ends. */
-  .precision-ribbon { flex-wrap: nowrap; overflow-x: auto; background:
+  .precision-commands { display: flex; overflow-x: auto; background:
     linear-gradient(to right, var(--pw-surface) 40%, transparent) left / 36px 100% no-repeat local,
     linear-gradient(to left, var(--pw-surface) 40%, transparent) right / 36px 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, #26344440, transparent) left / 16px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, #26344440, transparent) right / 16px 100% no-repeat scroll,
     var(--pw-surface); }
-  .ribbon-side, .ribbon-tabbed, .ribbon-group { flex: none; }
-  .ribbon-side.is-trailing { margin-left: 0; }
+  .precision-ribbon, .document-bar, .ribbon-group, .bar-group { flex: none; }
+  /* Level with the ribbon's buttons, which sit above their captions. */
+  .document-bar { flex-wrap: nowrap; align-items: flex-end; padding-bottom: 17px; border-bottom: 0; border-left: 1px solid var(--pw-line); }
+  .bar-group { padding: 0 6px; }
+  .bar-group:last-child { margin-left: 0; }
+  .precision-app .bar-group button { min-height: 32px; }
   .ribbon-group { padding: 0 6px; }
   .precision-app .ribbon-tabs button { min-height: 28px; }
-  .ribbon-commands { grid-template-rows: 32px; }
+  .ribbon-panel { min-height: 0; }
+  /* No tooltip on a small screen, so every command keeps its words. */
+  .ribbon-commands, .ribbon-column { height: 32px; flex-direction: row; }
+  .precision-app .ribbon-commands button.is-large { flex-direction: row; gap: 6px; height: 32px; max-width: none; padding: 3px 7px; white-space: nowrap; }
+  .precision-app .ribbon-commands button { height: 32px; }
+  .ribbon-commands .is-large .command-icon { width: 16px; height: 16px; stroke-width: 2; }
+  .precision-app .command-button.is-small { width: auto; padding: 0 7px; }
+  .command-button.is-small .command-label { position: static; width: auto; height: auto; clip-path: none; }
   .command-tip { display: none !important; }
   .precision-stage.has-dock, .precision-stage.has-queue, .precision-stage.has-dock.has-queue,
   .precision-stage.has-wiring, .precision-stage.has-dock.has-wiring { grid-template-columns: minmax(0, 1fr); }
@@ -1040,6 +1068,10 @@
   .motion-bar { top: 100px; width: calc(100% - 16px); min-width: 0; }
   .precision-status #viewport-instructions { display: none; }
   .edge-list { max-height: 104px; }
+}
+/* Fit, Tree and References take the view bar to a second row on a phone; the panel stays above both. */
+@media (max-width: 520px) {
+  .task-panel, .task-panel.is-tall { bottom: 88px; max-height: calc(60% - 56px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

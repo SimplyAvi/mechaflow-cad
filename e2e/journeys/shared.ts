@@ -1847,6 +1847,10 @@ export interface LinkSpec {
 export const documentCommand = (page: StepContext['page'], name: string) =>
   page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name, exact: true });
 
+/** A command of the bar over the view: the standard views, Fit, Tree and References. */
+export const viewCommand = (page: StepContext['page'], name: string) =>
+  page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name, exact: true });
+
 /** Opens a tab of the command ribbon, as a user does before using a command on it.
  * Its accessible name can carry a count after it. */
 export const ribbonTab = async (page: StepContext['page'], name: 'Features' | 'Sketch' | 'Assembly' | 'Analyze') => {

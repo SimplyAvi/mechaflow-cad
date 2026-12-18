@@ -55,7 +55,7 @@ Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by st
 
 ### Command ribbon
 
-The ribbon follows the grouping that established mechanical CAD tools use. Tabs in the middle hold the commands for the work at hand, and each tooltip names its tab and group:
+A slim bar under the header holds the commands of the whole document, and the ribbon below it holds only modeling commands. The ribbon follows the grouping that established mechanical CAD tools use; each tooltip names its tab and group:
 
 | Tab | Shown for | Groups |
 | --- | --- | --- |
@@ -64,7 +64,13 @@ The ribbon follows the grouping that established mechanical CAD tools use. Tabs 
 | Assembly | assemblies | Components, Position, Fasteners, Explode & motion, Electrical |
 | Analyze | parts and assemblies | Studies, Check, Rationale |
 
-Document, Edit, Automate, Parts and View stay beside the tabs. The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Fillet or Chamfer.
+Every command has an icon and one of three sizes: the main command of a group is large, with its label under the icon; the rest sit two high with the label beside it; the drawing tools and sketch relations are icons alone, named in their tooltip and accessible name. **Show labels on all tools**, under Help, puts the words back on those too, for whoever reads rather than knows the shapes; it is kept with the browser or desktop profile. On a narrow screen, which has no tooltips, every command shows its label and the bar and ribbon scroll sideways in one row, ribbon first. The icons are [Lucide](https://lucide.dev) (ISC, [notice](../public/licenses/lucide.txt)); the few CAD actions Lucide lacks are drawn on the same grid and stroke in `cadIcons.ts`. Icons of the Features and Sketch tabs are blue, the others graphite.
+
+The command bar holds New design, New part, New assembly, Open, Save and Download; Undo and Redo; Propose, Proposals and Part tree; Standard parts (parts only; an assembly has it on its tab), 2D drawing and Sourcing; and the Learning switch. A sketch leaves only Undo, Redo and Learning there. Fit, Tree and References are on the bar over the view beside the standard views, and the unit system and display units are in the status bar.
+
+With nothing open, commands that have nothing to act on are left out rather than greyed, as are tabs that would be empty. Otherwise a command that cannot run stays, and says why.
+
+The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Fillet or Chamfer.
 
 ### Proposals
 

@@ -58,7 +58,7 @@ The deflection and stress estimates still carry the part's own weight as solid, 
 
 ## Learning
 
-The **Learning** switch in the ribbon's View group is a setting of the person, kept in this browser or desktop profile (`mechaflow.learning`) and not in any project or export. It is off until turned on.
+The **Learning** switch at the end of the command bar above the ribbon is a setting of the person, kept in this browser or desktop profile (`mechaflow.learning`) and not in any project or export. It is off until turned on.
 
 While it is on:
 

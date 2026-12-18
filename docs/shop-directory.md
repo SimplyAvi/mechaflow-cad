@@ -1,6 +1,6 @@
 # Shop directory
 
-A local list of fabrication shops, hardware stores, electronics and electrical suppliers and services that the user keeps. **Sourcing** on the 3D workspace ribbon, then **Shop directory…**, opens it. Everything in it was typed or imported by the user, or found by a lookup the user turned on: prices and lead times are estimates with a date, and nothing is a quote. MechaFlow contacts no shop. It contacts no provider either, unless the user turns on [Find nearby stores online](#finding-stores-online), which is off until they do.
+A local list of fabrication shops, hardware stores, electronics and electrical suppliers and services that the user keeps. **Sourcing** in the 3D workspace's command bar, then **Shop directory…**, opens it. Everything in it was typed or imported by the user, or found by a lookup the user turned on: prices and lead times are estimates with a date, and nothing is a quote. MechaFlow contacts no shop. It contacts no provider either, unless the user turns on [Find nearby stores online](#finding-stores-online), which is off until they do.
 
 ## What a shop record holds
 

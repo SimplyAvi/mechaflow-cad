@@ -1,4 +1,13 @@
+import {
+  Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
+  Factory, FilePlus, FileText, FlaskConical, FolderOpen, Gauge, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
+  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RulerDimensionLine, Save, Scale, ScanLine,
+  Slash, Spline, Square, SquareArrowOutUpRight, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, X, type LucideIcon,
+} from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
+import {
+  ArcIcon, ChamferIcon, CloseProfileIcon, CoincidentIcon, CutIcon, ExtrudeIcon, HorizontalIcon, ParallelIcon, PerpendicularIcon, TangentIcon, VerticalIcon,
+} from './cadIcons';
 import type { StandardView } from './camera';
 import { isModifier, isStandardPart, type ConstraintKind } from './documents';
 import type { Shortcut } from './keyboard';
@@ -17,9 +26,12 @@ import type { Projects } from '../workspace/useWorkspace';
 
 export interface Command {
   label: string;
+  icon: LucideIcon;
   run: () => void;
   /** Why it cannot run now. */
   reason?: string | false;
+  /** Nothing is open for it to act on, so the ribbon leaves it out rather than greying it. */
+  absent?: boolean;
   shortcuts?: Shortcut[];
   /** Tooltip text where the label alone does not say what will happen. */
   hint?: string;
@@ -34,6 +46,17 @@ export const constraintLabels: Record<ConstraintKind, string> = {
   coincident: 'Coincident', horizontal: 'Horizontal', vertical: 'Vertical', parallel: 'Parallel',
   perpendicular: 'Perpendicular', equal: 'Equal', tangent: 'Tangent',
 };
+
+const constraintIcons: Record<ConstraintKind, LucideIcon> = {
+  coincident: CoincidentIcon, horizontal: HorizontalIcon, vertical: VerticalIcon, parallel: ParallelIcon,
+  perpendicular: PerpendicularIcon, equal: Equal, tangent: TangentIcon,
+};
+
+/** Commands on the open document. With none open they are absent. */
+const onDocument = [
+  'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc',
+  'extrude', 'editDepth', 'cut', 'hole', 'fillet', 'chamfer', 'connector', 'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
+] as const;
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
   { view: 'front', label: 'Front', key: '1' },
@@ -104,8 +127,6 @@ export interface CommandContext {
   waiting: number;
 }
 
-const unavailable = (label: string, reason: string): Command => ({ label, reason, run: () => {} });
-
 export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
@@ -122,25 +143,26 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
   const editing = modeling.editor.draft?.kind;
   const modifier = feature && isModifier(feature) ? feature : null;
-  const onSolid = (label: string, kind: ModifierKind, hint: string, run: () => void): Command => ({ label, hint, expanded: editing === kind, reason: needSolid, run });
+  const onSolid = (label: string, icon: LucideIcon, kind: ModifierKind, hint: string, run: () => void): Command => ({ label, icon, hint, expanded: editing === kind, reason: needSolid, run });
   const drawing = session?.draft ?? null;
   const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a datum plane first.';
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
   const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
     : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
+  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon };
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
-    label, shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
+    label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
   });
   const sketchRefused = needPart || unready || noScene
     || (openSketch ? `Use ${openSketch.name} first: ${part!.body ? 'Cut' : 'Extrude'} it, or edit it.` : part!.body !== null && !extrusion && 'Imported solids cannot be sketched on yet.');
   // A sketch tool picked outside a sketch starts one, with that tool in hand.
   const startWith = (name: SketchTool, label: string): Command => ({
-    label, hint: `Start a sketch with the ${label.toLowerCase()} tool`,
+    label, icon: toolIcons[name], hint: `Start a sketch with the ${label.toLowerCase()} tool`,
     reason: (sketching && 'Finish or cancel the sketch first.') || sketchRefused, run: () => modeling.startSketch(name),
   });
   const constraints = Object.fromEntries(constraintKinds.map(kind => [kind, {
-    label: constraintLabels[kind], reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
+    label: constraintLabels[kind], icon: constraintIcons[kind], reason: notDrawing || solverDown || modeling.constraintReason(kind), run: () => modeling.constrain(kind),
   }])) as Record<ConstraintKind, Command>;
   const components = assembling.assembly?.instances ?? [];
   const component = components.find(item => item.id === selected?.id);
@@ -148,8 +170,8 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   // Undo under a joint that is still being moved would be overwritten when it is let go.
   const held = assembling.moving && 'Release the joint first.';
   const nothingTo = (verb: string) => sketching ? `Nothing to ${verb} in this sketch.` : `Nothing to ${verb}.`;
-  const selectFilter = (next: SelectionFilter, label: string, key: string): Command => ({
-    label, pressed: filter === next, shortcuts: [{ key, shift: true }],
+  const selectFilter = (next: SelectionFilter, label: string, icon: LucideIcon, key: string): Command => ({
+    label, icon, pressed: filter === next, shortcuts: [{ key, shift: true }],
     hint: `Select ${label.toLowerCase()}`,
     reason: (sketching && 'Finish or cancel the sketch first.') || (editing && editing !== 'cut' && 'Close the feature panel first.'),
     run: () => modeling.setFilter(next),
@@ -164,56 +186,56 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const studySubject = active && subjectOf(active.file.document, assembling.assembly ? component?.id ?? null : null);
 
   const view = Object.fromEntries(standardViews.map(({ view, label, key }) =>
-    [`view-${view}`, { label, shortcuts: [{ key }], hint: `${label} view`, reason: noScene, run: () => onView(view) }]),
+    [`view-${view}`, { label, icon: Box, shortcuts: [{ key }], hint: `${label} view`, reason: noScene, run: () => onView(view) }]),
   ) as Record<`view-${StandardView}`, Command>;
 
-  return {
-    newDesign: { label: 'New design…', reason: locked, run: onNewDesign },
-    newPart: { label: 'New part', reason: locked, run: () => documents.create('part') },
-    newAssembly: { label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
-    open: { label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
+  const commands = {
+    newDesign: { icon: FilePlus, label: 'New design…', reason: locked, run: onNewDesign },
+    newPart: { icon: Box, label: 'New part', reason: locked, run: () => documents.create('part') },
+    newAssembly: { icon: Boxes, label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
+    open: { icon: FolderOpen, label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
     save: {
-      label: 'Save', shortcuts: [{ key: 's', mod: true }],
+      icon: Save, label: 'Save', shortcuts: [{ key: 's', mod: true }],
       reason: noDocument || unready || (sketching && 'Finish or cancel the sketch before saving.') || (storage === 'unavailable' && `Storage is unavailable. Use ${window.mechaflowProject ? 'Export' : 'Download'}.`),
       run: () => void documents.save(),
     },
     // The desktop app writes a copy wherever the user chooses; a browser downloads it.
     download: window.mechaflowProject
-      ? { label: 'Export…', reason: noDocument || locked, run: () => void documents.exportDevice() }
-      : { label: 'Download', reason: noDocument || locked, run: documents.download },
+      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: () => void documents.exportDevice() }
+      : { icon: Download, label: 'Download', reason: noDocument || locked, run: documents.download },
 
     undo: {
-      label: 'Undo', shortcuts: [{ key: 'z', mod: true }],
+      icon: Undo2, label: 'Undo', shortcuts: [{ key: 'z', mod: true }],
       hint: undo.label && `Undo ${undo.label}`,
       reason: unready || held || (!undo.label && nothingTo('undo')),
       run: undo.run,
     },
     redo: {
-      label: 'Redo', shortcuts: [{ key: 'z', mod: true, shift: true }, { key: 'y', mod: true }],
+      icon: Redo2, label: 'Redo', shortcuts: [{ key: 'z', mod: true, shift: true }, { key: 'y', mod: true }],
       hint: redo.label && `Redo ${redo.label}`,
       reason: unready || held || (!redo.label && nothingTo('redo')),
       run: redo.run,
     },
 
-    propose: { label: 'Propose…', reason: locked, run: onPropose },
+    propose: { icon: WandSparkles, label: 'Propose…', reason: locked, run: onPropose },
     partTree: {
-      label: 'Part tree', hint: 'Propose a part tree from the requirements',
+      icon: ListTree, label: 'Part tree', hint: 'Propose a part tree from the requirements',
       reason: locked || systemTreeProblem(active?.file.document), run: onProposeTree,
     },
     proposals: {
-      label: 'Proposals', expanded: proposalsOpen, run: onToggleProposals,
+      icon: Inbox, label: 'Proposals', expanded: proposalsOpen, run: onToggleProposals,
       badge: waiting ? { count: waiting, label: `${waiting} to review` } : undefined,
     },
 
     newSketch: {
       // While a proposal waits, deciding it is the next step rather than drawing.
       // S draws the first sketch; after that it edits, so a second sketch for a cut takes no hotkey.
-      label: 'New sketch', shortcuts: part?.features.length ? [] : [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
+      icon: VectorSquare, label: 'New sketch', shortcuts: part?.features.length ? [] : [{ key: 's' }], primary: part?.features.length === 0 && !waiting,
       reason: sketchRefused,
       run: () => modeling.startSketch(),
     },
     editSketch: {
-      label: 'Edit sketch', shortcuts: [{ key: 's' }],
+      icon: SquarePen, label: 'Edit sketch', shortcuts: [{ key: 's' }],
       reason: needPart || unready || noScene || (!sketch && 'This part has no sketch yet.'),
       run: () => modeling.editSketch(),
     },
@@ -228,12 +250,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     startArc: startWith('arc', 'Arc'),
     ...constraints,
     dimension: {
-      label: 'Dimension', shortcuts: [{ key: 'd' }], expanded: panel === 'dimension',
+      icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], expanded: panel === 'dimension',
       reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown || (!modeling.canDimension && DIMENSION_NEEDS),
       run: () => modeling.openDimension(),
     },
     delete: {
-      label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }],
+      icon: Trash2, label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }],
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
         : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
@@ -246,66 +268,65 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       },
     },
     closeProfile: {
-      label: 'Close profile', shortcuts: [{ key: 'c', shift: true }],
+      icon: CloseProfileIcon, label: 'Close profile', shortcuts: [{ key: 'c', shift: true }],
       reason: notDrawing || (!canCloseLoop(session!.draft!) && 'Draw an open run of edges first.'),
       run: modeling.closeProfile,
     },
-    finishSketch: { label: 'Finish sketch', shortcuts: [{ key: 'Enter', viewport: true }], primary: true, reason: noEdges, run: modeling.finish },
-    cancelSketch: { label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
+    finishSketch: { icon: Check, label: 'Finish sketch', shortcuts: [{ key: 'Enter', viewport: true }], primary: true, reason: noEdges, run: modeling.finish },
+    cancelSketch: { icon: X, label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
     extrude: {
-      label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
+      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
       reason: needPart || locked || (part!.body !== null && 'This part already has a solid. Use Edit depth.') || (!sketch && 'Finish a closed sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
     editDepth: {
-      label: 'Edit depth', shortcuts: [{ key: 'e' }], expanded: panel === 'depth' && Boolean(extrusion),
+      icon: MoveVertical, label: 'Edit depth', shortcuts: [{ key: 'e' }], expanded: panel === 'depth' && Boolean(extrusion),
       reason: needPart || locked || (!extrusion && 'Extrude a sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
-    cut: onSolid('Cut', 'cut', 'Extruded cut: sketch an area, then remove it through all or to a depth', modeling.startCut),
-    hole: onSolid('Hole', 'hole', 'A round hole on a flat face, sized for a screw or by diameter', () => modeling.openFeature('hole')),
-    fillet: onSolid('Fillet', 'fillet', 'Round the selected edges', () => modeling.openFeature('fillet')),
-    chamfer: onSolid('Chamfer', 'chamfer', 'Bevel the selected edges', () => modeling.openFeature('chamfer')),
-    datumPlane: unavailable('Datum plane', 'Only the three default datum planes are available.'),
+    cut: onSolid('Cut', CutIcon, 'cut', 'Extruded cut: sketch an area, then remove it through all or to a depth', modeling.startCut),
+    hole: onSolid('Hole', Drill, 'hole', 'A round hole on a flat face, sized for a screw or by diameter', () => modeling.openFeature('hole')),
+    fillet: onSolid('Fillet', SquareRoundCorner, 'fillet', 'Round the selected edges', () => modeling.openFeature('fillet')),
+    chamfer: onSolid('Chamfer', ChamferIcon, 'chamfer', 'Bevel the selected edges', () => modeling.openFeature('chamfer')),
     connector: {
-      label: 'Connector', hint: 'Add an electrical connector to a face, for wiring', expanded: Boolean(modeling.connector.draft),
+      icon: Plug, label: 'Connector', hint: 'Add an electrical connector to a face, for wiring', expanded: Boolean(modeling.connector.draft),
       reason: needPart || locked || noScene || (!part!.body && 'Extrude a sketch first.'),
       run: () => modeling.openConnector(),
     },
 
     study: {
-      label: 'Study', expanded: studyOpen, hint: 'Say what holds and loads a part, ready for analysis',
+      icon: FlaskConical, label: 'Study', expanded: studyOpen, hint: 'Say what holds and loads a part, ready for analysis',
       reason: locked || noDocument || (!studySubject ? 'Select a component first.' : analysisRefusal(studySubject.part)),
       run: () => modeling.newStudy(studySubject!.instanceId),
     },
     decisions: {
-      label: 'Decisions', expanded: decisionsOpen, hint: 'Record what was considered, chosen and rejected',
+      icon: Scale, label: 'Decisions', expanded: decisionsOpen, hint: 'Record what was considered, chosen and rejected',
       reason: locked || noDocument,
       run: () => onToggleDecisions(assembling.assembly ? component?.id ?? null : null),
     },
     analyses: {
-      label: 'Analyses', expanded: analysesOpen, hint: 'Screen the targets of a car design, and see what is not analyzed',
+      icon: Activity, label: 'Analyses', expanded: analysesOpen, hint: 'Screen the targets of a car design, and see what is not analyzed',
       reason: locked || noDocument || analysisProblem(assembling.assembly ?? null),
       run: onToggleAnalyses,
     },
     checks: {
-      label: 'Checks', expanded: checksOpen, hint: 'Every need you stated and every check, each passing, failing, not checked or out of date',
+      icon: ListChecks, label: 'Checks', expanded: checksOpen, hint: 'Every need you stated and every check, each passing, failing, not checked or out of date',
       reason: locked || noDocument, run: onToggleChecks,
       badge: toFix ? { count: toFix, label: `${toFix} to fix` } : undefined,
     },
     assemblyFit: {
-      label: 'Check fit', expanded: fitOpen,
+      icon: ScanLine, label: 'Check fit', expanded: fitOpen,
       hint: 'Find parts that share material and holes that miss, mark them in the assembly, and export the assembly as a STEP file',
       reason: locked || noDocument || (modeling.document?.kind !== 'assembly' && 'Fit is checked in an assembly.') || ((assembling.shown?.instances.length ?? 0) < 2 && 'Fit needs two components.'),
       run: onToggleFit,
     },
     fabrication: {
-      label: 'Fabrication lookup', hint: 'Every custom part by its process label: what each code means and why it was chosen',
+      icon: Factory, label: 'Fabrication lookup', hint: 'Every custom part by its process label: what each code means and why it was chosen',
       reason: unready, run: onFabrication,
     },
     drawing: {
-      label: '2D drawing', hint: 'Dimensioned views of this part for a machinist, as PDF, DXF or SVG',
+      icon: DraftingCompass, label: '2D drawing', hint: 'Dimensioned views of this part for a machinist, as PDF, DXF or SVG',
       reason: noDocument || locked
         || (!part ? 'A drawing is of one part. Open the part, or use Open part on a component.'
           : isStandardPart(part) ? 'A standard part is bought, not drawn.'
@@ -313,75 +334,74 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       run: onDrawing,
     },
     report: {
-      label: 'Report', hint: 'Design rationale: the choices of this project and why, as Markdown or PDF',
+      icon: FileText, label: 'Report', hint: 'Design rationale: the choices of this project and why, as Markdown or PDF',
       reason: unready || (sketching && 'Finish or cancel the sketch first.'),
       run: onReport,
     },
 
     insert: {
-      label: 'Insert component', hint: 'Insert a standard part or a saved part',
+      icon: PackagePlus, label: 'Insert component', hint: 'Insert a standard part or a saved part',
       primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert,
     },
     parts: {
-      label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
+      icon: LibraryBig, label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
       expanded: partsOpen, run: onToggleParts,
     },
     sourcing: {
-      label: 'Sourcing', hint: 'Which of your shops could make the parts, what to buy instead, and quote packets',
+      icon: Store, label: 'Sourcing', hint: 'Which of your shops could make the parts, what to buy instead, and quote packets',
       reason: unready || (sketching && 'Finish or cancel the sketch first.'), run: onSourcing,
     },
     fasteners: {
       // On a part this standardizes hole sizes; on an assembly it fastens the holes.
-      label: assembling.assembly ? 'Add fasteners' : 'Standard holes',
+      icon: Bolt, label: assembling.assembly ? 'Add fasteners' : 'Standard holes',
       hint: assembling.assembly ? 'Propose library screws, washers and nuts for the clearance holes' : 'Propose standard sizes for holes that are close to one',
       reason: noDocument || locked, run: onProposeFasteners,
     },
     sizing: {
-      label: 'Size fasteners', hint: 'Compare the load on each screwed joint with the screws’ ratings',
+      icon: Gauge, label: 'Size fasteners', hint: 'Compare the load on each screwed joint with the screws’ ratings',
       reason: noDocument || locked || (modeling.document?.kind !== 'assembly' && 'Joints are sized in an assembly.'), run: onSizeFasteners,
     },
     mate: {
-      label: 'Mate', expanded: Boolean(assembling.mating), reason: locked || (components.length < 2 && 'A mate needs two components.'),
+      icon: Link2, label: 'Mate', expanded: Boolean(assembling.mating), reason: locked || (components.length < 2 && 'A mate needs two components.'),
       run: () => assembling.startMate(component?.id),
     },
     ground: {
-      label: 'Anchor', pressed: Boolean(component?.grounded), reason: needComponent,
+      icon: Anchor, label: 'Anchor', pressed: Boolean(component?.grounded), reason: needComponent,
       hint: 'Anchor the selected component where it is, so other parts are dragged to it, or let it move again', run: () => assembling.ground(component!.id, !component!.grounded),
     },
-    removeComponent: { label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
+    removeComponent: { icon: PackageMinus, label: 'Remove', reason: needComponent || held, run: () => assembling.remove(component!.id) },
     openPart: {
-      label: 'Open part', hint: 'Open the selected component or tree node to model it',
+      icon: SquareArrowOutUpRight, label: 'Open part', hint: 'Open the selected component or tree node to model it',
       reason: locked || (!onOpenPart && (openPartReason ?? 'Select a component or a part in the system tree first.')), run: () => onOpenPart?.(),
     },
     wiring: {
-      label: 'Wiring', shortcuts: [{ key: 'w' }], hint: 'Connect pins, route cables and list what to buy', expanded: wiringOpen,
+      icon: Cable, label: 'Wiring', shortcuts: [{ key: 'w' }], hint: 'Connect pins, route cables and list what to buy', expanded: wiringOpen,
       reason: noDocument || (!assembling.assembly && 'Wiring belongs to assemblies.'), run: onToggleWiring,
     },
     explode: {
-      label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
+      icon: Expand, label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
       reason: noScene || (modeling.solids.length < 2 && 'Exploding needs at least two components.'),
       run: onToggleExploded,
     },
     previewMotion: {
-      label: 'Preview motion', pressed: Boolean(assembling.motion),
+      icon: Rotate3d, label: 'Preview motion', pressed: Boolean(assembling.motion),
       hint: 'Sweep every driven and free joint through its range. Nothing is saved.',
       reason: locked || noScene || (!canMove && 'No joint can move. Add a revolute or slider mate, or set a static one to Driven or Free.'),
       run: onToggleMotion,
     },
-    editInContext: unavailable('Edit in context', 'Editing a part inside its assembly is not implemented.'),
 
-    tree: { label: 'Tree', shortcuts: [{ key: 't' }], hint: 'Show or hide the model tree', expanded: treeOpen, run: onToggleTree },
+    tree: { icon: PanelLeft, label: 'Tree', shortcuts: [{ key: 't' }], hint: 'Show or hide the model tree', expanded: treeOpen, run: onToggleTree },
     references: {
-      label: 'References', shortcuts: [{ key: 'i' }], hint: 'Cross-reference requirements against standards and datasheets',
+      icon: BookMarked, label: 'References', shortcuts: [{ key: 'i' }], hint: 'Cross-reference requirements against standards and datasheets',
       expanded: referencesOpen, run: onToggleReferences,
     },
     fit: {
-      label: 'Fit', shortcuts: [{ key: 'f' }], hint: 'Fit everything in view',
+      icon: Maximize2, label: 'Fit', shortcuts: [{ key: 'f' }], hint: 'Fit everything in view',
       reason: noScene || (!hasContent && 'Nothing to fit yet.'),
       run: onFit,
     },
     visibility: {
-      label: 'Hide or show the selection', shortcuts: [{ key: 'h' }],
+      icon: Eye, label: 'Hide or show the selection', shortcuts: [{ key: 'h' }],
       reason: !hideable && 'Select a sketch or solid of a part first.',
       run: () => {
         if (!hideable) return;
@@ -389,12 +409,21 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
         modeling.setVisible(hideable, !shown);
       },
     },
-    filterBody: selectFilter('body', 'Bodies', 'b'),
-    filterFace: selectFilter('face', 'Faces', 'f'),
-    filterEdge: selectFilter('edge', 'Edges', 'e'),
-    help: { label: 'Help', shortcuts: [{ key: '?' }], hint: 'Help and keyboard shortcuts', run: onHelp },
+    filterBody: selectFilter('body', 'Bodies', Box, 'b'),
+    filterFace: selectFilter('face', 'Faces', Square, 'f'),
+    filterEdge: selectFilter('edge', 'Edges', Spline, 'e'),
+    help: { icon: CircleQuestionMark, label: 'Help', shortcuts: [{ key: '?' }], hint: 'Help and keyboard shortcuts', run: onHelp },
     ...view,
   } satisfies Record<string, Command>;
+
+  if (!active) {
+    const every: Record<keyof typeof commands, Command> = commands;
+    for (const id of onDocument) every[id].absent = true;
+    // Undo still reopens or closes a project with nothing open.
+    if (!undo.label) every.undo.absent = true;
+    if (!redo.label) every.redo.absent = true;
+  }
+  return commands;
 }
 export type Commands = ReturnType<typeof workspaceCommands>;
 export type CommandId = keyof Commands;

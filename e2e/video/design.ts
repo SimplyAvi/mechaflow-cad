@@ -1,6 +1,6 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
 import { workspacePath } from '../gate/environment';
-import { documentCommand, expectRecorded, featureTree, nodePanel, saveDocumentNamed, treeNode } from '../journeys/shared';
+import { documentCommand, expectRecorded, featureTree, nodePanel, saveDocumentNamed, treeNode, viewCommand } from '../journeys/shared';
 import { beat, rest, said, scrollAlong, scrollThrough, type, type Actions } from './film';
 import { armPlanCounts, armPlanParts, armPlanSize } from './plan';
 
@@ -152,7 +152,7 @@ export const design: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status')).toContainText('Fully defined');
-      await documentCommand(page, 'Fit').click();
+      await viewCommand(page, 'Fit').click();
       await rest(page);
       await beat(page, 1500);
       await page.getByRole('button', { name: 'Finish sketch' }).first().click();
