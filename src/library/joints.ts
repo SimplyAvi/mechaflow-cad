@@ -24,7 +24,7 @@ import {
   type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
-import { designationOfKey, followsHole, holeDiameterMm, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
+import { designationOfKey, fitsOfType, followsHole, holeDiameterMm, isThreadedFit, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
 import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { libraryPartDocument } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -46,6 +46,8 @@ export interface JointHole {
   high: number;
   /** What the hole is for the screw: one it passes through, or one it threads into. */
   role: 'clearance' | 'tapped';
+  /** Whether it is held between the head and the thread or nut that holds the screw. */
+  clamped: boolean;
   /** The screw the hole is made for, when it names one. */
   standard?: HoleStandard;
 }
@@ -115,7 +117,7 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
     });
     const nuts = remembered.filter(entry => entry.item.category === 'nut');
     const clamp = clampOf(screw ?? { type: 'socket-head', thread }, found, nuts.length > 0);
-    const holes = found.map((hole): JointHole => ({ ...hole, role: clamp.threaded.includes(hole) ? 'tapped' : 'clearance' }));
+    const holes = found.map((hole): JointHole => ({ ...hole, role: clamp.threaded.includes(hole) ? 'tapped' : 'clearance', clamped: clamp.clamped.includes(hole) }));
     const tap = clamp.tap && holes[found.indexOf(clamp.tap)];
     return {
       id: instance.id, screw: instance, item, thread, holes, ...tap && { tap }, ...Number.isFinite(clamp.low) && { low: clamp.low }, missing: [...missing], remembered: Boolean(memory),
@@ -162,7 +164,7 @@ export function misfits(joint: Joint): Misfit[] {
     const near = hole.role === 'tapped'
       ? `a Ø${mm(size.tapMm)} mm hole to thread into`
       : `a Ø${mm(size.fineMm)} to ${mm(size.coarseMm)} mm clearance hole, ${seriesOf(designation) === 'inch' ? 'normal fit' : 'ISO 273 medium'} Ø${mm(size.holeMm)} mm`;
-    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
+    list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a ${wanted && isThreadedFit(wanted.fit) ? 'threaded ' : ''}Ø${mm(hole.diameterMm)} mm hole where ${thread} needs ${near}.` });
   }
   for (const { instance, item } of [...joint.washers, ...joint.nuts]) {
     // A washer goes on every thread of its nominal size, fine or coarse.
@@ -260,9 +262,11 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   for (const joint of joints) {
     for (const found of joint.holes) {
       // A hole made for a screw moves to the new size with it, keeping its fit. The length was the old screw's.
-      const moved = found.standard && found.standard.thread !== designation
-        ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard), lengthMm: null } : undefined;
-      if (!moved && holeFor(thread, found.diameterMm) === found.role) continue;
+      // One threaded where the screw has to pass becomes a clearance hole, where its screw has that fit.
+      const fit = found.standard && (found.role === 'clearance' && isThreadedFit(found.standard.fit) ? 'normal' : found.standard.fit);
+      const moved = found.standard && fit && fitsOfType(found.standard.type).includes(fit) && (found.standard.thread !== designation || fit !== found.standard.fit)
+        ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard), lengthMm: null, fit } : undefined;
+      if (!moved && holeTakes(thread, found)) continue;
       const owner = assembly.instances.find(item => item.id === found.instanceId)!;
       const before = resolvePart(assembly, owner.reference);
       const entry = revised.get(before.versionId) ?? { before, after: before };

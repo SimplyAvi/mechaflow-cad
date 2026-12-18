@@ -250,12 +250,13 @@ export function canHold(screw: ScrewSize, hole: { diameterMm: number; standard?:
 }
 
 /** A hole on a screw's line, from `low` to `high` along it. */
-export interface LineHole { low: number; high: number; diameterMm: number; standard?: HoleStandard }
-/** What a screw does with the holes on its line: those it passes through, those it threads into, the one whose
- * thread holds it, and the ends of the stack it clamps. */
-export interface Clamp<T extends LineHole> { clearance: T[]; threaded: T[]; tap?: T; low: number; high: number }
+export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard }
+/** What a screw does with the holes on its line: the one whose thread holds it, every hole it may thread into,
+ * those clamped between its head and that thread or its nut, and the ends of that stack. */
+export interface Clamp<T extends LineHole> { clamped: T[]; threaded: T[]; tap?: T; low: number; high: number }
 /** Decides which holes a screw passes and which it threads into, for a screw to be placed and for one that is.
- * A hole that names its screw is what it says. Any other is passed, unless it is the far end of a joint with no nut.
+ * One thread at the end of the joint holds the screw, or its nut does. It has to pass every other hole, threaded or
+ * not, since it cannot draw two threads together; only a second wall of the part that holds it may share the thread.
  * `nutted` says whether a placed screw, its head at the high end, has a nut. Left out, the screw is still to be
  * placed: it may thread into either end, and needs a nut where neither end is drilled for its thread. */
 export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?: boolean): Clamp<T> {
@@ -266,23 +267,23 @@ export function clampOf<T extends LineHole>(screw: ScrewSize, line: T[], nutted?
   const narrow = (hole: T) => !hole.standard && hole.diameterMm < holeSize(thread)!.screwMm - 1e-6;
   if (screw.type === 'set') {
     const tap = (named.length ? named : rest.filter(narrow)).reduce<T | undefined>((top, hole) => !top || hole.high > top.high ? hole : top, undefined);
-    return { clearance: rest.filter(hole => hole !== tap), threaded: named.length ? named : tap ? [tap] : [], tap, ...ends(tap ? [tap] : rest) };
+    return { clamped: rest.filter(hole => hole !== tap), threaded: named.length ? named : tap ? [tap] : [], tap, ...ends(tap ? [tap] : rest) };
   }
   const atEnd = (hole: T) => {
-    const { low, high } = ends(rest.filter(other => other !== hole));
+    const { low, high } = ends(holes.filter(other => other !== hole));
     return hole.high <= low + 1e-6 || (nutted === undefined && hole.low >= high - 1e-6);
   };
-  const plain = named.length || nutted ? [] : rest.filter(nutted === undefined || rest.length === 1 ? drilled : narrow);
-  const tap = [...named, ...plain].find(atEnd);
-  const clearance = rest.filter(hole => hole !== tap);
-  return { clearance, threaded: tap && !named.length ? [tap] : named, tap, ...ends(nutted ? holes : clearance) };
+  const threads = nutted ? [] : named.length ? named : rest.filter(nutted === undefined || rest.length === 1 ? drilled : narrow);
+  const tap = threads.filter(atEnd).sort((a, b) => a.low - b.low).at(0);
+  const clamped = holes.filter(hole => hole !== tap);
+  return { clamped, threaded: threads.filter(hole => hole.instanceId === tap?.instanceId), tap, ...ends(clamped) };
 }
 const REACH_MM = 0.01;
 /** Whether the shank, from `-lengthMm` to 0 under the head, goes into a hole lying from `low` to `high` along it. */
 export const shankReaches = (lengthMm: number, low: number, high: number): boolean => high > -lengthMm + REACH_MM && low < -REACH_MM;
 
 /** Holes on one line through the assembly, measured along `direction`. */
-export interface Stack { direction: Vector3; foot: Vector3; spans: (LineHole & { instanceId: string; ref: HoleRef })[] }
+export interface Stack { direction: Vector3; foot: Vector3; spans: (LineHole & { ref: HoleRef })[] }
 export const LINE_TOLERANCE_MM = 0.2;
 
 export const upward = (axis: Vector3): Vector3 => {
@@ -385,7 +386,7 @@ type Span = Stack['spans'][number];
 /** What goes on one line of holes: the screw, what sits under its head and behind the parts, and where. */
 interface Choice {
   thread: string; screw: LibraryItem; washer?: LibraryItem; nut?: LibraryItem;
-  clearance: Span[]; tap?: Span;
+  clamped: Span[]; tap?: Span;
   /** The way the head faces, and the ends of the clamped stack along it. */
   direction: Vector3; low: number; high: number; grip: number;
   /** What the review says of it. */
@@ -403,14 +404,14 @@ function byDiameter(line: Stack): Choice | null {
   // The smallest clearance hole on the line decides the screw.
   const thread = clearanceThread(Math.min(...standard.map(span => span.diameterMm)))!;
   const { screwMm } = holeSizes[thread], washer = washerFor(thread);
-  const clamp = clampOf({ type: 'socket-head', thread: designationOfKey(thread)! }, line.spans), { clearance, tap } = clamp;
+  const clamp = clampOf({ type: 'socket-head', thread: designationOfKey(thread)! }, line.spans), { clamped, tap } = clamp;
   const side = headSide(line, clamp);
   const grip = side.high - side.low + washer.lengthMm!;
   const screw = tap
     ? screwOfLength(thread, grip + screwMm, grip + (tap.high - tap.low), grip + screwMm / 2)
     : screwOfLength(thread, grip + screwMm);
   if (!screw) return null;
-  return { thread, screw, washer, ...!tap && { nut: nutFor(thread) }, clearance, tap, ...side, grip, why: [] };
+  return { thread, screw, washer, ...!tap && { nut: nutFor(thread) }, clamped, tap, ...side, grip, why: [] };
 }
 
 /** A line with a hole made for a standard screw: that screw, at its length or one that reaches. */
@@ -420,9 +421,9 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const { type, thread: designation, grade, lengthMm: stated } = asked.standard!;
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const set = type === 'set', plain = followsHole(type);
-  const clamp = clampOf({ type, thread: designation }, line.spans), { clearance, tap } = clamp;
+  const clamp = clampOf({ type, thread: designation }, line.spans), { clamped, tap } = clamp;
   // A set screw works in its thread alone; every other screw has something to clamp.
-  if (set ? !tap : !clearance.length || type === 'self-tapping' && !tap) return null;
+  if (set ? !tap : clamped.every(span => span.standard && isThreadedFit(span.standard.fit)) || type === 'self-tapping' && !tap) return null;
   const washerId = plain ? undefined : washerItemId(designation), washer = washerId ? itemById(washerId) : undefined;
   const nutId = plain || tap ? undefined : nutItemId(designation), nut = nutId ? itemById(nutId) : undefined;
   const side = set ? { direction: line.direction, low: clamp.low, high: clamp.high } : headSide(line, clamp);
@@ -439,7 +440,7 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const size = (diameterMm: number) => Math.round(diameterMm * 1000) / 1000;
   const others = [...new Set(referenced.filter(span => span.standard!.thread !== designation).map(span => `${threadKey(span.standard!.thread)} in ${nameOf(span.instanceId)}`))];
   return {
-    thread, screw, washer, nut, clearance: set ? [] : clearance, tap, ...side, grip,
+    thread, screw, washer, nut, clamped: set ? [] : clamped, tap, ...side, grip,
     why: [
       `Standard ${screw.designation}, the screw the ${fitLabels[asked.standard!.fit].toLowerCase()} hole (${size(asked.diameterMm)} mm) in ${nameOf(asked.instanceId)} is made for.`,
       ...stated !== null && Math.abs(stated - chosen) > 1e-6
@@ -472,16 +473,16 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       continue;
     }
     if (!choice) continue;
-    const { screw, washer, nut, clearance, tap, direction, low, high, grip } = choice;
+    const { screw, washer, nut, clamped, tap, direction, low, high, grip } = choice;
     const key = `${screw.itemId}:${Boolean(tap)}`;
     const group = groups.get(key) ?? { choice, seats: [], nutSeats: [], grips: [], why: [], holes: [], lone: 0 };
     const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
     // The parts the head and the nut bear on: the outermost ones at each end.
     const flipped = direction !== line.direction;
-    const outer = (end: 'low' | 'high') => clearance.reduce((found, span) => (end === 'high') !== flipped
+    const outer = (end: 'low' | 'high') => clamped.reduce((found, span) => (end === 'high') !== flipped
       ? span.high > found.high ? span : found
       : span.low < found.low ? span : found).instanceId;
-    group.seats.push(seat(high, clearance.length ? outer('high') : tap!.instanceId));
+    group.seats.push(seat(high, clamped.length ? outer('high') : tap!.instanceId));
     if (nut) group.nutSeats.push(seat(low - nut.lengthMm!, outer('low')));
     // A line that names its screw says why; one read from its diameters is explained by the sizes.
     if (choice.why.length) group.why.push(...choice.why.filter(text => !group.why.includes(text)));
@@ -492,7 +493,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       && (flipped ? shankReaches(screw.lengthMm!, -span.high - head, -span.low - head) : shankReaches(screw.lengthMm!, span.low - head, span.high - head)));
     group.holes.push(held.map(span => ({ instanceId: span.instanceId, ref: span.ref })));
     // A screw whose holes are all in one part fastens nothing to anything else.
-    if (clearance.length && new Set(held.map(span => span.instanceId)).size === 1) group.lone++;
+    if (clamped.length && new Set(held.map(span => span.instanceId)).size === 1) group.lone++;
     groups.set(key, group);
   }
 

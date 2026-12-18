@@ -124,7 +124,7 @@ const at = (instance: AssemblyInstance) => new Vector3(...instance.positionMm);
 /** The parts one screw presses on, at the head and at the nut: their holes, what presses on them and what they are made of. */
 function contactsOf(assembly: AssemblyDocument, joint: Joint, all: Span[]): Contact[] {
   const head = at(joint.screw), axis = zAxis(joint.screw), length = joint.item.lengthMm!;
-  const spans = all.filter(span => span.role === 'clearance');
+  const spans = all.filter(span => span.clamped);
   if (!spans.length) return [];
   const top = spans.reduce((best, span) => span.high > best.high ? span : best);
   const bottom = spans.reduce((best, span) => span.low < best.low ? span : best);

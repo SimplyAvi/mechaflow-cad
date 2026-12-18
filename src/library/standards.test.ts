@@ -468,6 +468,43 @@ describe('the size of every hole a screw goes through', () => {
     expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
   });
 
+  it('puts the head outside both ears of a U-hinge tapped through', () => {
+    const { assembly } = hinged({ ...M5, fit: 'tapped' }), [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.nuts).toEqual([]);
+    // The ears end at x = 0 and x = 20: the washer bears on one of them, and the thread of the other holds the screw.
+    expect(joint.washers[0].instance.positionMm[0]).toBeCloseTo(20, 6);
+    expect(joint.screw.positionMm[0]).toBeCloseTo(21, 6);
+    // Through 16 mm of ear and tongue and a 1 mm washer, into the 4 mm ear and not out of it.
+    expect(joint.item.lengthMm).toBeGreaterThan(17);
+    expect(joint.item.lengthMm).toBeLessThanOrEqual(21);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(row(carrying(assembly, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain('U-hinge under the washer: crushing');
+  });
+
+  it.each([
+    ['a thread', 'tapped', 'Top', ['tapped', 'clearance']],
+    ['a nut', 'normal', 'Top', ['clearance', 'clearance']],
+    ['a nut', 'normal', 'Base', ['clearance', 'clearance']],
+  ] as const)('fails a screw held by %s (%s) when %s is threaded too, and opens that hole', (_, fit, name, roles) => {
+    const tapped: HoleStandard = { ...M5, fit: 'tapped' };
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, fit }, M5), rebuilt));
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    const jammed = withHoles(assembly, name, feature => ({ ...feature, diameterMm: 4.2, standard: tapped }));
+    const check = row(jammed, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain(`${name} has a threaded Ø4.2 mm hole where M5 needs a Ø5.3 to 5.8 mm clearance hole`);
+    expect(check.remedies!.map(remedy => remedy.label)).toContain('Review: set the holes to M5 size');
+    const [joint] = jointsOf(jammed, sharedView, rebuilt);
+    const fixed = acceptAll(proposeThreadChange(jammed, [joint.id], 'M5', sharedView, rebuilt));
+    expect(jointsOf(fixed, sharedView, rebuilt)[0].holes.map(hole => [hole.partName, hole.role]).sort()).toEqual([['Base', roles[0]], ['Top', roles[1]]]);
+    expect(fixed.parts.find(part => part.name === name)!.features.find(feature => feature.kind === 'hole')).toMatchObject({ diameterMm: 5.5, standard: { thread: 'M5x0.8', fit: 'normal' } });
+    expect(row(fixed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('puts no screw through two plates that are both tapped', () => {
+    expect(() => proposeStandardParts(stacked({ ...M5, fit: 'tapped' }), rebuilt)).toThrow('No standard screw clearance holes');
+  });
+
   it('puts no screw in a hole made for a cable', () => {
     const cable = withHoles(typed(stacked(M5), 'Base', 3.4), 'Base', feature => ({ ...feature, metadata: { [WIRE_PASSAGE]: { kind: 'hole' } } }));
     const only = { ...cable, instances: cable.instances.filter(item => item.id === 'base') };
