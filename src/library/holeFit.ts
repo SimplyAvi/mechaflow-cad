@@ -144,6 +144,10 @@ function holeName(round: Round): string {
 
 /** Whether one pin, or one screw with what it threads into, suits both holes. */
 function holesSuit(a: Round, b: Round): boolean {
+  // An opening that is no screw's hole and over twice the other lets something through, such as a motor's
+  // boss or a cable, on the same line as the joint: it is not the other half of it.
+  const [small, large] = a.diameterMm < b.diameterMm ? [a, b] : [b, a];
+  if (large.diameterMm > 2 * small.diameterMm && !readings(large).length) return true;
   const named = [a, b].some(round => round.threaded || round.standard);
   // Two plain holes of one size take a pin, or a bolt with a nut.
   if (!named && Math.abs(a.diameterMm - b.diameterMm) <= SAME_MM) return true;

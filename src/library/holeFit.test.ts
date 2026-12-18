@@ -84,6 +84,8 @@ describe('two holes joined', () => {
     ['plain holes drilled to the same two sizes', 4.2, undefined, 5.5, undefined],
     ['two plain holes of one size, for a pin', 8, undefined, 8, undefined],
     ['two clearance holes for one bolt and nut', 5.5, screw('M5x0.8', 'normal'), 5.3, screw('M5x0.8', 'close')],
+    // As a NEMA 17 mount and the link on its shaft: the Ø22.5 lets the motor's boss through.
+    ['a wide opening on the same line as a shaft hole', 22.5, undefined, 5, undefined],
   ] as const)('says nothing about %s', (_, under, underScrew, over, overScrew) => {
     expect(notes(joined(plate('Base', under, underScrew), plate('Top', over, overScrew)))).toEqual([]);
   });

@@ -102,7 +102,7 @@ A [mate](document-schema.md#mates) only lines two axes up. What it joins is also
 
 | Joined | Suits when |
 | --- | --- |
-| Two holes | one pin or one screw takes both: plain holes of one size, two clearance holes of one screw, or a clearance hole with a hole tapped for the same screw. Two tapped holes do not: a screw cannot draw two threads together. |
+| Two holes | one pin or one screw takes both: plain holes of one size, two clearance holes of one screw, or a clearance hole with a hole tapped for the same screw. Two tapped holes do not: a screw cannot draw two threads together. An opening that is no screw's hole and over twice the other, such as for a motor's boss, is not the other half of a join. |
 | Shaft or pin in a hole | the shaft goes in, and in a joint that turns or slides it is not loose by more than a tenth of its diameter |
 | Bearing in a bore | the bore is the bearing's outside diameter (from 0.05 mm under to 0.15 mm over) |
 | Shaft in a bearing | the shaft is the bearing's bore (from 0.1 mm under to 0.02 mm over) |
