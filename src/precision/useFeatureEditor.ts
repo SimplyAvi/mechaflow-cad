@@ -58,7 +58,11 @@ export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [n
   const span = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
   if (!(span > 1e-6) || Math.abs(span - edge.lengthMm) > 1e-4 * Math.max(1, edge.lengthMm)) return null;
   const across: [number, number] = [(ends[0][1] - ends[1][1]) / span, (ends[1][0] - ends[0][0]) / span];
-  const materialSide = edge.materialSides?.find(item => !face || faceKey(item.face) === faceKey(face))?.sign ?? 1;
+  const inward = edge.materialSides?.find(item => !face || faceKey(item.face) === faceKey(face))?.inward;
+  if (!inward) return null;
+  const inwardUv = toFaceUV(inward, normal);
+  const materialSide = across[0] * inwardUv[0] + across[1] * inwardUv[1];
+  if (Math.abs(materialSide) <= 1e-6) return null;
   const offset = (center[0] - ends[0][0]) * across[0] + (center[1] - ends[0][1]) * across[1];
   const shifted = (by: number): [number, number] => [center[0] + across[0] * by, center[1] + across[1] * by];
   return {
@@ -66,8 +70,7 @@ export function edgeDistance(edge: KernelEdge, normal: Vec3, center: readonly [n
     signedDistanceMm: offset,
     /** The nearest point of the edge's line to the center. */
     foot: shifted(-offset),
-    placeSigned: (distanceMm: number) => shifted(distanceMm - offset),
-    place: (distanceMm: number) => shifted(materialSide * distanceMm - offset),
+    place: (distanceMm: number) => shifted(Math.sign(materialSide) * distanceMm - offset),
   };
 }
 

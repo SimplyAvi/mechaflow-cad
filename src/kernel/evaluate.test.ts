@@ -351,10 +351,13 @@ describe('stable names across a parameter edit', () => {
   it('keeps driven holes on the material side of every local edge', () => {
     const base = plate();
     const upper = solidOf(base);
-    const upperEdge = edgeAt(upper, [40, 30, 10]).ref;
-    const upperHole = add(base, 'hole', { face: top(upper), at: [40, 22], diameterMm: 6, depthMm: null });
-    const upperDriven = putModifier(upperHole, { ...upperHole.features.at(-1)!, metadata: { holePosition: { edge: upperEdge, distanceMm: 8 } } } as ModifierFeature);
-    expect(solidOf(upperDriven).edges.some(item => near(item.midpoint, [40, 22, 10]))).toBe(true);
+    const face = top(upper);
+    for (const [edgePoint, holePoint] of [[[40, 0, 10], [40, 8, 10]], [[40, 30, 10], [40, 22, 10]], [[0, 15, 10], [8, 15, 10]], [[80, 15, 10], [72, 15, 10]]] as const) {
+      const edge = edgeAt(upper, edgePoint).ref;
+      const hole = add(base, 'hole', { face, at: [holePoint[0], holePoint[1]], diameterMm: 6, depthMm: null });
+      const driven = putModifier(hole, { ...hole.features.at(-1)!, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
+      expect(solidOf(driven).edges.some(item => near(item.midpoint, holePoint))).toBe(true);
+    }
 
     const windowed = cut(base, rectangle(20, 10, 30, 10));
     const windowedSolid = solidOf(windowed);
