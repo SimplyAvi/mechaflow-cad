@@ -100,6 +100,10 @@ export class LabelLayer {
     return this.preview ? [...this.labels.filter(label => label.id !== this.preview!.id), this.preview] : this.labels;
   }
 
+  private look(label: SketchLabel): string {
+    return `is-${label.state}${label === this.preview || label.waiting ? ' is-preview' : ''}`;
+  }
+
   private sync(): void {
     const shown = this.shown();
     for (const [id, element] of this.values) {
@@ -114,7 +118,7 @@ export class LabelLayer {
         this.values.set(label.id, element);
         this.root.append(element);
       }
-      element.className = `sketch-label is-${label.state}${label === this.preview ? ' is-preview' : ''}`;
+      element.className = `sketch-label ${this.look(label)}`;
       element.textContent = label.text;
     }
   }
@@ -172,7 +176,7 @@ export class LabelLayer {
         const at = (along: number, across: number) => `${(to.x + u * along - v * across).toFixed(1)} ${(to.y + v * along + u * across).toFixed(1)}`;
         return `M${at(0, 0)}L${at(9, 3)}L${at(9, -3)}Z`;
       });
-      const state = `is-${label.state}${label === this.preview ? ' is-preview' : ''}`;
+      const state = this.look(label);
       paths.push(shape(`dimension-line ${state}`, lines.join('')), shape(`dimension-arrow ${state}`, heads.join('')));
       const element = this.values.get(label.id)!;
       const { x, y } = project(label.anchor);
