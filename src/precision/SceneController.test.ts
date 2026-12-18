@@ -4,6 +4,7 @@ import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
 import { emptyPresentation } from './SketchScene';
+import { addPoint, newDraft } from './sketchDraft';
 
 // Only the GPU is unavailable in jsdom: real controls, projection and raycasting run.
 vi.mock('three', async importOriginal => {
@@ -265,12 +266,17 @@ describe('scene controller', () => {
     expect(tolerance).toBeGreaterThan(0);
     expect(tolerance).toBeLessThan(10);
     w.events.onSketchPoint.mockClear();
+    const arcPoints: [number, number][] = [];
+    w.events.onSketchPoint.mockImplementation(uv => arcPoints.push(uv));
     w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: { tool: 'arc', anchors: [] }, tool: 'arc' });
     const arcStart = w.screen([0, 0, 0]), arcEnd = w.screen([20, 20, 0]);
     w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...arcStart, button: 0 }));
     w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...arcEnd, buttons: 1 }));
     w.canvas.dispatchEvent(new MouseEvent('pointerup', { ...arcEnd, button: 0 }));
-    expect(w.events.onSketchPoint).toHaveBeenCalledTimes(2);
+    w.click(w.screen([10, 25, 0]));
+    expect(arcPoints).toHaveLength(3);
+    const drawn = arcPoints.reduce((draft, point) => addPoint(draft, point, 'arc'), newDraft(sketch));
+    expect(drawn.sketch.entities.filter(entity => entity.kind === 'arc')).toHaveLength(1);
     w.events.onSelect.mockClear();
     w.press('Escape');
     w.press(']');
