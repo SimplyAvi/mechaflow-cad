@@ -413,6 +413,10 @@ export function removeMate(assembly: AssemblyDocument, mateId: string): Assembly
   return editDocument(assembly, draft => {
     draft.mates = draft.mates.filter(mate => mate.id !== mateId);
     releaseFollowers(draft);
+    draft.proposals = draft.proposals.map(proposal => ({
+      ...proposal,
+      changes: proposal.changes.filter(change => !(change.collection === 'mates' && !change.before && change.after?.id === mateId)),
+    }));
   });
 }
 

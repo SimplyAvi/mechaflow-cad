@@ -58,6 +58,7 @@ export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: s
       { collection: 'parts', before: null, after: part },
       { collection: 'nodes', before: null, after: filled },
       { collection: 'instances', before: null, after: instance },
+      ...proposal.changes.filter(change => change.collection === 'mates' && !change.before && next.mates.some(mate => mate.id === change.after?.id)),
     ] satisfies AssemblyChange[],
   });
   return next;

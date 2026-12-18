@@ -188,7 +188,26 @@ describe('placing an inserted part', () => {
     expect(inTree(/^Base/)).toBeVisible();
   });
 
-  it('still undoes an accepted tree node whose part was snapped as it was placed', async () => {
+  const motor = (name: RegExp, action = 'Choose a standard part') => {
+    fireEvent.keyDown(within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name: 'Shoulder motor' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
+    fireEvent.click(panel().getByRole('option', { name }));
+    fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
+  };
+  it.each([
+    ['as it was placed', () => {}],
+    ['and its part then swapped', () => {
+      if (!screen.queryByRole('tree', { name: 'System tree' })) fireEvent.click(screen.getByRole('tab', { name: 'System' }));
+      motor(/NEMA 23 stepper/, 'Change standard part');
+    }],
+    ['and the snap mate then deleted', () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
+      fireEvent.click(inTree(/^Planar/)!);
+      fireEvent.keyDown(window, { key: 'Delete' });
+      expect(inTree(/^Planar/)).not.toBeInTheDocument();
+    }],
+  ])('still undoes an accepted tree node whose part was snapped %s', async (_, after) => {
     await workspace({ assembly: false });
     fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name: 'New design…' }));
     const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
@@ -199,11 +218,7 @@ describe('placing an inserted part', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Accept all \d+$/ }));
     take(/^Base/);
     act(() => events().onPlaceDrop({ positionMm: [200, 0, 0], snap: null }));
-    fireEvent.keyDown(within(screen.getByRole('tree', { name: 'System tree' })).getByRole('treeitem', { name: 'Shoulder motor' }), { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a standard part' }));
-    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
-    fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
-    fireEvent.click(panel().getByRole('button', { name: 'Use this part' }));
+    motor(/NEMA 17/);
     const motorId = drawn().find(part => part.carried)!.id, baseId = drawn().find(part => part.name.startsWith('Base'))!.id;
     const face = (instanceId: string, z: number): Target => ({
       kind: 'face', instanceId, triangles: [], center: [200, 0, 10], normal: [0, 0, z], areaMm2: 400, halfU: 10, halfV: 10, u: [1, 0, 0], v: [0, 1, 0],
@@ -213,6 +228,7 @@ describe('placing an inserted part', () => {
     act(() => events().onPlaceAim({ positionMm: [200, 0, 10], snap }));
     act(() => events().onPlaceDrop({ positionMm: [200, 0, 10], snap }));
     expect(announced()).toHaveTextContent('Mated');
+    after();
     if (!screen.queryByRole('complementary', { name: 'Proposals' })) fireEvent.click(screen.getByRole('button', { name: /^Proposals/ }));
     const queue = within(screen.getByRole('complementary', { name: 'Proposals' }));
     fireEvent.keyDown(within(queue.getByRole('tree', { name: 'Proposed parts' })).getByRole('treeitem', { name: /Shoulder motor/ }), { key: 'Enter' });
