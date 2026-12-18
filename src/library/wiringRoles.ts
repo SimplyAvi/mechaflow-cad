@@ -25,19 +25,21 @@ const LABELS: Record<WiringRole, string> = {
 };
 export const roleLabels = (assembly: AssemblyDocument): Record<WiringRole, string> => isArmDesign(assembly) ? ARM_LABELS : LABELS;
 
-/** The plan node each component stands for, by component id, for those that stand for one. */
-export function componentNodes(assembly: AssemblyDocument): Map<string, SystemNode> {
-  const found = new Map<string, SystemNode>();
-  for (const node of assembly.nodes) for (const instance of nodeInstances(assembly, node)) if (!found.has(instance.id)) found.set(instance.id, node);
+/** The plan nodes each component stands for, by component id. */
+export function componentNodes(assembly: AssemblyDocument): Map<string, SystemNode[]> {
+  const found = new Map<string, SystemNode[]>();
+  for (const node of assembly.nodes) for (const instance of nodeInstances(assembly, node)) {
+    found.set(instance.id, [...found.get(instance.id) ?? [], node]);
+  }
   return found;
 }
 
-/** Each component's role, by component id: its own tag, else its plan node's. A component with neither is left out. */
-export function componentRoles(assembly: AssemblyDocument): Map<string, WiringRole> {
+/** Each component's roles, by component id: its own tag, else its plan nodes' roles. A component with neither is left out. */
+export function componentRoles(assembly: AssemblyDocument): Map<string, WiringRole[]> {
   const nodes = componentNodes(assembly);
   return new Map(assembly.instances.flatMap(instance => {
-    const role = instance.wiringRole ?? nodes.get(instance.id)?.wiringRole;
-    return role ? [[instance.id, role] as const] : [];
+    const roles = instance.wiringRole ? [instance.wiringRole] : nodes.get(instance.id)?.flatMap(node => node.wiringRole ? [node.wiringRole] : []) ?? [];
+    return roles.length ? [[instance.id, [...new Set(roles)]] as const] : [];
   }));
 }
 
@@ -45,15 +47,19 @@ export function componentRoles(assembly: AssemblyDocument): Map<string, WiringRo
  * motor may be the shoulder's), its order decides; otherwise the order the components were placed in. */
 export function roleHolders(assembly: AssemblyDocument): Map<WiringRole, AssemblyInstance[]> {
   const nodes = componentNodes(assembly);
-  const found = new Map<WiringRole, { instance: AssemblyInstance; rank: number }[]>();
+  const found = new Map<WiringRole, Map<string, { instance: AssemblyInstance; rank: number }>>();
   for (const instance of assembly.instances) {
-    const node = nodes.get(instance.id);
-    const role = instance.wiringRole ?? node?.wiringRole;
-    if (!role) continue;
-    const at = node?.origin ? armTemplateNodeKeys(role).indexOf(node.origin.nodeKey) : -1;
-    found.set(role, [...found.get(role) ?? [], { instance, rank: at < 0 ? Number.MAX_SAFE_INTEGER : at }]);
+    const associations = instance.wiringRole ? [{ role: instance.wiringRole, node: undefined }] : (nodes.get(instance.id) ?? [])
+      .flatMap(node => node.wiringRole ? [{ role: node.wiringRole, node }] : []);
+    for (const { role, node } of associations) {
+      const at = node?.origin ? armTemplateNodeKeys(role).indexOf(node.origin.nodeKey) : -1;
+      const items = found.get(role) ?? new Map<string, { instance: AssemblyInstance; rank: number }>();
+      const previous = items.get(instance.id);
+      if (!previous || at >= 0 && at < previous.rank) items.set(instance.id, { instance, rank: at < 0 ? Number.MAX_SAFE_INTEGER : at });
+      found.set(role, items);
+    }
   }
-  return new Map([...found].map(([role, items]) => [role, items.sort((a, b) => a.rank - b.rank).map(item => item.instance)]));
+  return new Map([...found].map(([role, items]) => [role, [...items.values()].sort((a, b) => a.rank - b.rank).map(item => item.instance)]));
 }
 
 /** What is being tagged. */
@@ -71,8 +77,7 @@ export function takenRoles(assembly: AssemblyDocument, target: RoleTarget): Map<
   const taken = new Map<WiringRole, { placed: string[]; planned: string[] }>();
   const of = (role: WiringRole) => taken.get(role) ?? taken.set(role, { placed: [], planned: [] }).get(role)!;
   for (const item of assembly.instances) {
-    const role = roles.get(item.id);
-    if (role && !skip.has(item.id)) of(role).placed.push(item.name);
+    for (const role of roles.get(item.id) ?? []) if (!skip.has(item.id)) of(role).placed.push(item.name);
   }
   for (const node of assembly.nodes) {
     if (node.wiringRole && node.id !== own?.id && !nodeInstances(assembly, node).length) of(node.wiringRole).planned.push(node.name);
@@ -84,7 +89,8 @@ export function takenRoles(assembly: AssemblyDocument, target: RoleTarget): Map<
  * stands for a plan node is tagged on the node, so a different library part chosen for the node keeps the role. */
 export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
   const instance = 'instanceId' in target ? assembly.instances.find(item => item.id === target.instanceId) : undefined;
-  const node = 'nodeId' in target ? assembly.nodes.find(item => item.id === target.nodeId) : instance && componentNodes(assembly).get(instance.id);
+  const node = 'nodeId' in target ? assembly.nodes.find(item => item.id === target.nodeId)
+    : instance && (componentNodes(assembly).get(instance.id)?.length === 1 ? componentNodes(assembly).get(instance.id)![0] : undefined);
   if (!instance && !node) throw Error('That part is no longer in this design.');
   if (role && !WIRING_ROLES.includes(role)) throw Error(`${role} is not a wiring role.`);
   const placed = node ? nodeInstances(assembly, node).map(item => item.id) : [];

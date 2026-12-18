@@ -51,7 +51,8 @@ export function roleCandidates(assembly: AssemblyDocument) {
   const roles = componentRoles(assembly);
   return assembly.instances.flatMap(instance => {
     const ports = electricalPorts(assembly, instance);
-    const role = roles.get(instance.id);
+    const component = roles.get(instance.id) ?? [];
+    const role = component.length === 1 ? component[0] : undefined;
     return ports.length || role ? [{ instance, ports, role }] : [];
   });
 }

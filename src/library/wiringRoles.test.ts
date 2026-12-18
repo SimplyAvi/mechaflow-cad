@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import earlierArm from '../../tests/fixtures/documents/v225-arm-nodes.mfassembly.json';
 import { wiringCoverage } from '../checks/wiringCoverage';
-import { newAssembly, type AssemblyDocument, type NetPin, type WiringRole } from '../precision/documents';
+import { newAssembly, newPart, referenceTo, type AssemblyDocument, type NetPin, type WiringRole } from '../precision/documents';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { chosen, node, placedArm, tree } from '../test/armFixtures';
 import { METRIC } from '../units/units';
@@ -52,6 +52,23 @@ describe('wiring a design made from no template', () => {
 });
 
 describe('giving a part a role', () => {
+  it('keeps all instances and roles when nodes share a custom part', () => {
+    const part = newPart('Shared bracket');
+    const reference = referenceTo(part);
+    const instance = (id: string): AssemblyDocument['instances'][number] => ({ id, name: id, reference, positionMm: [0, 0, 0], rotationRad: [0, 0, 0], grounded: false, metadata: {} });
+    const planNode = (id: string, name: string): AssemblyDocument['nodes'][number] => ({ id, parentId: null, kind: 'part', name, role: 'part', fidelity: 'placeholder', fidelitySource: 'user', part: reference, origin: null, metadata: {} });
+    const assembly = { ...newAssembly('Shared'), parts: [part], instances: [instance('one'), instance('two')], nodes: [planNode('first', 'First'), planNode('second', 'Second')] };
+
+    const first = setWiringRole(assembly, { nodeId: 'first' }, 'yaw-motor');
+    expect(roleHolders(first).get('yaw-motor')!.map(item => item.id)).toEqual(['one', 'two']);
+    expect(componentRoles(first).get('one')).toEqual(['yaw-motor']);
+
+    const both = setWiringRole(first, { nodeId: 'second' }, 'elbow-motor');
+    expect(roleHolders(both).get('yaw-motor')!.map(item => item.id)).toEqual(['one', 'two']);
+    expect(roleHolders(both).get('elbow-motor')!.map(item => item.id)).toEqual(['one', 'two']);
+    expect(componentRoles(both).get('one')).toEqual(['yaw-motor', 'elbow-motor']);
+  });
+
   it('gives a role to one part at a time, and says who had it', () => {
     const two = insertItem(tagged(), 'motor-nema17-17hs19-2004s1');
     const spare = two.instances.at(-1)!, motor = at(two, 'yaw-motor');
