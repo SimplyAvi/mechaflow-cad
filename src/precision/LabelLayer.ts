@@ -56,6 +56,8 @@ export class LabelLayer {
   private values = new Map<string, HTMLDivElement>();
   private marks: HTMLSpanElement[] = [];
   private held: { id: string; x: number; y: number; moved: boolean } | null = null;
+  /** Whether the last press ended as a drag, so a click that follows it edits nothing. */
+  private dragged = false;
 
   constructor(private canvas: HTMLCanvasElement, private events: LabelEvents) {
     this.root.className = 'sketch-labels';
@@ -127,6 +129,7 @@ export class LabelLayer {
     element.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault();
+      this.dragged = false;
       this.held = { id, x: event.clientX, y: event.clientY, moved: false };
       element.setPointerCapture?.(event.pointerId);
     });
@@ -137,17 +140,16 @@ export class LabelLayer {
       this.events.onMove(id, local(event), false);
     });
     element.addEventListener('pointerup', event => {
-      if (this.held?.id !== id || !this.held.moved) return;
-      this.events.onMove(id, local(event), true);
+      this.dragged = this.held?.id === id && this.held.moved;
+      this.held = null;
+      if (this.dragged) this.events.onMove(id, local(event), true);
     });
     element.addEventListener('pointercancel', () => {
       if (this.held?.moved) this.events.onMove(id, null, true);
       this.held = null;
     });
     element.addEventListener('click', () => {
-      const dragged = this.held?.moved;
-      this.held = null;
-      if (!dragged) this.events.onActivate(id);
+      if (!this.dragged) this.events.onActivate(id);
     });
     return element;
   }
