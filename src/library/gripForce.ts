@@ -316,7 +316,7 @@ export function judgeGrip(assembly: AssemblyDocument, context: GripContext): Gri
   ];
   const working = { source: SOURCE_FORCE, steps: [
     `Payload ${units.text('mass', payloadKg)}, from the brief. Acceleration ${sig(swing.accelerationMS2)} m/s\u00b2: ${swing.lines.length ? swing.lines.join(' ') : 'none.'}`,
-    `Friction ${sig(friction)}, pinion efficiency ${sig(efficiency)}${rating.stall ? `, stall share ${sig(stallShare)}` : ''}: as entered in the form, where the efficiency and the stall share start at assumed values, kept with the servo.`,
+    `Friction ${sig(friction)}, pinion efficiency ${sig(efficiency)}${rating.stall ? `, stall share ${sig(stallShare)}` : ''}: as entered in the form, where the efficiency${rating.stall ? ' and the stall share start' : ' starts'} at assumed values, kept with the servo.`,
     `Required per jaw: ${sig(factor)} \u00d7 ${sig(payloadKg)} kg \u00d7 (${sig(STANDARD_GRAVITY)} + ${sig(swing.accelerationMS2)}) m/s\u00b2 \u00f7 (2 \u00d7 ${sig(friction)}) = ${sig(frictionNeedN)} N.`,
     `Available per jaw: ${sig(efficiency)} \u00d7 ${sig(nm)} N\u00b7m \u00f7 (2 \u00d7 ${sig(radius / 1000)} m) = ${sig(availableN)} N, from ${item.name}\u2019s ${lower(rating.label)} of ${sig(rating.limit)} N\u00b7m (${sourceById(rating.sourceId).url}).`,
     ...sourceSteps(),

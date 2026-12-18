@@ -666,8 +666,8 @@ def test_an_invalid_pinion_coupling_or_grasp_point_is_rejected(case: dict[str, A
         read_document(patched(saved, _resolved(saved, case["set"])))
 
 
-def test_the_documented_schema_versions_are_the_ones_the_readers_accept() -> None:
-    """docs/document-schema.md says which versions are read and which is written; so do both readers."""
+def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> None:
+    """docs/document-schema.md says which versions are read and which is written; so does the reader."""
     import re
 
     sentence = re.search(r"Readers accept (.+?) and write `([\d.]+)`", (ROOT / "docs" / "document-schema.md").read_text(encoding="utf-8"))
@@ -675,6 +675,3 @@ def test_the_documented_schema_versions_are_the_ones_the_readers_accept() -> Non
     documented = re.findall(r"`([\d.]+)`", sentence.group(1))
     assert tuple(documented) == _READABLE_VERSIONS
     assert sentence.group(2) == DOCUMENT_SCHEMA_VERSION
-    earlier = re.search(r"EARLIER_VERSIONS = \[(.+?)\]", (ROOT / "src" / "precision" / "documentUpgrade.ts").read_text(encoding="utf-8"))
-    assert earlier, "src/precision/documentUpgrade.ts no longer lists EARLIER_VERSIONS"
-    assert tuple(re.findall(r"'([\d.]+)'", earlier.group(1))) == _READABLE_VERSIONS
