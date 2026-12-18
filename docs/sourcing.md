@@ -1,6 +1,6 @@
 # Sourcing
 
-**Sourcing** on the 3D workspace ribbon answers where to have a design's parts made, what to buy instead, and what to send a shop. It works from the [shop directory](shop-directory.md) and the standard parts library, on this computer. Every price and lead time is an estimate from figures you recorded, with their date. Nothing is a quote, and nothing is sent anywhere unless you turn on [Find nearby stores online](#where-to-buy), which is off by default and sends only a rounded location.
+**Sourcing** in the 3D workspace's command bar answers where to have a design's parts made, what to buy instead, and what to send a shop. It works from the [shop directory](shop-directory.md) and the standard parts library, on this computer. Every price and lead time is an estimate from figures you recorded, with their date. Nothing is a quote, and nothing is sent anywhere unless you turn on [Find nearby stores online](#where-to-buy), which is off by default and sends only a rounded location.
 
 It asks about one design (every custom part it places, and those modeled for its tree but not placed yet) or about one part.
 

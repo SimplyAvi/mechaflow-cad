@@ -18,7 +18,7 @@ A [fabrication choice](fabrication.md) you accept is recorded the same way, with
 
 ## What a decision rests on
 
-Each decision reads **Backed by analysis**, **Partly backed**, **Chosen by you, not analyzed**, **Out of date** or **Contradicted**, from the checks and studies it links to under **Analysis it rests on**. The app says a decision is approved for its use only while a linked check or study passes and is current. Hand calculations, rules of thumb and your own reason are listed as what they are. See [what a decision rests on](decision-evidence.md). Each figure opens onto how it was worked out, and the ribbon's **Learning** switch removes every prompt toward analysis while keeping the labels and the working ([Learning](decision-evidence.md#learning)).
+Each decision reads **Backed by analysis**, **Partly backed**, **Chosen by you, not analyzed**, **Out of date** or **Contradicted**, from the checks and studies it links to under **Analysis it rests on**. The app says a decision is approved for its use only while a linked check or study passes and is current. Hand calculations, rules of thumb and your own reason are listed as what they are. See [what a decision rests on](decision-evidence.md). Each figure opens onto how it was worked out, and the **Learning** switch in the command bar removes every prompt toward analysis while keeping the labels and the working ([Learning](decision-evidence.md#learning)).
 
 ## What the figures are
 

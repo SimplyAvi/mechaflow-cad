@@ -43,7 +43,7 @@ units.read('force', input, original);          // what was typed, as newtons
 
 ## Where it is chosen
 
-- **Unit system** in the ribbon's View group is the project's setting. It is saved with the project, so a project reopens in the system it was left in, and a project that never chose one follows its document's length unit (inches mean US customary).
+- **Unit system** in the status bar is the project's setting. It is saved with the project, so a project reopens in the system it was left in, and a project that never chose one follows its document's length unit (inches mean US customary).
 - **Display units** beside it is the document's length unit and keeps working: it offers mm, cm and m in the metric system and in in US customary. Switching the system never rewrites a document.
 - Stored prose such as a recommendation's reasons is written in metric and converted when it is shown (`units.prose`), so no stored text changes either.
 - Drawings are dimensioned in the shown length unit; the title block says which.

@@ -197,10 +197,10 @@ describe('undo, redo and the keyboard', () => {
       importFromDevice: async () => ({ filename: 'disk.mfpart.json', bytes: new TextEncoder().encode(JSON.stringify(part)) }),
     });
     await workspace();
-    expect(button('Export…')).toBeVisible();
     command('Open…');
     fireEvent.click(screen.getByRole('button', { name: 'Open from device…' }));
     await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('From disk'));
+    expect(button('Export…')).toBeVisible();
     const name = screen.getByLabelText('Document name');
     fireEvent.change(name, { target: { value: 'Renamed' } });
     fireEvent.blur(name);
@@ -405,7 +405,7 @@ describe('undo, redo and the keyboard', () => {
   it('makes each toolbar one tab stop', async () => {
     await workspace();
     modelBlock();
-    for (const name of ['CAD commands', 'Standard views', 'Selection filter']) {
+    for (const name of ['CAD commands', 'View', 'Selection filter']) {
       const toolbar = screen.getByRole('toolbar', { name });
       expect([...toolbar.querySelectorAll('button:not([role="tab"]), select')].filter(item => (item as HTMLElement).tabIndex === 0)).toHaveLength(1);
     }

@@ -12,8 +12,9 @@ const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
-export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
+export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLabels, onToolLabels }: {
   commands: Commands; dialog: RefObject<HTMLDialogElement | null>; singleKeys: boolean; onSingleKeys: (on: boolean) => void;
+  toolLabels: boolean; onToolLabels: (on: boolean) => void;
 }) {
   return <dialog ref={dialog} className="precision-help" aria-labelledby="help-title">
     {/* First in the dialog, so opening it puts focus here and not on a link further down. */}
@@ -64,12 +65,20 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys }: {
         : "Saving keeps the document in the project, in this browser's private storage, which clearing site data removes. Download keeps a copy as a file."} Undo history lasts until the document is closed or the page reloads.</dd>
       <dt>What you are seeing</dt>
       <dd>Millimeter geometry. Parts with a cut, hole, fillet or chamfer are exact OpenCascade solids; other shapes are display meshes. The sample is not a solved assembly.</dd>
+      <dt>Icons</dt>
+      <dd><a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>, ISC, with a few CAD glyphs of our own. <a href="/licenses/lucide.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       <dt>Constraint solver</dt>
       <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       <dt>Geometry kernel</dt>
       <dd>This app uses facilities of the Open CASCADE Technology software, LGPL 2.1 with exception, through <a href="https://github.com/andymai/occt-wasm" target="_blank" rel="noreferrer">occt-wasm</a>. {licenses.map(([file, name], i) =>
         <Fragment key={file}>{i > 0 && ', '}<a href={`/licenses/occt-wasm/${file}`} target="_blank" rel="noreferrer">{name}</a></Fragment>)}.</dd>
     </dl>
+    <h3>Tools</h3>
+    <label className="help-toggle">
+      <input name="tool-labels" type="checkbox" checked={toolLabels} onChange={event => onToolLabels(event.target.checked)} />
+      Show labels on all tools
+    </label>
+    <p className="help-note">For reading a tool’s name instead of knowing its shape.</p>
     <h3>Shortcuts</h3>
     <label className="help-toggle">
       <input name="single-key-shortcuts" type="checkbox" checked={singleKeys} onChange={event => onSingleKeys(event.target.checked)} />

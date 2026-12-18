@@ -84,9 +84,16 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
   it('starts with no document and honest, disabled tools', async () => {
     await project().mount();
     expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible();
-    for (const name of ['Save', 'Download', 'Fit', 'Extrude', 'Cut']) unavailable(name);
-    ribbonTab('Sketch');
-    for (const name of ['New sketch', 'Edit sketch', 'Rectangle']) unavailable(name);
+    // Commands with nothing to act on are left out, not greyed, and so are the tabs that held only those.
+    for (const name of ['Save', 'Download', 'Undo', 'Redo', 'Fit', 'Extrude', 'Cut', '2D drawing', 'Part tree', 'Checks', 'New sketch']) {
+      expect(screen.queryByRole('button', { name }), name).not.toBeInTheDocument();
+    }
+    expect(screen.getAllByRole('tab', { name: /^(Features|Sketch|Analyze)$/ }).map(tab => tab.textContent)).toEqual(['Analyze']);
+    expect(screen.queryByRole('combobox', { name: 'Display units' })).not.toBeInTheDocument();
+    const commands = within(screen.getByRole('toolbar', { name: 'CAD commands' }));
+    for (const name of ['New design…', 'New part', 'New assembly', 'Open…', 'Propose…', 'Standard parts', 'Sourcing', 'Report']) {
+      expect(commands.getByRole('button', { name }), name).not.toHaveAttribute('aria-disabled');
+    }
     expect(tree().getByText('Open or create a document to see its tree.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Classic cockpit' })).toHaveAttribute('href', '/?workspace=cockpit');
   });
@@ -274,7 +281,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
 
   it('offers every standard view from the keyboard-reachable ribbon', async () => {
     await project().mount();
-    const views = within(screen.getByRole('toolbar', { name: 'Standard views' }));
+    const views = within(screen.getByRole('toolbar', { name: 'View' }));
     for (const name of ['Iso', 'Front', 'Back', 'Left', 'Right', 'Top', 'Bottom']) fireEvent.click(views.getByRole('button', { name }));
     expect(spies.setView.mock.calls.map(call => call[0])).toEqual(['isometric', 'front', 'back', 'left', 'right', 'top', 'bottom']);
   });

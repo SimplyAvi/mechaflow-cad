@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { component, documentCommand, expectRecorded, requirementList, ribbonTab, saveDocumentNamed, stateSentence } from '../journeys/shared';
+import { component, documentCommand, expectRecorded, requirementList, ribbonTab, saveDocumentNamed, stateSentence, viewCommand } from '../journeys/shared';
 import { assembly, project } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 import { clearNode } from './wire';
@@ -72,7 +72,7 @@ export const make: Actions = {
       const { page, expect } = context;
       await expect((await requirementList(page)).getByRole('button', { name: `${rule}: Does not meet` })).toBeVisible();
       await beat(page, 2000);
-      await documentCommand(page, 'References').click();
+      await viewCommand(page, 'References').click();
       await saveDocumentNamed(context, assembly);
     },
   },

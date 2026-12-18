@@ -1,6 +1,6 @@
 # Reference index
 
-The index is where a design is cross-referenced against standards, regulations, datasheets and library parts, with the reasoning recorded. Open it with **References** on the 3D workspace ribbon, or with **+ Reference** under a requirement.
+The index is where a design is cross-referenced against standards, regulations, datasheets and library parts, with the reasoning recorded. Open it with **References** on the 3D workspace view bar, or with **+ Reference** under a requirement.
 
 It holds our own short paraphrases and links to official sources. It never holds copyrighted standards text (see [data and standards](data-and-standards.md)). A compliance state is the user's judgement, not a certification.
 

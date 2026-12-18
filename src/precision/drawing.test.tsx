@@ -77,7 +77,7 @@ describe('2D drawing', () => {
 
   it('says why there is nothing to draw yet', async () => {
     await workspace();
-    command('2D drawing');
+    expect(toolbar().queryByRole('button', { name: '2D drawing' })).not.toBeInTheDocument();
     command('New part');
     const button = toolbar().getByRole('button', { name: '2D drawing' });
     expect(button).toHaveAttribute('aria-disabled', 'true');

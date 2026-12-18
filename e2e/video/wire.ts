@@ -1,6 +1,6 @@
 /* Episode 3, Wire: the arm's electronics are put in the design, mounted, wired through the arm, and judged. */
 import { expect, type Locator, type Page } from '@playwright/test';
-import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, ribbonTab, saveDocumentNamed, showTab, treeNode } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, extrudeBlock, featureTree, nodePanel, ribbonTab, saveDocumentNamed, showTab, treeNode, viewCommand } from '../journeys/shared';
 import { assembly } from './design';
 import { rest, said, scrollAlong, type, type Actions } from './film';
 import { armPlanSize } from './plan';
@@ -157,7 +157,7 @@ export const wire: Actions = {
         await form.waitFor({ state: 'hidden' });
       }
       await (await assemblySummary(page)).getByRole('checkbox', { name: 'Show motion labels' }).uncheck();
-      await documentCommand(page, 'Fit').click();
+      await viewCommand(page, 'Fit').click();
       await said(page, 0.7);
       // Screws go through the plate's four holes, and are proposed for review, not added.
       await expect(page.getByText('Building the solid…')).toBeHidden();

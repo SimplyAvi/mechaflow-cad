@@ -329,7 +329,9 @@ describe('sketch and extrude a part', () => {
     fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
     await waitFor(() => expect(row(/Extrude, ?0\.19685 in/)).toBeVisible());
     expect([...screen.getByLabelText<HTMLSelectElement>('Display units').options].map(option => option.value)).toEqual(['in']);
-    expect(screen.getByRole('contentinfo')).toHaveTextContent('US customary · Inches · Z up');
+    const units = within(screen.getByRole('contentinfo'));
+    expect(units.getByRole('combobox', { name: 'Unit system' })).toHaveDisplayValue('US customary');
+    expect(units.getByRole('combobox', { name: 'Display units' })).toHaveDisplayValue('Inches');
     // Nothing stored moved: back in metric the depth is the 5 mm that was typed.
     fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'metric' } });
     await waitFor(() => expect(row(/Extrude, ?0\.5 cm/)).toBeVisible());
@@ -375,7 +377,6 @@ describe('sketch and extrude a part', () => {
     for (const [name, reason] of [
       ['Cut', 'Extrude a sketch first.'],
       ['Fillet', 'Extrude a sketch first.'],
-      ['Datum plane', 'Only the three default datum planes are available.'],
       ['Extrude', 'Finish a closed sketch first.'],
     ]) {
       const button = commands().getByRole('button', { name });
@@ -391,11 +392,12 @@ describe('sketch and extrude a part', () => {
     expect(commands().getByRole('button', { name: 'New assembly' })).toHaveFocus();
 
     command('New assembly');
-    for (const name of ['Mate', 'Anchor', 'Remove', 'Open part', 'Edit in context', 'Explode']) unavailable(name);
+    for (const name of ['Mate', 'Anchor', 'Remove', 'Open part', 'Explode']) unavailable(name);
     expect(commands().getByRole('button', { name: 'Insert component' })).not.toHaveAttribute('aria-disabled');
     expect(commands().queryByRole('button', { name: 'New sketch' })).not.toBeInTheDocument();
-    command('Tree');
+    const tree = () => within(screen.getByRole('toolbar', { name: 'View' })).getByRole('button', { name: 'Tree' });
+    fireEvent.click(tree());
     expect(screen.queryByRole('navigation', { name: 'Feature tree' })).not.toBeInTheDocument();
-    expect(commands().getByRole('button', { name: 'Tree' })).toHaveAttribute('aria-expanded', 'false');
+    expect(tree()).toHaveAttribute('aria-expanded', 'false');
   });
 });

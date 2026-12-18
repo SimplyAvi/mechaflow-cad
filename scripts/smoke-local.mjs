@@ -96,6 +96,8 @@ const openApp = async (html, url) => {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   // A browser resolves relative requests, such as the sketch solver's .wasm, against the page.
   dom.window.fetch = (input, init) => globalThis.fetch(typeof input === 'string' ? new URL(input, url) : input, init);
+  // jsdom leaves this out; creating a document needs it.
+  dom.window.structuredClone = structuredClone;
   // Vite waits for a chunk's stylesheet to load; jsdom never fetches it.
   new dom.window.MutationObserver((records) => {
     for (const node of records.flatMap((record) => [...record.addedNodes])) {
@@ -471,6 +473,17 @@ try {
   const cockpitLink = await waitFor(
     () => [...workspace.window.document.querySelectorAll('.precision-app a')].find((node) => node.textContent === 'Classic cockpit'),
     'Built frontend did not open the 3D workspace by default.',
+  );
+  // The modeling tabs appear with a part to work on, so make one first.
+  const newPart = await waitFor(
+    () => [...workspace.window.document.querySelectorAll('[role="toolbar"] button')]
+      .find((node) => node.textContent === 'New part' && !node.hasAttribute('aria-disabled')),
+    '3D workspace is missing "New part".',
+  );
+  newPart.click();
+  await waitFor(
+    () => [...workspace.window.document.querySelectorAll('[role="toolbar"] [role="tab"]')].some((node) => node.textContent === 'Features'),
+    '3D workspace did not open a new part.',
   );
   // Modeling commands are on the ribbon's tabs, so pick each tab and check what it holds.
   for (const [tabName, wanted] of [['Features', ['New part', 'Extrude', 'Save']], ['Sketch', ['New sketch']]]) {
