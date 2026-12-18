@@ -35,7 +35,7 @@ import {
 } from '../precision/studies';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { Labelled } from '../precision/topologyLabels';
-import { figuresText, stateLabels as checkStateLabels, type ChecksReport } from '../checks/types';
+import { figuresText, stateLabels as checkStateLabels, tagLabel, type ChecksReport } from '../checks/types';
 
 export type Cell = string | { text: string; href: string };
 export type Block =
@@ -240,7 +240,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     text(`Why: ${decision.reason}`);
     text(`Standing: ${standingLabels[reading.standing]}. ${reading.sentence}`);
     list(reading.rows.filter(row => row.kind !== 'your-word').flatMap(row => [
-      `${evidenceKindLabels[row.kind]}: ${row.kind === 'analysis' ? `${row.title}, ${row.state ? checkStateLabels[row.state] : 'not read here'}. ${row.text}` : row.title}${row.derived ? ' (worked out from the figures above)' : ''}`,
+      `${evidenceKindLabels[row.kind]}: ${row.kind === 'analysis' ? `${row.title}, ${row.state ? tagLabel(row.state, row.caution) : 'not read here'}. ${row.text}` : row.title}${row.derived ? ' (worked out from the figures above)' : ''}`,
       ...row.steps.map((step, index) => `Step ${index + 1}: ${step}`),
     ]));
     list(reading.needs.map(need => `It serves ${need.label} (${need.stated}), which reads ${checkStateLabels[need.state]} in the Checks section.`));
@@ -413,7 +413,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     table('Needs and what judges them', ['Need', 'Stated', 'Source', 'State', 'Why', 'Suggested fix'],
       checks.needs.map(need => [need.label, need.stated, need.basis, checkStateLabels[need.state], need.why, need.fix ?? '']), 'No needs are stated.');
     table('Checks', ['Check', 'State', 'Why', 'Suggested fix', 'Source'],
-      checks.checks.map(check => [check.title, checkStateLabels[check.state], check.figures ? `${check.why} ${figuresText(check.figures)}` : check.why, check.fix ?? '', check.source]), 'No check applies yet.');
+      checks.checks.map(check => [check.title, tagLabel(check.state, check.caution), check.figures ? `${check.why} ${figuresText(check.figures)}` : check.why, check.fix ?? '', check.source]), 'No check applies yet.');
   }
 
   // Open items

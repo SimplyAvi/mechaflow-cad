@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { StateTag } from '../checks/ChecksPanel';
-import { stateLabels, type ChecksReport, type ShowTarget } from '../checks/types';
+import { tagLabel, type ChecksReport, type ShowTarget } from '../checks/types';
 import { useUnits } from '../units/UnitsContext';
 import type { PartDocument } from './documents';
 import { projectDocuments } from './decisions';
@@ -30,7 +30,7 @@ function Decision({ used, where, learning }: { used: UsedDecision; where: string
     {kinds.length > 0 && <ul className="part-use-evidence" aria-label={`Evidence for ${decision.question}`}>
       {kinds.map(row => <li key={row.id}>
         <span className="decision-evidence-kind">{evidenceKindLabels[row.kind]}</span> {units.prose(row.title)}
-        {row.state && <> <StateTag state={row.state} /></>}
+        {row.state && <> <StateTag state={row.state} caution={row.caution} /></>}
       </li>)}
     </ul>}
     <p className="part-use-reason">Why: <q>{units.prose(decision.reason)}</q></p>
@@ -115,8 +115,8 @@ export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow, 
       <h4>Checks of this part</h4>
       <ul className="part-use-list">
         {own.map(entry => <li key={entry.id}>
-          {entry.title} <StateTag state={entry.state} />
-          <button type="button" className="part-use-show" aria-label={`Show me ${entry.title}, ${stateLabels[entry.state]}`} onClick={() => onShow(entry.show)}>Show me</button>
+          {entry.title} <StateTag state={entry.state} caution={entry.caution} />
+          <button type="button" className="part-use-show" aria-label={`Show me ${entry.title}, ${tagLabel(entry.state, entry.caution)}`} onClick={() => onShow(entry.show)}>Show me</button>
         </li>)}
       </ul>
     </section>}

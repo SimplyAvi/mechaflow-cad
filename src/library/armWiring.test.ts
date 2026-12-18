@@ -31,6 +31,13 @@ describe('the plan for wiring the arm', () => {
     expect(ends(assembly, 'Ground (0 V)')).toEqual(expect.arrayContaining(['Power supply -V', 'Motor power relay Coil 2', 'Yaw motor driver GND-1', 'Elbow motor driver GND-1', 'Servo converter GND', 'Gripper actuator GND', 'Controller GND', 'Controller GND-1']));
   });
 
+  it('says where the stop is wired that releasing it closes the contact again and nothing here asks for a reset', () => {
+    const plan = planArmWiring(placedArm());
+    const why = plan.wires.find(wire => wire.name === 'Stop to relay coil')!.why;
+    expect(why).toMatch(/^The stop\u2019s normally closed contact is in series with the relay coil: pressing it drops the coil/);
+    expect(why).toMatch(/releasing it closes the contact again, the coil pulls in and motor power comes back with no reset; nothing here needs one/i);
+  });
+
   it('joins each driver\u2019s four coil pins to its motor\u2019s four phases, by the pins the library calls a motor coil', () => {
     const assembly = wireTheArm(placedArm());
     expect(['Yaw A+', 'Yaw A-', 'Yaw B+', 'Yaw B-'].map(name => ends(assembly, name))).toEqual([

@@ -22,6 +22,8 @@ export type CheckState = 'pass' | 'fail' | 'not-checked' | 'out-of-date';
 export const stateLabels: Record<CheckState, string> = {
   pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date',
 };
+/** The tag of a Pass that carries a caution: it is not a bare Pass. */
+export const tagLabel = (state: CheckState, caution?: string): string => state === 'pass' && caution ? 'Pass - read first' : stateLabels[state];
 export const stateOrder: readonly CheckState[] = ['fail', 'out-of-date', 'not-checked', 'pass'];
 export const worstOf = (states: readonly CheckState[]): CheckState | null =>
   stateOrder.find(state => states.includes(state)) ?? null;
@@ -86,6 +88,8 @@ export interface CheckEntry {
   why: string;
   /** What to do about it. Only where there is something to do. */
   fix?: string;
+  /** A sentence to read before trusting a Pass. The row keeps its state, so counts are unchanged, but its tag reads "Pass - read first", not a bare Pass. */
+  caution?: string;
   /** The working behind the verdict, line by line, for a check made of several limits. */
   figures?: { caption: string; rows: CheckFigure[] };
   /** How a figure of it was worked out, one step each, and where it comes from: shown folded under the row. */

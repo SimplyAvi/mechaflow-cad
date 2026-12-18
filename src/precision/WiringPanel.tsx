@@ -262,7 +262,7 @@ function RouteForm({ assembly, check, units, apply }: {
 function Against({ entries, onShow }: { entries: CheckEntry[]; onShow: (target: ShowTarget) => void }) {
   const units = useUnits();
   return <>{entries.map(entry => <div key={entry.id} className={`run-parts is-${entry.state}`} role="status">
-    <p><StateTag state={entry.state} /> <span>{entry.why}</span></p>
+    <p><StateTag state={entry.state} caution={entry.caution} /> <span>{entry.why}</span></p>
     {entry.state !== 'pass' && entry.fix && <p className="run-parts-fix">{entry.fix}</p>}
     {entry.working && <FigureWorking source={entry.working.source} steps={entry.working.steps} units={units} />}
     {entry.state === 'fail' && <button type="button" aria-label={`Show me: ${entry.title}`} onClick={() => onShow(entry.show)}>Show me</button>}

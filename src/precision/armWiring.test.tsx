@@ -27,6 +27,13 @@ describe('the arm\u2019s wiring section', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('says in the note that releasing the stop closes the contact again and nothing here asks for a reset', () => {
+    const { panel } = show(placedArm());
+    const note = panel.getByText(/pressing it opens the motor supply/);
+    expect(note).toHaveTextContent(/Releasing it closes the contact again and nothing here needs a reset, so motor power comes back/);
+    expect(note.textContent).not.toMatch(/\bsafe|certif/i);
+  });
+
   it('offers Wire the arm while pins are open, and applies the whole wiring as one change', () => {
     const assembly = placedArm();
     const { apply, panel } = show(assembly);

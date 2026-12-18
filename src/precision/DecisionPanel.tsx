@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { StateTag } from '../checks/ChecksPanel';
-import { stateLabels, type ChecksReport, type ShowTarget } from '../checks/types';
+import { stateLabels, tagLabel, type ChecksReport, type ShowTarget } from '../checks/types';
 import { kernelPart, type KernelSolid } from '../kernel/types';
 import { BasisList } from '../fabrication/BasisList';
 import type { AuthoringUnit } from '../types';
@@ -124,9 +124,9 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   const requirementKey = (item: { documentId: string; requirementId: string }) => JSON.stringify([item.documentId, item.requirementId]);
   /** The checks of this design a decision can rest on: those of its component first, then the rest; and any it already links that are gone. */
   const here = checks && checks.documentId === document.id ? checks.checks.filter(linkableCheck) : [];
-  const checkOffers: { id: string; title: string; state: ChecksReport['checks'][number]['state'] | null }[] = [
+  const checkOffers: { id: string; title: string; state: ChecksReport['checks'][number]['state'] | null; caution?: string }[] = [
     ...[...here].sort((a, b) => Number(Boolean(instanceId) && b.components.includes(instanceId!)) - Number(Boolean(instanceId) && a.components.includes(instanceId!)))
-      .map(entry => ({ id: entry.id, title: entry.title, state: entry.state })),
+      .map(entry => ({ id: entry.id, title: entry.title, state: entry.state, caution: entry.caution })),
     ...(editing?.evidence ?? []).filter(item => item.check && !here.some(entry => entry.id === item.check)).map(item => ({ id: item.check!, title: item.title, state: null })),
   ];
 
@@ -268,7 +268,7 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   /** The checks a decision can be linked to. Under Learning there is no word urging a link. */
   const analysisLinks = checkOffers.length ? checkOffers.map(offer => <label key={offer.id}>
     <input type="checkbox" checked={linked.includes(offer.id)} onChange={event => toggle(linked, setLinked, offer.id, event.target.checked)} />
-    <span>{units.prose(offer.title)}<small>{offer.state ? stateLabels[offer.state] : 'No longer listed in Checks'}</small></span>
+    <span>{units.prose(offer.title)}<small>{offer.state ? tagLabel(offer.state, offer.caution) : 'No longer listed in Checks'}</small></span>
   </label>) : learning ? <p className="study-empty">Nothing in Checks to link.</p>
     : <p className="study-empty">Nothing in Checks to link yet. Without a link this stays your choice, labelled not analyzed.</p>;
 
@@ -473,7 +473,7 @@ function EvidenceItem({ row, onShow }: { row: EvidenceRow; onShow: (target: Show
   return <li className={`decision-evidence-item is-${row.kind}`}>
     <span className="decision-evidence-kind">{evidenceKindLabels[row.kind]}</span>
     <span className="decision-evidence-body">
-      {row.kind === 'your-word' ? <q>{units.prose(row.text)}</q> : <>{units.prose(row.title)}{row.state && <> <StateTag state={row.state} /></>}</>}
+      {row.kind === 'your-word' ? <q>{units.prose(row.text)}</q> : <>{units.prose(row.title)}{row.state && <> <StateTag state={row.state} caution={row.caution} /></>}</>}
       {row.kind === 'analysis' && <small>{units.prose(verdict)}</small>}
       {working && <details><summary>How it was worked out</summary><p>{units.prose(working)}</p></details>}
       {row.steps.length > 0 && <ol aria-label={`Steps of ${row.title}`}>{row.steps.map((step, i) => <li key={i}>{units.prose(step)}</li>)}</ol>}

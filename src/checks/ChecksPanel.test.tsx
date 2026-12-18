@@ -36,6 +36,20 @@ describe('the Checks panel', () => {
     expect(needs[0]).not.toHaveTextContent('Pass');
   });
 
+  it('tags a Pass that carries a caution "Pass - read first", not a bare Pass, and keeps it a pass in the count', () => {
+    const caution = 'Releasing the stop can bring motor power back on its own: this check does not look for a reset.';
+    const stop = { id: 'stop-present', title: 'Stop in the motor power path (advisory)', state: 'pass' as const, why: `${caution} A stop is present.`, caution, show: { kind: 'design' as const }, needs: [], components: [], source: 'Advisory' };
+    panel({ report: { ...report, checks: [...report.checks, stop] } });
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent('2 to fix · 1 not checked · 1 pass');
+    const rows = within(screen.getByRole('list', { name: 'Checks' })).getAllByRole('listitem');
+    const row = rows.find(item => within(item).queryByRole('heading', { name: stop.title }))!;
+    expect(within(row).getByText('Pass - read first')).toBeInTheDocument();
+    expect(row.querySelector('.check-why')!.textContent!.startsWith(caution)).toBe(true);
+    const plain = rows.find(item => within(item).queryByRole('heading', { name: 'Plate fits the printer' }))!;
+    expect(plain).toHaveTextContent('Pass');
+    expect(plain).not.toHaveTextContent('read first');
+  });
+
   it('shows the working of a check as a table, with what is over its limit in words', () => {
     const figures = {
       caption: 'With the safety factor of 2, what each takes against what it can take',
