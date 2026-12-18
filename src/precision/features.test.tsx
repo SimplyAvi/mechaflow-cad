@@ -9,7 +9,8 @@ import type { SceneEvents } from './SceneController';
 import { loadSketchSolver } from './sketchSolver';
 import { solidTopology } from './topology';
 import type { Highlight } from './TopologyScene';
-import { DOCUMENT_SCHEMA_VERSION } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, type PartDocument } from './documents';
+import { holesOf } from '../library/fasteners';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -176,7 +177,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
   });
 
   it('dimensions a hole from the edges of the part, like a sketch point', async () => {
-    await workspace();
+    const store = await workspace();
     plate();
     command('Hole');
     await startFace('Top face');
@@ -216,9 +217,82 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
 
     command('Save');
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    // The second edge was never accepted, so the first still holds the hole.
+    const saved = (await store.documents.open())!.file.document as PartDocument;
+    expect(saved.features.at(-1)!.metadata.holePosition).toEqual({ edge: ref(long[0].value), distanceMm: 8.12345 });
     fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
     fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
     expect(await screen.findByLabelText('Center Y (in)')).toHaveValue('0.3198');
+  });
+
+  /** The options of the hole panel's edge list for the plate's long top edges: Y = 0, then the far one. */
+  const longEdges = () => [...screen.getByLabelText<HTMLSelectElement>('Dimension from edge').options].filter(option => /, 80 mm$/.test(option.textContent ?? ''));
+  const measureFrom = (value: string) => fireEvent.change(screen.getByLabelText('Dimension from edge'), { target: { value } });
+
+  it('drops an edge dimension that is cancelled, and refuses one for a hole with no center', async () => {
+    const store = await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    const [near] = longEdges();
+    fill('Center X (mm)', '');
+    measureFrom(near.value);
+    expect(region('Hole').getByRole('alert')).toHaveTextContent('Place the hole on a face');
+    expect(screen.getByLabelText('Center X (mm)')).toHaveValue('');
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('15');
+    fill('Center X (mm)', '40');
+
+    measureFrom(near.value);
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('15');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved Part 1'));
+    const saved = (await store.documents.open())!.file.document as PartDocument;
+    expect(saved.features.at(-1)!.metadata).not.toHaveProperty('holePosition');
+  });
+
+  it('records where a held hole went when its edge moved, without an undo step of its own', async () => {
+    const store = await workspace();
+    command('New part');
+    command('New sketch');
+    press('XY', 'Sketch');
+    command('Rectangle');
+    act(() => events().onSketchPoint([0, 0], 1));
+    act(() => events().onSketchPoint([80, 30], 1));
+    command('Finish sketch');
+    command('Extrude');
+    fill('Extrusion depth (mm)', '10');
+    press('Create extrusion', 'Feature');
+    command('Hole');
+    await startFace('Top face');
+    for (const { value } of longEdges()) {
+      measureFrom(value);
+      fill('Distance from edge (mm)', '8');
+      fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
+      if (screen.getByLabelText<HTMLInputElement>('Center Y (mm)').value === '22') break;
+    }
+    expect(screen.getByLabelText('Center Y (mm)')).toHaveValue('22');
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+
+    // The plate is made 40 wide and saved at once: the save waits for the hole to follow its edge.
+    fireEvent.doubleClick(tree().getByRole('button', { name: /^Sketch/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Sketch elements' })).getByRole('button', { name: /^Line 2(,|$)/ }));
+    command('Dimension');
+    fill('Distance (mm)', '40');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply dimension' }));
+    command('Finish sketch');
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved Part 1'));
+    const saved = (await store.documents.open())!.file.document as PartDocument;
+    expect(holesOf(saved).map(hole => hole.from)).toEqual([[40, expect.closeTo(32, 6), 0]]);
+    await waitFor(() => expect(volume()).toBeCloseTo(80 * 40 * 10 - Math.PI * 2.5 ** 2 * 10, 5));
+    expect(status()).not.toHaveTextContent('Unsaved changes');
+    command('Undo');
+    expect(status()).toHaveTextContent('Undid Edit sketch.');
   });
 
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {

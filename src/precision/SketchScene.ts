@@ -12,7 +12,7 @@ import { ORIGIN, type SketchDimension, type SketchFeature } from './documents';
 import { DATUM_SIZE_MM, datumFrame, frameOf, squareMatrix, type PlaneFrame, type SketchPlane } from './model';
 import type { UV } from './profile';
 import { framePoint } from './planes';
-import { snapClick, type DrawTool, type PolygonShape, type SketchTool } from './sketchDraft';
+import { isRim, snapClick, type DrawTool, type PolygonShape, type SketchTool } from './sketchDraft';
 import { entityPoints, isConstruction, pointUv, samples } from './sketchGeometry';
 import { sketchLabel, type RelationMark, type SketchLabel } from './sketchLabels';
 import type { DefinitionState } from './sketchSolver';
@@ -173,7 +173,7 @@ export class SketchScene {
     if (placing) return { preview: sketchLabel(active, sketch, placing, units, 'full', at), cursor: null };
     if (!pending) return none;
     const from = pending.anchors[0];
-    const rim = (pending.tool === 'circle' || pending.tool === 'polygon') && pending.anchors.length > 0;
+    const rim = isRim(pending.tool, pending.anchors.length);
     const snap = snapClick(sketch, pending.tool === 'line' ? pending.anchors.at(-1) ?? null : null, at, PICK_PIXELS * millimetresPerPixel, rim);
     const to = snap.uv;
     this.pointer = to;

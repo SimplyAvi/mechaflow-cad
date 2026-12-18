@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
-import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
+import { edgeKey, faceKey, fromFaceUV, heldPosition } from '../kernel/references';
 import { kernelPart, type KernelPart, type KernelSolid } from '../kernel/types';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { emptyStack, record, redoStep, undoStep, type CommandStack } from './commandStack';
@@ -18,7 +18,7 @@ import { planeFramesOf, squareOver } from './planes';
 import { mateTree } from './mates';
 import { featureSize, type PlaneFrame, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import {
-  extrudeSketch, extrusionOf, openSketch, partVisibility, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, sketchOf, sketchesOf,
+  extrudeSketch, extrusionOf, openSketch, partVisibility, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, settleHoles, sketchOf, sketchesOf,
   type VisibilityTarget,
 } from './partAuthoring';
 import type { UV } from './profile';
@@ -26,7 +26,8 @@ import { kernelEdge, kernelFace, preselect, type Preselection } from './preselec
 import type { DimensionContent } from './ProjectedDimensions';
 import { constraintProblem, dimensionValue, measureDimension, sameDimension, withConstraint, withDimension } from './sketchConstraints';
 import {
-  addPoint, closeLoop, deleteElements, endShape, finishSketch, HEXAGON, inferRelations, isDrawTool, newDraft, newSketch, removeItem, sizedShape, snapClick, withJoins,
+  addPoint, closeLoop, deleteElements, endShape, finishSketch, heldRelations, HEXAGON, inferRelations, isDrawTool, isRim, newDraft, newSketch, removeItem, sizedShape, snapClick,
+  tieRelations, withHeldRelations, withJoins,
   type Draft, type PolygonShape, type SketchTool,
 } from './sketchDraft';
 import { elementAt, elementKind, entityOf, entityPoints, pointUv, profileOf } from './sketchGeometry';
@@ -43,6 +44,7 @@ import { createStudy, studyFor, subjectOf } from './studies';
 import { useAssembly } from './useAssembly';
 import { effectiveLengthUnit, type UnitSystem } from '../units/units';
 import type { Documents } from './useDocuments';
+import { atRisk } from './documentTab';
 import { featureFrom } from './featureDraft';
 import { edgeDistance, partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
@@ -107,11 +109,16 @@ function pullOn(sketch: SketchFeature, id: string, from: UV, to: UV): Pull {
     const [u, v] = pointUv(sketch, entity.center);
     return { radius: [entity.id, Math.max(0.1, Math.round(Math.hypot(to[0] - u, to[1] - v)))] };
   }
-  const moved = (point: string): [string, [number, number]] => {
+  const by = [to[0] - from[0], to[1] - from[1]];
+  // A point lands on the grid; a curve moves by whole steps, which keeps its size.
+  if (!entity) {
+    const [u, v] = pointUv(sketch, id);
+    return { points: [[id, [Math.round(u + by[0]), Math.round(v + by[1])]]] };
+  }
+  return { points: entityPoints(entity).map(point => {
     const [u, v] = pointUv(sketch, point);
-    return [point, [Math.round(u + to[0] - from[0]), Math.round(v + to[1] - from[1])]];
-  };
-  return { points: (entity ? entityPoints(entity) : [id]).map(moved) };
+    return [point, [u + Math.round(by[0]), v + Math.round(by[1])]];
+  }) };
 }
 
 /** The edges of the prism a sketch would make at this depth, as polylines. */
@@ -174,13 +181,15 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const sketching = session !== null;
   const [problem, setProblem] = useState('');
 
-  /** Run an authoring step; a refused one leaves everything as it was and says why. */
-  const attempt = (step: () => void) => {
+  /** Run an authoring step; a refused one leaves everything as it was, says why and returns false. */
+  const attempt = (step: () => void): boolean => {
     try {
       step();
       setProblem('');
+      return true;
     } catch (cause) {
       setProblem(cause instanceof Error ? cause.message : String(cause));
+      return false;
     }
   };
 
@@ -215,6 +224,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const connector = useConnectorEditor(documents, part, units);
   /** The face or edge a new hole or blend starts with, until the kernel can name it. */
   const [preselected, setPreselected] = useState<Preselection | null>(null);
+  /** A write asked for while the part was still rebuilding. */
+  const [writing, setWriting] = useState<'save' | 'download' | 'exportDevice' | null>(null);
 
   /** Whose study the study panel shows: a component, or the part itself (null). */
   const [studying, setStudying] = useState<{ instanceId: string | null } | null>(null);
@@ -236,6 +247,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     connector.close();
     setStudying(null);
     setPreselected(null);
+    setWriting(null);
   }
 
   // The sketch commands act on: the one picked, else one waiting to be used, else the first.
@@ -293,6 +305,27 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // The first feature of the open part that no longer rebuilds.
   const own = part && jobs.some(job => job.id === part.id) ? rebuilds[jobs.findIndex(job => job.id === part.id)] : null;
   const failure = own?.status === 'ready' ? own.evaluation.failure : null;
+  // A hole held off an edge moves when the edge does. Its recorded position follows once the part
+  // is rebuilt, and the part is written out only then. One that is as it was saved is left so.
+  const held = Boolean(part?.features.some(item => item.kind === 'hole' && heldPosition(item.metadata)));
+  const unsaved = Boolean(documents.active && atRisk(documents.active));
+  const settled = useMemo(() => part && unsaved && own?.status === 'ready' ? settleHoles(part, own.evaluation.holes) : part, [part, unsaved, own]);
+  const settling = held && unsaved && (own?.status === 'building' || settled !== part);
+  useEffect(() => {
+    // A feature being checked is applied to the part it was checked on.
+    if (settled && settled !== part && !editor.checking) documents.settle(settled);
+  }, [settled, part, editor.checking]); // eslint-disable-line react-hooks/exhaustive-deps -- settling replaces the active document's content only.
+  const write = (how: NonNullable<typeof writing>) => {
+    if (settling) {
+      setWriting(how);
+      documents.announce('Finishing the rebuild first…');
+    } else void documents[how]();
+  };
+  useEffect(() => {
+    if (!writing || settling) return;
+    setWriting(null);
+    void documents[writing]();
+  }, [writing, settling]); // eslint-disable-line react-hooks/exhaustive-deps -- runs once the part has settled, on the document as it is then.
   // Where each plane is: worked out here where it can be, else where the kernel last put it.
   const evaluated = (rebuild: typeof own) => rebuild?.status === 'ready' ? rebuild.evaluation.planes
     : rebuild?.status === 'building' ? rebuild.previous?.planes : undefined;
@@ -405,29 +438,27 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** The hole's distance from the edge its position is being dimensioned from. */
   const holeEdge = useMemo(() => {
     const drafted = editor.draft;
-    if (drafted?.kind !== 'hole' || !drafted.measuring || !drafted.from || !drafted.face || !topology) return null;
+    if (drafted?.kind !== 'hole' || !drafted.measuring || !drafted.face || !topology) return null;
     const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
-    const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
+    const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.measuring!));
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
     if (!face?.normal || !edge || !center.every(Number.isFinite)) return null;
     const measured = edgeDistance(edge, face.normal, center, face.ref);
     if (!measured) return null;
     const line = [measured.foot, center].map(uv => fromFaceUV(uv, face.normal!, face.center));
-    return { ...measured, key: edgeKey(drafted.from), from: drafted.from, line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
+    return { ...measured, key: edgeKey(drafted.measuring), from: drafted.measuring, line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
   }, [editor.draft, topology, units]);
 
   useEffect(() => {
     const drafted = editor.draft;
-    if (drafted?.kind !== 'hole' || !drafted.from || !drafted.face || !topology) return;
+    if (drafted?.kind !== 'hole' || !drafted.from || drafted.distanceMm === null || !drafted.face || !topology) return;
     const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
     const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
     if (!face?.normal || !edge?.ref) return;
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
-    const measured = edgeDistance(edge, face.normal, center, face.ref);
+    const measured = center.every(Number.isFinite) ? edgeDistance(edge, face.normal, center, face.ref) : null;
     if (!measured) return;
-    const distanceMm = drafted.distanceMm ?? Math.abs(measured.signedDistanceMm);
-    if (drafted.distanceMm === null) editor.rememberPosition(drafted.from, distanceMm);
-    const [u, v] = measured.place(Math.abs(distanceMm));
+    const [u, v] = measured.place(drafted.distanceMm);
     const next = [lengthFieldText(u, units), lengthFieldText(v, units)] as const;
     if (next[0] !== drafted.u || next[1] !== drafted.v) editor.setCenter(next[0], next[1]);
   }, [editor.draft, topology, units]); // eslint-disable-line react-hooks/exhaustive-deps -- editor's setters only set state.
@@ -437,7 +468,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const drafted = editor.draft;
     const face = drafted?.kind === 'hole' && drafted.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
     const edge = topology?.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
-    if (!face || !face.normal || !edge) {
+    const placed = drafted?.kind === 'hole' && [drafted.u, drafted.v].every(value => Number.isFinite(typedLength(value, units)));
+    if (!face || !face.normal || !edge || !placed) {
       editor.setProblem('Place the hole on a face before dimensioning it from an edge.');
       return;
     }
@@ -445,22 +477,20 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       editor.setProblem('Dimension a hole from a straight edge that runs along its face.');
       return;
     }
-    const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
-    const measured = edgeDistance(edge, face.normal, center, face.ref);
-    if (!measured) return;
-    editor.measureFrom(ref, Math.abs(measured.signedDistanceMm));
+    editor.measureFrom(ref);
   };
 
-  /** Move the hole to stand `distanceMm` off the edge it is dimensioned from. */
+  /** Move the hole to stand `distanceMm` off the edge it is dimensioned from, on the side it is on, and hold it there. */
   const placeHole = (distanceMm: number) => {
     if (!holeEdge) return;
     if (!Number.isFinite(distanceMm) || distanceMm < 0 || distanceMm > 100000) {
       editor.setProblem('Enter a distance of zero or more, up to 100,000 mm.');
       return;
     }
-    const [u, v] = holeEdge.place(distanceMm);
+    const signedMm = holeEdge.signedDistanceMm < 0 ? -distanceMm : distanceMm;
+    const [u, v] = holeEdge.place(signedMm);
     editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
-    editor.positionHole(holeEdge.from, distanceMm);
+    editor.positionHole(holeEdge.from, signedMm);
   };
 
   /** Faces and edges marked on the model for the open panel. */
@@ -513,6 +543,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once, when the kernel has the solid.
   }, [preselected, exactTopology]);
+
+  // Relations drawn into before the solver was ready are tied once it is, also ones Undo brings back.
+  useLayoutEffect(() => {
+    if (!solver || !session?.draft) return;
+    const sketch = tieRelations(solver, session.draft.sketch);
+    if (sketch !== session.draft.sketch) setSession({ ...session, draft: { ...session.draft, sketch } });
+  }, [solver, session]);
 
   const unsavedDrawing = Boolean(draft && (draft.sketch.points.length || draft.pending.length));
   const shownSketch = session ? draft?.sketch : sketch;
@@ -723,25 +760,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const related = (before: Draft, drawn: Draft): Draft => {
     const after = withJoins(before, drawn);
     if (after.sketch === before.sketch) return after;
-    let next = after.sketch;
-    const inferred = inferRelations(before.sketch, next);
-    if (!solver) {
-      if (!inferred.length) return after;
-      const held = Array.isArray(next.metadata.snapRelations) ? next.metadata.snapRelations : [];
-      return { ...after, sketch: { ...next, metadata: { ...next.metadata, snapRelations: [...held, ...inferred.map(({ kind, refs }) => ({ kind, refs }))] } } };
-    }
-    const rejected = [] as typeof inferred;
-    for (const relation of inferred) {
-      const tried = { ...next, constraints: [...next.constraints, relation] };
-      const result = solver.analyze(tried);
-      if (!result.problem && !result.conflicting.length && !result.redundant.length) next = tried;
-      else rejected.push(relation);
-    }
-    if (rejected.length) {
-      const held = Array.isArray(next.metadata.snapRelations) ? next.metadata.snapRelations : [];
-      next = { ...next, metadata: { ...next.metadata, snapRelations: [...held, ...rejected.map(({ kind, refs }) => ({ kind, refs }))] } };
-    }
-    return { ...after, sketch: next };
+    const inferred = inferRelations(before.sketch, after.sketch);
+    if (!inferred.length) return after;
+    const sketch = withHeldRelations(after.sketch, [...heldRelations(after.sketch), ...inferred]);
+    return { ...after, sketch: solver ? tieRelations(solver, sketch) : sketch };
   };
 
   /** A point typed as coordinates, taken exactly. */
@@ -783,23 +805,18 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       if (hit) toggle(hit);
       else setPicked([]);
     } else {
-      // A polygon's second click is its size, like a circle's rim.
-      const rim = (tool === 'circle' || tool === 'polygon') && draft.pending.length > 0;
+      const rim = isRim(tool, draft.pending.length + (tool === 'arc' && draft.chain ? 1 : 0));
       const anchor = tool === 'line' && draft.chain ? pointUv(draft.sketch, draft.chain.last) : null;
       const snap = snapClick(draft.sketch, anchor, uv, tolerance, rim);
-      changeDraft('Add point', current => {
-        const drawn = addPoint(current, snap.uv, tool, polygon);
-        // A polygon is held regular by its own relations; a level side must not also lock its turn.
-        return tool === 'polygon' ? withJoins(current, drawn) : related(current, drawn);
-      });
+      changeDraft('Add point', current => related(current, addPoint(current, snap.uv, tool, polygon)));
     }
   };
 
   /** Whether typing a number would size the shape being drawn. */
   const canType = Boolean(draft && isDrawTool(tool) && tool !== 'arc' && tool !== 'polygon' && (draft.pending.length || (tool === 'line' && draft.chain)));
-  /** Finish the shape at the typed size, and hold it there with dimensions. */
-  const submitEntry = (first: number, second: number | null, pointer: UV | null) => {
-    if (!isDrawTool(tool)) return;
+  /** Finish the shape at the typed size, and hold it there with dimensions. Returns whether it was. */
+  const submitEntry = (first: number, second: number | null, pointer: UV | null): boolean => {
+    if (!isDrawTool(tool)) return false;
     const done = changeDraft('Add shape', current => {
       const made = sizedShape(current, tool, pointer, first, second);
       const next = related(current, made.draft);
@@ -812,6 +829,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       return { ...next, sketch };
     });
     if (done) setEntry(null);
+    return done;
   };
 
   const grabbed = (uv: UV, tolerance: number) =>
@@ -910,9 +928,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     else chooseTool('dimension');
   };
 
-  /** `value` is millimetres, or degrees for an angle. */
-  const applyDimension = (value: number) => {
-    if (!target) return;
+  /** `value` is millimetres, or degrees for an angle. Returns whether it was taken. */
+  const applyDimension = (value: number): boolean => {
+    if (!target) return false;
     const applied = changeDraft('Dimension', current => {
       const ended = endShape(current);
       let next = withDimension(ended.sketch, target, value);
@@ -925,6 +943,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       setPlaced(null);
       setPicked([]);
     }
+    return applied;
   };
 
   const closeProfile = () => { changeDraft('Close profile', closeLoop); };
@@ -1039,7 +1058,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
         sketches: [{ plane: key, sketch: drawn, highlighted: false, states }],
         selection: picked,
         pending: isDrawTool(tool) ? { tool, anchors: [...from, ...pending], ...tool === 'polygon' ? { polygon } : {} } : null,
-        relations: relationMarks(frames.get(session.planeId)!, drawn), placing: unplaced, units, tool,
+        relations: relationMarks(frames.get(session.planeId)!, drawn, solver ? heldRelations(drawn) : []), placing: unplaced, units, tool,
       };
     }
     const datums = part.datumPlanes.map(plane => plane.plane as string);
@@ -1060,7 +1079,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       activePlane: chosen,
       sketches,
     };
-  }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, editor.draft === null, picking === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
+  }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, solver, editor.draft === null, picking === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
 
   /** Dimension values shown on the sketch itself. */
   const labels = useMemo(() => {
@@ -1094,6 +1113,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid, evaluateAssembly: kernel.evaluateAssembly,
     /** Build a candidate solid without touching the document, to compare options. */
     evaluate: kernel.check,
+    write,
     selection, selected, element, select, filter, setFilter, feature,
     editor, openFeature, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,

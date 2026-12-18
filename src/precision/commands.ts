@@ -209,12 +209,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     save: {
       icon: Save, label: 'Save', shortcuts: [{ key: 's', mod: true }],
       reason: noDocument || unready || (sketching && 'Finish or cancel the sketch before saving.') || (storage === 'unavailable' && `Storage is unavailable. Use ${window.mechaflowProject ? 'Export' : 'Download'}.`),
-      run: () => void documents.save(),
+      run: () => modeling.write('save'),
     },
     // The desktop app writes a copy wherever the user chooses; a browser downloads it.
     download: window.mechaflowProject
-      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: () => void documents.exportDevice() }
-      : { icon: Download, label: 'Download', reason: noDocument || locked, run: documents.download },
+      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: () => modeling.write('exportDevice') }
+      : { icon: Download, label: 'Download', reason: noDocument || locked, run: () => modeling.write('download') },
 
     undo: {
       icon: Undo2, label: 'Undo', shortcuts: [{ key: 'z', mod: true }],

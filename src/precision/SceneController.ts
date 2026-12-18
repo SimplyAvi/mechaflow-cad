@@ -2,7 +2,7 @@ import {
   AmbientLight, Box3, Matrix4, Plane, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
   GridHelper, Group, HemisphereLight, Line, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial, SphereGeometry,
-  Vector2, Vector3, WebGLRenderer,
+  TOUCH, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { KernelSolid, KernelThread } from '../kernel/types';
@@ -177,12 +177,12 @@ export class SceneController {
   private highlight: Mesh | Line2 | null = null;
   private topology = new TopologyScene();
   private picking: PickKind | null = null;
-  private pointerStart: { x: number; y: number } | null = null;
+  private pointerStart: { x: number; y: number; pointerId: number } | null = null;
   /** A press on the sketch plane that may become a drag: drawing a shape, or moving geometry. */
-  private stroke: { kind: 'draw' | 'move'; start: Point; from: [number, number]; active: boolean } | null = null;
+  private stroke: { pointerId: number; kind: 'draw' | 'move'; start: Point; from: [number, number]; active: boolean } | null = null;
   /** HTML held over points of the model. */
   private pins = new Map<HTMLElement, { at: Vec3; offset: [number, number] }>();
-  private drag: ({ id: string; start: Point; active: boolean } & (
+  private drag: ({ pointerId: number; id: string; start: Point; active: boolean } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
   )) | null = null;
   /** Faces and holes of each displayed solid, found when first needed. */
@@ -936,9 +936,32 @@ export class SceneController {
   private pointerDown = (event: PointerEvent) => {
     this.canvas.focus({ preventScroll: true });
     this.rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
+    // Two fingers down are a gesture, and neither of them clicks.
+    const second = this.pointerStart !== null && this.pointerStart.pointerId !== event.pointerId;
     // A press that drags on the sketch still counts as a click if it goes nowhere.
-    this.pointerStart = event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
+    this.pointerStart = !second && event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId } : null;
   };
+
+  /** Whether a press or drag belongs to another pointer than this event's. */
+  private othersGesture(event: PointerEvent): boolean {
+    const gesture = this.stroke ?? this.drag;
+    return gesture !== null && gesture.pointerId !== event.pointerId;
+  }
+
+  /** Take a press from the camera. The camera goes on counting a finger until it drags, so
+   * that a second one can still make a pinch of the two. */
+  private claim(event: PointerEvent): void {
+    if (event.pointerType === 'touch') this.controls.touches.ONE = null;
+    else this.controls.enabled = false;
+    this.canvas.setPointerCapture?.(event.pointerId);
+    window.addEventListener('keydown', this.abandonKey, true);
+  }
+
+  private unclaim(): void {
+    this.controls.enabled = true;
+    this.controls.touches.ONE = TOUCH.ROTATE;
+    window.removeEventListener('keydown', this.abandonKey, true);
+  }
 
   /** A press while sketching: with a drawing tool a drag draws, and with Select it moves
    * free geometry. Alt-drag, or a drag over nothing, is left to the camera. */
@@ -949,13 +972,19 @@ export class SceneController {
     const { tool } = this.sketch;
     const draws = tool === 'line' || tool === 'rectangle' || tool === 'circle' || tool === 'arc' || tool === 'polygon';
     if (!draws && !this.events.onSketchDragStart?.(from, PICK_PIXELS * this.mmPerPixel())) return;
-    this.stroke = { kind: draws ? 'draw' : 'move', start, from, active: false };
-    this.controls.enabled = false;
-    this.canvas.setPointerCapture?.(event.pointerId);
-    window.addEventListener('keydown', this.abandonKey, true);
+    this.stroke = { pointerId: event.pointerId, kind: draws ? 'draw' : 'move', start, from, active: false };
+    this.claim(event);
   }
 
   private grab = (event: PointerEvent) => {
+    if (this.othersGesture(event)) {
+      // A drag under way goes on; a press that has not moved yet gives both fingers to the camera.
+      if (!(this.stroke ?? this.drag)!.active) {
+        this.endDrag(false);
+        this.endStroke(false);
+      }
+      return;
+    }
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (this.sketch.mode === 'draw') { this.press(event); return; }
     // An exploded view is a presentation, so its parts are not where the joints are.
@@ -964,11 +993,9 @@ export class SceneController {
     const found = id ? this.events.onDragStart?.(id) : null;
     if (!id || !found) return;
     this.drag = 'free' in found
-      ? { kind: 'free', id, start, active: false, move: this.carry(id, start, found.carried) }
-      : { kind: 'joint', id, start, active: false, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
-    this.controls.enabled = false;
-    this.canvas.setPointerCapture?.(event.pointerId);
-    window.addEventListener('keydown', this.abandonKey, true);
+      ? { pointerId: event.pointerId, kind: 'free', id, start, active: false, move: this.carry(id, start, found.carried) }
+      : { pointerId: event.pointerId, kind: 'joint', id, start, active: false, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
+    this.claim(event);
   };
 
   private localTargets(mesh: Mesh): LocalTarget[] {
@@ -1096,8 +1123,7 @@ export class SceneController {
     const stroke = this.stroke;
     if (!stroke) return false;
     this.stroke = null;
-    this.controls.enabled = true;
-    window.removeEventListener('keydown', this.abandonKey, true);
+    this.unclaim();
     if (stroke.kind === 'move') {
       this.canvas.style.cursor = '';
       this.events.onSketchDragEnd?.(commit && stroke.active);
@@ -1113,6 +1139,7 @@ export class SceneController {
     if (!stroke.active) {
       if (Math.hypot(point.x - stroke.start.x, point.y - stroke.start.y) <= 5) return;
       stroke.active = true;
+      this.controls.enabled = false;
       // Dragging out a new shape places its first point; one already started keeps it.
       if (stroke.kind === 'draw' && !this.sketch.anchored) this.events.onSketchPoint?.(stroke.from, PICK_PIXELS * this.mmPerPixel());
     }
@@ -1127,6 +1154,7 @@ export class SceneController {
   }
 
   private pointerMove = (event: PointerEvent) => {
+    if (this.othersGesture(event)) return;
     const point = this.local(event);
     if (this.stroke) { this.stroking(point); return; }
     if (!this.drag) {
@@ -1161,6 +1189,7 @@ export class SceneController {
     }
     if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
     this.drag.active = true;
+    this.controls.enabled = false;
     this.canvas.style.cursor = 'grabbing';
     // A drag is a test of the relationship, so it shows while the part moves, by touch too.
     this.setHovered(this.drag.id);
@@ -1177,8 +1206,7 @@ export class SceneController {
     const drag = this.drag;
     if (!drag) return false;
     this.drag = null;
-    this.controls.enabled = true;
-    window.removeEventListener('keydown', this.abandonKey, true);
+    this.unclaim();
     this.showSnap(null);
     if (drag.active) {
       this.canvas.style.cursor = '';
@@ -1205,13 +1233,15 @@ export class SceneController {
     }
   };
 
-  private pointerCancel = () => {
+  private pointerCancel = (event: PointerEvent) => {
+    if (this.othersGesture(event)) return;
     this.pointerStart = null;
     this.endDrag(false);
     this.endStroke(false);
   };
 
   private pointerUp = (event: PointerEvent) => {
+    if (this.othersGesture(event)) return;
     const start = this.pointerStart;
     this.pointerStart = null;
     if (this.endDrag(true)) return;

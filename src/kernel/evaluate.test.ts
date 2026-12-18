@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import featuredFile from '../../tests/fixtures/documents/featured.mfpart.json';
 import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type PartFeature, type SketchFeature } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
-import { extrudeSketch, featureName, putModifier, replaceSketch, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
+import { extrudeSketch, featureName, putModifier, replaceSketch, setExtrusionDepth, settleHoles, sketchOf } from '../precision/partAuthoring';
 import { measureDimension, withDimension } from '../precision/sketchConstraints';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch, type DrawTool } from '../precision/sketchDraft';
 import { loadSketchSolver } from '../precision/sketchSolver';
@@ -18,6 +18,7 @@ import { edgeKey, faceKey, toFaceUV } from './references';
 import { kernelPart, type KernelEdge, type KernelFace, type KernelSolid } from './types';
 import { featureFrom } from '../precision/featureDraft';
 import { edgeDistance } from '../precision/useFeatureEditor';
+import { holesOf } from '../library/fasteners';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -373,6 +374,51 @@ describe('stable names across a parameter edit', () => {
     }
   });
 
+  /** An L, 10 wide, its arms 40 long, with a hole in the upright arm 20 above the inner edge at Y = 10. */
+  function heldAcrossTheCorner() {
+    const base = newPart('Angle');
+    const sketched = finishSketch(base, loop(base, [[0, 0], [40, 0], [40, 10], [10, 10], [10, 40], [0, 40]], 'XY'));
+    const angle = extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+    const solid = solidOf(angle), face = faceAlong(solid, [0, 0, 1]), inner = edgeAt(solid, [25, 10, 10]);
+    const measured = edgeDistance(inner, face.normal!, [5, 30], face.ref)!;
+    const drilled = add(angle, 'hole', { face: face.ref, at: [5, 30], diameterMm: 4, depthMm: null });
+    const held = putModifier(drilled, { ...drilled.features.at(-1)!, metadata: { holePosition: { edge: inner.ref, distanceMm: measured.signedDistanceMm } } } as ModifierFeature);
+    return { held, measured };
+  }
+  const moveInnerEdge = (part: PartDocument, y: number) => {
+    const sketch = sketchOf(part)!;
+    return replaceSketch(part, { ...sketch, points: sketch.points.map(point => point.uv[1] === 10 ? { ...point, uv: [point.uv[0], y] as Point } : point) });
+  };
+
+  it('leaves a hole on its own side of an edge whose material lies on the other', () => {
+    const { held, measured } = heldAcrossTheCorner();
+    expect(measured.distanceMm).toBeCloseTo(20, 6);
+    expect(measured.place(measured.signedDistanceMm)).toEqual([expect.closeTo(5, 6), expect.closeTo(30, 6)]);
+    expect(solidOf(held).edges.some(item => near(item.midpoint, [5, 30, 10]))).toBe(true);
+    expect(solidOf(moveInnerEdge(held, 14)).edges.some(item => near(item.midpoint, [5, 34, 10]))).toBe(true);
+  });
+
+  it('gives fastener checks the place a held hole was rebuilt at', () => {
+    const { held } = heldAcrossTheCorner();
+    expect(settleHoles(held, evaluate(held).holes)).toBe(held);
+    const moved = moveInnerEdge(held, 14);
+    const settled = settleHoles(moved, evaluate(moved).holes);
+    expect(holesOf(settled).map(hole => hole.from)).toEqual([[expect.closeTo(5, 6), expect.closeTo(34, 6), 0]]);
+    // Recorded there, it is rebuilt there.
+    expect(settleHoles(settled, evaluate(settled).holes)).toBe(settled);
+  });
+
+  it('says so when the edge that holds a hole is gone', () => {
+    const windowed = cut(plate(), rectangle(20, 10, 30, 10));
+    const solid = solidOf(windowed);
+    const drilled = add(windowed, 'hole', { face: top(solid), at: [25, 15], diameterMm: 4, depthMm: null });
+    const hole = drilled.features.at(-1)!;
+    const held = putModifier(drilled, { ...hole, metadata: { holePosition: { edge: edgeAt(solid, [30, 15, 10]).ref, distanceMm: 5 } } } as ModifierFeature);
+    expect(evaluate(held).failure).toBeNull();
+    const without = { ...held, features: held.features.filter(item => item.kind !== 'cut') };
+    expect(evaluate(without).failure).toEqual({ featureId: hole.id, message: expect.stringMatching(/edge this hole is dimensioned from is no longer/) });
+  });
+
   it('keeps an explicit reopened hole move after clearing its edge dimension', () => {
     const base = plate();
     const original = solidOf(base);
@@ -381,7 +427,7 @@ describe('stable names across a parameter edit', () => {
     const hole = positioned.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
     const saved = putModifier(positioned, { ...hole, metadata: { holePosition: { edge, distanceMm: 8 } } } as ModifierFeature);
     const savedHole = saved.features.at(-1)! as Extract<PartFeature, { kind: 'hole' }>;
-    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: false }, saved, 'mm', new Map());
+    const moved = featureFrom({ kind: 'hole', id: savedHole.id, face: savedHole.face, u: '40', v: '20', diameter: '6', through: true, depth: '5', from: null, distanceMm: null, measuring: null }, saved, 'mm', new Map());
     expect(moved.metadata.holePosition).toBeUndefined();
     const rebuilt = solidOf(putModifier(saved, moved));
     expect(rebuilt.edges.some(item => near(item.midpoint, [40, 20, 10]))).toBe(true);

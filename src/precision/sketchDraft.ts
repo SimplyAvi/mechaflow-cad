@@ -1,8 +1,9 @@
-import { identity, ORIGIN, type PartDocument, type SketchConstraint, type SketchDimension, type SketchEntity, type SketchFeature } from './documents';
+import { identity, ORIGIN, type ConstraintKind, type PartDocument, type SketchConstraint, type SketchDimension, type SketchEntity, type SketchFeature } from './documents';
 import { addSketch, replaceSketch } from './partAuthoring';
 import { closedProfile, type UV } from './profile';
-import { measureDimension } from './sketchConstraints';
-import { elementKind, entityEnds, entityPoints, isProfileClosed, onCurve, pointAt, pointUv, profileOf, refsOf } from './sketchGeometry';
+import { accepts, measureDimension, satisfied } from './sketchConstraints';
+import { elementKind, entityEnds, entityPoints, isConstruction, isProfileClosed, onCurve, pointAt, pointUv, profileOf, refsOf } from './sketchGeometry';
+import type { SketchSolver } from './sketchSolver';
 
 /* A sketch being drawn. It is a detached copy until finishSketch, so cancelling
  * leaves the part untouched. Every command returns a new draft. */
@@ -215,9 +216,14 @@ export interface Snap { uv: UV; relation: Relation | null }
 /** How far off level or upright a line may be drawn and still be meant as one. */
 const ALIGN_SHARE = 0.6;
 
+/** Whether the next click, after `placed` points, only sizes or bends the shape: a circle's
+ * rim, a polygon's corner, an arc's bulge. Nothing is kept at that spot. */
+export const isRim = (tool: SketchTool, placed: number): boolean =>
+  tool === 'arc' ? placed > 1 : (tool === 'circle' || tool === 'polygon') && placed > 0;
+
 /** Where a pointer lands while drawing: on a point, else on a curve, else on the grid,
- * turned level or upright with `anchor`, the start of the line being drawn. A circle's
- * rim only sets its size, so it ties to nothing but points. */
+ * turned level or upright with `anchor`, the start of the line being drawn. A rim lands on
+ * points and the grid, and is tied to neither. */
 export function snapClick(sketch: SketchFeature, anchor: UV | null, uv: UV, tolerance: number, rim = false): Snap {
   const near = pointAt(sketch, uv, tolerance);
   if (near) return { uv: [...pointUv(sketch, near)] as unknown as UV, relation: rim ? null : 'coincident' };
@@ -236,8 +242,8 @@ export function snapClick(sketch: SketchFeature, anchor: UV | null, uv: UV, tole
 }
 
 /** The relations new geometry was drawn into: lines that came out level or upright, and
- * new points lying on a curve that was already there. The caller keeps those the solver
- * accepts. */
+ * new points lying on a curve that was already there. `tieRelations` keeps those the
+ * solver accepts. */
 export function inferRelations(before: SketchFeature, after: SketchFeature): SketchConstraint[] {
   const points = new Set(before.points.map(point => point.id));
   const entities = new Set(before.entities.map(entity => entity.id));
@@ -245,14 +251,17 @@ export function inferRelations(before: SketchFeature, after: SketchFeature): Ske
   const related = (kind: SketchConstraint['kind'], refs: string[]) => {
     if (!after.constraints.some(item => item.kind === kind && refs.every(ref => item.refs.includes(ref)))) found.push({ id: identity(), kind, refs });
   };
+  // A polygon is held regular by its own relations. Only its center was put on anything, and
+  // a level side or a corner that happens to lie on an edge must not lock its turn.
+  const ring = after.entities.find(entity => !entities.has(entity.id) && isConstruction(entity));
   for (const entity of after.entities) {
-    if (entities.has(entity.id) || entity.kind !== 'line') continue;
+    if (ring || entities.has(entity.id) || entity.kind !== 'line') continue;
     const a = pointUv(after, entity.start), b = pointUv(after, entity.end);
     if (Math.abs(a[1] - b[1]) < SAME_POINT_MM) related('horizontal', [entity.id]);
     else if (Math.abs(a[0] - b[0]) < SAME_POINT_MM) related('vertical', [entity.id]);
   }
   for (const point of after.points) {
-    if (points.has(point.id) || !apart(point.uv, [0, 0])) continue;
+    if (points.has(point.id) || !apart(point.uv, [0, 0]) || (ring && !entityPoints(ring).includes(point.id))) continue;
     const curve = before.entities.find(entity => {
       const at = onCurve(before, entity, point.uv);
       return at !== null && !apart(at, point.uv);
@@ -261,6 +270,37 @@ export function inferRelations(before: SketchFeature, after: SketchFeature): Ske
     if (curve && !ofArc) related('coincident', [point.id, curve.id]);
   }
   return found;
+}
+
+/** A relation geometry was drawn into that is not one of its constraints. */
+export type HeldRelation = Pick<SketchConstraint, 'kind' | 'refs'>;
+
+/** Relations waiting for the solver or, once it has judged them, already implied by the
+ * constraints there. */
+export function heldRelations(sketch: SketchFeature): HeldRelation[] {
+  const held = sketch.metadata.snapRelations;
+  return Array.isArray(held) ? held.filter((item): item is HeldRelation =>
+    Boolean(item) && typeof item === 'object' && Array.isArray(item.refs) && accepts(sketch, item.kind as ConstraintKind, item.refs)) : [];
+}
+
+export const withHeldRelations = (sketch: SketchFeature, held: HeldRelation[]): SketchFeature =>
+  ({ ...sketch, metadata: { ...sketch.metadata, snapRelations: held.map(({ kind, refs }) => ({ kind, refs })) } });
+
+/** Make constraints of the held relations the solver accepts. One that only repeats what
+ * others already fix stays held; one that no longer fits the drawing is dropped. */
+export function tieRelations(solver: SketchSolver, sketch: SketchFeature): SketchFeature {
+  const waiting = heldRelations(sketch), implied: HeldRelation[] = [];
+  let next = sketch;
+  for (const relation of waiting) {
+    const constraint = { ...relation, id: identity() };
+    if (!satisfied(next, constraint)) continue;
+    const tried = { ...next, constraints: [...next.constraints, constraint] };
+    const { problem, conflicting, redundant } = solver.analyze(tried);
+    if (problem || conflicting.length) continue;
+    if (!redundant.length) next = tried;
+    else if (!solver.analyze(next).redundant.length) implied.push(relation);
+  }
+  return next === sketch && implied.length === waiting.length ? sketch : withHeldRelations(next, implied);
 }
 
 /** Points a click joined new geometry to, marked as coincident. Presentation only: the

@@ -8,6 +8,16 @@ export const faceKey = (face: FaceReference): string => `${face.featureId}/${fac
 export const unsplit = (name: string): string => name.replace(/#\d+$/, '');
 export const edgeKey = (edge: EdgeReference): string => `${edge.faces.map(faceKey).sort().join('|')}|${edge.index}`;
 
+/** The edge a hole's position is dimensioned from, and how far off it the hole stands:
+ * positive toward the material beside that edge, negative to the other side. */
+export interface HeldPosition { edge: EdgeReference; distanceMm: number }
+/** The dimension that holds a hole, from its metadata; null when nothing holds it. */
+export function heldPosition(metadata: Record<string, unknown>): HeldPosition | null {
+  const held = metadata.holePosition as Partial<HeldPosition> | null | undefined;
+  return held && typeof held === 'object' && Number.isFinite(held.distanceMm) && Array.isArray(held.edge?.faces) && Number.isInteger(held.edge.index)
+    ? held as HeldPosition : null;
+}
+
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const length = Math.hypot(...a); return [a[0] / length, a[1] / length, a[2] / length]; };
