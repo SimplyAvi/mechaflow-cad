@@ -296,7 +296,7 @@ function fastenerProposals(assembly: AssemblyDocument): Proposal[] {
         : `The length leaves at least ${holeSizes[thread].screwMm} mm past ${tidy(Math.max(...grips))} mm of washer and parts, for a nut.`,
       ...!lone ? [] : lone === count
         ? ['These holes are in one part only, so these screws join nothing in the model. Keep them to bolt that part to something that is not modeled; otherwise reject them.']
-        : [`${lone} of these ${count} screws pass through holes in one part only, so they join nothing in the model. Keep them to bolt that part to something that is not modeled; otherwise reject them.`],
+        : [`${lone} of these ${count} screws pass through holes in one part only, so they join nothing in the model. Rejecting this would drop the others too, so accept it and delete those screws afterwards unless they bolt that part to something that is not modeled.`],
       'Use Size fasteners to estimate the load on the joint, or state it on a placed screw in Standard parts.',
       ...i ? [] : skipped,
     ], [...add(placements(working, washer, washerSeats, id, rememberOther)), ...add(placements(working, screw, screwSeats, id, rememberScrew))], FASTENER_RECIPE);
