@@ -22,6 +22,10 @@ export class BrowserProjectDirectory implements ProjectDirectory {
       if (!relative || relative.join('/') !== path) throw Error('File is outside the granted project capability.');
       const file = await handle.getFile();
       if (file.size > MAX_FILE_BYTES) throw Error('Project file exceeds 10 MB.');
+      // A browser makes the file when the writer opens and fills it when the writer closes, so a page that went away
+      // in between (a reload right after Save) leaves it empty. No project file is empty by design: this one was never
+      // written, and reading it so lets the next write take its place instead of refusing it as changed on disk.
+      if (file.size === 0) return null;
       return new Uint8Array(await file.arrayBuffer());
     } catch (error) {
       if (error instanceof DOMException && error.name === 'NotFoundError') return null;

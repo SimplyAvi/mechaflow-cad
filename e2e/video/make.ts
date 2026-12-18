@@ -155,10 +155,10 @@ export const make: Actions = {
       await type(panel.getByRole('textbox', { name: /^Why not SG92R/ }), 'Its torque is far short of the force each jaw needs.');
       await type(panel.getByRole('textbox', { name: /^Why not SG-5010/ }), 'The grip check names no servo but the MG996R.');
       await said(page, 0.38);
-      const grip = panel.getByRole('checkbox', { name: /MG996R metal gear servo \(TowerPro\): grip force against the payload/ });
+      const grip = panel.getByRole('checkbox', { name: /Gripper actuator: grip force against the payload/ });
       await grip.scrollIntoViewIfNeeded();
       await grip.check();
-      await panel.getByRole('checkbox', { name: /MG996R metal gear servo \(TowerPro\): jaw travel against the part width/ }).check();
+      await panel.getByRole('checkbox', { name: /Gripper actuator: jaw travel against the part width/ }).check();
       await panel.getByRole('checkbox', { name: /^Payload: 1 kg/ }).first().check();
       await said(page, 0.52);
       await panel.getByRole('button', { name: 'Record decision' }).click();
@@ -169,8 +169,8 @@ export const make: Actions = {
       await expect(servo).toContainText('Chose MG996R metal gear servo of 3');
       await expect(servo).toContainText('Backed by analysis');
       await expect(servo).toContainText('Approved for this use');
-      await expect(servo).toContainText('MG996R metal gear servo (TowerPro): grip force against the payload');
-      await expect(servo).toContainText('MG996R metal gear servo (TowerPro): jaw travel against the part width');
+      await expect(servo).toContainText('Gripper actuator: grip force against the payload');
+      await expect(servo).toContainText('Gripper actuator: jaw travel against the part width');
       await servo.scrollIntoViewIfNeeded();
       await said(page, 0.7);
       // The working behind the check says what the servo gives each jaw, and that it is an estimate.
@@ -306,7 +306,7 @@ export const make: Actions = {
       await servo.waitFor();
       await expect(servo).toContainText('Which servo opens and closes the jaws?');
       await expect(servo).toContainText('Backed by analysis');
-      await expect(servo.getByRole('list', { name: /^Checks this part's decisions rest on/ })).toContainText('MG996R metal gear servo (TowerPro): grip force against the payload');
+      await expect(servo.getByRole('list', { name: /^Checks this part's decisions rest on/ })).toContainText('Gripper actuator: grip force against the payload');
       await expect(servo.getByRole('list', { name: /^Wires at this part/ })).toContainText('Servo lead');
       await servo.getByRole('list', { name: /^Wires at this part/ }).scrollIntoViewIfNeeded();
       await said(page, 0.78);
@@ -389,7 +389,7 @@ export const make: Actions = {
       await expect(row).toContainText('Your rate: 1 EUR = 1.1 US dollars, so the budget of 300 EUR is $330.00');
       await expect(checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Budget', exact: true }) })).toContainText('Not checked');
       await expect(row).toContainText('Not checked');
-      await expect(row).toContainText('Within budget so far: the priced standard parts come to $130.80 at list prices, under the budget of $330.00 (300 EUR)');
+      await expect(row).toContainText('Within budget so far: the priced standard parts come to $131.52 at list prices, under the budget of $330.00 (300 EUR)');
       await expect(row).toContainText(/planned standard parts? (is|are) not placed and priced/);
       await expect(row).toContainText('A total that leaves out parts says nothing yet about the whole design');
       await expect(row).toContainText('an estimate from list prices, not a quote');

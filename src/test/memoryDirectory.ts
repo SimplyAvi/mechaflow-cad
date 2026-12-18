@@ -34,6 +34,8 @@ export function memoryProject() {
     },
     getFileHandle: async (name: string, options?: { create?: boolean }) => {
       if (!files.has(prefix + name) && !options?.create) throw notFound();
+      // As a browser does: the file is there, empty, before anything is written to it.
+      if (!files.has(prefix + name)) files.set(prefix + name, new Uint8Array());
       return fileHandle(prefix + name);
     },
     // As the real handles do: the path from this directory, or null outside it.
