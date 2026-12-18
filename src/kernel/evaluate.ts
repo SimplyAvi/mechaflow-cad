@@ -186,9 +186,9 @@ function localMaterialSide(kernel: OcctKernel, face: ShapeHandle, edge: ShapeHan
   if (!(span > 1e-6)) return null;
   const faceEdge = kernel.getSubShapes(face, 'edge').find(item => kernel.isSame(item, edge));
   if (!faceEdge) return null;
-  const tangent = vertices[1].map((value, i) => (value - vertices[0][i]) * (kernel.shapeOrientation(faceEdge) === 'forward' ? 1 : -1)) as Vec3;
+  const tangent = vertices[1].map((value, i) => (value - vertices[0][i]) * (kernel.shapeOrientation(faceEdge) === 'forward' ? 1 : -1)) as unknown as Vec3;
   const length = Math.hypot(...tangent);
-  return length > 1e-6 ? cross(normal, tangent).map(value => value / length) as Vec3 : null;
+  return length > 1e-6 ? cross(normal, tangent).map(value => value / length) as unknown as Vec3 : null;
 }
 
 function drivenHoleAt(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
