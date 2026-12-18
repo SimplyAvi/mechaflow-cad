@@ -16,7 +16,7 @@ import { printMaterial } from '../precision/printing';
 import { FDM_SHELL_MM } from '../precision/printedMaterial';
 import type { Units } from '../units/units';
 import { items, type LibraryItem } from './catalog';
-import { nutFor, washerFor } from './fasteners';
+import { nutFor, washerFor, widest } from './fasteners';
 import { holeSizes } from './holeSizes';
 import { acrossPlanes, designationOfKey, screwOfItemId, stripCapacityN, typeName } from './standards';
 import { planesOf, shearLoading, spansOf, type Span } from './shearPlanes';
@@ -102,9 +102,6 @@ function strengthOf(part: PartDocument, name: string): Strength | string {
   };
 }
 
-/** The widest section of a library part: a screw's head, a washer's outside, a nut's across flats. */
-const widest = (item: LibraryItem): number =>
-  item.geometry.kind === 'stack' ? Math.max(...item.geometry.sections.map(section => section.sizeMm)) : 0;
 const screwOfThread = (thread: string) => items.find(item => item.category === 'screw' && item.thread === thread);
 
 interface Contact {

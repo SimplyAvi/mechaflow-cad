@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import materials from '../../schema/materials.json';
 import {
-  isStandardPart, resolvePart, type AssemblyDocument, type AssemblyInstance, type MaterialReference, type PartDocument, type SystemNode,
+  isBought, isStandardPart, resolvePart, type AssemblyDocument, type AssemblyInstance, type MaterialReference, type PartDocument, type SystemNode,
 } from './documents';
 import { poseMatrix } from './mates';
 import { nodeInstances } from './nodeParts';
@@ -59,11 +59,12 @@ function calculatedWeight(part: PartDocument, rebuilt?: Rebuilt): Weight | null 
 }
 
 /** The weight of one part with the basis it rests on, or null when it is not known. A standard
- * part weighs what the version it pins publishes. A part you weighed counts that. Otherwise
+ * part weighs what the version it pins publishes, and a standard screw of your own what the library gives
+ * that screw. A part you weighed counts that. Otherwise
  * your own part needs a built solid and a material of known density. */
 export function partWeight(part: PartDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView): Weight | null {
-  if (isStandardPart(part)) {
-    const mass = itemFor(part, library)?.mass;
+  const mass = isBought(part) ? itemFor(part, library)?.mass : undefined;
+  if (isStandardPart(part) || (mass && part.measuredMassKg === undefined)) {
     return mass ? { kg: mass.g / 1000, basis: 'published', beside: null, infillPercent: null, steps: [] } : null;
   }
   const calculated = calculatedWeight(part, rebuilt);
@@ -81,7 +82,7 @@ export const partMassKg = (part: PartDocument, rebuilt?: Rebuilt, library: Libra
 /** Why a part has no mass yet: nothing to weigh it by, or a solid still being built. The
  * solid is also what says where the mass acts, so a part you weighed waits for it too. */
 export const massPending = (part: PartDocument, rebuilt?: Rebuilt): boolean =>
-  !isStandardPart(part) && (densityOf(part) !== null || part.measuredMassKg !== undefined) && Boolean(part.body) && !solidFeature(part, rebuilt);
+  !isStandardPart(part) && (densityOf(part) !== null || part.measuredMassKg !== undefined || Boolean(itemFor(part)?.mass)) && Boolean(part.body) && !solidFeature(part, rebuilt);
 
 /** Where a placed part's mass acts, in world millimetres: the middle of its volume.
  * A standard part's envelope is simplified, so this is an approximation for it. */
@@ -142,7 +143,7 @@ export function massRollUp(assembly: AssemblyDocument, rebuilt?: Rebuilt, librar
     const weight = part.body ? partWeight(part, rebuilt, library) : null;
     if (weight === null) {
       missing.push(instance.name);
-      if (isStandardPart(part)) unpublished.push(instance.name);
+      if (isBought(part)) unpublished.push(instance.name);
       continue;
     }
     moment.addScaledVector(partCenter(part, instance, rebuilt), weight.kg);

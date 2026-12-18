@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Keybo
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
-import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { isBought, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { graspWorld, gripperOf } from './grasp';
 import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partWeight } from './massProperties';
@@ -444,7 +444,7 @@ export function ComponentDetails({ modeling, documents, instanceId, onUsedBy }: 
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
       <div><dt>Weight</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
         weight ? <WeightValue weight={weight} units={system} />
-          : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+          : isBought(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
       {part.manufacturing && <div><dt>Process</dt><dd>{processes[part.manufacturing.process].name}</dd></div>}
     </dl>
     {weight && <p className="panel-note weight-note">{weightNote(weight, system)}</p>}
@@ -526,7 +526,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
   const mass = massRollUp(assembly, assembling.rebuilt, assembling.library);
   // A total that leaves out a part still being built would read as the answer.
   const waiting = mass.unbuilt.length ? building ? 'Building…' : 'Unknown' : null;
-  const standard = assembly.instances.filter(instance => isStandardPart(resolvePart(assembly, instance.reference))).length;
+  const standard = assembly.instances.filter(instance => isBought(resolvePart(assembly, instance.reference))).length;
   const weighed = standard - mass.unpublished.length;
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>

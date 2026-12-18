@@ -128,14 +128,14 @@ function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: H
   const [text, setText] = useState(check ? units.value('force', check.shearN) : '');
   const [asked, setAsked] = useState(Boolean(check?.shearN));
   // The walls the hole already drills say how many planes would cut the screw.
-  const counted = part && draft.id && modeling.finished ? shearPlanesAsDrawn(part, draft.id, () => ({ solid: modeling.finished!, revision: '' })) : 1;
+  const counted = part && draft.id && modeling.finished ? shearPlanesAsDrawn(part, draft.id, () => ({ solid: modeling.finished!, revision: '' })) : null;
   const planes = check?.planes ?? counted, through = check?.through ?? 'threads';
   const caution = planesCaution(check?.planes, counted, 'the hole as drawn');
   const capacity = shearPerPlaneN(standard, through);
   const read = text.trim() ? units.read('force', text, check?.shearN) : null;
   const load = read?.ok && read.value >= 0 && read.value <= 1e9 ? read.value : null;
   const keep = (patch: Partial<NonNullable<HoleDraft['check']>>) => editor.change({ check: { shearN: check?.shearN ?? 0, planes: check?.planes ?? null, through, ...patch } });
-  const acrossText = `${planes} shear ${planes === 1 ? 'plane' : 'planes'} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
+  const acrossText = planes === null ? '' : `${planes} shear ${planes === 1 ? 'plane' : 'planes'} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
 
   // Asked only when wanted: it opens itself where a load is already stated.
   return <details className="panel-shear" open={asked} onToggle={event => {
@@ -155,7 +155,7 @@ function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: H
     <div className="panel-pair">
       <label className="panel-field">Shear planes
         <select value={check?.planes ?? ''} onChange={event => keep({ planes: event.target.value ? Number(event.target.value) : null })}>
-          <option value="">As drawn ({counted})</option>
+          <option value="">{counted === null ? 'Counted once the hole is made' : `As drawn (${counted})`}</option>
           {[1, 2, 3, 4].map(count => <option key={count} value={count}>{count}</option>)}
         </select>
       </label>
@@ -169,6 +169,8 @@ function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: H
     {caution && <p className="panel-note">{caution}</p>}
     {capacity === undefined
       ? <p className="panel-note">No strength is published for this screw, so it is never called strong enough.</p>
+      : planes === null
+        ? <p className="panel-note">It takes {units.text('force', capacity)} for each shear plane. The planes are counted once the hole is made; choose a number to judge it now.</p>
       : load !== null && load > 0
         ? <p className={load * factor > capacity * planes ? 'panel-problem' : 'panel-note'} role="status">{shearSentence(units, load, capacity * planes, factor, acrossText)}</p>
         : <p className="panel-note">It takes {units.text('force', capacity * planes)} across {acrossText}. Estimated after EN 1993-1-8 from the grade's tensile strength.</p>}

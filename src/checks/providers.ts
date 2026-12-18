@@ -403,7 +403,6 @@ const holeShear: CheckProvider = {
       const drawn = shearPlanesAsDrawn(part, feature.id, rebuilt), planes = check.planes ?? drawn, through = check.through;
       const caution = planesCaution(check.planes, drawn, 'the hole as drawn');
       const perPlane = shearPerPlaneN(standard, through);
-      const across = `${plural(planes, 'shear plane')} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
       const base = {
         id: `hole-shear:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${screwName(standard)}`,
         needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
@@ -413,6 +412,8 @@ const holeShear: CheckProvider = {
       if (perPlane === undefined) {
         return [{ ...base, state: 'not-checked', why: `No strength is published for this screw, so it cannot be judged under ${units.text('force', check.shearN)}.`, fix: 'Choose a screw with a strength grade.' }];
       }
+      if (planes === null) return [{ ...base, state: 'not-checked', why: 'The hole is not built yet, so the planes that cut its screw are not counted.' }];
+      const across = `${plural(planes, 'shear plane')} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
       const fails = check.shearN * safetyFactor.value > perPlane * planes;
       return [{
         ...base, state: fails ? 'fail' : 'pass', ...caution && { caution },

@@ -3,7 +3,7 @@
  * See docs/fabrication.md. */
 
 import { editDocument } from '../precision/documentFile';
-import { isStandardPart, type CadDocument, type PartDocument, type PrintProcess } from '../precision/documents';
+import { isBought, type CadDocument, type PartDocument, type PrintProcess } from '../precision/documents';
 import { printProcesses, printsWith, setProcess } from '../precision/printing';
 import type { Charter } from '../workspace/charter';
 
@@ -101,7 +101,7 @@ export function statedInPurpose(charter: Charter): PrintingSaid | null {
 
 /** What the user has said about how this part is made, if anything. */
 export function chosenFor(part: PartDocument, charter: Charter | null | undefined, documents: CadDocument[]): ChosenProcess | null {
-  if (isStandardPart(part) || part.source.kind !== 'custom') return null;
+  if (isBought(part) || part.source.kind !== 'custom') return null;
   const found = (stated: PrintProcess, from: string): ChosenProcess | null => {
     const process = printingFor(part, stated);
     return process && { process, from };

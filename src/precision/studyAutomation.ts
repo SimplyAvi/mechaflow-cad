@@ -11,7 +11,7 @@ import { editDocument } from './documentFile';
 import {
   identity,
   type AssemblyDocument, type CadDocument, type FaceReference, type PartDocument, type Proposal, type Requirement,
-  type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget, isStandardPart,
+  type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget, isBought,
 } from './documents';
 import type { LibraryView } from '../library/view';
 import { massPending, partCenter, partMassKg, partWeight, type Weight } from './massProperties';
@@ -136,7 +136,7 @@ function weightBeyond(assembly: AssemblyDocument, members: string[], originMm: V
     if (massPending(part, rebuilt)) throw Error(`${instance.name} is still being built. Try again in a moment.`);
     const massKg = part.body ? partMassKg(part, rebuilt, library) : null;
     if (massKg === null) { result.missing.push(instance.name); continue; }
-    result.published ||= isStandardPart(part);
+    result.published ||= isBought(part);
     const center = partCenter(part, instance, rebuilt);
     const weight = new Vector3(0, 0, -massKg * STANDARD_GRAVITY);
     result.massKg += massKg;

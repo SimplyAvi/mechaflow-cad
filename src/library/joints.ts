@@ -19,7 +19,7 @@ import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
-  holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, stacks, upward, washerFor, withHoleDiameter,
+  canHold, holeGroup, holeKey, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, nutFor, screwOfLength, shankReaches, stacks, upward, washerFor, withHoleDiameter,
   type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
@@ -92,7 +92,10 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
     const here = (candidate: AssemblyInstance) => zAxis(candidate).dot(axis) ** 2 > 1 - 1e-6 && fromLine(at(candidate), head, axis) <= LINE_TOLERANCE_MM
       && Math.abs(at(candidate).sub(head).dot(axis)) <= item.lengthMm! + 30;
     const remembered = memory ? memory.hardware.flatMap(id => byId.get(id) ?? []) : placed.filter(entry => entry.instance.id !== instance.id && here(entry.instance));
-    const spans: { instanceId: string; ref: HoleRef }[] = memory ? memory.holes : (line?.spans ?? []).map(({ instanceId, ref }) => ({ instanceId, ref }));
+    const screw = screwOfItemId(item.itemId), above = head.dot(axis), up = zAxis(instance).dot(axis) > 0;
+    const spans: { instanceId: string; ref: HoleRef }[] = memory ? memory.holes : (line?.spans ?? [])
+      .filter(span => (!screw || canHold(screw, span)) && (up ? shankReaches(item.lengthMm!, span.low - above, span.high - above) : shankReaches(item.lengthMm!, above - span.high, above - span.low)))
+      .map(({ instanceId, ref }) => ({ instanceId, ref }));
     const holes = spans.flatMap(({ instanceId, ref }): JointHole[] => {
       const owner = assembly.instances.find(candidate => candidate.id === instanceId);
       const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(found => holeKey(found.ref) === holeKey(ref));
@@ -219,9 +222,9 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   const revised = new Map<string, { before: PartDocument; after: PartDocument }>();
   for (const joint of joints) {
     for (const found of joint.holes) {
-      // A hole made for a screw moves to the new size with it, keeping its fit.
+      // A hole made for a screw moves to the new size with it, keeping its fit. The length was the old screw's.
       const moved = found.standard && found.standard.thread !== designation
-        ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard) } : undefined;
+        ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard), lengthMm: null } : undefined;
       if (!moved && holeFor(thread, found.diameterMm) === found.role) continue;
       const owner = assembly.instances.find(item => item.id === found.instanceId)!;
       const before = resolvePart(assembly, owner.reference);

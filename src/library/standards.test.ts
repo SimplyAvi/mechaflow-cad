@@ -21,11 +21,13 @@ import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { add } from '../test/drawingParts';
 import { designNeeds } from '../sourcing/parts';
 import { METRIC } from '../units/units';
+import { massRollUp } from '../precision/massProperties';
+import { analysisRefusal } from '../precision/studies';
 import { itemById } from './catalog';
 import { proposeStandardParts, holesOf, shearPlanesAsDrawn } from './fasteners';
 import { bomCsv, billOfMaterials } from './bom';
 import { jointsOf, misfits, proposeThreadChange } from './joints';
-import { setDemand, setShearPlane, standardInstances } from './part';
+import { libraryPartDocument, setDemand, setShearPlane, standardInstances } from './part';
 import { proposeFastenerSizing } from './sizing';
 import { describeProposal } from '../precision/describeProposal';
 import { holeDiameterMm, screwItemId, stressAreaMm2 } from './standards';
@@ -267,6 +269,12 @@ describe('a U-hinge with a standard bolt through both ears', () => {
     expect(row(same, 'bolt:')!.caution).toBeUndefined();
   });
 
+  it('does not judge a hole by planes that are not built yet', () => {
+    const { part } = hinge({ ...M5, check: { shearN: 10_000, planes: null, through: 'threads' } });
+    const waiting = runChecks({ ...input(part, [{ part, instanceId: null }]), rebuilt: () => null }).checks.find(item => item.id.startsWith('hole-shear:'))!;
+    expect(waiting.state).toBe('not-checked');
+  });
+
   it('warns on a hole of its own part the same way', () => {
     const plate = outline('Plate', 'XY', [[0, 0], [30, 0], [30, 20], [0, 20]], 5);
     const part = screwHole(plate, [0, 0, 1], [15, 10, 5], { ...M5, check: { shearN: 5000, planes: 2, through: 'threads' } });
@@ -314,11 +322,12 @@ describe('screws the table lists beside metric coarse', () => {
     expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
   });
 
-  it('changes an inch joint to a metric one', () => {
-    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread: '1/4-20 UNC', grade: 'A574' }), rebuilt));
+  it('changes an inch joint to a metric one, without the inch length on the holes', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread: '1/4-20 UNC', grade: 'A574', lengthMm: 25.4 }), rebuilt));
     const changed = acceptAll(proposeThreadChange(assembly, [jointsOf(assembly, sharedView, rebuilt)[0].id], 'M6', sharedView, rebuilt));
     expect(jointsOf(changed, sharedView, rebuilt)[0]).toMatchObject({ thread: 'M6' });
     expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(changed.parts.flatMap(part => part.features).flatMap(feature => feature.kind === 'hole' ? [[feature.standard!.thread, feature.standard!.lengthMm]] : [])).toEqual([['M6x1', null], ['M6x1', null]]);
   });
 });
 
@@ -349,6 +358,45 @@ describe('a screw with no published strength', () => {
     expect(review.title).toMatch(/not checked, no published strength$/);
     expect(review.rationale.join(' ')).toMatch(/Not checked, no published strength: ST4\.2/);
     expect(review.changes).toHaveLength(1);
+  });
+});
+
+describe('what a screw does not hold', () => {
+  it('counts only the planes its shank crosses, with a short screw from each side of a clevis', () => {
+    const { part, y } = hinge(M5), inner = screwHole(outline('Tongue', 'XZ', [[4, 6], [16, 6], [16, 20], [4, 20]], 10), [1, 0, 0], [16, y, 14], { ...M5, fit: 'tapped' });
+    const screw = itemById('iso4762-m5x8-8.8')!, library = libraryPartDocument(screw.itemId);
+    // Each head sits on the outside of its ear, 8 mm of shank through the 4 mm ear and 4 mm into the tongue.
+    const turned = (id: string, x: number, turn: number) => ({ ...place(library, id), positionMm: [x, y, 14] as Vec3, rotationRad: [0, turn, 0] as Vec3 });
+    const assembly: AssemblyDocument = {
+      ...newAssembly('Two screws'), parts: [part, inner, library],
+      instances: [place(part, 'fork', true), place(inner, 'tongue'), turned('right', 20, Math.PI / 2), turned('left', 0, -Math.PI / 2)],
+    };
+    const joints = jointsOf(assembly, sharedView, rebuilt);
+    expect(joints.map(joint => [joint.id, joint.holes.map(hole => hole.instanceId).sort()])).toEqual([['right', ['fork', 'tongue']], ['left', ['fork', 'tongue']]]);
+    // 5 kN with the factor of 2 is over the 6.8 kN of one plane, though two planes would carry it.
+    for (const id of ['right', 'left']) {
+      const loaded = setDemand(assembly, id, { shearN: 5000, safetyFactor: 2 });
+      expect(row(loaded, `rating:${id}`)).toMatchObject({ state: 'fail' });
+      expect(row(setShearPlane(loaded, id, { count: 2, through: 'threads' }), `rating:${id}`)!.caution).toBe('Set to 2 shear planes; the joint shows 1.');
+    }
+  });
+
+  it('leaves an access hole in a cover out of the joint under it', () => {
+    const plates = stacked(M5), blank = outline('Cover', 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 5);
+    const top = evaluate(blank).solid!.faces.find(face => face.normal?.[2] === 1)!;
+    const cover = add(blank, 'hole', { face: top.ref, at: [10, 10], diameterMm: 12, depthMm: null });
+    const covered = { ...plates, parts: [...plates.parts, cover], instances: [...plates.instances, { ...place(cover, 'cover'), positionMm: [0, 0, 10] as Vec3 }] };
+    const placed = acceptAll(proposeStandardParts(covered, rebuilt));
+    const forgotten = { ...placed, instances: placed.instances.map(instance => ({ ...instance, metadata: {} })) };
+    for (const assembly of [placed, forgotten]) {
+      const [joint] = jointsOf(assembly, sharedView, rebuilt);
+      expect(joint.holes.map(hole => hole.instanceId)).toEqual(['base', 'top']);
+      // The washer lies on the plate under the cover, 10 mm up, not over the opening at 15 mm.
+      expect(joint.washers[0].instance.positionMm[2]).toBe(10);
+      expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+      const changed = acceptAll(proposeThreadChange(assembly, [joint.id], 'M6', sharedView, rebuilt));
+      expect(changed.parts.find(part => part.name === 'Cover')!.features.at(-1)).toMatchObject({ diameterMm: 12 });
+    }
   });
 });
 
@@ -385,6 +433,11 @@ describe('a screw modeled as its own part, placed in an assembly', () => {
     expect(bom.lines[0]).toMatchObject({ kind: 'standard', made: null });
     expect(bomCsv(bom).split('\r\n')[1]).toContain(',buy,');
     expect(standardInstances(assembly).map(entry => entry.item?.itemId)).toEqual(['iso4762-m5x16-8.8']);
+    // The library's mass of an M5 × 16, as for the same screw placed from it.
+    expect(massRollUp(assembly, rebuilt)).toMatchObject({ missing: [], counted: 1 });
+    expect(massRollUp(assembly, rebuilt).massKg).toBeCloseTo(0.00345, 9);
+    expect(massRollUp(assembly, () => null).unbuilt).toEqual([screw.name]);
+    expect(analysisRefusal(screw)).toMatch(/not analyzed/);
     expect(designNeeds(assembly, [])).toMatchObject({ custom: [], standard: [{ quantity: 1 }] });
   });
 });

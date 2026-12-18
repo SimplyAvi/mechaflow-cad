@@ -14,9 +14,9 @@ import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import { componentBounds } from '../precision/useAssembly';
 import { items, type LibraryItem } from './catalog';
-import { holesOf } from './fasteners';
+import { canHold, holesOf, shankReaches } from './fasteners';
 import { shearLoadings } from './shearPlanes';
-import { acrossPlanes, type ShearLoading } from './standards';
+import { acrossPlanes, screwOfItemId, type ShearLoading } from './standards';
 import { checkSelection, checkText, DEFAULT_SAFETY_FACTOR, type Check } from './selection';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from './loadMark';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -65,6 +65,7 @@ function hostOf(assembly: AssemblyDocument, instanceId: string, structural: Set<
  * through, and a bought part such as a motor whose unmodeled thread its tip reaches. */
 function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryItem }, structural: Placed[], host: string | undefined, rebuilt?: Rebuilt): string[] {
   const head = at(screw.instance), axis = axisOf(screw.instance), length = screw.item.lengthMm!;
+  const reference = screwOfItemId(screw.item.itemId);
   const tip = head.clone().addScaledVector(axis, 0.5 - length);
   const members = new Set(host ? [host] : []);
   for (const { instance, item } of structural) {
@@ -72,12 +73,13 @@ function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryIt
     const matrix = poseMatrix(instance);
     const threaded = item && componentBounds(assembly, instance.id, rebuilt).expandByScalar(1e-6).containsPoint(tip);
     const passes = holesOf(part, rebuilt).some(hole => {
+      if (reference && !canHold(reference, hole)) return false;
       const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
         .map(point => point.applyMatrix4(matrix));
       if (fromLine(ends[0], head, axis) > LINE_TOLERANCE_MM || fromLine(ends[1], head, axis) > LINE_TOLERANCE_MM) return false;
       // Along the axis, measured from under the head: the shank runs from -length to 0.
       const [low, high] = ends.map(point => point.sub(head).dot(axis)).sort((a, b) => a - b);
-      return high > -length + 1e-6 && low < 1e-6;
+      return shankReaches(length, low, high);
     });
     if (passes || threaded) members.add(instance.id);
   }

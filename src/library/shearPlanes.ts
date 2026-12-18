@@ -5,12 +5,13 @@ import { resolvePart, type AssemblyDocument, type AssemblyInstance } from '../pr
 import { poseMatrix } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf } from './fasteners';
+import { holeKey, holesOf, shankReaches } from './fasteners';
 import { jointsOf, type Joint } from './joints';
 import { acrossPlanes, type ShearLoading } from './standards';
 import type { LibraryView } from './view';
 
-/** Where each hole of a joint lies along its screw, measured from under the head: the shank runs from -length to 0. */
+/** Where each hole of a joint the shank goes into lies along its screw, measured from under the head: the shank runs
+ * from -length to 0. */
 export function spansOf(assembly: AssemblyDocument, joint: Joint, rebuilt: Rebuilt | undefined) {
   const head = new Vector3(...joint.screw.positionMm), axis = new Vector3(0, 0, 1).applyEuler(new Euler(...joint.screw.rotationRad, 'XYZ'));
   return joint.holes.flatMap(found => {
@@ -21,7 +22,8 @@ export function spansOf(assembly: AssemblyDocument, joint: Joint, rebuilt: Rebui
     const matrix = poseMatrix(owner);
     const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
       .map(point => point.applyMatrix4(matrix).sub(head).dot(axis));
-    return [{ owner, part, hole, role: found.role, low: Math.min(...ends), high: Math.max(...ends) }];
+    const low = Math.min(...ends), high = Math.max(...ends);
+    return shankReaches(joint.item.lengthMm!, low, high) ? [{ owner, part, hole, role: found.role, low, high }] : [];
   });
 }
 export type Span = ReturnType<typeof spansOf>[number];
@@ -36,8 +38,8 @@ export function planesOf(spans: Span[]): number {
 export const planesInJoint = (assembly: AssemblyDocument, joint: Joint, rebuilt: Rebuilt | undefined): number => planesOf(spansOf(assembly, joint, rebuilt));
 
 /** What to read before trusting a count set higher than what is drawn, or nothing. */
-export const planesCaution = (stated: number | null | undefined, shown: number, where = 'the joint'): string | undefined =>
-  stated && stated > shown ? `Set to ${stated} shear planes; ${where} shows ${shown}.` : undefined;
+export const planesCaution = (stated: number | null | undefined, shown: number | null, where = 'the joint'): string | undefined =>
+  stated && shown !== null && stated > shown ? `Set to ${stated} shear planes; ${where} shows ${shown}.` : undefined;
 
 /** The planes a placed screw is judged across: as the designer says, or as its joint shows. */
 export function shearLoading(instance: AssemblyInstance, shown: number): ShearLoading {

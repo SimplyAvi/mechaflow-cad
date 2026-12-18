@@ -18,7 +18,7 @@ import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
 import {
-  designationOfKey, fitLabels, followsStandard, isThreadedFit, referenceFor, lengthsOf, lengthText, nutItemId, screwItemId, seriesOf, threadKey, washerItemId,
+  designationOfKey, fitLabels, followsStandard, isThreadedFit, referenceFor, lengthsOf, lengthText, nutItemId, screwDims, screwItemId, seriesOf, threadKey, washerItemId,
 } from './standards';
 import { itemFor } from './view';
 
@@ -105,8 +105,8 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
 }
 
 /** How many planes would cut a screw through this hole, as its own part draws it. A hole through two
- * walls, such as the ears of a U-shaped bracket, holds another part between them: two planes. */
-export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): number {
+ * walls, such as the ears of a U-shaped bracket, holds another part between them: two planes. Null until it is built. */
+export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): number | null {
   const along = new Map<string, number>();
   // A pattern's copies are other holes; walls on one line are one hole crossed more than once.
   for (const { from, axis } of wallsOf(part, holeId, rebuilt)) {
@@ -114,7 +114,7 @@ export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: 
     const line = [...axis, ...from.map((value, i) => value - depth * axis[i])].map(value => value.toFixed(2)).join();
     along.set(line, (along.get(line) ?? 0) + 1);
   }
-  return Math.max(1, ...[...along.values()].map(walls => 2 * (walls - 1)));
+  return along.size === 0 ? null : Math.max(1, ...[...along.values()].map(walls => 2 * (walls - 1)));
 }
 
 /** The holes of a part a screw or pin can be read against. Those of its first extrusion, and
@@ -238,6 +238,23 @@ export function withHoleDiameter(part: PartDocument, ref: HoleRef, diameterMm: n
 }
 
 /* Fasteners for an assembly */
+
+/** The widest section of a library part: a screw's head, a washer's outside, a nut's across flats. */
+export const widest = (item: LibraryItem): number =>
+  item.geometry.kind === 'stack' ? Math.max(...item.geometry.sections.map(section => section.sizeMm)) : 0;
+type ScrewSize = Pick<ScrewReference, 'type' | 'thread'>;
+const withoutWasher = (type: ScrewReference['type']): boolean => type === 'set' || type === 'self-tapping';
+/** Whether a screw can hold the part this hole is in. An opening that names no screw and is as wide as the
+ * head and its washer gives neither anything to press on: it only lets something through. */
+export function canHold(screw: ScrewSize, hole: { diameterMm: number; standard?: HoleStandard }): boolean {
+  if (hole.standard) return true;
+  const { headMm, diameterMm } = screwDims(screw), washerId = withoutWasher(screw.type) ? undefined : washerItemId(screw.thread);
+  const washer = washerId ? itemById(washerId) : undefined;
+  return hole.diameterMm < Math.max(headMm, diameterMm, washer ? widest(washer) : 0);
+}
+const REACH_MM = 0.01;
+/** Whether the shank, from `-lengthMm` to 0 under the head, goes into a hole lying from `low` to `high` along it. */
+export const shankReaches = (lengthMm: number, low: number, high: number): boolean => high > -lengthMm + REACH_MM && low < -REACH_MM;
 
 /** Holes on one line through the assembly, measured along `direction`. */
 export interface Stack { direction: Vector3; foot: Vector3; spans: { low: number; high: number; diameterMm: number; instanceId: string; ref: HoleRef; standard?: HoleStandard }[] }
@@ -381,8 +398,8 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const { type, thread: designation, grade, lengthMm: stated } = asked.standard!;
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const threaded = (span: Span) => span.standard ? isThreadedFit(span.standard.fit) : span.diameterMm < screwMm - 1e-6;
-  const set = type === 'set', plain = set || type === 'self-tapping';
-  const clearance = line.spans.filter(span => !threaded(span) && span.diameterMm >= screwMm - 1e-6);
+  const set = type === 'set', plain = withoutWasher(type);
+  const clearance = line.spans.filter(span => !threaded(span) && span.diameterMm >= screwMm - 1e-6 && canHold({ type, thread: designation }, span));
   const taps = line.spans.filter(threaded);
   const tap = set || !clearance.length ? taps[0] : taps.find(outside(clearance));
   // A set screw works in its thread alone; every other screw has something to clamp.

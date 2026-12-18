@@ -286,6 +286,27 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(screen.getByLabelText('Screw size')).toHaveValue('M5');
   });
 
+  it('counts the shear planes of a hole only once it is made', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fireEvent.change(screen.getByLabelText('Screw size'), { target: { value: 'M5' } });
+    fireEvent.click(screen.getByText('Will the screw shear off?'));
+    fill('Load across the screw (N)', '8000');
+    const planes = () => screen.getByLabelText<HTMLSelectElement>('Shear planes');
+    expect(planes().selectedOptions[0]).toHaveTextContent('Counted once the hole is made');
+    expect(screen.queryByText(/will shear off:/)).not.toBeInTheDocument();
+    fireEvent.change(planes(), { target: { value: '2' } });
+    expect(screen.getByText(/across 2 shear planes through the thread/)).toBeVisible();
+    expect(screen.queryByText(/^Set to 2 shear planes/)).not.toBeInTheDocument();
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(await screen.findByText('Set to 2 shear planes; the hole as drawn shows 1.')).toBeInTheDocument();
+    expect(planes().options[0]).toHaveTextContent('As drawn (1)');
+  });
+
   it('keeps the metric screw a hole is for while the sizes are shown in inches', async () => {
     await workspace();
     plate();
