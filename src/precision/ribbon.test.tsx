@@ -67,6 +67,17 @@ describe('icon ribbon', () => {
     expect(group('Edit').getAllByRole('button').map(item => item.textContent)).toEqual(['Undo', 'Redo']);
   });
 
+  it('opens the Sketch tab for a sketch even after another tab was picked by hand', async () => {
+    await open();
+    press('New part');
+    fireEvent.click(commands().getByRole('tab', { name: 'Features' }));
+    // The viewport's card for an empty part offers the sketch, whatever tab is open.
+    fireEvent.click(screen.getByRole('button', { name: 'New sketch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'XY' }));
+    expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveAttribute('aria-selected', 'true');
+    expect(button('Finish sketch')).toBeVisible();
+  });
+
   it('shows the labels of the icon-only tools when asked in Help, and remembers it', async () => {
     await open();
     const app = () => document.querySelector('.precision-app')!;

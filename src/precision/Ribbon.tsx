@@ -82,7 +82,8 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   const tabs = (assembly ? ['assembly', 'analyze'] as Tab[] : ['features', 'sketch', 'analyze'] as Tab[]).filter(name => groupsOf(name).length);
   // The tab holding the next step: a part with nothing in it yet starts with a sketch.
   const next: Tab = sketching ? 'sketch' : assembly ? 'assembly' : part && !part.features.length && !part.body ? 'sketch' : 'features';
-  const context = `${document?.id ?? ''} ${next}`;
+  // A tab picked by hand holds until the document, the next step or sketching changes.
+  const context = `${document?.id ?? ''} ${sketching} ${next}`;
   const [chosen, setChosen] = useState<{ context: string; tab: Tab } | null>(null);
   if (chosen && chosen.context !== context) setChosen(null);
   const wanted = chosen?.context === context ? chosen.tab : next;
