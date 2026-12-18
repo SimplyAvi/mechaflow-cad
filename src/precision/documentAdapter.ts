@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { newPart, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from './documents';
 import { mateExplosion, poseMatrix } from './mates';
 import type { SolidPart, Vec3 } from './model';
-import { baseFeature, needsKernel, solidExtent, solidFeature, type Rebuilt } from './partSolid';
+import { needsKernel, partExtent, solidFeature, type Rebuilt } from './partSolid';
 
 export { needsKernel, type Rebuilt };
 
@@ -41,7 +41,7 @@ export function documentSolids(document: CadDocument, rebuilt: Rebuilt = () => n
 }
 
 function explodeByMates(assembly: AssemblyDocument): Vec3[] {
-  const extents = assembly.instances.map(instance => solidExtent(baseFeature(resolvePart(assembly, instance.reference))!));
+  const extents = assembly.instances.map(instance => partExtent(resolvePart(assembly, instance.reference))!);
   const centers = new Map(assembly.instances.map((instance, i) => {
     const { min, max } = extents[i];
     const middle = new Vector3(...min).add(new Vector3(...max)).multiplyScalar(0.5);

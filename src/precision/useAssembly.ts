@@ -19,7 +19,7 @@ import {
 import type { Subject } from './relations';
 import type { Vec3 } from './model';
 import { followPart, newerParts } from './nodeParts';
-import { baseFeature, solidExtent, solidFeature, type Rebuilt } from './partSolid';
+import { partExtent, type Rebuilt } from './partSolid';
 import type { Documents } from './useDocuments';
 import { pruneWiring } from './wiring';
 
@@ -27,7 +27,7 @@ import { pruneWiring } from './wiring';
 export function componentBounds(assembly: AssemblyDocument, instanceId: string, rebuilt?: Rebuilt): Box3 {
   const instance = assembly.instances.find(item => item.id === instanceId)!;
   const part = partOf(assembly, instanceId);
-  const { min, max } = solidExtent((solidFeature(part, rebuilt) ?? baseFeature(part))!);
+  const { min, max } = partExtent(part, rebuilt)!;
   return new Box3(new Vector3(...min), new Vector3(...max)).applyMatrix4(poseMatrix(instance));
 }
 
@@ -36,7 +36,7 @@ export function componentBounds(assembly: AssemblyDocument, instanceId: string, 
 export function componentSpanAlong(assembly: AssemblyDocument, instanceId: string, direction: Vector3, rebuilt?: Rebuilt): [number, number] {
   const instance = assembly.instances.find(item => item.id === instanceId)!;
   const part = partOf(assembly, instanceId);
-  const { min, max } = solidExtent((solidFeature(part, rebuilt) ?? baseFeature(part))!);
+  const { min, max } = partExtent(part, rebuilt)!;
   const pose = poseMatrix(instance);
   const along = [0, 1].flatMap(x => [0, 1].flatMap(y => [0, 1].map(z =>
     new Vector3(x ? max[0] : min[0], y ? max[1] : min[1], z ? max[2] : min[2]).applyMatrix4(pose).dot(direction))));
@@ -45,7 +45,7 @@ export function componentSpanAlong(assembly: AssemblyDocument, instanceId: strin
 
 /** A component's own size in millimetres, the sides of its solid's box. It does not change as the component is turned or carried. */
 export function componentSize(assembly: AssemblyDocument, instanceId: string, rebuilt?: Rebuilt): Vec3 {
-  const { min, max } = solidExtent((solidFeature(partOf(assembly, instanceId), rebuilt) ?? baseFeature(partOf(assembly, instanceId)))!);
+  const { min, max } = partExtent(partOf(assembly, instanceId), rebuilt)!;
   return [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
 }
 
@@ -71,7 +71,7 @@ function snapPlan(assembly: AssemblyDocument, moving: Target, base: Target, { tr
 /** Insert beside what is already there. The first component is grounded. `nodeId` is the
  * tree node being placed, when the request came from one. */
 export function insertComponent(assembly: AssemblyDocument, part: PartDocument, nodeId?: string): { assembly: AssemblyDocument; instanceId: string } {
-  const extent = solidExtent(baseFeature(part)!);
+  const extent = partExtent(part)!;
   const occupied = assembly.instances.reduce((box, instance) => box.union(componentBounds(assembly, instance.id)), new Box3());
   const position: Vec3 = occupied.isEmpty() ? [0, 0, 0] : [Math.round((occupied.max.x + INSERT_GAP_MM - extent.min[0]) * 1000) / 1000, 0, 0];
   // A standard node's component takes the node's id, so choosing a library part later swaps it.

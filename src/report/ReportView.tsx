@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { kernelPart, type KernelEvaluation, type KernelPart } from '../kernel/types';
-import { isPrintSetup, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
+import { isPrintSetup, isSwept, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
 import type { ProjectDirectory } from '../precision/projectDirectory';
 import { useShops } from '../shops/useShops';
 import { registryFor } from '../analysis/registry';
@@ -26,7 +26,7 @@ export function acceptedFacts(charter: Charter | null | undefined): { accepted: 
 function studiedParts(documents: CadDocument[]): PartDocument[] {
   return documents.flatMap(document => studiesOf(document).flatMap(study => {
     const part = subjectOf(document, study.instanceId)?.part;
-    return part?.features.some(feature => feature.kind === 'extrude') ? [part] : [];
+    return part?.features.some(isSwept) ? [part] : [];
   }));
 }
 
@@ -35,7 +35,7 @@ const cell = (value: Cell) => typeof value === 'string' ? value : <a href={value
 /** Parts set up for printing, whose size only their solid tells. */
 function printedParts(documents: CadDocument[]): PartDocument[] {
   return documents.flatMap(document => document.kind === 'part' ? [document] : document.parts)
-    .filter(part => isPrintSetup(part.manufacturing) && part.features.some(feature => feature.kind === 'extrude'));
+    .filter(part => isPrintSetup(part.manufacturing) && part.features.some(isSwept));
 }
 
 /** Placed parts of an analyzed design whose volume only the kernel knows. */

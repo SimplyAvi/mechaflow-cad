@@ -136,7 +136,7 @@ export function threadsFitting(joint: Joint): string[] {
 
 /** The hole callouts a part's drawing carries, as the sheet writes them. */
 export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[] {
-  const extrude = part.features.find(item => item.kind === 'extrude');
+  const extrude = part.features.find(item => item.kind === 'extrude' && item.id === part.body?.featureId);
   const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
   const groups = new Map<string, { hole: Hole; count: number }>();
   for (const hole of holesOf(part)) {

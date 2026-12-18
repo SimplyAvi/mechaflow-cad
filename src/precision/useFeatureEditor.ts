@@ -4,7 +4,7 @@ import type { AuthoringUnit } from '../types';
 import type { EdgeReference, PartDocument } from './documents';
 import { draftOf, earlier, featureFrom, pickedEdge, pickedFace, verbsFor, type AuthoredFeature, type DraftPatch, type FeatureDraft, type OpenKind } from './featureDraft';
 import type { PlaneFrame, Vec3 } from './model';
-import { putModifier, removeModifier } from './partAuthoring';
+import { putBoss, putModifier, removeFeature } from './partAuthoring';
 import type { Documents } from './useDocuments';
 import type { Kernel } from './useKernel';
 
@@ -38,13 +38,47 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     setProblem('');
   };
 
-  const close = () => { setDraft(null); setProblem(''); setChecking(false); };
+  // A kernel answer is only good while the panel that asked is still the one open.
+  const asked = useRef(0);
+  const close = () => { asked.current++; setDraft(null); setProblem(''); setChecking(false); };
+
+  /** Apply `candidate` once the kernel has built it up to the feature being made. */
+  const commit = async (kernel: Kernel, candidate: PartDocument, featureId: string, label: string, done: string): Promise<boolean> => {
+    const asking = ++asked.current;
+    const stale = () => asking !== asked.current || latest.current.part !== part;
+    try {
+      setChecking(true);
+      setProblem('');
+      const { failure } = await kernel.check(kernelPart(candidate));
+      if (stale()) return false;
+      const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
+      if (failure && failedAt <= candidate.features.findIndex(item => item.id === featureId)) {
+        setProblem(failure.message);
+        setChecking(false);
+        return false;
+      }
+      latest.current.documents.apply(candidate, label, failure ? `${done.replace(/ Save the part to keep it\.$/, '')} ${candidate.features[failedAt].name} no longer rebuilds.` : done);
+      close();
+      return true;
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+      setChecking(false);
+      return false;
+    }
+  };
 
   return {
-    draft, problem, checking, change, close,
+    draft, problem, checking, change, close, commit,
     setProblem,
+    openRevolve(next: Extract<FeatureDraft, { kind: 'revolve' }>) {
+      asked.current++;
+      setDraft(next);
+      setProblem('');
+      setChecking(false);
+    },
     open(kind: OpenKind, featureId: string | null = null, selected?: string) {
       if (!part) return;
+      asked.current++;
       const feature = part.features.find((item): item is AuthoredFeature => item.id === featureId);
       setDraft(draftOf(kind, part, feature, units, selected));
       setProblem('');
@@ -73,24 +107,10 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       if (!part || !draft || checking) return null;
       try {
         const feature = featureFrom(draft, part, units, frames);
-        const candidate = putModifier(part, feature);
-        setChecking(true);
-        setProblem('');
-        const { failure } = await kernel.check(kernelPart(candidate));
-        // The answer is only good for the part and the panel it was asked about.
-        if (latest.current.part !== part || !latest.current.draft) return null;
-        const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
-        if (failure && failedAt <= candidate.features.findIndex(item => item.id === feature.id)) {
-          setProblem(failure.message);
-          setChecking(false);
-          return null;
-        }
+        const candidate = feature.kind === 'revolve' ? putBoss(part, feature) : putModifier(part, feature);
         const done = draft.id ? `${feature.name} updated` : verbsFor(draft).done;
-        latest.current.documents.apply(candidate, draft.id ? `Edit ${feature.name}` : verbsFor(draft).title, failure
-          ? `${done}. ${candidate.features[failedAt].name} no longer rebuilds.`
-          : `${done}. Save the part to keep it.`);
-        close();
-        return feature.id;
+        const applied = await commit(kernel, candidate, feature.id, draft.id ? `Edit ${feature.name}` : verbsFor(draft).title, `${done}. Save the part to keep it.`);
+        return applied ? feature.id : null;
       } catch (cause) {
         setProblem(cause instanceof Error ? cause.message : String(cause));
         setChecking(false);
@@ -101,7 +121,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       if (!part) return false;
       try {
         const name = part.features.find(item => item.id === featureId)?.name ?? 'Feature';
-        documents.apply(removeModifier(part, featureId), `Remove ${name}`, `${name} removed.`);
+        documents.apply(removeFeature(part, featureId), `Remove ${name}`, `${name} removed.`);
         close();
         return true;
       } catch (cause) {

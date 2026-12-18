@@ -7,7 +7,7 @@ import { holesOf } from '../library/fasteners';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type ModifierFeature, type PartDocument, type PatternLayout, type PlaneDefinition } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
-import { extrudeSketch, featureName, putModifier, removeModifier, sketchOf } from '../precision/partAuthoring';
+import { extrudeSketch, featureName, putModifier, removeFeature, sketchOf } from '../precision/partAuthoring';
 import { addPoint, finishSketch, newDraft, newSketch, type DrawTool, type PolygonShape } from '../precision/sketchDraft';
 import { toolCount } from '../precision/patterns';
 import { normalFrame } from '../precision/planes';
@@ -119,8 +119,8 @@ describe('planes of the user’s own', () => {
     expect(evaluate(plane(part, { kind: 'offset', from: { kind: 'face', face: wall }, offsetMm: 1 })).failure?.message).toBe('A plane is offset from a flat face.');
     const raised = plane(part, { kind: 'offset', from: { kind: 'plane', planeId: datum(part, 'XY') }, offsetMm: 20 });
     const sketched = finishSketch(raised, drawn('plane', [[0, 0], [5, 5]], 'rectangle').sketch);
-    expect(() => removeModifier(sketched, 'plane')).toThrow(/Remove .* first: it is built on Plane 1/);
-    expect(removeModifier(raised, 'plane').features).toEqual(part.features);
+    expect(() => removeFeature(sketched, 'plane')).toThrow(/Remove .* first: it is built on Plane 1/);
+    expect(removeFeature(raised, 'plane').features).toEqual(part.features);
   });
 
   it('finds the holes and caps of a part extruded from a plane of its own', () => {
@@ -207,8 +207,8 @@ describe('mirrors and patterns', () => {
   it('refuses a copy that removes nothing, and keeps what is copied', () => {
     const made = pattern(drilled(), { kind: 'linear', along: 'x', spacingMm: 50, count: 3 });
     expect(evaluate(made).failure).toEqual({ featureId: 'pattern', message: 'Copy 2 removes nothing: it lands off the solid or on material already removed. Change the spacing, angle or count.' });
-    expect(() => removeModifier(made, 'hole')).toThrow('Remove Linear pattern 1 first');
-    expect(removeModifier(made, 'pattern').features.map(item => item.id)).not.toContain('pattern');
+    expect(() => removeFeature(made, 'hole')).toThrow('Remove Linear pattern 1 first');
+    expect(removeFeature(made, 'pattern').features.map(item => item.id)).not.toContain('pattern');
   });
 });
 
@@ -274,7 +274,7 @@ describe('cosmetic threads', () => {
     const sketched = finishSketch(made, drawn(datum(made, 'XY'), [[0, 0], [20, 20]], 'rectangle').sketch);
     const cut = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
     expect(solidOf(cut).threads).toEqual([]);
-    expect(() => removeModifier(made, 'hole')).toThrow('Remove Thread 1 first');
+    expect(() => removeFeature(made, 'hole')).toThrow('Remove Thread 1 first');
   });
 });
 

@@ -3,7 +3,8 @@ import { typedLength } from '../units/typedLength';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { clearanceThread, holeSizes, tappingThread } from '../library/holeSizes';
-import { isModifier } from './documents';
+import { isModifier, isSwept } from './documents';
+import { isRemovable } from './partAuthoring';
 import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
@@ -113,13 +114,33 @@ function EdgeFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
   </>;
 }
 
+function RevolveFields({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'revolve' }> }) {
+  const { editor, revolving, editSketchOf } = modeling;
+  if (revolving && !revolving.choices.length) return <>
+    <p className="panel-problem" role="alert">No line in {revolving.sketch.name} can be turned about: the profile is on both sides of each. Draw a centerline beside it.</p>
+    <div className="panel-actions"><button type="button" onClick={() => editSketchOf(revolving.sketch.id)}>Edit {revolving.sketch.name}</button></div>
+  </>;
+  const chosen = revolving?.choices.some(choice => choice.id === draft.axisId) ? draft.axisId : '';
+  return <>
+    <label className="panel-field">Axis
+      <select value={chosen} onChange={event => editor.change({ axisId: event.target.value })}>
+        <option value="" disabled>Choose a line</option>
+        {revolving?.choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
+      </select>
+    </label>
+    <Field label="Angle (°)" value={draft.angle} onChange={angle => editor.change({ angle })} />
+    <p className="panel-note">Drag the handle in the view to set the angle, or click a line there to turn about it.</p>
+  </>;
+}
+
 export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Modeling; onClose: () => void; onDone: () => void }) {
   const { editor, topology, kernelError, retryKernel, submitFeature, part, document } = modeling;
   const draft = editor.draft!;
   const verbs = verbsFor(draft);
   const existing = part?.features.find(feature => feature.id === draft.id);
-  // A cut needs no faces, and a plane can be placed before there is any solid.
-  const needsTopology = draft.kind !== 'cut' && !(draft.kind === 'plane' && !part?.body);
+  // A cut and a revolve need no faces, and a plane can be placed before there is any solid.
+  const needsTopology = draft.kind !== 'cut' && draft.kind !== 'revolve' && !(draft.kind === 'plane' && !part?.body);
+  const noAxis = draft.kind === 'revolve' && modeling.revolving !== null && !modeling.revolving.choices.length;
   const form = useRef<HTMLFormElement>(null);
   const ready = !needsTopology || Boolean(topology);
   // Opening a feature takes the keyboard to its first control, once there is one.
@@ -135,9 +156,10 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
     fields = !kernelError && <p role="status" aria-busy="true">Starting the geometry kernel…</p>;
   } else if (draft.kind === 'cut') {
     const sketch = part!.features.find(feature => feature.id === (existing?.kind === 'cut' ? existing.sketchId : modeling.openSketch?.id));
-    const reversed = draft.reversed ?? cutsBackward(part!, sketch?.kind === 'sketch' ? modeling.frames.get(sketch.planeId) : undefined);
+    const reversed = draft.reversed ?? cutsBackward(part!, sketch, modeling.frames);
     fields = <Depth modeling={modeling} draft={draft} from={`Measured from the ${planeText(part!, draft, modeling.openSketch?.id)}.`} reversed={reversed} />;
-  } else if (draft.kind === 'hole') fields = <HoleFields modeling={modeling} draft={draft} />;
+  } else if (draft.kind === 'revolve') fields = <RevolveFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'hole') fields = <HoleFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'plane') fields = <PlaneFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'pattern') fields = <PatternFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'thread') fields = <ThreadFields modeling={modeling} draft={draft} />;
@@ -157,7 +179,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
       {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
       <div className="panel-actions">
         <button type="button" onClick={onClose}>Cancel</button>
-        <button type="submit" className="is-primary" disabled={editor.checking || (needsTopology && !topology)} aria-busy={editor.checking}>
+        <button type="submit" className="is-primary" disabled={editor.checking || noAxis || (needsTopology && !topology)} aria-busy={editor.checking}>
           {editor.checking ? 'Checking…' : existing ? 'Apply' : verbs.create}
         </button>
       </div>
@@ -167,8 +189,8 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
 
 /** A feature picked in the tree: what it is, and why it failed. */
 export function FeatureSummary({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
-  const { feature, units, failure, editor, openFeature, removeFeature, select, startSketch, frames } = modeling;
-  if (!feature || !(isModifier(feature) || feature.kind === 'plane')) return null;
+  const { part, feature, units, failure, editor, openFeature, editDepth, removeFeature, select, startSketch, frames } = modeling;
+  if (!part || !feature || !(isModifier(feature) || isSwept(feature) || feature.kind === 'plane')) return null;
   return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected feature">
     <div className="panel-heading">
       <h2>{feature.name}</h2>
@@ -181,8 +203,8 @@ export function FeatureSummary({ modeling, onDone }: { modeling: Modeling; onDon
     {failure?.featureId === feature.id && <p className="panel-problem" role="alert">{failure.message} Features after this one are not built.</p>}
     {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
     <div className="panel-actions">
-      <button type="button" onClick={() => { removeFeature(feature.id); onDone(); }}>Remove</button>
-      <button type="button" className="is-primary" onClick={() => openFeature(feature.kind, feature.id)}>Edit</button>
+      {isRemovable(part, feature) && <button type="button" onClick={() => { removeFeature(feature.id); onDone(); }}>Remove</button>}
+      <button type="button" className="is-primary" onClick={() => feature.kind === 'extrude' ? editDepth(feature.id) : openFeature(feature.kind, feature.id)}>Edit</button>
     </div>
   </section>;
 }

@@ -73,7 +73,7 @@ export interface KernelEvaluation {
   solid: KernelSolid | null;
   /** The first feature that could not be rebuilt. Later features were not applied. */
   failure: { featureId: string; message: string } | null;
-  /** Where each plane feature sits, by its id. */
+  /** Where each plane feature and each sketch on a face sits, by its id. */
   planes: Record<string, PlaneFrame>;
   /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
   brep?: string;

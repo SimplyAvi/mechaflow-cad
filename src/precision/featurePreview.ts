@@ -8,7 +8,7 @@ import { copiedWith, featureFrom, straightDirection, type FeatureDraft, type Pat
 import type { PlaneFrame, Vec3 } from './model';
 import { patternTransforms, transformPoint } from './patterns';
 import { partMiddle } from './partSolid';
-import { framePoint, normalFrame, offsetFrame, pointsFrame, squareOver } from './planes';
+import { framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame, squareOver } from './planes';
 import { threadLines, threadOn, threadSize } from './threads';
 import { noHighlight, type Highlight } from './TopologyScene';
 
@@ -33,7 +33,7 @@ export function pointAt({ part, frames, solid }: PreviewContext, point: PlanePoi
   if (point.kind === 'sketch-point') {
     const sketch = part.features.find(feature => feature.id === point.sketchId);
     if (sketch?.kind !== 'sketch') return null;
-    const frame = frames.get(sketch.planeId), uv = sketch.points.find(item => item.id === point.pointId)?.uv;
+    const frame = frames.get(planeKeyOf(sketch)), uv = sketch.points.find(item => item.id === point.pointId)?.uv;
     return frame && uv ? framePoint(frame, ...uv) : null;
   }
   const key = point.faces.map(faceKey).sort().join('|');

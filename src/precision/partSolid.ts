@@ -1,13 +1,17 @@
 import { Vector3 } from 'three';
 import type { KernelSolid } from '../kernel/types';
-import { isModifier, type PartDocument } from './documents';
+import { isModifier, isSwept, type PartDocument, type SweptFeature } from './documents';
 import { createGeometry, type SolidFeature, type Vec3 } from './model';
-import { planeFramesOf } from './planes';
-import { profileOf } from './sketchGeometry';
+import { framePoint, planeFramesOf, planeKeyOf } from './planes';
+import { closedProfile } from './profile';
+import { revolveAxis, revolveSweep } from './revolve';
+import { entityPoints, profileEntities, profileOf } from './sketchGeometry';
 
-/** A cut, hole, pattern or blend needs the geometry kernel, and so does placing a plane on the
- * solid; a plain extrusion does not. */
-export const needsKernel = (part: PartDocument): boolean => part.features.some(feature => isModifier(feature) || feature.kind === 'plane');
+/** A cut, hole, pattern, blend or thread needs the geometry kernel, and so does placing a plane on
+ * the solid, a revolve, a second boss or a sketch on a face; one plain extrusion does not. */
+export const needsKernel = (part: PartDocument): boolean => part.features.filter(isSwept).length > 1
+  || part.features.some(feature => isModifier(feature) || feature.kind === 'plane' || feature.kind === 'revolve'
+    || (feature.kind === 'sketch' && Boolean(feature.face)));
 /** The kernel's rebuild of a part, when there is one. */
 export type Rebuilt = (part: PartDocument) => { solid: KernelSolid; revision: string } | null;
 
@@ -20,18 +24,19 @@ export function solidFeature(part: PartDocument, rebuilt: Rebuilt = () => null):
   return needsKernel(part) ? null : baseFeature(part);
 }
 
-/** The primitive or extrusion before any cut, hole or blend. None of those reaches outside
- * its box, so it is enough to place components, and it needs no kernel. */
+/** The primitive or first extrusion, before anything else changes it. It is enough to place
+ * components roughly, and needs no kernel. Null for a part that starts with a revolve. */
 export function baseFeature(part: PartDocument): SolidFeature | null {
   if (!part.body) return null;
   const feature = part.features.find(f => f.id === part.body!.featureId);
   if (feature?.kind === 'imported-primitive') return structuredClone(feature.primitive);
+  if (feature?.kind === 'revolve') return null;
   if (feature?.kind !== 'extrude') throw Error('Missing solid-producing feature. No substitute primitive will be displayed.');
   const sketch = part.features.find(f => f.id === feature.sketchId);
   if (sketch?.kind !== 'sketch') throw Error('Extrusion has a missing sketch dependency.');
   // The first extrusion's sketch is on a datum plane or one placed from datum planes and sketches.
   const datum = part.datumPlanes.find(p => p.id === sketch.planeId);
-  const plane = datum?.plane ?? planeFramesOf(part).get(sketch.planeId);
+  const plane = datum?.plane ?? planeFramesOf(part).get(planeKeyOf(sketch));
   if (!plane) throw Error('Sketch has a missing datum plane.');
   return { kind: 'profile-extrusion', plane, profile: profileOf(sketch), depthMm: feature.depthMm };
 }
@@ -39,14 +44,74 @@ export function baseFeature(part: PartDocument): SolidFeature | null {
 /** The middle of the part's block, or null before it has one. */
 export function partMiddle(part: PartDocument): Vec3 | null {
   try {
-    const base = baseFeature(part);
-    if (!base) return null;
-    const { min, max } = solidExtent(base);
+    const box = partExtent(part);
+    if (!box) return null;
+    const { min, max } = box;
     return [0, 1, 2].map(i => (min[i] + max[i]) / 2) as unknown as Vec3;
   } catch {
     // A part that cannot be built yet says so where its solid should be.
     return null;
   }
+}
+
+export interface Extent { min: Vec3; max: Vec3; centroid: Vec3 }
+
+/** The box one boss reaches, worked out from its sketch. Null when the sketch is on a face
+ * only the kernel can place, or when its sketch no longer forms the sweep, such as a profile
+ * edited across the axis it turns about. */
+export function sweptExtent(part: PartDocument, feature: SweptFeature): Extent | null {
+  const sketch = part.features.find(item => item.id === feature.sketchId);
+  const frame = sketch?.kind === 'sketch' ? planeFramesOf(part).get(planeKeyOf(sketch)) : null;
+  if (sketch?.kind !== 'sketch' || !frame) return null;
+  let points: ArrayLike<number>;
+  try {
+    points = feature.kind === 'extrude'
+      ? closedProfile(profileOf(sketch)).points.flatMap(uv => [...framePoint(frame, ...uv), ...framePoint(frame, ...uv, feature.depthMm)])
+      : revolveSweep(sketch, frame, revolveAxis(sketch, feature.axisId, frame), feature.angleDeg).positions;
+  } catch {
+    return null;
+  }
+  return extentOf(points);
+}
+
+function extentOf(points: ArrayLike<number>): Extent {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < points.length; i++) {
+    min[i % 3] = Math.min(min[i % 3], points[i]);
+    max[i % 3] = Math.max(max[i % 3], points[i]);
+  }
+  const at = (values: number[]) => values.map(value => Math.round(value * 1e9) / 1e9 || 0) as unknown as Vec3;
+  return { min: at(min), max: at(max), centroid: at(min.map((value, i) => (value + max[i]) / 2)) };
+}
+
+/** The extent of a part's solid: of the kernel's build when there is one, else worked out
+ * from the bosses' sketches. When no boss can be swept, such as a lone revolve whose profile
+ * was edited across its axis, the flat extent of their sketches. Null while the part has no solid. */
+export function partExtent(part: PartDocument, rebuilt: Rebuilt = () => null): Extent | null {
+  const feature = solidFeature(part, rebuilt);
+  if (feature) return solidExtent(feature);
+  if (!part.body) return null;
+  if (!part.features.some(item => item.kind === 'revolve') && part.features.filter(isSwept).length < 2) return solidExtent(baseFeature(part)!);
+  const bosses = part.features.filter(isSwept);
+  const boxes = bosses.flatMap(item => sweptExtent(part, item) ?? []);
+  if (boxes.length) return extentOf(boxes.flatMap(box => [...box.min, ...box.max]));
+  const outlines = bosses.flatMap(item => sketchOutline(part, item));
+  return outlines.length ? extentOf(outlines) : null;
+}
+
+function sketchOutline(part: PartDocument, feature: SweptFeature): number[] {
+  const sketch = part.features.find(item => item.id === feature.sketchId);
+  const frame = sketch?.kind === 'sketch' ? planeFramesOf(part).get(planeKeyOf(sketch)) : null;
+  if (sketch?.kind !== 'sketch' || !frame) return [];
+  const shape = profileEntities(sketch);
+  const used = new Set(shape.flatMap(entityPoints));
+  const uvs = sketch.points.filter(point => used.has(point.id)).map(point => point.uv);
+  for (const entity of shape) {
+    if (entity.kind !== 'circle') continue;
+    const center = sketch.points.find(point => point.id === entity.center)?.uv ?? [0, 0];
+    uvs.push([center[0] - entity.radius, center[1] - entity.radius], [center[0] + entity.radius, center[1] + entity.radius]);
+  }
+  return uvs.flatMap(uv => framePoint(frame, ...uv));
 }
 
 /** Bounding box and volume centroid of a solid, in part coordinates. */

@@ -24,6 +24,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
   setStudyMarks() {}
+  setRevolve() {}
   reveal() {}
   setView() {}
   setSelected() {}
@@ -131,6 +132,7 @@ describe('planes, patterns, polygons and threads in the workspace', () => {
     addPoint(50, 15);
     expect(screen.getByRole('region', { name: 'Sketch' })).toHaveTextContent('6 edges');
     command('Finish sketch');
+    press('Cut…', 'Next step');
     // A profile drawn above the solid cuts down into it.
     fireEvent.click(region('Cut').getByRole('radio', { name: 'To a depth' }));
     expect(region('Cut').getByRole('checkbox', { name: 'Cut the other way' })).toBeChecked();

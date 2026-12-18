@@ -6,7 +6,7 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { ORIGIN, type SketchFeature } from './documents';
-import { DATUM_SIZE_MM, datumFrame, frameOf, squareMatrix, type PlaneFrame, type SketchPlane } from './model';
+import { DATUM_SIZE_MM, datumFrame, frameOf, squareMatrix, type PlaneFrame, type SketchPlane, type Vec3 } from './model';
 import type { UV } from './profile';
 import { framePoint } from './planes';
 import type { DrawTool, PolygonShape } from './sketchDraft';
@@ -45,12 +45,12 @@ const SELECTED = '#d9820b';
 
 export const planePoint = (plane: SketchPlane | PlaneFrame, u: number, v: number, lift = 0): Vector3 => new Vector3(...framePoint(frameOf(plane), u, v, lift));
 
-interface Stroke { color: string; width: number; dashed?: boolean }
+interface Stroke { color: string; width: number; dashed?: boolean; dashMm?: [number, number] }
 
-function stroke(plane: PlaneFrame, path: UV[], { color, width, dashed = false }: Stroke): Line2 {
+function stroke(plane: PlaneFrame, path: UV[], { color, width, dashed = false, dashMm = [3, 2] }: Stroke): Line2 {
   const geometry = new LineGeometry().setPositions(path.flatMap(([u, v]) => planePoint(plane, u, v, 0.03).toArray()));
   // `transparent` puts strokes and points in the same pass as the datum planes, so render order keeps them on top.
-  const material = new LineMaterial({ color, linewidth: width, dashed, dashSize: 3, gapSize: 2, depthTest: false, transparent: true });
+  const material = new LineMaterial({ color, linewidth: width, dashed, dashSize: dashMm[0], gapSize: dashMm[1], depthTest: false, transparent: true });
   const line = new Line2(geometry, material);
   if (dashed) line.computeLineDistances();
   line.renderOrder = 1;
@@ -119,11 +119,14 @@ export class SketchScene {
     const stateOf = (id: string): DefinitionState => states[id] ?? 'under';
     for (const entity of sketch.entities) {
       const state = stateOf(entity.id), selected = chosen.has(entity.id), guide = isConstruction(entity);
+      // A centerline reads as one by its long dashes, whatever its state.
+      const centerline = guide && entity.kind === 'line';
       this.drawn.add(stroke(plane, samples(sketch, entity), {
         color: selected || highlighted ? SELECTED : stateColors[state],
-        width: selected ? 4.5 : state === 'over' ? 3 : guide ? 1 : 2,
+        width: selected ? 4.5 : state === 'over' ? 3 : centerline ? 1.5 : guide ? 1 : 2,
         // Construction geometry is dashed: it guides, and is no part of the shape.
         dashed: guide || (state === 'over' && !selected),
+        dashMm: centerline ? [8, 3] : undefined,
       }));
     }
     // Points matter while sketching; a lone first point has no edge to show it.
@@ -185,6 +188,14 @@ export class SketchScene {
     const origin = new Vector3(...frame.origin);
     const point = ray.ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(new Vector3(...frame.n), origin), new Vector3());
     return point && [point.sub(origin).dot(new Vector3(...frame.u)), point.dot(new Vector3(...frame.v))];
+  }
+
+  /** Whether one of the part's own planes is under the pointer in front of `point`, so it,
+   * and not the face behind it, is what was pointed at. Datum planes run through the solid. */
+  ownPlaneBefore(ray: Raycaster, point: Vec3): boolean {
+    this.group.updateMatrixWorld(true);
+    const reach = ray.ray.origin.distanceTo(new Vector3(...point)) - 1e-6;
+    return ray.intersectObjects(this.planes, false).some(hit => hit.distance < reach && Boolean(this.current.frames?.[hit.object.userData.plane as string]));
   }
 
   /** Returns true when the click belonged to the sketch, so no solid is selected. */

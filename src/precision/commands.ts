@@ -6,11 +6,12 @@ import {
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
 import {
-  ArcIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon, LinearPatternIcon,
-  ParallelIcon, PerpendicularIcon, TangentIcon, ThreadIcon, VerticalIcon,
+  ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
+  LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, TangentIcon, ThreadIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
-import { isModifier, isStandardPart, type ConstraintKind } from './documents';
+import { isStandardPart, type ConstraintKind } from './documents';
+import { isRemovable } from './partAuthoring';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds, DIMENSION_NEEDS } from './sketchConstraints';
@@ -58,7 +59,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'editDepth', 'cut', 'hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'extrude', 'revolve', 'editDepth', 'cut', 'hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
   'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
 ] as const;
 
@@ -133,7 +134,7 @@ export interface CommandContext {
 
 export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
-  const { part, sketch, openSketch, extrusion, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
+  const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
   const unready = storage === 'opening' || busy || projects.busy ? 'Working…' : false;
   const locked = unready || (sketching && 'Finish or cancel the sketch first.');
@@ -143,25 +144,29 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const undo = !sketching && projects.undoLabel ? { label: projects.undoLabel, run: () => void projects.undo() } : { label: modeling.undoLabel, run: modeling.undo };
   const redo = !sketching && projects.redoLabel ? { label: projects.redoLabel, run: () => void projects.redo() } : { label: modeling.redoLabel, run: modeling.redo };
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
-  /** Cut, hole, fillet and chamfer change an extruded solid. */
-  const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
+  /** Cuts, holes, patterns, blends, threads and planes change a solid modeled here. */
+  const needSolid = needPart || locked || noScene || (!base && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
+  const imported = Boolean(part?.body) && !base;
+  /** Extrude and revolve take a finished sketch nothing has used; on a solid, they add to it. */
+  const needSketch = needPart || locked || (imported && 'An imported solid cannot be added to yet.')
+    || (!openSketch && (base ? 'Draw another sketch first, on a plane or a face.' : 'Finish a closed sketch first.'));
   const open = modeling.editor.draft;
   const editing = open?.kind === 'pattern' ? open.layout : open?.kind;
   /** A selected feature that Delete and its summary act on. */
-  const modifier = feature && (isModifier(feature) || feature.kind === 'plane') ? feature : null;
+  const removable = feature && part && isRemovable(part, feature) ? feature : null;
   const onSolid = (label: string, icon: LucideIcon, kind: OpenKind, hint: string, run: () => void): Command => ({ label, icon, hint, geometry: true, expanded: editing === kind, reason: needSolid, run });
   const drawing = session?.draft ?? null;
   const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a plane first.';
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
   const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
     : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
-  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon, polygon: Hexagon };
+  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon, centerline: CenterlineIcon, polygon: Hexagon };
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
   });
   const sketchRefused = needPart || unready || noScene
-    || (openSketch ? `Use ${openSketch.name} first: ${part!.body ? 'Cut' : 'Extrude'} it, or edit it.` : part!.body !== null && !extrusion && 'Imported solids cannot be sketched on yet.');
+    || (openSketch ? `Use ${openSketch.name} first: extrude${part!.body ? ', revolve or cut' : ' or revolve'} it, or edit it.` : imported && 'Imported solids cannot be sketched on yet.');
   // A sketch tool picked outside a sketch starts one, with that tool in hand.
   const startWith = (name: SketchTool, label: string): Command => ({
     label, icon: toolIcons[name], hint: `Start a sketch with the ${label.toLowerCase()} tool`, geometry: true,
@@ -256,6 +261,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     rectangle: drawTool('rectangle', 'Rectangle', 'r'),
     circle: drawTool('circle', 'Circle', 'c'),
     arc: drawTool('arc', 'Arc', 'a'),
+    centerline: {
+      icon: toolIcons.centerline, label: 'Centerline', hint: 'Draw a construction line to turn a revolve about', geometry: true, pressed: Boolean(drawing) && tool === 'centerline',
+      reason: notDrawing, run: () => modeling.chooseTool('centerline'),
+    },
     polygon: drawTool('polygon', 'Polygon', 'g'),
     startLine: startWith('line', 'Line'),
     startRectangle: startWith('rectangle', 'Rectangle'),
@@ -273,10 +282,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
         : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
-          : !modifier && 'Only sketch geometry, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
+          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
       run: () => {
         if (sketching) modeling.deletePicked();
-        else if (modifier) modeling.removeFeature(modifier.id);
+        else if (removable) modeling.removeFeature(removable.id);
         else if (selectedMate) assembling.deleteMate(selectedMate.id);
         else assembling.remove(component!.id);
       },
@@ -290,12 +299,18 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     cancelSketch: { icon: X, label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
     extrude: {
-      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body, expanded: panel === 'depth' && !extrusion,
-      reason: needPart || locked || (part!.body !== null && 'This part already has a solid. Use Edit depth.') || (!sketch && 'Finish a closed sketch first.'),
-      run: () => modeling.openPanel('depth'),
+      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body, expanded: panel === 'extrude',
+      reason: needSketch,
+      run: () => modeling.openPanel('extrude'),
+    },
+    revolve: {
+      icon: RevolveIcon, label: 'Revolve', hint: 'Add material by turning a finished sketch about a line in it', geometry: true, expanded: editing === 'revolve',
+      reason: needSketch || noScene,
+      run: () => modeling.openFeature('revolve'),
     },
     editDepth: {
-      icon: MoveVertical, label: 'Edit depth', shortcuts: [{ key: 'e' }], geometry: true, expanded: panel === 'depth' && Boolean(extrusion),
+      // E extrudes a waiting sketch; otherwise it edits the depth.
+      icon: MoveVertical, label: 'Edit depth', shortcuts: openSketch ? [] : [{ key: 'e' }], geometry: true, expanded: panel === 'depth',
       reason: needPart || locked || (!extrusion && 'Extrude a sketch first.'),
       run: () => modeling.openPanel('depth'),
     },
@@ -352,7 +367,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       reason: noDocument || locked
         || (!part ? 'A drawing is of one part. Open the part, or use Open part on a component.'
           : isStandardPart(part) ? 'A standard part is bought, not drawn.'
-            : !extrusion && (part.body ? 'This imported solid has no exact geometry to draw yet.' : 'Extrude a sketch first.')),
+            : !base && (part.body ? 'This imported solid has no exact geometry to draw yet.' : 'Extrude a sketch first.')),
       run: onDrawing,
     },
     report: {

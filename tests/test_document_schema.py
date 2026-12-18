@@ -86,7 +86,7 @@ def test_json_schema_is_valid_and_matches_the_models() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["full.mfassembly.json", "featured.mfpart.json", "standard-parts.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"],
+    ["full.mfassembly.json", "featured.mfpart.json", "modeled.mfpart.json", "standard-parts.mfassembly.json", "v24-part.mfpart.json", "v24-assembly.mfassembly.json"],
 )
 def test_current_documents_round_trip_unchanged(name: str) -> None:
     saved = load(name) if name.startswith(("full", "featured", "standard")) else load_current(name)
@@ -353,6 +353,18 @@ def test_a_project_design_brief_reaches_its_first_assembly() -> None:
 def test_invalid_features_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("featured.mfpart.json"), case["set"]))
+
+
+@pytest.mark.parametrize("case", load("invalid-modeling-cases.json"), ids=lambda case: case["name"])
+def test_invalid_bosses_revolves_and_face_sketches_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("modeled.mfpart.json"), case["set"]))
+
+
+def test_a_2_25_part_opens_with_its_content() -> None:
+    earlier = load("featured.mfpart.json")
+    earlier["schema_version"] = "2.25"
+    assert dump_document(read_document(earlier)) == load("featured.mfpart.json")
 
 
 @pytest.mark.parametrize("name", ["v2-mated", "v21-mated", "v22-assembly", "v24-mated", "v25-assembly", "v26-assembly", "v27-mated"])
@@ -709,6 +721,13 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
+@pytest.mark.parametrize("version", ["2.27", "2.28"])
+def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
+    saved = load("referenced.mfpart.json")
+    opened = dump_document(read_document({**saved, "schema_version": version}))
+    assert opened == {**saved, "schema_version": "2.29"}
+
+
 @pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
 def test_invalid_planes_patterns_and_threads_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
@@ -726,7 +745,7 @@ def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> Non
     assert sentence.group(2) == DOCUMENT_SCHEMA_VERSION
 
 
-def test_a_brief_may_record_requirements_with_nothing_said_and_a_2_27_document_opens_at_2_28() -> None:
+def test_a_brief_may_record_requirements_with_nothing_said_and_a_2_27_document_opens_as_current() -> None:
     saved = load("full.mfassembly.json")
     brief = {
         "statement": "",
@@ -744,6 +763,6 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_a_2_27_document_o
     earlier = copy.deepcopy(saved)
     earlier["schema_version"] = "2.27"
     assert dump_document(read_document(earlier)) == saved
-    assert saved["schema_version"] == "2.28"
+    assert saved["schema_version"] == "2.29"
     with pytest.raises(ValueError):
         read_document(patched(saved, {"document.brief.statement": "   "}))

@@ -11,6 +11,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
+import { RevolveLayer, type RevolveShown } from './RevolveLayer';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
 import { fitMarkers, pinMarker, type FitView, type PinView } from './fitMarkers';
 import { centerOfMassMarker, connectorMarker, freedomMarker, graspPointMarker, jointMarker, RELATION_COLOR } from './markers';
@@ -102,6 +103,11 @@ const PROPOSED_EDGE = '#1459a6';
 export interface SceneEvents {
   onPlanePick?: (planeId: string) => void;
   onSketchPoint?: (uv: [number, number], tolerance: number) => void;
+  /** The flat face under the pointer while a sketch's plane is being chosen. */
+  onHoverFace?: (face: FaceReference | null) => void;
+  /** The revolve handle moved, or a line was clicked to turn about. */
+  onRevolveAngle?: (degrees: number) => void;
+  onRevolveAxis?: (entityId: string) => void;
   onLabel?: (id: string) => void;
   onPickFace?: (face: FaceReference, point: Vec3) => void;
   onPickEdge?: (edge: EdgeReference) => void;
@@ -156,6 +162,7 @@ export class SceneController {
   private dimensionContent: DimensionContent | null = null;
   private sketch: SketchScene;
   private labels: LabelLayer;
+  private revolve: RevolveLayer;
   private glyphs: MotionGlyphLayer;
   private resizeObserver: ResizeObserver;
   private frame = 0;
@@ -249,7 +256,8 @@ export class SceneController {
       onPlane: plane => this.events.onPlanePick?.(plane),
       onPoint: (uv, tolerance) => this.events.onSketchPoint?.(uv, tolerance),
     });
-    this.scene.add(this.floor, this.solids, this.sketch.group, this.topology.group);
+    this.revolve = new RevolveLayer(canvas, degrees => this.events.onRevolveAngle?.(degrees));
+    this.scene.add(this.floor, this.solids, this.sketch.group, this.topology.group, this.revolve.group);
 
     // Capture runs before OrbitControls, so a joint drag can claim the pointer.
     canvas.addEventListener('pointerdown', this.grab, true);
@@ -327,6 +335,7 @@ export class SceneController {
     for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
+    this.revolve.update(this.camera, this.width, this.height);
     this.glyphs.update(this.centerOnScreen);
     this.reportGrabPoint();
     this.reportOrientation(forward);
@@ -769,6 +778,15 @@ export class SceneController {
     this.invalidate();
   }
 
+  /** The revolve being set up, or none. */
+  setRevolve(shown: RevolveShown | null): void {
+    const opening = shown !== null && !this.revolve.active;
+    this.revolve.set(shown);
+    // Opening it brings the whole sweep into view; turning the handle then leaves the view alone.
+    if (opening) this.reveal();
+    this.invalidate();
+  }
+
   setSketchLabels(labels: SketchLabel[]): void {
     this.labels.set(labels);
     this.invalidate();
@@ -796,7 +814,7 @@ export class SceneController {
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds);
+    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
       const covered = this.covered();
@@ -815,7 +833,7 @@ export class SceneController {
   /** Fit only if part of the model is off screen or behind the inspector. */
   reveal(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids);
+    const bounds = new Box3().setFromObject(this.solids).union(this.revolve.bounds);
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
     const covered = this.covered();
@@ -855,7 +873,8 @@ export class SceneController {
     return { right: 0, bottom: below > 0 && below < this.height * 0.75 ? below : 0 };
   }
 
-  setView(view: StandardView): void {
+  /** A named view, or the direction to look from. */
+  setView(view: StandardView | Vec3): void {
     orientCamera(this.camera, this.controls.target, view);
     this.controls.update();
     this.fit();
@@ -1019,6 +1038,14 @@ export class SceneController {
         const read = this.overlay.probe(this.ray(point));
         this.events.onProbe?.(read && { ...point, ...read });
       }
+      if (this.sketch.mode === 'pick-plane' && this.picking === 'face') {
+        const ray = this.ray(point);
+        const under = this.faceUnder(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height);
+        const face = under && !this.sketch.ownPlaneBefore(ray, under.point) ? under : null;
+        this.events.onHoverFace?.(face?.face ?? null);
+        this.canvas.style.cursor = face ? 'pointer' : 'crosshair';
+        return;
+      }
       // While drawing, the pointer previews the shape being placed.
       if (this.sketch.mode === 'draw') {
         this.sketch.hover(this.ray(point));
@@ -1087,7 +1114,18 @@ export class SceneController {
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
-    if (this.sketch.pick(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height)) return;
+    const mmPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
+    // While a plane is chosen, a face of the solid is in front of the datum planes through it.
+    if (this.sketch.mode === 'pick-plane' && this.picking === 'face') {
+      const face = this.faceUnder(ray, mmPerPixel);
+      if (face && !this.sketch.ownPlaneBefore(ray, face.point)) { this.events.onPickFace?.(face.face, face.point); return; }
+    }
+    if (this.sketch.pick(ray, mmPerPixel)) return;
+    if (this.revolve.active) {
+      const line = this.revolve.pickLine(ray, 9 * mmPerPixel);
+      if (line) this.events.onRevolveAxis?.(line);
+      return;
+    }
     this.solids.updateMatrixWorld(true);
     if (this.matePick) {
       const target = this.targetUnder(point);
@@ -1152,6 +1190,12 @@ export class SceneController {
   }
 
   /** Built solids. A proposed one is not part of the model, so nothing about it can be selected. */
+  private faceUnder(ray: Raycaster, mmPerPixel: number) {
+    this.solids.updateMatrixWorld(true);
+    const pick = this.topology.pick(ray, this.pickable()[0] ?? null, 'face', mmPerPixel);
+    return pick?.kind === 'face' ? pick : null;
+  }
+
   private pickable(): Mesh[] {
     return this.meshes.filter((_, index) => !this.parts[index].proposed);
   }
@@ -1234,6 +1278,7 @@ export class SceneController {
     this.resizeObserver.disconnect();
     this.dimensions.dispose();
     this.labels.dispose();
+    this.revolve.dispose();
     this.glyphs.dispose();
     this.markLayer.dispose();
     this.controls.dispose();

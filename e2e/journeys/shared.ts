@@ -3551,6 +3551,96 @@ export const kernelFeatures = (id: string, part: string): Step => ({
   },
 });
 
+/** A plate, then a boss sketched on its top face and a half-turned lug beside it. Volumes are
+ * exact, so a sketch that landed anywhere else, or a boss that did not join, would show. */
+export const bossAndRevolve = (id: string, part: string): Step => ({
+  id: `${id}.boss-revolve`,
+  title: `Sketch on a face of ${part}, add a second boss and a revolve, and have both follow a depth edit`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+    const point = async (u: number, v: number) => {
+      await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
+      await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
+      await button('Add point').click();
+    };
+    const tree = await featureTree(page);
+    const status = (text: string) => expect(page.getByRole('contentinfo')).toContainText(text);
+    const volume = async (expected: RegExp) => {
+      await tree.getByRole('button', { name: /^Extrude(?! 2)/ }).click();
+      await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(expected);
+    };
+    const sketchOnTop = async () => {
+      await page.getByRole('tab', { name: 'Sketch' }).click();
+      await button('New sketch').click();
+      await page.getByRole('combobox', { name: 'Or a flat face' }).selectOption({ label: 'Top face' });
+      await button('Sketch on face').click();
+      await expect(page.getByRole('heading', { name: 'Sketch on Top face' })).toBeVisible();
+    };
+
+    await button('New part').click();
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    await title.fill(`${part} boss`);
+    await title.press('Enter');
+    await button('New sketch').click();
+    await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
+    for (const [u, v] of [[0, 0], [40, 0], [40, 30], [0, 30]] as const) await point(u, v);
+    await button('Close profile').click();
+    await button('Finish sketch').click();
+    await button('Extrude').click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
+    await button('Create extrusion').click();
+
+    // A second boss, drawn on the top face.
+    await sketchOnTop();
+    await button('Circle').click();
+    await point(10, 15);
+    await point(15, 15);
+    await button('Finish sketch').click();
+    await button('Extrude…').click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('8');
+    await button('Create extrusion').click();
+    await expect(tree).toContainText('Extrude 2');
+    await volume(/Volume\s*12,628\.3 mm³/);
+
+    // A lug turned half way about a centerline on the same face; the angle is set on its handle.
+    await sketchOnTop();
+    await button('Rectangle').click();
+    await point(30, 10);
+    await point(34, 14);
+    await button('Centerline').click();
+    await point(28, 10);
+    await point(36, 10);
+    await button('Finish sketch').click();
+    await button('Revolve…').click();
+    await expect(page.getByRole('combobox', { name: 'Axis' }).locator('option:checked')).toHaveText('Centerline 1');
+    const handle = page.getByRole('slider', { name: 'Revolve angle' });
+    await expect(handle).toHaveAttribute('aria-valuenow', '360');
+    await handle.focus();
+    for (let turn = 0; turn < 12; turn++) await page.keyboard.press('PageDown');
+    await expect(page.getByRole('textbox', { name: /Angle/ })).toHaveValue('180');
+    await button('Create revolve').click();
+    await status('Revolved');
+    await volume(/Volume\s*12,728\.8 mm³/);
+
+    await button('Save').click();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${part} boss` })).toBeVisible();
+    await page.reload();
+    await volume(/Volume\s*12,728\.8 mm³/);
+
+    // Both bosses ride on the face they were drawn on.
+    await button('Edit depth').click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('12');
+    await button('Apply depth').click();
+    await volume(/Volume\s*15,128\.8 mm³/);
+    for (const name of ['Extrude 2', 'Revolve 1']) await expect(tree).toContainText(name);
+    await expect(tree).not.toContainText('Failed');
+
+    await leaveForCockpit(context);
+  },
+});
+
 /** Start a design, accept its whole part tree and save it. Returns the design's name. */
 const breakDown = async (context: StepContext, sentence: string, kind: RegExp): Promise<string> => {
   const { page } = context;

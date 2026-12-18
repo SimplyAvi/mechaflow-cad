@@ -1,5 +1,5 @@
 import { editDocument } from './documentFile';
-import { featureRefs, identity, isModifier, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type SketchFeature } from './documents';
+import { featureRefs, identity, isModifier, isSwept, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type SketchFeature, type SweptFeature } from './documents';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 
@@ -9,18 +9,24 @@ import { profileOf } from './sketchGeometry';
 export const sketchesOf = (part: PartDocument): SketchFeature[] =>
   part.features.filter((feature): feature is SketchFeature => feature.kind === 'sketch');
 
-/** The sketch the solid is extruded from: the first one. */
+/** The part's first sketch, which its solid starts from. */
 export const sketchOf = (part: PartDocument): SketchFeature | undefined => sketchesOf(part)[0];
 
-/** A sketch no feature has been built from yet, waiting for an extrude or a cut. */
+/** A sketch no feature has been built from yet, waiting for an extrude, a revolve or a cut. */
 export function openSketch(part: PartDocument): SketchFeature | undefined {
   // A sketch a plane goes through has done its job too.
   const used = new Set(part.features.flatMap(featureRefs));
   return sketchesOf(part).find(sketch => !used.has(sketch.id));
 }
 
+/** The first extrusion. */
 export const extrusionOf = (part: PartDocument) =>
   part.features.find((feature): feature is Extract<PartDocument['features'][number], { kind: 'extrude' }> => feature.kind === 'extrude');
+
+/** The feature that makes the solid from a sketch: what cuts, holes and blends change, and
+ * later bosses add to. Undefined for a part with no solid or an imported one. */
+export const modeledBase = (part: PartDocument): SweptFeature | undefined =>
+  part.features.find((feature): feature is SweptFeature => feature.id === part.body?.featureId && isSwept(feature));
 
 function sketchIn(part: PartDocument, sketchId: string): SketchFeature {
   const feature = part.features.find(item => item.id === sketchId);
@@ -40,15 +46,30 @@ export function replaceSketch(part: PartDocument, sketch: SketchFeature): PartDo
   });
 }
 
-export function extrudeSketch(part: PartDocument, sketchId: string, depthMm: number): PartDocument {
+/** Add an extrude or a revolve, or replace the one with the same identity. The first makes the
+ * solid, and each later one adds to it. */
+export function putBoss(part: PartDocument, feature: SweptFeature): PartDocument {
   return editDocument(part, draft => {
-    if (draft.body) throw Error('This part already has a solid. Additional unions and cuts are not supported.');
-    closedProfile(profileOf(sketchIn(draft, sketchId)));
-    const featureId = identity();
-    draft.features.push({ id: featureId, kind: 'extrude', name: 'Extrude', sketchId, depthMm, metadata: {} });
-    draft.body = { id: identity(), featureId, color: '#356caa' };
+    const at = draft.features.findIndex(item => item.id === feature.id);
+    if (at >= 0) {
+      draft.features[at] = structuredClone(feature);
+      return;
+    }
+    if (draft.body && !modeledBase(draft)) throw Error('An imported solid cannot be added to.');
+    const source = sketchIn(draft, feature.sketchId);
+    const user = draft.features.find(item => sketchUsedBy(item) === source.id);
+    if (user) throw Error(`${source.name} is already used by ${user.name}.`);
+    closedProfile(profileOf(source));
+    draft.features.push(structuredClone(feature));
+    draft.body ??= { id: identity(), featureId: feature.id, color: '#356caa' };
   });
 }
+
+export const extrudeSketch = (part: PartDocument, sketchId: string, depthMm: number): PartDocument =>
+  putBoss(part, { id: identity(), kind: 'extrude', name: featureName(part, 'extrude'), sketchId, depthMm, metadata: {} });
+
+export const revolveSketch = (part: PartDocument, sketchId: string, axisId: string, angleDeg: number): PartDocument =>
+  putBoss(part, { id: identity(), kind: 'revolve', name: featureName(part, 'revolve'), sketchId, axisId, angleDeg, metadata: {} });
 
 export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm: number): PartDocument {
   return editDocument(part, draft => {
@@ -58,15 +79,18 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
   });
 }
 
-type AuthoredKind = ModifierFeature['kind'] | 'plane';
-const kindNames: Record<AuthoredKind, string> = { cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern' };
+type AuthoredKind = ModifierFeature['kind'] | SweptFeature['kind'] | 'plane';
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
-/** "Hole 2": numbered past the highest one so far, so a removed name is not reused. */
+/** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
+ * first extrusion is plain "Extrude". */
 export function featureName(part: PartDocument, kind: AuthoredKind | PatternLayout['kind']): string {
   const label = kind === 'linear' || kind === 'circular' || kind === 'mirror' ? patternNames[kind] : kindNames[kind];
-  const used = part.features.map(feature => Number(new RegExp(`^${label} (\\d+)$`).exec(feature.name)?.[1] ?? 0));
-  return `${label} ${Math.max(0, ...used) + 1}`;
+  const used = part.features.map(feature => feature.name === 'Extrude' && kind === 'extrude' ? 1
+    : Number(new RegExp(`^${label} (\\d+)$`).exec(feature.name)?.[1] ?? 0));
+  const next = Math.max(0, ...used) + 1;
+  return kind === 'extrude' && next === 1 ? label : `${label} ${next}`;
 }
 
 /** Append a feature, or replace the one with the same identity, keeping its place in the history. */
@@ -82,15 +106,22 @@ export function putModifier(part: PartDocument, feature: ModifierFeature | Plane
 export const dependentOf = (part: PartDocument, featureId: string): PartFeature | undefined =>
   part.features.find(item => item.id !== featureId && featureRefs(item).includes(featureId));
 
-/** Take a modifier or plane out again, with the sketch only a cut used. Refused while a later
- * feature is built on it. */
-export function removeModifier(part: PartDocument, featureId: string): PartDocument {
+/** Whether a feature can be taken out on its own: everything but the sketches and the first solid. */
+export const isRemovable = (part: PartDocument, feature: PartFeature): boolean =>
+  isModifier(feature) || feature.kind === 'plane' || (isSwept(feature) && feature.id !== part.body?.featureId);
+
+/** Take a feature out again, with the sketch only it used. Refused while a later one is built on it. */
+export function removeFeature(part: PartDocument, featureId: string): PartDocument {
   const feature = part.features.find(item => item.id === featureId);
-  if (!feature || !(isModifier(feature) || feature.kind === 'plane')) throw Error('Choose a cut, hole, pattern, thread, blend or plane to remove.');
+  if (!feature || !isRemovable(part, feature)) throw Error('Choose a cut, hole, pattern, thread, blend, plane or added boss to remove.');
   const dependent = dependentOf(part, featureId);
-  if (dependent) throw Error(`Remove ${dependent.name} first: it is built on ${feature.name}.`);
+  if (dependent) {
+    // A sketch is named by what was made from it, which is what can be removed.
+    const made = dependent.kind === 'sketch' ? part.features.find(item => sketchUsedBy(item) === dependent.id) : undefined;
+    throw Error(`Remove ${(made ?? dependent).name} first: it is built on ${feature.name}.`);
+  }
   return editDocument(part, draft => {
-    const sketchId = feature.kind === 'cut' ? feature.sketchId : null;
+    const sketchId = sketchUsedBy(feature);
     draft.features = draft.features.filter(item => item.id !== featureId && item.id !== sketchId);
   });
 }

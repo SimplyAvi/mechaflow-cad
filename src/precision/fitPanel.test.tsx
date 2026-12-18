@@ -12,7 +12,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setFit = spies.setFit;
   frameRegion = spies.frameRegion;
   setSelected() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setWiring() {} setParts() {} setPicking() {}
-  setMatePicking() {} setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
+  setMatePicking() {} setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
   fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 vi.mock('../print/saveFile', () => ({

@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.28"
+DOCUMENT_SCHEMA_VERSION = "2.29"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -77,10 +77,14 @@ class SketchPoint(DocumentModel):
 
 
 class SketchLine(DocumentModel):
+    """A construction line (a centerline) guides the sketch or is a revolve's axis; it is never part
+    of the profile (2.29)."""
+
     id: Text
     kind: Literal["line"]
     start: Text
     end: Text
+    construction: Literal[True] = Field(default=None)
 
 
 class SketchArc(DocumentModel):
@@ -143,11 +147,20 @@ class SketchConstraint(DocumentModel):
     refs: Annotated[list[Text], Field(min_length=1, max_length=2)]
 
 
+class FaceReference(DocumentModel):
+    """A face named relative to the feature that makes it."""
+
+    feature_id: Text
+    face: Text
+
+
 class SketchFeature(DocumentModel):
     id: Text
     kind: Literal["sketch"]
     name: Text
-    plane_id: Text
+    # The datum plane drawn on, or null for a sketch on a flat face of the solid (2.29).
+    plane_id: Text | None
+    face: FaceReference = Field(default=None)
     points: list[SketchPoint] = Records
     entities: list[SketchEntity] = Records
     dimensions: list[SketchDimension] = Records
@@ -156,6 +169,8 @@ class SketchFeature(DocumentModel):
 
     @model_validator(mode="after")
     def check_topology(self) -> SketchFeature:
+        if (self.plane_id is None) == (self.face is None):
+            raise ValueError("a sketch is on one datum plane or on one face")
         ids = _unique(self.points, "sketch point")
         entity_ids = _unique(self.entities, "sketch entity")
         if _ORIGIN in ids | entity_ids or ids & entity_ids:
@@ -256,7 +271,11 @@ class SketchFeature(DocumentModel):
         circles = [entity for entity in self.entities if isinstance(entity, SketchCircle) and not entity.construction]
         if any(circle.radius < 0.01 for circle in circles):
             raise ValueError("degenerate profile edge")
-        edges = [entity for entity in self.entities if not isinstance(entity, SketchCircle)]
+        edges = [
+            entity
+            for entity in self.entities
+            if not isinstance(entity, SketchCircle) and not (isinstance(entity, SketchLine) and entity.construction)
+        ]
         if circles and not edges:
             return
         points = self._coordinates()
@@ -304,6 +323,18 @@ class ExtrudeFeature(DocumentModel):
     name: Text
     sketch_id: Text
     depth_mm: Length
+    metadata: Metadata
+
+
+class RevolveFeature(DocumentModel):
+    """A sketch turned about one of its own lines (2.29)."""
+
+    id: Text
+    kind: Literal["revolve"]
+    name: Text
+    sketch_id: Text
+    axis_id: Text
+    angle_deg: Annotated[float, Field(gt=0, le=360)]
     metadata: Metadata
 
 
@@ -359,13 +390,6 @@ class ImportedPrimitiveFeature(DocumentModel):
     name: Text
     primitive: Primitive
     metadata: Metadata
-
-
-class FaceReference(DocumentModel):
-    """A face named relative to the feature that makes it."""
-
-    feature_id: Text
-    face: Text
 
 
 class EdgeReference(DocumentModel):
@@ -540,7 +564,8 @@ ModifierFeature = CutFeature | HoleFeature | FilletFeature | ChamferFeature | Pa
 
 
 PartFeature = Annotated[
-    SketchFeature | ExtrudeFeature | ImportedPrimitiveFeature | PlaneFeature | ModifierFeature, Field(discriminator="kind")
+    SketchFeature | ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | PlaneFeature | ModifierFeature,
+    Field(discriminator="kind")
 ]
 
 
@@ -1347,12 +1372,14 @@ class PartDocument(DocumentModel):
         used_sketches: set[str] = set()
         made: set[str] = set()  # features that make faces, in history order
         sources: set[str] = set()  # cuts, holes and patterns, which can be copied
-        solid: ExtrudeFeature | ImportedPrimitiveFeature | None = None
+        solid: ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | None = None
         planes = set(plane_ids)  # datum planes, then each plane feature as it is made
         for feature in self.features:
             if isinstance(feature, SketchFeature):
-                if feature.plane_id not in planes:
+                if feature.face is None and feature.plane_id not in planes:
                     raise ValueError("sketch has a missing datum plane")
+                if feature.face is not None and feature.face.feature_id not in made:
+                    raise ValueError("a sketch is on a face that no earlier feature makes")
                 sketches[feature.id] = feature
                 continue
             if any(face.feature_id not in made for face in _feature_faces(feature)):
@@ -1361,7 +1388,7 @@ class PartDocument(DocumentModel):
                 _check_plane_feature(feature, planes, sketches)
                 planes.add(feature.id)
                 continue
-            if isinstance(feature, ExtrudeFeature | CutFeature):
+            if isinstance(feature, ExtrudeFeature | RevolveFeature | CutFeature):
                 source = sketches.get(feature.sketch_id)
                 if source is None:
                     raise ValueError("a feature must depend on an earlier sketch")
@@ -1369,13 +1396,22 @@ class PartDocument(DocumentModel):
                     raise ValueError("a sketch drives one feature")
                 used_sketches.add(feature.sketch_id)
                 source.check_closed_loop()
-            if isinstance(feature, ExtrudeFeature | ImportedPrimitiveFeature):
+                if isinstance(feature, RevolveFeature) and not any(
+                    entity.id == feature.axis_id and isinstance(entity, SketchLine) for entity in source.entities
+                ):
+                    raise ValueError("a revolve turns about a line of its own sketch")
+            if isinstance(feature, ImportedPrimitiveFeature):
                 if solid is not None:
-                    raise ValueError("one solid-producing feature per part is supported")
+                    raise ValueError("an imported primitive is a part's only solid")
                 solid = feature
+            elif isinstance(feature, ExtrudeFeature | RevolveFeature):
+                # The first one makes the solid, and each later one adds to it.
+                if isinstance(solid, ImportedPrimitiveFeature):
+                    raise ValueError("an imported primitive cannot be added to")
+                solid = solid or feature
             else:
-                if not isinstance(solid, ExtrudeFeature):
-                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion")
+                if not isinstance(solid, ExtrudeFeature | RevolveFeature):
+                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion or revolve")
                 if isinstance(feature, PatternFeature):
                     if len(set(feature.sources)) != len(feature.sources) or not set(feature.sources) <= sources:
                         raise ValueError("a pattern copies earlier cuts, holes and patterns")
@@ -1395,7 +1431,7 @@ class PartDocument(DocumentModel):
         for proposal in self.proposals:
             for change in proposal.changes:
                 proposed = change.after if isinstance(change, FeatureChange) else None
-                if isinstance(proposed, SketchFeature) and proposed.plane_id not in planes:
+                if isinstance(proposed, SketchFeature) and proposed.face is None and proposed.plane_id not in planes:
                     raise ValueError("sketch has a missing datum plane")
         if (self.manufacturing is not None and self.source.kind == "library"
                 and self.source.library_id != USER_LIBRARY_ID):
@@ -1887,7 +1923,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.28"] = Field(alias="schema_version")
+    schema_version: Literal["2.29"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2009,7 +2045,8 @@ def upgrade_document(data: Any) -> Any:
     purpose (2.25). Version 2.26 added the optional ``wiringRole`` on components and plan
     nodes; before it the wiring plan found parts by plan node keys, so those nodes gain the
     role they were read as. Version 2.27 added plane, pattern and thread features, construction
-    circles and reversed cuts, and 2.28 lets a design brief's statement be empty. Every
+    circles and reversed cuts, and 2.28 lets a design brief's statement be empty. Version 2.29
+    added sketches on faces, construction lines, revolves and more than one extrusion. Every
     change is deterministic, so a part and the copy
     pinned inside an assembly stay identical.
     """

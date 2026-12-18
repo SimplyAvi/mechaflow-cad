@@ -5,18 +5,21 @@ import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type {
-  EdgeReference, FaceReference, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, WorldAxis,
+  EdgeReference, FaceReference, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, RevolveFeature, WorldAxis,
 } from './documents';
 import type { PlaneFrame, Vec3 } from './model';
 import { featureName, openSketch } from './partAuthoring';
-import { baseFeature, solidExtent } from './partSolid';
+import { partMiddle } from './partSolid';
 import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
+import { planeKeyOf } from './planes';
 import { fittingThreads, threadSize } from './threads';
 
 export type FeatureKind = ModifierFeature['kind'] | 'plane';
-export type AuthoredFeature = ModifierFeature | PlaneFeature;
-/** What the panel can be opened for. A pattern is opened by the layout it starts with. */
+export type AuthoredFeature = ModifierFeature | PlaneFeature | RevolveFeature;
+/** What the panel can be opened for from the solid. A pattern is opened by the layout it starts with. */
 export type OpenKind = FeatureKind | PatternLayout['kind'];
+/** Everything a panel can be defining. A revolve starts from a sketch, not from the solid. */
+export type DraftKind = OpenKind | 'revolve';
 /** What the next click in the view picks for a pattern. */
 export type Aim = 'source' | 'along' | 'along2' | 'around' | 'about';
 
@@ -28,6 +31,7 @@ export interface PatternDraft {
   about: PlaneBase | null;
 }
 export type FeatureDraft = { id: string | null } & (
+  | { kind: 'revolve'; sketchId: string; axisId: string; angle: string }
   | { kind: 'cut'; through: boolean; depth: string; reversed: boolean | null }
   | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string }
   | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
@@ -38,12 +42,13 @@ export type FeatureDraft = { id: string | null } & (
 /** The fields a panel changes. */
 export type DraftPatch = Partial<
   Record<'through' | 'reversed' | 'second' | 'full' | 'fromFarEnd', boolean>
-  & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation', string>
+  & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation', string>
   & { mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
 type Verbs = { title: string; create: string; done: string };
-const verbs: Record<Exclude<OpenKind, 'pattern'>, Verbs> = {
+const verbs: Record<Exclude<DraftKind, 'pattern'>, Verbs> = {
+  revolve: { title: 'Revolve', create: 'Create revolve', done: 'Revolved' },
   cut: { title: 'Cut', create: 'Create cut', done: 'Cut made' },
   hole: { title: 'Hole', create: 'Create hole', done: 'Hole made' },
   fillet: { title: 'Fillet', create: 'Create fillet', done: 'Edges filleted' },
@@ -124,13 +129,13 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
   };
 }
 
-/** A blind cut goes toward the solid: against the plane's normal when the solid lies that way. */
-export function cutsBackward(part: PartDocument, frame: PlaneFrame | undefined): boolean {
-  if (!frame || !part.body) return false;
-  const base = baseFeature(part);
-  if (!base) return false;
-  const { min, max } = solidExtent(base);
-  return [0, 1, 2].reduce((sum, i) => sum + ((min[i] + max[i]) / 2 - frame.origin[i]) * frame.n[i], 0) < -1e-6;
+/** Whether a blind cut on a plane starts out reversed, so that it goes toward the solid: against
+ * the plane's normal when the solid lies that way. A sketch on a face cuts into the part already. */
+export function cutsBackward(part: PartDocument, sketch: PartFeature | undefined, frames: ReadonlyMap<string, PlaneFrame>): boolean {
+  if (sketch?.kind !== 'sketch' || sketch.face || !part.body) return false;
+  const frame = frames.get(planeKeyOf(sketch)), middle = partMiddle(part);
+  if (!frame || !middle) return false;
+  return [0, 1, 2].reduce((sum, i) => sum + (middle[i] - frame.origin[i]) * frame.n[i], 0) < -1e-6;
 }
 
 /** The feature a complete draft describes. Throws what is still missing. */
@@ -143,6 +148,12 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
   };
   // A value left as it was shown stays the stored number, whatever the display rounded it to.
   const length = (value: string, original?: number) => typedLength(value, units, original);
+  if (draft.kind === 'revolve') {
+    const angleDeg = draft.angle.trim() ? Number(draft.angle) : NaN;
+    if (!draft.axisId) throw Error('Choose the line to turn about.');
+    if (!(angleDeg >= 1 && angleDeg <= 360)) throw Error('Enter an angle from 1 to 360 degrees.');
+    return { ...base, kind: 'revolve', sketchId: draft.sketchId, axisId: draft.axisId, angleDeg };
+  }
   const positive = (value: string, what: string, original?: number) => {
     const result = length(value, original);
     if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
@@ -157,7 +168,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const sketchId = existing?.kind === 'cut' ? existing.sketchId : openSketch(part)?.id;
     if (!sketchId) throw Error('Sketch the area to remove first.');
     const sketch = part.features.find(item => item.id === sketchId);
-    const reversed = draft.reversed ?? cutsBackward(part, sketch?.kind === 'sketch' ? frames.get(sketch.planeId) : undefined);
+    const reversed = draft.reversed ?? cutsBackward(part, sketch, frames);
     return {
       ...base, kind: 'cut', sketchId, ...(reversed ? { reversed } : {}),
       depthMm: draft.through ? null : positive(draft.depth, 'a depth', existing?.kind === 'cut' && existing.depthMm !== null ? existing.depthMm : undefined),
@@ -308,7 +319,7 @@ export function pickedEdge(draft: FeatureDraft, solid: KernelSolid | null, edge:
 
 /** Whether clicks in the view choose faces or edges for this draft. */
 export function clickTarget(draft: FeatureDraft): 'face' | 'edge' | null {
-  if (draft.kind === 'cut') return null;
+  if (draft.kind === 'cut' || draft.kind === 'revolve') return null;
   if (draft.kind === 'fillet' || draft.kind === 'chamfer') return 'edge';
   return draft.kind === 'pattern' && (draft.aim === 'along' || draft.aim === 'along2') ? 'edge' : 'face';
 }

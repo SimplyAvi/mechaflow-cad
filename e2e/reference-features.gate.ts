@@ -67,6 +67,7 @@ test('a plane, a polygon pocket, a pattern and a thread are built, saved and reo
     await point(page, 40, 28);
     await point(page, 48, 28);
     await command(page, 'Finish sketch');
+    await page.getByRole('button', { name: 'Cut…' }).click();
     // The pocket reaches 3 mm into a solid 5 mm below the plane.
     await page.getByRole('radio', { name: 'To a depth' }).check();
     await expect(page.getByRole('checkbox', { name: 'Cut the other way' })).toBeChecked();

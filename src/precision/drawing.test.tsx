@@ -24,7 +24,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setDimensions() {}
   setSketch() {}
   setSketchLabels() {}
-  setGlyphs() {} setRelations() {}
+  setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {}
   fit() {}
   setExploded() {}

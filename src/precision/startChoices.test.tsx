@@ -9,7 +9,7 @@ import { parseDocument } from './documentFile';
 vi.mock('./SceneController', () => ({ SceneController: class {
   setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
   setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
-  setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} reveal() {} setExploded() {} fit() {} dispose() {}
+  setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
 } }));
 
 const workspace = async () => {

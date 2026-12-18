@@ -6,8 +6,8 @@
 import {
   identity, insertPart, isStandardPart, resolvePart,
   type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type PartDocument,
-  USER_LIBRARY_ID,
-} from '../precision/documents';
+  USER_LIBRARY_ID, isSwept } from '../precision/documents';
+import { partExtent } from '../precision/partSolid';
 import { featureSize, type Vec3 } from '../precision/model';
 import { systemTemplates } from '../precision/systemTemplates';
 import { LIBRARY_ID, type LibraryItem } from './catalog';
@@ -38,8 +38,14 @@ export const standardInstances = (assembly: AssemblyDocument, view: LibraryView 
   return isStandardPart(part) ? [{ instance, part, item: itemFor(part, view) }] : [];
 });
 
+/** The extent of a part that one sketch and depth do not describe: one with a revolve or several bosses. */
+const builtExtent = (part: PartDocument) => part.features.some(item => item.kind === 'revolve') || part.features.filter(isSwept).length > 1
+  ? partExtent(part) : null;
+
 /** How far a part reaches from its origin, roughly, for placing things beside it. */
 function reachMm(part: PartDocument): number {
+  const extent = builtExtent(part);
+  if (extent) return Math.max(...[...extent.min, ...extent.max].map(Math.abs));
   const feature = part.features.find(item => item.id === part.body?.featureId);
   if (feature?.kind === 'imported-primitive') return Math.max(...featureSize(feature.primitive)) / 2;
   if (feature?.kind !== 'extrude') return 0;
@@ -49,6 +55,8 @@ function reachMm(part: PartDocument): number {
 
 /** How far to raise a part so that it rests on the ground plane. */
 function liftMm(part: PartDocument): number {
+  const extent = builtExtent(part);
+  if (extent) return Math.max(0, -extent.min[2]);
   const feature = part.features.find(item => item.id === part.body?.featureId);
   if (feature?.kind !== 'imported-primitive') return 0;
   return feature.primitive.kind === 'stack' ? -feature.primitive.baseMm : featureSize(feature.primitive)[2] / 2;

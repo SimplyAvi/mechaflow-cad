@@ -32,6 +32,7 @@ const size = (part: PartDocument): string => {
   const feature = part.features.find(item => item.id === part.body?.featureId);
   if (feature?.kind === 'imported-primitive') return `${featureSize(feature.primitive).map(value => Math.round(value * 100) / 100).join(' × ')} mm`;
   if (feature?.kind === 'extrude') return `extruded ${feature.depthMm} mm`;
+  if (feature?.kind === 'revolve') return `revolved ${feature.angleDeg}°`;
   return NONE;
 };
 

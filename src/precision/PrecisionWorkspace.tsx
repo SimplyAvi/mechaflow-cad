@@ -31,7 +31,7 @@ import { massRollUp } from './massProperties';
 import { componentMotions, movingJoints } from './motion';
 import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
-import type { StandardView } from './camera';
+import { facingDirection, type StandardView } from './camera';
 import type { PlaneFrame, SolidPart, Vec3 } from './model';
 import type { EdgeReference, FaceReference } from './documents';
 import { faceKey } from '../kernel/references';
@@ -125,8 +125,10 @@ import { clickHint } from './FeatureDraftFields';
 import './precision.css';
 import '../library/library.css';
 
-/** The named view most nearly facing a plane, which puts its U axis to the right and V up. */
-const planeView = ({ n }: PlaneFrame): StandardView => {
+/** The view head-on to a plane. Square to an axis it is a named one, which puts its U axis to the
+ * right and V up. */
+const planeView = ({ n, v }: PlaneFrame): StandardView | Vec3 => {
+  if (!n.some(value => Math.abs(value) > 1 - 1e-9)) return facingDirection(n, v);
   const views = ['right', 'left', 'back', 'front', 'top', 'bottom'] as const;
   const toward = [n[0], -n[0], n[1], -n[1], n[2], -n[2]];
   return views[toward.indexOf(Math.max(...toward))];
@@ -232,8 +234,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const modeling = useModeling(documents, createKernel, library.view, system);
   const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
-  const picking = modeling.connector.draft && modeling.topology ? 'face'
-    : modeling.editor.draft && modeling.topology ? clickTarget(modeling.editor.draft) : null;
+  const picking = !modeling.topology ? null
+    : modeling.connector.draft || modeling.choosingFace ? 'face'
+      : modeling.editor.draft ? clickTarget(modeling.editor.draft) : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -430,8 +433,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Accepting what is already previewed changes none of these, so the view stays put.
   const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.planeId,
     proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), shown.length > 0, Boolean(modeling.sketch) && !part?.body]);
-  const sketchFrame = session?.planeId ? modeling.frames.get(session.planeId) : undefined;
-  const view: StandardView = sketchFrame ? planeView(sketchFrame) : 'isometric';
+  // A face being sketched on for the first time is not part of the document yet.
+  const sketchFrame = session?.face?.frame ?? (session?.planeId ? modeling.frames.get(session.planeId) : undefined);
+  const view: StandardView | Vec3 = sketchFrame ? planeView(sketchFrame) : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
@@ -505,8 +509,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
     const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
     if (!face) return;
-    if (modeling.connector.draft) modeling.connector.clickFace(face, point, modeling.places);
+    if (modeling.sketching) modeling.pickFace(ref);
+    else if (modeling.connector.draft) modeling.connector.clickFace(face, point, modeling.places);
     else modeling.editor.chooseFace(face, point, modeling.topology);
+  });
+  const onHoverFace = useEffectEvent((ref: FaceReference | null) => {
+    const key = ref && faceKey(ref);
+    modeling.setPreview(current => current.faces.length === (key ? 1 : 0) && (!key || current.faces[0] === key) ? current : { faces: key ? [key] : [], edges: [] });
+  });
+  const onRevolveAngle = useEffectEvent((degrees: number) => modeling.editor.change({ angle: String(degrees) }));
+  const onRevolveAxis = useEffectEvent((axisId: string) => {
+    if (modeling.revolving?.choices.some(choice => choice.id === axisId)) modeling.editor.change({ axisId });
+    else modeling.editor.setProblem('The profile is on both sides of that line, so it cannot turn about it.');
   });
   const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
@@ -541,6 +555,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onPlanePick: plane => onPlanePick(plane), onSketchPoint: (uv, tolerance) => onSketchPoint(uv, tolerance),
         onLabel: id => onLabel(id),
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
+        onHoverFace: face => onHoverFace(face), onRevolveAngle: degrees => onRevolveAngle(degrees), onRevolveAxis: id => onRevolveAxis(id),
         onProbe: probe => onProbe(probe),
         onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: commit => onDragEnd(commit),
@@ -628,6 +643,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     scene.current?.setSketch(JSON.parse(sketchKey) as SketchPresentation);
   }, [sketchKey]);
+
+  const revolvePreview = modeling.revolving?.preview ?? null;
+  useEffect(() => {
+    scene.current?.setRevolve(revolvePreview);
+  }, [revolvePreview]);
 
   const labelKey = JSON.stringify(modeling.labels);
   useEffect(() => {
@@ -1256,7 +1276,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // The filter outlives a document, but its bar is hidden until there is something to pick.
   const picks = { body: 'a solid', face: 'a face', edge: 'an edge' }[solids.length ? modeling.filter : 'body'];
   const instructions = error ? '3D view unavailable'
-    : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
+    : presentation.mode === 'pick-plane' ? modeling.choosingFace ? 'Click a datum plane or a flat face of the solid · Drag to orbit' : 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
         : picking === 'face' ? `${modeling.connector.draft || !modeling.editor.draft ? 'Click a flat face to place the connector' : clickHint(modeling.editor.draft)} · Drag to orbit`
@@ -1367,7 +1387,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         </section>}
         {emptyPart && !proposed.length && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           <h2 id="empty-title">This part has no solid yet</h2>
-          <p>Pick a datum plane, draw a closed profile, then extrude it.</p>
+          <p>Pick a datum plane, draw a closed profile, then extrude or revolve it.</p>
           <div className="empty-actions">
             <button type="button" onClick={() => { modeling.startSketch(); focusViewport(); }}>New sketch</button>
           </div>
