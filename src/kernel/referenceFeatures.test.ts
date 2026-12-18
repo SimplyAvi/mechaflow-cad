@@ -133,7 +133,7 @@ describe('planes of the user’s own', () => {
     const part = add(extruded, 'hole', { face: top, at: [10, 10], diameterMm: 4, depthMm: null }, 'hole');
     // The plate spans z = 10 to 20, so the hole runs up from (10, 10, 10).
     expect(holesOf(part)).toEqual([{ from: [10, 10, 10], axis: [0, 0, 1], lengthMm: 10, diameterMm: 4, ref: { kind: 'hole', featureId: 'hole' } }]);
-    const port = { id: 'port', name: 'Port', kind: 'electrical' as const, pins: [], face: top, frame: { originMm: [20, 20, 20] as Vec3, zAxis: [0, 0, 1] as Vec3, xAxis: [1, 0, 0] as Vec3 } };
+    const port = { id: 'port', name: 'Port', kind: 'electrical' as const, pins: [], face: top, metadata: {}, frame: { originMm: [20, 20, 20] as Vec3, zAxis: [0, 0, 1] as Vec3, xAxis: [1, 0, 0] as Vec3 } };
     const taller = { ...part, features: part.features.map(item => item.kind === 'extrude' ? { ...item, depthMm: 15 } : item) };
     expect(portFrame(taller, port)).toMatchObject({ originMm: [20, 20, 25], zAxis: [0, 0, 1] });
   });
