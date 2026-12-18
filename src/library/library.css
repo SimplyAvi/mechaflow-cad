@@ -2,7 +2,7 @@
 .precision-stage.has-parts { grid-template-columns: minmax(0, 1fr) 344px; }
 .precision-stage.has-dock.has-parts { grid-template-columns: 248px minmax(0, 1fr) 344px; }
 
-.parts-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--pw-line); background: var(--pw-surface); font-variant-numeric: tabular-nums; }
+.parts-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; border-left: 1px solid var(--pw-line); background: var(--pw-surface); font-variant-numeric: tabular-nums; }
 .parts-panel[hidden], .parts-body[hidden] { display: none; }
 .parts-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 2px 12px; }
 .precision-app .parts-header h2 { font-size: 14px; }

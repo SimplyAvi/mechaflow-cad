@@ -26,3 +26,29 @@ test('proposing loads and fixtures never scrolls the workspace', async ({ page }
     await stop();
   }
 });
+
+/**
+ * In a short window, or with a notice above it, the Standard parts panel holds more than fits. Its insert button must
+ * stay reachable by scrolling the panel, never fall past the workspace under the status bar where nothing can click it.
+ */
+test('the standard parts insert button stays reachable in a short window', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    await page.setViewportSize({ width: 1440, height: 560 });
+    page.setDefaultTimeout(10_000);
+    await page.goto(workspacePath);
+    const commands = page.getByRole('toolbar', { name: 'CAD commands' });
+    await commands.getByRole('button', { name: 'New assembly', exact: true }).click();
+    await commands.getByRole('tab', { name: 'Assembly' }).click();
+    await commands.getByRole('button', { name: 'Standard parts', exact: true }).click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await library.getByRole('searchbox', { name: 'Search parts' }).fill('608');
+    await library.getByRole('option', { name: /608ZZ/ }).first().click();
+    const insert = library.getByRole('button', { name: 'Insert', exact: true });
+    // A trial click scrolls the button into view and fails if anything else, such as the status bar, would take the click.
+    await insert.click({ trial: true, timeout: 5_000 });
+    await expect(insert).toBeInViewport({ ratio: 1 });
+  } finally {
+    await stop();
+  }
+});
