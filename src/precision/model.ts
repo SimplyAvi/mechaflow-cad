@@ -61,6 +61,8 @@ export interface SolidPart {
   proposed?: boolean;
   /** Drawn see-through, while a sketch is being placed over it. */
   ghost?: boolean;
+  /** Riding the cursor and not yet placed: drawn see-through with a solid outline, never picked. */
+  carried?: boolean;
 }
 
 export function assertPositive(...values: number[]): void {

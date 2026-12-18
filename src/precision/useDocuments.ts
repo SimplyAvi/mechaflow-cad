@@ -276,9 +276,9 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     },
     /** A new assembly with a first change already made, so Undo takes it back. */
     startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {
-      changed();
       const blank = saveDocument(newAssembly(nextName('Assembly')));
       const file = fileWith({ file: blank, saved: null, token: null, history: emptyStack() }, build(blank.document as AssemblyDocument));
+      changed();
       show({ file, saved: null, token: null, history: record(emptyStack(), label, blank.document) });
       setNotice(message);
     },
@@ -316,13 +316,19 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       if (open) { changed(); show(open); } else start(saveDocument(sampleAssemblyDocument()), true);
     },
     activate(id: string) { changed(); setActiveId(id); setNotice(''); },
-    close(id: string) {
+    close(id: string, back?: string | null) {
       changed();
       const index = tabs.findIndex(tab => idOf(tab) === id), rest = tabs.filter(tab => idOf(tab) !== id);
       setTabs(rest);
-      if (id === activeId) setActiveId(rest.length ? idOf(rest[Math.min(index, rest.length - 1)]) : null);
+      if (back !== undefined && (back === null || rest.some(tab => idOf(tab) === back))) setActiveId(back);
+      else if (id === activeId) setActiveId(rest.length ? idOf(rest[Math.min(index, rest.length - 1)]) : null);
       setNotice('');
       setError('');
+    },
+    /** Take away an assembly started for a part that was then not inserted, and show `back`, what was on screen before. Kept once anything else was done in it. */
+    discardStarted(id: string, back: string | null) {
+      const tab = tabs.find(item => idOf(item) === id);
+      if (tab && !tab.token && tab.history.past.length === 1 && !tab.history.future.length) this.close(id, back);
     },
     rename(name: string) {
       const next = name.trim();

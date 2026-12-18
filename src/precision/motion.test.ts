@@ -6,7 +6,7 @@ import {
   componentMotions, drivePastLimits, movingJoints, previewAssembly, previewDuration, previewSlowed, previewValues,
   setMateDrive, setMateMotion, setMotionRole,
 } from './motion';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 const bar = (name: string): PartDocument => {
   const part = newPart(name), id = `${part.id}-box`;

@@ -20,6 +20,7 @@ import type { LinkEnd, RelationView } from './relations';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
+import { aimAt, type Aim, type Turn } from './placement';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { LabelLayer } from './LabelLayer';
 import { StudyMarkLayer } from './StudyMarkLayer';
@@ -43,6 +44,20 @@ const RELATED = '#9a83e6';
 const THREAD_LINE = '#17202b';
 /** How close, on screen, a dragged face or hole must come to another for them to snap without the pointer being over it. */
 const SNAP_PIXELS = 16;
+/** The outline of a part riding the cursor. */
+const CARRIED_EDGE = '#225f9f';
+const CARRIED_OPACITY = 0.72;
+
+/** The part riding the cursor. */
+interface InHand {
+  id: string;
+  turn: Turn;
+  /** What it would mate to, which is marked. */
+  snap: Candidate | null;
+  /** The pointer put it where it is, so turning it may meet it against what is under the pointer again. */
+  aimed: boolean;
+}
+
 /** What marks a face, hole or edge while mating: about to mate, under the pointer, or already chosen. */
 const MATE_TONES = { snap: '#17a673', hover: '#2f7fd8', picked: '#e09a2b' } as const;
 export type MateTone = keyof typeof MATE_TONES;
@@ -144,6 +159,10 @@ export interface SceneEvents {
   onContextMenu?: (id: string, at: Point) => boolean;
   /** `commit` is false when the drag was abandoned; `at` is where it was let go, in canvas pixels. */
   onDragEnd?: (commit: boolean, at?: Point) => void;
+  /** Where the part in hand goes for the pointer as it now is. */
+  onPlaceAim?: (aim: Aim) => void;
+  /** The view was clicked with a part in hand. */
+  onPlaceDrop?: (aim: Aim) => void;
 }
 
 /** A cosmetic thread: a fine helix on its hole or shaft, and a dashed circle where it starts. */
@@ -195,6 +214,11 @@ export class SceneController {
   private mateSnap: Candidate | null = null;
   private mateMarks: (Mesh | Line2)[] = [];
   private mateMarkKey = '';
+  /** The part in hand, and where the pointer last was over the view with it. */
+  private placing: InHand | null = null;
+  private placeAt: { point: Point; snap: boolean } | null = null;
+  /** A plane or a sketch point is being placed. */
+  private sketchPlacing = false;
   private rightDown: { x: number; y: number } | null = null;
   private result: ResultView | null = null;
   private overlay: Overlay | null = null;
@@ -553,7 +577,12 @@ export class SceneController {
   /** Click a point on a part to pin it, or stop. */
   setPinning(on: boolean): void {
     this.pinning = on;
-    this.canvas.style.cursor = on ? 'crosshair' : '';
+    this.canvas.style.cursor = this.idleCursor();
+  }
+
+  /** The pointer over nothing in particular: a crosshair while a click would put or choose something. */
+  private idleCursor(): string {
+    return this.placing || this.matePick || this.pinning || this.sketchPlacing ? 'crosshair' : '';
   }
 
   /** Mark the pinned point, or nothing. */
@@ -612,8 +641,9 @@ export class SceneController {
       mesh.position.fromArray(part.position);
       mesh.rotation.set(...part.rotation);
       if (part.ghost) Object.assign(mesh.material, { transparent: true, opacity: 0.22, depthWrite: false });
+      if (part.carried) Object.assign(mesh.material, { transparent: true, opacity: CARRIED_OPACITY });
       mesh.castShadow = !proposed && !part.ghost;
-      mesh.receiveShadow = !proposed && !part.ghost;
+      mesh.receiveShadow = !proposed && !part.ghost && !part.carried;
       // A kernel solid knows its real edges; a display mesh has to guess them from creases.
       const outline = part.feature.kind === 'mesh' ? edgeLines(part.feature.solid) : new EdgesGeometry(mesh.geometry, 30);
       const edges = new LineSegments(outline, proposed
@@ -697,15 +727,15 @@ export class SceneController {
       const edges = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
       // The other components step back, so the solved one can be read.
       const faded = Boolean(part.ghost) || (Boolean(solved) && mesh !== solved);
-      material.transparent = faded;
-      material.opacity = faded ? (part.ghost ? 0.22 : 0.14) : 1;
+      material.transparent = faded || Boolean(part.carried);
+      material.opacity = faded ? (part.ghost ? 0.22 : 0.14) : part.carried ? CARRIED_OPACITY : 1;
       material.depthWrite = !faded;
       material.needsUpdate = true;
       mesh.castShadow = !faded && mesh !== solved;
       material.visible = mesh !== solved;
       // The outline stays over a result: it gives the unlit colors their shape, and under
       // an exaggerated shape it shows how far the part moved.
-      edges.opacity = mesh === solved ? 0.8 : 0.35;
+      edges.opacity = mesh === solved ? 0.8 : part.carried ? 1 : 0.35;
       for (const line of mesh.userData.threads as Line[]) (line.material as LineBasicMaterial).opacity = faded ? 0.2 : 0.8;
     });
     if (!solved) {
@@ -753,10 +783,10 @@ export class SceneController {
       // Recolor rather than tint: a glow over a blue solid reads as muddy, not selected.
       (mesh.material as MeshStandardMaterial).color.set(selected ? '#e09a2b' : related ? RELATED : part.color);
       const edgeMaterial = (mesh.children[0] as LineSegments).material as LineBasicMaterial;
-      // The selected part keeps its amber; its outline says it is one of the group.
-      edgeMaterial.color.set(related ? RELATION_COLOR : selected ? '#7a4305' : '#455465');
+      // A part in hand wears its own outline. The selected part keeps its amber; its outline says it is one of the group.
+      edgeMaterial.color.set(part.carried ? CARRIED_EDGE : related ? RELATION_COLOR : selected ? '#7a4305' : '#455465');
       // A solved part keeps the outline its result is read by.
-      edgeMaterial.opacity = this.overlay && this.result?.id === part.id ? 0.8 : selected || related ? 1 : 0.35;
+      edgeMaterial.opacity = this.overlay && this.result?.id === part.id ? 0.8 : selected || related || part.carried ? 1 : 0.35;
     }
   }
 
@@ -811,8 +841,8 @@ export class SceneController {
     this.sketch.show(presentation);
     this.sketch.hover(null);
     // The pointer only draws when something is being placed.
-    const placing = presentation.mode === 'pick-plane' || Boolean(presentation.pending);
-    this.canvas.style.cursor = placing ? 'crosshair' : '';
+    this.sketchPlacing = presentation.mode === 'pick-plane' || Boolean(presentation.pending);
+    this.canvas.style.cursor = this.idleCursor();
     this.invalidate();
   }
 
@@ -877,7 +907,9 @@ export class SceneController {
   /** Fit only if part of the model is off screen or behind the inspector. */
   reveal(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.revolve.bounds);
+    const bounds = new Box3();
+    this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
+    bounds.union(this.revolve.bounds);
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
     const covered = this.covered();
@@ -933,7 +965,7 @@ export class SceneController {
   private grab = (event: PointerEvent) => {
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     // An exploded view is a presentation, so its parts are not where the joints are.
-    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning) return;
+    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing) return;
     const start = this.local(event), id = this.hitAt(start);
     const found = id ? this.events.onDragStart?.(id) : null;
     if (!id || !found) return;
@@ -1036,8 +1068,60 @@ export class SceneController {
   setMatePicking(first: Target | null | undefined): void {
     this.matePick = first === undefined ? null : { first };
     if (!this.matePick) this.mateHover = null;
-    this.canvas.style.cursor = this.matePick ? 'crosshair' : '';
+    this.canvas.style.cursor = this.idleCursor();
     this.showMateMarks();
+  }
+
+  /** Take a part in hand, or put it away: the pointer then places it rather than picking. */
+  setPlacing(placing: InHand | null): void {
+    const before = this.placing;
+    this.placing = placing;
+    if (!placing) {
+      this.placeAt = null;
+      delete this.canvas.dataset.placing;
+      if (before) {
+        this.canvas.style.cursor = this.idleCursor();
+        this.showSnap(null);
+      }
+      return;
+    }
+    this.canvas.dataset.placing = placing.id;
+    this.setHovered(null);
+    this.canvas.style.cursor = this.idleCursor();
+    this.showSnap(placing.snap);
+    // Turned under a resting pointer, it is met against what is there again.
+    if (before && before.turn.join() !== placing.turn.join() && placing.aimed && this.placeAt) this.aimPlace(this.placeAt.point, this.placeAt.snap);
+  }
+
+  /** Where the part in hand goes for a point on the page, as a drag over the view reports it; null when nothing is in hand. */
+  aimClient(clientX: number, clientY: number, snap: boolean): Aim | null {
+    const rect = this.canvas.getBoundingClientRect();
+    return this.aimPlace({ x: clientX - rect.x, y: clientY - rect.y }, snap);
+  }
+
+  private aimPlace(point: Point, snap: boolean): Aim | null {
+    this.placeAt = { point, snap };
+    const mesh = this.placing && this.meshOf(this.placing.id);
+    if (!mesh) return null;
+    this.solids.updateMatrixWorld(true);
+    const forward = this.camera.getWorldDirection(new Vector3());
+    const ray = this.ray(point);
+    // Seen near edge-on the floor cannot be pointed at, so the part moves in the plane of the screen.
+    const plane = new Plane(Math.abs(forward.z) < 0.2 ? forward.clone().negate() : new Vector3(0, 0, 1), 0);
+    ray.ray.origin.addScaledVector(ray.ray.direction, -1e5);
+    const floor = ray.ray.intersectPlane(plane, new Vector3());
+    if (!floor) return null;
+    const hit = snap ? this.ray(point).intersectObjects(this.pickable(), false)[0] : undefined;
+    const under = hit && hit.faceIndex !== undefined && hit.faceIndex !== null
+      ? targetOfTriangle(this.localTargets(hit.object as Mesh), hit.faceIndex) : null;
+    mesh.geometry.computeBoundingBox();
+    const aim = aimAt({
+      instanceId: this.placing!.id, box: mesh.geometry.boundingBox!, targets: this.localTargets(mesh), turn: this.placing!.turn, floor,
+      over: under ? { target: placeTarget(under, hit!.object.matrixWorld, hit!.object.userData.partId as string), at: hit!.point } : null,
+      toViewer: forward.negate(),
+    });
+    this.events.onPlaceAim?.(aim);
+    return aim;
   }
 
   /** Mark the target a drag would mate to: both sides in one colour. */
@@ -1096,6 +1180,7 @@ export class SceneController {
   private contextMenu = (event: MouseEvent) => {
     const down = this.rightDown;
     this.rightDown = null;
+    if (this.placing) { event.preventDefault(); return; }
     // A right-drag pans; only a click asks for a menu.
     if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -1105,7 +1190,7 @@ export class SceneController {
 
   /** Say which component is looked at, once per change. Nothing is, while clicks mean something else. */
   private setHovered(id: string | null): void {
-    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.pinning && !this.picking && !this.overlay;
+    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.placing && !this.pinning && !this.picking && !this.overlay;
     const next = looking ? id : null;
     if (next === this.hovered) return;
     this.hovered = next;
@@ -1118,6 +1203,8 @@ export class SceneController {
     const point = this.local(event);
     if (!this.drag) {
       if (event.buttons) { this.events.onProbe?.(null); return; }
+      // Holding Alt places without snapping, as it does for a drag.
+      if (this.placing) { this.aimPlace(point, !event.altKey); return; }
       this.setHovered(this.sketch.mode === 'view' ? this.hitAt(point) : null);
       if (this.matePick) {
         const hover = this.sketch.mode === 'view' ? this.targetUnder(point) : null;
@@ -1147,7 +1234,7 @@ export class SceneController {
       if (this.sketch.mode !== 'view') return;
       const id = this.explosion === 0 ? this.hitAt(point) : null;
       const grabbable = id && (this.events.onDragHover ? this.events.onDragHover(id) : Boolean(this.events.onDragStart?.(id)));
-      this.canvas.style.cursor = grabbable ? 'grab' : '';
+      this.canvas.style.cursor = grabbable ? 'grab' : this.idleCursor();
       return;
     }
     if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
@@ -1172,7 +1259,7 @@ export class SceneController {
     window.removeEventListener('keydown', this.abandonKey, true);
     this.showSnap(null);
     if (drag.active) {
-      this.canvas.style.cursor = '';
+      this.canvas.style.cursor = this.idleCursor();
       // Where a carried part was let go is where what it joined is offered.
       if (at && drag.kind === 'free') this.events.onDragEnd?.(commit, at);
       else this.events.onDragEnd?.(commit);
@@ -1191,6 +1278,8 @@ export class SceneController {
   private pointerLeave = () => {
     this.setHovered(null);
     this.events.onProbe?.(null);
+    // A snap stays marked: the part stays met against it until the pointer comes back.
+    this.placeAt = null;
     if (this.mateHover) {
       this.mateHover = null;
       this.showMateMarks();
@@ -1209,6 +1298,11 @@ export class SceneController {
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
+    if (this.placing) {
+      const aim = this.aimPlace(point, !event.altKey);
+      if (aim) this.events.onPlaceDrop?.(aim);
+      return;
+    }
     const mmPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
     // While a plane is chosen, a face of the solid is in front of the datum planes through it.
     if (this.sketch.mode === 'pick-plane' && this.picking === 'face') {
@@ -1292,12 +1386,12 @@ export class SceneController {
   }
 
   private pickable(): Mesh[] {
-    return this.meshes.filter((_, index) => !this.parts[index].proposed);
+    return this.meshes.filter((_, index) => !this.parts[index].proposed && !this.parts[index].carried);
   }
 
   /** Everything the current filter can select, in a stable order. */
   private selectable(): { id: string; element?: string }[] {
-    const built = this.parts.filter(part => !part.proposed);
+    const built = this.parts.filter(part => !part.proposed && !part.carried);
     if (this.filter === 'body') return built.map(part => ({ id: part.id }));
     return built.flatMap(part => {
       const topology = solidTopology(part.feature);

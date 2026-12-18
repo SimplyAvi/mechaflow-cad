@@ -12,7 +12,7 @@ import { checkFit, fitComponents, fitFingerprint } from './fit';
 import { extrudeSketch, extrusionOf, putModifier, sketchOf } from './partAuthoring';
 import type { Rebuilt } from './partSolid';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from './sketchDraft';
-import { insertComponent } from './useAssembly';
+import { insertComponent } from './placeSources';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });

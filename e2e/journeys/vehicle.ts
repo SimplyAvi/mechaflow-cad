@@ -150,10 +150,7 @@ const massRollUp: Step = {
     await shared.openWorkspace(context);
     await shared.modelLink(context, { name: slab, size: [2000, 1000, 300] });
     await startCar(context);
-    await shared.documentCommand(page, 'Insert component').click();
-    const insert = page.getByRole('dialog', { name: 'Insert a component' });
-    await insert.getByRole('button', { name: new RegExp(`^${slab}\\s*Aluminum 6061-T6`) }).click();
-    await insert.getByRole('button', { name: 'Done' }).click();
+    await shared.insertSaved(page, shared.aluminumPart(slab));
     const mass = card(context, await openAnalyses(context), 'Screening checks', 'Mass budget');
     for (const fact of ['1,620 kg already placed', 'Over budget']) await expect(mass).toContainText(fact);
     await shared.leaveForCockpit(context);
@@ -267,10 +264,7 @@ const sourcing: Step = {
     await shared.saveDocumentNamed(context, blank);
     await startCar(context);
     await acceptTree(context);
-    await shared.documentCommand(page, 'Insert component').click();
-    const insert = page.getByRole('dialog', { name: 'Insert a component' });
-    await insert.getByRole('button', { name: new RegExp(`^${blank}\\s*Aluminum 6061-T6`) }).click();
-    await insert.getByRole('button', { name: 'Done' }).click();
+    await shared.insertSaved(page, shared.aluminumPart(blank));
 
     await shared.documentCommand(page, 'Sourcing').click();
     const view = page.getByRole('region', { name: /sourcing/i });

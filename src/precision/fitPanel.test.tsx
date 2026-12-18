@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { insertFromDialog } from '../test/placing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
@@ -12,7 +13,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setFit = spies.setFit;
   frameRegion = spies.frameRegion;
   setSelected() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setGhosts() {} setWiring() {} setParts() {} setPicking() {}
-  setMatePicking() {} setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
+  setMatePicking() {} setPlacing() {} aimClient() { return null; } setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
   fit() {} reveal() {} uncover() {} dispose() {}
 } }));
 vi.mock('../print/saveFile', () => ({
@@ -44,10 +45,9 @@ async function assembly() {
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
   command('New assembly');
   command('Insert component');
-  const dialog = within(screen.getByRole('dialog', { name: 'Insert a component' }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Base/ }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Link/ }));
-  fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  insertFromDialog(/^Base/);
+  command('Insert component');
+  insertFromDialog(/^Link/, 120);
   fireEvent.click(commands().getByRole('tab', { name: /^Analyze/ }));
 }
 /** Put Link's middle on Base's middle, so the two bars share the same place. */

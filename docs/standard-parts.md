@@ -2,7 +2,7 @@
 
 A design should use an existing part where one will do: it costs less, and its limits are already published. A library part is checked by selection, comparing what the design asks of it with its rating, instead of being analyzed.
 
-Open the library with **Standard parts** (`P`), in the command bar for a part and on the Assembly tab for an assembly, or **Insert component** in an assembly.
+Open the library with **Standard parts** (`P`), in the command bar for a part and on the Assembly tab for an assembly, or **Insert component** in an assembly. Press **Insert** and click in the view where the part goes, or drag its picture there ([placing a part](frontend.md#placing-a-part)).
 
 ## The library
 
@@ -106,7 +106,7 @@ Preload, friction, fatigue, impact, joint stiffness and the strength of threads 
 
 ## The part tree
 
-A [system tree](document-schema.md#system-tree) template marks some nodes as bought parts of a kind, such as a joint motor or a bearing. `templateItems` in the seed data says which library items can fill each kind. Choosing one places it under the node's name; choosing again swaps it and keeps the position and demand. Kinds the library lacks say so.
+A [system tree](document-schema.md#system-tree) template marks some nodes as bought parts of a kind, such as a joint motor or a bearing. `templateItems` in the seed data says which library items can fill each kind. Choosing one puts it in hand, under the node's name, to be [placed](frontend.md#placing-a-part); choosing again swaps it where it stands and keeps the demand. Kinds the library lacks say so.
 
 The industrial arm's **Electrical** group (template version 3) plans twelve parts: the controller, a driver for each of the yaw and elbow motors, the power supply, a converter for the servo, a fuse, an emergency stop, a relay, an end stop for each joint, a printed **Electronics plate** and the cable harness. The first ten are standard parts and fill from the [electronics](#electronics) here; the plate and the harness are made. The Plan tab marks each as *Standard* or not and says how many parts the plan has (36 for this arm: 20 standard, 16 to make); the walkthrough takes that count from the template, so every episode says the same number.
 

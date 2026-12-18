@@ -112,6 +112,18 @@ function checkAcceptable(document: CadDocument, id: string): void {
   if (problem) throw Error(problem);
 }
 
+/** A tree node can be accepted without the mate its part was snapped with, once what it was snapped to has gone. */
+function dropStrandedSnaps(draft: AssemblyDocument, ids: string[]): void {
+  const placed = new Set(draft.instances.map(item => item.id));
+  for (const proposal of draft.proposals) {
+    if (!ids.includes(proposal.id) || !proposal.changes.some(change => change.collection === 'nodes')) continue;
+    const stranded = new Set(proposal.changes.flatMap(change =>
+      change.collection === 'mates' && !change.before && change.after?.ends.some(end => !placed.has(end.instanceId)) ? change.after.id : []));
+    draft.mates = draft.mates.filter(mate => !stranded.has(mate.id));
+    proposal.changes = proposal.changes.filter(change => !(change.collection === 'mates' && change.after && stranded.has(change.after.id)));
+  }
+}
+
 /** Accept several proposals as one change, in the order given. All of them or none. */
 export function acceptProposals<T extends CadDocument>(document: T, ids: string[]): T {
   return editDocument(document, draft => {
@@ -119,13 +131,11 @@ export function acceptProposals<T extends CadDocument>(document: T, ids: string[
       checkAcceptable(draft, id);
       settle(draft, id, 'accepted', 'apply');
     }
+    if (draft.kind === 'assembly') dropStrandedSnaps(draft, ids);
   });
 }
 
-export function acceptProposal<T extends CadDocument>(document: T, id: string): T {
-  checkAcceptable(document, id);
-  return decide(document, id, 'accepted', 'apply');
-}
+export const acceptProposal = <T extends CadDocument>(document: T, id: string): T => acceptProposals(document, [id]);
 
 export function rejectProposal<T extends CadDocument>(document: T, id: string): T {
   if (find(document, id).status !== 'pending') throw Error('That proposal is already decided.');

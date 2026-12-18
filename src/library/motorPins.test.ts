@@ -27,7 +27,10 @@ const check = (assembly: AssemblyDocument) => checkHarness(assembly, cableRuns(a
 /** A driver board 100 mm from a NEMA 17 stepper, with the board's output a stepper's four wires. */
 function driven(itemId = NEMA17): AssemblyDocument {
   const board = plate('Driver', [60, 40, 10], [{ id: 'out', name: 'Motor output', pins: ['A+', 'A-', 'B+', 'B-'], face: 'end' }]);
-  return insertItem(assemblyOf([board, [0, 0, 0]]), itemId);
+  const assembly = insertItem(assemblyOf([board, [0, 0, 0]]), itemId);
+  // Beside the board, clear of it.
+  assembly.instances[1].positionMm = [96.15, 0, assembly.instances[1].positionMm[2]];
+  return assembly;
 }
 const endpoints = (assembly: AssemblyDocument) => {
   const [driver] = connectorsOf(assembly).filter(item => item.instanceName === 'Driver');

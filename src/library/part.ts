@@ -8,14 +8,12 @@ import {
   type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type PartDocument,
   USER_LIBRARY_ID, isSwept } from '../precision/documents';
 import { partExtent } from '../precision/partSolid';
-import { featureSize, type Vec3 } from '../precision/model';
+import { featureSize } from '../precision/model';
 import { systemTemplates } from '../precision/systemTemplates';
 import { LIBRARY_ID, type LibraryItem } from './catalog';
 import { LOADS_FROM, LOADS_SCREW } from './loadMark';
 import { compareVersions, partFromRecord, standardRecord } from './records';
 import { itemFor, sharedView, type LibraryView } from './view';
-
-const PLACEMENT_GAP_MM = 15;
 
 export function libraryPartDocument(itemId: string): PartDocument {
   const record = standardRecord(itemId);
@@ -42,17 +40,6 @@ export const standardInstances = (assembly: AssemblyDocument, view: LibraryView 
 const builtExtent = (part: PartDocument) => part.features.some(item => item.kind === 'revolve') || part.features.filter(isSwept).length > 1
   ? partExtent(part) : null;
 
-/** How far a part reaches from its origin, roughly, for placing things beside it. */
-function reachMm(part: PartDocument): number {
-  const extent = builtExtent(part);
-  if (extent) return Math.max(...[...extent.min, ...extent.max].map(Math.abs));
-  const feature = part.features.find(item => item.id === part.body?.featureId);
-  if (feature?.kind === 'imported-primitive') return Math.max(...featureSize(feature.primitive)) / 2;
-  if (feature?.kind !== 'extrude') return 0;
-  const sketch = part.features.find(item => item.id === feature.sketchId);
-  return sketch?.kind === 'sketch' ? Math.max(feature.depthMm, ...sketch.points.map(point => Math.hypot(...point.uv))) : feature.depthMm;
-}
-
 /** How far to raise a part so that it rests on the ground plane. */
 function liftMm(part: PartDocument): number {
   const extent = builtExtent(part);
@@ -62,20 +49,13 @@ function liftMm(part: PartDocument): number {
   return feature.primitive.kind === 'stack' ? -feature.primitive.baseMm : featureSize(feature.primitive)[2] / 2;
 }
 
-/** A free spot to the right of everything placed so far, resting on the ground plane. */
-function freeSpot(assembly: AssemblyDocument, part: PartDocument): Vec3 {
-  const right = Math.max(...assembly.instances.map(instance => instance.positionMm[0] + reachMm(resolvePart(assembly, instance.reference))), -PLACEMENT_GAP_MM);
-  const x = assembly.instances.length ? right + PLACEMENT_GAP_MM + reachMm(part) : 0;
-  // Never -0, which would not survive saving.
-  return [Math.round(x * 10) / 10, 0, liftMm(part) || 0];
-}
-
-/** The assembly with `count` more of one library part, each given its own numbered name. */
+/** The assembly with `count` more of one library part, each given its own numbered name. Each stands at the
+ * origin, resting on the floor; where a part goes in the view is chosen by placing it. */
 export function insertLibraryPart(assembly: AssemblyDocument, part: PartDocument, count = 1): AssemblyDocument {
   if (!Number.isInteger(count) || count < 1 || count > 100) throw Error('Insert between 1 and 100 at a time.');
   let next = assembly;
   for (let i = 0; i < count; i++) {
-    next = insertPart(next, part, freeSpot(next, part));
+    next = insertPart(next, part, [0, 0, liftMm(part) || 0]);
     const added = next.instances[next.instances.length - 1];
     added.grounded = next.instances.length === 1;
     const same = next.instances.filter(instance => instance.reference.versionId === part.versionId).length;

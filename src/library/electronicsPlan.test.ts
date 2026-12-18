@@ -7,7 +7,7 @@ import { addMate } from '../precision/mates';
 import { massRollUp, plannedParts } from '../precision/massProperties';
 import { acceptProposals } from '../precision/proposals';
 import { acceptableIds, builtTree, proposeSystemTree } from '../precision/systemTree';
-import { insertComponent } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { systemTemplates } from '../precision/systemTemplates';
 import { armPlanCounts, armPlanParts, armPlanSize, spoken } from '../../e2e/video/plan';
 import { planSize } from '../precision/DesignTree';

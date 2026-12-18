@@ -11,7 +11,7 @@ import { setProcess, setSetup } from '../precision/printing';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { createStudy, putFixture, putLoad, studyFor, type KnownFaces } from '../precision/studies';
 import { faceLabels } from '../precision/topologyLabels';
-import { insertComponent } from '../precision/useAssembly';
+import { insertComponent } from '../precision/placeSources';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { prepareStudy, type SolveSpec, type StudyFaces } from './spec';
 

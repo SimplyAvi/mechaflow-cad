@@ -1,5 +1,6 @@
 /* The project as its folder is laid out: assemblies and the parts each needs, shared
  * parts, and the library versions it is built with. */
+import { dragsPart, savedPartSource, type PlaceSource } from '../precision/placeSources';
 import { useRef } from 'react';
 import type { Documents } from '../precision/useDocuments';
 import type { ProjectEntry } from '../workspace/workspace';
@@ -28,17 +29,24 @@ interface Props {
   onExport: () => void;
   onImport: (file: File) => void;
   onReview: () => void;
+  /** A saved part is being dragged toward the view, or no longer is. */
+  onDragPart: (source: PlaceSource | null) => void;
 }
 
-export function ProjectBrowser({ library, documents, project, locked, exportBlocked, onExport, onImport, onReview }: Props) {
+export function ProjectBrowser({ library, documents, project, locked, exportBlocked, onExport, onImport, onReview, onDragPart }: Props) {
   const { layout, references } = library;
   const bundle = useRef<HTMLInputElement>(null);
   const relinkFile = useRef<HTMLInputElement>(null);
   const relinking = useRef<ReferenceState | null>(null);
   const activeId = documents.active?.file.document.id;
 
+  /** A saved part with a solid can also be dragged into the view; a click still opens it. */
+  const dragging = (id: string) => {
+    const saved = documents.savedDocuments.find(item => item.file.document.id === id)?.file.document;
+    return !locked && saved?.kind === 'part' && saved.body ? dragsPart(() => savedPartSource(saved), onDragPart) : undefined;
+  };
   const file = (id: string, label: string, detail: string, kind: 'part' | 'assembly', note = '') => <button type="button" className="browser-file"
-    aria-current={id === activeId ? 'page' : undefined} disabled={locked || documents.busy} onClick={() => void documents.openSaved(id)}>
+    aria-current={id === activeId ? 'page' : undefined} disabled={locked || documents.busy} onClick={() => void documents.openSaved(id)} {...dragging(id)}>
     <span className={`kind-glyph kind-${kind}`} aria-hidden="true" />
     <span className="browser-name">{label}</span>
     <span className="browser-detail">{detail}{note && <em>{note}</em>}</span>

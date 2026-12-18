@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { insertFromDialog } from '../test/placing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import { saveDocument } from './documentFile';
@@ -25,7 +26,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setWiring() {}
   setParts() {}
   setPicking() {}
-  setMatePicking() {}
+  setMatePicking() {} setPlacing() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setView() {}
   setDimensions() {}
@@ -76,10 +77,9 @@ async function workspace() {
 function assemble() {
   command('New assembly');
   command('Insert component');
-  const dialog = within(screen.getByRole('dialog', { name: 'Insert a component' }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Base/ }));
-  fireEvent.click(dialog.getByRole('button', { name: /^Link/ }));
-  fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  insertFromDialog(/^Base/);
+  command('Insert component');
+  insertFromDialog(/^Link/, 120);
 }
 function mate() {
   command('Mate');
@@ -315,7 +315,7 @@ describe('assembly in the workspace', () => {
     command('Insert component');
     const insert = within(screen.getByRole('dialog', { name: 'Insert a component' }));
     expect(insert.getByText('No saved part has a solid yet. Create a part, extrude a sketch and save it.')).toBeVisible();
-    fireEvent.click(insert.getByRole('button', { name: 'Done' }));
+    fireEvent.click(insert.getByRole('button', { name: 'Cancel' }));
 
     pick(/^My project/);
     await arrive('My project');
@@ -338,8 +338,7 @@ describe('assembly in the workspace', () => {
     await screen.findByRole('tree', { name: 'System tree' });
 
     command('Insert component');
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Insert a component' })).getByRole('button', { name: /^Base/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    insertFromDialog(/^Base/);
     fireEvent.click(within(screen.getByRole('tree', { name: 'System tree' })).getByText('Base plate'));
     expect(screen.getByRole('region', { name: 'Selected node' })).toBeVisible();
 
@@ -481,10 +480,11 @@ describe('assembly in the workspace', () => {
     await screen.findByRole('button', { name: /^Switch project/ });
     await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
     command('New assembly');
-    command('Insert component');
-    const insert = within(screen.getByRole('dialog', { name: 'Insert a component' }));
-    for (const [name] of parts) fireEvent.click(insert.getByRole('button', { name: new RegExp(`^${name}`) }));
-    fireEvent.click(insert.getByRole('button', { name: 'Done' }));
+    // Set out in a row along X, each clear of the one before.
+    for (const [index, [name]] of parts.entries()) {
+      command('Insert component');
+      insertFromDialog(new RegExp(`^${name}`), [0, 58, 111, 181][index]);
+    }
 
     const mateTo = (base: string, basePoint: string, moving: string, movingPoint: string, kind: string, axis: string, limit: [string, string], label: string) => {
       command('Mate');
