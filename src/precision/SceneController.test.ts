@@ -264,6 +264,13 @@ describe('scene controller', () => {
     expect(uv).toEqual([expect.closeTo(40.3, 6), expect.closeTo(19.8, 6)]);
     expect(tolerance).toBeGreaterThan(0);
     expect(tolerance).toBeLessThan(10);
+    w.events.onSketchPoint.mockClear();
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: { tool: 'arc', anchors: [] }, tool: 'arc' });
+    const arcStart = w.screen([0, 0, 0]), arcEnd = w.screen([20, 20, 0]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...arcStart, button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...arcEnd, buttons: 1 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointerup', { ...arcEnd, button: 0 }));
+    expect(w.events.onSketchPoint).toHaveBeenCalledTimes(2);
     w.events.onSelect.mockClear();
     w.press('Escape');
     w.press(']');

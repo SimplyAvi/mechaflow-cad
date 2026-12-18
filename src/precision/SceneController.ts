@@ -931,7 +931,7 @@ export class SceneController {
     const start = this.local(event), from = this.sketch.planeHit(this.ray(start));
     if (!from) return;
     const { tool } = this.sketch;
-    const draws = tool === 'line' || tool === 'rectangle' || tool === 'circle';
+    const draws = tool === 'line' || tool === 'rectangle' || tool === 'circle' || tool === 'arc';
     if (!draws && !this.events.onSketchDragStart?.(from, PICK_PIXELS * this.mmPerPixel())) return;
     this.stroke = { kind: draws ? 'draw' : 'move', start, from, active: false };
     this.controls.enabled = false;

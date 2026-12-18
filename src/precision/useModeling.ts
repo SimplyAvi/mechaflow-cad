@@ -392,6 +392,21 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return { ...measured, key: edgeKey(drafted.from), line, at: line[0].map((value, i) => (value + line[1][i]) / 2) as unknown as Vec3 };
   }, [editor.draft, topology, units]);
 
+  useEffect(() => {
+    const drafted = editor.draft;
+    if (drafted?.kind !== 'hole' || !drafted.from || !drafted.face || !topology) return;
+    const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
+    const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.from!));
+    if (!face?.normal || !edge?.ref) return;
+    const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
+    const measured = edgeDistance(edge, face.normal, center);
+    if (!measured) return;
+    const distanceMm = drafted.distanceMm ?? measured.signedDistanceMm;
+    if (drafted.distanceMm === null) editor.rememberPosition(drafted.from, distanceMm);
+    const [u, v] = measured.placeSigned(distanceMm);
+    if (Math.hypot(u - center[0], v - center[1]) > 1e-6) editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
+  }, [editor.draft, topology, units]);
+
   /** Start dimensioning the hole's position from an edge of the part. */
   const measureHoleFrom = (ref: EdgeReference) => {
     const drafted = editor.draft;
@@ -405,7 +420,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       editor.setProblem('Dimension a hole from a straight edge that runs along its face.');
       return;
     }
-    editor.measureFrom(ref);
+    const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
+    const measured = edgeDistance(edge, face.normal, center);
+    if (!measured) return;
+    editor.measureFrom(ref, measured.signedDistanceMm);
   };
 
   /** Move the hole to stand `distanceMm` off the edge it is dimensioned from. */
@@ -417,7 +435,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     const [u, v] = holeEdge.place(distanceMm);
     editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
-    editor.measureFrom(null);
+    editor.measureFrom(null, Math.sign(holeEdge.signedDistanceMm || 1) * distanceMm);
   };
 
   /** Faces and edges marked on the model for the open panel. */
