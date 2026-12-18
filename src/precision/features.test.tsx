@@ -197,12 +197,12 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     act(() => events().onPickEdge(ref(long[0].value)));
     expect(picking()[1].edges).toEqual([long[0].value]);
     expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('15');
-    fill('Distance from edge (mm)', '8');
+    fill('Distance from edge (mm)', '8.12345');
     fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
     // The hole moves straight off that edge: across it only, and on the same side.
     expect(screen.getByLabelText('Center X (mm)')).toHaveValue('40');
     const y = screen.getByLabelText<HTMLInputElement>('Center Y (mm)').value;
-    expect(y).toBe('8');
+    expect(y).toBe('8.1235');
     expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
 
     // The other long edge, chosen from the list, measures to the far side.
@@ -213,6 +213,12 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
 
     press('Create hole', 'Hole');
     await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(screen.getByLabelText('Center Y (in)')).toHaveValue('0.3198');
   });
 
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {

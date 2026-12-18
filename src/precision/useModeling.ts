@@ -404,7 +404,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const distanceMm = drafted.distanceMm ?? Math.abs(measured.signedDistanceMm);
     if (drafted.distanceMm === null) editor.rememberPosition(drafted.from, distanceMm);
     const [u, v] = measured.place(Math.abs(distanceMm));
-    if (Math.hypot(u - center[0], v - center[1]) > 1e-6) editor.setCenter(lengthFieldText(u, units), lengthFieldText(v, units));
+    const next = [lengthFieldText(u, units), lengthFieldText(v, units)] as const;
+    if (next[0] !== drafted.u || next[1] !== drafted.v) editor.setCenter(next[0], next[1]);
   }, [editor.draft, topology, units]); // eslint-disable-line react-hooks/exhaustive-deps -- editor's setters only set state.
 
   /** Start dimensioning the hole's position from an edge of the part. */

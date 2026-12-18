@@ -162,7 +162,9 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm } : current);
     },
     setCenter(u: string, v: string) {
-      setDraft(current => current?.kind === 'hole' ? { ...current, u, v } : current);
+      setDraft(current => current?.kind === 'hole'
+        ? current.u === u && current.v === v ? current : { ...current, u, v }
+        : current);
     },
     positionHole(edge: EdgeReference, distanceMm: number) {
       setDraft(current => current?.kind === 'hole' ? { ...current, from: edge, distanceMm, measuring: false } : current);
