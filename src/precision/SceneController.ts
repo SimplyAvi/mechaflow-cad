@@ -47,6 +47,17 @@ const SNAP_PIXELS = 16;
 /** The outline of a part riding the cursor. */
 const CARRIED_EDGE = '#225f9f';
 const CARRIED_OPACITY = 0.72;
+
+/** The part riding the cursor. */
+interface InHand {
+  id: string;
+  turn: Turn;
+  /** What it would mate to, which is marked. */
+  snap: Candidate | null;
+  /** The pointer put it where it is, so turning it may meet it against what is under the pointer again. */
+  aimed: boolean;
+}
+
 /** What marks a face, hole or edge while mating: about to mate, under the pointer, or already chosen. */
 const MATE_TONES = { snap: '#17a673', hover: '#2f7fd8', picked: '#e09a2b' } as const;
 export type MateTone = keyof typeof MATE_TONES;
@@ -204,7 +215,7 @@ export class SceneController {
   private mateMarks: (Mesh | Line2)[] = [];
   private mateMarkKey = '';
   /** The part in hand, and where the pointer last was over the view with it. */
-  private placing: { id: string; turn: Turn; snap: Candidate | null } | null = null;
+  private placing: InHand | null = null;
   private placeAt: { point: Point; snap: boolean } | null = null;
   /** A plane or a sketch point is being placed. */
   private sketchPlacing = false;
@@ -1061,8 +1072,8 @@ export class SceneController {
     this.showMateMarks();
   }
 
-  /** Take a part in hand, or put it away: the pointer then places it rather than picking. `snap` is what it would mate to, which is marked. */
-  setPlacing(placing: { id: string; turn: Turn; snap: Candidate | null } | null): void {
+  /** Take a part in hand, or put it away: the pointer then places it rather than picking. */
+  setPlacing(placing: InHand | null): void {
     const before = this.placing;
     this.placing = placing;
     if (!placing) {
@@ -1079,7 +1090,7 @@ export class SceneController {
     this.canvas.style.cursor = this.idleCursor();
     this.showSnap(placing.snap);
     // Turned under a resting pointer, it is met against what is there again.
-    if (before && before.turn.join() !== placing.turn.join() && this.placeAt) this.aimPlace(this.placeAt.point, this.placeAt.snap);
+    if (before && before.turn.join() !== placing.turn.join() && placing.aimed && this.placeAt) this.aimPlace(this.placeAt.point, this.placeAt.snap);
   }
 
   /** Where the part in hand goes for a point on the page, as a drag over the view reports it; null when nothing is in hand. */

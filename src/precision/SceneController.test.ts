@@ -382,20 +382,20 @@ describe('scene controller', () => {
     };
     const parts = [plate('left', -40), { ...plate('right', 40), carried: true }];
     w.scene.setParts(parts);
-    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null });
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null, aimed: true });
     expect(marked()).toEqual([]);
     w.canvas.dispatchEvent(new MouseEvent('pointermove', w.screen([-40, 0, 10])));
     const { snap } = aims.at(-1)!;
     expect(snap!.base.instanceId).toBe('left');
-    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap });
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap, aimed: true });
     expect(marked()).toEqual(['left', 'right']);
-    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null });
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null, aimed: true });
     expect(marked()).toEqual([]);
   });
 
   it('keeps the crosshair for a part in hand while the other tools say they are off', () => {
     const w = workspace();
-    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null });
+    w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null, aimed: true });
     w.scene.setMatePicking(undefined);
     w.scene.setPinning(false);
     w.scene.setSketch(emptyPresentation);

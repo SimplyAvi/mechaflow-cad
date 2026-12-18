@@ -617,7 +617,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [poseKey]);
 
   // After the two above, so the part in hand is in the scene.
-  const showPlacing = useEffectEvent(() => scene.current?.setPlacing(carried && { id: carried.instanceId, turn: carried.turn, snap: carried.snap }));
+  const showPlacing = useEffectEvent(() => scene.current?.setPlacing(carried && { id: carried.instanceId, turn: carried.turn, snap: carried.snap, aimed: carried.aimed }));
   const snapKey = carried?.snap && [carried.snap.moving, carried.snap.base].map(target => `${target.instanceId}:${target.triangles[0]}`).join();
   const placingKey = carried ? `${carried.instanceId}|${carried.turn.join()}|${snapKey}` : 'off';
   useEffect(() => {

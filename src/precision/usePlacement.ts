@@ -27,6 +27,8 @@ interface Held {
   turn: Turn;
   positionMm: Vec3;
   snap: Aim['snap'];
+  /** The pointer put it where it is, rather than a nudge or a typed position. */
+  aimed: boolean;
   /** What was on screen before `owner` was started to take this part, so not inserting it goes back there. */
   back?: string | null;
 }
@@ -46,6 +48,8 @@ export interface Carried {
   snap: Aim['snap'];
   /** The same, said in a line. */
   snapping: string | null;
+  /** The pointer put it where it is, rather than a nudge or a typed position. */
+  aimed: boolean;
 }
 
 interface Host {
@@ -105,7 +109,7 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
   const carried: Carried | null = held && built && shown ? {
     key: held.key, instanceId: built.instanceId, name: held.source.name, via: held.via, number: held.done + 1, total: held.source.count,
     turn: held.turn, positionMm: shown.instances.find(item => item.id === built.instanceId)!.positionMm,
-    snap, snapping: snap ? snapPlan(shown, snap, held.via === 'drag' ? 'Drop to mate.' : 'Click to mate.').text : null,
+    aimed: held.aimed, snap, snapping: snap ? snapPlan(shown, snap, held.via === 'drag' ? 'Drop to mate.' : 'Click to mate.').text : null,
   } : null;
 
   /** Record it where `aim` says, as one step, and pick up the next copy if there are more. */
@@ -144,10 +148,10 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
         },
           'Start assembly', 'Started an assembly. Click in the view to place the part.');
         const placed = made ?? build(target!, next, identity());
-        setState({ key: identity(), owner: target!.id, source: next, via, done: 0, turn: unturned, positionMm: atOrigin(placed, unturned), snap: null, ...back !== undefined && { back } });
+        setState({ key: identity(), owner: target!.id, source: next, via, done: 0, turn: unturned, positionMm: atOrigin(placed, unturned), snap: null, aimed: false, ...back !== undefined && { back } });
       });
     },
-    aim(aim: Aim) { setState(current => current && { ...current, positionMm: aim.positionMm, snap: aim.snap }); },
+    aim(aim: Aim) { setState(current => current && { ...current, positionMm: aim.positionMm, snap: aim.snap, aimed: true }); },
     /** Put it down where the pointer says, or where it is now. */
     drop(aim?: Aim) {
       if (held) put(aim ?? { positionMm: held.positionMm, snap: held.snap }, false);
@@ -170,12 +174,12 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
     },
     /** Set the origin exactly, which leaves any snap. */
     moveTo(positionMm: Vec3) {
-      if (held) setState({ ...held, positionMm, snap: null });
+      if (held) setState({ ...held, positionMm, snap: null, aimed: false });
     },
     nudge(by: Vec3) {
       if (!held || !carried) return;
       const [x, y, z] = carried.positionMm.map((value, i) => Math.round((value + by[i]) * 1000) / 1000);
-      setState({ ...held, positionMm: [x, y, z], snap: null });
+      setState({ ...held, positionMm: [x, y, z], snap: null, aimed: false });
     },
   };
 }
