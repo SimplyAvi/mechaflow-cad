@@ -74,7 +74,7 @@ export const recordPlacement = (assembly: AssemblyDocument, instanceId: string, 
     proposals: assembly.proposals.map(proposal => !proposal.changes.some(adds) ? proposal : {
       ...proposal,
       changes: [
-        ...proposal.changes.map(change => adds(change) ? { ...change, after: instance } : change),
+        ...proposal.changes.map((change): AssemblyChange => change.collection === 'instances' && adds(change) ? { ...change, after: instance } : change),
         ...mate ? [{ collection: 'mates', before: null, after: mate } satisfies AssemblyChange] : [],
       ],
     }),
