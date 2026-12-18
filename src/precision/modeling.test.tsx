@@ -270,8 +270,10 @@ describe('sketch and extrude a part', () => {
     expect(solid).toHaveTextContent('Depth30 mm');
 
     command('Edit depth');
-    enterLength('Extrusion depth (mm)', '-1', 'Apply depth');
-    expect(screen.getByRole('alert')).toHaveTextContent('canonical millimetre value');
+    for (const refused of ['-1', '0', '100001', '']) {
+      enterLength('Extrusion depth (mm)', refused, 'Apply depth');
+      expect(screen.getByRole('alert')).toHaveTextContent('Depth must be greater than zero and at most 100,000 mm.');
+    }
     expect(row(/Extrude, ?30 mm/)).toBeVisible();
   });
 
@@ -495,6 +497,57 @@ describe('drawing freely, dimensioning with a tool', () => {
     submit('Distance (mm)', '40');
     expect(labels()).toEqual(['40 mm']);
     expectAt(20, -12);
+  });
+
+  it('keeps the first pick and says so when a pair has no dimension yet', async () => {
+    const names = () => browser().getAllByRole('button', { pressed: true }).map(item => item.textContent);
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    at(24, 15);
+    command('Dimension');
+    expect(screen.getByText('Click a line, circle or arc for its size, two points for a distance, or two lines for an angle.')).toBeVisible();
+
+    // The bottom edge, then the circle's center, then the parallel top edge.
+    at(35, 5);
+    expect(screen.getByText(/or a second line for the angle/)).toBeVisible();
+    const first = names();
+    expect(first).toHaveLength(1);
+    for (const [u, v] of [[20, 15], [35, 25]]) {
+      at(u, v);
+      expect(screen.getByRole('alert')).toHaveTextContent('A distance to a line or to the edge of a circle or arc is not supported yet. Your first pick is kept');
+      expect(names()).toEqual(first);
+    }
+    // The first pick still works: it is the 40 mm edge that gets its value.
+    at(25, -8);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('40');
+    submit('Distance (mm)', '40');
+    expect(labels()).toEqual(['40 mm']);
+
+    // The other way round, a point stays picked past an edge and takes a second point.
+    at(20, 15);
+    expect(screen.getByText('Click a second point for the distance between them.')).toBeVisible();
+    at(45, 10);
+    expect(screen.getByRole('alert')).toHaveTextContent('not supported yet');
+    at(5, 15);
+    expect(screen.getByRole('alert')).toHaveTextContent('not supported yet');
+    at(5, 5);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    at(8, 12);
+    // From (20, 15) to (5, 5): the square root of 15² + 10².
+    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('18.0278');
+    click('Close editor');
+
+    // Escape lets go of the pick and the message, and keeps the tool.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    at(35, 5);
+    at(20, 15);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(browser().queryAllByRole('button', { pressed: true })).toEqual([]);
+    expect(screen.getByText('Dimension: Esc to stop')).toBeInTheDocument();
   });
 
   it('gives the shape under way the size typed for it', async () => {

@@ -8,7 +8,7 @@ import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
 import { canCloseLoop, isDrawTool, MAX_SIDES, MIN_SIDES, SKETCH_SNAP_TEXT, type Draft, type PolygonShape, type SketchTool } from './sketchDraft';
-import { elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
+import { elementKind, elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
 import type { Documents } from './useDocuments';
 import { lengthText, type Modeling } from './useModeling';
@@ -53,10 +53,15 @@ function SolverStatus({ modeling }: { modeling: Modeling }) {
 }
 
 /** What the current tool expects next. */
-function nextStep(draft: Draft, tool: SketchTool, placing: boolean, { acrossFlats }: PolygonShape): string {
+function nextStep(draft: Draft, tool: SketchTool, picked: string[], placing: boolean, { acrossFlats }: PolygonShape): string {
   const { chain, pending, sketch } = draft;
   if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension. Drag blue geometry to move it.';
-  if (tool === 'dimension') return placing ? 'Click where the value goes, or pick a second item.' : 'Click a line or circle to dimension it, or two items.';
+  if (tool === 'dimension') {
+    const only = picked.length === 1 ? elementKind(sketch, picked[0]) : null;
+    if (only === 'point') return 'Click a second point for the distance between them.';
+    if (placing) return only === 'line' ? 'Click where the value goes, or a second line for the angle between them.' : 'Click where the value goes.';
+    return 'Click a line, circle or arc for its size, two points for a distance, or two lines for an angle.';
+  }
   if (tool === 'centerline') return pending.length ? 'Place the other end of the centerline.' : 'Place one end of the centerline.';
   if (tool === 'rectangle') return pending.length ? 'Place the opposite corner.' : 'Place one corner.';
   if (tool === 'polygon') return pending.length ? (acrossFlats ? 'Place the middle of a side.' : 'Place a corner.') : 'Place the center.';
@@ -165,7 +170,7 @@ function SketchPanel({ modeling }: { modeling: Modeling }) {
     {!draft ? <p>{choosingFace ? 'Click a plane or a flat face in the view, or choose one above.' : 'Click a plane in the viewport, or use a button above.'}</p> : <>
       {analysis && <Definition analysis={analysis} />}
       <SolverStatus modeling={modeling} />
-      <p className="panel-progress">{nextStep(draft, tool, Boolean(unplaced), modeling.polygon)}</p>
+      <p className="panel-progress">{nextStep(draft, tool, modeling.picked, Boolean(unplaced), modeling.polygon)}</p>
       {tool === 'polygon' && <PolygonOptions modeling={modeling} />}
       {drawing ? <>
         {canType && <p className="panel-note">Type a number to set an exact size.</p>}

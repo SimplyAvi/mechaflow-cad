@@ -902,8 +902,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     const held = panel === 'dimension' ? [] : picked;
     const hit = elementAt(sketch, uv, tolerance);
-    if (hit && held.length === 1 && held[0] !== hit && measurable(sketch, [held[0], hit])) setPicked([held[0], hit]);
-    else if (unplaced && (!hit || held.includes(hit))) {
+    if (hit && held.length === 1 && held[0] !== hit) {
+      // A pair with no dimension of its own is refused, and the first pick stays in hand.
+      if (!measurable(sketch, [held[0], hit])) {
+        setProblem('A distance to a line or to the edge of a circle or arc is not supported yet. Your first pick is kept; press Esc to clear it.');
+        return;
+      }
+      setPicked([held[0], hit]);
+    } else if (unplaced && (!hit || held.includes(hit))) {
       setTarget(facing(sketch, unplaced, uv));
       setPlaced(uv);
       setPanel('dimension');
@@ -1101,6 +1107,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const escape = () => {
     if (entry !== null) setEntry(null);
     else if (tool === 'dimension') {
+      setProblem('');
       if (picked.length) setPicked([]);
       else chooseTool(draft?.sketch.entities.length ? 'select' : 'line');
     } else if (draft && (draft.chain || draft.pending.length)) endRun();
@@ -1134,6 +1141,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const extrude = async (depthMm: number): Promise<boolean> => {
     if (!part || editor.checking) return false;
     try {
+      if (!Number.isFinite(depthMm) || depthMm <= 0 || depthMm > 100000) throw Error('Depth must be greater than zero and at most 100,000 mm.');
       const edited = resized;
       let next: PartDocument;
       if (edited) next = setExtrusionDepth(part, edited.id, depthMm);
