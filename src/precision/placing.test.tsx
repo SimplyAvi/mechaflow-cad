@@ -45,9 +45,9 @@ const bar = (name: string): PartDocument => {
   return part;
 };
 
-async function workspace({ assembly = true } = {}) {
+async function workspace({ assembly = true, parts = [bar('Base'), bar('Link')] } = {}) {
   const memory = memoryProject(), documents = new SavedDocuments(memory.directory);
-  for (const name of ['Base', 'Link']) await documents.save(saveDocument(bar(name)), null);
+  for (const part of parts) await documents.save(saveDocument(part), null);
   render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
   await screen.findByRole('button', { name: /^Switch project/ });
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
@@ -109,6 +109,29 @@ describe('placing an inserted part', () => {
     fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'Escape' });
     expect(inTree(/^Base,\s*Anchored$/)).toBeVisible();
     expect(drawn()).toMatchObject([{ position: [0, 0, 0] }]);
+  });
+
+  it('takes a part that starts with a revolve in hand, and turns it about its middle', async () => {
+    const part = newPart('Wheel');
+    // A profile from (0, 2) to (10, 6) turned fully about the X axis: 10 mm long, its middle 5 mm from the origin.
+    part.features = [
+      { id: 's', kind: 'sketch', name: 'Sketch', planeId: part.datumPlanes[0].id, dimensions: [], constraints: [], metadata: {},
+        points: [{ id: 'a', uv: [0, 2] }, { id: 'b', uv: [10, 2] }, { id: 'c', uv: [10, 6] }, { id: 'd', uv: [0, 6] }, { id: 'e', uv: [-5, 0] }, { id: 'f', uv: [15, 0] }],
+        entities: [
+          { id: 'ab', kind: 'line', start: 'a', end: 'b' }, { id: 'bc', kind: 'line', start: 'b', end: 'c' },
+          { id: 'cd', kind: 'line', start: 'c', end: 'd' }, { id: 'da', kind: 'line', start: 'd', end: 'a' },
+          { id: 'axis', kind: 'line', start: 'e', end: 'f', construction: true },
+        ] },
+      { id: 'r', kind: 'revolve', name: 'Revolve', sketchId: 's', axisId: 'axis', angleDeg: 360, metadata: {} },
+    ];
+    part.body = { id: 'wheel-body', featureId: 'r', color: '#356caa' };
+    await workspace({ parts: [part] });
+    take(/^Wheel/);
+    fireEvent.click(placementBar().getByRole('button', { name: 'Turn about Z' }));
+    expect(placementBar().getByRole('textbox', { name: 'X' })).toHaveValue('5');
+    expect(placementBar().getByRole('textbox', { name: 'Y' })).toHaveValue('-5');
+    fireEvent.click(placementBar().getByRole('button', { name: 'Place' }));
+    expect(inTree(/^Wheel,\s*Anchored/)).toBeVisible();
   });
 
   it('turns by quarters, moves by arrows and typed figures, and is put away with Delete', async () => {
