@@ -439,6 +439,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   if (nodeId && (modeling.selection || assembling.mating)) setNodeId(null);
   const node = activeDocument?.kind === 'assembly' ? builtTree(activeDocument).find(entry => entry.node.id === nodeId) : undefined;
   const briefed = activeDocument?.kind === 'assembly' && activeDocument.brief ? activeDocument : undefined;
+  /** Started from a starter or a purpose, not only told its requirements by hand. */
+  const started = briefed && (briefed.brief!.templateId || briefed.brief!.statement.trim()) ? briefed : undefined;
   const treePending = briefed?.proposals.some(item => item.status === 'pending' && item.source.recipeId === SYSTEM_TREE_RECIPE);
 
   // How far each node of the design on screen has come, from its part's documents.
@@ -1387,20 +1389,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
             </div>
           </> : <>
-            <h2 id="empty-title">{briefed ? 'Blank design' : 'This assembly is empty'}</h2>
+            <h2 id="empty-title">{started ? 'Blank design' : 'This assembly is empty'}</h2>
             <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
               : activeDocument.id === layoutId ? 'Layout tools are coming: drawing links and joints first is not built yet. For now, bring parts in and mate them to make them move.'
-                : `${briefed ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move.`}</p>
+                : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move.`}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
                 if (queueOpen) focusReview();
                 else { reviewNext.current = true; setQueueOpen(true); }
               }}>Review part tree</button>
-                : briefed && !systemTreeProblem(briefed) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+                : started && !systemTreeProblem(started) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
               <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
-              {briefed && <button type="button" onClick={() => documents.create('part')}>New part</button>}
+              {started && <button type="button" onClick={() => documents.create('part')}>New part</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
-              {briefed && <button type="button" onClick={() => setProposing(true)}>Propose…</button>}
+              {started && <button type="button" onClick={() => setProposing(true)}>Propose…</button>}
             </div>
           </>}
         </section>}

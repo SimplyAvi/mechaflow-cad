@@ -74,6 +74,24 @@ describe('the ways to start a design', () => {
     expect(screen.getByRole('region', { name: 'This assembly is empty' })).not.toHaveTextContent('Layout');
   });
 
+  it('keeps an empty assembly’s own heading and buttons once it is given a requirement', async () => {
+    await workspace();
+    const unchanged = (layout: boolean) => {
+      const empty = screen.getByRole('region', { name: 'This assembly is empty' });
+      expect(empty).toHaveTextContent(layout ? 'Layout tools are coming' : 'Add parts you draw');
+      expect(empty).not.toHaveTextContent('Its requirements are recorded');
+      expect(within(empty).getAllByRole('button').map(button => button.textContent))
+        .toEqual(['Insert a standard part', 'Insert component…']);
+    };
+    click('Lay out a machine');
+    add('Waterproof depth', '2', 'm');
+    expect(requirementsTab()).toHaveTextContent(/Waterproof depth.*2 m/);
+    unchanged(true);
+    command('New assembly');
+    add('Waterproof depth', '2', 'm');
+    unchanged(false);
+  });
+
   it('starts from a starter with what it assumes, its plan waiting for review', async () => {
     await workspace();
     click('Use a starter');
