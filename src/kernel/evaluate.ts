@@ -2,17 +2,20 @@
  * Node for tests.
  *
  * Naming: every face is named after the feature that made it ("end",
- * "side:<sketch entity>", "wall", "blend:<edge>"), and OpenCascade's operation
+ * "side:<sketch entity>", "wall", "blend:<edge>", "wall@<copy>.<source>"), and OpenCascade's operation
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
-import type { EdgeReference, FaceReference, PartFeature, SketchFeature } from '../precision/documents';
-import { planeFrames, type SketchPlane, type Vec3 } from '../precision/model';
+import type { EdgeReference, FaceReference, PartFeature, PlaneBase, PlanePoint, SketchFeature, ThreadFeature } from '../precision/documents';
+import { type PlaneFrame, type Vec3 } from '../precision/model';
+import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
+import { datumFrames, framePoint, normalFrame, offsetFrame, pointsFrame } from '../precision/planes';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
+import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV } from './references';
-import type { EvaluateOptions, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, MeshTolerance } from './types';
+import { edgeKey, faceKey, fromFaceUV, unsplit } from './references';
+import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
 /** TopAbs_ShapeEnum value of a face in the indexed history lists. */
@@ -65,10 +68,9 @@ function disambiguate(kernel: OcctKernel, shape: ShapeHandle, names: FaceReferen
 /* Profiles and prisms */
 
 /** A profile's face in a plane, lifted `offset` along the plane normal, with its edges and their entity ids. */
-function profileFace(kernel: OcctKernel, plane: SketchPlane, profile: ProfileOutline, offset: number) {
+function profileFace(kernel: OcctKernel, frame: PlaneFrame, profile: ProfileOutline, offset: number) {
   closedProfile(profile); // refuses crossings and degenerate loops with a readable reason
-  const frame = planeFrames[plane];
-  const at = ([u, v]: readonly [number, number]): Vec3 => add(add(add([0, 0, 0], frame.u, u), frame.v, v), frame.n, offset);
+  const at = ([u, v]: readonly [number, number]): Vec3 => framePoint(frame, u, v, offset);
   const points = new Map(profile.points.map(point => [point.id, point.uv]));
   const edges = profile.entities.map(entity => {
     if (entity.kind === 'circle') return kernel.makeCircleEdge(xyz(at(points.get(entity.center)!)), xyz(frame.n), entity.radius);
@@ -177,14 +179,56 @@ function edgeTable(kernel: OcctKernel, solid: Named) {
   return table;
 }
 
+/* Corners and round faces */
+
+/** Every corner of a solid, named by the faces that meet there. */
+function cornerTable(kernel: OcctKernel, solid: Named): KernelCorner[] {
+  const vertices = kernel.getSubShapes(solid.shape, 'vertex');
+  const { offsets, values } = kernel.ancestorsIndexed(solid.shape, 'vertex', 'face');
+  const groups = new Map<string, { faces: FaceReference[]; point: Vec3 }[]>();
+  vertices.forEach((vertex, position) => {
+    const names = new Map(Array.from(values.slice(offsets[position], offsets[position + 1]), face => [faceKey(solid.names[face]), solid.names[face]]));
+    if (names.size < 3) return;
+    const keys = [...names.keys()].sort(), key = keys.join('|');
+    groups.set(key, [...groups.get(key) ?? [], { faces: keys.map(item => names.get(item)!), point: tuple(kernel.vertexPosition(vertex)) }]);
+  });
+  return [...groups.values()].flatMap(group => group.sort((a, b) => byPosition(a.point, b.point)).map((corner, index) => ({ ...corner, index })));
+}
+
+/** Rounding noise a boolean or a turn leaves behind, removed. */
+const tidy = (vector: Vec3): Vec3 => vector.map(value => Math.abs(value) < 1e-9 ? 0 : value) as unknown as Vec3;
+
+function cylinderOf(kernel: OcctKernel, face: ShapeHandle): KernelCylinder | null {
+  if (kernel.surfaceType(face) !== 'cylinder') return null;
+  const data = kernel.surfaceData(face);
+  if (data.kind !== 'cylinder') return null;
+  const { uMin, uMax, vMin, vMax } = kernel.uvBounds(face);
+  const point = tidy(tuple(data.location)), direction = tidy(tuple(data.axis));
+  const u = (uMin + uMax) / 2, v = (vMin + vMax) / 2;
+  const on = tuple(kernel.pointOnSurface(face, u, v));
+  const out = add(add(on, point, -1), direction, -dot(add(on, point, -1), direction));
+  return { point, direction, radiusMm: data.radius, fromMm: vMin, toMm: vMax, internal: dot(tuple(kernel.surfaceNormal(face, u, v)), out) < 0 };
+}
+
 /* Features */
 
-function sketchFor(part: KernelPart, sketchId: string): { plane: SketchPlane; profile: ProfileOutline } {
-  const profile = part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
+/** The solids a cut, hole or pattern removes, built afresh against `solid`. A through-all one
+ * reaches `pad` further, so a copy that lands somewhere thicker still goes through. */
+type ToolMaker = (solid: Named, pad: number) => Named[];
+interface Build {
+  part: KernelPart;
+  /** Every plane placed so far, datum planes first. */
+  frames: Map<string, PlaneFrame>;
+  makers: Map<string, ToolMaker>;
+}
+const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map() });
+
+function sketchFor(build: Build, sketchId: string): { frame: PlaneFrame; profile: ProfileOutline } {
+  const profile = build.part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
   if (!profile) throw new FeatureError('The sketch this feature uses is missing.');
-  const plane = part.datumPlanes.find(item => item.id === profile.planeId);
-  if (!plane) throw new FeatureError('The sketch has a missing datum plane.');
-  return { plane: plane.plane, profile: profileOf(profile) };
+  const frame = build.frames.get(profile.planeId);
+  if (!frame) throw new FeatureError('The sketch has a missing datum plane.');
+  return { frame, profile: profileOf(profile) };
 }
 
 /** How far the solid reaches along `direction`, from the plane through the origin. */
@@ -193,6 +237,10 @@ function reach(kernel: OcctKernel, shape: ShapeHandle, direction: Vec3): [number
   const corners = [box.xmin, box.xmax].flatMap(x => [box.ymin, box.ymax].flatMap(y => [box.zmin, box.zmax].map(z => dot([x, y, z], direction))));
   return [Math.min(...corners), Math.max(...corners)];
 }
+const diagonal = (kernel: OcctKernel, shape: ShapeHandle): number => {
+  const box = kernel.getBoundingBox(shape, false);
+  return Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
+};
 
 function removeMaterial(kernel: OcctKernel, solid: Named, tool: Named, featureId: string, miss: string): Named {
   const before = kernel.getVolume(solid.shape);
@@ -205,9 +253,8 @@ function removeMaterial(kernel: OcctKernel, solid: Named, tool: Named, featureId
 
 function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {
   const { uMin, uMax, vMin, vMax } = kernel.uvBounds(face);
-  const normal = tuple(kernel.surfaceNormal(face, (uMin + uMax) / 2, (vMin + vMax) / 2));
   // Remove the negative zeros and rounding noise a rotated frame leaves behind.
-  return normal.map(value => Math.abs(value) < 1e-12 ? 0 : value) as unknown as Vec3;
+  return tidy(tuple(kernel.surfaceNormal(face, (uMin + uMax) / 2, (vMin + vMax) / 2)));
 }
 
 function findFace(kernel: OcctKernel, solid: Named, ref: FaceReference): ShapeHandle {
@@ -216,26 +263,148 @@ function findFace(kernel: OcctKernel, solid: Named, ref: FaceReference): ShapeHa
   return faces(kernel, solid.shape)[position];
 }
 
-function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid: Named | null): Named | null {
+function flatFace(kernel: OcctKernel, solid: Named | null, ref: FaceReference, what: string): PlaneFrame {
+  if (!solid) throw new FeatureError('There is no solid to take a face from yet.');
+  const face = findFace(kernel, solid, ref);
+  if (kernel.surfaceType(face) !== 'plane') throw new FeatureError(what);
+  return normalFrame(planarNormal(kernel, face), tuple(kernel.getSurfaceCenterOfMass(face)));
+}
+
+/** The frame of a datum plane, an earlier plane feature or a flat face. */
+function baseFrame(kernel: OcctKernel, build: Build, solid: Named | null, base: PlaneBase): PlaneFrame | null {
+  return base.kind === 'face' ? flatFace(kernel, solid, base.face, 'A plane is offset from a flat face.') : build.frames.get(base.planeId) ?? null;
+}
+
+function planePoint(kernel: OcctKernel, build: Build, solid: Named | null, point: PlanePoint): Vec3 {
+  if (point.kind === 'sketch-point') {
+    const sketch = build.part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === point.sketchId);
+    const frame = sketch && build.frames.get(sketch.planeId), uv = sketch?.points.find(item => item.id === point.pointId)?.uv;
+    if (!frame || !uv) throw new FeatureError('A sketch point this plane goes through no longer exists.');
+    return framePoint(frame, ...uv);
+  }
+  const key = point.faces.map(faceKey).sort().join('|');
+  const corner = solid && cornerTable(kernel, solid).find(item => item.index === point.index && item.faces.map(faceKey).sort().join('|') === key);
+  if (!corner) throw new FeatureError('A corner this plane goes through no longer exists.');
+  return corner.point;
+}
+
+/* Copies */
+
+/** A tool moved or mirrored, its faces named after the copy that owns them. */
+function copyOf(kernel: OcctKernel, tool: Named, matrix: Transform, featureId: string, copy: number): Named {
+  const shape = kernel.transform(tool.shape, [...matrix]);
+  return { shape, names: tool.names.map(name => ({ featureId, face: `${name.face}@${copy}.${name.featureId}` })) };
+}
+
+function references(kernel: OcctKernel, build: Build, solid: Named): PatternReferences {
+  return {
+    mirrorPlane: about => baseFrame(kernel, build, solid, about),
+    cylinderAxis: ref => {
+      const cylinder = cylinderOf(kernel, findFace(kernel, solid, ref));
+      if (!cylinder) throw new FeatureError('A circular pattern turns about a part axis or a round face.');
+      return cylinder;
+    },
+    edgeDirection: ref => {
+      const edge = edgeTable(kernel, solid).find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
+      if (!edge || kernel.curveType(edge.shape) !== 'line') return null;
+      const [a, b] = kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex)));
+      return edgeDirection(a, b);
+    },
+  };
+}
+
+/* Threads */
+
+/** A thread changes no geometry. It is refused where its size cannot be cut. */
+function checkThread(kernel: OcctKernel, solid: Named, feature: ThreadFeature): void {
+  const cylinder = cylinderOf(kernel, findFace(kernel, solid, feature.face));
+  if (!cylinder) throw new FeatureError('A thread goes on a round hole or shaft.');
+  const diameterMm = cylinder.radiusMm * 2;
+  if (!threadFits(feature, diameterMm, cylinder.internal)) {
+    throw new FeatureError(`${feature.designation} does not fit this ${Number(diameterMm.toFixed(3))} mm ${cylinder.internal ? 'hole' : 'shaft'}.`);
+  }
+  const length = cylinder.toMm - cylinder.fromMm;
+  if (feature.lengthMm !== null && feature.lengthMm > length + 1e-6) throw new FeatureError(`The thread is longer than the ${Number(length.toFixed(3))} mm surface it is on.`);
+}
+
+/** Where each thread is drawn on the finished solid. A thread whose face a later feature removed is not drawn. */
+function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: number): KernelThread[] {
+  const handles = faces(kernel, solid.shape);
+  return part.features.slice(0, built).flatMap(feature => {
+    if (feature.kind !== 'thread') return [];
+    // A face a later feature split keeps the name, with a number.
+    const pieces = solid.names.flatMap((name, i) => name.featureId === feature.face.featureId && unsplit(name.face) === unsplit(feature.face.face) ? [i] : []);
+    const cylinders = pieces.flatMap(i => cylinderOf(kernel, handles[i]) ?? []);
+    if (!cylinders.length) return [];
+    const [first] = cylinders;
+    return [threadOn(
+      { ...first, fromMm: Math.min(...cylinders.map(item => item.fromMm)), toMm: Math.max(...cylinders.map(item => item.toMm)) },
+      { ...feature, featureId: feature.id },
+    )];
+  });
+}
+
+function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Named | null): Named | null {
   if (feature.kind === 'sketch') return solid;
+  if (feature.kind === 'plane') {
+    const { definition } = feature;
+    let frame: PlaneFrame;
+    if (definition.kind === 'offset') {
+      const base = baseFrame(kernel, build, solid, definition.from);
+      if (!base) throw new FeatureError('The plane this one is offset from is missing.');
+      frame = offsetFrame(base, definition.offsetMm);
+    } else {
+      const [a, b, c] = definition.points.map(point => planePoint(kernel, build, solid, point));
+      frame = pointsFrame(a, b, c);
+    }
+    build.frames.set(feature.id, frame);
+    return solid;
+  }
   if (feature.kind === 'extrude') {
-    const { plane, profile } = sketchFor(part, feature.sketchId);
-    const n = planeFrames[plane].n;
-    const built = prism(kernel, profileFace(kernel, plane, profile, 0), add([0, 0, 0], n, feature.depthMm), feature.id, { start: 'start', end: 'end' }, id => `side:${id}`);
+    const { frame, profile } = sketchFor(build, feature.sketchId);
+    const built = prism(kernel, profileFace(kernel, frame, profile, 0), add([0, 0, 0], frame.n, feature.depthMm), feature.id, { start: 'start', end: 'end' }, id => `side:${id}`);
     return onlySolid(kernel, built.shape, built.names);
   }
   if (feature.kind === 'imported-primitive') throw new FeatureError('Imported primitives have no exact solid yet.');
   if (!solid) throw new FeatureError('There is no solid to change yet.');
 
+  if (feature.kind === 'thread') {
+    checkThread(kernel, solid, feature);
+    return solid;
+  }
+  if (feature.kind === 'pattern') {
+    // A copied pattern brings what it copies, so a tool reached twice is used once.
+    const originals: ToolMaker = (against, pad) => [...new Map(feature.sources.flatMap(id => {
+      const maker = build.makers.get(id);
+      if (!maker) throw new FeatureError('A feature this pattern copies is missing.');
+      return maker(against, pad);
+    }).map(tool => [faceKey(tool.names[0]), tool])).values()];
+    const transforms = patternTransforms(feature.layout, references(kernel, build, solid));
+    const tools = originals(solid, diagonal(kernel, solid.shape));
+    checkCopies(tools.length, transforms.length);
+    const copies = transforms.flatMap((matrix, i) => tools.map(tool => copyOf(kernel, tool, matrix, feature.id, i + 1)));
+    const next = copies.reduce((current, copy, i) => removeMaterial(kernel, current, copy, feature.id,
+      `Copy ${Math.floor(i / tools.length) + 1} removes nothing: it lands off the solid or on material already removed. ${feature.layout.kind === 'mirror' ? 'Choose another mirror plane.' : 'Change the spacing, angle or count.'}`), solid);
+    // A pattern of this pattern copies the originals too.
+    build.makers.set(feature.id, (against, pad) => {
+      const again = originals(against, pad);
+      return [...again, ...transforms.flatMap((matrix, i) => again.map(tool => copyOf(kernel, tool, matrix, feature.id, i + 1)))];
+    });
+    return next;
+  }
   if (feature.kind === 'cut') {
-    const { plane, profile } = sketchFor(part, feature.sketchId);
-    const n = planeFrames[plane].n;
-    // Through all reaches past both ends of the body; a blind cut starts at the sketch.
-    const [low, high] = reach(kernel, solid.shape, n);
-    const from = feature.depthMm === null ? low - 1 : 0;
-    const length = feature.depthMm === null ? high - low + 2 : feature.depthMm;
-    const tool = prism(kernel, profileFace(kernel, plane, profile, from), add([0, 0, 0], n, length), feature.id, { start: 'start', end: 'floor' }, id => `side:${id}`);
-    return removeMaterial(kernel, solid, tool, feature.id, 'The cut does not reach into the solid. Move the sketch over it.');
+    const { frame, profile } = sketchFor(build, feature.sketchId);
+    const n = frame.n;
+    const make: ToolMaker = (against, pad) => {
+      // Through all reaches past both ends of the body; a blind cut starts at the sketch.
+      const [low, high] = reach(kernel, against.shape, n);
+      const from = feature.depthMm === null ? low - 1 - pad - dot(frame.origin, n) : feature.reversed ? -feature.depthMm : 0;
+      const length = feature.depthMm === null ? high - low + 2 + pad * 2 : feature.depthMm;
+      const caps = feature.depthMm !== null && feature.reversed ? { start: 'floor', end: 'start' } : { start: 'start', end: 'floor' };
+      return [prism(kernel, profileFace(kernel, frame, profile, from), add([0, 0, 0], n, length), feature.id, caps, id => `side:${id}`)];
+    };
+    build.makers.set(feature.id, make);
+    return removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The cut does not reach into the solid. Move the sketch over it, or cut the other way.');
   }
   if (feature.kind === 'hole') {
     const target = findFace(kernel, solid, feature.face);
@@ -243,12 +412,15 @@ function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid
     const normal = planarNormal(kernel, target);
     const center = fromFaceUV(feature.at, normal, tuple(kernel.getSurfaceCenterOfMass(target)));
     const inward = add([0, 0, 0], normal, -1);
-    const [low] = reach(kernel, solid.shape, normal);
-    const length = feature.depthMm ?? dot(center, normal) - low + 1;
-    const circle = kernel.makeCircleEdge(xyz(center), xyz(normal), feature.diameterMm / 2);
-    const disc = kernel.makeFace(kernel.makeWire([circle]));
-    const tool = prism(kernel, { face: disc, edges: kernel.getSubShapes(disc, 'edge'), ids: ['circle'] }, add([0, 0, 0], inward, length), feature.id, { start: 'start', end: 'floor' }, () => 'wall');
-    return removeMaterial(kernel, solid, tool, feature.id, 'The hole misses the solid. Move its center onto the face.');
+    const make: ToolMaker = (against, pad) => {
+      const [low] = reach(kernel, against.shape, normal);
+      const length = feature.depthMm ?? Math.max(0, dot(center, normal) - low) + 1 + pad;
+      const circle = kernel.makeCircleEdge(xyz(center), xyz(normal), feature.diameterMm / 2);
+      const disc = kernel.makeFace(kernel.makeWire([circle]));
+      return [prism(kernel, { face: disc, edges: kernel.getSubShapes(disc, 'edge'), ids: ['circle'] }, add([0, 0, 0], inward, length), feature.id, { start: 'start', end: 'floor' }, () => 'wall')];
+    };
+    build.makers.set(feature.id, make);
+    return removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
   }
 
   const table = edgeTable(kernel, solid);
@@ -289,7 +461,7 @@ function apply(kernel: OcctKernel, part: KernelPart, feature: PartFeature, solid
 
 /* Display data */
 
-function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): KernelSolid {
+function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
   const mesh = kernel.meshShape(solid.shape, tolerance
@@ -306,7 +478,7 @@ function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): 
       ref: solid.names[i], surface, triangleStart, triangleCount,
       center: tuple(kernel.getSurfaceCenterOfMass(handle)),
       normal: surface === 'plane' ? planarNormal(kernel, handle) : null,
-      areaMm2: kernel.getSurfaceArea(handle),
+      areaMm2: kernel.getSurfaceArea(handle), cylinder: cylinderOf(kernel, handle),
     };
   });
   const lines = kernel.wireframe(solid.shape, { source: 'triangulation' });
@@ -321,35 +493,38 @@ function describe(kernel: OcctKernel, solid: Named, tolerance?: MeshTolerance): 
     edges.push({ ref: edge.ref, points: lines.points.slice(start, start + count), midpoint: edge.midpoint, lengthMm: edge.length });
   });
   return {
-    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges,
+    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads,
     volumeMm3: kernel.getVolume(solid.shape), areaMm2: kernel.getSurfaceArea(solid.shape),
     bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
   };
 }
 
 /** The views of the finished solid, turned to suit how it was extruded and cut. */
-function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named) {
+function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: Build['frames']) {
   const extrude = part.features.find(feature => feature.kind === 'extrude');
-  const plane = extrude ? sketchFor(part, extrude.sketchId).plane : null;
-  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' ? [feature.id] : []));
-  return drawingGeometry(kernel, solid.shape, solid.names, plane ? extrusionNormal(plane) : null, cuts);
+  const sketch = extrude && part.features.find((feature): feature is SketchFeature => feature.id === extrude.sketchId);
+  const frame = sketch ? frames.get(sketch.planeId) : undefined;
+  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' ? [feature.id] : []));
+  return drawingGeometry(kernel, solid.shape, solid.names, frame ? extrusionNormal(frame.n) : null, cuts);
 }
 
 /** Apply a part's features one after another. A feature that fails stops the build there, and
  * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
-export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure'] } {
-  let solid: Named | null = null;
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; built: number } {
+  const build = newBuild(part);
+  let solid: Named | null = null, built = 0;
   for (const feature of part.features) {
     try {
-      solid = apply(kernel, part, feature, solid);
+      solid = apply(kernel, build, feature, solid);
     } catch (cause) {
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message
           : 'The geometry kernel could not build this feature.';
-      return { solid, failure: { featureId: feature.id, message } };
+      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, built };
     }
+    built++;
   }
-  return { solid, failure: null };
+  return { solid, failure: null, frames: build.frames, built };
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
@@ -357,13 +532,15 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   try {
-    const { solid, failure } = buildSolid(kernel, part);
+    const { solid, failure, frames, built } = buildSolid(kernel, part);
+    const datums = new Set(part.datumPlanes.map(plane => plane.id));
     return {
-      solid: solid ? describe(kernel, solid, tolerance) : null, failure,
+      solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), tolerance) : null, failure,
+      planes: Object.fromEntries([...frames].filter(([id]) => !datums.has(id))),
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
       // A part that stopped part way is not the part to make, so it is neither drawn nor sent.
       ...(step && solid && !failure ? { step: kernel.exportStep(solid.shape) } : {}),
-      ...(drawing && solid && !failure ? { drawing: drawingOf(kernel, part, solid) } : {}),
+      ...(drawing && solid && !failure ? { drawing: drawingOf(kernel, part, solid, frames) } : {}),
     };
   } finally {
     kernel.releaseAll();

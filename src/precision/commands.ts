@@ -1,12 +1,13 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
-  Factory, FilePlus, FileText, FlaskConical, FolderOpen, Gauge, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
+  Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
   MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
 import {
-  ArcIcon, ChamferIcon, CloseProfileIcon, CoincidentIcon, CutIcon, ExtrudeIcon, HorizontalIcon, ParallelIcon, PerpendicularIcon, TangentIcon, VerticalIcon,
+  ArcIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon, LinearPatternIcon,
+  ParallelIcon, PerpendicularIcon, TangentIcon, ThreadIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isModifier, isStandardPart, type ConstraintKind } from './documents';
@@ -17,7 +18,7 @@ import { canCloseLoop, type SketchTool } from './sketchDraft';
 import { analysisRefusal, subjectOf } from './studies';
 import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
-import type { ModifierKind } from './useFeatureEditor';
+import { copyable, type OpenKind } from './featureDraft';
 import type { Modeling } from './useModeling';
 import type { Projects } from '../workspace/useWorkspace';
 
@@ -56,8 +57,9 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
-  'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc',
-  'extrude', 'editDepth', 'cut', 'hole', 'fillet', 'chamfer', 'connector', 'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
+  'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
+  'extrude', 'editDepth', 'cut', 'hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
 ] as const;
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
@@ -143,15 +145,17 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
   /** Cut, hole, fillet and chamfer change an extruded solid. */
   const needSolid = needPart || locked || noScene || (!extrusion && (part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
-  const editing = modeling.editor.draft?.kind;
-  const modifier = feature && isModifier(feature) ? feature : null;
-  const onSolid = (label: string, icon: LucideIcon, kind: ModifierKind, hint: string, run: () => void): Command => ({ label, icon, hint, geometry: true, expanded: editing === kind, reason: needSolid, run });
+  const open = modeling.editor.draft;
+  const editing = open?.kind === 'pattern' ? open.layout : open?.kind;
+  /** A selected feature that Delete and its summary act on. */
+  const modifier = feature && (isModifier(feature) || feature.kind === 'plane') ? feature : null;
+  const onSolid = (label: string, icon: LucideIcon, kind: OpenKind, hint: string, run: () => void): Command => ({ label, icon, hint, geometry: true, expanded: editing === kind, reason: needSolid, run });
   const drawing = session?.draft ?? null;
-  const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a datum plane first.';
+  const notDrawing = !sketching ? 'Start a sketch first.' : !drawing && 'Pick a plane first.';
   const noEdges = notDrawing || (!draft!.sketch.entities.length && 'Add an edge first.');
   const solverDown = modeling.solverStatus === 'failed' ? 'The constraint solver could not start.'
     : modeling.solverStatus === 'loading' && 'The constraint solver is still loading.';
-  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon };
+  const toolIcons: Record<SketchTool, LucideIcon> = { select: MousePointer2, line: Slash, rectangle: RectangleHorizontal, circle: Circle, arc: ArcIcon, polygon: Hexagon };
   const drawTool = (name: SketchTool, label: string, key: string): Command => ({
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
@@ -178,11 +182,17 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     reason: (sketching && 'Finish or cancel the sketch first.') || (editing && editing !== 'cut' && 'Close the feature panel first.'),
     run: () => modeling.setFilter(next),
   });
-  // What the show/hide hotkey acts on: the selected sketch or solid of a part.
+  // What the show/hide hotkey acts on: the selected sketch, plane or solid of a part.
   const hideable = !sketching && part
     ? selection?.kind === 'sketch' ? { kind: 'sketch' as const, id: selection.id }
-      : selection?.kind === 'solid' ? { kind: 'body' as const } : null
+      : feature?.kind === 'plane' ? { kind: 'plane' as const, id: feature.id }
+        : selection?.kind === 'solid' ? { kind: 'body' as const } : null
     : null;
+  /** Mirrors and patterns copy what a cut or hole removes. */
+  const needCopyable = needSolid || (!part!.features.some(copyable) && 'Make a cut or hole first: patterns and mirrors copy them.');
+  const patterned = (label: string, icon: LucideIcon, kind: 'linear' | 'circular' | 'mirror', hint: string): Command => ({
+    label, icon, hint, geometry: true, expanded: editing === kind, reason: needCopyable, run: () => modeling.openFeature(kind),
+  });
 
   // A study is of one part: the open one, or the selected component.
   const studySubject = active && subjectOf(active.file.document, assembling.assembly ? component?.id ?? null : null);
@@ -246,10 +256,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     rectangle: drawTool('rectangle', 'Rectangle', 'r'),
     circle: drawTool('circle', 'Circle', 'c'),
     arc: drawTool('arc', 'Arc', 'a'),
+    polygon: drawTool('polygon', 'Polygon', 'g'),
     startLine: startWith('line', 'Line'),
     startRectangle: startWith('rectangle', 'Rectangle'),
     startCircle: startWith('circle', 'Circle'),
     startArc: startWith('arc', 'Arc'),
+    startPolygon: startWith('polygon', 'Polygon'),
     ...constraints,
     dimension: {
       icon: RulerDimensionLine, label: 'Dimension', shortcuts: [{ key: 'd' }], geometry: true, expanded: panel === 'dimension',
@@ -261,7 +273,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
         : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
-          : !modifier && 'Only sketch geometry, cuts, holes and blends can be deleted. Undo takes back a step.',
+          : !modifier && 'Only sketch geometry, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
       run: () => {
         if (sketching) modeling.deletePicked();
         else if (modifier) modeling.removeFeature(modifier.id);
@@ -291,6 +303,14 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     hole: onSolid('Hole', Drill, 'hole', 'A round hole on a flat face, sized for a screw or by diameter', () => modeling.openFeature('hole')),
     fillet: onSolid('Fillet', SquareRoundCorner, 'fillet', 'Round the selected edges', () => modeling.openFeature('fillet')),
     chamfer: onSolid('Chamfer', ChamferIcon, 'chamfer', 'Bevel the selected edges', () => modeling.openFeature('chamfer')),
+    datumPlane: {
+      icon: DatumPlaneIcon, label: 'Datum plane', hint: 'A new plane: offset from a plane or flat face, or through three points', expanded: editing === 'plane',
+      reason: needPart || locked || noScene, run: () => modeling.openFeature('plane'),
+    },
+    thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
+    linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
+    circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
+    mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),
     connector: {
       icon: Plug, label: 'Connector', hint: 'Add an electrical connector to a face, for wiring', expanded: Boolean(modeling.connector.draft),
       reason: needPart || locked || noScene || (!part!.body && 'Extrude a sketch first.'),
@@ -404,10 +424,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     visibility: {
       icon: Eye, label: 'Hide or show the selection', shortcuts: [{ key: 'h' }],
-      reason: !hideable && 'Select a sketch or solid of a part first.',
+      reason: !hideable && 'Select a sketch, plane or solid of a part first.',
       run: () => {
         if (!hideable) return;
-        const shown = hideable.kind === 'body' ? visibility!.body : visibility!.sketch(hideable.id);
+        const shown = hideable.kind === 'body' ? visibility!.body : visibility![hideable.kind](hideable.id);
         modeling.setVisible(hideable, !shown);
       },
     },

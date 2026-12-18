@@ -6,14 +6,15 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.26';
+export const DOCUMENT_SCHEMA_VERSION = '2.27';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
 export type SketchEntity =
   | { id: string; kind: 'line'; start: string; end: string }
   | { id: string; kind: 'arc'; start: string; end: string; center: string; clockwise: boolean }
-  | { id: string; kind: 'circle'; center: string; radius: number };
+  /** A construction circle guides other geometry, as a polygon's does, and is never part of the profile. */
+  | { id: string; kind: 'circle'; center: string; radius: number; construction?: boolean };
 /** The sketch plane's origin: a fixed point every sketch has and none stores. */
 export const ORIGIN = 'origin';
 export type ConstraintKind = 'coincident' | 'horizontal' | 'vertical' | 'parallel' | 'perpendicular' | 'equal' | 'tangent';
@@ -26,6 +27,7 @@ export type SketchDimension =
   // From line a to line b, each read start to end unless flipped. `sign` is the turn direction.
   | { id: string; kind: 'angle'; a: string; b: string; flipA: boolean; flipB: boolean; sign: 1 | -1; valueDeg: number };
 export interface SketchFeature {
+  /** `planeId` names a datum plane of the part, or an earlier plane feature. */
   id: string; kind: 'sketch'; name: string; planeId: string;
   points: SketchPoint[]; entities: SketchEntity[]; dimensions: SketchDimension[];
   // Connected edges share point identities; constraints join or relate what is separate.
@@ -35,15 +37,83 @@ export interface SketchFeature {
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
+  | PlaneFeature
   | ModifierFeature;
-/** A feature that changes the solid made by the extrusion before it. `depthMm: null` is through all. */
+
+/** What a plane is offset from: a datum plane or earlier plane feature, or a flat face. */
+export type PlaneBase = { kind: 'plane'; planeId: string } | { kind: 'face'; face: FaceReference };
+/** A point a plane goes through: a corner of the solid, or a point of an earlier sketch. */
+export type PlanePoint =
+  | { kind: 'corner'; faces: FaceReference[]; index: number }
+  | { kind: 'sketch-point'; sketchId: string; pointId: string };
+export type PlaneDefinition =
+  | { kind: 'offset'; from: PlaneBase; offsetMm: number }
+  | { kind: 'points'; points: [PlanePoint, PlanePoint, PlanePoint] };
+/** A datum plane of the user's own, to sketch on or mirror about. */
+export interface PlaneFeature { id: string; kind: 'plane'; name: string; definition: PlaneDefinition; metadata: Metadata }
+
+export type WorldAxis = 'x' | 'y' | 'z';
+/** One direction of a linear pattern: `count` includes the original, and a negative spacing runs backwards. */
+export interface PatternRun { along: WorldAxis | EdgeReference; spacingMm: number; count: number }
+export type PatternLayout =
+  | ({ kind: 'linear'; second?: PatternRun } & PatternRun)
+  /** `around` is a part axis through the origin, or the axis of a round face. 360 degrees spaces the copies all the way round. */
+  | { kind: 'circular'; around: WorldAxis | FaceReference; count: number; angleDeg: number }
+  | { kind: 'mirror'; about: PlaneBase };
+/** A cosmetic thread on a hole or a shaft: recorded and drawn, never cut into the solid.
+ * `designation` names the standard size ("M5x0.8", "1/4-20 UNC"). A null length runs the whole face,
+ * and `fromFarEnd` measures a shorter one from the other end. */
+export interface ThreadFeature {
+  id: string; kind: 'thread'; name: string; face: FaceReference;
+  designation: string; diameterMm: number; pitchMm: number; lengthMm: number | null; fromFarEnd?: boolean; metadata: Metadata;
+}
+/** A feature that changes or annotates the solid made by the extrusion before it. `depthMm: null`
+ * is through all. A blind cut runs along its plane's normal, or against it when `reversed`. */
 export type ModifierFeature =
-  | { id: string; kind: 'cut'; name: string; sketchId: string; depthMm: number | null; metadata: Metadata }
+  | { id: string; kind: 'cut'; name: string; sketchId: string; depthMm: number | null; reversed?: boolean; metadata: Metadata }
   | { id: string; kind: 'hole'; name: string; face: FaceReference; at: [number, number]; diameterMm: number; depthMm: number | null; metadata: Metadata }
   | { id: string; kind: 'fillet'; name: string; edges: EdgeReference[]; radiusMm: number; metadata: Metadata }
-  | { id: string; kind: 'chamfer'; name: string; edges: EdgeReference[]; distanceMm: number; metadata: Metadata };
-export const isModifier = (feature: PartFeature): feature is ModifierFeature =>
-  feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'fillet' || feature.kind === 'chamfer';
+  | { id: string; kind: 'chamfer'; name: string; edges: EdgeReference[]; distanceMm: number; metadata: Metadata }
+  /** Copies of earlier cuts, holes and patterns. */
+  | { id: string; kind: 'pattern'; name: string; sources: string[]; layout: PatternLayout; metadata: Metadata }
+  | ThreadFeature;
+const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread']);
+export const isModifier = (feature: PartFeature): feature is ModifierFeature => modifierKinds.has(feature.kind);
+
+const planeBaseRefs = (base: PlaneBase): string[] => [base.kind === 'face' ? base.face.featureId : base.planeId];
+/** The faces a feature is placed on or built from. */
+export function featureFaces(feature: PartFeature): FaceReference[] {
+  const of = (base: PlaneBase) => base.kind === 'face' ? [base.face] : [];
+  switch (feature.kind) {
+    case 'hole': case 'thread': return [feature.face];
+    case 'fillet': case 'chamfer': return feature.edges.flatMap(edge => edge.faces);
+    case 'plane': return feature.definition.kind === 'offset' ? of(feature.definition.from)
+      : feature.definition.points.flatMap(point => point.kind === 'corner' ? point.faces : []);
+    case 'pattern': {
+      const { layout } = feature;
+      if (layout.kind === 'mirror') return of(layout.about);
+      if (layout.kind === 'circular') return typeof layout.around === 'string' ? [] : [layout.around];
+      return [layout.along, layout.second?.along].flatMap(along => !along || typeof along === 'string' ? [] : along.faces);
+    }
+    default: return [];
+  }
+}
+/** Every id of what a feature is built on: features, and datum planes. */
+export function featureRefs(feature: PartFeature): string[] {
+  const refs = featureFaces(feature).map(face => face.featureId);
+  if (feature.kind === 'sketch') refs.push(feature.planeId);
+  if (feature.kind === 'extrude' || feature.kind === 'cut') refs.push(feature.sketchId);
+  if (feature.kind === 'pattern') {
+    refs.push(...feature.sources);
+    if (feature.layout.kind === 'mirror') refs.push(...planeBaseRefs(feature.layout.about));
+  }
+  if (feature.kind === 'plane') {
+    const { definition } = feature;
+    if (definition.kind === 'offset') refs.push(...planeBaseRefs(definition.from));
+    else refs.push(...definition.points.flatMap(point => point.kind === 'sketch-point' ? [point.sketchId] : []));
+  }
+  return refs;
+}
 /** One input of a recipe, and where its value came from. Lengths are millimetres. */
 export interface ProposalParameter {
   name: string; label: string; value: number | string; unit: 'mm' | null;

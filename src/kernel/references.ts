@@ -4,6 +4,8 @@ import type { EdgeReference, FaceReference } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 
 export const faceKey = (face: FaceReference): string => `${face.featureId}/${face.face}`;
+/** A face name or key without the number a later split gave it, so every piece of a split face shares it. */
+export const unsplit = (name: string): string => name.replace(/#\d+$/, '');
 export const edgeKey = (edge: EdgeReference): string => `${edge.faces.map(faceKey).sort().join('|')}|${edge.index}`;
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

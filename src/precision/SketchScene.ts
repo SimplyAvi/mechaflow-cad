@@ -6,51 +6,48 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { ORIGIN, type SketchFeature } from './documents';
-import { planeFrames, planeMatrix, type SketchPlane } from './model';
+import { DATUM_SIZE_MM, datumFrame, frameOf, squareMatrix, type PlaneFrame, type SketchPlane } from './model';
 import type { UV } from './profile';
-import type { DrawTool } from './sketchDraft';
-import { entityPoints, pointUv, samples } from './sketchGeometry';
+import { framePoint } from './planes';
+import type { DrawTool, PolygonShape } from './sketchDraft';
+import { entityPoints, isConstruction, pointUv, samples } from './sketchGeometry';
 import type { DefinitionState } from './sketchSolver';
 
 /** What to draw over the solids. Presentation only; the document keeps the geometry. */
 export interface SketchPresentation {
   /** `pick-plane` and `draw` take clicks; `view` only displays. */
   mode: 'view' | 'pick-plane' | 'draw';
-  /** Datum planes to show. */
-  planes: SketchPlane[];
+  /** Planes to show. A datum plane goes by its name, a plane of the part's own by its id. */
+  planes: string[];
   /** The plane being drawn on, or the one chosen in the tree. */
-  activePlane: SketchPlane | null;
-  sketches: { plane: SketchPlane; sketch: SketchFeature; highlighted: boolean; states: Record<string, DefinitionState> }[];
+  activePlane: string | null;
+  sketches: { plane: string; sketch: SketchFeature; highlighted: boolean; states: Record<string, DefinitionState> }[];
+  /** Where the part's own planes sit. A datum plane needs no entry. */
+  frames?: Record<string, PlaneFrame>;
   /** Elements chosen for a constraint. */
   selection: string[];
   /** A shape being placed, for the rubber-band preview. */
-  pending: { tool: DrawTool; anchors: UV[] } | null;
+  pending: { tool: DrawTool; anchors: UV[]; polygon?: PolygonShape } | null;
 }
 
 export const emptyPresentation: SketchPresentation = { mode: 'view', planes: [], activePlane: null, sketches: [], selection: [], pending: null };
 
 export interface SketchPicks {
-  onPlane: (plane: SketchPlane) => void;
+  onPlane: (planeId: string) => void;
   /** A click on the sketch plane, with how far a pick may be from its target. */
   onPoint: (uv: [number, number], tolerance: number) => void;
 }
 
-const DATUM_SIZE_MM = 120;
 const PICK_PIXELS = 9;
 /** Blue can still move, graphite cannot, red contradicts. Over-defined is also dashed. */
 const stateColors: Record<DefinitionState, string> = { under: '#1c6dd0', full: '#16202c', over: '#c32a1b' };
 const SELECTED = '#d9820b';
 
-export function planePoint(plane: SketchPlane, u: number, v: number, lift = 0): Vector3 {
-  const frame = planeFrames[plane];
-  return new Vector3(...frame.u).multiplyScalar(u)
-    .addScaledVector(new Vector3(...frame.v), v)
-    .addScaledVector(new Vector3(...frame.n), lift);
-}
+export const planePoint = (plane: SketchPlane | PlaneFrame, u: number, v: number, lift = 0): Vector3 => new Vector3(...framePoint(frameOf(plane), u, v, lift));
 
 interface Stroke { color: string; width: number; dashed?: boolean }
 
-function stroke(plane: SketchPlane, path: UV[], { color, width, dashed = false }: Stroke): Line2 {
+function stroke(plane: PlaneFrame, path: UV[], { color, width, dashed = false }: Stroke): Line2 {
   const geometry = new LineGeometry().setPositions(path.flatMap(([u, v]) => planePoint(plane, u, v, 0.03).toArray()));
   // `transparent` puts strokes and points in the same pass as the datum planes, so render order keeps them on top.
   const material = new LineMaterial({ color, linewidth: width, dashed, dashSize: 3, gapSize: 2, depthTest: false, transparent: true });
@@ -60,7 +57,7 @@ function stroke(plane: SketchPlane, path: UV[], { color, width, dashed = false }
   return line;
 }
 
-function markers(plane: SketchPlane, points: UV[], color: string, size: number, order = 3): Points {
+function markers(plane: PlaneFrame, points: UV[], color: string, size: number, order = 3): Points {
   const points3 = new Points(
     new BufferGeometry().setFromPoints(points.map(([u, v]) => planePoint(plane, u, v, 0.03))),
     new PointsMaterial({ color, size, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true }),
@@ -96,11 +93,11 @@ export class SketchScene {
   show(presentation: SketchPresentation): void {
     this.clear();
     this.current = presentation;
-    for (const name of presentation.planes) this.addPlane(name, name === presentation.activePlane);
+    for (const plane of presentation.planes) this.addPlane(plane, plane === presentation.activePlane);
     for (const shown of presentation.sketches) this.addSketch(shown);
   }
 
-  private addPlane(name: SketchPlane, active: boolean): void {
+  private addPlane(id: string, active: boolean): void {
     const color = active ? '#c07d12' : '#3f7fbd';
     const drawing = this.current.mode === 'draw';
     const mesh = new Mesh(
@@ -108,23 +105,25 @@ export class SketchScene {
       // Fainter while drawing, so the state colors of the sketch read true.
       new MeshBasicMaterial({ color, transparent: true, opacity: drawing ? 0.05 : active ? 0.1 : 0.12, side: DoubleSide, depthWrite: false }),
     );
-    mesh.applyMatrix4(planeMatrix(name));
-    mesh.userData.plane = name;
+    mesh.applyMatrix4(squareMatrix(this.frameFor(id)));
+    mesh.userData.plane = id;
     mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry), new LineBasicMaterial({ color, transparent: true, opacity: 0.7 })));
     this.planes.push(mesh);
     this.drawn.add(mesh);
   }
 
-  private addSketch({ plane, sketch, highlighted, states }: SketchPresentation['sketches'][number]): void {
+  private addSketch({ plane: key, sketch, highlighted, states }: SketchPresentation['sketches'][number]): void {
+    const plane = this.frameFor(key);
     const drawing = this.current.mode === 'draw';
     const chosen = new Set(this.current.selection);
     const stateOf = (id: string): DefinitionState => states[id] ?? 'under';
     for (const entity of sketch.entities) {
-      const state = stateOf(entity.id), selected = chosen.has(entity.id);
+      const state = stateOf(entity.id), selected = chosen.has(entity.id), guide = isConstruction(entity);
       this.drawn.add(stroke(plane, samples(sketch, entity), {
         color: selected || highlighted ? SELECTED : stateColors[state],
-        width: selected ? 4.5 : state === 'over' ? 3 : 2,
-        dashed: state === 'over' && !selected,
+        width: selected ? 4.5 : state === 'over' ? 3 : guide ? 1 : 2,
+        // Construction geometry is dashed: it guides, and is no part of the shape.
+        dashed: guide || (state === 'over' && !selected),
       }));
     }
     // Points matter while sketching; a lone first point has no edge to show it.
@@ -144,9 +143,10 @@ export class SketchScene {
   /** Rubber band from the clicks so far to the pointer. */
   hover(ray: Raycaster | null): void {
     release(this.preview);
-    const { activePlane, pending, mode } = this.current;
-    if (mode !== 'draw' || !activePlane || !pending?.anchors.length) return;
-    for (const anchor of pending.anchors) this.preview.add(markers(activePlane, [anchor], '#5d7189', 7));
+    const { pending, mode } = this.current;
+    const active = this.activeFrame;
+    if (mode !== 'draw' || !active || !pending?.anchors.length) return;
+    for (const anchor of pending.anchors) this.preview.add(markers(active, [anchor], '#5d7189', 7));
     const to = ray && this.planeHit(ray);
     if (!to) return;
     const from = pending.anchors[0];
@@ -156,7 +156,21 @@ export class SketchScene {
       const radius = Math.hypot(to[0] - from[0], to[1] - from[1]);
       path = Array.from({ length: 65 }, (_, i): UV => [from[0] + radius * Math.cos(i * Math.PI / 32), from[1] + radius * Math.sin(i * Math.PI / 32)]);
     }
-    this.preview.add(stroke(activePlane, path, { color: '#5d7189', width: 1.5, dashed: true }));
+    if (pending.tool === 'polygon' && pending.polygon) {
+      const { sides, acrossFlats } = pending.polygon;
+      const reach = Math.hypot(to[0] - from[0], to[1] - from[1]), radius = acrossFlats ? reach / Math.cos(Math.PI / sides) : reach;
+      const first = Math.atan2(to[1] - from[1], to[0] - from[0]) - (acrossFlats ? Math.PI / sides : 0);
+      path = Array.from({ length: sides + 1 }, (_, i): UV => [from[0] + radius * Math.cos(first + i * 2 * Math.PI / sides), from[1] + radius * Math.sin(first + i * 2 * Math.PI / sides)]);
+    }
+    this.preview.add(stroke(active, path, { color: '#5d7189', width: 1.5, dashed: true }));
+  }
+
+  private frameFor(key: string): PlaneFrame {
+    return this.current.frames?.[key] ?? datumFrame(key as SketchPlane);
+  }
+
+  private get activeFrame(): PlaneFrame | undefined {
+    return this.current.activePlane ? this.frameFor(this.current.activePlane) : undefined;
   }
 
   /** Everything shown, for camera framing. */
@@ -166,9 +180,11 @@ export class SketchScene {
   }
 
   private planeHit(ray: Raycaster): [number, number] | null {
-    const frame = planeFrames[this.current.activePlane!];
-    const point = ray.ray.intersectPlane(new Plane(new Vector3(...frame.n), 0), new Vector3());
-    return point && [point.dot(new Vector3(...frame.u)), point.dot(new Vector3(...frame.v))];
+    const frame = this.activeFrame;
+    if (!frame) return null;
+    const origin = new Vector3(...frame.origin);
+    const point = ray.ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(new Vector3(...frame.n), origin), new Vector3());
+    return point && [point.sub(origin).dot(new Vector3(...frame.u)), point.dot(new Vector3(...frame.v))];
   }
 
   /** Returns true when the click belonged to the sketch, so no solid is selected. */
@@ -177,7 +193,7 @@ export class SketchScene {
     if (mode === 'pick-plane') {
       this.group.updateMatrixWorld(true);
       const hit = ray.intersectObjects(this.planes, false)[0];
-      if (hit) this.picks.onPlane(hit.object.userData.plane as SketchPlane);
+      if (hit) this.picks.onPlane(hit.object.userData.plane as string);
       return true;
     }
     if (mode !== 'draw' || !activePlane) return false;

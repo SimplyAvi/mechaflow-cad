@@ -29,11 +29,11 @@ export const STARTUP_SECONDS = 10;
 
 /**
  * The matrix entries that run test files and no journey, by their `journey` id: the time those files take on a slow
- * runner. The workspace scroll test took 3.5 s on a CI runner and the ratchet tests a few milliseconds; times 1.8,
- * rounded up.
+ * runner. The workspace scroll test took 3.5 s on a CI runner and the ratchet tests a few milliseconds; the reference
+ * features test took 9.8 s on a laptop. Times 1.8, rounded up.
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
-  ratchet: 10,
+  ratchet: 30,
 };
 
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */

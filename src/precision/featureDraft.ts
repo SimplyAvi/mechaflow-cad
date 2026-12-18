@@ -1,0 +1,314 @@
+/* What a feature panel holds while a feature is being defined, and the feature it describes.
+ * Values are typed text in display units. No React here. */
+import { edgeKey, faceKey, toFaceUV } from '../kernel/references';
+import type { KernelFace, KernelSolid } from '../kernel/types';
+import type { AuthoringUnit } from '../types';
+import { lengthFieldText, typedLength } from '../units/typedLength';
+import type {
+  EdgeReference, FaceReference, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, WorldAxis,
+} from './documents';
+import type { PlaneFrame, Vec3 } from './model';
+import { featureName, openSketch } from './partAuthoring';
+import { baseFeature, solidExtent } from './partSolid';
+import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
+import { fittingThreads, threadSize } from './threads';
+
+export type FeatureKind = ModifierFeature['kind'] | 'plane';
+export type AuthoredFeature = ModifierFeature | PlaneFeature;
+/** What the panel can be opened for. A pattern is opened by the layout it starts with. */
+export type OpenKind = FeatureKind | PatternLayout['kind'];
+/** What the next click in the view picks for a pattern. */
+export type Aim = 'source' | 'along' | 'along2' | 'around' | 'about';
+
+export interface PatternDraft {
+  id: string | null; kind: 'pattern'; layout: PatternLayout['kind']; sources: string[]; aim: Aim;
+  along: WorldAxis | EdgeReference; spacing: string; count: string;
+  second: boolean; along2: WorldAxis | EdgeReference; spacing2: string; count2: string;
+  around: WorldAxis | FaceReference; turns: string; angle: string;
+  about: PlaneBase | null;
+}
+export type FeatureDraft = { id: string | null } & (
+  | { kind: 'cut'; through: boolean; depth: string; reversed: boolean | null }
+  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string }
+  | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
+  | { kind: 'plane'; mode: 'offset' | 'points'; from: PlaneBase | null; offset: string; points: (PlanePoint | null)[] }
+  | PatternDraft
+  | { kind: 'thread'; face: FaceReference | null; designation: string; full: boolean; length: string; fromFarEnd: boolean }
+);
+/** The fields a panel changes. */
+export type DraftPatch = Partial<
+  Record<'through' | 'reversed' | 'second' | 'full' | 'fromFarEnd', boolean>
+  & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation', string>
+  & { mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
+>;
+
+type Verbs = { title: string; create: string; done: string };
+const verbs: Record<Exclude<OpenKind, 'pattern'>, Verbs> = {
+  cut: { title: 'Cut', create: 'Create cut', done: 'Cut made' },
+  hole: { title: 'Hole', create: 'Create hole', done: 'Hole made' },
+  fillet: { title: 'Fillet', create: 'Create fillet', done: 'Edges filleted' },
+  chamfer: { title: 'Chamfer', create: 'Create chamfer', done: 'Edges chamfered' },
+  plane: { title: 'Plane', create: 'Create plane', done: 'Plane made' },
+  thread: { title: 'Thread', create: 'Add thread', done: 'Thread added' },
+  linear: { title: 'Linear pattern', create: 'Create pattern', done: 'Pattern made' },
+  circular: { title: 'Circular pattern', create: 'Create pattern', done: 'Pattern made' },
+  mirror: { title: 'Mirror', create: 'Create mirror', done: 'Mirrored' },
+};
+export const verbsFor = (draft: FeatureDraft): Verbs => verbs[draft.kind === 'pattern' ? draft.layout : draft.kind];
+
+/** The features a pattern can copy: the ones that remove material. */
+export const copyable = (feature: PartFeature): boolean => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern';
+/** The chosen features and everything a chosen pattern copies, which goes with it. */
+export function copiedWith(part: PartDocument, sources: string[]): Set<string> {
+  const all = new Set<string>();
+  const include = (id: string) => {
+    if (all.has(id)) return;
+    all.add(id);
+    const feature = part.features.find(item => item.id === id);
+    if (feature?.kind === 'pattern') feature.sources.forEach(include);
+  };
+  sources.forEach(include);
+  return all;
+}
+/** The features before the one being edited, or all of them: what a draft can be built on. */
+export function earlier(part: PartDocument, featureId: string | null): PartFeature[] {
+  const index = featureId ? part.features.findIndex(feature => feature.id === featureId) : -1;
+  return index < 0 ? part.features : part.features.slice(0, index);
+}
+
+export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFeature | undefined, units: AuthoringUnit, selected?: string): FeatureDraft {
+  const id = feature?.id ?? null;
+  const text = (valueMm: number) => lengthFieldText(valueMm, units);
+  const datum = (plane: 'XY' | 'YZ'): PlaneBase => ({ kind: 'plane', planeId: part.datumPlanes.find(item => item.plane === plane)!.id });
+  if (kind === 'cut') {
+    const cut = feature?.kind === 'cut' ? feature : undefined;
+    return { kind, id, through: cut ? cut.depthMm === null : true, depth: text(cut?.depthMm ?? 5), reversed: cut ? cut.reversed === true : null };
+  }
+  if (kind === 'hole') {
+    const hole = feature?.kind === 'hole' ? feature : undefined;
+    return { kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5) };
+  }
+  if (kind === 'fillet' || kind === 'chamfer') {
+    const blend = feature?.kind === 'fillet' || feature?.kind === 'chamfer' ? feature : undefined;
+    return { kind, id, edges: blend?.edges ?? [], size: text(blend ? (blend.kind === 'fillet' ? blend.radiusMm : blend.distanceMm) : 2) };
+  }
+  if (kind === 'plane') {
+    const definition = feature?.kind === 'plane' ? feature.definition : undefined;
+    return {
+      kind, id, mode: definition?.kind ?? 'offset',
+      from: definition?.kind === 'offset' ? definition.from : datum('XY'),
+      offset: text(definition?.kind === 'offset' ? definition.offsetMm : 10),
+      points: definition?.kind === 'points' ? [...definition.points] : [null, null, null],
+    };
+  }
+  if (kind === 'thread') {
+    const thread = feature?.kind === 'thread' ? feature : undefined;
+    return {
+      kind, id, face: thread?.face ?? null, designation: thread?.designation ?? '', full: thread ? thread.lengthMm === null : true,
+      length: text(thread?.lengthMm ?? 10), fromFarEnd: thread?.fromFarEnd === true,
+    };
+  }
+  const pattern = feature?.kind === 'pattern' ? feature : undefined;
+  const layout = pattern?.layout;
+  const linear = layout?.kind === 'linear' ? layout : undefined, circular = layout?.kind === 'circular' ? layout : undefined;
+  // What is selected is copied, else the newest thing that can be.
+  const sources = earlier(part, id).filter(copyable);
+  const suggested = sources.find(item => item.id === selected) ?? sources.at(-1);
+  return {
+    kind: 'pattern', id, layout: layout?.kind ?? (kind === 'pattern' ? 'linear' : kind), aim: 'source',
+    sources: pattern?.sources ?? (suggested ? [suggested.id] : []),
+    along: linear?.along ?? 'x', spacing: text(linear?.spacingMm ?? 10), count: String(linear?.count ?? 3),
+    second: Boolean(linear?.second), along2: linear?.second?.along ?? 'y', spacing2: text(linear?.second?.spacingMm ?? 10), count2: String(linear?.second?.count ?? 2),
+    around: circular?.around ?? 'z', turns: String(circular?.count ?? 4), angle: String(circular?.angleDeg ?? 360),
+    about: layout?.kind === 'mirror' ? layout.about : datum('YZ'),
+  };
+}
+
+/** A blind cut goes toward the solid: against the plane's normal when the solid lies that way. */
+export function cutsBackward(part: PartDocument, frame: PlaneFrame | undefined): boolean {
+  if (!frame || !part.body) return false;
+  const base = baseFeature(part);
+  if (!base) return false;
+  const { min, max } = solidExtent(base);
+  return [0, 1, 2].reduce((sum, i) => sum + ((min[i] + max[i]) / 2 - frame.origin[i]) * frame.n[i], 0) < -1e-6;
+}
+
+/** The feature a complete draft describes. Throws what is still missing. */
+export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit, frames: ReadonlyMap<string, PlaneFrame>): AuthoredFeature {
+  const existing = part.features.find((feature): feature is AuthoredFeature => feature.id === draft.id);
+  const base = {
+    id: draft.id ?? crypto.randomUUID(),
+    name: existing?.name ?? featureName(part, draft.kind === 'pattern' ? draft.layout : draft.kind),
+    metadata: existing?.metadata ?? {},
+  };
+  // A value left as it was shown stays the stored number, whatever the display rounded it to.
+  const length = (value: string, original?: number) => typedLength(value, units, original);
+  const positive = (value: string, what: string, original?: number) => {
+    const result = length(value, original);
+    if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
+    return result;
+  };
+  const signed = (value: string, what: string, original?: number) => {
+    const result = length(value, original);
+    if (!Number.isFinite(result) || Math.abs(result) > 100000) throw Error(`Enter ${what}.`);
+    return result;
+  };
+  if (draft.kind === 'cut') {
+    const sketchId = existing?.kind === 'cut' ? existing.sketchId : openSketch(part)?.id;
+    if (!sketchId) throw Error('Sketch the area to remove first.');
+    const sketch = part.features.find(item => item.id === sketchId);
+    const reversed = draft.reversed ?? cutsBackward(part, sketch?.kind === 'sketch' ? frames.get(sketch.planeId) : undefined);
+    return {
+      ...base, kind: 'cut', sketchId, ...(reversed ? { reversed } : {}),
+      depthMm: draft.through ? null : positive(draft.depth, 'a depth', existing?.kind === 'cut' && existing.depthMm !== null ? existing.depthMm : undefined),
+    };
+  }
+  if (draft.kind === 'hole') {
+    if (!draft.face) throw Error('Choose the flat face the hole starts on.');
+    const held = existing?.kind === 'hole' ? existing : undefined;
+    const at = [draft.u, draft.v].map((value, i) => length(value, held?.at[i])) as [number, number];
+    if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
+    return { ...base, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
+  }
+  if ('edges' in draft) {
+    if (!draft.edges.length) throw Error('Choose at least one edge.');
+    return draft.kind === 'fillet'
+      ? { ...base, kind: 'fillet', edges: draft.edges, radiusMm: positive(draft.size, 'a radius', existing?.kind === 'fillet' ? existing.radiusMm : undefined) }
+      : { ...base, kind: 'chamfer', edges: draft.edges, distanceMm: positive(draft.size, 'a distance', existing?.kind === 'chamfer' ? existing.distanceMm : undefined) };
+  }
+  if (draft.kind === 'plane') {
+    if (draft.mode === 'offset') {
+      if (!draft.from) throw Error('Choose the plane or face to offset from.');
+      const held = existing?.kind === 'plane' && existing.definition.kind === 'offset' ? existing.definition.offsetMm : undefined;
+      return { ...base, kind: 'plane', definition: { kind: 'offset', from: draft.from, offsetMm: signed(draft.offset, 'an offset distance', held) } };
+    }
+    const [a, b, c] = draft.points;
+    if (!a || !b || !c) throw Error('Choose three points for the plane to go through.');
+    return { ...base, kind: 'plane', definition: { kind: 'points', points: [a, b, c] } };
+  }
+  if (draft.kind === 'thread') {
+    if (!draft.face) throw Error('Choose the hole or shaft the thread goes on.');
+    const held = existing?.kind === 'thread' ? existing : undefined;
+    // A thread keeps the size it was saved with, even one this list no longer offers.
+    const size = held?.designation === draft.designation ? held : threadSize(draft.designation);
+    if (!size) throw Error('Choose a thread size.');
+    return {
+      ...base, kind: 'thread', face: draft.face, designation: draft.designation, diameterMm: size.diameterMm, pitchMm: size.pitchMm,
+      lengthMm: draft.full ? null : positive(draft.length, 'a thread length', held?.lengthMm ?? undefined),
+      ...(!draft.full && draft.fromFarEnd ? { fromFarEnd: true } : {}),
+    };
+  }
+  if (!draft.sources.length) throw Error('Choose a cut, hole or pattern to copy.');
+  const count = (value: string) => {
+    const result = value.trim() ? Number(value) : NaN;
+    if (!Number.isInteger(result) || result < 2 || result > 200) throw Error('Enter a whole number of copies from 2 to 200, counting the original.');
+    return result;
+  };
+  const held = existing?.kind === 'pattern' ? existing.layout : undefined;
+  const run = (along: WorldAxis | EdgeReference, spacing: string, copies: string, original?: number) => {
+    const spacingMm = signed(spacing, 'a spacing', original);
+    if (!spacingMm) throw Error('Enter a spacing other than zero.');
+    return { along, spacingMm, count: count(copies) };
+  };
+  let layout: PatternLayout;
+  if (draft.layout === 'mirror') {
+    if (!draft.about) throw Error('Choose the plane or face to mirror about.');
+    layout = { kind: 'mirror', about: draft.about };
+  } else if (draft.layout === 'circular') {
+    const angleDeg = draft.angle.trim() ? Number(draft.angle) : NaN;
+    if (!(angleDeg > 0 && angleDeg <= 360)) throw Error('Enter an angle above 0 and at most 360 degrees.');
+    layout = { kind: 'circular', around: draft.around, count: count(draft.turns), angleDeg };
+  } else {
+    const linear = held?.kind === 'linear' ? held : undefined;
+    layout = {
+      kind: 'linear', ...run(draft.along, draft.spacing, draft.count, linear?.spacingMm),
+      ...(draft.second ? { second: run(draft.along2, draft.spacing2, draft.count2, linear?.second?.spacingMm) } : {}),
+    };
+  }
+  checkCopies(toolCount(part.features, draft.sources), copiesOf(layout));
+  return { ...base, kind: 'pattern', sources: draft.sources, layout };
+}
+
+/* What a click in the view does to a draft. Each returns the new draft, or what was wrong
+ * with the click. */
+
+const straightEnds = (points: Float32Array): [Vec3, Vec3] | null => {
+  const at = (i: number) => [points[i], points[i + 1], points[i + 2]] as Vec3;
+  const first = at(0), last = at(points.length - 3);
+  const along = last.map((value, i) => value - first[i]), length = Math.hypot(...along);
+  if (length < 1e-6) return null;
+  for (let i = 3; i < points.length - 3; i += 3) {
+    const to = at(i).map((value, k) => value - first[k]);
+    const t = to.reduce((sum, value, k) => sum + value * along[k], 0) / length ** 2;
+    if (Math.hypot(...to.map((value, k) => value - along[k] * t)) > 1e-3) return null;
+  }
+  return [first, last];
+};
+/** The direction a pattern runs along this edge of the solid; null when it is not straight. */
+export function straightDirection(solid: KernelSolid, edge: EdgeReference): Vec3 | null {
+  const found = solid.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(edge));
+  const ends = found && straightEnds(found.points);
+  return ends ? edgeDirection(...ends) : null;
+}
+
+type Picked = { draft: FeatureDraft } | { problem: string };
+
+export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: KernelSolid | null, face: KernelFace, units: AuthoringUnit, point?: Vec3): Picked {
+  if (draft.kind === 'hole') {
+    if (!face.normal) return { problem: 'A hole starts on a flat face.' };
+    // At the clicked point to the nearest millimetre, or the face's middle.
+    const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
+    return { draft: { ...draft, face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units) } };
+  }
+  if (draft.kind === 'plane') {
+    if (draft.mode === 'offset') {
+      return face.normal ? { draft: { ...draft, from: { kind: 'face', face: face.ref } } } : { problem: 'A plane is offset from a flat face.' };
+    }
+    // The corner of this face nearest the click.
+    const key = faceKey(face.ref), at = point ?? face.center;
+    const corner = solid?.corners.filter(item => item.faces.some(ref => faceKey(ref) === key))
+      .sort((a, b) => Math.hypot(...a.point.map((value, i) => value - at[i])) - Math.hypot(...b.point.map((value, i) => value - at[i])))[0];
+    if (!corner) return { problem: 'That face has no corner. Choose a point from the list.' };
+    const chosen: PlanePoint = { kind: 'corner', faces: corner.faces, index: corner.index };
+    const free = draft.points.indexOf(null);
+    if (draft.points.some(item => item && samePoint(item, chosen))) return { draft };
+    return { draft: { ...draft, points: draft.points.map((item, i) => i === (free < 0 ? 2 : free) ? chosen : item) } };
+  }
+  if (draft.kind === 'thread') {
+    if (!face.cylinder) return { problem: 'A thread goes on a round hole or shaft.' };
+    const fits = fittingThreads(face.cylinder.radiusMm * 2, face.cylinder.internal);
+    const kept = fits.find(size => size.designation === draft.designation);
+    return { draft: { ...draft, face: face.ref, designation: (kept ?? fits[0])?.designation ?? '' } };
+  }
+  if (draft.kind !== 'pattern') return { draft };
+  if (draft.aim === 'around') {
+    return face.cylinder ? { draft: { ...draft, around: face.ref, aim: 'source' } } : { problem: 'Choose a round face to turn about.' };
+  }
+  if (draft.aim === 'about') {
+    return face.normal ? { draft: { ...draft, about: { kind: 'face', face: face.ref }, aim: 'source' } } : { problem: 'Choose a flat face to mirror about.' };
+  }
+  const source = earlier(part, draft.id).find(item => item.id === face.ref.featureId && copyable(item));
+  if (!source) return { problem: 'Click a face of a cut, hole or pattern to copy it.' };
+  return { draft: { ...draft, sources: draft.sources.includes(source.id) ? draft.sources.filter(item => item !== source.id) : [...draft.sources, source.id] } };
+}
+
+export const samePoint = (a: PlanePoint, b: PlanePoint): boolean => JSON.stringify(pointKey(a)) === JSON.stringify(pointKey(b));
+export const pointKey = (point: PlanePoint): string => point.kind === 'sketch-point'
+  ? `sketch:${point.sketchId}:${point.pointId}` : `corner:${point.faces.map(faceKey).sort().join('|')}:${point.index}`;
+
+export function pickedEdge(draft: FeatureDraft, solid: KernelSolid | null, edge: EdgeReference): Picked {
+  if (draft.kind === 'fillet' || draft.kind === 'chamfer') {
+    const rest = draft.edges.filter(item => edgeKey(item) !== edgeKey(edge));
+    return { draft: { ...draft, edges: rest.length < draft.edges.length ? rest : [...draft.edges, edge] } };
+  }
+  if (draft.kind !== 'pattern' || (draft.aim !== 'along' && draft.aim !== 'along2')) return { draft };
+  if (!solid || !straightDirection(solid, edge)) return { problem: 'Choose a straight edge to run along.' };
+  return { draft: { ...draft, [draft.aim]: edge, aim: 'source' } };
+}
+
+/** Whether clicks in the view choose faces or edges for this draft. */
+export function clickTarget(draft: FeatureDraft): 'face' | 'edge' | null {
+  if (draft.kind === 'cut') return null;
+  if (draft.kind === 'fillet' || draft.kind === 'chamfer') return 'edge';
+  return draft.kind === 'pattern' && (draft.aim === 'along' || draft.aim === 'along2') ? 'edge' : 'face';
+}

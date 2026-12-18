@@ -1,0 +1,22 @@
+[
+  { "name": "a plane offset from a missing plane", "set": { "/document/features/8/definition/from/planeId": "nowhere" } },
+  { "name": "a plane offset from a later plane", "set": { "/document/features/2/definition/from": { "kind": "plane", "planeId": "middle" } } },
+  { "name": "a plane offset from a face of a later feature", "set": { "/document/features/2/definition/from/face": { "featureId": "hole", "face": "wall" } } },
+  { "name": "a plane through two points", "set": { "/document/features/8/definition": { "kind": "points", "points": [{ "kind": "corner", "faces": [{ "featureId": "extrude", "face": "end" }, { "featureId": "extrude", "face": "start" }, { "featureId": "extrude", "face": "end" }], "index": 0 }, { "kind": "sketch-point", "sketchId": "outline", "pointId": "origin" }] } } },
+  { "name": "a plane through a missing sketch point", "set": { "/document/features/8/definition": { "kind": "points", "points": [{ "kind": "sketch-point", "sketchId": "outline", "pointId": "nowhere" }, { "kind": "sketch-point", "sketchId": "outline", "pointId": "nowhere" }, { "kind": "sketch-point", "sketchId": "outline", "pointId": "nowhere" }] } } },
+  { "name": "a sketch on a plane made later", "set": { "/document/features/3/planeId": "middle" } },
+  { "name": "a sketch on a feature that is not a plane", "set": { "/document/features/3/planeId": "extrude" } },
+  { "name": "a pattern of nothing", "set": { "/document/features/7/sources": [] } },
+  { "name": "a pattern of the extrusion", "set": { "/document/features/7/sources": ["extrude"] } },
+  { "name": "a pattern of a later feature", "set": { "/document/features/7/sources": ["slot"] } },
+  { "name": "a pattern that copies one feature twice", "set": { "/document/features/7/sources": ["hole", "hole"] } },
+  { "name": "a pattern of one copy", "set": { "/document/features/7/layout/count": 1 } },
+  { "name": "a pattern along an unknown axis", "set": { "/document/features/7/layout/second/along": "w" } },
+  { "name": "a mirror about a missing plane", "set": { "/document/features/10/layout/about/planeId": "nowhere" } },
+  { "name": "a turn of more than a full circle", "set": { "/document/features/11/layout/angleDeg": 361 } },
+  { "name": "a thread with no designation", "set": { "/document/features/6/designation": "" } },
+  { "name": "a thread of no length", "set": { "/document/features/6/lengthMm": 0 } },
+  { "name": "a thread on a face of a later feature", "set": { "/document/features/6/face/featureId": "slot" } },
+  { "name": "a face of a thread", "set": { "/document/features/9/face": { "featureId": "thread", "face": "wall" } } },
+  { "name": "a cut reversed by a word", "set": { "/document/features/4/reversed": "yes" } }
+]

@@ -31,8 +31,8 @@ import { componentMotions, movingJoints } from './motion';
 import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
 import type { StandardView } from './camera';
-import type { SketchPlane, SolidPart, Vec3 } from './model';
-import type { FaceReference } from './documents';
+import type { PlaneFrame, SolidPart, Vec3 } from './model';
+import type { EdgeReference, FaceReference } from './documents';
 import { faceKey } from '../kernel/references';
 import { cockpitHref } from './route';
 import type { ProjectDirectory } from './projectDirectory';
@@ -118,11 +118,17 @@ import { checkHarness, filletPath, routeLines } from './routing';
 import { cableRuns, connectorsOf } from './wiring';
 import { poseMatrix } from './mates';
 import { relationOf, type RelationView } from './relations';
+import { clickTarget } from './featureDraft';
+import { clickHint } from './FeatureDraftFields';
 import './precision.css';
 import '../library/library.css';
 
-/** Looking straight at a plane puts its U axis to the right and V up. */
-const planeViews: Record<SketchPlane, StandardView> = { XY: 'top', XZ: 'front', YZ: 'right' };
+/** The named view most nearly facing a plane, which puts its U axis to the right and V up. */
+const planeView = ({ n }: PlaneFrame): StandardView => {
+  const views = ['right', 'left', 'back', 'front', 'top', 'bottom'] as const;
+  const toward = [n[0], -n[0], n[1], -n[1], n[2], -n[2]];
+  return views[toward.indexOf(Math.max(...toward))];
+};
 
 const SINGLE_KEYS = 'mechaflow.single-key-shortcuts';
 /** Whether the tools shown as icons alone also show their labels. Like the shortcuts, a setting of the person. */
@@ -225,8 +231,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted } = modeling;
   const picking = modeling.connector.draft && modeling.topology ? 'face'
-    : modeling.editor.draft && modeling.editor.draft.kind !== 'cut' && modeling.topology
-      ? modeling.editor.draft.kind === 'hole' ? 'face' : 'edge' : null;
+    : modeling.editor.draft && modeling.topology ? clickTarget(modeling.editor.draft) : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -419,9 +424,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
-  const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.plane,
+  const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.planeId,
     proposed.length > 0 || (part ? Boolean(part.body) : solids.length > 0), shown.length > 0, Boolean(modeling.sketch) && !part?.body]);
-  const view: StandardView = session?.plane ? planeViews[session.plane] : 'isometric';
+  const sketchFrame = session?.planeId ? modeling.frames.get(session.planeId) : undefined;
+  const view: StandardView = sketchFrame ? planeView(sketchFrame) : 'isometric';
   const hasContent = shown.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
@@ -489,12 +495,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onSketchPoint = useEffectEvent(modeling.click);
   const onLabel = useEffectEvent(modeling.openDimension);
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
-  const onPickEdge = useEffectEvent(modeling.editor.toggleEdge);
+  const onPickEdge = useEffectEvent((edge: EdgeReference) => modeling.editor.toggleEdge(edge, modeling.topology));
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
     const face = modeling.topology?.faces.find(item => faceKey(item.ref) === faceKey(ref));
     if (!face) return;
     if (modeling.connector.draft) modeling.connector.clickFace(face, point, modeling.places);
-    else modeling.editor.chooseFace(face, point);
+    else modeling.editor.chooseFace(face, point, modeling.topology);
   });
   const showPicking = useEffectEvent(() => scene.current?.setPicking(picking, highlight));
 
@@ -1222,8 +1228,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     : presentation.mode === 'pick-plane' ? 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? `${modeling.tool === 'select' ? 'Click geometry to select it' : 'Click to place points'} · Escape steps back · Drag to orbit · Scroll to zoom`
-        : picking === 'face' ? `Click a flat face to place the ${modeling.connector.draft ? 'connector' : 'hole'} · Drag to orbit`
-          : picking === 'edge' ? 'Click edges to add or remove them · Drag to orbit'
+        : picking === 'face' ? `${modeling.connector.draft || !modeling.editor.draft ? 'Click a flat face to place the connector' : clickHint(modeling.editor.draft)} · Drag to orbit`
+          : picking === 'edge' ? `${modeling.editor.draft ? clickHint(modeling.editor.draft) : 'Click edges to add or remove them'} · Drag to orbit`
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face or hole on the part it mates to' : 'Click a face or hole on the part that moves'} · Escape cancels · Drag to orbit`
               : assembling.shown?.instances.length ? 'Drag a part to move it, or to snap it to a face or hole · Alt-drag moves without snapping · Right-click a part to anchor it · Drag the background to orbit'

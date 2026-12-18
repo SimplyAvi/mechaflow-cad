@@ -1,7 +1,7 @@
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import type { SketchDimension, SketchFeature } from './documents';
-import type { SketchPlane, Vec3 } from './model';
+import type { PlaneFrame, SketchPlane, Vec3 } from './model';
 import type { UV } from './profile';
 import { arcAngles, entityOf, pointUv, radiusOf } from './sketchGeometry';
 import { planePoint } from './SketchScene';
@@ -64,7 +64,7 @@ function place(sketch: SketchFeature, dimension: SketchDimension, middle: UV): {
   return { at: [corner[0] + u * reach, corner[1] + v * reach], offset: [0, 0] };
 }
 
-export function sketchLabels(plane: SketchPlane, sketch: SketchFeature, units: AuthoringUnit, analysis: SketchAnalysis | null): SketchLabel[] {
+export function sketchLabels(plane: SketchPlane | PlaneFrame, sketch: SketchFeature, units: AuthoringUnit, analysis: SketchAnalysis | null): SketchLabel[] {
   const points = sketch.points.map(point => point.uv);
   const middle: UV = points.length
     ? [points.reduce((sum, p) => sum + p[0], 0) / points.length, points.reduce((sum, p) => sum + p[1], 0) / points.length]
