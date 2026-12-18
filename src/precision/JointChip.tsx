@@ -70,6 +70,7 @@ export function RangeBar({ assembling, units, onClose }: { assembling: Assemblin
   const done = range.stops.length > 1;
   const text = range.free ? `${range.mateName} turns freely: the stops are a full turn or more apart.`
     : done ? `${range.mateName} goes from ${value(Math.min(first, second))} to ${value(Math.max(first, second))}.`
+      + (range.moved === undefined ? '' : ` ${range.partName} moved to the nearer stop at ${value(range.moved)}.`)
     : range.stops.length ? `One stop at ${value(first)}. Now drag ${range.partName} to the other end stop.`
       : `Drag ${range.partName} to one end stop and let go.`;
   return <div className="range-bar" data-workspace-overlay="true" role="group" aria-label="Joint range">

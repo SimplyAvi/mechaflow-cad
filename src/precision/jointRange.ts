@@ -1,5 +1,5 @@
 import type { AssemblyDocument, Mate } from './documents';
-import { driveMates, mateTree, movableDofs, setMateLimits, type Dof, type Joint } from './mates';
+import { driveMates, mateTree, mateValues, movableDofs, setMateLimits, type Dof, type Joint } from './mates';
 import type { Vec3 } from './model';
 
 /*
@@ -57,6 +57,14 @@ export function withRange(assembly: AssemblyDocument, mateId: string, [a, b]: [n
   const limits = fullTurn(dof, a, b) ? null
     : dof === 'rz' ? { translationMm: null, rotationRad: range } : { translationMm: range, rotationRad: null };
   return setMateLimits(assembly, mateId, limits);
+}
+
+/** The stop a joint moves to when two stops leave its value outside them, or null when it stays put. */
+export function nearerStop(assembly: AssemblyDocument, mateId: string, [a, b]: [number, number]): number | null {
+  const mate = assembly.mates.find(item => item.id === mateId)!, dof = rangeDof(mate)!;
+  if (fullTurn(dof, a, b)) return null;
+  const value = mateValues(assembly, mate)[dof], low = Math.min(a, b), high = Math.max(a, b);
+  return value < low ? low : value > high ? high : null;
 }
 
 /** Two stops too close to be a range: under half a degree or half a millimetre. */

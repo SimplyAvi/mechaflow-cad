@@ -285,6 +285,7 @@ describe('dragging and mating parts', () => {
     // Picking the part up selects it; the joint being set is what stays shown.
     expect(screen.getByRole('region', { name: 'Selected mate' })).toBeVisible();
     expect(bar().getByRole('status')).toHaveTextContent(/Slider 1 goes from -?20 mm to 30 mm\./);
+    expect(bar().getByRole('status')).not.toHaveTextContent(/nearer stop/);
     // Both stops are shown, and the part is back where it was.
     expect(spies.setGhosts.mock.lastCall![0].map((ghost: { position: number[] }) => Math.round(ghost.position[0] - start[0])).sort((a: number, b: number) => a - b)).toEqual([-20, 30]);
     expect(linkAt(linkId)[0]).toBeCloseTo(start[0], 3);
@@ -294,6 +295,32 @@ describe('dragging and mating parts', () => {
     expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
     expect(screen.getByRole('slider', { name: 'Travel slider' })).not.toHaveAttribute('max', '30');
     expect(spies.setGhosts.mock.lastCall![0]).toHaveLength(0);
+  });
+
+  it('moves the part to the nearer stop when it was outside the dragged range, and says so', async () => {
+    const { linkId, baseId } = await workspace();
+    command('Mate');
+    const targets = worldTargets();
+    const front = (id: string, up: 1 | -1) => targets.find(item => item.instanceId === id && item.kind === 'edge'
+      && Math.abs(item.direction[0]) > 0.99 && item.normals.some(n => n[1] < -0.9) && item.normals.some(n => n[2] * up > 0.9))!;
+    act(() => events().onMatePick(front(linkId, -1), { x: 10, y: 10 }));
+    act(() => events().onMatePick(front(baseId, 1), { x: 20, y: 20 }));
+    const start = [...linkAt(linkId)];
+    fireEvent.click(chip().getByRole('button', { name: 'Set range by dragging' }));
+    const still: JointValues = { tx: 0, ty: 0, tz: 0, rz: 0 };
+    const drag = (tz: number) => {
+      const found = events().onDragStart(linkId) as DragJoint;
+      act(() => events().onSelect(linkId));
+      act(() => events().onDrag(linkId, { ...still, tz: tz * found.axis[0] }));
+      act(() => events().onDragEnd(true));
+    };
+    // Both stops on one side of where the part sits: it cannot go back, so it goes to the closer one.
+    drag(10);
+    // The second drag starts from the first stop.
+    drag(30);
+    const bar = within(screen.getByRole('group', { name: 'Joint range' }));
+    expect(bar.getByRole('status')).toHaveTextContent('Slider 1 goes from 10 mm to 40 mm. Link moved to the nearer stop at 10 mm.');
+    expect(linkAt(linkId)[0]).toBeCloseTo(start[0] + 10, 3);
   });
 
   it('cancels a range with Escape, and asks again when both stops are the same', async () => {

@@ -7,7 +7,7 @@ import { isLibraryPart } from '../library/part';
 import { insertPart, referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
-import { atStop, fullTurn, ghostsAt, movedBy, rangeDof, rangeJoint, sameStop, withRange, type GhostPose } from './jointRange';
+import { atStop, fullTurn, ghostsAt, movedBy, nearerStop, rangeDof, rangeJoint, sameStop, withRange, type GhostPose } from './jointRange';
 import type { FreeMove } from './SceneController';
 import { choiceLabel, choicesFor, jointChoices, jointInput, jointSentence, type JointChoice, type PickedPair } from './pickedJoint';
 import { fitTargets, type Target } from './snap';
@@ -77,7 +77,7 @@ interface Joined {
 }
 
 /** A range being set by dragging a joint's part to each end stop, then shown until something else happens. */
-interface Ranging { mateId: string; on: AssemblyDocument; stops: number[]; problem?: string }
+interface Ranging { mateId: string; on: AssemblyDocument; stops: number[]; problem?: string; moved?: number }
 
 /** Insert beside what is already there. The first component is grounded. `nodeId` is the
  * tree node being placed, when the request came from one. */
@@ -268,7 +268,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       const { joint, dof } = found, [first, second] = range.stops;
       return {
         mateId: range.mateId, mateName: joint.mate.name, partName: placeName(range.on, joint.childId), childId: joint.childId,
-        dof, stops: range.stops, problem: range.problem, free: second !== undefined && fullTurn(dof, first, second),
+        dof, stops: range.stops, problem: range.problem, free: second !== undefined && fullTurn(dof, first, second), moved: range.moved,
       };
     })(),
     /** Whether a joint's range can be set by dragging: it only turns or slides and does not close a loop. */
@@ -473,9 +473,11 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
             return;
           }
           const both: [number, number] = [stops[0], current.stop];
+          const moved = nearerStop(on, mateId, both) ?? undefined;
           const after = documents.apply(withRange(on, mateId, both), `Set range of ${mate.name}`,
-            fullTurn(rangeDof(mate)!, ...both) ? `${mate.name} turns freely: the stops are a full turn or more apart.` : `Range of ${mate.name} set.`);
-          if (after?.kind === 'assembly') setRanging({ mateId, on: after, stops: both });
+            fullTurn(rangeDof(mate)!, ...both) ? `${mate.name} turns freely: the stops are a full turn or more apart.`
+              : moved === undefined ? `Range of ${mate.name} set.` : `Range of ${mate.name} set; it moved to the nearer stop.`);
+          if (after?.kind === 'assembly') setRanging({ mateId, on: after, stops: both, moved });
           return;
         }
         if (!current.snap) { documents.apply(current.next, current.label); return; }
