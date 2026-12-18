@@ -21,7 +21,7 @@ const summaryText = (report: ChecksReport): string => {
 
 export function StateTag({ state, caution }: { state: CheckEntry['state']; caution?: string }) {
   const cautioned = state === 'pass' && !!caution;
-  return <span className={`check-state is-${state}${cautioned ? ' is-caution' : ''}`} title={cautioned ? caution : undefined}><span className="check-glyph" aria-hidden="true" />{tagLabel(state, caution)}</span>;
+  return <span className={`check-state is-${state}${cautioned ? ' is-caution' : ''}`}><span className="check-glyph" aria-hidden="true" />{tagLabel(state, caution)}</span>;
 }
 
 /** The working behind a verdict: each limit with what it takes, what it can take and how much of it is used. */

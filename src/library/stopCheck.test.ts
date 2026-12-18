@@ -9,7 +9,7 @@ import { placedArm } from '../test/armFixtures';
 import { METRIC } from '../units/units';
 import { wireTheArm } from './armWiring';
 import { insertItem } from './part';
-import { judgeStop, RESTART_ON_RELEASE_PLANNED, stopText } from './stopCheck';
+import { judgeStop, stopText } from './stopCheck';
 import { sharedView } from './view';
 
 const row = (document: AssemblyDocument): CheckEntry | undefined => runChecks({
@@ -58,11 +58,19 @@ describe('the stop check', () => {
     const entry = row(wireTheArm(placedArm()))!;
     expect(entry.state).toBe('pass');
     expect(entry.caution).toMatch(/^Releasing the stop can bring motor power back on its own: this check does not look for a reset, and the arm\u2019s wiring plan has none/);
-    expect(entry.caution).toBe(RESTART_ON_RELEASE_PLANNED);
     expect(entry.why.startsWith(entry.caution!)).toBe(true);
     expect(entry.why.indexOf('A stop is present')).toBeGreaterThan(entry.caution!.length);
     // The restart sentence is said in the row itself, not only in the working behind it.
     expect(entry.working!.steps.join(' ')).toContain('releasing the stop restarts motion on its own');
+  });
+
+  it('does not name the arm\u2019s plan when the user wired the stop to the relay coil by hand', () => {
+    const arm = wireTheArm(wire(placedArm(), [STP, 'NC-2'], [/motor power relay/i, 'Coil 1']));
+    const entry = row(arm)!;
+    expect(entry.state).toBe('pass');
+    expect(entry.caution).toBe('Releasing the stop can bring motor power back on its own: this check does not look for a reset.');
+    expect(entry.why.startsWith(entry.caution!)).toBe(true);
+    expect(entry.why).toContain('in series with the coil of Motor power relay');
   });
 
   it('does not put the restart sentence on a row that has no stop to speak of', () => {

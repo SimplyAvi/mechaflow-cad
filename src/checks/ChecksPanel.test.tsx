@@ -43,8 +43,7 @@ describe('the Checks panel', () => {
     expect(screen.getByRole('status', { name: '' })).toHaveTextContent('2 to fix · 1 not checked · 1 pass');
     const rows = within(screen.getByRole('list', { name: 'Checks' })).getAllByRole('listitem');
     const row = rows.find(item => within(item).queryByRole('heading', { name: stop.title }))!;
-    const tag = within(row).getByText('Pass - read first');
-    expect(tag).toHaveAttribute('title', caution);
+    expect(within(row).getByText('Pass - read first')).toBeInTheDocument();
     expect(row.querySelector('.check-why')!.textContent!.startsWith(caution)).toBe(true);
     const plain = rows.find(item => within(item).queryByRole('heading', { name: 'Plate fits the printer' }))!;
     expect(plain).toHaveTextContent('Pass');

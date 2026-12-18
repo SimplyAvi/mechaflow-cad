@@ -12,7 +12,6 @@ import type { CheckEntry, CheckState } from '../checks/types';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
 import { netOf, pinKey } from '../precision/wiring';
 import type { Category, LibraryItem } from './catalog';
-import { planArmWiring } from './armWiring';
 import { pinsNoted } from './driverCheck';
 import { itemFor, type LibraryView } from './view';
 
@@ -192,9 +191,9 @@ export function judgeStop(assembly: AssemblyDocument, library: LibraryView): Sto
     return result('not-checked', `${names(unwired)} ${unwired.length === 1 ? 'is' : 'are'} not wired to a power supply, directly or through a fuse, stop, relay or converter, so the path of its motor power cannot be followed. Advisory: nothing is said about a stop until it can be.`,
       'Wire the motor supply of each driver, and the converter that feeds the servo, to the power supply in Wiring.');
   }
-  // The stop circuit is the plan's when the stop-coil wire Wire the arm makes is wired to a stop that cuts the motor power.
-  const planned = planArmWiring(assembly, library).wires.find(wire => wire.key === 'stop-coil');
-  const caution = planned?.state === 'wired' && planned.pins.some(pin => stopIds.includes(pin.instanceId)) ? RESTART_ON_RELEASE_PLANNED : RESTART_ON_RELEASE;
+  // The stop circuit is the plan's when Wire the arm made the net joining a stop that cuts the motor power to the relay coil.
+  const planned = assembly.nets.some(net => net.metadata.arm === 'stop-coil' && net.pins.some(pin => stopIds.includes(pin.instanceId)));
+  const caution = planned ? RESTART_ON_RELEASE_PLANNED : RESTART_ON_RELEASE;
   return result('pass', `${caution} A stop is present: ${names(stopsFound)} opens the motor power of ${names(entries.map(entry => entry.what))}: ${names(how)}. Advisory: this reports what the wiring of the model contains. It does not certify that the arm stops, or how quickly.`, undefined, caution);
 }
 
