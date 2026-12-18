@@ -2431,6 +2431,21 @@ export const placeByHand = (id: string, assembly: string, [first, second]: [Link
     };
     const tree = await featureTree(page);
 
+    // With nothing placed yet a card covers the view; a part released over it still lands. The mouse
+    // is moved as a user moves it, since the card only gives way once the drag is over the view.
+    await documentCommand(page, 'Standard parts').click();
+    const shelf = page.getByRole('complementary', { name: 'Standard parts' });
+    await shelf.getByRole('searchbox', { name: 'Search parts' }).fill('608');
+    const card = (await page.getByRole('heading', { name: 'This assembly is empty' }).boundingBox())!;
+    await shelf.getByRole('option', { name: /608ZZ/ }).hover();
+    await page.mouse.down();
+    await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(tree.getByRole('button', { name: /^608ZZ/ })).toHaveCount(1);
+    await documentCommand(page, 'Undo').click();
+    await expect(tree.getByRole('button', { name: /^608ZZ/ })).toHaveCount(0);
+    await shelf.getByRole('button', { name: 'Close standard parts' }).click();
+
     // In hand it is not yet a component; it becomes one where the view is clicked.
     await take(first);
     await expect(tree.getByRole('button', { name: new RegExp(`^${first.name}`) })).toHaveCount(0);
