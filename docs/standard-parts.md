@@ -62,6 +62,7 @@ An assembly's mass and center of mass include its standard parts at their publis
 
 - In an assembly, clearance holes of M3 to M8 in custom parts get screws and washers, plus nuts where nothing is threaded.
 - Proposed hardware comes with a `fastened` [mate](document-schema.md#mates) to the component it sits on, so it moves with it.
+- A screw whose holes are all in one part joins nothing in the model, and its proposal says so: keep it to bolt that part to something not modeled, otherwise delete those screws after accepting (or reject the proposal when all its screws are such).
 - On a part, a hole close to a standard clearance size is proposed at that size.
 
 ## A screw and its holes

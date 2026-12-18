@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
 from mechaflow_api.catalog import DEFAULT_ASSEMBLY
-from mechaflow_api.documents import DOCUMENT_SCHEMA_VERSION, document_json_schema, dump_document, read_document
+from mechaflow_api.documents import _READABLE_VERSIONS, DOCUMENT_SCHEMA_VERSION, document_json_schema, dump_document, read_document
 from mechaflow_api.main import create_app
 from mechaflow_api.models import Project
 from mechaflow_api.project_documents import documents_from_project
@@ -664,3 +664,14 @@ def test_an_invalid_pinion_coupling_or_grasp_point_is_rejected(case: dict[str, A
     saved = load("gripper.mfassembly.json")
     with pytest.raises(ValueError):
         read_document(patched(saved, _resolved(saved, case["set"])))
+
+
+def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> None:
+    """docs/document-schema.md says which versions are read and which is written; so does the reader."""
+    import re
+
+    sentence = re.search(r"Readers accept (.+?) and write `([\d.]+)`", (ROOT / "docs" / "document-schema.md").read_text(encoding="utf-8"))
+    assert sentence, "docs/document-schema.md no longer has its 'Readers accept ... and write ...' sentence"
+    documented = re.findall(r"`([\d.]+)`", sentence.group(1))
+    assert tuple(documented) == _READABLE_VERSIONS
+    assert sentence.group(2) == DOCUMENT_SCHEMA_VERSION

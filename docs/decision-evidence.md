@@ -66,6 +66,6 @@ While it is on:
 - Claims are as honest as ever. A choice nobody analyzed still reads **Chosen by you, not analyzed**, with the added line that analysis is not needed here, and "approved" is still said only when a linked check passes and is current.
 - Every figure keeps its working, and the report says Learning is on.
 
-## Not here yet
+## On the part's page
 
-The part-page roll-up is a separate task (R1 of the episode 3 plan).
+A part's page lists each decision about it with what it rests on, read from the assemblies and never copied into the part: see [how the design uses a part](part-rollup.md).

@@ -65,7 +65,7 @@ const SIGNAL_A = 0.05;
 
 /** What a wire carries, and why that figure. A figure from a library rating, or an assumption, said as one. */
 interface Load { amps: number | null; basis: string }
-const assumed: Load = { amps: SIGNAL_A, basis: 'Assumed: a logic signal or logic supply carries well under 0.05 A. MechaFlow does not read the board\u2019s own logic current.' };
+const assumed: Load = { amps: SIGNAL_A, basis: 'Assumed: 0.05 A as an upper bound on a logic signal or logic supply, for the heat in the wire. It is above what one controller pin is rated to give, so it is a bound, not the current the pin carries. MechaFlow does not read the board\u2019s own logic current.' };
 const rated = (item: LibraryItem | undefined, find: (item: LibraryItem) => ReturnType<typeof ratingOf>, what: string): Load => {
   const rating = item && find(item);
   return rating ? { amps: rating.limit, basis: `${rating.label}, from the library (${what}).` } : { amps: null, basis: `The library gives no ${what} for this part, so no current is entered.` };

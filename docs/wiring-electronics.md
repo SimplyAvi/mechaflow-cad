@@ -26,7 +26,7 @@ A project that pinned the first version of a motor keeps it, with no connectors;
 
 ### The harness as things to buy
 
-The wire and connectors of the wiring are also in **Materials** (Standard parts) and in **Where to buy** (Sourcing), beside the parts, so the parts list is not split in two: `harnessBill` in `src/precision/harness.ts` counts connectors by type and pin count and wire by gauge and colour in millimetres of cut length, from the same routes the Wiring panel's bill uses. Wire for a run with no route cannot be cut to length and is counted apart. The lines carry no price, because the library records none for wire or connectors, and say so. The Materials CSV adds them as `harness` rows, wire in metres of cut length. [Where to buy](sourcing.md#where-to-buy) names electronics and electrical suppliers for them.
+The wire and connectors of the wiring are also in **Materials** (Standard parts) and in **Where to buy** (Sourcing), beside the parts, so the parts list is not split in two: `harnessBill` in `src/precision/harness.ts` counts connectors by type and pin count and wire by gauge and colour in millimetres of cut length, from the same routes the Wiring panel's bill uses. Wire for a run with no route cannot be cut to length and is counted apart. The lines carry no price, because the library records none for wire or connectors, and say so. The Materials CSV adds them as `harness` rows, wire in metres of cut length, and its `Unit` column (`pcs` or `m`) says which, so quantities in pieces and metres are not summed together. [Where to buy](sourcing.md#where-to-buy) names electronics and electrical suppliers for them.
 
 ### Wiring the whole arm
 

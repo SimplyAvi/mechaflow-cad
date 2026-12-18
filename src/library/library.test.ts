@@ -206,8 +206,9 @@ describe('bill of materials', () => {
       { item: 'Connector', description: 'JST XH, 3 pins', quantity: 2, unit: 'pcs' },
       { item: 'Wire', description: '20 AWG red wire', quantity: 1250, unit: 'mm' },
     ]).split('\r\n');
-    expect(rows[2]).toBe('2,"JST XH, 3 pins",Harness connector,harness,,,,,,,buy,,');
-    expect(rows[3]).toBe('1.25,20 AWG red wire,"Harness wire, quantity in metres of cut length",harness,,,,,,,buy,,');
+    expect(rows[0].split(',').slice(0, 2)).toEqual(['Quantity', 'Unit']);
+    expect(rows[2]).toBe('2,pcs,"JST XH, 3 pins",Harness connector,harness,,,,,,,buy,,');
+    expect(rows[3]).toBe('1.25,m,20 AWG red wire,"Harness wire, cut length",harness,,,,,,,buy,,');
     expect(bomCsv(bom)).toBe(bomCsv(bom, []));
   });
 
@@ -219,7 +220,7 @@ describe('bill of materials', () => {
     const [header, bearing, odd] = bomCsv(billOfMaterials(assembly)).split('\r\n');
     expect(header).toContain('Price source');
     expect(bearing).toContain('608ZZ,standard,1.74,1.74,2026-12-16,https://www.adafruit.com/product/1178');
-    expect(odd.startsWith('1,"\'=HYPERLINK(""x""), inc",Custom part,custom,,')).toBe(true);
+    expect(odd.startsWith('1,pcs,"\'=HYPERLINK(""x""), inc",Custom part,custom,,')).toBe(true);
   });
 });
 
@@ -259,6 +260,15 @@ describe('standard-first proposals', () => {
     expect(reopened(accepted)).toEqual(accepted);
     const undone = reopenProposal(reopenProposal(accepted, nuts.id), screws.id);
     expect([undone.instances, undone.mates]).toEqual([before.instances, []]);
+  });
+
+  it('says so when the holes are in one part only, so the screws join nothing in the model', () => {
+    const joins = /join nothing in the model/;
+    const two = stacked();
+    const [lone] = proposeStandardParts({ ...two, instances: two.instances.slice(0, 1) }).proposals;
+    expect(lone.rationale.some(line => joins.test(line))).toBe(true);
+    const [stack] = proposeStandardParts(two).proposals;
+    expect(stack.rationale.some(line => joins.test(line))).toBe(false);
   });
 
   it('fastens each piece to the part it bears on, so it moves with that part', () => {

@@ -1,5 +1,7 @@
 /* The unified document schema on the frontend. The fixtures are shared with
  * tests/test_document_schema.py, so both sides are held to the same files. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import invalidCases from '../../tests/fixtures/documents/invalid-cases.json';
 import featured from '../../tests/fixtures/documents/featured.mfpart.json';
@@ -92,6 +94,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import { documentSolids } from './documentAdapter';
 import { openDocument, saveDocument } from './documentFile';
 import { assertShape } from './documentSchema';
+import { upgradeDocumentFile } from './documentUpgrade';
 import { DOCUMENT_SCHEMA_VERSION, insertPart, newAssembly, newPart, type AssemblyDocument, type DocumentFile } from './documents';
 import { encode, PROJECT_MANIFEST, sha256 } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
@@ -196,6 +199,17 @@ describe('saved mated assemblies', () => {
 });
 
 describe('earlier saved documents', () => {
+  it('reads exactly the versions docs/document-schema.md lists, and writes the one it names', () => {
+    const sentence = /Readers accept (.+?) and write `([\d.]+)`/.exec(readFileSync(resolve(process.cwd(), 'docs/document-schema.md'), 'utf8'));
+    expect(sentence).not.toBeNull();
+    const documented = [...sentence![1].matchAll(/`([\d.]+)`/g)].map(match => match[1]);
+    expect(sentence![2]).toBe(DOCUMENT_SCHEMA_VERSION);
+    const upgraded = (version: string) => upgradeDocumentFile({ ...v24Part, schema_version: version }).schema_version;
+    for (const version of documented) expect([version, upgraded(version)]).toEqual([version, DOCUMENT_SCHEMA_VERSION]);
+    const unread = ['2.3', `${DOCUMENT_SCHEMA_VERSION}.1`, '3.0'];
+    for (const version of unread) expect(upgraded(version)).toBe(version);
+  });
+
   it.each([
     ['1.0 part', v1Part, currentPart], ['1.0 assembly', v1Assembly, currentAssembly],
     ['2.0 part', v2Part, currentPart], ['2.0 assembly', v2Assembly, currentAssembly],

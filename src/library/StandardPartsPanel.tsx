@@ -529,10 +529,10 @@ function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocum
       {harness.length > 0 && <tbody>
         <tr className="parts-section"><th scope="rowgroup" colSpan={3}>Wire and connectors<span>From your wiring</span></th></tr>
         {harness.map(line => <tr key={line.description}>
-          <td>{line.unit === 'mm' ? <span aria-label="by length">-</span> : line.quantity}</td>
+          <td>{line.unit === 'mm' ? units.text('length', line.quantity) : line.quantity}</td>
           <th scope="row">
             <span className="parts-name">{line.description}</span>
-            <span className="parts-meta">{line.unit === 'mm' ? `${units.text('length', line.quantity)} cut length` : 'Connector'}</span>
+            <span className="parts-meta">{line.unit === 'mm' ? 'Wire, cut length' : 'Connector, by the piece'}</span>
           </th>
           <td><span className="parts-unpriced">Not priced</span></td>
         </tr>)}
