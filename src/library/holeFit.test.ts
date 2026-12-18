@@ -88,6 +88,16 @@ describe('two holes joined', () => {
     expect(base.features.at(-1)).toMatchObject({ diameterMm: 4.2, standard: { thread: 'M5x0.8', check } });
   });
 
+  it('offers a plain hole over one tapped for a set screw, which has no clearance fit', () => {
+    const set: HoleStandard = { component: 'screw', type: 'set', thread: 'M5x0.8', lengthMm: null, grade: '45H', fit: 'tapped' };
+    const assembly = joined(plate('Collar', 4.2, set), plate('Top', 4.2));
+    const fixed = takeOffer(assembly, 'Review: make the Top hole Ø5.5 mm, for the M5 screw to pass through');
+    const hole = fixed.parts.find(part => part.name === 'Top')!.features.at(-1)!;
+    expect(hole).toMatchObject({ kind: 'hole', diameterMm: 5.5 });
+    expect(hole).not.toHaveProperty('standard');
+    expect(notes(fixed)).toEqual([]);
+  });
+
   it.each([
     ['a clearance hole over a tapped hole of the same screw', 4.2, screw('M5x0.8', 'tapped'), 5.5, screw('M5x0.8', 'normal')],
     ['a self-tapping pilot under a hole its screw passes through', 3.36, tapping, 4.5, undefined],

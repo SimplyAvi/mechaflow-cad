@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { runChecks } from '../checks/run';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import type { CheckInput } from '../checks/types';
+import { planDimensions } from '../drawing/dimensions';
 import { evaluatePart } from '../kernel/evaluate';
 import { toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
@@ -85,12 +86,12 @@ function carrying(assembly: AssemblyDocument, kg: number): AssemblyDocument {
   };
 }
 
-/** Two 80 × 20 plates, 5 mm thick, one on the other, each with a screw hole at every `at` along them. */
-function stacked(lower: HoleStandard, upper: HoleStandard = lower, at: number[] = [10]): AssemblyDocument {
-  const plate = (name: string, standard: HoleStandard) => at.reduce((part, x) => screwHole(part, [0, 0, 1], [x, 10, 5], standard),
-    outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 5));
+/** Two 80 × 20 plates, `thickMm` thick, one on the other, each with a screw hole at every `at` along them. */
+function stacked(lower: HoleStandard, upper: HoleStandard = lower, at: number[] = [10], thickMm = 5): AssemblyDocument {
+  const plate = (name: string, standard: HoleStandard) => at.reduce((part, x) => screwHole(part, [0, 0, 1], [x, 10, thickMm], standard),
+    outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], thickMm));
   const [base, top] = [plate('Base', lower), plate('Top', upper)];
-  return { ...newAssembly('Stack'), parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, 5] }] };
+  return { ...newAssembly('Stack'), parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, thickMm] }] };
 }
 
 /** The tongue that sits between the ears. */
@@ -328,6 +329,82 @@ describe('screws the table lists beside metric coarse', () => {
     expect(jointsOf(changed, sharedView, rebuilt)[0]).toMatchObject({ thread: 'M6' });
     expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
     expect(changed.parts.flatMap(part => part.features).flatMap(feature => feature.kind === 'hole' ? [[feature.standard!.thread, feature.standard!.lengthMm]] : [])).toEqual([['M6x1', null], ['M6x1', null]]);
+  });
+});
+
+describe('a hole threaded for another screw', () => {
+  const retapped = (assembly: AssemblyDocument, standard: HoleStandard): AssemblyDocument => ({ ...assembly, parts: assembly.parts.map(part => part.name !== 'Base' ? part : {
+    ...part, features: part.features.map(feature => feature.kind === 'hole' ? { ...feature, diameterMm: holeDiameterMm(standard)!, standard } : feature),
+  }) }) as AssemblyDocument;
+
+  it.each([
+    // ISO 261: M8 coarse is 1.25 mm, so its 6.8 mm drill is 0.2 mm from the 7 mm one of M8x1.
+    ['M8x1.25', '8.8', 'M8x1', 'M8'],
+    // Both numbers are drilled #29, 0.136 in.
+    ['#8-32 UNC', 'A574', '#8-36 UNF', '#8-32 UNC'],
+  ] as const)('does not take an %s screw, however close the drills are', (thread, grade, other, key) => {
+    const made = { ...M5, thread, grade }, tapped = { ...made, fit: 'tapped' as const };
+    const assembly = carrying(acceptAll(proposeStandardParts(stacked(tapped, made, [10], 12), rebuilt)), 1);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(row(assembly, 'bolt:')!.figures!.rows.map(item => item.name)).toContain('Base: thread stripping');
+
+    const crossed = retapped(assembly, { ...tapped, thread: other });
+    const joint = row(crossed, 'joint:')!;
+    expect(joint.state).toBe('fail');
+    expect(joint.why).toContain(`Base has a hole threaded for ${other}`);
+    const bolt = row(crossed, 'bolt:')!;
+    expect(bolt.state).not.toBe('pass');
+    expect(bolt.figures!.rows.map(item => item.name)).not.toContain('Base: thread stripping');
+
+    const fixed = acceptAll(proposeThreadChange(crossed, [jointsOf(crossed, sharedView, rebuilt)[0].id], key, sharedView, rebuilt));
+    expect(row(fixed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('still lets a screw through a clearance hole of its size, whatever the pitch', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread: 'M8x1.25' }), rebuilt));
+    expect(row(retapped(assembly, { ...M5, thread: 'M8x1' }), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
+describe('a joint whose size has no nut in the library', () => {
+  it('says to remove the nut, and offers no review that cannot be made', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked({ ...M5, thread: 'M8x1' }), rebuilt));
+    const [joint] = jointsOf(assembly, sharedView, rebuilt);
+    expect(joint.nuts).toEqual([]);
+    const nut = libraryPartDocument('iso4032-m8-8');
+    const bolted = {
+      ...assembly, parts: [...assembly.parts, nut],
+      instances: [...assembly.instances.map(item => ({ ...item, metadata: {} })), { ...place(nut, 'nut'), positionMm: [10, 10, -6.8] as Vec3 }],
+    };
+    const check = row(bolted, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain('is M8, not M8x1');
+    expect(check.remedies).toEqual([]);
+    expect(check.fix).toMatch(/^Remove .*, since the library has no M8x1 nut, or change the screw/);
+    // The other way out it names can be made.
+    expect(row(acceptAll(proposeThreadChange(bolted, [joint.id], 'M8', sharedView, rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
+describe('the drawing callouts a review quotes', () => {
+  const quoted = (fit: HoleStandard['fit']) => {
+    const made = stacked({ ...M5, fit }, M5);
+    const patterned = made.parts.map(part => add(part, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 20, count: 4 } }));
+    const instances = made.instances.map((instance, i) => ({ ...instance, reference: referenceTo(patterned[i]) }));
+    const assembly = acceptAll(proposeStandardParts({ ...made, parts: patterned, instances }, rebuilt));
+    const proposed = proposeThreadChange(assembly, [jointsOf(assembly, sharedView, rebuilt)[0].id], 'M6', sharedView, rebuilt);
+    const sheet = (document: AssemblyDocument) => {
+      const part = document.parts.find(item => item.name === 'Base')!;
+      return planDimensions({ geometry: evaluate(part).drawing!, features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } }).callouts.map(item => item.text).join(', ');
+    };
+    const said = describeProposal(proposed, pendingProposals(proposed)[0], 'mm').flatMap(line => line.detail ?? []).map(line => line.text);
+    return { said, before: sheet(assembly), after: sheet(acceptAll(proposed)) };
+  };
+
+  it.each([['tapped', '4× M5×0.8 THRU', '4× M6×1 THRU'], ['normal', '4× Ø5.5 THRU', '4× Ø6.6 THRU']] as const)('are those of the sheet, for a pattern of %s holes', (fit, before, after) => {
+    const review = quoted(fit);
+    expect([review.before, review.after]).toEqual([before, after]);
+    expect(review.said).toContain(`Its drawing: hole callout ${before} becomes ${after} (mm)`);
   });
 });
 

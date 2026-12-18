@@ -9,8 +9,8 @@ import { asLoaded, planesCaution } from '../library/shearPlanes';
 import { shearPlanesAsDrawn } from '../library/fasteners';
 import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
 import { faceKey } from '../kernel/references';
-import { holeFor, holeSize } from '../library/holeSizes';
-import { jointsOf, misfits, threadsFitting, wantedHole, type Joint } from '../library/joints';
+import { holeSize } from '../library/holeSizes';
+import { hasNuts, holeTakes, jointsOf, misfits, threadsFitting, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
@@ -330,7 +330,7 @@ function remediesOf(joint: Joint): Remedy[] {
     label: `Review: change the screw to ${thread}`, action: { kind: 'joint-thread', jointIds: [joint.id], thread },
   }));
   const holes = bad.some(item => item.kind === 'hole'), hardware = bad.some(item => item.kind === 'hardware');
-  const keep: Remedy[] = holes || hardware ? [{
+  const keep: Remedy[] = hasNuts(joint) && (holes || hardware) ? [{
     label: holes ? `Review: set the holes to ${joint.thread} size` : `Review: set the washer and nut to ${joint.thread}`,
     action: { kind: 'joint-thread', jointIds: [joint.id], thread: joint.thread },
   }] : [];
@@ -339,7 +339,7 @@ function remediesOf(joint: Joint): Remedy[] {
 
 /** What to change for a screw that takes its size from its hole, which no review changes. */
 function resizeInPart(joint: Joint): string {
-  const holes = joint.holes.filter(hole => !holeFor(joint.thread, hole.diameterMm));
+  const holes = joint.holes.filter(hole => !holeTakes(joint.thread, hole));
   if (!holes.length) return `Remove ${listed([...joint.washers, ...joint.nuts].map(entry => entry.instance.name))}: this screw takes no washer or nut.`;
   return `${holes.map(hole => `Open ${hole.partName} and make its hole ${mmText(wantedHole(joint.thread, hole.role))} for ${joint.thread}${hole.role === 'tapped' ? ' to thread into' : ' to pass through'}.`).join(' ')} Then add fasteners again.`;
 }
@@ -367,6 +367,10 @@ const screwHoles: CheckProvider = {
         if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: 'Remove this screw and use Add fasteners, which places the screw the hole is made for, or change the screw on the hole.' }];
         if (followsHole(screwOfItemId(joint.item.itemId)?.type)) return [{ ...base, state: 'fail', why, fix: shown(resizeInPart(joint)) }];
         const remedies = remediesOf(joint), fits = threadsFitting(joint);
+        if (!hasNuts(joint)) return [{
+          ...base, state: 'fail', why, remedies,
+          fix: `Remove ${listed(joint.nuts.map(entry => entry.instance.name))}, since the library has no ${joint.thread} nut, or change the screw to ${fits.length ? fits.join(' or ') : 'a size that has one, in Standard parts'}.`,
+        }];
         return [{
           ...base, state: 'fail', why,
           fix: shown(`${fits.length ? `Change the screw to ${fits.join(' or ')}, which these holes take, or ` : 'Set '}${bad.some(item => item.kind === 'hole') ? `the holes to ${mmText(size.holeMm)} (${mmText(size.tapMm)} to thread into), the standard ${joint.thread} sizes` : `the washer and nut to ${joint.thread}`}. Each is one review that changes the holes, hardware and drawings together.`),

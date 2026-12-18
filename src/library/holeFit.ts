@@ -11,7 +11,7 @@ import { targetsOfMesh, type RoundTarget } from '../precision/snap';
 import { holeGroup, holeKey, holesOf, wallsOf, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
-import { followsStandard, holeDiameterMm, isThreadedFit, referenceFor, threadInfo, threadKey, threadsOfType } from './standards';
+import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const HOLE_RECIPE = 'hole-size';
@@ -185,10 +185,10 @@ function offer(round: Round, other: Round): HoleOffer[] {
   const type = other.standard?.type ?? 'socket-head';
   const fit = role === 'tapped' ? type === 'self-tapping' ? 'pilot' as const : 'tapped' as const : 'normal' as const;
   const key = threadKey(wanted.thread);
-  // A tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
-  if (role === 'clearance' && threadInfo(wanted.thread)?.series === 'ST') {
-    const { holeMm } = holeSize(key)!;
-    return made(holeMm, `Ø${mm(holeMm)} mm, for the ${key} screw to pass through`);
+  // A set or a tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
+  if (!fitsOfType(type).includes(fit)) {
+    const holeMm = holeSize(key)?.holeMm;
+    return holeMm === undefined ? [] : made(holeMm, `Ø${mm(holeMm)} mm, for the ${key} screw to pass through`);
   }
   const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
   if (diameterMm === undefined) return [];

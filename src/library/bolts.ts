@@ -18,7 +18,7 @@ import type { Units } from '../units/units';
 import { items, type LibraryItem } from './catalog';
 import { nutFor, washerFor, widest } from './fasteners';
 import { holeSizes } from './holeSizes';
-import { acrossPlanes, designationOfKey, screwOfItemId, stripCapacityN, typeName } from './standards';
+import { acrossPlanes, designationOfKey, screwOfItemId, stripCapacityN, threadedForOther, threadKey, typeName } from './standards';
 import { planesOf, shearLoading, spansOf, type Span } from './shearPlanes';
 import { jointsOf, type Joint } from './joints';
 import { checkSelection, type Check } from './selection';
@@ -275,6 +275,10 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
   for (const { screw, spans } of loaded) {
     const designation = screwOfItemId(screw.item.itemId)?.thread ?? designationOfKey(screw.item.thread!);
     for (const span of spans.filter(item => item.role === 'tapped')) {
+      if (threadedForOther(screw.item.thread!, span.hole.standard)) {
+        unknown.push(`${span.owner.name} is threaded for ${threadKey(span.hole.standard!.thread)}, not for ${screw.item.thread}`);
+        continue;
+      }
       const engagedMm = Math.max(0, Math.min(span.high, 0) - Math.max(span.low, -screw.item.lengthMm!));
       const kept = tapped.get(span.owner.id);
       if (designation && (!kept || engagedMm < kept.engagedMm)) tapped.set(span.owner.id, { span, engagedMm, designation });

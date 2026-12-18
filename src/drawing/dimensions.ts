@@ -9,7 +9,7 @@
 import { followsStandard } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { faceKey, madeBy, unsplit } from '../kernel/references';
-import type { DrawingAxis, DrawingSetup, FaceReference, PartFeature } from '../precision/documents';
+import type { DrawingAxis, DrawingSetup, FaceReference, HoleStandard, PartFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { AuthoringUnit } from '../types';
 import { axisOf, type DrawingGeometry, type DrawingSurface } from './geometry';
@@ -108,8 +108,21 @@ function groups<T>(items: T[], key: (item: T) => string): T[][] {
 const times = (count: number) => count > 1 ? `${count}× ` : '';
 
 /** The callout of `count` alike round holes, as the sheet writes it: through, or `blindMm` deep. */
-export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null): string =>
-  `${times(count)}Ø${figure(diameterMm, units)}${blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`}`;
+export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null, thread?: NamedThread): string =>
+  roundCalloutText(count, diameterMm, units, blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`, thread, true);
+
+interface NamedThread { designation: string; lengthMm: number | null }
+/** The thread a hole carries by being tapped for a standard screw. */
+export const threadMade = ({ diameterMm, standard }: { diameterMm: number; standard?: HoleStandard }): NamedThread | undefined =>
+  standard?.fit === 'tapped' && followsStandard(diameterMm, standard) ? { designation: standard.thread, lengthMm: null } : undefined;
+
+function roundCalloutText(count: number, diameterMm: number, units: AuthoringUnit, depth: string, thread: NamedThread | undefined, concave: boolean): string {
+  const drilled = `Ø${figure(diameterMm, units)}${depth}`;
+  if (!thread) return `${times(count)}${drilled}`;
+  const name = thread.designation.replace('x', '×');
+  if (thread.lengthMm === null) return `${times(count)}${name}${depth}`;
+  return `${times(count)}${name} × ${figure(thread.lengthMm, units)} THREAD${concave ? `, ${drilled}` : ''}`;
+}
 
 export interface PlanInput {
   geometry: DrawingGeometry;
@@ -133,20 +146,14 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   // A thread is called out by its designation, in place of the diameter it was drilled or turned at.
   // A hole made to be tapped for a standard screw carries that thread without a thread feature.
   const threads = [...features.flatMap(feature => feature.kind === 'thread'
-    ? [{ on: (ref: FaceReference) => unsplit(faceKey(ref)) === unsplit(faceKey(feature.face)), designation: feature.designation, lengthMm: feature.lengthMm }] : []), ...features.flatMap(feature =>
-    feature.kind === 'hole' && feature.standard?.fit === 'tapped' && followsStandard(feature.diameterMm, feature.standard)
-      ? [{ on: (ref: FaceReference) => madeBy(ref, 'wall', feature.id), designation: feature.standard.thread, lengthMm: null }] : [])];
+    ? [{ on: (ref: FaceReference) => unsplit(faceKey(ref)) === unsplit(faceKey(feature.face)), designation: feature.designation, lengthMm: feature.lengthMm }] : []), ...features.flatMap(feature => {
+    const thread = feature.kind === 'hole' ? threadMade(feature) : undefined;
+    return thread ? [{ on: (ref: FaceReference) => madeBy(ref, 'wall', feature.id), ...thread }] : [];
+  })];
   const threadOf = (round: Round) => threads.find(thread => round.faces.some(thread.on));
   const threadName = (round: Round) => {
     const thread = threadOf(round);
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
-  };
-  const roundText = (round: Round, count: number, depth: string) => {
-    const thread = threadOf(round), drilled = `Ø${length(round.radius * 2)}${depth}`;
-    if (!thread) return `${times(count)}${drilled}`;
-    const name = thread.designation.replace('x', '×');
-    if (thread.lengthMm === null) return `${times(count)}${name}${depth}`;
-    return `${times(count)}${name} × ${length(thread.lengthMm)} THREAD${round.concave ? `, ${drilled}` : ''}`;
   };
 
   // Holes: alike ones share a callout. A floor of the same feature makes a hole blind.
@@ -159,8 +166,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
-    const depth = floorOf(first) ? ` × ${length(first.to - first.from)} DEEP` : ' THRU';
-    const text = roundText(first, group.length, depth);
+    const text = holeCalloutText(group.length, first.radius * 2, units, floorOf(first) ? first.to - first.from : null, threadOf(first));
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
       group.forEach(round => onCircle.add(round));
@@ -172,7 +178,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   }
   for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}/${threadName(round)}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
-    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text: roundText(first, group.length, ''), anchors: group.map(center), radius: first.radius, axis: first.axis });
+    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text: roundCalloutText(group.length, first.radius * 2, units, '', threadOf(first), false), anchors: group.map(center), radius: first.radius, axis: first.axis });
   }
   for (const group of groups(arcs, round => `${round.axis}/${round.radius.toFixed(5)}/${round.concave}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));

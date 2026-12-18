@@ -29,7 +29,7 @@ import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
-import { jointsOf, misfits, threads, type Joint } from './joints';
+import { hasNuts, jointsOf, misfits, threads, type Joint } from './joints';
 import { followsHole, screwOfItemId } from './standards';
 import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
@@ -426,7 +426,7 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
   const bad = misfits(joint);
   const holes = joint.holes.map(hole => `a Ø${units.text('length', hole.diameterMm)} hole in ${hole.partName}`);
   const hardware = [...joint.washers, ...joint.nuts].map(entry => entry.instance.name);
-  const same = thread === joint.thread && !bad.some(item => item.kind !== 'screw');
+  const same = thread === joint.thread && (!hasNuts(joint) || !bad.some(item => item.kind !== 'screw'));
   // A set screw or a tapping screw takes its size from its hole, so there is no joint to resize.
   const fixedToHole = followsHole(screwOfItemId(joint.item.itemId)?.type);
   const options = threads.includes(joint.thread) ? threads : [joint.thread, ...threads];

@@ -5,7 +5,7 @@
  * the hardware and the drawing callouts together. See docs/standard-parts.md. */
 
 import { Euler, Vector3 } from 'three';
-import { holeCalloutText } from '../drawing/dimensions';
+import { holeCalloutText, threadMade } from '../drawing/dimensions';
 import { editDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, referenceTo, resolvePart,
@@ -14,6 +14,7 @@ import {
 import type { Rebuilt } from '../precision/partSolid';
 import { exportKinds, exportsOf } from '../precision/exports';
 import { poseMatrix } from '../precision/mates';
+import { bodyCount } from '../precision/patterns';
 import type { Vec3 } from '../precision/model';
 import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
@@ -23,7 +24,7 @@ import {
   type HoleRef, type JointMemory,
 } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
-import { designationOfKey, followsHole, holeDiameterMm, referenceFor, screwOfItemId, seriesOf, sizeKey, threadKey, typeName } from './standards';
+import { designationOfKey, followsHole, holeDiameterMm, isThreadedFit, nutItemId, referenceFor, screwOfItemId, seriesOf, sizeKey, threadedForOther, threadKey, typeName } from './standards';
 import { LOADS_FROM, LOADS_FROM_SIZING } from './loadMark';
 import { libraryPartDocument } from './part';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -69,8 +70,8 @@ const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
 const mm = (value: number) => `${Number(value.toFixed(2))}`;
 
 /** What a hole is to a joint: one the screw threads into is narrower than the screw. */
-export const roleOf = (thread: string, diameterMm: number): JointHole['role'] =>
-  holeFor(thread, diameterMm) ?? (diameterMm < holeSize(thread)!.screwMm ? 'tapped' : 'clearance');
+const roleOf = (thread: string, { diameterMm, standard }: { diameterMm: number; standard?: HoleStandard }): JointHole['role'] =>
+  standard ? isThreadedFit(standard.fit) ? 'tapped' : 'clearance' : holeFor(thread, diameterMm) ?? (diameterMm < holeSize(thread)!.screwMm ? 'tapped' : 'clearance');
 
 function memoryOf(instance: AssemblyInstance): JointMemory | undefined {
   const memory = instance.metadata[JOINT] as Partial<JointMemory> | undefined;
@@ -99,7 +100,7 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
     const holes = spans.flatMap(({ instanceId, ref }): JointHole[] => {
       const owner = assembly.instances.find(candidate => candidate.id === instanceId);
       const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(found => holeKey(found.ref) === holeKey(ref));
-      return owner && hole ? [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, role: roleOf(thread, hole.diameterMm), ...hole.standard && { standard: hole.standard } }] : [];
+      return owner && hole ? [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, role: roleOf(thread, hole), ...hole.standard && { standard: hole.standard } }] : [];
     });
     return {
       id: instance.id, screw: instance, item, thread, holes, remembered: Boolean(memory),
@@ -115,6 +116,13 @@ export interface Misfit { kind: 'hole' | 'hardware' | 'screw'; text: string; ins
 /** The size a hole should be for `thread`: where the screw passes through or threads in. */
 export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSize(thread)!.tapMm : holeSize(thread)!.holeMm;
 
+/** What a hole is to a screw of `thread`, or nothing when it does not take it. */
+export const holeTakes = (thread: string, hole: Pick<JointHole, 'diameterMm' | 'standard'>): JointHole['role'] | undefined =>
+  threadedForOther(thread, hole.standard) ? undefined : holeFor(thread, hole.diameterMm);
+
+/** Whether the library has a nut of the joint's own size, where it has nuts. */
+export const hasNuts = (joint: Joint): boolean => !joint.nuts.length || nutItemId(designationOfKey(joint.thread)!) !== undefined;
+
 /** What disagrees in a joint: a hole that is not a standard size for its screw, a washer or nut of another size. */
 export function misfits(joint: Joint): Misfit[] {
   const { thread } = joint, size = holeSize(thread)!;
@@ -126,7 +134,11 @@ export function misfits(joint: Joint): Misfit[] {
     if (screw && wanted && threadKey(wanted.thread) === thread && (wanted.type !== screw.type || wanted.grade !== screw.grade)) {
       list.push({ kind: 'screw', instanceId: hole.instanceId, text: `${hole.partName} has a hole made for a ${thread} ${typeName(wanted.type)} of grade ${wanted.grade}, and ${joint.screw.name} is a ${typeName(screw.type)} of grade ${screw.grade}.` });
     }
-    if (holeFor(thread, hole.diameterMm)) continue;
+    if (holeTakes(thread, hole)) continue;
+    if (wanted && threadedForOther(thread, wanted)) {
+      list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a hole threaded for ${threadKey(wanted.thread)}, which ${joint.screw.name} does not thread into: it is ${thread}.` });
+      continue;
+    }
     const designation = designationOfKey(thread)!;
     const near = hole.role === 'tapped'
       ? `a Ø${mm(size.tapMm)} mm hole to thread into`
@@ -143,28 +155,33 @@ export function misfits(joint: Joint): Misfit[] {
 
 /** The screw sizes that every misfit hole of the joint would take, when there is one. */
 export function threadsFitting(joint: Joint): string[] {
-  const holes = joint.holes.filter(hole => !holeFor(joint.thread, hole.diameterMm));
-  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && holes.every(hole => holeFor(thread, hole.diameterMm) === hole.role));
+  const holes = joint.holes.filter(hole => !holeTakes(joint.thread, hole));
+  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && holes.every(hole => holeTakes(thread, hole) === hole.role));
 }
 
 /* Callouts the drawing makes of a part's holes */
 
-/** The hole callouts a part's drawing carries, as the sheet writes them. */
+/** The hole callouts a part's drawing carries, as the sheet writes them. The count is left out where it is not known. */
 export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[] {
   const extrude = part.features.find(item => item.kind === 'extrude' && item.id === part.body?.featureId);
   const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
   const read = holesOf(part), known = new Set(read.map(hole => holeKey(hole.ref)));
   const holes = [
-    ...read.map(hole => ({ diameterMm: hole.diameterMm, blindMm: hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm })),
-    // A hole in a side face or a later boss is not along the extrusion, so its own feature says what it is.
-    ...part.features.flatMap(feature => feature.kind === 'hole' && !known.has(holeKey({ kind: 'hole', featureId: feature.id })) ? [{ diameterMm: feature.diameterMm, blindMm: feature.depthMm }] : []),
+    ...read.map(hole => ({
+      diameterMm: hole.diameterMm, blindMm: hole.lengthMm >= depth - 1e-6 ? null : hole.lengthMm,
+      count: hole.ref.kind === 'circle' ? 1 : bodyCount(part.features, hole.ref.featureId), thread: threadMade(hole),
+    })),
+    // A hole in a side face or a later boss is not along the extrusion, so its own feature says what it is,
+    // and how many walls it goes through is not known.
+    ...part.features.flatMap(feature => feature.kind === 'hole' && !known.has(holeKey({ kind: 'hole', featureId: feature.id }))
+      ? [{ diameterMm: feature.diameterMm, blindMm: feature.depthMm, count: null, thread: threadMade(feature) }] : []),
   ];
-  const groups = new Map<string, { hole: (typeof holes)[number]; count: number }>();
+  const groups = new Map<string, { hole: (typeof holes)[number]; count: number | null }>();
   for (const hole of holes) {
-    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}`;
-    groups.set(key, { hole, count: (groups.get(key)?.count ?? 0) + 1 });
+    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}/${hole.thread?.designation ?? ''}`, group = groups.get(key);
+    groups.set(key, { hole, count: hole.count === null || group?.count === null ? null : (group?.count ?? 0) + hole.count });
   }
-  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count, hole.diameterMm, units, hole.blindMm));
+  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count ?? 1, hole.diameterMm, units, hole.blindMm, hole.thread));
 }
 
 /* Changing the screw */
