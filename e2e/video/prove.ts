@@ -117,11 +117,13 @@ const gripperParts: [string, [number, number, number]][] = [
 ];
 
 /** Chooses a library part for a node of the plan from what a person would type to find it. */
-export const chooseStandardPart = async (page: Page, node: string, search: string, option: RegExp): Promise<void> => {
+export const chooseStandardPart = async (
+  page: Page, node: string, search: string, option: RegExp,
+  button: 'Choose a standard part' | 'Change standard part' = 'Choose a standard part',
+): Promise<void> => {
   await (await treeNode(page, node)).click();
   await beat(page);
-  // A node that has had a part chosen and then taken out offers to change it.
-  await nodePanel(page).getByRole('button', { name: /^(Choose a standard part|Change standard part)$/ }).click();
+  await nodePanel(page).getByRole('button', { name: button, exact: true }).click();
   const parts = page.getByRole('complementary', { name: 'Standard parts' });
   await type(parts.getByRole('searchbox', { name: 'Search parts' }), search);
   const found = parts.getByRole('option', { name: option }).first();
@@ -794,7 +796,8 @@ export const prove: Actions = {
       // The stronger servo takes the place of the small one, in the same place of the plan, so the plan still names it.
       await parts.getByRole('button', { name: 'Remove from assembly' }).click();
       await parts.getByRole('button', { name: 'Close standard parts' }).click();
-      await chooseStandardPart(page, 'Gripper actuator', 'MG996R', /MG996R/);
+      // A node that has had a part chosen and then taken out offers to change it.
+      await chooseStandardPart(page, 'Gripper actuator', 'MG996R', /MG996R/, 'Change standard part');
       await parts.getByRole('button', { name: 'Use this part' }).click();
       await expect(await treeNode(page, 'Gripper actuator')).toContainText('Placed');
       await joinFaces(page, ['Gripper body', '+X face'], ['Gripper actuator', '\u2212X face'], 'Fastened');
