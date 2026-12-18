@@ -55,7 +55,7 @@ The opening experience should support:
 - Primitive authoring for base plates, beams, cylinder joints, brackets, motors, connectors, electronics blocks, and tool plates.
 - Selected-geometry editing for dimensions, XYZ position, rotation, material, process, parent, and joint type.
 - Visible wiring-route authoring between placed parts, with connector, wire segment, route, and harness BOM data persisted as review-required project data.
-- One "What are you building?" entry that asks which kind, then records requirements with their provenance.
+- One "What are you building?" entry that offers an optional kind, then records requirements with their provenance.
 - Reference image upload or drag/drop as local metadata only.
 - New blank design path seeded with those requirements; no generated CAD.
 - Open or import `.mfcad.json` project files.
