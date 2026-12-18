@@ -133,7 +133,7 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
       if (locked) return;
       attempt(() => {
         let target = assembly;
-        const back = target ? undefined : document?.id ?? null;
+        const back = !target ? document?.id ?? null : held?.done ? undefined : held?.back;
         let made: Built | undefined;
         if (!target) documents.startAssembly(blank => {
           made = build(blank, next, identity());

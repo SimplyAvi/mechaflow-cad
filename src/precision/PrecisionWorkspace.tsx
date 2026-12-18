@@ -807,7 +807,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [receiving, setReceiving] = useState<PlaceSource | null>(null);
   const stopReceiving = () => {
     setReceiving(null);
-    if (carried?.via === 'drag') placement.cancel();
+    if (carried?.via === 'drag') placement.abandon();
   };
   const dragPart = (source: PlaceSource | null) => {
     dragged.current = source;

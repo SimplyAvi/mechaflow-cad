@@ -12,6 +12,7 @@ import { acceptProposal, proposalsOf, proposeDocument, reopenProposal } from './
 import { acceptableIds, proposeSystemTree } from './systemTree';
 import { insertComponent } from './placeSources';
 import { buildBrief } from '../intent/brief';
+import { choosePart, nodeInstanceId, recordPlacement, templateItemOf } from '../library/breakdown';
 import { acceptProposals } from './proposals';
 
 const bar = (name: string, size: [number, number, number] = [100, 20, 10], materialId?: string): PartDocument => {
@@ -322,6 +323,37 @@ describe('mates beside a system tree', () => {
     expect(removed.parts).toEqual(treed.parts);
     const saved = JSON.parse(JSON.stringify(saveDocument(removed))) as unknown;
     expect(openDocument(saved).document).toMatchObject({ nodes: treed.nodes, instances: [] });
+  });
+
+  /** Two joint motors chosen for tree nodes, the second snapped onto the first, both then reopened. */
+  const reopenedPair = () => {
+    const brief = buildBrief({
+      statement: 'A robot arm', domain: { id: 'arm', chosen: true }, kind: { id: 'industrial', chosen: true }, entries: {},
+    });
+    const proposed = proposeSystemTree({ ...newAssembly('Design'), brief });
+    let assembly = acceptProposals(proposed, acceptableIds(proposed));
+    const nodes = assembly.nodes.filter(node => templateItemOf(node) === 'joint-motor').slice(0, 2);
+    for (const node of nodes) assembly = choosePart(assembly, node.id, 'motor-nema17-17hs19-2004s1');
+    const [baseId, movingId] = nodes.map(node => nodeInstanceId(node.id));
+    const mated = addMate(assembly, { kind: 'fastened', axis: 'Z', limits: null, base: { instanceId: baseId, anchorId: '+X' }, moving: { instanceId: movingId, anchorId: '-X' } });
+    assembly = recordPlacement(recordPlacement(mated.assembly, baseId), movingId, mated.mateId);
+    const [base, moving] = nodes.map(node => assembly.proposals.find(item => item.changes.some(change => change.collection === 'nodes' && change.after?.id === node.id))!.id);
+    return { assembly: reopenProposal(reopenProposal(assembly, moving), base), base, moving, mateId: mated.mateId };
+  };
+
+  it('accepts a reopened node without its snap mate when what it was snapped to is not there, and reopens it again', () => {
+    const { assembly, moving } = reopenedPair();
+    const accepted = acceptProposal(assembly, moving);
+    expect(accepted.instances).toHaveLength(1);
+    expect(accepted.mates).toEqual([]);
+    const again = reopenProposal(accepted, moving);
+    expect(again.instances).toEqual([]);
+    expect(acceptProposal(again, moving).instances).toEqual(accepted.instances);
+  });
+
+  it('keeps the snap mate when both parts are accepted together, in either order', () => {
+    const { assembly, base, moving, mateId } = reopenedPair();
+    for (const ids of [[base, moving], [moving, base]]) expect(acceptProposals(assembly, ids).mates.map(mate => mate.id)).toEqual([mateId]);
   });
 });
 

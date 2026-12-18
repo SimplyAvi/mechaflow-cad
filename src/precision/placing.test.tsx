@@ -154,6 +154,36 @@ describe('placing an inserted part', () => {
     expect([undoing().getAttribute('aria-label') ?? undoing().textContent, (undoing() as HTMLButtonElement).disabled]).toEqual(undoBefore);
   });
 
+  it('still goes back when the part in hand was swapped for another, inserted or dragged', async () => {
+    await workspace({ assembly: false });
+    command('New part');
+    const open = () => within(screen.getByRole('navigation', { name: 'Open documents' }));
+    const isBack = () => {
+      expect(open().queryByRole('button', { name: /^Assembly/ })).not.toBeInTheDocument();
+      expect(open().getByRole('button', { name: /^Part 1,/ })).toHaveAttribute('aria-current', 'page');
+    };
+    const insert = () => fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    const other = () => {
+      fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: '625' } });
+      return panel().getByRole('option', { name: /625/ });
+    };
+    fireEvent.click(option());
+    insert();
+    fireEvent.click(other());
+    insert();
+    expect(screen.getByRole('region', { name: /^Placing 625/ })).toBeInTheDocument();
+    fireEvent.click(placementBar().getByRole('button', { name: 'Don’t insert' }));
+    isBack();
+
+    insert();
+    const source = other(), data = transfer();
+    fireEvent.dragStart(source, { dataTransfer: data });
+    fireEvent.dragOver(viewport(), { dataTransfer: data });
+    expect(open().getByRole('button', { name: /^Assembly/ })).toHaveAttribute('aria-current', 'page');
+    fireEvent.dragLeave(viewport(), { dataTransfer: data });
+    isBack();
+  });
+
   it('keeps the assembly a part started once Escape has put the part in it', async () => {
     await workspace({ assembly: false });
     command('New part');
