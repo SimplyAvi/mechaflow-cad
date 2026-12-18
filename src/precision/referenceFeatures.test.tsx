@@ -130,6 +130,8 @@ describe('planes, patterns, polygons and threads in the workspace', () => {
     const drawn = sketchShown().sketches[0].sketch;
     expect(drawn.entities.filter(entity => entity.kind === 'line')).toHaveLength(6);
     expect(drawn.constraints.filter(item => item.kind === 'horizontal' || item.kind === 'vertical')).toHaveLength(0);
+    // Five relations hold the sides equal; each side carries one mark for it.
+    expect(sketchShown().relations.filter(mark => mark.kind === 'equal')).toHaveLength(6);
     command('Finish sketch');
 
     command('Extrude');
