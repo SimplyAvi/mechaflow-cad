@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startBackend } from './gate/backend';
 import { workspacePath } from './gate/environment';
+import { openCoordinates, openExactValues } from './journeys/shared';
 
 const commands = (page: Page) => page.getByRole('toolbar', { name: 'CAD commands' });
 const command = (page: Page, name: string) => commands(page).getByRole('button', { name, exact: true }).click();
@@ -13,6 +14,7 @@ async function choose(page: Page, label: string, text: string) {
   await select.selectOption((await option.getAttribute('value'))!);
 }
 async function point(page: Page, u: number, v: number) {
+  await openCoordinates(page);
   await page.getByLabel('Point U (mm)').fill(String(u));
   await page.getByLabel('Point V (mm)').fill(String(v));
   await page.getByRole('button', { name: 'Add point' }).click();
@@ -39,6 +41,7 @@ test('a plane, a polygon pocket, a pattern and a thread are built, saved and reo
 
     await command(page, 'Hole');
     await choose(page, 'Start face', 'Top face');
+    await openExactValues(page);
     await page.getByLabel('Center X (mm)').fill('12');
     await page.getByLabel('Center Y (mm)').fill('12');
     await page.getByRole('textbox', { name: 'Diameter (mm)', exact: true }).fill('4.2');
