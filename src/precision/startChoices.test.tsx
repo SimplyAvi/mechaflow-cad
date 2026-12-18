@@ -7,9 +7,9 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import { parseDocument } from './documentFile';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {} setRelations() {}
+  setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
   setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
-  setResult() {} setStudyMarks() {} setWiring() {} reveal() {} setExploded() {} fit() {} dispose() {}
+  setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} reveal() {} setExploded() {} fit() {} dispose() {}
 } }));
 
 const workspace = async () => {

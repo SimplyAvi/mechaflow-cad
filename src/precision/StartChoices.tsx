@@ -45,7 +45,7 @@ export function StartChoices({ onSketch, onLayout, onStarter, suggested, describ
 
   // Keyboard users land on a starter, and on the way back on the button that listed them.
   useEffect(() => {
-    if (choosing) (list.current?.querySelector<HTMLElement>('[data-suggested]') ?? list.current?.querySelector<HTMLElement>('button'))?.focus();
+    if (choosing) list.current?.querySelector<HTMLElement>('button')?.focus();
     else if (wasChoosing.current) trigger.current?.focus();
     wasChoosing.current = choosing;
   }, [choosing]);

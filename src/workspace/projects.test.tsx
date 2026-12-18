@@ -434,6 +434,17 @@ describe('what a project is for', () => {
     expect(screen.getByRole('textbox', { name: 'What are you building?' })).toHaveAccessibleDescription(new RegExp(`For Arm: ${purpose}`));
   });
 
+  it('marks the starter it points at without moving the keyboard there', async () => {
+    await workspace();
+    await newProject('Hand', 'A robot hand for sorting parts');
+    fireEvent.click(screen.getByRole('button', { name: 'Use a starter' }));
+    const starters = within(screen.getByRole('group', { name: 'Choose a starter' }));
+    const marked = starters.getAllByRole('button', { description: /Suggested by your purpose/ });
+    expect(marked).toEqual([starters.getByRole('button', { name: 'Robot hand or gripper' })]);
+    expect(starters.getAllByRole('button')[0]).toHaveFocus();
+    expect(marked[0]).not.toHaveFocus();
+  });
+
   it('records decisions, takes them back with undo, and scopes the next design', async () => {
     const { view, openWorkspace } = await workspace();
     await newProject('Arm', purpose);
