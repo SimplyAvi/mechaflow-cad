@@ -18,6 +18,12 @@ For each assembly of the project that places the part (a part used in two assemb
 
 Below those, **Recorded on this part** lists decisions recorded on the part itself, and **Checks of this part** its own Checks, each with **Show me**.
 
+## A bought part
+
+A library part (a screw, a motor, a servo, a driver) is bought as it is, so there is no document of it to open. Its component's panel in the assembly has the same **How the design uses this part** button instead, and the page opens beside the assembly with the part's name at the top. It lists the same rows, read from the same project, for every assembly of the project that places the part: how the part is used, the decisions about it with what they rest on, the needs they serve, the checks they link and the wires that end on it. The assembly on screen is already open, so its rows have no **Open** button; any other assembly that places the part has one. A decision or wire not yet saved is read as it stands. Reading it changes nothing.
+
+![The page of a bought stepper driver, read beside the assembly: its decision backed by the driver check, the check it rests on, and the wires that end on it](screenshots/part-rollup-bought-part-1440x900.png)
+
 ## What it never does
 
 - **It changes nothing.** Opening the page leaves the part's revision and its saved state as they were.
@@ -28,4 +34,4 @@ Below those, **Recorded on this part** lists decisions recorded on the part itse
 
 Facts about the part itself are part data, as before: its material and process, and the feature a wire needs to pass. The decision form's **Also set it on the part** (when it is made from the part) applies a chosen material or dimension. A decision recorded from an assembly stays in the assembly and the form says so: it shows on the part's page and does not change the part's material or process.
 
-The code is `src/precision/partRollup.ts` (what is read) and `src/precision/UsedByDesign.tsx` (the panel), opened from `DocumentCard`.
+The code is `src/precision/partRollup.ts` (what is read) and `src/precision/UsedByDesign.tsx` (the panel), opened from `DocumentCard` for a part and from `ComponentDetails` for a bought one.

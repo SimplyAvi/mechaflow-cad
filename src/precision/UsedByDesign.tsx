@@ -38,14 +38,16 @@ function Decision({ used, where, learning }: { used: UsedDecision; where: string
 }
 
 function Assembly({ use, partRevision, learning, busy, onOpen }: {
-  use: AssemblyUse; partRevision: number; learning: boolean; busy: boolean; onOpen: (assemblyId: string) => void;
+  use: AssemblyUse; partRevision: number; learning: boolean; busy: boolean;
+  /** Absent for the assembly that is already open, which has nothing to open. */
+  onOpen?: (assemblyId: string) => void;
 }) {
   const { instances } = use;
   const older = instances.filter(instance => instance.pinnedRevision !== partRevision);
   return <section className="part-use-assembly" aria-label={`In ${use.assembly}`}>
     <div className="part-use-assembly-head">
       <h4>{use.assembly}</h4>
-      <button type="button" disabled={busy} aria-label={`Open ${use.assembly}`} onClick={() => onOpen(use.assemblyId)}>Open</button>
+      {onOpen && <button type="button" disabled={busy} aria-label={`Open ${use.assembly}`} onClick={() => onOpen(use.assemblyId)}>Open</button>}
     </div>
     <p className="part-use-note">
       {instances.length === 1 ? `Used as ${instances[0].name}` : `Used ${instances.length} times: ${instances.map(instance => instance.name).join(', ')}`}
@@ -78,12 +80,14 @@ function Assembly({ use, partRevision, learning, busy, onOpen }: {
   </section>;
 }
 
-export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow, onClose }: {
+export function UsedByDesign({ part, documents, checks, openAssembly, onOpenAssembly, onShow, onClose }: {
   part: PartDocument;
   /** The project's saved documents and the open tabs, which may be newer. */
   documents: Documents;
   /** The Checks of the open part. */
   checks: ChecksReport | null;
+  /** The assembly on screen, when the page is read from beside it: it is not offered to open again. */
+  openAssembly?: string;
   onOpenAssembly: (assemblyId: string) => void;
   onShow: (target: ShowTarget) => void;
   onClose: () => void;
@@ -103,8 +107,10 @@ export function UsedByDesign({ part, documents, checks, onOpenAssembly, onShow, 
       <button type="button" className="panel-close" aria-label="Close how the design uses this part" onClick={onClose}>×</button>
     </div>
     <div className="study-body">
+    {/* Read from beside an assembly, the page is of a bought part nobody has opened, so it says which. */}
+    {openAssembly && <p className="part-use-note"><strong>{part.name}</strong></p>}
     {empty && <p className="part-use-empty">No assembly of this project uses this part yet, and nothing is recorded on it. Place it in an assembly to see what the design says about it.</p>}
-    {use.assemblies.map(item => <Assembly key={item.assemblyId} use={item} partRevision={part.revision} learning={learning} busy={documents.busy} onOpen={onOpenAssembly} />)}
+    {use.assemblies.map(item => <Assembly key={item.assemblyId} use={item} partRevision={part.revision} learning={learning} busy={documents.busy} onOpen={item.assemblyId === openAssembly ? undefined : onOpenAssembly} />)}
     {use.own.length > 0 && <section className="part-use-assembly" aria-label="Recorded on this part">
       <h4>Recorded on this part</h4>
       <ul className="part-use-list" aria-label="Decisions recorded on this part">

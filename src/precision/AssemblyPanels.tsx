@@ -412,7 +412,11 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
 }
 
 /** Placement, mass and the commands for one component. */
-export function ComponentDetails({ modeling, documents, instanceId }: { modeling: Modeling; documents: Documents; instanceId: string }) {
+export function ComponentDetails({ modeling, documents, instanceId, onUsedBy }: {
+  modeling: Modeling; documents: Documents; instanceId: string;
+  /** Open what the design says about this component's part. Offered for a library part, which has no document of its own to open. */
+  onUsedBy?: (instanceId: string) => void;
+}) {
   const { assembling, units } = modeling;
   const system = useUnits();
   const assembly = assembling.shown!;
@@ -448,6 +452,9 @@ export function ComponentDetails({ modeling, documents, instanceId }: { modeling
     </div>
     {!isLibraryPart(part) && <div className="panel-actions">
       <button type="button" disabled={documents.busy} onClick={() => void documents.openPart(part)}>Open part</button>
+    </div>}
+    {isLibraryPart(part) && onUsedBy && <div className="panel-actions">
+      <button type="button" onClick={() => onUsedBy(instanceId)}>How the design uses this part</button>
     </div>}
     {newer && <div className="panel-actions">
       <button type="button" onClick={() => assembling.update(instanceId, newer)}>Update to revision {newer.revision}</button>

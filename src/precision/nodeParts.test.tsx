@@ -226,6 +226,27 @@ describe('from a breakdown to placed parts', () => {
     expect(within(panel()).getByRole('button', { name: 'Change standard part' })).toBeVisible();
   });
 
+  it('opens the page of a bought part from its component, where the design says what it uses it for', async () => {
+    const accepted = design(), { id } = nodeNamed(accepted, 'Drive bearing');
+    await workspace(removeInstance(choosePart(accepted, id, 'bearing-6000zz'), `${id}:instance`));
+    select('Drive bearing');
+    click('Place in assembly', 'Selected node');
+    select('Drive bearing');
+    click('Select component', 'Selected node');
+    const solid = within(screen.getByRole('region', { name: 'Selected solid' }));
+    // A bought part has no document of its own to open, so its page is read from the design.
+    expect(solid.queryByRole('button', { name: 'Open part' })).toBeNull();
+    fireEvent.click(solid.getByRole('button', { name: 'How the design uses this part' }));
+    const page = await screen.findByRole('region', { name: /^How the design uses / });
+    expect(within(page).getByRole('region', { name: 'In Gripper' })).toHaveTextContent('Used as Drive bearing');
+    // It is the assembly on screen, so there is nothing to open.
+    expect(within(page).queryByRole('button', { name: 'Open Gripper' })).toBeNull();
+    expect(page).toHaveTextContent('No decision about this part is recorded in Gripper.');
+    expect(page).toHaveTextContent('No wire ends on this part or is routed through it.');
+    fireEvent.click(within(page).getByRole('button', { name: 'Close how the design uses this part' }));
+    expect(screen.queryByRole('region', { name: /^How the design uses / })).toBeNull();
+  });
+
   it('marks a placed part that was edited, in the tree and the list, until it is updated', async () => {
     const accepted = design();
     const { documents } = await workspace(accepted);

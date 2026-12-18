@@ -180,7 +180,7 @@ function StudyAction({ modeling, documents, instanceId }: { modeling: Modeling; 
   </div>;
 }
 
-export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling; documents: Documents; onDone: () => void }) {
+export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling: Modeling; documents: Documents; onDone: () => void; onUsedBy?: (instanceId: string) => void }) {
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
   if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
@@ -228,7 +228,7 @@ export function TaskPanel({ modeling, documents, onDone }: { modeling: Modeling;
       {featureSize(selected.feature).map((value, i) => <div key={i}><dt>{sizeNames(selected)[i]}</dt><dd>{lengthText(value, units)} {units}</dd></div>)}
       <div><dt>Volume</dt><dd>{volume(volumeMm3(selected.feature), units)} {units}³</dd></div>
     </dl>
-    {assembling.assembly && <ComponentDetails modeling={modeling} documents={documents} instanceId={selected.id} />}
+    {assembling.assembly && <ComponentDetails modeling={modeling} documents={documents} instanceId={selected.id} onUsedBy={onUsedBy} />}
     <StudyAction modeling={modeling} documents={documents} instanceId={assembling.assembly ? selected.id : null} />
     <Problem modeling={modeling} />
   </section>;

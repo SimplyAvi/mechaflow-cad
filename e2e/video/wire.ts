@@ -440,7 +440,9 @@ export const wire: Actions = {
       await expect(row).toContainText('Pass');
       await expect(row).toContainText('A stop is present: Emergency stop opens the motor power of Yaw motor driver, Elbow motor driver and Servo converter (it feeds Gripper actuator)');
       await expect(row).toContainText('Emergency stop is in series with the coil of Motor power relay, whose normally open contact is the motor supply.');
-      await expect(row).toContainText('It does not certify that the arm stops, or how quickly, or that releasing the stop will not restart it.');
+      await expect(row).toContainText('Pass - read first');
+      await expect(row).toContainText('Releasing the stop can bring motor power back on its own: this check does not look for a reset, and the arm’s wiring plan has none (the standards ask that one is needed).');
+      await expect(row).toContainText('It does not certify that the arm stops, or how quickly.');
       await said(page, 0.25);
       await row.getByText('How it was worked out').click();
       await expect(row).toContainText('ISO 13850');

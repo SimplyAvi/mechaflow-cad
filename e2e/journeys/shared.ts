@@ -1527,7 +1527,7 @@ export const decisionEvidence = (id: string, sentence: string, kind: RegExp): St
  * neither the part nor its revision. */
 export const partRollup = (id: string, sentence: string, kind: RegExp): Step => ({
   id: `${id}.part-rollup`,
-  title: 'A part\'s page lists what the assembly says about it: the decision about it with its state, the need it serves and the assembly, without changing the part',
+  title: 'A part\'s page lists what the assembly says about it: the decision about it with its state, the need it serves and the assembly, without changing the part; a bought part\'s page is read beside the assembly',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
@@ -1588,6 +1588,22 @@ export const partRollup = (id: string, sentence: string, kind: RegExp): Step => 
     // It leads back to the assembly where the decision is.
     await held.getByRole('button', { name: 'Open Rollup rig' }).click();
     await expect(page.getByRole('region', { name: 'Active document' }).getByRole('textbox', { name: 'Document name' })).toHaveValue('Rollup rig');
+
+    // A bought part has no document to open, so its page is read beside the assembly, from its component, and changes nothing.
+    await documentCommand(page, 'Standard parts').click();
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await insertFromLibrary(library, '608', /608ZZ/);
+    await library.getByRole('button', { name: 'Close standard parts' }).click();
+    await (await featureTree(page)).getByRole('button', { name: /^608/ }).first().click();
+    const bought = page.getByRole('region', { name: 'Selected solid' });
+    await expect(bought.getByRole('button', { name: 'Open part', exact: true })).toHaveCount(0);
+    await bought.getByRole('button', { name: 'How the design uses this part' }).click();
+    const boughtPage = page.getByRole('region', { name: /^How the design uses 608/ });
+    await expect(boughtPage.getByRole('region', { name: 'In Rollup rig' })).toContainText(/Used as 608/);
+    await expect(boughtPage.getByRole('region', { name: 'In Rollup rig' })).toContainText('No decision about this part is recorded in Rollup rig.');
+    await expect(boughtPage.getByRole('button', { name: 'Open Rollup rig' })).toHaveCount(0);
+    await boughtPage.getByRole('button', { name: 'Close how the design uses this part' }).click();
+    await expect(boughtPage).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Classic cockpit' }).click();
     await openCockpit(context);
