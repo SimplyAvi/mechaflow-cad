@@ -1,0 +1,129 @@
+/* What the open feature panel marks on the model: what has been chosen, and what it will make. */
+import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
+import type { KernelSolid } from '../kernel/types';
+import type { AuthoringUnit } from '../types';
+import { typedLength } from '../units/typedLength';
+import type { PartDocument, PlaneBase, PlanePoint } from './documents';
+import { copiedWith, featureFrom, straightDirection, type FeatureDraft, type PatternDraft } from './featureDraft';
+import type { PlaneFrame, Vec3 } from './model';
+import { patternTransforms, transformPoint } from './patterns';
+import { partMiddle } from './partSolid';
+import { framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame, squareOver } from './planes';
+import { threadLines, threadOn, threadSize } from './threads';
+import { noHighlight, type Highlight } from './TopologyScene';
+
+export interface PreviewContext {
+  part: PartDocument;
+  /** The solid as it stood before the feature being defined. */
+  solid: KernelSolid | null;
+  frames: ReadonlyMap<string, PlaneFrame>;
+  units: AuthoringUnit;
+}
+
+const faceOf = (solid: KernelSolid | null, key: string) => solid?.faces.find(face => faceKey(face.ref) === key);
+
+function frameOfBase({ frames, solid }: PreviewContext, base: PlaneBase): PlaneFrame | null {
+  if (base.kind === 'plane') return frames.get(base.planeId) ?? null;
+  const face = faceOf(solid, faceKey(base.face));
+  return face?.normal ? normalFrame(face.normal, face.center) : null;
+}
+
+/** Where a point a plane goes through is, if it can be found. */
+export function pointAt({ part, frames, solid }: PreviewContext, point: PlanePoint): Vec3 | null {
+  if (point.kind === 'sketch-point') {
+    const sketch = part.features.find(feature => feature.id === point.sketchId);
+    if (sketch?.kind !== 'sketch') return null;
+    const frame = frames.get(planeKeyOf(sketch)), uv = sketch.points.find(item => item.id === point.pointId)?.uv;
+    return frame && uv ? framePoint(frame, ...uv) : null;
+  }
+  const key = point.faces.map(faceKey).sort().join('|');
+  return solid?.corners.find(corner => corner.index === point.index && corner.faces.map(faceKey).sort().join('|') === key)?.point ?? null;
+}
+
+/** The plane the panel describes so far. */
+export function draftFrame(draft: Extract<FeatureDraft, { kind: 'plane' }>, context: PreviewContext): PlaneFrame | null {
+  if (draft.mode === 'offset') {
+    const base = draft.from && frameOfBase(context, draft.from);
+    const offset = typedLength(draft.offset, context.units);
+    return base && Number.isFinite(offset) ? offsetFrame(base, offset) : null;
+  }
+  const [a, b, c] = draft.points.map(point => point && pointAt(context, point));
+  try { return a && b && c ? pointsFrame(a, b, c) : null; } catch { return null; }
+}
+
+/** The outlines of each copy the pattern panel describes, when it is complete enough. */
+function copies(draft: PatternDraft, context: PreviewContext): Vec3[][] {
+  const { part, solid, units, frames } = context;
+  if (!solid) return [];
+  const sources = copiedWith(part, draft.sources);
+  const outlines = solid.edges.filter(edge => edge.ref?.faces.some(face => sources.has(face.featureId)))
+    .map(edge => Array.from({ length: edge.points.length / 3 }, (_, i) => [edge.points[i * 3], edge.points[i * 3 + 1], edge.points[i * 3 + 2]] as Vec3));
+  if (!outlines.length) return [];
+  try {
+    const feature = featureFrom(draft, part, units, frames);
+    if (feature.kind !== 'pattern') return [];
+    return patternTransforms(feature.layout, {
+      mirrorPlane: about => frameOfBase(context, about),
+      cylinderAxis: face => faceOf(solid, faceKey(face))?.cylinder ?? null,
+      edgeDirection: edge => straightDirection(solid, edge),
+    }).flatMap(matrix => outlines.map(outline => outline.map(point => transformPoint(matrix, point))));
+  } catch {
+    // The panel says what is missing when the feature is created.
+    return [];
+  }
+}
+
+/** A plane to show while its feature is being defined. */
+const shownPlane = (frame: PlaneFrame | null, { part }: PreviewContext) => frame ? squareOver(frame, partMiddle(part)) : undefined;
+
+export function featurePreview(draft: FeatureDraft, context: PreviewContext, hovered: Highlight = noHighlight): Highlight {
+  const { solid, units } = context;
+  if (draft.kind === 'fillet' || draft.kind === 'chamfer') return { faces: [], edges: [...draft.edges.map(edgeKey), ...hovered.edges] };
+  if (draft.kind === 'hole') {
+    const face = draft.face && faceOf(solid, faceKey(draft.face));
+    const [u, v, diameter] = [draft.u, draft.v, draft.diameter].map(value => typedLength(value, units));
+    return {
+      faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces],
+      edges: [],
+      circle: face?.normal && [u, v].every(Number.isFinite) && diameter > 0 && diameter <= 100000
+        ? { center: fromFaceUV([u, v], face.normal, face.center), normal: face.normal, radius: diameter / 2 } : undefined,
+    };
+  }
+  if (draft.kind === 'plane') {
+    return {
+      faces: [...draft.mode === 'offset' && draft.from?.kind === 'face' ? [faceKey(draft.from.face)] : [], ...hovered.faces],
+      edges: [],
+      plane: shownPlane(draftFrame(draft, context), context),
+      marks: draft.mode === 'points' ? draft.points.flatMap(point => (point && pointAt(context, point)) ? [pointAt(context, point)!] : []) : undefined,
+    };
+  }
+  if (draft.kind === 'thread') {
+    const face = draft.face && faceOf(solid, faceKey(draft.face)), size = threadSize(draft.designation);
+    const length = typedLength(draft.length, units);
+    let loops: Vec3[][] | undefined;
+    if (face?.cylinder && size && (draft.full || length > 0)) {
+      const mark = threadOn(face.cylinder, { featureId: '', lengthMm: draft.full ? null : length, fromFarEnd: !draft.full && draft.fromFarEnd, ...size });
+      const { helix, circle } = threadLines(mark);
+      loops = [helix, circle];
+    }
+    return { faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces], edges: [], loops };
+  }
+  if (draft.kind === 'pattern') {
+    const sources = copiedWith(context.part, draft.sources);
+    return {
+      // What is being copied, and the faces the layout refers to.
+      faces: [
+        ...solid?.faces.filter(face => sources.has(face.ref.featureId)).map(face => faceKey(face.ref)) ?? [],
+        ...draft.layout === 'circular' && typeof draft.around !== 'string' ? [faceKey(draft.around)] : [],
+        ...hovered.faces,
+      ],
+      edges: [
+        ...draft.layout === 'linear' ? [draft.along, ...draft.second ? [draft.along2] : []].flatMap(along => typeof along === 'string' ? [] : [edgeKey(along)]) : [],
+        ...hovered.edges,
+      ],
+      loops: copies(draft, context),
+      plane: draft.layout === 'mirror' && draft.about ? shownPlane(frameOfBase(context, draft.about), context) : undefined,
+    };
+  }
+  return noHighlight;
+}

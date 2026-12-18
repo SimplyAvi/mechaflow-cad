@@ -157,7 +157,7 @@ describe('sketch and extrude a part', () => {
 
     fireEvent.click(row(/Sketch/));
     expect(spies.setSelected).toHaveBeenLastCalledWith(null, undefined);
-    expect(sketchShown().sketches).toMatchObject([{ frame: { n: [0, 0, 1] }, highlighted: true }]);
+    expect(sketchShown().sketches).toMatchObject([{ plane: 'XY', highlighted: true }]);
     fireEvent.click(row('YZ plane'));
     expect(sketchShown()).toMatchObject({ planes: ['YZ'], activePlane: 'YZ' });
 

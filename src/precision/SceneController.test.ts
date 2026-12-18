@@ -1,7 +1,6 @@
 import { Matrix4, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SceneController, type ViewOrientation } from './SceneController';
-import { datumFrame } from './sketchFrame';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
 
@@ -245,7 +244,7 @@ describe('scene controller', () => {
   it('takes plane and point clicks while sketching, without selecting solids', () => {
     const w = workspace();
     w.scene.setParts([]);
-    w.scene.setSketch({ mode: 'pick-plane', planes: ['XY'], activePlane: null, drawing: null, sketches: [], selection: [], pending: null });
+    w.scene.setSketch({ mode: 'pick-plane', planes: ['XY'], activePlane: null, sketches: [], selection: [], pending: null });
     w.scene.setView('top');
     w.flush();
     expect(w.canvas.style.cursor).toBe('crosshair');
@@ -256,7 +255,7 @@ describe('scene controller', () => {
       id: 's', kind: 'sketch', name: 'Sketch', planeId: 'p', dimensions: [], constraints: [], metadata: {},
       points: [{ id: 'a', uv: [0, 0] }, { id: 'b', uv: [40, 0] }], entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }],
     };
-    w.scene.setSketch({ mode: 'draw', planes: ['XY'], activePlane: 'XY', drawing: datumFrame('XY'), sketches: [{ frame: datumFrame('XY'), sketch, highlighted: false, states: {} }], selection: [], pending: null });
+    w.scene.setSketch({ mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: null });
     w.flush();
     // The click reports where it landed on the plane and how close counts as a hit.
     w.click(w.screen([40.3, 19.8, 0]));
@@ -277,12 +276,12 @@ describe('scene controller', () => {
       id: 's', kind: 'sketch', name: 'Sketch', planeId: 'p', dimensions: [], constraints: [], metadata: {},
       points: [{ id: 'a', uv: [0, 0] }, { id: 'b', uv: [900, 0] }], entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }],
     };
-    w.scene.setSketch({ mode: 'view', planes: ['XY'], activePlane: null, drawing: null, sketches: [], selection: [], pending: null });
+    w.scene.setSketch({ mode: 'view', planes: ['XY'], activePlane: null, sketches: [], selection: [], pending: null });
     w.click(w.screen([40, 0, 10]));
     expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
     expect(w.events.onSketchPoint).not.toHaveBeenCalled();
     w.scene.setParts([]);
-    w.scene.setSketch({ mode: 'view', planes: [], activePlane: null, drawing: null, sketches: [{ frame: datumFrame('XY'), sketch, highlighted: true, states: {} }], selection: [], pending: null });
+    w.scene.setSketch({ mode: 'view', planes: [], activePlane: null, sketches: [{ plane: 'XY', sketch, highlighted: true, states: {} }], selection: [], pending: null });
     w.scene.setView('top');
     w.flush();
     expect(w.screen([900, 0, 0]).clientX).toBeLessThan(1200);

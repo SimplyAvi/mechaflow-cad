@@ -19,6 +19,32 @@ export const ChamferIcon = createLucideIcon('cad-chamfer', [
   ['path', { d: 'M5 3h8l8 8v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', key: 'corner' }],
 ]);
 
+export const ThreadIcon = createLucideIcon('cad-thread', [
+  ['path', { d: 'M8 3v18', key: 'left' }],
+  ['path', { d: 'M16 3v18', key: 'right' }],
+  ['path', { d: 'm8 8 8-3', key: 'first' }],
+  ['path', { d: 'm8 14 8-3', key: 'second' }],
+  ['path', { d: 'm8 20 8-3', key: 'third' }],
+]);
+
+export const DatumPlaneIcon = createLucideIcon('cad-datum-plane', [
+  ['path', { d: 'M8 5h13l-5 14H3Z', key: 'plane' }],
+]);
+
+/* One solid original and the copies made of it. */
+export const LinearPatternIcon = createLucideIcon('cad-linear-pattern', [
+  ['rect', { x: '2', y: '9', width: '5', height: '6', rx: '1', fill: 'currentColor', key: 'original' }],
+  ['rect', { x: '10', y: '9', width: '4', height: '6', rx: '1', key: 'first' }],
+  ['rect', { x: '18', y: '9', width: '4', height: '6', rx: '1', key: 'second' }],
+]);
+
+export const CircularPatternIcon = createLucideIcon('cad-circular-pattern', [
+  ['circle', { cx: '12', cy: '5', r: '3', fill: 'currentColor', key: 'original' }],
+  ['circle', { cx: '19', cy: '12', r: '2.5', key: 'right' }],
+  ['circle', { cx: '12', cy: '19', r: '2.5', key: 'bottom' }],
+  ['circle', { cx: '5', cy: '12', r: '2.5', key: 'left' }],
+]);
+
 export const ArcIcon = createLucideIcon('cad-arc', [
   ['path', { d: 'M4 17a8 8 0 0 1 16 0', key: 'arc' }],
   ['circle', { cx: '4', cy: '18', r: '2', key: 'start' }],

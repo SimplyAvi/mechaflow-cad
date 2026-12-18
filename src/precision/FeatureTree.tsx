@@ -90,7 +90,7 @@ function ComponentFeatures({ part, units, label }: { part: PartDocument; units: 
   return <ul className="tree-features" aria-label={`Features of ${label}`}>
     {part.features.map(feature => {
       const detail = feature.kind === 'sketch' ? undefined
-        : isModifier(feature) ? featureDetail(feature, units).split(', ')[0]
+        : isModifier(feature) || feature.kind === 'plane' ? featureDetail(feature, units).split(', ')[0]
           : feature.kind === 'extrude' ? system.text('length', feature.depthMm)
             : feature.kind === 'revolve' ? featureDetail(feature, units) : undefined;
       return <li key={feature.id} className="tree-row tree-feature">
@@ -198,6 +198,18 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
               onSelect={() => modeling.select({ kind: 'sketch', id: feature.id })} onOpen={() => modeling.editSketch()}
               visible={shown} subject={feature.name.toLowerCase()}
               onToggle={() => modeling.setVisible({ kind: 'sketch', id: feature.id }, !shown)} />
+          </li>;
+        }
+        if (feature.kind === 'plane') {
+          const shown = visibility!.plane(feature.id);
+          const broken = failure?.featureId === feature.id, unbuilt = failedAt >= 0 && position > failedAt;
+          return <li key={feature.id}>
+            <Row glyph="plane" label={feature.name} failed={broken}
+              detail={broken ? 'Failed' : unbuilt ? 'Not built' : featureDetail(feature, units).split(', ')[0]}
+              locked={locked} selected={is('feature', feature.id)}
+              onSelect={() => modeling.select({ kind: 'feature', id: feature.id })} onOpen={() => modeling.openFeature('plane', feature.id)}
+              visible={shown} subject={feature.name.toLowerCase()}
+              onToggle={() => modeling.setVisible({ kind: 'plane', id: feature.id }, !shown)} />
           </li>;
         }
         // The first extrusion or revolve stands for the solid; a later boss is a feature of its own.

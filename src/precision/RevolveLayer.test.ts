@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SketchFeature } from './documents';
 import { revolveAxis, revolveSweep, sweepGuide } from './revolve';
 import { RevolveLayer, type RevolveShown } from './RevolveLayer';
-import { datumFrame } from './sketchFrame';
+import { datumFrame } from './model';
 
 /** A 10 x 4 profile on XY, 10 mm from a centerline along the U axis. */
 const sketch: SketchFeature = {

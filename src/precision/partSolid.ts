@@ -2,15 +2,16 @@ import { Vector3 } from 'three';
 import type { KernelSolid } from '../kernel/types';
 import { isModifier, isSwept, type PartDocument, type SweptFeature } from './documents';
 import { createGeometry, type SolidFeature, type Vec3 } from './model';
+import { framePoint, planeFramesOf, planeKeyOf } from './planes';
 import { closedProfile } from './profile';
 import { revolveAxis, revolveSweep } from './revolve';
-import { framePoint, sketchFrame } from './sketchFrame';
-import { profileOf } from './sketchGeometry';
+import { entityPoints, profileEntities, profileOf } from './sketchGeometry';
 
-/** A plain extrusion of one sketch needs no geometry kernel. A cut, hole, fillet or chamfer
- * does, and so does a revolve, a second boss or a sketch on a face. */
+/** A cut, hole, pattern, blend or thread needs the geometry kernel, and so does placing a plane on
+ * the solid, a revolve, a second boss or a sketch on a face; one plain extrusion does not. */
 export const needsKernel = (part: PartDocument): boolean => part.features.filter(isSwept).length > 1
-  || part.features.some(feature => isModifier(feature) || feature.kind === 'revolve' || (feature.kind === 'sketch' && Boolean(feature.face)));
+  || part.features.some(feature => isModifier(feature) || feature.kind === 'plane' || feature.kind === 'revolve'
+    || (feature.kind === 'sketch' && Boolean(feature.face)));
 /** The kernel's rebuild of a part, when there is one. */
 export type Rebuilt = (part: PartDocument) => { solid: KernelSolid; revision: string } | null;
 
@@ -33,9 +34,24 @@ export function baseFeature(part: PartDocument): SolidFeature | null {
   if (feature?.kind !== 'extrude') throw Error('Missing solid-producing feature. No substitute primitive will be displayed.');
   const sketch = part.features.find(f => f.id === feature.sketchId);
   if (sketch?.kind !== 'sketch') throw Error('Extrusion has a missing sketch dependency.');
-  const plane = part.datumPlanes.find(p => p.id === sketch.planeId);
+  // The first extrusion's sketch is on a datum plane or one placed from datum planes and sketches.
+  const datum = part.datumPlanes.find(p => p.id === sketch.planeId);
+  const plane = datum?.plane ?? planeFramesOf(part).get(planeKeyOf(sketch));
   if (!plane) throw Error('Sketch has a missing datum plane.');
-  return { kind: 'profile-extrusion', plane: plane.plane, profile: profileOf(sketch), depthMm: feature.depthMm };
+  return { kind: 'profile-extrusion', plane, profile: profileOf(sketch), depthMm: feature.depthMm };
+}
+
+/** The middle of the part's block, or null before it has one. */
+export function partMiddle(part: PartDocument): Vec3 | null {
+  try {
+    const box = partExtent(part);
+    if (!box) return null;
+    const { min, max } = box;
+    return [0, 1, 2].map(i => (min[i] + max[i]) / 2) as unknown as Vec3;
+  } catch {
+    // A part that cannot be built yet says so where its solid should be.
+    return null;
+  }
 }
 
 export interface Extent { min: Vec3; max: Vec3; centroid: Vec3 }
@@ -45,12 +61,12 @@ export interface Extent { min: Vec3; max: Vec3; centroid: Vec3 }
  * edited across the axis it turns about. */
 export function sweptExtent(part: PartDocument, feature: SweptFeature): Extent | null {
   const sketch = part.features.find(item => item.id === feature.sketchId);
-  const frame = sketch?.kind === 'sketch' ? sketchFrame(part, sketch) : null;
+  const frame = sketch?.kind === 'sketch' ? planeFramesOf(part).get(planeKeyOf(sketch)) : null;
   if (sketch?.kind !== 'sketch' || !frame) return null;
   let points: ArrayLike<number>;
   try {
     points = feature.kind === 'extrude'
-      ? closedProfile(profileOf(sketch)).points.flatMap(uv => [...framePoint(frame, uv), ...framePoint(frame, uv, feature.depthMm)])
+      ? closedProfile(profileOf(sketch)).points.flatMap(uv => [...framePoint(frame, ...uv), ...framePoint(frame, ...uv, feature.depthMm)])
       : revolveSweep(sketch, frame, revolveAxis(sketch, feature.axisId, frame), feature.angleDeg).positions;
   } catch {
     return null;
@@ -85,15 +101,17 @@ export function partExtent(part: PartDocument, rebuilt: Rebuilt = () => null): E
 
 function sketchOutline(part: PartDocument, feature: SweptFeature): number[] {
   const sketch = part.features.find(item => item.id === feature.sketchId);
-  const frame = sketch?.kind === 'sketch' ? sketchFrame(part, sketch) : null;
+  const frame = sketch?.kind === 'sketch' ? planeFramesOf(part).get(planeKeyOf(sketch)) : null;
   if (sketch?.kind !== 'sketch' || !frame) return [];
-  const uvs = sketch.points.map(point => point.uv);
-  for (const entity of sketch.entities) {
+  const shape = profileEntities(sketch);
+  const used = new Set(shape.flatMap(entityPoints));
+  const uvs = sketch.points.filter(point => used.has(point.id)).map(point => point.uv);
+  for (const entity of shape) {
     if (entity.kind !== 'circle') continue;
     const center = sketch.points.find(point => point.id === entity.center)?.uv ?? [0, 0];
     uvs.push([center[0] - entity.radius, center[1] - entity.radius], [center[0] + entity.radius, center[1] + entity.radius]);
   }
-  return uvs.flatMap(uv => framePoint(frame, uv));
+  return uvs.flatMap(uv => framePoint(frame, ...uv));
 }
 
 /** Bounding box and volume centroid of a solid, in part coordinates. */

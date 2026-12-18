@@ -2,9 +2,9 @@
  * may be turned at all, and the surface it sweeps, for the preview and for placing parts. */
 import { ShapeUtils, Vector2, Vector3 } from 'three';
 import type { SketchEntity, SketchFeature } from './documents';
-import type { Vec3 } from './model';
+import type { PlaneFrame, Vec3 } from './model';
+import { framePoint } from './planes';
 import { closedProfile, type UV } from './profile';
-import { framePoint, type SketchFrame } from './sketchFrame';
 import { isConstruction, pointUv, profileOf } from './sketchGeometry';
 
 const ON_AXIS_MM = 1e-6;
@@ -17,7 +17,7 @@ export const AXIS_CROSSED = 'The profile crosses the axis. Keep it on one side o
 export const AXIS_MISSING = 'The line this revolve turns about is missing.';
 
 /** Throws when the line is missing or the profile is on both sides of it. */
-export function revolveAxis(sketch: SketchFeature, axisId: string, frame: SketchFrame): RevolveAxis {
+export function revolveAxis(sketch: SketchFeature, axisId: string, frame: PlaneFrame): RevolveAxis {
   const line = sketch.entities.find(entity => entity.id === axisId);
   if (line?.kind !== 'line') throw Error(AXIS_MISSING);
   const a = pointUv(sketch, line.start), b = pointUv(sketch, line.end);
@@ -27,18 +27,18 @@ export function revolveAxis(sketch: SketchFeature, axisId: string, frame: Sketch
   const offsets = closedProfile(profileOf(sketch)).points.map(([u, v]) => along[0] * (v - a[1]) - along[1] * (u - a[0]));
   const low = Math.min(...offsets), high = Math.max(...offsets);
   if (low < -ON_AXIS_MM && high > ON_AXIS_MM) throw Error(AXIS_CROSSED);
-  const start = framePoint(frame, a), end = framePoint(frame, b);
+  const start = framePoint(frame, ...a), end = framePoint(frame, ...b);
   const direction = new Vector3(...end).sub(new Vector3(...start)).normalize();
   // A point of the profile off the axis first moves along direction × radius.
   const sample = closedProfile(profileOf(sketch)).points[offsets.findIndex(offset => Math.abs(offset) === Math.max(-low, high))];
-  const radius = new Vector3(...framePoint(frame, sample)).sub(new Vector3(...start));
+  const radius = new Vector3(...framePoint(frame, ...sample)).sub(new Vector3(...start));
   if (direction.clone().cross(radius).dot(new Vector3(...frame.n)) < 0) direction.negate();
   return { point: start, direction: direction.toArray() };
 }
 
 /** The lines of a sketch a revolve can turn about: centerlines first, then sides of the
  * profile through the sketch origin, then the other sides. */
-export function axisChoices(sketch: SketchFeature, frame: SketchFrame): string[] {
+export function axisChoices(sketch: SketchFeature, frame: PlaneFrame): string[] {
   const rank = (entity: SketchEntity) => {
     if (entity.kind !== 'line') return 0;
     if (isConstruction(entity)) return 2;
@@ -61,9 +61,9 @@ export interface Sweep { positions: number[]; indices: number[]; edges: number[]
 
 const STEP_DEG = 6;
 
-export function revolveSweep(sketch: SketchFeature, frame: SketchFrame, axis: RevolveAxis, angleDeg: number): Sweep {
+export function revolveSweep(sketch: SketchFeature, frame: PlaneFrame, axis: RevolveAxis, angleDeg: number): Sweep {
   const { points, holes } = closedProfile(profileOf(sketch));
-  const loops = [points, ...holes].map(loop => loop.map(uv => framePoint(frame, uv)));
+  const loops = [points, ...holes].map(loop => loop.map(uv => framePoint(frame, ...uv)));
   const steps = Math.max(1, Math.ceil(angleDeg / STEP_DEG));
   const full = angleDeg >= 360;
   const positions: number[] = [], indices: number[] = [], edges: number[] = [];
@@ -90,8 +90,8 @@ export function revolveSweep(sketch: SketchFeature, frame: SketchFrame, axis: Re
 }
 
 /** The point the angle handle rides: the middle of the profile's reach from the axis, turned. */
-export function sweepGuide(sketch: SketchFeature, frame: SketchFrame, axis: RevolveAxis): { center: Vec3; start: Vec3 } {
-  const samples = closedProfile(profileOf(sketch)).points.map(uv => new Vector3(...framePoint(frame, uv)));
+export function sweepGuide(sketch: SketchFeature, frame: PlaneFrame, axis: RevolveAxis): { center: Vec3; start: Vec3 } {
+  const samples = closedProfile(profileOf(sketch)).points.map(uv => new Vector3(...framePoint(frame, ...uv)));
   const origin = new Vector3(...axis.point), direction = new Vector3(...axis.direction);
   const along = (point: Vector3) => point.clone().sub(origin).dot(direction);
   const radial = (point: Vector3) => point.clone().sub(origin).addScaledVector(direction, -along(point));

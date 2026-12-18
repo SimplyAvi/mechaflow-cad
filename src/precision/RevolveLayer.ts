@@ -6,14 +6,14 @@ import {
   Mesh, MeshStandardMaterial, Plane, Vector3, type Material, type OrthographicCamera, type Raycaster,
 } from 'three';
 import type { SketchFeature } from './documents';
-import type { Vec3 } from './model';
+import type { PlaneFrame, Vec3 } from './model';
 import { turned, type RevolveAxis, type Sweep } from './revolve';
-import { frameUv, type SketchFrame } from './sketchFrame';
+import { frameUv } from './planes';
 import { elementAt } from './sketchGeometry';
 
 export interface RevolveShown {
   sketch: SketchFeature;
-  frame: SketchFrame;
+  frame: PlaneFrame;
   axis: RevolveAxis;
   angleDeg: number;
   sweep: Sweep;

@@ -1,5 +1,5 @@
-import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, MachineProfile, PartDocument, PortEnd, Proposal, SketchFeature, Study } from './documents';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
+import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -123,6 +123,18 @@ function decisions(items: Decision[]): void {
     }
   }
 }
+function planeFeature(feature: PlaneFeature, planeIds: Set<string>, sketches: Map<string, SketchFeature>): void {
+  const { definition } = feature;
+  if (definition.kind === 'offset') {
+    if (definition.from.kind === 'plane' && !planeIds.has(definition.from.planeId)) fail('A plane is offset from a datum plane or an earlier plane.');
+    return;
+  }
+  for (const point of definition.points) {
+    if (point.kind === 'sketch-point' && !sketches.get(point.sketchId)?.points.some(item => item.id === point.pointId)) {
+      fail('A plane goes through a point of an earlier sketch.');
+    }
+  }
+}
 function part(doc: PartDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
@@ -132,15 +144,19 @@ function part(doc: PartDocument): void {
   const featureIds = unique(doc.features);
   const priorSketches = new Map<string, SketchFeature>(), usedSketches = new Set<string>();
   const made = new Set<string>(); // features that make faces, in history order
+  const copyable = new Set<string>(); // cuts, holes and patterns, which a pattern can copy
+  const planes = new Set(planeIds); // datum planes, then each plane feature as it is made
   let solid: PartDocument['features'][number] | null = null;
   for (const f of doc.features) {
     json(f.metadata);
     if (f.kind === 'sketch') {
-      sketch(f, planeIds);
+      sketch(f, planes);
       if (f.face && !made.has(f.face.featureId)) fail('A sketch is on a face that no earlier feature makes.');
       priorSketches.set(f.id, f);
       continue;
     }
+    if (featureFaces(f).some(face => !made.has(face.featureId))) fail('A feature refers to a face that no earlier feature makes.');
+    if (f.kind === 'plane') { planeFeature(f, planes, priorSketches); planes.add(f.id); continue; }
     if (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'cut') {
       const source = priorSketches.get(f.sketchId);
       if (!source) fail('A feature must depend on an earlier sketch.');
@@ -153,8 +169,12 @@ function part(doc: PartDocument): void {
     }
     if (isModifier(f)) {
       if (!solid || !isSwept(solid)) fail('Cut, hole, fillet and chamfer need an earlier extrusion or revolve.');
-      const faces = f.kind === 'hole' ? [f.face] : f.kind === 'cut' ? [] : f.edges.flatMap(edge => edge.faces);
-      if (faces.some(face => !made.has(face.featureId))) fail('A feature refers to a face that no earlier feature makes.');
+      if (f.kind === 'pattern') {
+        if (new Set(f.sources).size !== f.sources.length || f.sources.some(id => !copyable.has(id))) fail('A pattern copies earlier cuts, holes and patterns.');
+        const about = f.layout.kind === 'mirror' ? f.layout.about : null;
+        if (about?.kind === 'plane' && !planes.has(about.planeId)) fail('A mirror is about a datum plane, an earlier plane or a face.');
+      }
+      if (f.kind === 'cut' || f.kind === 'hole' || f.kind === 'pattern') copyable.add(f.id);
     } else if (f.kind === 'imported-primitive') {
       if (solid) fail('An imported primitive is a part’s only solid.');
       solid = f;
@@ -163,11 +183,12 @@ function part(doc: PartDocument): void {
       if (solid?.kind === 'imported-primitive') fail('An imported primitive cannot be added to.');
       solid ??= f;
     }
-    made.add(f.id);
+    // A cosmetic thread makes no face of its own.
+    if (f.kind !== 'thread') made.add(f.id);
   }
   proposals(doc.proposals);
   for (const change of doc.proposals.flatMap(item => item.changes)) {
-    if (change.collection === 'features' && change.after?.kind === 'sketch') sketch(change.after, planeIds);
+    if (change.collection === 'features' && change.after?.kind === 'sketch') sketch(change.after, planes);
     if (change.collection === 'ports' && change.after) frameAxes(change.after.frame);
   }
   if (doc.body === null) { if (solid) fail('Solid feature is missing its body identity.'); }

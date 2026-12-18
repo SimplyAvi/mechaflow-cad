@@ -127,7 +127,7 @@ describe('sketching on a face, adding bosses and revolving in the workspace', ()
     plate();
     await sketchOn('Top face');
     expect(screen.getByRole('heading', { name: 'Sketch on Top face' })).toBeInTheDocument();
-    expect(drawn().drawing).toEqual({ origin: [0, 0, 10], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] });
+    expect(drawn().frames![drawn().activePlane!]).toEqual({ origin: [0, 0, 10], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] });
     expect(shownSolid().ghost).toBe(true);
     circle(10, 15, 5);
     // Finishing offers each way to use the sketch, and none is forced.
@@ -172,7 +172,7 @@ describe('sketching on a face, adding bosses and revolving in the workspace', ()
     expect(picking()[1].faces).toEqual([`${front.featureId}/${front.face}`]);
     act(() => events().onPickFace(front, [20, 0, 5]));
     expect(screen.getByRole('heading', { name: 'Sketch on Front face' })).toBeInTheDocument();
-    expect(drawn().drawing).toEqual({ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0] });
+    expect(drawn().frames![drawn().activePlane!]).toEqual({ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0] });
   });
 
   it('starts on the face already selected', async () => {

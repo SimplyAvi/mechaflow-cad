@@ -8,8 +8,8 @@ import { faceKey } from '../kernel/references';
 import { excessText, sizeCheck } from '../print/printerFit';
 import { isMoldSetup, isPrintSetup, isSwept, type LimitSource, type MachineProfile, type ManufacturingSetup, type PartDocument } from './documents';
 import { createGeometry, type Vec3 } from './model';
-import { needsKernel, solidFeature, type Rebuilt } from './partSolid';
 import { profileEntities } from './sketchGeometry';
+import { needsKernel, solidFeature, type Rebuilt } from './partSolid';
 import { buildFit, draft, overhangs, sharpInsideCorners, thickestSection, thinnestWall, type Mesh } from './printChecks';
 import { isBuiltInProfile, isMetal, limitText, machineFor, materialName, moldRules, processes, type MoldRules } from './processRules';
 
@@ -88,7 +88,7 @@ export function roundHoles(part: PartDocument): { diameterMm: number; depthMm: n
     if (feature.kind !== 'extrude' && feature.kind !== 'cut') return [];
     const sketch = part.features.find(item => item.id === feature.sketchId);
     if (sketch?.kind !== 'sketch') return [];
-    const circles = sketch.entities.flatMap(entity => entity.kind === 'circle' ? [entity.radius * 2] : []);
+    const circles = profileEntities(sketch).flatMap(entity => entity.kind === 'circle' ? [entity.radius * 2] : []);
     const edges = profileEntities(sketch).length - circles.length;
     // A circle inside an outline is a hole through the extrusion, and an island in a cut.
     // With no edges the largest circle is the outline: the part itself, or the hole a cut makes.

@@ -8,7 +8,8 @@ import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, 
 import type { SketchPlane, Vec3 } from '../precision/model';
 import { extrudeSketch, featureName, putModifier, removeFeature, revolveSketch, setExtrusionDepth, sketchOf } from '../precision/partAuthoring';
 import { axisChoices } from '../precision/revolve';
-import { datumFrame, faceFrame, frameUv, sketchFrame } from '../precision/sketchFrame';
+import { datumFrame } from '../precision/model';
+import { frameUv, normalFrame, planeFramesOf } from '../precision/planes';
 import { measureDimension, withDimension } from '../precision/sketchConstraints';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch, type DrawTool } from '../precision/sketchDraft';
 import { loadSketchSolver } from '../precision/sketchSolver';
@@ -450,9 +451,8 @@ describe('more than one boss', () => {
     expect(names(solid)).toContain('cut-1/floor');
     expect(names(solid)).toContain('extrude-2/end');
     // What is worked out without the kernel is what the kernel found.
-    for (const id of ['post', 'lug', 'pocket']) {
-      expect(sketchFrame(part, part.features.find(item => item.id === id) as SketchFeature)).toEqual(solid.sketchFrames[id]);
-    }
+    const placed = planeFramesOf(part), built = evaluate(part).planes;
+    for (const id of ['post', 'lug', 'pocket']) expect(placed.get(id)).toEqual(built[id]);
   });
 
   it('keeps a sketch on a face where the face goes when an earlier depth changes', () => {
@@ -460,7 +460,7 @@ describe('more than one boss', () => {
     const taller = setExtrusionDepth(part, 'extrude', 25);
     const solid = solidOf(taller);
     expect(solid.bounds[1][2]).toBeCloseTo(33, 6);
-    expect(solid.sketchFrames.post.origin).toEqual([0, 0, 25]);
+    expect(evaluate(taller).planes.post.origin).toEqual([0, 0, 25]);
   });
 
   it('places a face sketch on a side wall where the kernel does', () => {
@@ -469,13 +469,13 @@ describe('more than one boss', () => {
     expect(walls).toHaveLength(4);
     for (const wall of walls) {
       // In the middle of the wall, in its own U and V.
-      const frame = faceFrame({ point: wall.center, normal: wall.normal! });
+      const frame = normalFrame(wall.normal!, wall.center);
       const [u, v] = frameUv(frame, wall.center).map(Math.round);
       const part = boss(sketched(base, wall.ref, [[u - 3, v - 2], [u + 3, v + 2]]), 4);
       const solid = solidOf(part);
       expect(solid.volumeMm3).toBeCloseTo(40 * 30 * 10 + 6 * 4 * 4, 6);
       const sketch = part.features.at(-2) as SketchFeature;
-      expect(sketchFrame(part, sketch)).toEqual(solid.sketchFrames[sketch.id]);
+      expect(planeFramesOf(part).get(sketch.id)).toEqual(evaluate(part).planes[sketch.id]);
       // Seen from outside, U runs right and V up, as on a datum plane.
       expect(cross(frame.u, frame.v)).toEqual(wall.normal);
     }

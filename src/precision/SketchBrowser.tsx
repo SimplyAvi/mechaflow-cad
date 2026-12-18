@@ -21,7 +21,7 @@ export function SketchBrowser({ modeling }: { modeling: Modeling }) {
   const sketch = draft?.sketch;
   if (!sketch) return <nav className="feature-tree sketch-browser" aria-label="Sketch elements">
     <h2>Geometry</h2>
-    <p className="tree-empty">{modeling.choosingFace ? 'Pick a datum plane or a flat face to start drawing.' : 'Pick a datum plane to start drawing.'}</p>
+    <p className="tree-empty">{modeling.choosingFace ? 'Pick a plane or a flat face to start drawing.' : 'Pick a plane to start drawing.'}</p>
   </nav>;
 
   const names = elementNames(sketch);

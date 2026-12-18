@@ -27,9 +27,9 @@ export const entityPoints = (entity: SketchEntity): string[] =>
 /** The points where an entity can join another. */
 export const entityEnds = (entity: SketchEntity): string[] => entity.kind === 'circle' ? [] : [entity.start, entity.end];
 
-/** A centerline: drawn to guide the sketch or to turn about, never part of the profile. */
-export const isConstruction = (entity: SketchEntity): boolean => entity.kind === 'line' && entity.construction === true;
-/** What a solid is built from: every curve but the construction lines. */
+/** A centerline or a guide circle: drawn to guide the sketch or to turn about, never part of the profile. */
+export const isConstruction = (entity: SketchEntity): boolean => entity.kind !== 'arc' && entity.construction === true;
+/** What a solid is built from: every curve but the construction ones. */
 export const profileEntities = (sketch: SketchFeature): SketchEntity[] => sketch.entities.filter(entity => !isConstruction(entity));
 
 export const radiusOf = (sketch: SketchFeature, entity: SketchEntity): number => {
@@ -61,7 +61,7 @@ export function joinedPoints(sketch: SketchFeature): (id: string) => string {
 export function profileOf(sketch: SketchFeature): ProfileOutline {
   const join = joinedPoints(sketch);
   const points = sketch.points.map(point => ({ id: point.id, uv: [...pointUv(sketch, point.id)] as [number, number] }));
-  const circles = sketch.entities.filter(entity => entity.kind === 'circle');
+  const circles = profileEntities(sketch).filter(entity => entity.kind === 'circle');
   const edges = profileEntities(sketch).filter(entity => entity.kind !== 'circle');
   if (!edges.length) return { points, entities: structuredClone(circles) };
   const rest = edges.map(entity => {
@@ -162,9 +162,11 @@ const entityNames = { line: 'Line', arc: 'Arc', circle: 'Circle' } as const;
 /** Stable, readable names for every selectable element, by id. */
 export function elementNames(sketch: SketchFeature): Map<string, string> {
   const names = new Map<string, string>([[ORIGIN, 'Origin']]);
-  const count = { line: 0, arc: 0, circle: 0, centerline: 0 };
+  const count = { line: 0, arc: 0, circle: 0 };
+  let centerlines = 0, guides = 0;
   for (const entity of sketch.entities) {
-    names.set(entity.id, isConstruction(entity) ? `Centerline ${++count.centerline}` : `${entityNames[entity.kind]} ${++count[entity.kind]}`);
+    names.set(entity.id, !isConstruction(entity) ? `${entityNames[entity.kind]} ${++count[entity.kind]}`
+      : entity.kind === 'line' ? `Centerline ${++centerlines}` : `Guide ${++guides}`);
   }
   for (const entity of sketch.entities) {
     if (entity.kind !== 'line' && !names.has(entity.center)) names.set(entity.center, `Center of ${names.get(entity.id)}`);

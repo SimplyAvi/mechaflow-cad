@@ -1,11 +1,11 @@
 import {
   AmbientLight, Box3, Matrix4, Plane, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
-  GridHelper, Group, HemisphereLight, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  GridHelper, Group, HemisphereLight, Line, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial, SphereGeometry,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { KernelSolid } from '../kernel/types';
+import type { KernelSolid, KernelThread } from '../kernel/types';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -18,7 +18,7 @@ import { centerOfMassMarker, connectorMarker, freedomMarker, graspPointMarker, j
 import type { LinkEnd, RelationView } from './relations';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
-import { animationProgress, createGeometry, displayPosition, type SketchPlane, type SolidPart, type Vec3 } from './model';
+import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
 import { LabelLayer } from './LabelLayer';
 import { StudyMarkLayer } from './StudyMarkLayer';
@@ -26,6 +26,7 @@ import type { StudyMark } from '../solver/studyMarks';
 import type { SketchLabel } from './sketchLabels';
 import { SketchScene, type SketchPresentation } from './SketchScene';
 import { bestSnap, outlineOf, placeTarget, targetAt, targetOfTriangle, targetsOfMesh, type Candidate, type LocalTarget, type Target } from './snap';
+import { threadLines } from './threads';
 import { solidTopology } from './topology';
 import { TopologyScene, type Highlight } from './TopologyScene';
 import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
@@ -36,6 +37,7 @@ const EDGE_PICK_PIXELS = 8;
 const HIGHLIGHT = '#e09a2b';
 /** The fill of the parts that move together with the one looked at. */
 const RELATED = '#9a83e6';
+const THREAD_LINE = '#17202b';
 /** How close, on screen, a dragged face or hole must come to another for them to snap. */
 const SNAP_PIXELS = 16;
 /** What marks a face or hole while mating: about to mate, under the pointer, or already chosen. */
@@ -99,7 +101,7 @@ const PROPOSED_FILL = '#4f9be8';
 const PROPOSED_EDGE = '#1459a6';
 
 export interface SceneEvents {
-  onPlanePick?: (plane: SketchPlane) => void;
+  onPlanePick?: (planeId: string) => void;
   onSketchPoint?: (uv: [number, number], tolerance: number) => void;
   /** The flat face under the pointer while a sketch's plane is being chosen. */
   onHoverFace?: (face: FaceReference | null) => void;
@@ -133,6 +135,16 @@ export interface SceneEvents {
   onContextMenu?: (id: string, at: Point) => boolean;
   /** `commit` is false when the drag was abandoned. */
   onDragEnd?: (commit: boolean) => void;
+}
+
+/** A cosmetic thread: a fine helix on its hole or shaft, and a dashed circle where it starts. */
+function threadObjects(mark: KernelThread, ghost: boolean): Line[] {
+  const { helix, circle } = threadLines(mark);
+  const line = (points: Vec3[], material: LineBasicMaterial) => new Line(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points.flat(), 3)), material);
+  const look = { color: THREAD_LINE, transparent: true, opacity: ghost ? 0.2 : 0.8 };
+  const ring = line(circle, new LineDashedMaterial({ ...look, dashSize: Math.max(0.4, mark.radiusMm / 5), gapSize: Math.max(0.3, mark.radiusMm / 7) }));
+  ring.computeLineDistances();
+  return [line(helix, new LineBasicMaterial(look)), ring];
 }
 
 /** Owns renderer resources and camera controls for one canvas. Parts and sketch
@@ -596,6 +608,9 @@ export class SceneController {
         : new LineBasicMaterial({ color: '#455465', transparent: true, opacity: 0.35 }));
       if (proposed) edges.computeLineDistances();
       mesh.add(edges);
+      const threads = part.feature.kind === 'mesh' && !proposed ? part.feature.solid.threads.flatMap(mark => threadObjects(mark, Boolean(part.ghost))) : [];
+      if (threads.length) mesh.add(...threads);
+      mesh.userData.threads = threads;
       this.meshes.push(mesh);
       this.solids.add(mesh);
     }
@@ -647,6 +662,7 @@ export class SceneController {
       // The outline stays over a result: it gives the unlit colors their shape, and under
       // an exaggerated shape it shows how far the part moved.
       edges.opacity = mesh === solved ? 0.8 : 0.35;
+      for (const line of mesh.userData.threads as Line[]) (line.material as LineBasicMaterial).opacity = faded ? 0.2 : 0.8;
     });
     if (!solved) {
       this.showMarks();
@@ -1023,7 +1039,9 @@ export class SceneController {
         this.events.onProbe?.(read && { ...point, ...read });
       }
       if (this.sketch.mode === 'pick-plane' && this.picking === 'face') {
-        const face = this.faceUnder(this.ray(point), (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height);
+        const ray = this.ray(point);
+        const under = this.faceUnder(ray, (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height);
+        const face = under && !this.sketch.ownPlaneBefore(ray, under.point) ? under : null;
         this.events.onHoverFace?.(face?.face ?? null);
         this.canvas.style.cursor = face ? 'pointer' : 'crosshair';
         return;
@@ -1100,7 +1118,7 @@ export class SceneController {
     // While a plane is chosen, a face of the solid is in front of the datum planes through it.
     if (this.sketch.mode === 'pick-plane' && this.picking === 'face') {
       const face = this.faceUnder(ray, mmPerPixel);
-      if (face) { this.events.onPickFace?.(face.face, face.point); return; }
+      if (face && !this.sketch.ownPlaneBefore(ray, face.point)) { this.events.onPickFace?.(face.face, face.point); return; }
     }
     if (this.sketch.pick(ray, mmPerPixel)) return;
     if (this.revolve.active) {
@@ -1243,9 +1261,11 @@ export class SceneController {
     for (const mesh of this.meshes) {
       mesh.geometry.dispose();
       (mesh.material as MeshStandardMaterial).dispose();
-      const edges = mesh.children[0] as LineSegments;
-      edges.geometry.dispose();
-      (edges.material as LineBasicMaterial).dispose();
+      // The outline, and any thread marks.
+      for (const child of mesh.children as Line[]) {
+        child.geometry?.dispose();
+        (child.material as LineBasicMaterial | undefined)?.dispose();
+      }
     }
     this.solids.clear();
     this.meshes = [];

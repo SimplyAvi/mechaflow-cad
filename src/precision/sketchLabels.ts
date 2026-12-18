@@ -1,10 +1,10 @@
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import type { SketchDimension, SketchFeature } from './documents';
-import type { Vec3 } from './model';
+import type { PlaneFrame, SketchPlane, Vec3 } from './model';
 import type { UV } from './profile';
 import { arcAngles, entityOf, pointUv, radiusOf } from './sketchGeometry';
-import { framePoint, type SketchFrame } from './sketchFrame';
+import { planePoint } from './SketchScene';
 import type { DefinitionState, SketchAnalysis } from './sketchSolver';
 
 /** A dimension value placed beside the geometry it drives. */
@@ -64,7 +64,7 @@ function place(sketch: SketchFeature, dimension: SketchDimension, middle: UV): {
   return { at: [corner[0] + u * reach, corner[1] + v * reach], offset: [0, 0] };
 }
 
-export function sketchLabels(frame: SketchFrame, sketch: SketchFeature, units: AuthoringUnit, analysis: SketchAnalysis | null): SketchLabel[] {
+export function sketchLabels(plane: SketchPlane | PlaneFrame, sketch: SketchFeature, units: AuthoringUnit, analysis: SketchAnalysis | null): SketchLabel[] {
   const points = sketch.points.map(point => point.uv);
   const middle: UV = points.length
     ? [points.reduce((sum, p) => sum + p[0], 0) / points.length, points.reduce((sum, p) => sum + p[1], 0) / points.length]
@@ -75,7 +75,7 @@ export function sketchLabels(frame: SketchFrame, sketch: SketchFeature, units: A
     return {
       id: dimension.id,
       text: dimensionText(dimension, units),
-      anchor: framePoint(frame, at),
+      anchor: planePoint(plane, at[0], at[1]).toArray(),
       offset,
       state: over.has(dimension.id) ? 'over' : 'full',
     };

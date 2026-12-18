@@ -3,7 +3,7 @@
  * worked out from its dimensions; a kernel solid's are the B-rep's own. */
 import { edgeKey, faceKey } from '../kernel/references';
 import type { KernelSolid } from '../kernel/types';
-import { planeFrames, sectionAreaMm2, sectionCorners, type SolidFeature, type StackSection, type Vec3 } from './model';
+import { frameOf, planeFrames, sectionAreaMm2, sectionCorners, type SolidFeature, type StackSection, type Vec3 } from './model';
 import { closedProfile, type ProfileOutline, type UV } from './profile';
 import { edgeNames, faceLabels, type FeatureHistory } from './topologyLabels';
 
@@ -166,9 +166,9 @@ function curves(profile: ProfileOutline): Curve[] {
 }
 
 function profileTopology(feature: Extract<SolidFeature, { kind: 'profile-extrusion' }>): Topology {
-  const { u, v, n } = planeFrames[feature.plane], depth = feature.depthMm;
+  const { origin, u, v, n } = frameOf(feature.plane), depth = feature.depthMm;
   const sides = curves(feature.profile), area = closedProfile(feature.profile).areaMm2;
-  const local = ([a, b]: UV, w: number) => [0, 1, 2].map(i => u[i] * a + v[i] * b + n[i] * w) as unknown as Vec3;
+  const local = ([a, b]: UV, w: number) => [0, 1, 2].map(i => origin[i] + u[i] * a + v[i] * b + n[i] * w) as unknown as Vec3;
   const lines = feature.profile.entities.map(edge => edge.kind === 'line');
   const edges: EdgeInfo[] = [];
   const edge = (lengthMm: number, points: Vec3[]) => edges.push({ key: `edge-${edges.length}`, label: `Edge ${edges.length + 1}`, lengthMm, points });
@@ -185,7 +185,7 @@ function profileTopology(feature: Extract<SolidFeature, { kind: 'profile-extrusi
     faceAt: (point, normal) => {
       const facing = dot(normal, n);
       if (Math.abs(facing) > 0.9) return facing > 0 ? 'face-end' : 'face-start';
-      const at: UV = [dot(point, u), dot(point, v)];
+      const at: UV = [dot(point, u) - dot(origin, u), dot(point, v) - dot(origin, v)];
       const distances = sides.map(side => side.distance(at));
       return `face-side-${distances.indexOf(Math.min(...distances))}`;
     },

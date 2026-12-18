@@ -41,10 +41,10 @@ describe('sizing a part without the kernel', () => {
     ];
     part.body = { id: 'body', featureId: 'r', color: '#888888' };
     expect(sweptExtent(part, part.features[1] as SweptFeature)).toBeNull();
-    // The sketch's points on XY: the rectangle and the centerline's ends, from (-5, -2) to (15, 6).
+    // The profile on XY, from (0, -2) to (10, 6). The centerline is construction, so its ends do not count.
     const extent = partExtent(part)!;
-    expect(extent.min).toEqual([-5, -2, 0]);
-    expect(extent.max).toEqual([15, 6, 0]);
+    expect(extent.min).toEqual([0, -2, 0]);
+    expect(extent.max).toEqual([10, 6, 0]);
   });
 
   it('keeps the first extrusion\'s holes when a later boss can no longer be swept', () => {

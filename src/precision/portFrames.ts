@@ -3,15 +3,17 @@
  * here: an extrusion's caps and straight walls are known from its sketch. */
 import { faceAxes, fromFaceUV } from '../kernel/references';
 import type { KernelFace } from '../kernel/types';
-import type { Frame, PartDocument, Port } from './documents';
+import type { FaceReference, Frame, PartDocument, Port } from './documents';
 import type { Vec3 } from './model';
-import { facePlane } from './sketchFrame';
-
-export { facePlane };
+import { facePlane as placedFacePlane, planeFramesOf } from './planes';
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const tidy = (value: number) => Math.round(value * 1e9) / 1e9 || 0;
 const tidyVec = (value: Vec3): Vec3 => [tidy(value[0]), tidy(value[1]), tidy(value[2])];
+export interface FacePlane { point: Vec3; normal: Vec3 }
+
+/** The plane of an extrusion's cap or straight wall, with its outward normal. */
+export const facePlane = (part: PartDocument, face: FaceReference): FacePlane | null => placedFacePlane(part, face, planeFramesOf(part));
 
 /** The port's frame in part coordinates, or null while it has not been placed. */
 export function portFrame(part: PartDocument, port: Port): Frame | null {
