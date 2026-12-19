@@ -1125,6 +1125,38 @@ describe('a recess cut by hand around a hole drawn in the sketch', () => {
   });
 });
 
+describe('a plate made thicker than it was when its screw was placed', () => {
+  /** A 10 mm plate with a Ø5.5 hole, drawn in its outline or cut through it. */
+  const plate = (name: string, made: 'circle' | 'cut') => {
+    const part = outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 10), base = sketchOf(part)!;
+    const circled = (sketch: typeof base) => addPoint(addPoint(newDraft(sketch), [10, 10], 'circle'), [12.75, 10], 'circle').sketch;
+    if (made === 'circle') return finishSketch(part, circled(base));
+    const sketched = finishSketch(part, circled(newSketch(base.planeId!)));
+    return add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+  };
+
+  it.each([['nut', 'circle'], ['nut', 'cut'], ['head', 'circle'], ['head', 'cut']] as const)('fails with its %s left inside around a hole made as a %s, and a change of size brings it out', (held, made) => {
+    // The lower plate is turned over, so it grows down as the upper one grows up.
+    const parts = [plate('Base', made), plate('Top', made)], name = held === 'nut' ? 'Base' : 'Top';
+    const assembly: AssemblyDocument = {
+      ...newAssembly('Stack'), parts,
+      instances: [{ ...place(parts[0], 'base', true), rotationRad: [Math.PI, 0, 0], positionMm: [0, 20, 10] }, { ...place(parts[1], 'top'), positionMm: [0, 0, 10] }],
+    };
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const thick: AssemblyDocument = {
+      ...placed, parts: placed.parts.map(part => part.name !== name ? part : { ...part, features: part.features.map(feature => feature.kind === 'extrude' ? { ...feature, depthMm: 15 } : feature) }),
+    };
+    expect(row(thick, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining(`5 mm inside ${name}`) });
+    const changed = acceptAll(proposeThreadChange(thick, [jointOf(thick).id], 'M6', sharedView, rebuilt)), joint = jointOf(changed);
+    // The faces are now at -5 and 20, or 0 and 25. The M6 nut is 5.2 mm high (ISO 4032), its washer 1.6 mm thick (ISO 7089).
+    expect(joint.nuts[0].instance.positionMm[2]).toBeCloseTo(held === 'nut' ? -10.2 : -5.2, 6);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(held === 'nut' ? 21.6 : 26.6, 6);
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(31.8);
+    expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
 describe('a hole with a seat at each end', () => {
   it.each([['from the top', 0], ['turned over', Math.PI]] as const)('takes a countersunk screw flush %s', (_, turn) => {
     const made = stacked(M5, SUNK, [10], 10), assembly = swapped(made, [made.parts[0], mirrored(made.parts[1])]);
