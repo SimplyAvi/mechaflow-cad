@@ -1,7 +1,7 @@
 /* Where a keyway or a ring groove sits on a round face: which end it is measured from and which way
  * round the axis it looks. The kernel cuts from this and the view previews from it, so they agree. */
 import { faceKey, unsplit } from '../kernel/references';
-import type { KernelCylinder, KernelFace, KernelSolid } from '../kernel/types';
+import type { KernelCylinder, KernelFace, KernelSolid, Span } from '../kernel/types';
 import type { FaceReference, PartDocument } from './documents';
 import type { Vec3 } from './model';
 
@@ -28,7 +28,8 @@ export const joinCylinders = (pieces: KernelCylinder[]): KernelCylinder =>
 /** The name a round surface goes by, whichever piece of it was picked. */
 export const surfaceRef = (ref: FaceReference): FaceReference => ({ featureId: ref.featureId, face: unsplit(ref.face) });
 
-export interface RoundSurface { key: string; ref: FaceReference; cylinder: KernelCylinder; face: KernelFace }
+/** A round surface whole, and the pieces it is in. */
+export interface RoundSurface { key: string; ref: FaceReference; cylinder: KernelCylinder; pieces: KernelCylinder[]; face: KernelFace }
 
 /** Every round shaft and bore of the solid, once each, in the order of its faces. The walls of a keyway or
  * a groove are not offered. */
@@ -40,7 +41,10 @@ export function roundSurfaces(solid: KernelSolid, part: Pick<PartDocument, 'feat
     const key = faceKey(surfaceRef(face.ref));
     found.set(key, [...found.get(key) ?? [], face]);
   }
-  return [...found].map(([key, faces]) => ({ key, ref: surfaceRef(faces[0].ref), face: faces[0], cylinder: joinCylinders(faces.map(face => face.cylinder!)) }));
+  return [...found].map(([key, faces]) => {
+    const pieces = faces.map(face => face.cylinder!);
+    return { key, ref: surfaceRef(faces[0].ref), face: faces[0], cylinder: joinCylinders(pieces), pieces };
+  });
 }
 
 /** The axis, ends and facing of a round face. As for a thread, a position is measured from the end toward
@@ -59,6 +63,23 @@ export function shaftFrame(cylinder: KernelCylinder, fromFarEnd = false, angleDe
   const along: Vec3 = fromFarEnd ? axis : [-axis[0] || 0, -axis[1] || 0, -axis[2] || 0];
   return { start, along, lengthMm: toMm - fromMm, radiusMm, out, side: cross(axis, out) };
 }
+
+/** Stretches in order, those that meet or overlap as one. */
+export function joinSpans(spans: Span[]): Span[] {
+  const joined: Span[] = [];
+  for (const span of [...spans].sort((a, b) => a.fromMm - b.fromMm)) {
+    const last = joined.at(-1);
+    if (last && span.fromMm <= last.toMm + 1e-6) last.toMm = Math.max(last.toMm, span.toMm);
+    else joined.push({ ...span });
+  }
+  return joined;
+}
+
+/** Where the pieces of a round surface are along its frame. */
+export const materialAlong = ({ start, along }: ShaftFrame, pieces: KernelCylinder[]): Span[] => joinSpans(pieces.map(piece => {
+  const [a, b] = [piece.fromMm, piece.toMm].map(mm => dot(add(add(piece.point, start, -1), piece.direction, mm), along));
+  return { fromMm: Math.min(a, b), toMm: Math.max(a, b) };
+}));
 
 /** A point `alongMm` from the end, `sideMm` across and `outMm` from the axis. */
 export const shaftPoint = ({ start, along, side, out }: ShaftFrame, alongMm: number, sideMm: number, outMm: number): Vec3 =>

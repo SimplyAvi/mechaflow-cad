@@ -3,6 +3,7 @@
  * section, keyseat depths, groove and published load capacities all come from the cited table that the
  * screws are in. See docs/shafts.md. */
 import data from '../../data/standard-components.seed.json';
+import type { Span } from '../kernel/types';
 import type { KeyReference, KeySteel, KeyStandard } from '../precision/documents';
 
 const INCH_MM = 25.4;
@@ -82,9 +83,15 @@ const diameterRange = (standard: KeyStandard): string => {
 export const keyProblem = (standard: KeyStandard, diameterMm: number): string | null => keySeat(standard, diameterMm)
   ? null : `${keyStandardNames[standard]} has no key for a ${across(diameterMm)} diameter: its keys are for ${diameterRange(standard)}.`;
 
-/** The key's length that carries load: rounded ends do not, nor does what runs past the surface it is in. */
-export const bearingLengthMm = ({ form, lengthMm }: Pick<KeyReference, 'form' | 'lengthMm'>, widthMm: number, surfaceLengthMm: number): number =>
-  Math.min(surfaceLengthMm, Math.max(0, form === 'A' ? lengthMm - widthMm : lengthMm));
+/** Where a key lies: on a shaft it starts `atMm` along `material`, the stretches the round surface is in. */
+export interface KeyPlace { internal: boolean; atMm: number; material: Span[] }
+/** The key's length that carries load: its straight part, where it lies on material. A bore does not say where
+ * along it the key sits, so there it is taken to sit where the most of it bears. */
+export function bearingLengthMm({ form, lengthMm }: Pick<KeyReference, 'form' | 'lengthMm'>, widthMm: number, { internal, atMm, material }: KeyPlace): number {
+  const end = form === 'A' ? widthMm / 2 : 0, straight = Math.max(0, lengthMm - 2 * end);
+  const from = (start: number) => material.reduce((sum, span) => sum + Math.max(0, Math.min(span.toMm, start + straight) - Math.max(span.fromMm, start)), 0);
+  return internal ? Math.max(0, ...material.flatMap(span => [from(span.fromMm), from(span.toMm - straight)])) : from(atMm + end);
+}
 
 export const keySteels = data.keySteels as unknown as Record<KeySteel, { label: string; sourceId: string; yieldByThicknessMm: number[][] }>;
 export const keySteelIds = Object.keys(data.keySteels) as KeySteel[];

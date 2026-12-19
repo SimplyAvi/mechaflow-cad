@@ -9,9 +9,9 @@ import type {
   RevolveFeature, RingCheck, RingGrooveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
 import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
-import { keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
+import { bearingLengthMm, keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
 import type { PlaneFrame, Vec3 } from './model';
-import { roundSurfaces, surfaceRef } from './shaftSeat';
+import { materialAlong, roundSurfaces, shaftFrame, surfaceRef, type RoundSurface } from './shaftSeat';
 import { featureName, openSketch } from './partAuthoring';
 import { partMiddle } from './partSolid';
 import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
@@ -377,8 +377,8 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
     // A surface an earlier groove split is picked whole.
     const surfaces = solid ? roundSurfaces(solid, part) : [];
     const whole = surfaces.find(item => item.key === faceKey(surfaceRef(face.ref)));
-    const ref = surfaceRef(face.ref), cylinder = whole?.cylinder ?? face.cylinder;
-    if (!face.cylinder) return { problem: draft.kind === 'keyway' ? 'A keyway goes in a round shaft or bore.' : 'A ring groove goes round a shaft.' };
+    const ref = surfaceRef(face.ref), surface = whole ?? (face.cylinder && { cylinder: face.cylinder, pieces: [face.cylinder] });
+    if (!face.cylinder || !surface) return { problem: draft.kind === 'keyway' ? 'A keyway goes in a round shaft or bore.' : 'A ring groove goes round a shaft.' };
     if (draft.kind === 'ring-groove') {
       if (face.cylinder.internal) return { problem: 'This groove goes round a shaft. Rings for bores are not in the table.' };
       // Blank, or still the margin of the shaft picked before: the standard's least for this one.
@@ -387,7 +387,7 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
       const margin = ringSize(face.cylinder.radiusMm * 2)?.edgeMarginMm;
       return { draft: { ...draft, face: ref, at: untouched && margin !== undefined ? lengthFieldText(margin, units) : draft.at } };
     }
-    return { draft: withKeyLength({ ...draft, face: ref, bore: cylinder!.internal }, cylinder!, units) };
+    return { draft: withKeyLength({ ...draft, face: ref, bore: surface.cylinder.internal }, surface, units) };
   }
   if (draft.kind !== 'pattern') return { draft };
   if (draft.aim === 'around') {
@@ -401,9 +401,9 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
   return { draft: { ...draft, sources: draft.sources.includes(source.id) ? draft.sources.filter(item => item !== source.id) : [...draft.sources, source.id] } };
 }
 
-/** A key length to start from: the longest the standard makes that fits the surface and is no more
- * than one and a half diameters, kept when the one typed already fits. */
-export function withKeyLength(draft: Extract<FeatureDraft, { kind: 'keyway' }>, cylinder: NonNullable<KernelFace['cylinder']>, units: AuthoringUnit): Extract<FeatureDraft, { kind: 'keyway' }> {
+/** A key length to start from: of those the standard makes that fit the surface and are no more than one and
+ * a half diameters, the shortest that bears on as much of it as any. The length is kept when the one typed already fits. */
+export function withKeyLength(draft: Extract<FeatureDraft, { kind: 'keyway' }>, { cylinder, pieces }: Pick<RoundSurface, 'cylinder' | 'pieces'>, units: AuthoringUnit): Extract<FeatureDraft, { kind: 'keyway' }> {
   const diameterMm = cylinder.radiusMm * 2, seat = keySeat(draft.keyStandard, diameterMm);
   if (!seat) return draft;
   const at = typedLength(draft.at, units), room = cylinder.toMm - cylinder.fromMm - (!cylinder.internal && at > 0 ? at : 0);
@@ -412,7 +412,10 @@ export function withKeyLength(draft: Extract<FeatureDraft, { kind: 'keyway' }>, 
   if (typed > 0 && (cylinder.internal || fits(typed))) return draft;
   const most = Math.min(room, diameterMm * 1.5);
   // Inch keys are cut from stock: an eighth of an inch at a time.
-  const length = seat.lengthsMm ? seat.lengthsMm.filter(item => item <= most + 1e-6).at(-1) ?? seat.lengthsMm[0] : Math.max(1, Math.floor(most / 3.175 + 1e-6)) * 3.175;
+  const offered = seat.lengthsMm?.filter(item => item <= most + 1e-6) ?? Array.from({ length: Math.floor(most / 3.175 + 1e-6) }, (_, i) => (i + 1) * 3.175);
+  const place = { internal: cylinder.internal, atMm: at > 0 ? at : 0, material: materialAlong(shaftFrame(cylinder, draft.fromFarEnd), pieces) };
+  const bears = (lengthMm: number) => bearingLengthMm({ form: draft.form, lengthMm }, seat.widthMm, place);
+  const length = offered.reduce((best, item) => bears(item) > bears(best) + 1e-6 ? item : best, offered[0] ?? seat.lengthsMm?.[0] ?? 3.175);
   return { ...draft, length: lengthFieldText(length, units) };
 }
 

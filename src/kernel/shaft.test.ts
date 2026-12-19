@@ -2,7 +2,10 @@
 /* Keyways and ring grooves against the real OpenCascade build: what they remove, worked by hand. */
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { runChecks } from '../checks/run';
+import { METRIC } from '../units/units';
 import { billOfMaterials, bomCsv } from '../library/bom';
+import { sharedView } from '../library/view';
 import { buildReport, toMarkdown } from '../report/rationale';
 import { buyGroups } from '../sourcing/soldAt';
 import { insertPart, newAssembly, newPart, type FaceReference, type ModifierFeature, type PartDocument, type SketchFeature } from '../precision/documents';
@@ -11,7 +14,8 @@ import { draftOf, featureFrom, pickedFace, type FeatureDraft } from '../precisio
 import { extrudeSketch, newShaftPart, putModifier, sketchOf } from '../precision/partAuthoring';
 import { roundSurfaces } from '../precision/shaftSeat';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import { geometryOf } from '../test/drawingParts';
+import { add, extruded, geometryOf } from '../test/drawingParts';
+import { toFaceUV } from './references';
 import { evaluatePart } from './evaluate';
 import { kernelPart, type KernelSolid } from './types';
 
@@ -55,7 +59,7 @@ describe('keyways', () => {
     const removed = solidOf(shaft).volumeMm3 - solid.volumeMm3;
     // 6 wide, floor 3.5 below the top of a 20 mm shaft, 25 long.
     expect(removed).toBeCloseTo((half(10, 6) - 6.5 * 6) * 25, 2);
-    expect(solid.seats).toEqual([{ featureId: 'seat', diameterMm: 20, surfaceLengthMm: expect.closeTo(100, 6), internal: false, faceKey: expect.any(String) }]);
+    expect(solid.seats).toEqual([{ featureId: 'seat', diameterMm: 20, material: [{ fromMm: expect.closeTo(0, 6), toMm: expect.closeTo(100, 6) }], internal: false, faceKey: expect.any(String) }]);
     // The floor faces up, between 20 and 45 mm in from the end at x = 100.
     const floor = solid.faces.find(face => face.ref.featureId === 'seat' && face.normal && face.normal[2] > 0.99)!;
     expect(floor.center[0]).toBeCloseTo(67.5, 6);
@@ -106,7 +110,7 @@ describe('keyways', () => {
     const solid = solidOf(hub);
     // Floor 2.8 beyond the bore, the whole 15 mm of it.
     expect(solidOf(bored).volumeMm3 - solid.volumeMm3).toBeCloseTo((12.8 * 6 - half(10, 6)) * 15, 2);
-    expect(solid.seats![0]).toMatchObject({ internal: true, diameterMm: 20, surfaceLengthMm: expect.closeTo(15, 6) });
+    expect(solid.seats![0]).toMatchObject({ internal: true, diameterMm: 20, material: [{ fromMm: expect.closeTo(0, 6), toMm: expect.closeTo(15, 6) }] });
     expect(openDocument(saveDocument(hub)).document).toEqual(hub);
   });
 });
@@ -137,6 +141,67 @@ describe('retaining ring grooves', () => {
     const shaft = newShaftPart('Shaft');
     expect(evaluate(groove(resized(shaft, 23))).failure?.message).toBe('DIN 471 has no ring for a 23 mm shaft in this table. The nearest sizes are 22 mm and 24 mm.');
     expect(evaluate(groove(shaft, { atMm: 99.5 })).failure?.message).toContain('The groove ends 100.8 mm');
+  });
+});
+
+describe('a round surface with a gap in it', () => {
+  const entry = (part: PartDocument) => runChecks({
+    document: part, units: METRIC, library: sharedView, rebuilt: item => ({ solid: solidOf(item), revision: 'one' }),
+    safetyFactor: { value: 1, basis: 'set' }, stated: new Map(), facesOf: () => ({ faces: [], solid: null, known: { building: true } }),
+    solvedRun: () => undefined, parts: [{ part, instanceId: null }], partChecks: new Map(), unchosen: 0,
+  }).checks.find(check => check.id.startsWith('shaft-loads:') && check.id.endsWith(':seat') || check.id.endsWith(':second'));
+  const row = (part: PartDocument, name: string) => entry(part)!.figures!.rows.find(item => item.name === name)!;
+  const bored = (part: PartDocument) => {
+    const face = solidOf(part).faces.filter(item => item.normal && item.normal[0] > 0.99).sort((a, b) => b.center[0] - a.center[0])[0];
+    return add(part, 'hole', { id: 'bore', face: face.ref, at: toFaceUV([50, face.center[1], 40], face.normal!), diameterMm: 20, depthMm: null });
+  };
+  // Two ears 10 mm thick, 30 mm apart, one 20 mm bore through both.
+  const ears = () => bored(extruded('Hinge', { loop: [[0, 0], [50, 0], [50, 60], [40, 60], [40, 20], [10, 20], [10, 60], [0, 60]] }, 40, 'XZ'));
+  const bore: FaceReference = { featureId: 'bore', face: 'wall' };
+  const hubKey = (part: PartDocument, lengthMm: number) => keyway(part, { face: bore, bore: true, atMm: 0, check: { torqueNm: 150, strengthMpa: 250 } }, { lengthMm });
+
+  it('judges a key through two ears over the ears', () => {
+    // 2.5 mm of key on 20 mm of ear at 250 MPa and a 10 mm radius: 125 N·m. Over the whole 50 mm it would be 312.5.
+    const hinge = hubKey(ears(), 50);
+    expect(entry(hinge)).toMatchObject({ state: 'fail' });
+    expect(row(hinge, 'Hub keyseat bearing').share).toBeCloseTo(150 / 125, 6);
+    // 25 mm of key cannot reach both ears: 62.5 N·m on one.
+    expect(row(hubKey(ears(), 25), 'Hub keyseat bearing').share).toBeCloseTo(150 / 62.5, 6);
+  });
+
+  it('judges it the same when the gap is cut after the keyway', () => {
+    const block = hubKey(bored(extruded('Hinge', { rectangle: [50, 60] }, 40, 'XZ')), 50);
+    const corners = [[10, 20], [40, 60]] as [number, number][];
+    const sketched = finishSketch(block, corners.reduce((draft, uv) => addPoint(draft, uv, 'rectangle'), newDraft(newSketch(block.datumPlanes.find(item => item.plane === 'XZ')!.id))).sketch);
+    const slotted = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+    expect(row(block, 'Hub keyseat bearing').share).toBeCloseTo(150 / 312.5, 6);
+    expect(row(slotted, 'Hub keyseat bearing').share).toBeCloseTo(150 / 125, 6);
+  });
+
+  it('starts a key no longer than one ear can use', () => {
+    const part = ears(), solid = solidOf(part), face = solid.faces.find(item => item.ref.featureId === 'bore' && item.cylinder)!;
+    const picked = pickedFace(draftOf('keyway', part, undefined, 'mm'), part, solid, face, 'mm');
+    // 10 mm straight and two 3 mm rounded ends.
+    expect(picked).toMatchObject({ draft: { bore: true, length: '16' } });
+  });
+
+  it('leaves the width of a ring groove out of the key that crosses it', () => {
+    const check = { torqueNm: 100 }, shaft = newShaftPart('Shaft'), face = surfaceOf(shaft);
+    // 25 mm of square key from 20, less the 1.3 mm groove at 30: 23.7 mm in shear at 0.577 of 565 MPa.
+    const limit = 0.577 * 565 * 6 * 23.7 * 10 / 1000;
+    expect(row(keyway(groove(shaft, { atMm: 30 }), { face, check }), 'Key shear').share).toBeCloseTo(100 / limit, 6);
+    expect(row(groove(keyway(shaft, { face, check }), { face, atMm: 30 }), 'Key shear').share).toBeCloseTo(100 / limit, 6);
+  });
+
+  it('asks for the edge margin beside an earlier groove too', () => {
+    const second = (atMm: number) => {
+      const shaft = groove(newShaftPart('Shaft'), { atMm: 10 });
+      return entry(groove(shaft, { id: 'second', face: surfaceOf(shaft), atMm }));
+    };
+    // The first ends at 11.3. DIN 471 asks for 1.5 mm on a 20 mm shaft: 12 leaves 0.7, 12.8 leaves it all.
+    expect(second(12)).toMatchObject({ state: 'fail', why: expect.stringContaining('0.7 mm from the next gap') });
+    expect(second(7.5)).toMatchObject({ state: 'fail', why: expect.stringContaining('1.2 mm from the next gap') });
+    expect(second(12.8)).toBeUndefined();
   });
 });
 

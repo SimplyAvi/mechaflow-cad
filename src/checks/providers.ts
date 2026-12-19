@@ -491,8 +491,8 @@ const shaftLoads: CheckProvider = {
       const what = feature.kind === 'keyway' ? 'key' : 'retaining ring';
       if (!seat) return stated ? [{ ...base, title: `${part.name}, ${feature.name}: ${what}`, state: 'not-checked', why: `The ${feature.name.toLowerCase()} is not built, so its ${what} is not judged.` }] : [];
       const judged = feature.kind === 'keyway'
-        ? feature.check && judgeKey({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, surfaceLengthMm: seat.surfaceLengthMm, internal: seat.internal, reference: feature.standard, check: feature.check, own: partYield(part) })
-        : judgeRing({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, surfaceLengthMm: seat.surfaceLengthMm, atMm: feature.atMm, check: feature.check, own: partYield(part) });
+        ? feature.check && judgeKey({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, internal: seat.internal, reference: feature.standard, check: feature.check, own: partYield(part) })
+        : judgeRing({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, check: feature.check, own: partYield(part) });
       if (!judged) return [];
       const name = feature.kind === 'keyway' ? keyName(feature.standard, keySeat(feature.standard.standard, seat.diameterMm)) : ringName(seat.diameterMm);
       // A groove that is only too near the end was not judged against a factor.

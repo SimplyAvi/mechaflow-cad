@@ -37,7 +37,7 @@ describe('parallel keys', () => {
   const reference = { component: 'key', standard: 'din6885', form: 'A', lengthMm: 25, grade: 'C45+C' } as const;
   const own = { mpa: 250, from: 'Low-carbon steel' };
   const key = (check: Parameters<typeof judgeKey>[0]['check'], part: typeof own | null = own, factor = 2) =>
-    judgeKey({ units, factor, diameterMm: 20, surfaceLengthMm: 100, internal: false, reference, check, own: part ?? undefined })!;
+    judgeKey({ units, factor, diameterMm: 20, material: [{ fromMm: 0, toMm: 100 }], atMm: 20, internal: false, reference, check, own: part ?? undefined })!;
 
   it('judges shear and the bearing on both keyseats as torques', () => {
     const result = key({ torqueNm: 40, matingStrengthMpa: 250 });
@@ -67,8 +67,8 @@ describe('parallel keys', () => {
 
 describe('a key longer than its hub', () => {
   it('carries load over the hub only', () => {
-    const judged = (surfaceLengthMm: number) => judgeKey({
-      units, factor: 1, diameterMm: 20, surfaceLengthMm, internal: true, own: { mpa: 250, from: 'Low-carbon steel' }, check: { torqueNm: 150 },
+    const judged = (hubMm: number) => judgeKey({
+      units, factor: 1, diameterMm: 20, material: [{ fromMm: 0, toMm: hubMm }], atMm: 0, internal: true, own: { mpa: 250, from: 'Low-carbon steel' }, check: { torqueNm: 150 },
       reference: { component: 'key', standard: 'din6885', form: 'B', lengthMm: 100, grade: 'C45+C' },
     })!;
     // 2.5 mm of key on a 15 mm hub at 250 MPa and a 10 mm radius: 93.75 N·m. On 100 mm it is 625.
@@ -92,7 +92,7 @@ describe('retaining rings', () => {
   });
 
   const ring = (axialN: number, more: Partial<Parameters<typeof judgeRing>[0]> = {}, abutment: 'sharp' | 'chamfered' = 'sharp') =>
-    judgeRing({ units, factor: 2, diameterMm: 20, surfaceLengthMm: 100, atMm: 1.5, check: { axialN, abutment }, own: { mpa: 250, from: 'Low-carbon steel' }, ...more });
+    judgeRing({ units, factor: 2, diameterMm: 20, material: [{ fromMm: 0, toMm: 100 }], atMm: 1.5, check: { axialN, abutment }, own: { mpa: 250, from: 'Low-carbon steel' }, ...more });
 
   it('scales the groove to the shaft it is cut in and takes the chamfered figure for a chamfer', () => {
     const sharp = ring(2000)!;
@@ -103,8 +103,8 @@ describe('retaining rings', () => {
 
   it('fails a groove too near the end, whether or not a load is stated', () => {
     expect(ring(100, { atMm: 1 })).toMatchObject({ state: 'fail', why: expect.stringContaining('DIN 471 asks for at least') });
-    expect(judgeRing({ units, factor: 2, diameterMm: 20, surfaceLengthMm: 100, atMm: 1, check: undefined, own: undefined })).toMatchObject({ state: 'fail' });
-    expect(judgeRing({ units, factor: 2, diameterMm: 20, surfaceLengthMm: 100, atMm: 1.5, check: undefined, own: undefined })).toBeUndefined();
+    expect(judgeRing({ units, factor: 2, diameterMm: 20, material: [{ fromMm: 0, toMm: 100 }], atMm: 1, check: undefined, own: undefined })).toMatchObject({ state: 'fail' });
+    expect(judgeRing({ units, factor: 2, diameterMm: 20, material: [{ fromMm: 0, toMm: 100 }], atMm: 1.5, check: undefined, own: undefined })).toBeUndefined();
     // 98 along a 100 mm shaft, a 1.3 mm groove leaves 0.7 mm at the far end; at 97.2 it leaves the 1.5 asked for.
     expect(ring(100, { atMm: 98 })).toMatchObject({ state: 'fail', why: expect.stringContaining('0.7 mm') });
     expect(ring(100, { atMm: 97.2 })).toMatchObject({ state: 'pass' });

@@ -35,12 +35,15 @@ export interface KernelCylinder {
   /** A hole's wall, rather than a shaft's surface. */
   internal: boolean;
 }
+/** A stretch along an axis. */
+export interface Span { fromMm: number; toMm: number }
 /** A keyway or ring groove that was cut, with the round surface it is in. */
 export interface KernelSeat {
   featureId: string;
   diameterMm: number;
-  /** The whole length of that surface along its axis. */
-  surfaceLengthMm: number;
+  /** Where that surface is, from the end the cut is measured from: one stretch, or more where it is interrupted.
+   * A keyway's is of the finished solid, a groove's of the solid it was cut in. */
+  material: Span[];
   /** In a bore rather than on a shaft. */
   internal: boolean;
   /** The round face it is in. */

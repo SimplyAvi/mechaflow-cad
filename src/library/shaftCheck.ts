@@ -4,11 +4,13 @@
  * against the standard's figure. Fatigue, shock and the shaft's own strength in torsion and bending are
  * not counted. See docs/shafts.md. */
 import type { CheckEntry, CheckFigure } from '../checks/types';
+import type { Span } from '../kernel/types';
 import type { KeyCheck, KeyReference, PartDocument, RingCheck } from '../precision/documents';
 import { materialOptions } from '../precision/massProperties';
 import { printMaterial } from '../precision/printing';
+import { joinSpans } from '../precision/shaftSeat';
 import type { Units } from '../units/units';
-import { bearingLengthMm, grooveYieldMpa, keySeat, keyYieldMpa, ringSize, shearYield } from './shaftStandards';
+import { bearingLengthMm, grooveYieldMpa, keySeat, keyYieldMpa, ringSize, shearYield, type KeyPlace } from './shaftStandards';
 
 export const KEY_SOURCE = 'Key shear and keyseat bearing against yield, shear yield 0.577 of tensile (von Mises)';
 export const RING_SOURCE = 'DIN 471 load capacities of the ring and its groove';
@@ -55,25 +57,24 @@ function judge(units: Units, quantity: 'force' | 'torque', load: number, factor:
   return { state: 'pass', why: `${words.holds}: ${against}, ${times(weakest.limit, load)}.`, figures };
 }
 
-export interface KeyInput {
+export interface KeyInput extends KeyPlace {
   units: Units;
   factor: number;
   diameterMm: number;
-  surfaceLengthMm: number;
-  internal: boolean;
   reference: KeyReference;
   check: KeyCheck;
   /** The part the keyway is cut in. */
   own: Strength | undefined;
 }
 
-/** A key under its stated torque. `diameterMm`, `surfaceLengthMm` and `internal` are of the round face it was cut in. */
-export function judgeKey({ units, factor, diameterMm, surfaceLengthMm, internal, reference, check, own }: KeyInput): Judgement | undefined {
+/** A key under its stated torque. `diameterMm`, `material` and `internal` are of the round face it was cut in. */
+export function judgeKey({ units, factor, diameterMm, material, atMm, internal, reference, check, own }: KeyInput): Judgement | undefined {
   if (!check.torqueNm) return undefined;
   const seat = keySeat(reference.standard, diameterMm);
   if (!seat) return undefined;
-  const length = bearingLengthMm(reference, seat.widthMm, surfaceLengthMm);
-  if (length <= 0) return { state: 'fail', why: 'The key has no straight length to carry load.', fix: 'Make the key longer, or use square ends (form B).' };
+  const length = bearingLengthMm(reference, seat.widthMm, { internal, atMm, material });
+  const ownName = internal ? 'hub' : 'shaft';
+  if (length <= 0) return { state: 'fail', why: `The key has no straight length on this ${ownName} to carry load.`, fix: 'Make the key longer, or use square ends (form B).' };
   const keyMpa = check.keyStrengthMpa ?? keyYieldMpa(reference.grade, seat.heightMm);
   const partMpa: Strength | undefined = check.strengthMpa !== undefined ? { mpa: check.strengthMpa, from: 'as stated' } : own;
   const mating = check.matingStrengthMpa;
@@ -90,12 +91,12 @@ export function judgeKey({ units, factor, diameterMm, surfaceLengthMm, internal,
       note: keyMpa < strength.mpa ? `The key yields first, at ${mpa(keyMpa)}` : `${strength.from}, ${mpa(strength.mpa)} yield`,
     });
   }
-  const ownName = internal ? 'hub' : 'shaft';
+  const surfaceMm = material.reduce((sum, span) => sum + span.toMm - span.fromMm, 0);
   const missing = partMpa ? null : `This ${ownName} has no yield strength, so the bearing on its keyseat is not judged. Give the part a material, or state its strength.`;
   const result = judge(units, 'torque', check.torqueNm, factor, limits, missing, { holds: 'The key holds', fails: 'The key fails' });
   return {
     ...result,
-    ...result.state === 'fail' && { fix: `Use a longer ${length < surfaceLengthMm ? 'key' : ownName}, a larger shaft, a stronger material, or lower the torque.` },
+    ...result.state === 'fail' && { fix: `Use a longer ${length < surfaceMm - 1e-6 ? 'key' : ownName}, a larger shaft, a stronger material, or lower the torque.` },
     ...result.state === 'pass' && mating === undefined && { caution: `The ${internal ? 'shaft' : 'hub'} is not checked: state its yield strength.` },
   };
 }
@@ -104,21 +105,25 @@ export interface RingInput {
   units: Units;
   factor: number;
   diameterMm: number;
-  /** The length of the round face, and how far from one end of it the groove starts. */
-  surfaceLengthMm: number;
+  /** Where the round face is along the shaft, and how far from one end of it the groove starts. */
+  material: Span[];
   atMm: number;
   check: RingCheck | undefined;
   own: Strength | undefined;
 }
 
-/** A retaining ring: its edge margin at both ends always, and its capacity where an axial load is stated. */
-export function judgeRing({ units, factor, diameterMm, surfaceLengthMm, atMm, check, own }: RingInput): Judgement | undefined {
+/** A retaining ring: its edge margin on both sides always, and its capacity where an axial load is stated. */
+export function judgeRing({ units, factor, diameterMm, material, atMm, check, own }: RingInput): Judgement | undefined {
   const ring = ringSize(diameterMm);
   if (!ring) return undefined;
-  const marginMm = Math.max(0, Math.min(atMm, surfaceLengthMm - atMm - ring.grooveWidthMm));
+  const toMm = atMm + ring.grooveWidthMm;
+  const lands = joinSpans([...material, { fromMm: atMm, toMm }]);
+  const land = lands.findIndex(span => atMm <= span.toMm);
+  const before = atMm - lands[land].fromMm, after = lands[land].toMm - toMm, marginMm = Math.min(before, after);
+  const edge = land === (before <= after ? 0 : lands.length - 1) ? 'end' : 'next gap in the shaft';
   const close = marginMm < ring.edgeMarginMm - 1e-6
-    ? `The groove is ${units.text('length', marginMm)} from the end: DIN 471 asks for at least ${units.text('length', ring.edgeMarginMm)}.` : null;
-  const marginFix = `Move the groove to at least ${units.text('length', ring.edgeMarginMm)} from both ends.`;
+    ? `The groove is ${units.text('length', marginMm)} from the ${edge}: DIN 471 asks for at least ${units.text('length', ring.edgeMarginMm)}.` : null;
+  const marginFix = `Move the groove to at least ${units.text('length', ring.edgeMarginMm)} from both ends and from any gap or other groove.`;
   if (!check?.axialN) return close ? { state: 'fail', why: close, fix: marginFix } : undefined;
   const strength: Strength | undefined = check.strengthMpa !== undefined ? { mpa: check.strengthMpa, from: 'as stated' } : own;
   const chamfered = check.abutment === 'chamfered';

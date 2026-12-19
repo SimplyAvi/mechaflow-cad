@@ -14,7 +14,7 @@ Both features store a reference to a standard part and where it sits, never its 
 
 ## Keyway
 
-Choose the shaft or bore from the list or click it in the view, then the standard (DIN 6885, or ASME B17.1 where the part is shown in inches), rounded or square ends (form A or B) and the length. On picking a surface the length starts at the longest standard one that fits and is no more than one and a half diameters. **Turned** rotates the keyway about the axis from the top.
+Choose the shaft or bore from the list or click it in the view, then the standard (DIN 6885, or ASME B17.1 where the part is shown in inches), rounded or square ends (form A or B) and the length. On picking a surface the length starts at the longest standard one that fits and is no more than one and a half diameters; where the surface is interrupted, no longer than it needs to bear on as much of it. **Turned** rotates the keyway about the axis from the top.
 
 - **On a shaft** the keyseat starts a stated distance from one end of the round face (**Start from the other end** swaps ends) and is as deep as the standard tables. A B17.1 keyseat floor is half the key below the chord the key's width makes.
 - **In a bore** the hub's keyseat runs the whole length of the bore.
@@ -29,7 +29,7 @@ For shafts only. Choose the shaft: the DIN 471 ring for its diameter gives the g
 
 Each panel asks, when wanted, for the load, and says **Pass** or **Fail** with the weakest limit and how many times the load it takes. The same rows appear in the [Checks](checks.md) panel with each limit's share. A load passes only if, times the project's required safety factor, it is within every limit.
 
-**Key**, under a torque `T` on a diameter `d`, so a force `2T/d` at the surface. `l` is the key's straight length (length less width for form A, the length for form B). For a keyway in a bore it is no more than the bore's length, so a key longer than its hub is judged over the hub. For a keyway in a shaft the hub's length is not known: the hub is taken to cover the whole straight length. `b` is the key's width:
+**Key**, under a torque `T` on a diameter `d`, so a force `2T/d` at the surface. `l` is the key's straight length (length less width for form A, the length for form B). Only what lies on the round surface counts, not what crosses a gap in it, such as a ring groove or the space between the two ears of a hinge. For a keyway in a bore it is no more than the bore's length, so a key longer than its hub is judged over the hub; where along the bore the key sits is not known, so it is taken to sit where the most of it bears. For a keyway in a shaft the hub's length is not known: the hub is taken to cover the whole straight length. `b` is the key's width:
 
 - shear: `0.577 × Re(key) × b × l`;
 - shaft keyseat bearing: `l ×` the depth the key bears on in the shaft `× min(Re(key), Re(shaft))`;
@@ -37,7 +37,7 @@ Each panel asks, when wanted, for the load, and says **Pass** or **Fail** with t
 
 The key's yield strength is the chosen key steel's for its height, or one you state. The strength of the part the keyway is in is its material's yield strength (across the layers where it is printed), or one you state; with neither, the keyseat is **Not checked**. The other side's strength is only what you state: without it a passing key is marked **Pass - read first**.
 
-**Ring**, under an axial load: the DIN 471 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the shaft's yield strength. The published capacities hold no safety factor; the project's is applied. A groove closer to either end of its round surface than the edge margin **Fails**, with or without a load.
+**Ring**, under an axial load: the DIN 471 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the shaft's yield strength. The published capacities hold no safety factor; the project's is applied. A groove closer than the edge margin to either end of its round surface, or to a gap or another groove already in it, **Fails**, with or without a load.
 
 **Not counted:** a hub shorter than the key where the keyway is in the shaft, the shaft's own strength in torsion and bending, the stress raised by a keyseat or groove, fatigue, shock, reversing loads, a key's load-bearing length limit on long keys, and rings on spinning shafts above their rated speed.
 
