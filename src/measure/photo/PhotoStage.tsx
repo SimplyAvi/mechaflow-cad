@@ -12,7 +12,7 @@ export interface Crop { x: number; y: number; width: number; height: number }
 /** How many photo pixels the magnifier shows across. */
 const LOUPE_PX = 64, LOUPE_SIZE = 168;
 
-export function PhotoStage({ photo, crop, label, handles, strokes, onPick }: {
+export function PhotoStage({ photo, crop: wanted, label, handles, strokes, onPick }: {
   photo: Photo; crop: Crop; label: string; handles: Handle[]; strokes: Stroke[];
   /** A click on the photo itself, while a dot is wanted. */
   onPick?: (at: Pixel) => void;
@@ -21,6 +21,9 @@ export function PhotoStage({ photo, crop, label, handles, strokes, onPick }: {
   const loupe = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<string | null>(null);
+  /** The part shown when a mark was taken hold of, kept until it is let go so the photo stays still under the pointer. */
+  const [still, setStill] = useState<Crop | null>(null);
+  const crop = still ?? wanted;
   const holding = handles.find(handle => handle.key === held) ?? null;
 
   useEffect(() => {
@@ -60,7 +63,9 @@ export function PhotoStage({ photo, crop, label, handles, strokes, onPick }: {
       event.preventDefault();
       event.currentTarget.focus();
       event.currentTarget.setPointerCapture?.(event.pointerId);
+      setStill(crop);
     },
+    onLostPointerCapture: () => setStill(null),
     onPointerMove: (event: PointerEvent<HTMLButtonElement>) => { if (event.currentTarget.hasPointerCapture?.(event.pointerId)) handle.move(pixelOf(event)); },
   });
   const percent = ([u, v]: Pixel) => ({ left: `${(u - crop.x + 0.5) / crop.width * 100}%`, top: `${(v - crop.y + 0.5) / crop.height * 100}%` });

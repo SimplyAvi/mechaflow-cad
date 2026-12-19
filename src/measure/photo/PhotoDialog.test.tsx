@@ -229,6 +229,51 @@ describe('measuring from photos', () => {
     }
   }, 60_000);
 
+  it('keeps the photo still under a dot while it is dragged, and the dot in the part shown once it is let go', async () => {
+    open(reference => { reference.readings[4]!.distanceMm = 240; });
+    toPhotos();
+    add('from above', 'above, up the sheet');
+    add('from one side', 'one, up the sheet');
+    add('from the other side', 'other, up the sheet');
+    await waitFor(() => expect(next()).toBeEnabled());
+    fireEvent.click(next());
+    markDots(UP_THE_SHEET);
+    fireEvent.click(button(/^Above/));
+    const frame = screen.getByRole('group', { name: /with its marks/ });
+    const box = () => frame.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+    const tall = 600;
+    vi.spyOn(frame, 'getBoundingClientRect').mockImplementation(() => ({ left: 0, top: 0, width: tall * box()[2] / box()[3], height: tall }) as DOMRect);
+    const dot = () => button('Elbow-end dot');
+    const at = () => [Number(dot().dataset.u), Number(dot().dataset.v)] as const;
+    Object.assign(dot(), { setPointerCapture: () => {}, hasPointerCapture: () => true });
+
+    const [left, top, width, height] = box(), perPixel = height / tall, [u, v] = at();
+    fireEvent.pointerDown(dot(), { pointerId: 1, clientX: (u - left) / perPixel, clientY: (v - top) / perPixel });
+    for (const [toU, toV] of [[u + 5, v + 5], [u + 10, v + 10], [u + 20, v + 20], [left + 3, top + 3]] as const) {
+      fireEvent.pointerMove(dot(), { pointerId: 1, clientX: (toU - left) / perPixel, clientY: (toV - top) / perPixel });
+      expect(box()).toEqual([left, top, width, height]);
+      expect(Math.abs(at()[0] - toU)).toBeLessThan(2);
+      expect(Math.abs(at()[1] - toV)).toBeLessThan(2);
+    }
+    const letGo = at();
+    fireEvent.lostPointerCapture(dot(), { pointerId: 1 });
+    expect(at()).toEqual(letGo);
+    expect(box()).not.toEqual([left, top, width, height]);
+    expect(letGo[0]).toBeGreaterThanOrEqual(box()[0]);
+    expect(letGo[1]).toBeGreaterThanOrEqual(box()[1]);
+
+    // A replaced photo has no dots yet, so the arm is no longer placed; this one's dots still are.
+    fireEvent.click(button('Back'));
+    add('from one side', 'one, up the sheet');
+    await waitFor(() => expect(next()).toBeEnabled());
+    fireEvent.click(next());
+    fireEvent.click(button(/^Above/));
+    expect(at()).toEqual(letGo);
+    const [shownLeft, shownTop] = screen.getByRole('group', { name: /with its marks/ }).querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number) as [number, number];
+    expect(letGo[0]).toBeGreaterThanOrEqual(shownLeft);
+    expect(letGo[1]).toBeGreaterThanOrEqual(shownTop);
+  }, 60_000);
+
   it('asks before it discards photos, and lets go of the worker when it closes', async () => {
     const { onClose, dispose, view } = open();
     toPhotos();
