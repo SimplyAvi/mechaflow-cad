@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { assemblySummary, component, documentCommand, featureTree, nodePanel, openCoordinates, openExactValues, placeInHand, ribbonTab, saveDocumentNamed, showTab, systemTree, treeNode } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, featureTree, nodePanel, openCoordinates, openExactValues, placeInHand, ribbonTab, saveDocumentNamed, showTab, systemTree, treeNode, viewCommand } from '../journeys/shared';
 import { assembly } from './design';
 import { beat, outputDirectory, recording, rest, said, scrollThrough, type, type Actions } from './film';
 import { quicken } from './pointer';
@@ -36,9 +36,22 @@ const savedNamed = async (context: StepContext, name: string): Promise<void> => 
   await rest(context.page);
 };
 
-/** Models a plastic bar in an empty node of the tree and comes back to the design. How it is
+/** A hole through a face of the part on screen, at a point on that face. */
+const drill = async (page: Page, face: string, x: number, y: number, diameter: number): Promise<void> => {
+  await documentCommand(page, 'Hole').click();
+  await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: face });
+  await openExactValues(page);
+  await type(page.getByRole('textbox', { name: /Center X/ }), String(x));
+  // The second figure is named for the face: up the front of a part it is Z, across its top Y.
+  await type(page.getByRole('textbox', { name: /Center [YZ]/ }), String(y));
+  await type(page.getByRole('textbox', { name: /Diameter/ }), String(diameter));
+  await page.getByRole('button', { name: 'Create hole' }).click();
+  await expect(page.getByRole('contentinfo')).toContainText('Hole made');
+};
+
+/** Models a plastic bar in an empty node of the tree, with the pivot holes it turns about, and comes back to the design. How it is
  * made is left open: it has not been analyzed. */
-const modelBar = async (context: StepContext, name: string, [length, width, depth]: [number, number, number]) => {
+const modelBar = async (context: StepContext, name: string, [length, width, depth]: [number, number, number], holes: [string, number, number][] = []) => {
   const { page } = context;
   await openNode(page, name);
   await page.getByRole('combobox', { name: 'Material' }).selectOption({ label: 'Generic PETG printed polymer' });
@@ -55,15 +68,17 @@ const modelBar = async (context: StepContext, name: string, [length, width, dept
   await page.getByRole('button', { name: 'Extrude' }).first().click();
   await page.getByRole('textbox', { name: /Extrusion depth/ }).fill(String(depth));
   await page.getByRole('button', { name: 'Create extrusion' }).click();
+  // Pivots are the standard clearance hole for an M5 screw, so a screw can be their pin.
+  for (const [face, x, y] of holes) await drill(page, face, x, y, 5.5);
   await savedNamed(context, name);
   await backToDesign(page);
 };
 
 /** Puts down the part in hand with its origin at this X, so each one the film places stands clear of the others. */
-export const putDown = async (page: Page, x: number): Promise<void> => {
+export const putDown = async (page: Page, x: number, y?: number): Promise<void> => {
   await page.getByRole('region', { name: /^Placing / }).waitFor();
   await beat(page, 600);
-  await placeInHand(page, x);
+  await placeInHand(page, x, y);
 };
 
 /** Places a modeled part of the plan at this X, in millimeters. */
@@ -155,12 +170,12 @@ const checkStandardPart = async (page: Page, part: RegExp) => {
  * workspace says a selected part can be grabbed, in canvas pixels. */
 const viewportOf = (page: Page) => page.getByRole('application', { name: '3D viewport' });
 
-const grabPoint = async (page: Page, name: string): Promise<[number, number]> => {
+const grabPoint = async (page: Page, name: string, which: 'data-grab-point' | 'data-center-point' = 'data-grab-point'): Promise<[number, number]> => {
   const viewport = viewportOf(page);
   await (await component(page, name)).click();
   let last: string | null = null;
   for (let tries = 0; tries < 40; tries++) {
-    const now = await viewport.getAttribute('data-grab-point');
+    const now = await viewport.getAttribute(which);
     if (now !== null && now === last) break;
     last = now;
     await page.waitForTimeout(200);
@@ -186,8 +201,8 @@ const planView = async (page: Page, known: [string, string]) => {
   await expect(viewportOf(page)).toHaveAttribute('data-scene-ready', 'true');
   const [first, second] = known;
   await page.waitForTimeout(700);
-  const a = { screen: await grabPoint(page, first), world: await centerOf(page, first) };
-  const b = { screen: await grabPoint(page, second), world: await centerOf(page, second) };
+  const a = { screen: await grabPoint(page, first, 'data-center-point'), world: await centerOf(page, first) };
+  const b = { screen: await grabPoint(page, second, 'data-center-point'), world: await centerOf(page, second) };
   const scale = (b.screen[0] - a.screen[0]) / (b.world[0] - a.world[0]);
   return {
     scale,
@@ -206,6 +221,52 @@ const drag = async (page: Page, from: [number, number], to: [number, number]): P
   }
   if (recording) await page.waitForTimeout(500);
   await page.mouse.up();
+};
+
+/** Looking along an axis, where a world position falls on the screen: from the top, X across and Y up; from the front, X across and Z up. */
+export const flatView = async (page: Page, view: 'Top' | 'Front', known: [string, string]) => {
+  await page.getByRole('button', { name: view, exact: true }).click();
+  await expect(viewportOf(page)).toHaveAttribute('data-scene-ready', 'true');
+  await page.waitForTimeout(700);
+  const up = view === 'Top' ? 1 : 2;
+  const [first, second] = known;
+  const a = { screen: await grabPoint(page, first, 'data-center-point'), world: await centerOf(page, first) };
+  const b = { screen: await grabPoint(page, second, 'data-center-point'), world: await centerOf(page, second) };
+  const scale = (b.screen[0] - a.screen[0]) / (b.world[0] - a.world[0]);
+  return {
+    scale,
+    center: (name: string) => centerOf(page, name),
+    /** Drags a part by the pointer so that it moves this far across and up the view, in millimetres. */
+    move: async (name: string, across: number, upward: number): Promise<void> => {
+      const from = await grabPoint(page, name);
+      await drag(page, from, [from[0] + across * scale, from[1] - upward * scale]);
+    },
+    /** Drags a part until its middle stands at this position of the view. */
+    put: async (name: string, x: number, y: number): Promise<void> => {
+      const center = await centerOf(page, name);
+      const from = await grabPoint(page, name);
+      await drag(page, from, [from[0] + (x - center[0]) * scale, from[1] - (y - center[up]) * scale]);
+    },
+  };
+};
+
+/** The joint offered where a drag was let go, as its chip says it, with the other choice taken when one is named. */
+export const joinedBy = async (page: Page, says: RegExp | string, choice?: string): Promise<void> => {
+  const chip = page.getByRole('group', { name: 'Joint' });
+  await expect(chip.getByRole('status')).toContainText(says);
+  await beat(page, 1500);
+  if (choice) await chip.getByRole('radio', { name: choice }).click();
+  await beat(page, 1200);
+  await chip.getByRole('button', { name: 'Done' }).click();
+};
+
+/** Says how far a joint just made may turn, either way, on the panel of the mate picked in the tree. */
+const turnsBy = async (page: Page, mateName: RegExp, degrees: number): Promise<void> => {
+  await (await featureTree(page)).getByRole('button', { name: mateName }).click();
+  await page.getByText('Limits', { exact: true }).click();
+  await type(page.getByRole('textbox', { name: 'Rotation limit minimum' }), String(-degrees));
+  await type(page.getByRole('textbox', { name: 'Rotation limit maximum' }), String(degrees));
+  await page.getByRole('button', { name: 'Apply limits' }).click();
 };
 
 export const prove: Actions = {
@@ -397,9 +458,10 @@ export const prove: Actions = {
       await backToDesign(page);
       quicken(true);
       await place(context, 'Base plate', 0);
-      await modelBar(context, 'Upper arm link', [200, 40, 20]);
+      // A pivot hole up through the middle for the shoulder, and one through the side near the far end for the elbow.
+      await modelBar(context, 'Upper arm link', [200, 40, 20], [['Top face', 100, 20], ['Front face', 190, 10]]);
       await place(context, 'Upper arm link', 120);
-      await modelBar(context, 'Forearm link', [160, 30, 16]);
+      await modelBar(context, 'Forearm link', [160, 30, 16], [['Front face', 10, 8]]);
       await place(context, 'Forearm link', 340);
       quicken(false);
       await savedNamed(context, assembly);
@@ -460,9 +522,21 @@ export const prove: Actions = {
   S17: {
     actions: async (context) => {
       const { page } = context;
-      await mate(page, ['Base plate', '+Z face'], ['Upper arm link', '−Z face'], 'Z');
-      await beat(page);
-      await mate(page, ['Upper arm link', '+X face'], ['Forearm link', '−X face'], 'Y');
+      // The shoulder: the upper arm is carried until its pivot hole is over the plate's hole, and they join on that axis.
+      const top = await flatView(page, 'Top', ['Base plate', 'Upper arm link']);
+      await top.put('Upper arm link', 50, 40);
+      await joinedBy(page, /Upper arm link turns about/i);
+      await turnsBy(page, /^Revolute 1\b/, 90);
+      // The joint notes that its two holes do not take the same screw; the base plate's is widened later.
+      await expect(page.getByText(/Ø5 mm hole in Base plate and M5 clearance hole in Upper arm link/)).toBeVisible();
+      await beat(page, 2500);
+      // The elbow: seen from the front, the forearm's side hole goes onto the upper arm's, which puts one bar beside the other.
+      const front = await flatView(page, 'Front', ['Base plate', 'Forearm link']);
+      const [x, , z] = await centerOf(page, 'Forearm link');
+      await front.move('Forearm link', 140 - (x - 70), 18 - z);
+      await joinedBy(page, /Forearm link turns about/i);
+      await turnsBy(page, /^Revolute 2\b/, 90);
+      await page.getByRole('button', { name: 'Iso', exact: true }).click();
       await savedNamed(context, assembly);
     },
     check: async ({ page, expect }) => {
@@ -557,8 +631,11 @@ export const prove: Actions = {
       await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Use this part' }).click();
       await putDown(page, 310);
       await beat(page);
-      await joinFaces(page, ['Upper arm link', '+Z face'], ['Elbow motor', '\u2212Z face'], 'Fastened');
-      await beat(page, 1500);
+      // Dragged onto the upper arm toward the elbow, clear of the shoulder pivot, where it rests until it is fixed.
+      const top = await flatView(page, 'Top', ['Base plate', 'Forearm link']);
+      await top.put('Elbow motor', 110, 40);
+      await joinedBy(page, 'Elbow motor rests on Upper arm link', 'Fixed');
+      await page.getByRole('button', { name: 'Iso', exact: true }).click();
     },
     check: async (context) => {
       const { page, expect } = context;
@@ -716,12 +793,12 @@ export const prove: Actions = {
       const drive = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint .* drives$/ });
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Fail');
-      // The payload is held at the 500 mm the brief asks for, longer than the 292 mm to the grasp point between the jaws, and says so; the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
-      await expect(result).toContainText('Revolute 1 needs 6.09 N·m at its worst pose: 0.65 N·m for the 849 g beyond it, counting the weight of Elbow motor, Gripper actuator,');
-      await expect(result).toContainText('4.9 N·m for the 1 kg payload at 500 mm, the stated reach, longer than the 292 mm to the grasp point on Gripper body, 0.539 N·m to speed it up');
-      await expect(result).toContainText("6.09 N·m × safety factor 2 = 12.2 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by 95%");
+      // The payload is held at the 500 mm the brief asks for, longer than the 285 mm to the grasp point between the jaws, and says so; the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
+      await expect(result).toContainText('Revolute 1 needs 6.3 N·m at its worst pose: 0.855 N·m for the 847 g beyond it, counting the weight of Elbow motor, Gripper actuator,');
+      await expect(result).toContainText('4.9 N·m for the 1 kg payload at 500 mm, the stated reach, longer than the 285 mm to the grasp point on Gripper body, 0.541 N·m to speed it up');
+      await expect(result).toContainText("6.3 N·m × safety factor 2 = 12.6 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by 95%");
       await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
-      await expect(drive).toContainText('Use a reduction of at least 23:1');
+      await expect(drive).toContainText('Use a reduction of at least 24:1');
     },
   },
   M1b: {
@@ -738,7 +815,7 @@ export const prove: Actions = {
       const drive = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint .* drives$/ });
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Pass');
-      await expect(result).toContainText('through 30:1 at 90% efficiency: 15.9 N·m, 31% to spare');
+      await expect(result).toContainText('through 30:1 at 90% efficiency: 15.9 N·m, 26% to spare');
       await result.scrollIntoViewIfNeeded();
       await beat(page, 2500);
     },
@@ -761,13 +838,13 @@ export const prove: Actions = {
       const drive = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint Elbow motor drives$/ });
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Pass');
-      await expect(result).toContainText('Revolute 2 needs 2.37 N·m at its worst pose: 0.399 N·m for the 256 g beyond it');
-      await expect(result).toContainText('1.88 N·m for the 1 kg payload at 192 mm, read from the grasp point on Gripper body, 0.0893 N·m to speed it up');
-      await expect(result).toContainText('2.37 N·m × safety factor 2 = 4.74 N·m, against the motor\'s holding torque of 0.59 N·m, through 10:1 at 90% efficiency: 5.31 N·m, 12% to spare');
+      await expect(result).toContainText('Revolute 2 needs 2.24 N·m at its worst pose: 0.374 N·m for the 255 g beyond it');
+      await expect(result).toContainText('1.78 N·m for the 1 kg payload at 182 mm, read from the grasp point on Gripper body, 0.0802 N·m to speed it up');
+      await expect(result).toContainText('2.24 N·m × safety factor 2 = 4.48 N·m, against the motor\'s holding torque of 0.59 N·m, through 10:1 at 90% efficiency: 5.31 N·m, 19% to spare');
       // The elbow is nearer the grasp point than the shoulder, carries no motor, and so needs a smaller reduction.
       await expect(result).toContainText(/counting the weight of Gripper actuator, /);
       await expect(result).not.toContainText('Elbow motor,');
-      await expect(result).toContainText('for the 1 kg payload at 192 mm, read from the grasp point on Gripper body');
+      await expect(result).toContainText('for the 1 kg payload at 182 mm, read from the grasp point on Gripper body');
     },
   },
   GC1: {
@@ -917,7 +994,7 @@ export const prove: Actions = {
       await expect(list.getByRole('listitem').filter({ hasText: 'Parts fit together' }).first()).toContainText('Out of date');
       const holes = list.getByRole('listitem').filter({ hasText: 'and its holes' });
       await expect(holes.first()).toContainText('Pass');
-      await expect(holes.first()).toContainText(/through Ø5\.5 mm hole in Base plate, the standard size for M5\./);
+      await expect(holes.first()).toContainText(/through Ø5\.5 mm holes in Base plate and Upper arm link, the standard size for M5\./);
       const bolt = list.getByRole('listitem').filter({ hasText: 'bolted joint' });
       // One screw cannot be called safe against bending and twisting, so the joint is not given a Pass, and says why.
       await expect(bolt).toContainText(/Holds for what is known, the weakest link being the Base plate under the nut \(crushing\) at \d+%, but it is not called Pass/);
@@ -948,6 +1025,15 @@ export const prove: Actions = {
       const { page, expect } = context;
       await expect(await featureTree(page)).toContainText('M6');
       await expect(await featureTree(page)).not.toContainText('M5');
+      // The one change rewrote the holes of both parts the screw passes through: each is saved with the assembly.
+      const open = page.getByRole('navigation', { name: 'Open documents' });
+      quicken(true);
+      for (const name of ['Base plate', 'Upper arm link']) {
+        await open.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+        await savedNamed(context, name);
+      }
+      await open.getByRole('button', { name: new RegExp(`^${assembly}`) }).first().click();
+      quicken(false);
       await savedNamed(context, assembly);
     },
   },
@@ -957,52 +1043,51 @@ export const prove: Actions = {
       await documentCommand(page, 'Check fit').click();
       const panel = page.getByRole('region', { name: 'Assembly fit' });
       await panel.getByRole('button', { name: /^Check fit/ }).click();
-      const found = panel.getByRole('list', { name: 'Fit' }).getByRole('listitem').filter({ hasText: /Upper arm link and .* overlap/ }).first();
-      await found.waitFor();
-      await page.getByRole('button', { name: 'Iso', exact: true }).click();
-      await beat(page, 2500);
-      await found.getByRole('button', { name: /^Show me/ }).click();
-      await beat(page, 3500);
     },
     check: async ({ page, expect }) => {
       const panel = page.getByRole('region', { name: 'Assembly fit' });
-      const found = panel.getByRole('list', { name: 'Fit' }).getByRole('listitem').filter({ hasText: /Upper arm link and .* overlap/ }).first();
-      await expect(found).toContainText('Fail');
-      await expect(found).toContainText(/share .* of material/);
-      await expect(viewportOf(page)).toHaveAttribute('data-fit-marks', /\d+/);
+      // The one change widened the holes in both parts the bigger screw passes through, so nothing collides.
+      await expect(panel.getByRole('list', { name: 'Fit' })).toContainText(/Parts fit together\s*Pass/);
+      await expect(await featureTree(page)).toContainText('M6');
+      await beat(page, 1500);
     },
   },
   F3b: {
     actions: async (context) => {
       const { page } = context;
       await page.getByRole('region', { name: 'Assembly fit' }).getByRole('button', { name: 'Close assembly fit' }).click();
-      await openNode(page, 'Upper arm link');
-      // A hole through the link, wider than the screw's head and washer, centred on the pivot.
-      await documentCommand(page, 'Hole').click();
-      await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
-      await openExactValues(page);
-      await type(page.getByRole('textbox', { name: /Center X/ }), '100');
-      await type(page.getByRole('textbox', { name: /Center Y/ }), '20');
-      await type(page.getByRole('textbox', { name: /Diameter/ }), '14');
-      await page.getByRole('button', { name: 'Create hole' }).click();
-      await context.expect(page.getByRole('contentinfo')).toContainText('Hole made');
-      await beat(page, 1500);
-      await savedNamed(context, 'Upper arm link');
-      await backToDesign(page);
-      const newer = (await featureTree(page)).getByRole('button', { name: /update/i }).first();
-      await expect(newer).toBeVisible();
-      await newer.click();
+      // The shoulder turned the other way, still inside the range it was given.
+      await (await featureTree(page)).getByRole('button', { name: /^Revolute 1\b/ }).click();
+      const rotation = page.getByRole('textbox', { name: 'Rotation (\u00b0)' });
+      await type(rotation, '-40');
+      await rotation.press('Enter');
       await beat(page, 1500);
       await ribbonTab(page, 'Analyze');
       await documentCommand(page, 'Check fit').click();
       const panel = page.getByRole('region', { name: 'Assembly fit' });
       await panel.getByRole('button', { name: /^Check fit/ }).click();
+      const found = panel.getByRole('list', { name: 'Fit' }).getByRole('listitem').filter({ hasText: /overlap/ }).first();
+      await found.waitFor();
+      await page.getByRole('button', { name: 'Iso', exact: true }).click();
+      await beat(page, 1500);
+      await found.getByRole('button', { name: /^Show me/ }).click();
+      await said(page, 0.7);
     },
     check: async (context) => {
       const { page, expect } = context;
       const panel = page.getByRole('region', { name: 'Assembly fit' });
+      const found = panel.getByRole('list', { name: 'Fit' }).getByRole('listitem').filter({ hasText: /overlap/ }).first();
+      await expect(found).toContainText('Fail');
+      await expect(found).toContainText(/Upper arm link and Shoulder motor overlap/);
+      await expect(found).toContainText(/share .* of material/);
+      await expect(viewportOf(page)).toHaveAttribute('data-fit-marks', /\d+/);
+      await beat(page, 2500);
+      // Changed our mind: one Undo turns it back, and it fits again.
+      await documentCommand(page, 'Undo').click();
+      await panel.getByRole('button', { name: /^Check fit/ }).click();
       await expect(panel.getByRole('list', { name: 'Fit' })).toContainText(/Parts fit together\s*Pass/);
-      await beat(page, 2000);
+      await viewCommand(page, 'Fit').click();
+      await beat(page, 1500);
       await savedNamed(context, assembly);
     },
   },

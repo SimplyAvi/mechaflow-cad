@@ -65,3 +65,20 @@ export function resizeCamera(camera: OrthographicCamera, aspect: number): void {
   camera.right = camera.top * aspect;
   camera.updateProjectionMatrix();
 }
+
+/** Show an area `height` tall around `center`, keeping the viewing direction. Past the furthest the view may be
+ * zoomed out, the frustum widens instead; the eye stands back far enough that nothing of that size is cut off. */
+export function showHeight(camera: OrthographicCamera, center: Vector3, height: number, minZoom: number): void {
+  const distance = Math.max(height * 3, 100);
+  camera.position.copy(center).addScaledVector(camera.getWorldDirection(new Vector3()), -distance);
+  camera.near = 0.1;
+  camera.far = distance * 3;
+  const zoom = (camera.top - camera.bottom) / height;
+  camera.zoom = Math.max(zoom, minZoom);
+  const widen = camera.zoom / zoom;
+  camera.left *= widen;
+  camera.right *= widen;
+  camera.top *= widen;
+  camera.bottom *= widen;
+  camera.updateProjectionMatrix();
+}

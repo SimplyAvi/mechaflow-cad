@@ -74,3 +74,11 @@
   .precision-app .layout-tools button, .precision-app .layout-actions button, .precision-app .layout-row, .precision-app .layout-icon, .layout-point summary { min-height: 36px; }
   .precision-app .layout-icon { width: 36px; }
 }
+
+/* A starter is a card to drag into the view, or to add by button. */
+.layout-starter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; cursor: grab; }
+.layout-starter > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.layout-starter > div span { color: var(--pw-muted); }
+.precision-app .layout-starter button { flex: none; min-height: 30px; margin: 0; padding: 3px 10px; border-color: var(--pw-line); background: white; }
+.precision-app .placement-bar p.starter-bar-hint { color: var(--pw-muted); max-width: 320px; }
+@media (pointer: coarse) { .precision-app .layout-starter button { min-height: 36px; } }

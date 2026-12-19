@@ -12,13 +12,13 @@ import { SavedDocuments } from './savedDocuments';
 import type { LayoutMode, SceneEvents } from './SceneController';
 import { fitTargets, type Target } from './snap';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), setMatePicking: vi.fn(), aimClient: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), setFloorPlacing: vi.fn(), setMatePicking: vi.fn(), aimClient: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
-  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; setMeasure() {} aimClient = spies.aimClient;
+  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; setFloorPlacing = spies.setFloorPlacing; setMeasure() {} aimClient = spies.aimClient;
   setSelected() {} setGhosts() {} setMatePicking = spies.setMatePicking; setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
   setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
-  setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
+  setFilter() {} setExploded() {} fit() {} showArea() {} reveal() {} uncover() {} dispose() {}
 } }));
 
 const events = () => spies.events as Required<SceneEvents>;
@@ -102,6 +102,38 @@ describe('placing an inserted part', () => {
     expect(spies.setPlacing).toHaveBeenLastCalledWith(null);
     undo();
     expect(inTree(/^Base/)).not.toBeInTheDocument();
+  });
+
+  it('gives the pointer to one command at a time, so a starter in hand is put away by the next', async () => {
+    await workspace();
+    for (const name of [/^Base/, /^Link/]) {
+      take(name);
+      act(() => events().onPlaceDrop({ positionMm: [0, 0, 0], snap: null }));
+    }
+    command('Layout');
+    const starterBar = () => screen.queryByRole('region', { name: 'Placing the Industrial arm starter' });
+    const others: (() => void)[] = [
+      () => command('Mate'),
+      () => take(/^Base/),
+      () => command('Explode'),
+      () => {
+        fireEvent.click(inTree(/^Link/)!);
+        command('Anchor');
+      },
+    ];
+    for (const start of others) {
+      // Taking the starter ends the command before it and shows the drawing, even from the exploded view.
+      fireEvent.click(screen.getByRole('button', { name: 'Add the Industrial arm starter' }));
+      expect(starterBar()).toBeVisible();
+      expect(spies.setFloorPlacing).toHaveBeenLastCalledWith(true);
+      expect(spies.setMatePicking).toHaveBeenLastCalledWith(undefined);
+      expect(spies.setPlacing).toHaveBeenLastCalledWith(null);
+      expect((spies.setLayout.mock.lastCall![0] as LayoutView).points).toHaveLength(6);
+      start();
+      expect(starterBar()).not.toBeInTheDocument();
+      expect(spies.setFloorPlacing).toHaveBeenLastCalledWith(false);
+    }
+    expect(commands().getByRole('button', { name: 'Explode' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('drops it at the origin on Escape', async () => {

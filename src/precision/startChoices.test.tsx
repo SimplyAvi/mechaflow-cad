@@ -8,7 +8,7 @@ import { parseDocument } from './documentFile';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setLayout() {} setMeasure() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
+  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
   setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
 } }));
 
@@ -112,6 +112,13 @@ describe('the ways to start a design', () => {
     expect(requirements).toHaveTextContent(/Kind.*You said.*Industrial pick-and-place/);
     expect(requirements).toHaveTextContent(/Payload.*Assumed.*2 kg/);
     expect(requirements).not.toHaveTextContent('“');
+    // It comes drawn: the Layout panel lists the arm's joints, none with a motor chosen, and Undo takes the drawing back.
+    command('Layout');
+    const joints = () => within(screen.getByRole('complementary', { name: 'Layout' })).queryByRole('region', { name: 'Joints' });
+    expect(within(joints()!).getAllByRole('listitem')).toHaveLength(4);
+    expect(joints()!).toHaveTextContent(/Waist.*No motor.*Elbow/);
+    command('Undo');
+    expect(joints()).not.toBeInTheDocument();
   });
 
   it('keeps a starter’s design through a save and a new page', async () => {

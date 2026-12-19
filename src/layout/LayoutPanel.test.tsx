@@ -50,6 +50,46 @@ describe('the layout panel', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+  it('adds the arm starter by button, placed with keys or a click, and takes it back with Undo', async () => {
+    await layOut();
+    const events = () => scene.events as SceneEvents;
+    const bar = () => screen.queryByRole('region', { name: 'Placing the Industrial arm starter' });
+    const key = (name: string, shiftKey = false) => fireEvent.keyDown(document.body, { key: name, shiftKey });
+    const drawn = () => within(panel()).queryByRole('region', { name: 'Joints' });
+    const waistAt = () => {
+      press(/^Waist/);
+      return (within(panel()).getByRole('textbox', { name: /^X \(/ }) as HTMLInputElement).value;
+    };
+
+    // Escape lets it go, and nothing is recorded.
+    press('Add the Industrial arm starter');
+    expect(bar()).toBeVisible();
+    key('Escape');
+    expect(bar()).not.toBeInTheDocument();
+    expect(drawn()).not.toBeInTheDocument();
+
+    // Arrows move it over the floor, and Enter puts it down there.
+    press('Add the Industrial arm starter');
+    key('ArrowRight');
+    key('ArrowRight', true);
+    key('Enter');
+    expect(bar()).not.toBeInTheDocument();
+    expect(joints()).toHaveLength(4);
+    expect(joints()[0]).toMatch(/Waist.*No motor/);
+    expect(waistAt()).toBe('11');
+
+    // One step takes all of it back.
+    undo();
+    expect(drawn()).not.toBeInTheDocument();
+
+    // A click on the floor puts it where the click was.
+    press('Add the Industrial arm starter');
+    act(() => events().onFloorAim!([200, 0, 0]));
+    act(() => events().onFloorPick!([300, 0, 0]));
+    expect(bar()).not.toBeInTheDocument();
+    expect(waistAt()).toBe('300');
+  });
+
   it('draws links, gives each joint its torque and follows a new length', async () => {
     await layOut();
     press('Add a first link');

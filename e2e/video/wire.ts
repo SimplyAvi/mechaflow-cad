@@ -4,7 +4,7 @@ import { assemblySummary, component, documentCommand, extrudeBlock, featureTree,
 import { assembly } from './design';
 import { rest, said, scrollAlong, type, type Actions } from './film';
 import { armPlanSize } from './plan';
-import { chooseStandardPart, joinFaces, putDown } from './prove';
+import { chooseStandardPart, flatView, joinedBy, putDown } from './prove';
 
 const viewportOf = (page: Page): Locator => page.getByRole('application', { name: '3D viewport' });
 const wiringPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Wiring' });
@@ -43,26 +43,26 @@ const checkRow = (page: Page, title: RegExp): Locator =>
   page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: title }) });
 
 /** The arm's electronics as the plan lists them: the node, the word a person would type to find the part, the library part that fills it,
- * and where it sits on the plate, in millimetres from the plate's middle. */
-const electronics: { node: string; search: string; option: RegExp; at: [number, number] }[] = [
-  { node: 'Power supply', search: 'power supply', option: /LRS-150-24/, at: [-48, -20] },
-  { node: 'Controller', search: 'controller', option: /Arduino Uno/, at: [75, -40] },
-  { node: 'Yaw motor driver', search: 'driver', option: /A4988/, at: [60, 20] },
-  { node: 'Elbow motor driver', search: 'driver', option: /DRV8825/, at: [85, 20] },
-  { node: 'Servo converter', search: 'converter', option: /D36V50F6/, at: [110, 20] },
-  { node: 'Motor power relay', search: 'relay', option: /G2R-1-E/, at: [-70, 55] },
-  { node: 'Motor rail fuse', search: 'fuse', option: /ATC-10/, at: [-30, 55] },
-  { node: 'Yaw end stop', search: 'limit switch', option: /SS-5GL-F/, at: [10, 55] },
-  { node: 'Elbow end stop', search: 'limit switch', option: /SS-5GL-F/, at: [40, 55] },
-  { node: 'Emergency stop', search: 'emergency stop', option: /PBS113/, at: [110, 55] },
+ * where it is first set down on the floor beside the arm, and where it is dragged to on the plate, in millimetres from the plate's middle. */
+const electronics: { node: string; search: string; option: RegExp; down: [number, number]; at: [number, number] }[] = [
+  { node: 'Power supply', search: 'power supply', option: /LRS-150-24/, down: [520, -150], at: [-48, -20] },
+  { node: 'Controller', search: 'controller', option: /Arduino Uno/, down: [660, -150], at: [75, -40] },
+  { node: 'Yaw motor driver', search: 'driver', option: /A4988/, down: [740, -150], at: [60, 20] },
+  { node: 'Elbow motor driver', search: 'driver', option: /DRV8825/, down: [800, -150], at: [85, 20] },
+  { node: 'Servo converter', search: 'converter', option: /D36V50F6/, down: [860, -150], at: [110, 20] },
+  { node: 'Motor power relay', search: 'relay', option: /G2R-1-E/, down: [520, -250], at: [-70, 55] },
+  { node: 'Motor rail fuse', search: 'fuse', option: /ATC-10/, down: [600, -250], at: [-30, 55] },
+  { node: 'Yaw end stop', search: 'limit switch', option: /SS-5GL-F/, down: [680, -250], at: [10, 55] },
+  { node: 'Elbow end stop', search: 'limit switch', option: /SS-5GL-F/, down: [760, -250], at: [40, 55] },
+  { node: 'Emergency stop', search: 'emergency stop', option: /PBS113/, down: [860, -250], at: [110, 55] },
 ];
 
 /** Chooses the library part for a node and waits until the node says it is placed. */
-const choosePart = async (page: Page, { node, search, option }: typeof electronics[number]): Promise<void> => {
+const choosePart = async (page: Page, { node, search, option, down }: typeof electronics[number]): Promise<void> => {
   await chooseStandardPart(page, node, search, option);
   await page.getByRole('complementary', { name: 'Standard parts' }).getByRole('button', { name: 'Use this part' }).click();
-  // Set out in a row beyond the arm and the plate, clear of each other, until each is mounted.
-  await putDown(page, 1100 + electronics.findIndex(part => part.node === node) * 180);
+  // Set out on the floor beside the arm, clear of each other, until each is dragged onto the plate.
+  await putDown(page, ...down);
   await expect(await treeNode(page, node)).toContainText('Placed');
 };
 
@@ -145,21 +145,17 @@ export const wire: Actions = {
     actions: async ({ page }) => {
       await ribbonTab(page, 'Assembly');
       await said(page, 0.1);
-      // The plate is held to the base plate, on the side the arm does not sweep, and each part is fastened to the plate where it sits.
-      await joinFaces(page, ['Base plate', '\u2212X face'], ['Electronics plate', '+X face'], 'Fastened');
-      const form = page.getByRole('region', { name: 'New mate' });
+      // Seen from above, each part is dragged onto the plate where it is to sit, while the plate is still clear of the arm.
+      const top = await flatView(page, 'Top', ['Base plate', 'Electronics plate']);
+      const [plateX, plateY] = await top.center('Electronics plate');
       for (const { node, at: [x, y] } of electronics) {
-        await documentCommand(page, 'Mate').click();
-        await form.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Electronics plate' });
-        await form.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
-        await form.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: node });
-        await form.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '\u2212Z face' });
-        await form.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
-        await form.getByRole('textbox', { name: 'Offset X' }).fill(String(x));
-        await form.getByRole('textbox', { name: 'Offset Y' }).fill(String(y));
-        await form.getByRole('button', { name: 'Create mate' }).click();
-        await form.waitFor({ state: 'hidden' });
+        await top.put(node, plateX + x, plateY + y);
+        await joinedBy(page, `${node} rests on Electronics plate`, 'Fixed');
       }
+      // Then the loaded plate is dragged against the base plate, on the side the arm does not sweep, and held there.
+      await top.put('Electronics plate', -130, 40);
+      await joinedBy(page, 'Electronics plate rests on Base plate', 'Fixed');
+      await page.getByRole('button', { name: 'Iso', exact: true }).click();
       await (await assemblySummary(page)).getByRole('checkbox', { name: 'Show motion labels' }).uncheck();
       await viewCommand(page, 'Fit').click();
       await said(page, 0.7);
@@ -250,14 +246,19 @@ export const wire: Actions = {
       await expect(runCard(page, runs, 'Motor rail fuse', 'Motor power relay'))
         .toContainText('The 1.82 mm cable runs through 6 mm of Electronics plate in at its top face and out at its bottom face. Electronics plate has no opening there.');
       await expect(runCard(page, runs, 'Servo converter', 'Gripper actuator'))
-        .toContainText('The 2.92 mm cable runs through 178 mm of Upper arm link. Upper arm link has no opening there.');
+        .toContainText('The 2.92 mm cable runs through 110 mm of Upper arm link. Upper arm link has no opening there.');
       const openings = panel.getByRole('region', { name: 'Openings for cables' });
-      await expect(openings).toContainText(/The Elbow motor driver to Elbow motor cable already goes through the 14 mm hole in Upper arm link, [\d.]+ mm to spare, .* from your pin\. Nothing to add\./);
+      // Along the link nothing can be drilled; square through a wall, a hole is offered for review.
+      await expect(openings).toContainText('The Servo converter to Gripper actuator cable goes through 110 mm of Upper arm link with no opening');
       await expect(openings).toContainText('The cable does not go in at a flat face of Upper arm link that a hole could start from. Move a waypoint so it goes in square to a flat face.');
+      await expect(openings).toContainText('The Elbow motor driver to Elbow motor cable goes through 20 mm of Upper arm link with no opening');
+      await expect(openings.getByRole('button', { name: 'Review a 4.1 mm hole' })).toBeVisible();
     },
   },
   W7: {
     actions: async ({ page }) => {
+      // Back out from the close-up of the last step.
+      await viewCommand(page, 'Fit').click();
       const panel = await openWiring(page);
       const trunk = runCard(page, panel.getByRole('list', { name: 'Cable runs' }), 'Motor rail fuse', 'Motor power relay');
       await trunk.scrollIntoViewIfNeeded();
