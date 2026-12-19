@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.40';
+export const DOCUMENT_SCHEMA_VERSION = '2.41';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -311,9 +311,17 @@ export interface Proposal<C = PartChange | AssemblyChange> {
   requires: string[];
   changes: C[];
 }
-/** How the width of a reading was taken. Around is always a tape. */
+/** How a typed width was taken. A typed way round is always a tape. */
 export type ReadingMethod = 'calipers' | 'books' | 'ruler' | 'estimate';
-/** One cross-section of a limb, as measured. A value not typed yet is null. */
+/** What photos made of one line, kept beside the reading so the tape can be checked against it
+ * (2.41). The photos themselves are never kept. */
+export interface PhotoReading {
+  /** The line the photos were measured at: the numbers say nothing about any other. */
+  distanceMm: number; circumferenceMm: number; widthMm: number;
+  /** Which of the reading's two sizes are the photos'; the others were typed. */
+  used: ('around' | 'width')[];
+}
+/** One cross-section of a limb, as measured. A value not measured yet is null. */
 export interface BodyReading {
   id: string;
   /** Along the arm from the wrist crease. */
@@ -321,6 +329,7 @@ export interface BodyReading {
   circumferenceMm: number | null;
   widthMm: number | null;
   method: ReadingMethod | null;
+  photo?: PhotoReading;
 }
 export type BodyPointKind = 'bony' | 'sore' | 'scar' | 'other';
 /** Where round the arm, with the palm down: `top` is the back of the forearm. */

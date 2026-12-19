@@ -258,7 +258,7 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
           - journey: forearm
-            name: measured forearm and test rings
+            name: measured forearm, test rings and photos
             limit_minutes: 3
             step_minutes: 5
           - journey: ratchet
