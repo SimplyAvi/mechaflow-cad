@@ -14,9 +14,9 @@ import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import { componentBounds } from '../precision/useAssembly';
 import { items, type LibraryItem } from './catalog';
-import { canHold, holesOf, PIN_PASS_MM, shankReaches } from './fasteners';
+import { canHold, holesOf, pinCanHold, shankReaches } from './fasteners';
 import { shearLoadings } from './shearPlanes';
-import { acrossPlanes, screwOfItemId, type ShearLoading } from './standards';
+import { acrossPlanes, pinOfItemId, screwOfItemId, type ShearLoading } from './standards';
 import { checkSelection, checkText, DEFAULT_SAFETY_FACTOR, type Check } from './selection';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from './loadMark';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -30,6 +30,7 @@ export interface Placed { instance: AssemblyInstance; item?: LibraryItem }
 /** A set of screws that hold the same components. */
 export interface ScrewJoint { members: string[]; axis: Vector3; screws: (Placed & { item: LibraryItem })[] }
 type Joint = ScrewJoint;
+type KindJoint = Joint & { kind: LibraryItem['category'] };
 type Edge = [string, string];
 
 const isHardware = (item?: LibraryItem) => item?.category === 'screw' || item?.category === 'nut' || item?.category === 'washer' || item?.category === 'pin';
@@ -65,7 +66,7 @@ function hostOf(assembly: AssemblyDocument, instanceId: string, structural: Set<
  * through, and a bought part such as a motor whose unmodeled thread its tip reaches. */
 function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryItem }, structural: Placed[], host: string | undefined, rebuilt?: Rebuilt): string[] {
   const head = at(screw.instance), axis = axisOf(screw.instance), length = screw.item.lengthMm!;
-  const reference = screwOfItemId(screw.item.itemId);
+  const reference = screwOfItemId(screw.item.itemId), pin = pinOfItemId(screw.item.itemId);
   const tip = head.clone().addScaledVector(axis, 0.5 - length);
   const members = new Set(host ? [host] : []);
   for (const { instance, item } of structural) {
@@ -74,8 +75,7 @@ function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryIt
     const threaded = item && componentBounds(assembly, instance.id, rebuilt).expandByScalar(1e-6).containsPoint(tip);
     const passes = holesOf(part, rebuilt).some(hole => {
       if (reference && !canHold(reference, hole)) return false;
-      // A pin goes through holes of about its own size.
-      if (screw.item.category === 'pin' && screw.item.geometry.kind === 'stack' && hole.diameterMm > screw.item.geometry.sections[0].sizeMm + PIN_PASS_MM) return false;
+      if (pin && !pinCanHold(pin.diameterMm, hole)) return false;
       const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
         .map(point => point.applyMatrix4(matrix));
       if (fromLine(ends[0], head, axis) > LINE_TOLERANCE_MM || fromLine(ends[1], head, axis) > LINE_TOLERANCE_MM) return false;
@@ -118,8 +118,8 @@ function reach(start: string[], edges: Edge[]): Set<string> {
   return found;
 }
 
-/** The components the screws of a joint hold up, or why that cannot be told. */
-function carriedBy(joint: Joint, edges: Edge[], jointEdges: Edge[], grounded: string[], names: Map<string, string>): string[] {
+/** The components the screws or pins of a joint hold up, or why that cannot be told. */
+function carriedBy(joint: KindJoint, edges: Edge[], jointEdges: Edge[], grounded: string[], names: Map<string, string>): string[] {
   const all = [...edges, ...jointEdges];
   const members = new Set(joint.members);
   const before = reach(grounded, all);
@@ -127,7 +127,7 @@ function carriedBy(joint: Joint, edges: Edge[], jointEdges: Edge[], grounded: st
     const [only] = joint.members;
     // Nothing is modeled behind a single part: on the grounded one, the screws hold it all down.
     if (grounded.length === 1 && grounded[0] === only) return [...before];
-    throw Error(`what is on the far side of the screws in ${names.get(only)} is not modeled`);
+    throw Error(`what is on the far side of the ${joint.kind}s in ${names.get(only)} is not modeled`);
   }
   const after = reach(grounded, all.filter(([a, b]) => !(members.has(a) && members.has(b))));
   if (joint.members.some(id => !before.has(id))) throw Error(`${joint.members.map(id => names.get(id)).join(' and ')}: nothing connects it to an anchored component`);
@@ -330,7 +330,7 @@ export function analyzeFasteners(assembly: AssemblyDocument, rebuilt?: Rebuilt, 
   }
 
   // Screws and pins are joints apart, and either kind holds its parts together for the other.
-  const joints: (Joint & { kind: LibraryItem['category'] })[] = [], unsized: Unsized[] = [];
+  const joints: KindJoint[] = [], unsized: Unsized[] = [];
   for (const screw of fasteners) {
     const members = membersOf(assembly, screw, [...structural.values()], hostOf(assembly, screw.instance.id, ids), rebuilt);
     const category = screw.item.category;

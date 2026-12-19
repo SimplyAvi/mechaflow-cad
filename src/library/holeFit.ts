@@ -12,6 +12,7 @@ import type { Units } from '../units/units';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
+import { pinJointsOf } from './pinJoints';
 import { pinFitLabels } from './pinStandards';
 import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
@@ -244,11 +245,11 @@ export function holeFitNote(assembly: AssemblyDocument, mate: Mate, view: Librar
   return { mateId: mate.id, instanceIds: [mate.ends[0].instanceId, mate.ends[1].instanceId], ...worst };
 }
 
-/** The notes of every mate. A mate whose parts a placed screw already joins is left to the screw check. */
+/** The notes of every mate. A mate whose parts a placed screw or pin already joins is left to its check. */
 export function holeFitNotes(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): FitNote[] {
   const notes = assembly.mates.flatMap(mate => holeFitNote(assembly, mate, view, rebuilt) ?? []);
   if (!notes.length) return notes;
-  const joints = jointsOf(assembly, view, rebuilt);
+  const joints = [...jointsOf(assembly, view, rebuilt), ...pinJointsOf(assembly, view, rebuilt)];
   return notes.filter(note => !joints.some(joint => note.instanceIds.every(id => joint.holes.some(hole => hole.instanceId === id))));
 }
 

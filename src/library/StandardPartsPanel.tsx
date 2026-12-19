@@ -423,8 +423,7 @@ function ShearPlanes({ instance, counted, locked, onChange }: { instance: Assemb
 function PinShear({ instance, joint, locked, onChange }: { instance: AssemblyInstance; joint: PinJoint; locked: boolean; onChange: (shearPlane: ShearPlane | null) => void }) {
   const units = useUnits();
   const stated = instance.shearPlane, count = stated?.count ?? null, strengthMpa = stated?.strengthMpa;
-  const table = pinShearMpa(joint.reference.grade);
-  const counted = pinLoading({ ...instance, shearPlane: undefined }, joint).count;
+  const { count: counted, strengthMpa: unstated = pinShearMpa(joint.reference.grade) } = pinLoading({ ...instance, shearPlane: undefined }, joint);
   const [text, setText] = useState(strengthMpa === undefined ? '' : units.value('stress', strengthMpa));
   const [problem, setProblem] = useState(false);
   const save = (next: { count: number | null; strengthMpa: number | undefined }) =>
@@ -444,7 +443,7 @@ function PinShear({ instance, joint, locked, onChange }: { instance: AssemblyIns
       </select>
     </label>
     <label><span>Shear strength ({units.unit('stress')})</span>
-      <input value={text} inputMode="decimal" autoComplete="off" placeholder={units.value('stress', table)} aria-invalid={problem || undefined}
+      <input value={text} inputMode="decimal" autoComplete="off" placeholder={units.value('stress', unstated)} aria-invalid={problem || undefined}
         onChange={event => { setText(event.target.value); setProblem(false); }} onBlur={commit}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }} />
     </label>

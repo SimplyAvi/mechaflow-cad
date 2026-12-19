@@ -534,8 +534,19 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
 
 /* Pins in the holes made for them */
 
-/** A pin goes into a hole this much wider than itself and still joins it; anything wider is another feature on the line. */
-export const PIN_PASS_MM = 1;
+const PIN_PASS_MM = 1;
+/** Whether a pin joins the part this hole is in. A hole made for a pin always counts, so one of another size is
+ * reported; any other is a separate feature on the line once it is more than 1 mm wider than the pin. */
+export const pinCanHold = (diameterMm: number, hole: Pick<Hole, 'diameterMm' | 'standard'>): boolean =>
+  isPinHole(hole.standard) || hole.diameterMm <= diameterMm + PIN_PASS_MM;
+/** Where the high end of a dowel lies along its holes: over the face where two parts meet, and inside the holes. */
+export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): number {
+  const held = [...holes].sort((a, b) => a.low - b.low);
+  const low = Math.min(...held.map(hole => hole.low)), high = Math.max(...held.map(hole => hole.high));
+  const parting = held.findIndex((hole, i) => i > 0 && hole.instanceId !== held[i - 1].instanceId);
+  const meet = parting > 0 ? (held[parting].low + held[parting - 1].high) / 2 : (low + high) / 2;
+  return Math.min(high, Math.max(low + lengthMm, meet + lengthMm / 2));
+}
 /** What goes on one line of pin holes: the pin, where it sits along the line, and the component that keeps it. */
 interface PinChoice {
   item: LibraryItem; standard: PinHoleStandard; asked: Span; held: Span[];
@@ -550,7 +561,7 @@ function byPin(line: Stack): PinChoice | string {
   const asked = line.spans.find(span => isPinHole(span.standard))!;
   const standard = asked.standard as PinHoleStandard;
   const { type, diameterMm, grade, lengthMm: stated } = standard;
-  const held = line.spans.filter(span => span.diameterMm <= diameterMm + PIN_PASS_MM).sort((a, b) => a.low - b.low);
+  const held = line.spans.filter(span => pinCanHold(diameterMm, span)).sort((a, b) => a.low - b.low);
   const low = Math.min(...held.map(span => span.low)), high = Math.max(...held.map(span => span.high));
   const { head } = pinDims(standard), lengths = pinLengths(type, diameterMm);
   const grip = high - low, needed = head ? grip + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
@@ -559,15 +570,12 @@ function byPin(line: Stack): PinChoice | string {
   if (chosen === undefined) {
     return `No Ø${diameterMm} ${pinTypeName(type)} is ${head ? `long enough to pass ${tidy(grip)} mm of parts and take its split pin` : `short enough to sit inside ${tidy(grip)} mm of holes`}.`;
   }
-  const parting = held.find((span, i) => i > 0 && span.instanceId !== held[i - 1].instanceId);
-  const meet = parting ? (parting.low + held[held.indexOf(parting) - 1].high) / 2 : (low + high) / 2;
-  const end = head ? high : Math.min(high - chosen, Math.max(low, meet - chosen / 2)) + chosen;
   const press = held.find(span => isPinHole(span.standard) && span.standard.fit === 'press');
   const host = head ? held.reduce((top, span) => span.high > top.high ? span : top) : press ?? held[0];
   const item = itemById(pinItemId({ component: 'pin', type, diameterMm, lengthMm: chosen, grade }));
   if (!item) return `The table has no Ø${diameterMm} ${pinTypeName(type)}.`;
   return {
-    item, standard, asked, held, at: end, host: host.instanceId,
+    item, standard, asked, held, at: head ? high : dowelEnd(held, chosen), host: host.instanceId,
     why: stated !== null && stated !== chosen
       ? [`The hole asks for ${stated} mm, which ${head ? 'is too short to take its split pin past the parts' : 'is longer than the holes it sits in'}, so this is ${chosen} mm.`] : [],
   };

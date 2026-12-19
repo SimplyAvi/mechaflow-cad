@@ -5,7 +5,7 @@ import { isPinHole, resolvePart, type AssemblyDocument, type AssemblyInstance, t
 import type { Rebuilt } from '../precision/partSolid';
 import { poseMatrix } from '../precision/mates';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, PIN_PASS_MM, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
+import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
 import { pinOfItemId } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -51,7 +51,7 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
     const { lengthMm, diameterMm } = reference;
     const spans: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes
       : (lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [])
-        .filter(span => span.diameterMm <= diameterMm + PIN_PASS_MM
+        .filter(span => pinCanHold(diameterMm, span)
           && (up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low)))
         .map(({ instanceId, ref }) => ({ instanceId, ref }));
     const missing = new Set<string>();
@@ -71,9 +71,11 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
 /** The holes of a joint the pin goes into. */
 export const pinSpans = (joint: PinJoint): PinJointHole[] => joint.holes.filter(hole => shankReaches(joint.reference.lengthMm, hole.low, hole.high));
 
-/** What the holes of a joint say of the load across its pin: the largest load stated on any of them, and with
- * it the planes and strength stated there. */
+/** What the holes of a joint say of the load across its pin: the largest load stated on any of them, with
+ * the planes stated there, and the lowest strength stated on any. */
 export function pinHoleCheck(joint: PinJoint): (PinShearCheck & { partName: string }) | undefined {
-  return joint.holes.flatMap(hole => hole.standard?.check ? [{ ...hole.standard.check, partName: hole.partName }] : [])
-    .sort((a, b) => b.shearN - a.shearN)[0];
+  const checks = joint.holes.flatMap(hole => hole.standard?.check ? [{ ...hole.standard.check, partName: hole.partName }] : []);
+  const strengths = checks.flatMap(check => check.strengthMpa ?? []);
+  const [largest] = checks.sort((a, b) => b.shearN - a.shearN);
+  return largest && { ...largest, ...strengths.length && { strengthMpa: Math.min(...strengths) } };
 }

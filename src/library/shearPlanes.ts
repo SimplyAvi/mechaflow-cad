@@ -38,7 +38,7 @@ export function shearLoading(instance: AssemblyInstance, shown: number): ShearLo
 }
 
 /** How a placed pin is loaded across: its planes and strength as the designer says on the pin, else on its
- * hole, else the planes its joint shows and the table's strength. */
+ * holes, else the planes its joint shows and the table's strength. */
 export function pinLoading(instance: AssemblyInstance, joint: PinJoint | undefined): ShearLoading {
   const stated = instance.shearPlane, check = joint && pinHoleCheck(joint), shown = joint?.holes.length ? planesOf(pinSpans(joint)) : null;
   const count = stated?.count ?? check?.planes ?? shown ?? 1, strengthMpa = stated?.strengthMpa ?? check?.strengthMpa;

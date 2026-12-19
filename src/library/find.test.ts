@@ -135,6 +135,7 @@ describe('the outline of every part', () => {
     expect(screw.slabs.map(slab => [slab.shape, slab.sizeMm, slab.z0, slab.z1])).toEqual([['circle', 5, -16, 0], ['circle', 8.5, 0, 5]]);
     expect(screw).toMatchObject({ socketMm: 4, primary: 'side' });
     expect(outlineOf(item('iso7089-m5')).primary).toBe('end');
+    for (const pin of items.filter(entry => entry.category === 'pin')) expect(outlineOf(pin).primary, pin.itemId).toBe('side');
     const nut = outlineOf(item('iso4032-m5-8')).slabs[0];
     expect(nut).toMatchObject({ shape: 'hexagon', sizeMm: 8, boreMm: 5 });
     expect(nut.widthMm).toBeCloseTo(8 * 2 / Math.sqrt(3), 10);
