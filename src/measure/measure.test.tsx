@@ -371,3 +371,123 @@ describe('measuring an arm', () => {
     expect(drawn()!.sections).toHaveLength(1);
   });
 });
+
+describe('the forearm cuff', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    scene.view = null;
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  const queue = () => screen.getByRole('complementary', { name: 'Proposals' });
+  const measureArm = () => {
+    tab(/^Assembly/);
+    fireEvent.click(command('Measure arm'));
+  };
+  const cuffParts = () => within(panel()).getByRole('list', { name: 'Cuff parts' });
+  const number = (name: string) => within(panel()).getByRole('textbox', { name });
+  /** A measured arm with its proposed cuff accepted, and the Measure panel open on it. */
+  const accepted = async () => {
+    fill(1, 15, 176, 62);
+    fill(2, 105, 232, 74);
+    fireEvent.click(button('Propose forearm cuff'));
+    for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
+      const card = await screen.findByRole('article', { name: title });
+      fireEvent.click(within(card).getByRole('button', { name: 'Accept' }));
+    }
+    measureArm();
+  };
+
+  it('arrives as a proposal that is drawn before it is accepted, then updates from its numbers', async () => {
+    await workspace();
+    await measureSomething();
+    expect(button('Propose forearm cuff')).toBeDisabled();
+    expect(panel()).toHaveTextContent('Skin pressure: not checked.');
+    fill(1, 15, 176, 62);
+    fill(2, 105, 232, 74);
+    fireEvent.click(button('Propose forearm cuff'));
+    expect(queue()).toHaveTextContent('2 to review');
+    expect(await screen.findByText('Dashed blue is proposed, not built', {}, { timeout: 15000 })).toBeInTheDocument();
+    measureArm();
+    expect(panel()).toHaveTextContent('A cuff is waiting in Proposals.');
+    // A corrected reading leaves the waiting cuff behind, until it is drawn again.
+    type('Reading 2, around', '236');
+    expect(panel()).toHaveTextContent('drawn before the table changed');
+    fireEvent.click(button('Draw it again'));
+    for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
+      fireEvent.click(within(await screen.findByRole('article', { name: title })).getByRole('button', { name: 'Accept' }));
+    }
+    measureArm();
+    expect(within(cuffParts()).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Forearm cuff shellOpen', 'Cuff linerOpen']);
+    expect(button('Update cuff')).toBeDisabled();
+
+    fireEvent.change(number('Starts from wrist'), { target: { value: '0' } });
+    expect(within(panel()).getByRole('alert')).toHaveTextContent('cannot reach past the readings');
+    expect(button('Update cuff')).toBeDisabled();
+    fireEvent.change(number('Starts from wrist'), { target: { value: '' } });
+    fireEvent.change(number('Shell wall'), { target: { value: '3' } });
+    fireEvent.click(button('Update cuff'));
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Cuff updated.');
+    expect(number('Shell wall')).toHaveValue('3');
+    expect(button('Update cuff')).toBeDisabled();
+    fireEvent.click(command('Undo'));
+    expect(number('Shell wall')).toHaveValue('2.4');
+  }, 120_000);
+
+  it('asks before replacing a part edited by hand, and asks for the clinician tick before its file', async () => {
+    await workspace();
+    const file = downloads();
+    await measureSomething();
+    await accepted();
+
+    fireEvent.click(within(cuffParts()).getByRole('button', { name: 'Open Forearm cuff shell' }));
+    const name = await screen.findByLabelText('Document name');
+    await waitFor(() => expect(name).toHaveValue('Forearm cuff shell'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export STL or 3MF' }));
+    const print = await screen.findByRole('region', { name: 'Print file of Forearm cuff shell' });
+    await within(print).findByText('Watertight and manifold', {}, { timeout: 15000 });
+    expect(button('Download STL', print)).toBeDisabled();
+    expect(print).toHaveTextContent('Design draft, not a medical device.');
+    fireEvent.click(within(print).getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));
+    fireEvent.click(button('Download STL', print));
+    expect((await file(0)).slice(0, 80)).toContain('not a medical device: clinician must check before wear');
+
+    fireEvent.change(screen.getByLabelText('Document name'), { target: { value: 'My shell' } });
+    fireEvent.blur(screen.getByLabelText('Document name'));
+    fireEvent.click(document(/^Assembly 1/));
+    measureArm();
+    expect(cuffParts()).toHaveTextContent('edited by hand');
+    fireEvent.change(number('Shell wall'), { target: { value: '3' } });
+    fireEvent.click(button('Update cuff'));
+    const ask = within(panel()).getByRole('group', { name: /Edited by hand: Forearm cuff shell/ });
+    expect(within(ask).getByRole('button', { name: 'Keep my edits' })).toHaveFocus();
+    fireEvent.keyDown(ask, { key: 'Escape' });
+    expect(within(panel()).queryByRole('group', { name: /Edited by hand/ })).not.toBeInTheDocument();
+    expect(number('Shell wall')).toHaveValue('3');
+    fireEvent.click(button('Update cuff'));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Keep my edits' }));
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Forearm cuff shell kept as edited by hand.');
+    expect(cuffParts()).toHaveTextContent('edited by hand');
+    fireEvent.click(button('Update cuff'));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Replace them too' }));
+    expect(cuffParts()).not.toHaveTextContent('edited by hand');
+  }, 120_000);
+
+  it('is proposed in a new design when the arm was measured in a part', async () => {
+    await workspace();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Sketch a part' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(command('Measure arm')).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(command('Measure arm'));
+    await screen.findByRole('complementary', { name: 'Measure' });
+    fill(1, 15, 176, 62);
+    fill(2, 105, 232, 74);
+    fireEvent.click(button('Propose forearm cuff in a new design'));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Part 1 forearm cuff'));
+    expect(queue()).toHaveTextContent('2 to review');
+  }, 120_000);
+});

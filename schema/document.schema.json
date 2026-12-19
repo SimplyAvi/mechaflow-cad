@@ -8362,7 +8362,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.38",
+      "const": "2.39",
       "title": "Schema Version",
       "type": "string"
     },

@@ -1,8 +1,8 @@
 # Measuring an arm
 
-A forearm typed in from a tape measure, kept as a reference to design around, with printed rings to check it against the person.
+A forearm typed in from a tape measure, kept as a reference to design around, with printed rings to check it against the person and a padded cuff proposed from it.
 
-**Design draft only.** A clinician must check fit, skin and joint movement before anyone wears something made from these numbers. Stop if it hurts, or if the skin is still red 20 minutes after taking it off. Ask a clinician first if there are numb areas, sores or swelling.
+**Design draft only, not a medical device.** A clinician must check fit, skin and joint movement before anyone wears something made from these numbers. Stop if it hurts, or if the skin is still red 20 minutes after taking it off. Ask a clinician first if there are numb areas, sores or swelling.
 
 ## Starting
 
@@ -28,9 +28,40 @@ The arm is shown see-through. It is a reference, not a part: it has no weight, i
 
 Print them, slip them on, and correct the table where one is tight or loose. **Update test rings** remakes the rings whose readings changed, adds rings for new readings and removes those of removed ones. A ring edited by hand is replaced or removed only if you say so: a change to its name, shape, material, print setup or drawing counts, and so does one made in the ring's own document that the assembly has not been updated to.
 
+## Forearm cuff
+
+**Propose forearm cuff**, under the rings, adds a cuff to the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
+
+- **The shell**, a stiff PETG trough: the loft of a rounded band through five sections, open along the top, with vent holes in its sides and floor and a slot for each strap end.
+- **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print; **None** leaves the shell alone.
+
+Accepted, they are ordinary parts (sketches, planes, a loft, cuts and patterns) to open, edit and export like any other.
+
+The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals. It follows the measured surface to within about 1 mm, so it can stand off the arm by up to that much more or less than the gap. It never reaches past the first or last reading.
+
+| Number | Starts as | Means |
+| --- | --- | --- |
+| Gap for the liner | 3 mm | From the skin to the inside of the shell. A liner needs one |
+| Shell wall | 2.4 mm | |
+| Starts from wrist, Ends from wrist | the first and last reading | At least 60 mm apart, inside the readings |
+| Opening (% of width) | 70 | How wide the top is left, against the arm's width. It has to leave the shell reaching over enough of the arm, and the arm able to get in |
+| Liner | Soft TPU | Soft TPU, foam or none |
+| Vent size, Vent spacing | 12 mm, 32 mm | 0 for no vents |
+| Straps, Strap width | 2, 25 mm | Fewer to start with where two do not fit |
+
+Numbers can be changed in the proposal while it waits, or under **Forearm cuff** in **Measure arm** afterwards. A number that cannot work is refused in words and nothing changes. **Update cuff** remakes the accepted parts in place after the table or a number changes. A part edited by hand, in the assembly or in its own document, is replaced or removed only if you say so.
+
+What it does not work out:
+
+- **Skin pressure is not checked.** Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe. The [Checks panel](checks.md) says so on a row of its own.
+- **Marked points are not relieved.** The proposal names the ones inside the cuff so they can be looked at.
+- **The fit of the straps.** The strap lengths given are round the arm at each pair of slots, with no allowance for a buckle or overlap.
+
+The shell prints lying down with the opening up, which is much stronger than standing on end; its curved underside then needs support, and the [printing check](3d-printing.md) reads Fail for the overhang rather than hiding it. TPU is not rated for skin contact here, and foam's stiffness is a placeholder that makes an analysis of it mean little.
+
 ## Before anyone wears it
 
-A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring is worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
+A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring and a cuff are worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring or a cuff, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
 
 No file of a worn part is made until **A clinician will check this before anyone wears it** is ticked, under the note. The tick is asked wherever one can leave as something to make:
 
@@ -60,8 +91,8 @@ Body measurements are health information. They are saved in the document, in thi
 - **Download** (browser) and **Export…** (desktop) ask when the document holds measurements.
 - **Export bundle** asks when any saved document in the project holds them.
 
-The readable [folder copies](part-libraries.md) and parts saved to your own library never carry them. Parts shaped from the measurements, such as test rings, are part of the design and still show those sizes. The project's own folder and recovery copies hold the measurements: whoever can read the folder can read them.
+The readable [folder copies](part-libraries.md) and parts saved to your own library never carry them. Parts shaped from the measurements, such as test rings and cuffs, are part of the design and still show those sizes. The project's own folder and recovery copies hold the measurements: whoever can read the folder can read them.
 
 ## Code
 
-`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
+`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `cuff.ts` (the cuff, its proposal and updating it), `handEdits.ts` (whether a made part was edited by hand), `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `MeasurePanel.tsx`, `CuffSection.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).

@@ -17,6 +17,7 @@
       "materials": {
         "mat-pla-generic": { "usdPerKg": [18, 35], "acrossStrength": 0.55, "acrossStiffness": 0.85 },
         "mat-petg-generic": { "usdPerKg": [20, 40], "acrossStrength": 0.6, "acrossStiffness": 0.85 },
+        "mat-tpu-generic": { "usdPerKg": [30, 60], "acrossStrength": 0.7, "acrossStiffness": 0.9, "flowShare": 0.4 },
         "mat-carbon-fiber-nylon": { "usdPerKg": [50, 120], "acrossStrength": 0.4, "acrossStiffness": 0.5 }
       }
     },

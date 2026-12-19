@@ -102,7 +102,7 @@ All of these stay in the feature tree: double-click to edit, and what is built o
 
 `Propose…` takes a sentence and starts a blank part or assembly holding proposed changes; nothing is applied until you accept it. The review queue shows each proposal's changes, its reason and its inputs, marked as said by you, default or set by you. `Accept`, `Edit` and `Reject` decide it. A decided card offers `Undo accept` or `Undo reject`, and Ctrl/Cmd+Z steps back through decisions like any other edit. Undecided geometry is drawn dashed and translucent, and cannot be selected.
 
-Two recipes exist: a mounting plate with four ISO 273 clearance holes (M3 to M6), and a revolute joint with a NEMA 17 or NEMA 23 motor mount and a link. They read sizes from the sentence by simple rules, not a language model. Proposed sizes are starting values that no analysis has checked, and the joint is a revolute mate that can be moved once accepted. See [proposals](document-schema.md#proposals).
+Two recipes read a sentence: a mounting plate with four ISO 273 clearance holes (M3 to M6), and a revolute joint with a NEMA 17 or NEMA 23 motor mount and a link. They read sizes from the sentence by simple rules, not a language model. Proposed sizes are starting values that no analysis has checked, and the joint is a revolute mate that can be moved once accepted. A [forearm cuff](measuring.md#forearm-cuff) is proposed from a measured arm instead. See [proposals](document-schema.md#proposals).
 
 ### Assemblies
 

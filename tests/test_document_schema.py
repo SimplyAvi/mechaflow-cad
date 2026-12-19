@@ -721,14 +721,14 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
-@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37"])
+@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38"])
 def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
     saved = load("referenced.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-@pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37"])
+@pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38"])
 def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_the_current_version(version: str) -> None:
     """Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone."""
     saved = load("modeled.mfpart.json")
@@ -789,7 +789,7 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_an_earlier_docume
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
 
-    for version in ("2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37"):
+    for version in ("2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38"):
         earlier = copy.deepcopy(saved)
         earlier["schema_version"] = version
         assert dump_document(read_document(earlier)) == saved
@@ -920,7 +920,7 @@ def test_a_seal_groove_is_kept_as_saved(changes: dict[str, Any]) -> None:
 
 def test_a_2_37_part_opens_as_2_38_with_only_its_version_changed() -> None:
     saved = load("featured.mfpart.json")
-    assert dump_document(read_document({**saved, "schema_version": "2.37"})) == {**saved, "schema_version": "2.38"}
+    assert dump_document(read_document({**saved, "schema_version": "2.37"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
 @pytest.mark.parametrize("changes", [

@@ -128,6 +128,7 @@ import { makeRings, ringRecord } from '../measure/testRings';
 import { useMeasure } from '../measure/useMeasure';
 import { measureView } from '../measure/view';
 import { partsOf, WORN_NOTE, wornGate, wornIn } from '../measure/worn';
+import { cuffRecord, placedCuff, proposeCuff, updateCuff, type CuffSettings } from '../measure/cuff';
 import { useLayout, type LayoutTool } from '../layout/useLayout';
 import { nodeChoiceSource, PART_DRAG, type PlaceSource } from './placeSources';
 import { nodeInstanceId } from '../library/breakdown';
@@ -171,8 +172,9 @@ function glyphsOf(assembly: AssemblyDocument | undefined): MotionGlyph[] {
   const motions = componentMotions(assembly);
   return assembly.instances.flatMap(({ id, name, reference }) => {
     const { role } = motions.get(id)!;
-    // A test ring is anchored where its reading is, which the arm already labels.
-    return role && !(role === 'ground' && ringRecord(resolvePart(assembly, reference))) ? [{ id, name, role }] : [];
+    // A test ring or a cuff is anchored where it sits on the arm, which needs no label of its own.
+    const part = resolvePart(assembly, reference);
+    return role && !(role === 'ground' && (ringRecord(part) || cuffRecord(part))) ? [{ id, name, role }] : [];
   });
 }
 
@@ -432,12 +434,15 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   // What the undecided proposals would add, drawn beside what is built.
   const previewing = queueOpen && preview && !sketching && activeDocument !== undefined && pendingProposals(activeDocument).some(addsGeometry);
+  const previewed = useMemo(() => previewing && activeDocument ? previewDocument(activeDocument) : null, [previewing, activeDocument]);
+  // A proposed part the kernel has to build appears once it has.
+  const previewBuilt = previewed?.kind === 'assembly' ? previewed.parts.map(part => assembling.rebuilt(part)?.revision ?? '').join() : '';
   const proposed = useMemo((): SolidPart[] => {
-    if (!previewing || !activeDocument) return [];
-    const built = new Set(documentSolids(activeDocument).map(solid => solid.id));
-    return documentSolids(previewDocument(activeDocument)).filter(solid => !built.has(solid.id))
+    if (!previewed || !activeDocument) return [];
+    const built = new Set(documentSolids(activeDocument, assembling.rebuilt).map(solid => solid.id));
+    return documentSolids(previewed, assembling.rebuilt).filter(solid => !built.has(solid.id))
       .map(solid => ({ ...solid, proposed: true }));
-  }, [previewing, activeDocument]);
+  }, [previewed, previewBuilt, activeDocument]); // eslint-disable-line react-hooks/exhaustive-deps -- the kernel's solids are told apart by revision.
   // A drafted extrusion is drawn like a proposal: see-through, and never picked.
   const drafting = modeling.depthPreview?.solids ?? [];
   const shown = proposed.length || drafting.length ? [...solids, ...drafting, ...proposed] : solids;
@@ -898,6 +903,40 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       setMeasureId(made.id);
     }
     measure.endField();
+  };
+  const reviewCuff = () => {
+    reviewNext.current = true;
+    setPreview(true);
+    setQueueOpen(true);
+  };
+  const proposeForearmCuff = () => {
+    const reference = measure.reference;
+    if (!activeDocument || !reference) return;
+    const waiting = 'A forearm cuff is waiting in Proposals. Nothing is made until you accept.';
+    try {
+      if (activeDocument.kind === 'assembly') documents.apply(proposeCuff(activeDocument), 'Propose forearm cuff', waiting);
+      else {
+        // A part holds one solid, so its cuff goes in a design of its own with a copy of the measurement.
+        const made = proposeCuff(withReference(newAssembly(`${activeDocument.name} forearm cuff`), structuredClone(reference)));
+        documents.spawn(activeDocument, 'Propose forearm cuff', `${waiting} It is in a new design, ${made.name}.`, made);
+      }
+      measure.endField();
+      reviewCuff();
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  const updateForearmCuff = (settings: CuffSettings, replaceEdited: boolean) => {
+    const reference = measure.reference;
+    if (activeDocument?.kind !== 'assembly' || !reference) return;
+    try {
+      const next = updateCuff(activeDocument, reference, projectWide(), settings, replaceEdited);
+      const kept = placedCuff(next, reference.id, projectWide()).filter(item => item.edited);
+      documents.apply(next, 'Update forearm cuff', kept.length ? `Cuff updated. ${kept.map(item => item.instance.name).join(', ')} kept as edited by hand.` : 'Cuff updated.');
+      measure.endField();
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
   };
   const removeMeasured = () => {
     if (!activeDocument) return;
@@ -1840,7 +1879,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
-        onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)} onRemove={removeMeasured} onClose={closeMeasure} />}
+        onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
+        onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onBrowseMotors={() => openParts('library')}
         onOpenPart={standInId => {
