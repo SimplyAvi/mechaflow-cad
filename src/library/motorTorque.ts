@@ -4,7 +4,7 @@
  * dynamic simulation. See docs/motor-torque.md. */
 import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
-import { cablesAcross, holdingTorque } from '../layout/cables';
+import { cablesAcross, holdingTorque, type Held } from '../layout/cables';
 import { beyondOf, layoutOf, pointOf } from '../layout/geometry';
 import { asDrawn, LAYOUT_JOINT } from '../layout/mounts';
 import { editDocument } from '../precision/documentFile';
@@ -124,6 +124,34 @@ export function swingOf(mate: Pick<Mate, 'drive' | 'limits'>, needs: ReadonlyMap
   };
 }
 
+/** Where the design holds its payload, and whether that is on what the joint carries. */
+export interface Grasp { at: Vector3; name: string; onJoint: boolean }
+
+/** The payload about a joint. It hangs from the grasp point when the design has one, otherwise from the farthest point of what
+ * is beyond the joint, `farthest` from its axis in mm. At the base of the chain, where the reach is measured from, the stated
+ * reach is used where it is longer than either: a design modeled shorter than its brief is held to the brief, as the grip check
+ * holds it. */
+export function payloadAbout(payloadKg: number | null, grasp: Grasp | null, across: (at: Vector3) => Vector3, farthest: Vector3, reachM: number | null) {
+  const payloadOnJoint = grasp?.onJoint ?? true;
+  const arm = grasp?.onJoint ? across(grasp.at) : farthest, armM = payloadOnJoint ? arm.length() / 1000 : 0;
+  const [leverM, lever] = payloadOnJoint && reachM !== null && reachM > armM ? [reachM, 'stated reach' as const]
+    : [armM, grasp ? 'grasp point' as const : 'modeled' as const];
+  return {
+    payloadNm: (payloadKg ?? 0) * STANDARD_GRAVITY * leverM, leverM, lever,
+    graspM: grasp?.onJoint ? armM : null, payloadOnJoint, graspName: grasp?.name ?? null,
+    outward: (arm.lengthSq() > 1e-12 ? arm : farthest).clone().normalize(),
+  };
+}
+
+/** What a cabled joint is held with: a cable set for the payload can be the worse load without it, so both. `moment` is in kg·m. */
+export function heldLoads(moment: Vector3, payloadNm: number, outward: Vector3): Held[] {
+  const empty = moment.clone().multiplyScalar(STANDARD_GRAVITY);
+  return [
+    { nm: empty.length(), moment: empty, outward },
+    { nm: empty.length() + payloadNm, moment: empty.clone().addScaledVector(outward, payloadNm), outward },
+  ];
+}
+
 /** The torque a joint has to give, worked out from the design as it is now. `driver` is the motor that turns the joint:
  * it is the joint's own actuator, so its weight is not added to what the joint carries even if it is mated beyond it.
  * Any other motor beyond the joint is a part of the chain like the rest, and is counted. */
@@ -176,34 +204,19 @@ export function torqueNeed(current: AssemblyDocument, mateId: string, needs: Rea
     inertia += kg * arm.lengthSq();
   }
 
-  // The payload hangs from the grasp point when the design has one, otherwise from the farthest corner of what is beyond
-  // the joint. At the base of the chain, where the reach is measured from, the stated reach is used where it is longer than
-  // either: a design modeled shorter than its brief is held to the brief, as the grip check holds it.
   const payloadKg = kilograms(stated(needs, 'payload'));
   const graspAt = graspWorld(assembly);
-  const holder = graspAt ? assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId) : undefined;
+  const holder = graspAt ? assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId)! : null;
   const atBase = !tree.joints.some(item => item.childId === joint.parentId);
-  const reach = atBase ? metres(stated(needs, 'reach')) : null;
-  const modeledM = farthestMm / 1000;
-  const payloadOnJoint = !graspAt || beyondIds.includes(holder!.id);
-  const graspArm = graspAt && payloadOnJoint ? across(new Vector3(...graspAt)) : new Vector3();
-  const graspM = graspArm.length() / 1000;
-  const [leverM, lever] = graspAt
-    ? !payloadOnJoint ? [0, 'grasp point' as const]
-      : reach !== null && reach > graspM ? [reach, 'stated reach' as const] : [graspM, 'grasp point' as const]
-    : reach !== null && reach > modeledM ? [reach, 'stated reach' as const] : [modeledM, 'modeled' as const];
-  const payloadNm = payloadKg && payloadOnJoint ? payloadKg * STANDARD_GRAVITY * leverM : 0;
-  if (payloadKg && payloadOnJoint) inertia += payloadKg * leverM * leverM;
+  const { outward, ...payload } = payloadAbout(payloadKg, holder && { at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
+    across, farthest, atBase ? metres(stated(needs, 'reach')) : null);
+  const { payloadNm } = payload;
+  if (payloadKg) inertia += payloadKg * payload.leverM ** 2;
   // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
   const weightNm = moment.length() * STANDARD_GRAVITY;
   let staticNm = weightNm + payloadNm, cables: string[] = [];
   if (cabled) {
-    const outward = (graspM > 1e-9 ? graspArm : farthest).clone().normalize();
-    const headingOf = (arm: Vector3) => arm.lengthSq() > 1e-12 ? arm.clone().normalize() : outward;
-    ({ staticNm, cables } = holdingTorque(layout, new Vector3(...point!.atMm), new Vector3(...point!.joint!.axis).normalize(), cabled, [
-      { nm: weightNm, heading: headingOf(moment) },
-      { nm: weightNm + payloadNm, heading: headingOf(moment.clone().addScaledVector(outward, payloadNm / STANDARD_GRAVITY)) },
-    ]));
+    ({ staticNm, cables } = holdingTorque(layout, new Vector3(...point!.atMm), new Vector3(...point!.joint!.axis).normalize(), cabled, heldLoads(moment, payloadNm, outward)));
   }
 
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf(mate, needs);
@@ -214,9 +227,9 @@ export function torqueNeed(current: AssemblyDocument, mateId: string, needs: Rea
   return {
     ok: true,
     need: {
-      mateId, jointName: mate.name, weightNm, payloadNm, accelerationNm, totalNm: staticNm + accelerationNm,
+      mateId, jointName: mate.name, weightNm, ...payload, accelerationNm, totalNm: staticNm + accelerationNm,
       cableNm: staticNm - (weightNm + payloadNm), cables,
-      beyondKg, beyond, missing, payloadKg, leverM, lever, graspM: graspAt && payloadOnJoint ? graspM : null, payloadOnJoint, graspName: holder?.name ?? null, motorsBeyond,
+      beyondKg, beyond, missing, payloadKg, motorsBeyond,
       inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
       vertical: Math.abs(axis.z) > 0.99,

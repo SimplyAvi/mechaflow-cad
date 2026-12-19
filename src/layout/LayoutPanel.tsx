@@ -208,7 +208,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
     <dl>
       <div><dt>Needs at its worst pose</dt><dd>{torqueLabel(units, need.totalNm)}</dd></div>
       <div><dt>Weight beyond ({units.text('mass', need.beyondKg)})</dt><dd>{torqueLabel(units, need.weightNm)}</dd></div>
-      {need.payloadKg ? <div><dt>Payload at {units.text('length', need.leverM * 1000)}</dt><dd>{torqueLabel(units, need.payloadNm)}</dd></div> : null}
+      {need.payloadKg ? <div><dt>{need.payloadOnJoint ? `Payload at ${units.text('length', need.leverM * 1000)}` : `Payload, held on ${need.graspName}`}</dt><dd>{torqueLabel(units, need.payloadNm)}</dd></div> : null}
       {load.cables.length > 0 && <div><dt>{load.cables.join(', ')}</dt><dd>{load.cableNm < 0 ? '−' : '+'}{torqueLabel(units, Math.abs(load.cableNm))}</dd></div>}
       <div><dt>Speeding up</dt><dd>{torqueLabel(units, need.accelerationNm)}</dd></div>
       <div><dt>Reach, stretched out</dt><dd>{units.text('length', load.reachMm)}</dd></div>

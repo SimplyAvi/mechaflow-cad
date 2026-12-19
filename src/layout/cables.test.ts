@@ -2,7 +2,7 @@
 // published tables, worked here by hand, never from the code under test.
 import { describe, expect, it } from 'vitest';
 import { builtInChecks } from '../checks/providers';
-import type { CheckInput } from '../checks/types';
+import type { CheckInput, StatedNeed } from '../checks/types';
 import { insertItem } from '../library/part';
 import { itemById } from '../library/catalog';
 import { fingerprintOf, needText, torqueNeed } from '../library/motorTorque';
@@ -15,7 +15,7 @@ import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
 import { judgeCable } from './cableCheck';
 import { analyzeCable, cableStrength, pulleyRatios, routeCable, totalLoadAt } from './cables';
-import { addCable, addLink, addPoint, movePoint, ropeOf, updateCable, updateFitting } from './edit';
+import { addBox, addCable, addLink, addPoint, movePoint, ropeOf, updateCable, updateFitting, updateStandIn } from './edit';
 import { layoutOf } from './geometry';
 import { jointLoads, type LoadContext } from './loads';
 import { bodyOf, mountOn } from './mounts';
@@ -24,6 +24,7 @@ import { turnIntoPart } from './parts';
 const units = unitsFor('metric');
 const POUND_FORCE = 4.4482216152605;
 const context: LoadContext = { needs: new Map(), rebuilt: () => null, library: sharedView, safetyFactor: 1 };
+const withPayload = (kg: number): LoadContext => ({ ...context, needs: new Map([['payload', { id: 'payload', value: kg, unit: 'kg' } as unknown as StatedNeed]]) });
 const rope = (id: string) => ropeOf(itemById(id)!);
 
 /** Fixed points and one cable through them, in order. */
@@ -208,6 +209,19 @@ describe('a cable and the joint it crosses', () => {
     expect(at(upright, shoulder).holds[0]!.tensionN).toBeGreaterThan(0);
   });
 
+  it('sets a payload off against a counterweight in that tension', () => {
+    const front = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [300, 0, 100] });
+    const shoulder = layoutOf(front.assembly).points[0]!.id;
+    const back = addLink(updateStandIn(front.assembly, front.standInId, { massKg: 0.2 }), { pointId: shoulder }, { atMm: [-150, 0, 100] });
+    const tail = addBox(updateStandIn(back.assembly, back.standInId, { massKg: 1e-9 }), { pointId: back.toId });
+    const post = addPoint(updateStandIn(tail.assembly, tail.standInId, { massKg: 1, sizeMm: [10, 10, 10] }), [0, 0, 400], { fixed: true });
+    const cabled = addCable(post.assembly, [post.pointId, front.toId], 1).assembly;
+    const [hold] = jointLoads(cabled, withPayload(0.5)).find(item => item.pointId === shoulder)!.holds;
+    // 0.2 kg at 150 mm and the 0.5 kg payload at 300 mm against 1 kg at 150 mm behind, on a cable at 45 degrees 300 mm out.
+    const leftNm = STANDARD_GRAVITY * (0.2 * 0.15 + 0.5 * 0.3 - 1 * 0.15);
+    expect(hold!.tensionN).toBeCloseTo(leftNm / (0.3 / Math.SQRT2), 4);
+  });
+
   it('gives no tension for a cable that pulls the arm the way it already falls', () => {
     const { assembly, shoulder } = tendonArm(-100);
     expect(at(assembly, shoulder).holds[0]!.tensionN).toBeNull();
@@ -251,11 +265,15 @@ describe('a cable and the joint it crosses', () => {
     const post = addPoint(gripped, [0, 0, 300], { fixed: true });
     const cabled = addCable(post.assembly, [post.pointId, front.toId], 1).assembly;
     const mate = cabled.mates.find(item => item.metadata.layoutJoint === shoulder)!;
-    const found = torqueNeed(cabled, mate.id, new Map([['payload', { value: 5, unit: 'kg' }]]) as unknown as LoadContext['needs'], context.rebuilt, context.library);
+    const found = torqueNeed(cabled, mate.id, withPayload(5).needs, context.rebuilt, context.library);
     if (!found.ok) throw new Error(found.why);
     expect(found.need.payloadNm).toBeCloseTo(5 * STANDARD_GRAVITY * 0.2, 4);
     // The cable lifts the hand with 1/√2 N at 0.2 m, so it takes that off.
     expect(found.need.cableNm).toBeCloseTo(-0.2 / Math.SQRT2, 4);
+    // The Layout panel says the same of that joint.
+    const { need } = jointLoads(cabled, withPayload(5)).find(item => item.pointId === shoulder)!;
+    expect(need!.payloadNm).toBeCloseTo(5 * STANDARD_GRAVITY * 0.2, 4);
+    expect(need!.cableNm).toBeCloseTo(-0.2 / Math.SQRT2, 4);
   });
 
   it('follows a change of the drawing', () => {

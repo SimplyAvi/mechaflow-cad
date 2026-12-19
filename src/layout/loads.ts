@@ -7,9 +7,10 @@ import type { LibraryItem } from '../library/catalog';
 import { motorDriveOf } from '../library/driveRecord';
 import { itemFor, type LibraryView } from '../library/view';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, judge, kilograms, metres, setMotorDrive, stated, swingOf,
-  type Candidate, type TorqueNeed, type Verdict,
+  candidates, DEFAULT_GEAR_EFFICIENCY, heldLoads, judge, kilograms, metres, payloadAbout, setMotorDrive, stated, swingOf,
+  type Candidate, type Grasp, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
+import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
@@ -69,6 +70,8 @@ interface Carried {
   masses: Mass[]; missing: string[]; estimated: string[]; motors: string[];
   /** The farthest points of what is carried, for the lever of a payload. */
   reach: Vector3[];
+  /** The grasp point, where the component that holds it stands on the layout. */
+  grasp: Grasp | null;
 }
 
 /** The components mounted on a joint that it moves: all but the motors, which drive it. */
@@ -78,7 +81,7 @@ const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assem
 function carriedBy(assembly: AssemblyDocument, layout: Layout, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext): Carried {
   const { rebuilt, library } = context;
   const holds = (id: string) => points.has(id);
-  const out: Carried = { masses: [], missing: [], estimated: [], motors: [], reach: [...points].map(id => positionOf(layout, id)) };
+  const out: Carried = { masses: [], missing: [], estimated: [], motors: [], reach: [...points].map(id => positionOf(layout, id)), grasp: null };
   const moved = new Set(movedAt(assembly, pointId).map(item => item.id));
   for (const instance of assembly.instances) {
     const mount = mountOf(instance);
@@ -89,6 +92,10 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, pointId: string, 
   // Parts mated by hand to something carried are carried too.
   const carriers = carriersOf(assembly);
   const carriedIds = assembly.instances.filter(item => moved.has(carriers.get(item.id) ?? '')).map(item => item.id);
+  const graspAt = graspWorld(assembly), holder = graspAt && assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId)!;
+  if (holder && assembly.instances.some(item => item.id === carriers.get(holder.id) && mountOf(item))) {
+    out.grasp = { at: new Vector3(...graspAt), name: holder.name, onJoint: carriedIds.includes(holder.id) };
+  }
   const weighed = new Set<string>();
   for (const id of carriedIds) {
     const instance = assembly.instances.find(item => item.id === id)!;
@@ -144,31 +151,23 @@ function turning(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint,
     inertia += mass.kg * arm.lengthSq();
   }
   const far = carried.reach.map(across).reduce((best, arm) => arm.length() > best.length() ? arm : best, new Vector3());
-  const modeledM = far.length() / 1000;
   const reach = isBaseJoint(layout, point.id) ? metres(stated(context.needs, 'reach')) : null;
   const payloadKg = kilograms(stated(context.needs, 'payload'));
-  const [leverM, lever] = reach !== null && reach > modeledM ? [reach, 'stated reach' as const] : [modeledM, 'modeled' as const];
-  const payloadNm = payloadKg ? payloadKg * STANDARD_GRAVITY * leverM : 0;
-  if (payloadKg) inertia += payloadKg * leverM * leverM;
+  const { outward, ...payload } = payloadAbout(payloadKg, carried.grasp, across, far, reach);
+  const { payloadNm } = payload;
+  if (payloadKg) inertia += payloadKg * payload.leverM ** 2;
   // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
   const weightNm = moment.length() * STANDARD_GRAVITY;
 
-  const outward = far.clone().normalize();
-  const headingOf = (arm: Vector3) => arm.lengthSq() > 1e-12 ? arm.clone().normalize() : outward;
-  // A cable set for the payload can be the worse load without it, so both are held.
-  const { staticNm, cables, holds } = holdingTorque(layout, origin, axis, points, [
-    { nm: weightNm, heading: headingOf(moment) },
-    { nm: weightNm + payloadNm, heading: headingOf(moment.clone().addScaledVector(outward, (payloadKg ?? 0) * leverM)) },
-  ]);
+  const { staticNm, cables, holds } = holdingTorque(layout, origin, axis, points, heldLoads(moment, payloadNm, outward));
 
   const mate = assembly.mates.find(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute');
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf({ limits: mate?.limits ?? null, drive: mate?.drive }, context.needs);
   const accelerationNm = inertia * accelerationRadS2;
   const need: TorqueNeed = {
-    mateId: point.id, jointName: point.name, weightNm, payloadNm, accelerationNm, totalNm: staticNm + accelerationNm,
+    mateId: point.id, jointName: point.name, weightNm, ...payload, accelerationNm, totalNm: staticNm + accelerationNm,
     cableNm: staticNm - (weightNm + payloadNm), cables,
-    beyondKg, beyond: carried.masses.map(mass => mass.name), missing: carried.missing, payloadKg, leverM, lever,
-    graspM: null, payloadOnJoint: true, graspName: null, motorsBeyond: carried.motors,
+    beyondKg, beyond: carried.masses.map(mass => mass.name), missing: carried.missing, payloadKg, motorsBeyond: carried.motors,
     inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
     speedRpm: 2 * spanRad / moveS * 60 / (2 * Math.PI), speed: 'move', vertical: Math.abs(axis.z) > 0.99,
   };
@@ -178,7 +177,7 @@ function turning(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint,
 /** The force that holds a sliding joint where it is: gravity and the cables, along its axis. */
 function sliding(layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext) {
   const axis = new Vector3(...point.joint!.axis).normalize();
-  const emptyKg = carried.masses.reduce((sum, mass) => sum + mass.kg, 0), loadedKg = emptyKg + (kilograms(stated(context.needs, 'payload')) ?? 0);
+  const emptyKg = carried.masses.reduce((sum, mass) => sum + mass.kg, 0), loadedKg = emptyKg + (carried.grasp?.onJoint === false ? 0 : kilograms(stated(context.needs, 'payload')) ?? 0);
   const along = cableForceAlong(layout, axis, points);
   const forceN = Math.max(...[emptyKg, loadedKg].flatMap(kg => along.map(pull => Math.abs(pull - kg * STANDARD_GRAVITY * axis.z))));
   return { forceN, cables: [...new Set(cablesAcross(layout, points).map(cable => cable.name))] };

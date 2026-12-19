@@ -339,8 +339,15 @@ export function cableForceAlong(layout: Layout, axis: Vector3, carried: Readonly
   }, [0, 0]);
 }
 
-/** A weight torque about a joint and the side of it the centre of that weight is on. */
-export interface Held { nm: number; heading: Vector3 }
+/** What a joint carries, N·m. */
+export interface Held {
+  /** Its torque held level, with every mass taken to pull the same way. */
+  nm: number;
+  /** Each weight times its arm from the joint as drawn, added as vectors. */
+  moment: Vector3;
+  /** The side to hold level where those balance out, as a unit vector. */
+  outward: Vector3;
+}
 export interface CableHold {
   cableId: string;
   name: string;
@@ -356,10 +363,11 @@ export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, ca
   const side = new Vector3().crossVectors(axis, UP), level = side.lengthSq() > 1e-6;
   side.normalize();
   const falling = (arm: Vector3) => axis.dot(new Vector3().crossVectors(arm, UP.clone().negate()));
-  const poses = ({ nm, heading }: Held): { nm: number; rotation?: Quaternion }[] => {
+  const poses = ({ nm, moment, outward }: Held): { nm: number; rotation?: Quaternion }[] => {
+    const heading = moment.lengthSq() > 1e-12 ? moment.clone().normalize() : outward;
     // About a vertical axis the weight turns nothing as drawn; either way round is kept for another mounting.
     if (!level) return [{ nm }, { nm: -nm }];
-    return [{ nm: nm * falling(heading) }, ...[1, -1].flatMap(sign => {
+    return [{ nm: falling(moment) }, ...[1, -1].flatMap(sign => {
       const direction = side.clone().multiplyScalar(sign), leaning = heading.dot(direction);
       if (leaning < -0.1) return [];
       const rotation = new Quaternion().setFromAxisAngle(axis, Math.atan2(axis.dot(new Vector3().crossVectors(heading, direction)), leaning));
