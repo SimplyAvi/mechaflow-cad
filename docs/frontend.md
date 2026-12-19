@@ -55,13 +55,13 @@ Values sit on the model before they are kept: Extrude and Edit depth have a hand
 
 It renders solids from analytic primitives and extruded profiles, with orbit, pan, zoom, Fit, standard views, an orientation cube, click and keyboard selection, and an exploded view. Parts with a feature the kernel builds (anything past the first extrusion, a revolve, a loft, a plane or a sketch on a face) are exact solids tessellated for display; other shapes are display meshes only. It does not talk to the backend.
 
+Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by step inside a sketch; history is kept in memory only. Every command is defined once in `commands.ts`, which drives the ribbon, the tooltips, the hotkeys and the list of shortcuts under Help, where single-key shortcuts can be turned off. A selection filter picks bodies, faces or edges of the solids shown.
+
 ### Lofts
 
 **Loft**, beside Extrude and Revolve, blends closed sketches on spaced planes into one solid. Draw each profile, finishing one before starting the next: a finished sketch that waits to be used does not stop another. Put the profiles on their own planes with **Datum plane** (an offset from a datum plane or a face), or on faces of the solid. The panel ticks the waiting sketches and lists them in the order their planes follow one another; tick or clear a sketch, and use the arrows to change the order. The chosen profiles are lit in the view, and a solid that already covers them is shown through. Profiles with circles inside them make a hollow loft when each has the same number.
 
 The loft is checked by the kernel before it is added: the profiles need a plane each, parallel ones listed in order. It is edited from its row in the tree, or from the selected solid when it is the first one, and can take a sketch drawn after it: that sketch, with its plane, then moves up in the history to come before the loft. Removing an added loft removes its sketches too. The history itself cannot be reordered by hand, for lofts as for every other feature.
-
-Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and redo, per open document, and step by step inside a sketch; history is kept in memory only. Every command is defined once in `commands.ts`, which drives the ribbon, the tooltips, the hotkeys and the list of shortcuts under Help, where single-key shortcuts can be turned off. A selection filter picks bodies, faces or edges of the solids shown.
 
 ### Command ribbon
 
