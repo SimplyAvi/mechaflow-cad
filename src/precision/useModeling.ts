@@ -45,6 +45,7 @@ import { DEFAULT_UNIT_SYSTEM, effectiveLengthUnit, unitsFor, type UnitSystem } f
 import type { Documents } from './useDocuments';
 import { partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
+import { joinSaid, type WithFitNote } from '../library/holeFit';
 import { usePlacement, type PlaceVia } from './usePlacement';
 import type { PlaceSource } from './placeSources';
 import type { StudyFaces } from '../solver/spec';
@@ -191,7 +192,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const choosingFace = Boolean(base && session && !session.editing && !session.draft?.sketch.points.length && !session.draft?.pending.length);
   const sketch = part && (sketchesOf(part).find(item => selection?.kind === 'sketch' && item.id === selection.id) ?? openOne ?? sketchOf(part));
 
-  const placement = usePlacement(documents, { attempt, onPlaced: id => select({ kind: 'solid', id }), onAbandon: (owner, back) => documents.discardStarted(owner, back), locked: sketching });
+  const withFitNote: WithFitNote = (made, said) => joinSaid(made, said, library, rebuilt, unitsFor(system ?? DEFAULT_UNIT_SYSTEM));
+  const placement = usePlacement(documents, { attempt, withFitNote, onPlaced: id => select({ kind: 'solid', id }), onAbandon: (owner, back) => documents.discardStarted(owner, back), locked: sketching });
   // A part in hand is drawn, and built, as though it were already in the assembly.
   const holding = placement.assembly;
 
@@ -280,7 +282,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   const assembling = useAssembly(documents, {
     library,
-    units: unitsFor(system ?? DEFAULT_UNIT_SYSTEM),
+    withFitNote,
     attempt,
     rebuilt,
     selectSolid: id => select(id ? { kind: 'solid', id } : null),

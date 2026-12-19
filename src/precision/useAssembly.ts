@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
 import type { LibraryView } from '../library/view';
-import { holeFitNotes } from '../library/holeFit';
+import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
@@ -25,7 +25,6 @@ import { followPart, newerParts } from './nodeParts';
 import { partExtent, type Rebuilt } from './partSolid';
 import type { Documents } from './useDocuments';
 import { pruneWiring } from './wiring';
-import type { Units } from '../units/units';
 
 /** A component's world bounding box, of its base solid until the kernel has built it. */
 export function componentBounds(assembly: AssemblyDocument, instanceId: string, rebuilt?: Rebuilt): Box3 {
@@ -92,12 +91,12 @@ interface Host {
   place: (source: PlaceSource) => void;
   /** Put away a part in hand: another command has taken over the view. */
   cancelPlacement: () => void;
-  /** The project's units, which what a join says is shown in. */
-  units: Units;
+  /** What a new join says, with a word when the two sizes do not suit each other. */
+  withFitNote: WithFitNote;
 }
 
 /** Commands on the active assembly, and the live preview of a joint being dragged. */
-export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library, place, cancelPlacement, units }: Host) {
+export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library, place, cancelPlacement, withFitNote }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   // A preview belongs to the document it was made from, so an edit or Undo under it discards it.
@@ -175,12 +174,6 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     const found = rangeJoint(stopping.on, stopping.mateId);
     if (!found || !movedBy(stopping.on, stopping.mateId).has(instanceId)) return null;
     return { ...found, drag: { dofs: [found.dof], ...jointFrame(stopping.on, found.joint) } };
-  };
-
-  /** What a new join says, with a word when the two sizes do not suit each other. */
-  const withFitNote = ({ assembly: next, mateId }: { assembly: AssemblyDocument; mateId: string }, said: string) => {
-    const fit = holeFitNotes(next, library, rebuilt).find(note => note.mateId === mateId);
-    return fit ? `${said} Note: ${units.prose(fit.text)}${fit.offers.length ? ' Checks offers the matching size.' : ''}` : said;
   };
 
   /** Join what was picked or dropped, with the inferred joint, and offer the others. */

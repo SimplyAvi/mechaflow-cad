@@ -189,10 +189,11 @@ test('joined holes made for different screws are noted, and the matching size is
     await plate('Top plate', 'M5', 'holeMm');
 
     await command(page, 'New assembly');
-    await command(page, 'Insert component');
-    const insert = page.getByRole('dialog', { name: 'Insert a component' });
-    for (const name of ['Base plate', 'Top plate']) await insert.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-    await insert.getByRole('button', { name: 'Done' }).click();
+    for (const name of ['Base plate', 'Top plate']) {
+      await command(page, 'Insert component');
+      await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await page.getByRole('region', { name: /^Placing / }).getByRole('button', { name: 'Place', exact: true }).click();
+    }
     await command(page, 'Mate');
     const mate = page.getByRole('region', { name: 'New mate' });
     await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Base plate' });

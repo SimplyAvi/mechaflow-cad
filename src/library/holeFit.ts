@@ -8,6 +8,7 @@ import { frameMatrix, mateFrames } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
+import type { Units } from '../units/units';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
@@ -238,6 +239,14 @@ export function holeFitNotes(assembly: AssemblyDocument, view: LibraryView = sha
   if (!notes.length) return notes;
   const joints = jointsOf(assembly, view, rebuilt);
   return notes.filter(note => !joints.some(joint => note.instanceIds.every(id => joint.holes.some(hole => hole.instanceId === id))));
+}
+
+/** What is said of a join just made, with a word when the two sizes do not suit each other. */
+export type WithFitNote = (made: { assembly: AssemblyDocument; mateId: string }, said: string) => string;
+
+export function joinSaid({ assembly, mateId }: { assembly: AssemblyDocument; mateId: string }, said: string, view: LibraryView, rebuilt: Rebuilt, units: Units): string {
+  const fit = holeFitNotes(assembly, view, rebuilt).find(note => note.mateId === mateId);
+  return fit ? `${said} Note: ${units.prose(fit.text)}${fit.offers.length ? ' Checks offers the matching size.' : ''}` : said;
 }
 
 /** A review that resizes the one hole an offer names. Nothing changes until it is accepted. */
