@@ -18,7 +18,7 @@ import { inProcessKernel } from '../test/inProcessKernel';
 import type { Complete } from './armShape';
 import { newPoint, newReference, withReference } from './reference';
 import { makeRings, ringPart } from './testRings';
-import { partsOf, WORN_HEADER, WORN_NOTE, wornChecked, wornGate, wornGcode, wornIn, withWornCheck } from './worn';
+import { keepWorn, partsOf, WORN_HEADER, WORN_NOTE, wornChecked, wornGate, wornGcode, wornIn, withWornCheck } from './worn';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -58,6 +58,26 @@ describe('the clinician tick', () => {
     // Modeled for the plan, and not placed yet.
     const planned: AssemblyDocument = { ...withReference(newAssembly('Plan'), measured), nodes: [{ part: referenceTo(cuff) }] as unknown as AssemblyDocument['nodes'] };
     expect(wornIn([planned, cuff])(cuff)).toBe(true);
+  });
+
+  it('is asked for a part whose copy in an assembly from another project is marked as worn', () => {
+    const cuff: PartDocument = { ...ring(), name: 'Cuff', metadata: {} };
+    const arm = insertPart(withReference(newAssembly('Arm'), { ...newReference('2026-12-19'), readings: [reading] }), cuff);
+    const holder = insertPart(insertPart(newAssembly('Holder'), cuff), { ...ring(), name: 'Bracket', metadata: {} });
+    const sent = openDocument(saveDocument(keepWorn(holder, [arm, cuff, holder]))).document as AssemblyDocument;
+    const bracket = sent.parts.find(part => part.name === 'Bracket')!;
+    const project = [cuff, sent, bracket];
+    expect(project.filter(wornIn(project)).map(item => item.name)).toEqual(['Cuff', 'Holder']);
+    // It leaves this project marked too.
+    const again = keepWorn(cuff, project);
+    expect(wornIn([again])(again)).toBe(true);
+  });
+
+  it('is no longer asked for a part once its measurements are removed, though an assembly pins the measured copy', () => {
+    const cuff: PartDocument = { ...ring(), name: 'Cuff', metadata: {} };
+    const measured = withReference(cuff, { ...newReference('2026-12-19'), readings: [reading] });
+    const holder = insertPart(newAssembly('Holder'), measured);
+    expect(wornIn([cuff, holder])(cuff)).toBe(false);
   });
 
   it('is not asked for a table with nothing typed in it, and is for anything typed', () => {

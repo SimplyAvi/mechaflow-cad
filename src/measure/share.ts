@@ -32,7 +32,7 @@ export const holdsMeasurements = (document: CadDocument): boolean =>
   [document, ...partsIn(document)].some(item => isMeasured(item.measuredReference));
 
 /** In the metadata of a copy that went without what makes it worn, so the clinician note goes on showing where it is opened. */
-export const WORN_MARK = 'worn';
+const WORN_MARK = 'worn';
 export const markWorn = <T extends CadDocument>(document: T): T => ({ ...document, metadata: { ...document.metadata, [WORN_MARK]: true } });
 
 export const isMarked = (document: CadDocument): boolean => document.metadata[WORN_MARK] === true;

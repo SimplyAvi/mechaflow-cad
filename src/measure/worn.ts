@@ -5,7 +5,7 @@
 import { editDocument } from '../precision/documentFile';
 import { canonicalJson, isBought, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
 import { digest } from '../precision/exports';
-import { isMeasured, markWorn, withParts, WORN_MARK } from './share';
+import { isMarked, isMeasured, markWorn, withParts } from './share';
 import { ringRecord } from './testRings';
 
 export const WORN_NOTE = 'Design draft. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
@@ -14,15 +14,18 @@ export const WORN_HEADER = 'MechaFlow CAD, mm. DRAFT: clinician must check befor
 export const WORN_TICK = 'A clinician will check this before anyone wears it';
 
 /** Whether the document says by itself that it is to be worn. */
-const saysWorn = (design: CadDocument): boolean => isMeasured(design.measuredReference) || design.metadata[WORN_MARK] === true
+const saysWorn = (design: CadDocument): boolean => isMeasured(design.measuredReference) || isMarked(design)
   || (design.kind === 'part' && ringRecord(design) !== null);
 /** Every part a design uses: those pinned in it, and those modeled for its plan. */
 const usedIn = (design: AssemblyDocument): string[] => [...design.parts.map(part => part.id), ...design.nodes.flatMap(node => node.part ? [node.part.documentId] : [])];
 
 /** What is worn among a project's documents: a design that holds a measured arm, the parts of your own
- * such a design uses, and test rings. Bought parts never are. */
+ * such a design uses, those marked as worn in any copy, and test rings. Bought parts never are. */
 export function wornIn(documents: readonly CadDocument[]): (design: CadDocument) => boolean {
-  const ids = new Set(documents.filter(saysWorn).flatMap(design => design.kind === 'part' ? [design.id] : usedIn(design)));
+  const ids = new Set(documents.flatMap(design => {
+    if (design.kind === 'part') return saysWorn(design) ? [design.id] : [];
+    return saysWorn(design) ? usedIn(design) : design.parts.filter(isMarked).map(part => part.id);
+  }));
   const worn = (design: CadDocument): boolean => design.kind === 'part'
     ? !isBought(design) && (saysWorn(design) || ids.has(design.id))
     : saysWorn(design) || partsOf(design).some(worn);
