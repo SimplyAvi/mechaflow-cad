@@ -111,6 +111,28 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     }
   });
 
+  // Readings close together near the wrist, which once made the blend swing inside the arm further on.
+  it.each(([
+    ['three near the wrist', [reading('a', 15, 170, 58), reading('b', 45, 176, 60), reading('c', 60, 186, 64), reading('d', 195, 280, 88)]],
+    ['a steady rise', [reading('a', 15, 170, 58), reading('b', 45, 174, 59), reading('c', 60, 186, 64), reading('d', 180, 270, 85)]],
+  ] as [string, BodyReading[]][]))('is nowhere inside the arm between crowded readings or at them: %s', (_name, readings) => {
+    const part = piece('liner', { ventMm: 0, straps: 0 }, { ...measured, readings }), solid = built(part), lift = cuffRecord(part)!.liftMm;
+    const shape = armShape(readings)!;
+    const places = [...readings.slice(1, -1).map(item => item.distanceMm!), ...Array.from({ length: 33 }, (_, i) => 20 + i * 5).filter(atMm => atMm < shape.toMm)];
+    for (const atMm of places) {
+      const oval = shape.sectionAt(atMm)!;
+      const outside = ([u, v]: [number, number]) => Math.max(...Array.from({ length: 360 }, (_, k) => {
+        const direction = k * Math.PI / 180, [a, b] = ovalPoint(oval, direction);
+        return (u - a) * Math.cos(direction) + (v - b) * Math.sin(direction);
+      }));
+      const off = slice(solid, atMm + 1e-3, lift).flat().map(outside);
+      expect(off.length).toBeGreaterThan(20);
+      expect([atMm, Math.min(...off)]).toEqual([atMm, expect.toSatisfy((least: number) => least > -0.1)]);
+      // The gap, the flare and at most 2 mm more.
+      expect([atMm, Math.max(...off)]).toEqual([atMm, expect.toSatisfy((most: number) => most < CUFF_DEFAULTS.gapMm + FLARE_MM + 2)]);
+    }
+  });
+
   const point = (id: string, kind: 'bony' | 'sore', name: string, distanceMm: number, around: AroundArm) => ({ id, kind, name, distanceMm, around });
   const marked: MeasuredReference = { ...measured, points: [
     point('p', 'bony', 'Knob', 40, 'little'), point('q', 'sore', 'Graze', 100, 'thumb'), point('r', 'bony', 'Elbow tip', 250, 'underneath'), point('t', 'bony', 'Ridge', 100, 'top'),
