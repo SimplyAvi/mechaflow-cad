@@ -10,7 +10,7 @@ import { editDocument } from '../precision/documentFile';
 import {
   identity, isPinHole, isScrewHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type PinHoleStandard, type Proposal, type ScrewHoleStandard, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isSwept } from '../precision/documents';
+  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type PinHoleStandard, type PinReference, type Proposal, type ScrewHoleStandard, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isSwept } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
@@ -555,6 +555,22 @@ export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low'
   }
   return runs;
 }
+/** Whether a hole is a screw's: made for one, or threaded. */
+export const isScrews = (hole: Pick<Hole | LineHole, 'standard' | 'threads'>): boolean => isScrewHole(hole.standard) || Boolean(hole.threads);
+/** The holes of a line that are a pin's own, of those it could go through. A clevis pin leaves the screw holes outside
+ * the span of the holes made for a pin. A dowel stops where its hole in a part goes on at another size, such as a
+ * knock-out hole. */
+export function pinOwnHoles<T extends Pick<LineHole, 'instanceId' | 'low' | 'high' | 'diameterMm' | 'standard'>>(pin: Pick<PinReference, 'type' | 'diameterMm'>, holes: T[], forScrew: (hole: T) => boolean): T[] {
+  const made = holes.filter(hole => isPinHole(hole.standard));
+  if (!made.length) return holes;
+  if (pinDims(pin).head) {
+    const low = Math.min(...made.map(hole => hole.low)), high = Math.max(...made.map(hole => hole.high));
+    return holes.filter(hole => !forScrew(hole) || hole.high > low + REACH_MM && hole.low < high - REACH_MM);
+  }
+  const carriesOn = (hole: T) => dowelRuns(holes.filter(other => other.instanceId === hole.instanceId).map(other => ({ instanceId: other.instanceId, low: other.low, high: other.high, hole: other })))
+    .some(run => run.some(item => item.hole === hole) && run.some(item => made.includes(item.hole)));
+  return holes.filter(hole => made.includes(hole) || Math.abs(hole.diameterMm - pin.diameterMm) <= 1e-3 || !carriesOn(hole));
+}
 /** Where the high end of a dowel of this length lies along its holes: inside them, with as much of it as can be in
  * the part that holds least of it. Undefined where it is too long, or no seat goes into every part. In the holes of
  * one part alone it has to go into every wall. */
@@ -580,26 +596,27 @@ export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[],
 }
 /** The holes of one pin on a line, from the low end up, and the one that names it. */
 interface PinRun { asked: Span; held: Span[] }
-/** The pins a line of holes asks for: one clevis pin through them all, or a dowel for each stack. */
+/** The pins a line of holes asks for: one clevis pin through all that are its own, or a dowel for each stack. */
 function pinRuns(line: Stack): PinRun[] {
   const found: PinRun[] = [];
   let rest = line.spans;
   for (let asked = rest.find(span => isPinHole(span.standard)); asked; asked = rest.find(span => isPinHole(span.standard))) {
     const named = asked, standard = named.standard as PinHoleStandard;
-    const onLine = rest.filter(span => pinCanHold(standard.diameterMm, span)).sort((a, b) => a.low - b.low);
+    const onLine = pinOwnHoles(standard, rest.filter(span => pinCanHold(standard.diameterMm, span)), isScrews).sort((a, b) => a.low - b.low);
     const held = pinDims(standard).head ? onLine : dowelRuns(onLine).find(run => run.includes(named))!;
     found.push({ asked: named, held });
     rest = rest.filter(span => !held.includes(span));
   }
   return found;
 }
-/** The length of a line a pin fills, with its holes, and the components they are in. */
-interface PinFill { low: number; high: number; parts: string[] }
+/** The length of a line a pin fills, with its holes. */
+interface PinFill { low: number; high: number }
 /** The holes of a line that its pins leave for screws, in the stacks the pins part them into. A pin takes every
- * opening along its length, and a wider one in a part it holds that only carries its own hole on. */
+ * opening along its length, and blocks the plain ones stacked against its holes: no screw gets out at that end. */
 function besidePins(line: Stack, pins: PinFill[]): Stack[] {
-  const left = line.spans.filter(span => !pins.some(({ low, high, parts }) => span.high > low && span.low < high
-    || !span.standard && !span.threads && parts.includes(span.instanceId) && span.high > low - DOWEL_GAP_MM && span.low < high + DOWEL_GAP_MM));
+  const filled = pins.map(({ low, high }) => ({ instanceId: '', low, high })), plain = line.spans.filter(span => !span.standard && !span.threads);
+  const blocked = new Set(dowelRuns<Pick<LineHole, 'instanceId' | 'bore' | 'low' | 'high'>>([...filled, ...plain]).filter(run => filled.some(pin => run.includes(pin))).flat());
+  const left = line.spans.filter(span => !blocked.has(span) && !pins.some(({ low, high }) => span.high > low && span.low < high));
   const sections = new Map<number, Stack['spans']>();
   for (const span of left) {
     const below = pins.filter(pin => pin.low < span.low).length;
@@ -669,7 +686,6 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       const ends = choice && typeof choice !== 'string' ? [{ low: choice.at - choice.item.lengthMm!, high: choice.at }] : placed;
       fills.push({
         low: Math.min(...[...run.held, ...ends].map(end => end.low)), high: Math.max(...[...run.held, ...ends].map(end => end.high)),
-        parts: run.held.map(span => span.instanceId),
       });
       if (!choice) {
         pinned++;
