@@ -52,6 +52,14 @@ describe('everyday words', () => {
     expect(ids('skateboard')).toEqual(['bearing-608zz']);
   });
 
+  it('tells a clevis pin from a dowel pin', () => {
+    // ISO 2341 is the clevis pin standard; ISO 2338 and ISO 8734 are the dowel (parallel) pin ones.
+    const standards = (query: string) => new Set(searchItems(query).map(entry => entry.designation.split(' - ')[0]));
+    for (const query of ['clevis', 'clevis pins', 'hinge pin', 'pivot pin']) expect(standards(query), query).toEqual(new Set(['ISO 2341']));
+    for (const query of ['dowel', 'dowel pins', 'locating pin', 'alignment pin', 'parallel pin']) expect(standards(query), query).toEqual(new Set(['ISO 2338', 'ISO 8734']));
+    expect(ids('fastener', 'pin')).toEqual(items.filter(entry => entry.category === 'pin').map(entry => entry.itemId));
+  });
+
   it('lists the words that find an item, so a person learns them', () => {
     expect(aliasesOf(item('iso4762-m5x16-8.8'))).toEqual(expect.arrayContaining(['bolt', 'allen screw']));
     expect(aliasesOf(item('bearing-608zz'))).toEqual(expect.arrayContaining(['wheel bearing', 'skateboard']));
