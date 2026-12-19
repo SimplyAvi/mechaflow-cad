@@ -50,7 +50,7 @@ Every length the library shows or takes goes through the shared [units module](u
 
 ## In a design
 
-Inserting an item (the first component of an assembly is grounded) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings, mass and price are not written into the document; the project keeps them in its pinned copy of that version.
+Inserting an item (the first component of an assembly is grounded, unless it has a [layout](layout.md#motors-and-parts)) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings, mass and price are not written into the document; the project keeps them in its pinned copy of that version.
 
 **Check** records an instance's `demand` (axial, shear, radial, torque, speed, temperature, and a safety factor on loads). The margin is worked out when shown (`src/library/selection.ts`) and never stored. A quantity with no published rating is reported as unchecked, never as passing. A check compares numbers; it does not certify a design.
 

@@ -140,4 +140,3 @@ export function followParts(assembly: AssemblyDocument, latest: (partId: string)
   }
   return { assembly: next, parts };
 }
-
