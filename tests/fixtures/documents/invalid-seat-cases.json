@@ -1,0 +1,13 @@
+[
+  {"name": "a seat for a bearing that is not a bearing", "set": {"/document/features/2/standard/component": "pin"}},
+  {"name": "a seat that stores its own size", "set": {"/document/features/2/standard/boreMm": 10}},
+  {"name": "a seat that is neither a bore nor a shaft", "set": {"/document/features/2/seat": "hub"}},
+  {"name": "a fit for neither the shaft nor the housing turning", "set": {"/document/features/2/rotating": "both"}},
+  {"name": "a journal before the end of the shaft", "set": {"/document/features/2/atMm": -1}},
+  {"name": "a journal placed on a face as a bore is", "set": {"/document/features/2/at": [0, 0]}},
+  {"name": "a journal given a bore's depth", "set": {"/document/features/2/depthMm": 10}},
+  {"name": "a bore measured from the end of a shaft", "set": {"/document/features/3/atMm": 2}},
+  {"name": "a bore with no depth at all", "set": {"/document/features/3/depthMm": 0}},
+  {"name": "a negative radial load", "set": {"/document/features/2/check/radialN": -1}},
+  {"name": "a seat on a face no earlier feature makes", "set": {"/document/features/2/face/featureId": "pocket"}}
+]

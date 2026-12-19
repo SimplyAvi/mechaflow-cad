@@ -19,7 +19,7 @@ import { add, extruded, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { libraryPartDocument } from './part';
 import { proposeStandardParts } from './fasteners';
-import { proposeHoleSize } from './holeFit';
+import { proposeFit } from './holeFit';
 import { sharedView } from './view';
 
 let kernel: OcctKernel;
@@ -29,8 +29,8 @@ beforeAll(async () => { kernel = await OcctKernel.init(); });
 const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
 const rebuilt: Rebuilt = part => {
   if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
-  const { solid } = solids.get(part)!;
-  return solid ? { solid, revision: part.versionId } : null;
+  const { solid, failure } = solids.get(part)!;
+  return solid ? { solid, revision: part.versionId, failure } : null;
 };
 
 const screw = (thread: string, fit: ScrewHoleStandard['fit']): ScrewHoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
@@ -62,7 +62,7 @@ const notes = (assembly: AssemblyDocument) => report(assembly).checks.filter(ite
 function takeOffer(assembly: AssemblyDocument, label: string): AssemblyDocument {
   const remedy = notes(assembly)[0].remedies!.find(item => item.label === label)!;
   if (remedy.action.kind !== 'hole-size') throw Error('Not a hole change.');
-  const proposed = proposeHoleSize(assembly, remedy.action.offer);
+  const proposed = proposeFit(assembly, remedy.action.offer);
   return acceptProposals(proposed, pendingProposals(proposed).map(item => item.id));
 }
 

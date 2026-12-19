@@ -179,6 +179,28 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 9 * 4, 5));
   });
 
+  it('holds a bearing bore at the distance typed from an edge', async () => {
+    const store = await workspace();
+    plate();
+    command('Bearing seat');
+    const place = await screen.findByLabelText<HTMLSelectElement>('Where it goes');
+    fireEvent.change(place, { target: { value: (await within(place).findByRole<HTMLOptionElement>('option', { name: 'Top face' })).value } });
+    const from = screen.getByLabelText<HTMLSelectElement>('Dimension from edge');
+    const left = [...from.options].find(option => /, 30 mm$/.test(option.textContent ?? ''))!;
+    fireEvent.change(from, { target: { value: left.value } });
+    expect(screen.getByLabelText('Distance from edge (mm)')).toHaveValue('40');
+    fill('Distance from edge (mm)', '20');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
+    expect(screen.queryByLabelText('Distance from edge (mm)')).not.toBeInTheDocument();
+    expect(['20', '60']).toContain(screen.getByLabelText<HTMLInputElement>('Center X (mm)').value);
+    press('Cut seat', 'Bearing seat');
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * (11 ** 2 * 7 + 10 ** 2 * 3), 4));
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    const saved = (await store.documents.open())!.file.document as PartDocument;
+    expect(saved.features.at(-1)!.metadata.holePosition).toMatchObject({ distanceMm: 20 });
+  });
+
   it('has clicks choose faces, not bodies, from the moment Hole is pressed', async () => {
     let start = () => {};
     const started = new Promise<void>(resolve => { start = resolve; });
@@ -420,7 +442,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
-      'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Seal groove', 'Standard holes'],
+      'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Seal groove', 'Bearing seat', 'Standard holes'],
       Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'], Body: ['Measure arm'],
     });
     // The tooltip names the group; the description stays what the command says.

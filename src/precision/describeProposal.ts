@@ -101,7 +101,12 @@ function describeStudyChange(document: CadDocument, change: StudyChange): DiffLi
   };
 }
 
-/** What a revised part changes that the user sees: each hole size, and the callouts of its drawing. */
+/** The bearing a seat is remade for. */
+const seatChange = (before: PartFeature | null | undefined, after: PartFeature | null | undefined): DiffLine[] =>
+  before?.kind === 'bearing-seat' && after?.kind === 'bearing-seat' && before.standard.designation !== after.standard.designation
+    ? [{ kind: 'change', text: `${after.name}: ${before.standard.designation} becomes ${after.standard.designation}` }] : [];
+
+/** What a revised part changes that the user sees: each hole size, the bearing of each seat, and the callouts of its drawing. */
 function describeRevision(before: PartDocument, after: PartDocument, units: AuthoringUnit): DiffLine[] {
   // A hole feature carries its own size, whatever face it is on; the others are read from their sketches.
   const sizesOf = (part: PartDocument) => new Map([
@@ -118,6 +123,7 @@ function describeRevision(before: PartDocument, after: PartDocument, units: Auth
     const [from, to] = key.split('>').map(Number);
     return { kind: 'change', text: `${count} ${count === 1 ? 'hole' : 'holes'}: Ø${lengthText(from, units)} becomes Ø${lengthText(to, units)} ${units}` };
   });
+  const seats = after.features.flatMap(feature => seatChange(before.features.find(old => old.id === feature.id), feature));
   // What it gives a cable: a hole through a wall, or a straight groove along a surface.
   const openings = after.features.flatMap((feature): DiffLine[] => {
     const mark = feature.metadata?.[WIRE_PASSAGE] as PassageMark | undefined;
@@ -133,7 +139,7 @@ function describeRevision(before: PartDocument, after: PartDocument, units: Auth
   const drawing: DiffLine[] = gone.length || made.length ? [{
     kind: 'change', text: `Its drawing: hole ${gone.length === 1 ? 'callout' : 'callouts'} ${gone.join(', ') || 'none'} ${made.length === 1 && gone.length <= 1 ? 'becomes' : 'become'} ${made.join(', ') || 'none'} (${units})`,
   }] : [];
-  return [...openings, ...sizes, ...drawing];
+  return [...openings, ...sizes, ...seats, ...drawing];
 }
 
 export function describeProposal(document: CadDocument, proposal: Proposal, units: AuthoringUnit): DiffLine[] {
@@ -144,7 +150,7 @@ export function describeProposal(document: CadDocument, proposal: Proposal, unit
         kind: verb(change.before, change.after),
         text: change.before?.kind === 'hole' && change.after?.kind === 'hole'
           ? `${change.after.name}: Ø${lengthText(change.before.diameterMm, units)} becomes Ø${lengthText(change.after.diameterMm, units)} ${units}`
-          : describeFeature((change.after ?? change.before)!, document, units),
+          : seatChange(change.before, change.after)[0]?.text ?? describeFeature((change.after ?? change.before)!, document, units),
       }]
       : []);
     const ports = changes.flatMap(change => change.collection === 'ports' ? [change] : []);

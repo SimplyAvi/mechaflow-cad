@@ -1,16 +1,16 @@
 /* The keyway and retaining ring groove panels: the shaft or bore, the standard part by its size, where it
  * sits, and whether it takes the load stated across it. Sizes come from the standard's table by the
  * diameter; see docs/shafts.md. */
-import { useContext, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useMemo } from 'react';
 import { faceKey } from '../kernel/references';
-import { judgeKey, judgeRing, partYield, type Judgement } from '../library/shaftCheck';
+import { judgeKey, judgeRing, partYield } from '../library/shaftCheck';
 import {
   bearingLengthMm, keyName, keyProblem, keySeat, keySteelIds, keySteels, keyStandardNames, keyStandards, keyYieldMpa, ringName, ringProblem, ringSize,
 } from '../library/shaftStandards';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
-import type { Quantity } from '../units/units';
 import type { KeyCheck, KeyForm, KeyStandard, KeySteel, RingCheck } from './documents';
+import { Asked, Stated, Verdict } from './CheckFields';
 import { draftGrooveAt, draftKeyLength, withKeyLength, type FeatureDraft } from './featureDraft';
 import { Field, useFaces } from './FeatureDraftFields';
 import { SafetyFactorContext } from './safetyFactorContext';
@@ -55,43 +55,6 @@ function useSurface(modeling: Modeling, draft: KeywayDraft | GrooveDraft) {
 
 function EndChoice({ modeling, draft }: { modeling: Modeling; draft: KeywayDraft | GrooveDraft }) {
   return <label className="panel-check"><input type="checkbox" checked={draft.fromFarEnd} onChange={event => modeling.editor.change({ fromFarEnd: event.target.checked })} />Start from the other end</label>;
-}
-
-/** A typed value of the check, kept as typed. Blank is not stated. */
-function Stated({ label, quantity, value, placeholder, onChange }: {
-  label: string; quantity: Quantity; value: number | undefined; placeholder: string; onChange: (value: number | undefined) => void;
-}) {
-  const units = useUnits();
-  const [text, setText] = useState(value ? units.value(quantity, value) : '');
-  const read = text.trim() ? units.read(quantity, text, value) : null;
-  const usable = (result: typeof read) => result?.ok && result.value > 0 && result.value <= 1e9 ? result.value : undefined;
-  return <label className="panel-field">{label} ({units.unit(quantity)})
-    <input value={text} inputMode="decimal" autoComplete="off" placeholder={placeholder} aria-invalid={read && usable(read) === undefined ? true : undefined}
-      onChange={event => {
-        setText(event.target.value);
-        onChange(usable(event.target.value.trim() ? units.read(quantity, event.target.value, undefined) : null));
-      }} />
-  </label>;
-}
-
-/** The questions asked only when wanted: it opens itself where a load is already stated. */
-function Asked({ question, open, children }: { question: string; open: boolean; children: ReactNode }) {
-  const [asked, setAsked] = useState(open);
-  return <details className="panel-shear" open={asked} onToggle={event => {
-    const opened = event.currentTarget.open;
-    if (opened && !asked) event.currentTarget.scrollIntoView?.({ block: 'nearest' });
-    setAsked(opened);
-  }}>
-    <summary>{question}</summary>
-    {children}
-  </details>;
-}
-
-function Verdict({ result }: { result: Judgement | undefined }) {
-  if (!result) return null;
-  return <p className={result.state === 'fail' ? 'panel-problem' : 'panel-note'} role="status">
-    {result.state === 'pass' ? 'Pass. ' : result.state === 'fail' ? 'Fail. ' : 'Not checked. '}{[result.why, result.caution].filter(Boolean).join(' ')}
-  </p>;
 }
 
 export function KeywayFields({ modeling, draft }: { modeling: Modeling; draft: KeywayDraft }) {

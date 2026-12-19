@@ -25,7 +25,7 @@ const columns = (size: CommandSize, ids: CommandId[]) =>
 const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] => ({
   features: [
     { label: 'Add material', large: ['extrude', 'revolve', 'loft'], medium: ['editDepth'] },
-    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'fasteners'] },
+    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'fasteners'] },
     { label: 'Pattern', medium: ['linearPattern', 'circularPattern', 'mirror'] },
     { label: 'Edges', medium: ['fillet', 'chamfer'] },
     { label: 'Reference', medium: ['datumPlane', 'connector'] },

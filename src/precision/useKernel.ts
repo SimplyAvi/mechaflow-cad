@@ -11,6 +11,7 @@ export type Rebuild =
   | { status: 'ready'; evaluation: KernelEvaluation }
   | { status: 'unavailable'; message: string };
 
+/** How many rebuilds are kept besides those asked for now. */
 const CACHE_LIMIT = 24;
 export const kernelKey = (part: KernelPart): string => JSON.stringify(part);
 
@@ -22,6 +23,7 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
   const get = () => kernel.current ??= factory();
   const [results, setResults] = useState<ReadonlyMap<string, Rebuild>>(() => new Map());
   const requested = useRef(new Set<string>());
+  const inUse = useRef(new Set<string>());
   const [attempt, setAttempt] = useState(0);
 
   const keys = jobs.map(job => kernelKey(job.part));
@@ -44,16 +46,16 @@ export function useKernel(jobs: KernelJob[], create: () => GeometryKernel = crea
     const next = new Map(current);
     next.delete(key);
     next.set(key, result);
-    while (next.size > CACHE_LIMIT) {
-      const oldest = next.keys().next().value!;
-      next.delete(oldest);
-      requested.current.delete(oldest);
+    for (const old of [...next.keys()].filter(item => !inUse.current.has(item)).slice(0, -CACHE_LIMIT)) {
+      next.delete(old);
+      requested.current.delete(old);
     }
     return next;
   });
 
   useEffect(() => {
-    for (const key of JSON.parse(wanted) as string[]) {
+    inUse.current = new Set(JSON.parse(wanted) as string[]);
+    for (const key of inUse.current) {
       if (requested.current.has(key)) continue;
       requested.current.add(key);
       const owner = get();

@@ -37,17 +37,21 @@ export interface Judgement {
 const factorText = (factor: number) => Number(factor.toFixed(2)).toString();
 const times = (limit: number, load: number) => `${(Math.floor(limit / load * 10 + 1e-9) / 10).toLocaleString('en-US')} times the load`;
 const TOLERANCE = 1e-9;
-/** A limit of the design, and what is asked of it with the safety factor on, in the same measure. */
-interface Limit { name: string; limit: number; note: string }
+/** A limit of the design, and what is asked of it with the safety factor on, in the same measure. `load` is
+ * what this limit takes, where it is not the load the others do. */
+export interface Limit { name: string; limit: number; note: string; load?: number }
 
 /** The verdict on a load against its limits. `missing` names a limit that could not be worked out. */
-function judge(units: Units, quantity: 'force' | 'torque', load: number, factor: number, limits: Limit[], missing: string | null, words: { holds: string; fails: string }): Judgement {
+export function judge(units: Units, quantity: 'force' | 'torque', common: number, factor: number, limits: Limit[], missing: string | null, words: { holds: string; fails: string }): Judgement {
   const text = (value: number) => units.text(quantity, value);
+  const taken = (item: Limit) => item.load ?? common;
+  const share = (item: Limit) => item.limit > 0 ? taken(item) / item.limit : Infinity;
   const rows: CheckFigure[] = limits.map(item => ({
-    name: item.name, takes: text(load * factor), limit: text(item.limit), share: item.limit > 0 ? load * factor / item.limit : Infinity, note: item.note,
+    name: item.name, takes: text(taken(item) * factor), limit: text(item.limit), share: share(item) * factor, note: item.note,
   }));
   const figures = { caption: `With the safety factor of ${factorText(factor)}, what each takes against what it can take`, rows };
-  const weakest = limits.reduce((best, item) => item.limit < best.limit ? item : best);
+  const weakest = limits.reduce((best, item) => share(item) > share(best) ? item : best);
+  const load = taken(weakest);
   const against = `${weakest.name.toLowerCase()} takes ${text(weakest.limit)} against ${text(load)}`;
   if (load > weakest.limit * (1 + TOLERANCE)) return { state: 'fail', why: `${words.fails}: ${against}.`, figures };
   if (load * factor > weakest.limit * (1 + TOLERANCE)) {

@@ -25,7 +25,7 @@ import { normalFrame, planeFramesOf, planeKeyOf, squareOver } from './planes';
 import { mateTree } from './mates';
 import { featureSize, type PlaneFrame, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import {
-  extrudeSketch, modeledBase, openSketch, partVisibility, profileChoices, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, settleHoles, sketchOf, sketchesOf, waitingSketches,
+  extrudeSketch, modeledBase, openSketch, partVisibility, profileChoices, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, settleHoles, sketchOf, sketchesOf, waitingSketches, isPlaced,
   type VisibilityTarget,
 } from './partAuthoring';
 import { axisChoices, revolveAxis, revolveSweep, sweepGuide } from './revolve';
@@ -53,10 +53,10 @@ import { useAssembly } from './useAssembly';
 import { DEFAULT_UNIT_SYSTEM, effectiveLengthUnit, unitsFor, type UnitSystem } from '../units/units';
 import type { Documents } from './useDocuments';
 import { atRisk } from './documentTab';
-import { featureFrom, type AuthoredFeature } from './featureDraft';
+import { featureFrom, isPlacedDraft, type AuthoredFeature } from './featureDraft';
 import { edgeDistance, partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
-import { joinSaid, type WithFitNote } from '../library/holeFit';
+import { joinSaid, seatTrials, type WithFitNote } from '../library/holeFit';
 import { usePlacement, type PlaceVia } from './usePlacement';
 import type { PlaceSource } from './placeSources';
 import type { StudyFaces } from '../solver/spec';
@@ -103,6 +103,10 @@ export function featureDetail(feature: AuthoredFeature | BossFeature, units: Aut
   // The tree shows what comes before the comma, so that is the short of it.
   if (feature.kind === 'keyway') return `${length(feature.standard.lengthMm)} key, ${keyStandardNames[feature.standard.standard]} form ${feature.standard.form}`;
   if (feature.kind === 'ring-groove') return `DIN 471, groove ${length(feature.atMm)} from the end`;
+  if (feature.kind === 'bearing-seat') {
+    // The design tree shows what is before the first comma, beside a name that already says it is a seat.
+    return `${feature.standard.designation}, ${feature.seat === 'bore' ? 'in a bore' : `on a shaft, ${feature.atMm > 0 ? `${length(feature.atMm)} from the end` : 'at the end'}`}`;
+  }
   if (feature.kind === 'pattern') {
     const { layout } = feature;
     if (layout.kind === 'mirror') return 'Mirrored';
@@ -320,16 +324,18 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     return list;
   }, [document, holding, part, studied]);
+  // A seat is offered to the bearing joined to it only once the part is built that way.
+  const trials = useMemo(() => document?.kind === 'assembly' ? seatTrials(holding ?? document, library).map((made): KernelJob => ({ id: made.versionId, part: kernelPart(made) })) : [], [document, holding, library]);
   // A connector sits on a face of the finished solid; an imported solid has no exact faces.
   const placing = connector.draft !== null && Boolean(base);
   const pickJob = useMemo(() => part && (picking || placing || choosingFace) ? { id: `${part.id}:pick`, part: picking ? partBefore(part, picking.id) : kernelPart(part) } : null, [part, picking?.id, picking?.kind, placing, choosingFace]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
-  // A hole or blend is built as it is being sized, so it is seen before it is made.
+  // A hole, seat or blend is built as it is being sized, so it is seen before it is made.
   const candidate = useMemo(() => {
     // Planes, patterns and threads show themselves as outlines; only these are built ahead.
-    if (!part || (picking?.kind !== 'hole' && picking?.kind !== 'fillet' && picking?.kind !== 'chamfer')) return null;
+    if (!part || (picking?.kind !== 'hole' && picking?.kind !== 'bearing-seat' && picking?.kind !== 'fillet' && picking?.kind !== 'chamfer')) return null;
     try {
       const id = picking.id ?? `preview-${picking.kind}`;
-      // None of the three reads a plane's frame.
+      // None of them reads a plane's frame.
       return { id, part: kernelPart(putModifier(part, { ...featureFrom(picking, part, units, new Map()) as ModifierFeature, id })) };
     } catch {
       return null;
@@ -337,7 +343,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   }, [part, picking, units]);
   const drafted = useDrafted(candidate?.part ?? null);
   const previewJob = useMemo(() => part && drafted ? { id: `${part.id}:preview`, part: drafted } : null, [part?.id, drafted]); // eslint-disable-line react-hooks/exhaustive-deps -- only the part's identity names the job.
-  const kernel = useKernel([...jobs, ...pickJob ? [pickJob] : [], ...previewJob ? [previewJob] : []], createKernel);
+  const kernel = useKernel([...jobs, ...pickJob ? [pickJob] : [], ...previewJob ? [previewJob] : [], ...trials], createKernel);
 
   const rebuilds = jobs.map(job => kernel.rebuild(job));
   const pickRebuild = pickJob && kernel.rebuild(pickJob);
@@ -347,6 +353,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // Not from the solid of an earlier panel, which is shown while this one builds.
   const exactTopology = pickRebuild?.status === 'ready' ? topology : null;
   const exactSolids = rebuilds.map(rebuild => solidFrom(rebuild) ?? null);
+  const tried = trials.map(job => ({ id: job.id, rebuild: kernel.rebuild(job) }));
   const all = [...rebuilds, ...pickRebuild ? [pickRebuild] : []];
   const building = all.some(rebuild => rebuild.status === 'building');
   const kernelError = all.flatMap(rebuild => rebuild.status === 'unavailable' ? [rebuild.message] : [])[0] ?? '';
@@ -355,7 +362,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const failure = own?.status === 'ready' ? own.evaluation.failure : null;
   // A hole held off edges moves when they do. Its recorded position follows once the part
   // is rebuilt, and the part is written out only then. One that is as it was saved is left so.
-  const held = Boolean(part?.features.some(item => item.kind === 'hole' && heldPositions(item.metadata).length));
+  const held = Boolean(part?.features.some(item => isPlaced(item) && heldPositions(item.metadata).length));
   const unsaved = Boolean(documents.active && atRisk(documents.active));
   const settled = useMemo(() => part && unsaved && own?.status === 'ready' ? settleHoles(part, own.evaluation.holes) : part, [part, unsaved, own]);
   const settling = held && unsaved && (own?.status === 'building' || settled !== part);
@@ -395,6 +402,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const drawingOnSolid = Boolean(part?.body && session && session.draft?.sketch.id !== sketchOf(part)?.id);
   /** The kernel's solid for a part of this document, once it has one. */
   const rebuilt = (used: PartDocument) => {
+    const trial = tried.find(item => item.id === used.versionId)?.rebuild;
+    if (trial) return trial.status === 'ready' && trial.evaluation.solid ? { solid: trial.evaluation.solid, revision: revisionOf(trial.evaluation.solid), failure: trial.evaluation.failure } : null;
     const job = jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId));
     const solid = document?.kind === 'part' && topology ? topology : exactSolids[job];
     return solid ? { solid, revision: revisionOf(solid) } : null;
@@ -502,6 +511,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const previewed = previewJob && kernel.rebuild(previewJob);
   const fresh = previewed?.status === 'ready' && previewed.evaluation.failure?.featureId !== candidate?.id ? previewed.evaluation.solid : null;
   const previewProblem = previewed?.status === 'ready' && previewed.evaluation.failure?.featureId === candidate?.id ? previewed.evaluation.failure!.message : '';
+  /** The bearing seat being drafted, as the kernel cut it, for its load check before it is made. */
+  const previewSeat = fresh?.seats?.find(seat => seat.featureId === candidate?.id);
   const newEdges = useMemo(() => {
     if (!fresh || !topology) return [];
     const had = new Set(topology.edges.flatMap(edge => edge.ref ? [edgeKey(edge.ref)] : []));
@@ -512,7 +523,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** The hole's distance from the edge its position is being dimensioned from. */
   const holeEdge = useMemo(() => {
     const drafted = editor.draft;
-    if (drafted?.kind !== 'hole' || !drafted.measuring || !drafted.face || !topology) return null;
+    if (!isPlacedDraft(drafted) || !drafted.measuring || !drafted.face || !topology) return null;
     const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
     const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.measuring!));
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];
@@ -531,7 +542,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   useEffect(() => {
     const drafted = editor.draft;
-    if (drafted?.kind !== 'hole' || !drafted.held.length || !drafted.face || !topology) return;
+    if (!isPlacedDraft(drafted) || !drafted.held.length || !drafted.face || !topology) return;
     const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
     if (!face) return;
     const holds = drafted.held.flatMap(({ edge, distanceMm }) => {
@@ -547,27 +558,27 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   }, [editor.draft, topology, units]); // eslint-disable-line react-hooks/exhaustive-deps -- editor's setters only set state.
 
   /** The edges that go on holding the hole beside one at `datum`: not those that run the same way or are gone. */
-  const heldBeside = (datum: EdgeDatum, face: KernelFace) => (editor.draft?.kind === 'hole' ? editor.draft.held : []).flatMap(held => {
+  const heldBeside = (datum: EdgeDatum, face: KernelFace) => (isPlacedDraft(editor.draft) ? editor.draft.held : []).flatMap(held => {
     const other = datumOf(held.edge, face);
     return other && !sameDirection(other, datum) ? [{ held, datum: other }] : [];
   });
 
   /** Start dimensioning the hole's position from an edge of the part. */
   const measureHoleFrom = (ref: EdgeReference) => {
-    const drafted = editor.draft;
-    const face = drafted?.kind === 'hole' && drafted.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
-    const placed = drafted?.kind === 'hole' && [drafted.u, drafted.v].every(value => Number.isFinite(typedLength(value, units)));
+    const drafted = editor.draft, what = drafted?.kind === 'bearing-seat' ? 'seat' : 'hole';
+    const face = isPlacedDraft(drafted) && drafted.face && topology?.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
+    const placed = isPlacedDraft(drafted) && [drafted.u, drafted.v].every(value => Number.isFinite(typedLength(value, units)));
     if (!face || !placed) {
-      editor.setProblem('Place the hole on a face before dimensioning it from an edge.');
+      editor.setProblem(`Place the ${what} on a face before dimensioning it from an edge.`);
       return;
     }
     const datum = datumOf(ref, face);
     if (!datum) {
-      editor.setProblem('Dimension a hole from a straight edge that runs along its face.');
+      editor.setProblem(`Dimension a ${what} from a straight edge that runs along its face.`);
       return;
     }
     if (heldBeside(datum, face).length > 1) {
-      editor.setProblem('Two edges already hold this hole. Choose one parallel to either to replace it, or move the hole to release both.');
+      editor.setProblem(`Two edges already hold this ${what}. Choose one parallel to either to replace it, or move the ${what} to release both.`);
       return;
     }
     editor.measureFrom(ref);
@@ -576,7 +587,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** Move the hole to stand `distanceMm` off the edge it is dimensioned from, on the side it is on, and
    * hold it there. Another edge that holds it goes on doing so, unless the two run the same way. */
   const placeHole = (distanceMm: number) => {
-    if (!holeEdge || editor.draft?.kind !== 'hole') return;
+    if (!holeEdge || !isPlacedDraft(editor.draft)) return;
     if (!Number.isFinite(distanceMm) || distanceMm < 0 || distanceMm > 100000) {
       editor.setProblem('Enter a distance of zero or more, up to 100,000 mm.');
       return;
@@ -596,7 +607,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (editor.draft && part) {
       const made = featurePreview(editor.draft, { part, solid: topology, frames, units }, preview);
       // The new edges of the drafted feature, and the edge a hole is being dimensioned from.
-      const measured = editor.draft.kind === 'hole' ? holeEdge : null;
+      const measured = isPlacedDraft(editor.draft) ? holeEdge : null;
       return {
         ...made,
         preview: measured ? [...newEdges, measured.line] : newEdges,
@@ -618,7 +629,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const onModel = useMemo(() => {
     const edited = editor.draft;
     if (!edited || !topology) return null;
-    if (edited.kind === 'hole') {
+    if (isPlacedDraft(edited)) {
       const face = edited.face && topology.faces.find(item => faceKey(item.ref) === faceKey(edited.face!));
       const at = [edited.u, edited.v].map(value => typedLength(value, units)) as [number, number];
       return face?.normal && at.every(Number.isFinite)
@@ -642,10 +653,11 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setPreselected(null);
     if (preselected.type === 'face') {
       const face = kernelFace(exactTopology, preselected.key);
-      // Only a face the feature can start from: round for a thread or a shaft's features, either for a seal groove, flat for the others.
+      // Only a face the feature can start from: round for a thread or a shaft's features, either for a seal groove or
+      // a bearing seat, flat for the others.
       const { kind } = editor.draft;
-      const round = kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove', flat = !round || kind === 'seal-groove';
-      if (face && (round && face.cylinder || flat && face.normal)) editor.chooseFace(face, undefined, exactTopology);
+      const either = kind === 'seal-groove' || kind === 'bearing-seat', round = kind === 'thread' || kind === 'keyway' || kind === 'ring-groove';
+      if (face && (either ? face.normal || face.cylinder : round ? face.cylinder : face.normal)) editor.chooseFace(face, undefined, exactTopology);
     } else {
       const edge = kernelEdge(exactTopology, preselected.edge);
       if (edge?.ref) editor.toggleEdge(edge.ref, exactTopology);
@@ -722,7 +734,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       return;
     }
     const picked = !featureId && base && selected && element ? preselect(selected.feature, element.key, base.id) : null;
-    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
+    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove' || kind === 'bearing-seat' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
     setPreselected(picked?.type === wants ? picked : null);
     const chosen = kind === 'cut' ? openOne?.id : selection?.kind === 'feature' ? selection.id : undefined;
     setPanel(null);
@@ -1440,7 +1452,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     defining, toggleDefine, keepSuggestions, keepAll, typeSuggestion, activateLabel,
     canType, entry, setEntry, submitEntry, coordinates, setCoordinates, coordinatesAsked, enterCoordinates,
     sketchDragStart, sketchDragHover, sketchDrag, sketchDragEnd,
-    depthText, setDepthText, depthPreview, resized, onModel, previewProblem, holeEdge, measureHoleFrom, placeHole,
+    depthText, setDepthText, depthPreview, resized, onModel, previewProblem, previewSeat, holeEdge, measureHoleFrom, placeHole,
     constraintReason: (kind: ConstraintKind) => draft ? constraintProblem(draft.sketch, kind, picked) : undefined,
     analysis, sketchState, solverStatus, retrySolver,
     planes, frames, polygon, setPolygon, startSketch, editSketch, editSketchOf, editDepth, pickPlane, pickFace, choosingFace, faceChoices, revolving, base, setPreviewPlane, point, click, closeProfile, remove, deletePicked, cancel, escape, finish,

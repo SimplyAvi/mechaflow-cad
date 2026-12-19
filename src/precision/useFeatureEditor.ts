@@ -3,7 +3,7 @@ import { faceKey, toFaceUV, type EdgeDatum, type HeldPosition } from '../kernel/
 import { kernelPart, type KernelEdge, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import type { EdgeReference, FaceReference, PartDocument } from './documents';
-import { draftOf, earlier, featureFrom, pickedEdge, pickedFace, verbsFor, type AuthoredFeature, type DraftPatch, type FeatureDraft, type OpenKind } from './featureDraft';
+import { draftOf, earlier, featureFrom, isPlacedDraft, pickedEdge, pickedFace, verbsFor, type AuthoredFeature, type DraftPatch, type FeatureDraft, type OpenKind } from './featureDraft';
 import type { PlaneFrame, Vec3 } from './model';
 import { putBoss, putModifier, removeFeature, settleHoles } from './partAuthoring';
 import type { Documents } from './useDocuments';
@@ -61,8 +61,8 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
   const change = (patch: DraftPatch) => {
     setDraft(current => {
       if (!current) return current;
-      // Moving a hole by hand stops the edges holding it.
-      const moved = current.kind === 'hole' && ('u' in patch || 'v' in patch);
+      // Moving a hole or a seat by hand stops the edges holding it.
+      const moved = isPlacedDraft(current) && ('u' in patch || 'v' in patch);
       return { ...current, ...patch, ...(moved ? { held: [], replaced: false, measuring: null } : {}) } as FeatureDraft;
     });
     setProblem('');
@@ -135,16 +135,16 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     },
     /** Dimension the hole's position from an edge, or stop. The edge does not hold it until `positionHole`. */
     measureFrom(edge: EdgeReference | null) {
-      setDraft(current => current?.kind === 'hole' ? { ...current, measuring: edge } : current);
+      setDraft(current => isPlacedDraft(current) ? { ...current, measuring: edge } : current);
       setProblem('');
     },
     setCenter(u: string, v: string) {
-      setDraft(current => current?.kind === 'hole'
+      setDraft(current => isPlacedDraft(current)
         ? current.u === u && current.v === v ? current : { ...current, u, v }
         : current);
     },
     positionHole(held: HeldPosition[], replaced: boolean, u: string, v: string) {
-      setDraft(current => current?.kind === 'hole' ? { ...current, held, replaced, u, v, measuring: null } : current);
+      setDraft(current => isPlacedDraft(current) ? { ...current, held, replaced, u, v, measuring: null } : current);
       setProblem('');
     },
     toggleEdge(edge: EdgeReference, solid: KernelSolid | null = null) {

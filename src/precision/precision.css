@@ -193,6 +193,7 @@
 .glyph-thread { background: repeating-linear-gradient(-30deg, var(--pw-blue) 0 1.5px, transparent 1.5px 3.5px); }
 .glyph-keyway { border-radius: 50%; background: linear-gradient(var(--pw-blue), var(--pw-blue)) center top / 4px 5px no-repeat; }
 .glyph-ring-groove { background: linear-gradient(90deg, var(--pw-blue) 0 30%, transparent 30% 55%, var(--pw-blue) 55%); }
+.glyph-bearing-seat { background: linear-gradient(var(--pw-blue), var(--pw-blue)) center top / 8px 4px no-repeat, linear-gradient(var(--pw-blue), var(--pw-blue)) center bottom / 4px 4px no-repeat; }
 .tree-row.is-failed .tree-detail { color: #8a4c06; font-weight: 600; }
 .tree-row.is-failed .tree-glyph { border-color: var(--pw-amber); }
 .precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
