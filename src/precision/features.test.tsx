@@ -192,7 +192,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, false]);
     start();
     await screen.findByLabelText('Start face');
-    expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, true]);
+    await waitFor(() => expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, true]));
     press('Cancel', 'Hole');
     expect(picking()[0]).toBeNull();
   });

@@ -41,7 +41,7 @@ The panel shows each limit as you type, and Checks carries one row for each groo
 
 Under 20 mm inside diameter the makers allow a wider range without naming a figure, so a ring that small outside the usual stretch still reads Fail, and the check says so. A metric ring suggested for a shaft is stretched at least 3%, so it stays clear of the 2% minimum.
 
-A groove also has to stay whole. When a later cut, hole, pattern, boss or groove cuts into its walls or floor, or fills or covers it, Checks reads **Fail** and names that feature. Rounding or chamfering the groove's own edges does not count as breaking it.
+A groove also has to stay whole. When a later cut, hole, pattern, boss, revolve, loft or groove cuts into its walls or floor, or fills or covers it, Checks reads **Fail** and names that feature. Rounding or chamfering the groove's own edges does not count as breaking it.
 
 For cord the panel also gives the length to cut, measured along the groove.
 
