@@ -1,13 +1,17 @@
-/* Industry-standard screws, bolts, nuts and washers: what a referenced size means. A hole or a
+/* Industry-standard screws, bolts, nuts, washers and pins: what a referenced size means. A hole or a
  * fastener feature stores only the reference (type, thread, length, grade); the dimensions, the
  * hole it wants, its strength and the library part it is all come from the cited table here, so
- * changing the size moves everything with it. See docs/standard-parts.md. */
+ * changing the size moves everything with it. A pin reference is read by `pinStandards.ts` and handed
+ * on from here, so a hole, a fastener feature and a library part take either. See docs/standard-parts.md. */
 import data from '../../data/standard-components.seed.json';
 import seeded from '../../data/standard-parts.seed.json';
-import type { HoleFit, HoleSeat, HoleStandard, ScrewGrade, ScrewReference, ScrewType, ShearPlane } from '../precision/documents';
+import type { HoleFit, HoleSeat, HoleStandard, PinFit, PinReference, PinType, ScrewGrade, ScrewHoleStandard, ScrewReference, ScrewType, ShearPlane } from '../precision/documents';
 import { sectionAreaMm2, type PrimitiveFeature, type StackSection } from '../precision/model';
 import { threadSize, threadSizes } from '../precision/threads';
 import type { LibraryItem, Mass, Rating, Source } from './catalog';
+import {
+  pinDesignation, pinDims, pinFitsOfType, pinGrades, pinLengths, pinName, pinProblem, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinShearSourceIds, pinTypes,
+} from './pinStandards';
 
 export const componentSources: Source[] = data.sources;
 
@@ -120,8 +124,16 @@ export const gradeLabel = (grade: ScrewGrade): string => grade === 'tapping' ? '
 export const screwName = ({ type, thread, lengthMm, grade }: Omit<ScrewReference, 'lengthMm'> & { lengthMm: number | null }): string =>
   `${threadKey(thread)}${lengthMm === null ? '' : ` × ${seriesOf(thread) === 'inch' ? lengthText(thread, lengthMm) : round(lengthMm, 2)}`} ${typeName(type)}, ${gradeText(grade)}`;
 
-/** Why the table has no such screw, or null when it does. */
-export function referenceProblem({ type, thread, grade, lengthMm }: Pick<ScrewReference, 'type' | 'thread' | 'grade'> & { lengthMm?: number | null }): string | null {
+type ScrewKey = Pick<ScrewReference, 'type' | 'thread' | 'grade'> & { component?: 'screw'; lengthMm?: number | null };
+type PinKey = Pick<PinReference, 'component' | 'type' | 'diameterMm' | 'grade'>;
+/** A screw or a pin, as a fastener feature names one. */
+export type ComponentReference = ScrewReference | PinReference;
+const isPin = <T extends { component?: string }>(reference: T): reference is Extract<T, { component?: 'pin' }> => reference.component === 'pin';
+
+/** Why the table has no such screw or pin, or null when it does. */
+export function referenceProblem(reference: ScrewKey | PinKey): string | null {
+  if (isPin(reference)) return pinProblem(reference);
+  const { type, thread, grade, lengthMm } = reference as ScrewKey;
   if (!types[type]) return 'That kind of screw is not in the table.';
   if (!threadInfo(thread) || !dimsOf(type, thread)) return `There is no ${thread} ${typeName(type)} in the table.`;
   if (!gradesOfType(type, thread).includes(grade)) return `A ${thread} ${typeName(type)} is not listed in grade ${grade}.`;
@@ -145,8 +157,13 @@ export const isThreadedFit = (fit: HoleFit): boolean => fit === 'tapped' || fit 
 export const otherThread = (thread: string, carried: { designation: string }[] = []): string | undefined =>
   carried.map(item => threadKey(item.designation)).find(key => key !== thread);
 
-/** The diameter of a hole of `fit` for a screw of this thread, or undefined where the table has none. */
-export function holeDiameterMm({ type, thread, fit }: { type: ScrewType; thread: string; fit: HoleFit }): number | undefined {
+type ScrewHole = { component?: 'screw'; type: ScrewType; thread: string; fit: HoleFit };
+type PinHole = { component: 'pin'; type: PinType; diameterMm: number; fit: PinFit };
+/** The diameter of a hole made for this screw or pin, or undefined where the table has none. A pin's hole is
+ * its nominal size, and the fit says which way the tolerance goes. */
+export function holeDiameterMm(standard: ScrewHole | PinHole): number | undefined {
+  if (standard.component === 'pin') return pinLengths(standard.type, standard.diameterMm).length && pinFitsOfType(standard.type).includes(standard.fit) ? standard.diameterMm : undefined;
+  const { type, thread, fit } = standard;
   const size = threadInfo(thread);
   if (!size || !dimsOf(type, thread)) return undefined;
   if (fit === 'pilot') return round(size.diameterMm * types['self-tapping'].pilotShare!);
@@ -192,7 +209,7 @@ export interface SeatDims {
 }
 /** The seat a hole made for a screw has, sized from the screw: none for a hole that asks for none, or whose
  * screw and size have none listed. */
-export function seatDims({ type, thread, fit, seat }: Pick<HoleStandard, 'type' | 'thread' | 'fit' | 'seat'>): SeatDims | undefined {
+export function seatDims({ type, thread, fit, seat }: Pick<ScrewHoleStandard, 'type' | 'thread' | 'fit' | 'seat'>): SeatDims | undefined {
   if (!seat || isThreadedFit(fit) || seat !== seatOfType(type)) return undefined;
   const series = seriesOf(thread), bore = holeDiameterMm({ type, thread, fit });
   if (bore === undefined) return undefined;
@@ -208,9 +225,9 @@ export function seatDims({ type, thread, fit, seat }: Pick<HoleStandard, 'type' 
 }
 /** The seat a drawn hole has: the one it asks for, while it is still the size its screw needs. */
 export const seatMade = (diameterMm: number, standard: HoleStandard | undefined): SeatDims | undefined =>
-  standard && followsStandard(diameterMm, standard) ? seatDims(standard) : undefined;
+  standard?.component === 'screw' && followsStandard(diameterMm, standard) ? seatDims(standard) : undefined;
 /** Why a hole cannot have the seat it asks for, or null. */
-export const seatProblem = (standard: HoleStandard): string | null => !standard.seat || seatDims(standard) ? null
+export const seatProblem = (standard: HoleStandard): string | null => standard.component !== 'screw' || !standard.seat || seatDims(standard) ? null
   : `No ${standard.seat} is listed for a ${fitLabels[standard.fit].toLowerCase()} hole for a ${threadKey(standard.thread)} ${typeName(standard.type)}.`;
 
 /* Strength */
@@ -248,6 +265,10 @@ export function stripCapacityN(designation: string, engagementMm: number, shearM
   return 0.5 * Math.PI * (size.diameterMm - 0.64952 * size.pitchMm) * Math.max(0, engagementMm) * shearMpa;
 }
 
+/** What a screw or a pin is called, with its length where one is given. */
+export const referenceName = (reference: (Omit<ScrewReference, 'lengthMm'> | Omit<PinReference, 'lengthMm'>) & { lengthMm: number | null }): string =>
+  isPin(reference) ? pinName(reference) : screwName(reference);
+
 /* Library parts */
 
 /** Whether a screw takes its size from the hole it is driven into, with no washer or nut: a set or a tapping screw. */
@@ -275,6 +296,14 @@ export function screwGeometry(reference: ScrewReference): PrimitiveFeature {
 }
 /** Whether a screw's length is measured overall, with nothing of it above its origin. */
 export const overallLength = (type: ScrewType): boolean => ['none', 'countersunk'].includes(types[type].head);
+
+/** The envelope of a screw or a pin: its origin under the head (a headless one at its top), running along -Z. */
+export function referenceGeometry(reference: ComponentReference): PrimitiveFeature {
+  if (!isPin(reference)) return screwGeometry(reference);
+  const { diameterMm, head } = pinDims(reference);
+  const shank = circle(diameterMm, reference.lengthMm);
+  return { kind: 'stack', baseMm: -reference.lengthMm, sections: head ? [shank, circle(head.diameterMm, head.heightMm)] : [shank] };
+}
 
 const STEEL = '#9aa7b5';
 const STEEL_G_PER_MM3 = 0.00785;
@@ -375,6 +404,30 @@ function washerItem(key: string): LibraryItem | undefined {
   });
 }
 
+function pinItem(reference: PinReference): LibraryItem {
+  const { type, diameterMm, lengthMm, grade } = reference;
+  const info = pinTypes[type], { head, chamferMm } = pinDims(reference);
+  const geometry = referenceGeometry(reference);
+  const name = pinName(reference);
+  return factsWithMass({
+    itemId: pinItemId(reference), version: '1.0.0', category: 'pin', name: name.charAt(0).toUpperCase() + name.slice(1),
+    designation: pinDesignation(reference), lengthMm,
+    facts: [
+      ['Type', info.label], ['Standard', info.standard], ['Diameter', `Ø${diameterMm} mm, ${info.tolerance}`], ['Length', `${lengthMm} mm${head ? ' under head' : ''}`],
+      ...head ? [['Head', `Ø${head.diameterMm} × ${head.heightMm} mm`], ['Split pin hole', `Ø${head.splitHoleMm} mm, ${head.splitHoleFromEndMm} mm from the end`]] as [string, string][] : [],
+      ...chamferMm ? [['Chamfer', `${chamferMm} mm`] as [string, string]] : [],
+      ['Steel', pinGrades[grade].label], ['Shear strength', `${pinShearMpa(grade)} MPa, estimated`],
+    ],
+    geometry, color: STEEL,
+    ratings: [{
+      quantity: 'shearN', limit: pinShearPerPlaneN(reference), label: 'Shear, estimated', sourceId: pinShearSourceIds(grade)[0], derived: true,
+      basis: `One shear plane: ${pinShearBasis(reference)}`,
+    }],
+    price: null, mass: estimatedMass(volumeOf(geometry)),
+    sourceIds: [...new Set([info.sourceId, ...pinShearSourceIds(grade), ESTIMATED_MASS_SOURCE])],
+  });
+}
+
 /* Identity. The sizes the priced library already holds keep their ids, so nothing is bought twice. */
 
 const seededScrew = ({ type, thread, lengthMm, grade }: ScrewReference): string | undefined => {
@@ -384,6 +437,17 @@ const seededScrew = ({ type, thread, lengthMm, grade }: ScrewReference): string 
 };
 export const screwItemId = (reference: ScrewReference): string =>
   seededScrew(reference) ?? ['screw', reference.type, reference.thread, round(reference.lengthMm, 4), reference.grade].join('~');
+export const pinItemId = ({ type, diameterMm, lengthMm, grade }: PinReference): string =>
+  ['pin', type, diameterMm, round(lengthMm, 4), grade].join('~');
+/** The library part a screw or a pin is. */
+export const referenceItemId = (reference: ComponentReference): string => isPin(reference) ? pinItemId(reference) : screwItemId(reference);
+/** The reference a pin's id stands for. */
+export function pinOfItemId(itemId: string): PinReference | undefined {
+  const [prefix, type, diameter, length, grade] = itemId.split('~');
+  if (prefix !== 'pin') return undefined;
+  const reference: PinReference = { component: 'pin', type: type as PinType, diameterMm: Number(diameter), lengthMm: Number(length), grade: grade as PinReference['grade'] };
+  return reference.lengthMm > 0 && !pinProblem(reference) ? reference : undefined;
+}
 /** The nut that goes with a screw of this thread, and of this kind where the kind matters. */
 export const nutItemId = (designation: string, type?: ScrewType): string | undefined => {
   if (seeded.nuts.sizes.some(size => size.thread === threadKey(designation))) return `iso4032-${threadKey(designation).toLowerCase()}-${seeded.nuts.propertyClass}`;
@@ -413,28 +477,36 @@ export function standardItem(itemId: string): LibraryItem | undefined {
   if (made.has(itemId)) return made.get(itemId);
   const [prefix, designation, variant] = itemId.split('~');
   const reference = prefix === 'screw' ? screwOfItemId(itemId) : undefined;
+  const pin = prefix === 'pin' ? pinOfItemId(itemId) : undefined;
   const item = reference ? screwItem(reference)
-    : prefix === 'nut' ? nutItem(designation, variant === 'hex')
-      : prefix === 'washer' ? washerItem(designation) : undefined;
-  if (prefix === 'screw' || prefix === 'nut' || prefix === 'washer') made.set(itemId, item);
+    : pin ? pinItem(pin)
+      : prefix === 'nut' ? nutItem(designation, variant === 'hex')
+        : prefix === 'washer' ? washerItem(designation) : undefined;
+  if (['screw', 'pin', 'nut', 'washer'].includes(prefix)) made.set(itemId, item);
   return item;
 }
 
-/** The planes a screw is judged across. `caution` is what to read before trusting the count. */
-export interface ShearLoading { count: number; through: ShearPlane['through']; caution?: string }
-/** A screw as it is loaded here: its shear rating across `count` planes, through the thread or the plain shank.
- * One plane through the thread is the screw as listed. */
-export function acrossPlanes(item: LibraryItem, { count, through, caution }: ShearLoading): LibraryItem {
+/** The planes a screw or a pin is judged across. `caution` is what to read before trusting the count,
+ * and `strengthMpa` is a pin's shear strength where the designer states one. */
+export interface ShearLoading { count: number; through: ShearPlane['through']; caution?: string; strengthMpa?: number }
+/** A screw or a pin as it is loaded here: its shear rating across `count` planes, a screw's through the thread
+ * or the plain shank. One plane through the thread is the screw as listed, and one at the table's strength the pin. */
+export function acrossPlanes(item: LibraryItem, { count, through, caution, strengthMpa }: ShearLoading): LibraryItem {
+  const pin = pinOfItemId(item.itemId);
+  if (pin) {
+    if (count === 1 && strengthMpa === undefined) return item;
+    return acrossRating(item, pinShearPerPlaneN(pin, strengthMpa) * count, count, pinShearBasis(pin, strengthMpa), caution, strengthMpa !== undefined);
+  }
   const reference = screwOfItemId(item.itemId);
   if (!reference || count === 1 && through === 'threads') return item;
   const each = shearPerPlaneN(reference, through);
-  if (each === undefined) return item;
-  return {
-    ...item,
-    ratings: item.ratings.map(rating => rating.quantity === 'shearN' ? {
-      ...rating, limit: each * count, label: `Shear across ${count} ${count === 1 ? 'plane' : 'planes'}, estimated`,
-      basis: `${count} shear ${count === 1 ? 'plane' : 'planes'}, each: ${shearBasis(reference, through)}`,
-      ...caution && { caution },
-    } : rating),
-  };
+  return each === undefined ? item : acrossRating(item, each * count, count, shearBasis(reference, through), caution);
 }
+const acrossRating = (item: LibraryItem, limit: number, count: number, basis: string, caution?: string, stated = false): LibraryItem => ({
+  ...item,
+  ratings: item.ratings.map(rating => rating.quantity === 'shearN' ? {
+    ...rating, limit, label: `Shear across ${count} ${count === 1 ? 'plane' : 'planes'}, estimated`,
+    basis: `${count} shear ${count === 1 ? 'plane' : 'planes'}, each: ${basis}`,
+    ...caution && { caution }, ...stated && { stated },
+  } : rating),
+});

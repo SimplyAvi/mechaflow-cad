@@ -101,6 +101,13 @@ export const TangentIcon = createLucideIcon('cad-tangent', [
   ['circle', { cx: '12', cy: '14', r: '8', key: 'circle' }],
 ]);
 
+/* A clevis pin, side on. */
+export const PinIcon = createLucideIcon('cad-pin', [
+  ['path', { d: 'M7 3h10v4H7Z', key: 'head' }],
+  ['path', { d: 'M9 7v13l1 1h4l1-1V7', key: 'shank' }],
+  ['path', { d: 'M9 17h6', key: 'split' }],
+]);
+
 /* A shaft end on, with its keyseat. */
 export const KeywayIcon = createLucideIcon('cad-keyway', [
   ['path', { d: 'M9 4.5a8 8 0 1 0 6 0V9H9Z', key: 'shaft' }],

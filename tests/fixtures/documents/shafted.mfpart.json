@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.38",
+  "schema_version": "2.39",
   "document": {
     "kind": "part",
     "id": "drive-shaft",

@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.38"
+DOCUMENT_SCHEMA_VERSION = "2.39"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -505,6 +505,21 @@ class ScrewReference(DocumentModel):
     grade: ScrewGrade
 
 
+PinType = Literal["dowel-hardened", "dowel", "clevis"]
+PinGrade = Literal["hardened", "St", "A1"]
+
+
+class PinReference(DocumentModel):
+    """An industry-standard dowel or clevis pin: what it is and its size (2.39). Its dimensions and
+    strength come from the standard's table in the frontend, never from the document."""
+
+    component: Literal["pin"]
+    type: PinType
+    diameter_mm: Length
+    length_mm: Length
+    grade: PinGrade
+
+
 class ShearCheck(DocumentModel):
     """The load across a screw that the designer states for a hole."""
 
@@ -535,13 +550,34 @@ class HoleStandard(DocumentModel):
         return self
 
 
+class PinShearCheck(DocumentModel):
+    """The load across a pin that the designer states for a hole (2.39)."""
+
+    shear_n: Annotated[float, Field(ge=0, le=1e9)]
+    planes: Annotated[int, Field(ge=1, le=8)] | None
+    # Optional: a shear strength of the designer's own, in place of the table's.
+    strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
+
+
+class PinHoleStandard(DocumentModel):
+    """The pin a hole is made for (2.39). A null length is whatever suits what the pin joins."""
+
+    component: Literal["pin"]
+    type: PinType
+    diameter_mm: Length
+    length_mm: Length | None
+    grade: PinGrade
+    fit: Literal["press", "slip", "clearance"]
+    check: PinShearCheck = Field(default=None)
+
+
 class FastenerFeature(DocumentModel):
-    """The solid of a standard screw modelled as its own part (2.30)."""
+    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.39)."""
 
     id: Text
     kind: Literal["fastener"]
     name: Text
-    standard: ScrewReference
+    standard: ScrewReference | PinReference
     metadata: Metadata
 
 
@@ -555,7 +591,7 @@ class HoleFeature(DocumentModel):
     at: Vec2
     diameter_mm: Length
     depth_mm: Length | None
-    standard: HoleStandard = Field(default=None)
+    standard: HoleStandard | PinHoleStandard = Field(default=None)
     metadata: Metadata
 
 
@@ -1686,7 +1722,7 @@ class PartDocument(DocumentModel):
             elif isinstance(feature, ExtrudeFeature | RevolveFeature | LoftFeature):
                 # The first one makes the solid, and each later one adds to it.
                 if isinstance(solid, ImportedPrimitiveFeature | FastenerFeature):
-                    raise ValueError("an imported primitive or a standard screw cannot be added to")
+                    raise ValueError("an imported primitive or a standard screw or pin cannot be added to")
                 solid = solid or feature
             else:
                 if not isinstance(solid, ExtrudeFeature | RevolveFeature | LoftFeature):
@@ -1771,10 +1807,12 @@ WiringRole = Literal[
 
 
 class ShearPlane(DocumentModel):
-    """How a placed screw is loaded across. A null count is the parts it holds."""
+    """How a placed screw or pin is loaded across. A null count is the parts it holds."""
 
     count: Annotated[int, Field(ge=1, le=8)] | None
     through: Literal["threads", "shank"]
+    # Optional (2.39): a pin's shear strength of the designer's own, in place of the table's.
+    strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
 
 
 class AssemblyInstance(DocumentModel):
@@ -2329,7 +2367,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.38"] = Field(alias="schema_version")
+    schema_version: Literal["2.39"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2460,8 +2498,9 @@ def upgrade_document(data: Any) -> Any:
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
     stack primitive, 2.35 the keyway and ring groove features, 2.36 the loft feature, and 2.37 the optional
-    ``measuredReference`` of a part or assembly. Version 2.38 added the O-ring and gasket groove feature. Every
-    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
+    ``measuredReference`` of a part or assembly. Version 2.38 added the O-ring and gasket groove feature. Version
+    2.39 added dowel and clevis pins beside screws and a pin's stated shear strength. Every change is deterministic,
+    so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

@@ -1,5 +1,5 @@
 {
-  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, shaft keys and retaining rings, used to size a referenced hole or groove, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
+  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, dowel and clevis pins, shaft keys and retaining rings, used to size a referenced hole or groove, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
   "sources": [
     { "id": "eu-iso4762", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4762", "title": "Hexagon socket head cap screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4762/", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of metric socket head cap screws." },
     { "id": "eu-iso4017", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4017", "title": "Hexagon head screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4017/", "retrievedOn": "2026-12-18", "summary": "Width across flats and head height of metric hexagon head screws." },
@@ -29,6 +29,15 @@
     { "id": "aft-hexnut", "issuingBody": "AFT Fasteners", "identifier": "ASME B18.2.2 figures", "title": "Finished hex nuts, dimensions", "url": "https://www.aftfasteners.com/finished-hex-nuts-dimensions-technical-information/", "retrievedOn": "2026-12-19", "summary": "Largest width across flats and thickness of inch hex nuts." },
     { "id": "aft-j429", "issuingBody": "AFT Fasteners", "identifier": "SAE J429 figures", "title": "Bolt grade marking chart, inch steel bolts", "url": "https://www.aftfasteners.com/content/Technical%20Guides/Grades%20of%20Bolts%20-%20Bolt%20Grade%20Marking%20Chart%20_%20AFT%20Fasteners.pdf", "retrievedOn": "2026-12-19", "summary": "Minimum proof load and tensile strength of SAE J429 grades 2, 5 and 8 from 1/4 in up." },
     { "id": "calibr-cbore", "issuingBody": "Calibr", "identifier": "DIN 974-1 and ASME B18.3 figures", "title": "Counterbore size chart for socket head screws", "url": "https://calibr.pro/tables/counterbore-size-chart/", "retrievedOn": "2026-12-19", "summary": "Counterbore diameter and depth for socket head cap screws: DIN 974-1 row 1 metric, the ASME B18.3 appendix inch." },
+    { "id": "iteh-iso8734", "issuingBody": "ISO, preview by iTeh", "identifier": "ISO 8734:1997", "title": "Parallel pins of hardened steel and martensitic stainless steel (dowel pins)", "url": "https://cdn.standards.iteh.ai/samples/20002/ba95529de6a64437ac7454e14dbd2ef6/ISO-8734-1997.pdf", "retrievedOn": "2026-12-18", "summary": "Nominal diameters, commercial lengths and hardness of hardened dowel pins." },
+    { "id": "iteh-iso2338", "issuingBody": "ISO, preview by iTeh", "identifier": "ISO 2338:1997", "title": "Parallel pins of unhardened steel and austenitic stainless steel", "url": "https://cdn.standards.iteh.ai/samples/20001/5b26cece48c448b782c0de1eccb5b16c/ISO-2338-1997.pdf", "retrievedOn": "2026-12-18", "summary": "Nominal diameters, commercial lengths and hardness of unhardened and A1 stainless dowel pins." },
+    { "id": "eh-iso2341", "issuingBody": "Engineering Hardware", "identifier": "ISO 2341", "title": "Clevis pins with head, dimensions", "url": "https://engineeringhardware.com/guide/standard/iso-2341-iso-2341a-clevis-pin-with-head/", "retrievedOn": "2026-12-18", "summary": "Head, split pin hole, its distance from the end and the length range of clevis pins." },
+    { "id": "sb-iso286", "issuingBody": "Simply Bearings", "identifier": "ISO 286-2", "title": "Shaft and hole tolerance tables", "url": "https://simplybearings.co.uk/shop/Info-Pages-ISO-Limits/c4746_4779/index.html", "retrievedOn": "2026-12-18", "summary": "Limits of the H7, E7 and H11 holes and the m6 and h11 pins, over 3 mm." },
+    { "id": "wiki-it-grade", "issuingBody": "Wikipedia", "identifier": "ISO 286-1 IT grades", "title": "IT grade table", "url": "https://en.wikipedia.org/wiki/IT_Grade", "retrievedOn": "2026-12-18", "summary": "Widths of the tolerance grades up to 3 mm. With the deviations of ISO 286-1 there (m +2, E +14, H and h 0 micrometres) they give the limits at 3 mm and under." },
+    { "id": "jet-b1882", "issuingBody": "Jet Fitting and Supply, via Shopify", "identifier": "ASME B18.8.2-2000", "title": "Hardened ground machine dowel pins, standard series", "url": "https://cdn2.shopify.com/s/files/1/0056/7856/3437/files/Pinsdowel.pdf", "retrievedOn": "2026-12-18", "summary": "Single shear loads of hardened dowel pins, 130,000 psi on the pin's cross-section, and their hardness." },
+    { "id": "mh-b1882", "issuingBody": "Machinery's Handbook, 31st edition", "identifier": "Dowel pins, page 1881", "title": "Hardened ground machine dowel pins, shear strength", "url": "https://online.flippingbook.com/view/954046886/461", "retrievedOn": "2026-12-18", "summary": "ASME B18.8.2 up to its 2000 edition specified a minimum single shear strength of 130,000 psi." },
+    { "id": "sl-iso18265", "issuingBody": "Schütz+Licht", "identifier": "ISO 18265 table", "title": "Converting hardness to tensile strength", "url": "https://www.schuetz-licht.com/wissen/umwertung-haerte-zugfestigkeit/", "retrievedOn": "2026-12-18", "summary": "125 HV corresponds to about 400 MPa tensile strength in unalloyed steel." },
+    { "id": "upm-pins", "issuingBody": "Universidad Politécnica de Madrid", "identifier": "EN 1993-1-8 pin connections", "title": "Design of pin connections between steel members", "url": "https://oa.upm.es/85661/3/85661.pdf", "retrievedOn": "2026-12-18", "summary": "Shear resistance of a pin per plane: 0.6 of its tensile strength over its cross-section." },
     { "id": "fasten-din6885", "issuingBody": "Fasten.it", "identifier": "DIN 6885-1", "title": "Parallel keys and keyseats, dimensions", "url": "https://fasten.it/en/norms/norm/din_6885-1", "retrievedOn": "2026-12-19", "summary": "Key width and height, keyseat depths in shaft and hub, and key lengths by shaft diameter, from the 1968 edition, which is withdrawn; the sizes agree with the current charts checked beside it." },
     { "id": "noramark-b171", "issuingBody": "Noramark", "identifier": "ASME B17.1 figures", "title": "Keyway dimensions, inch square keys", "url": "https://www.noramark.com/resources/charts/keyway-dimensions/", "retrievedOn": "2026-12-19", "summary": "Square key width by inch shaft diameter, keyseat depth of half the key in shaft and hub, and the keyseat depth formulas." },
     { "id": "amesweb-din471", "issuingBody": "AMES", "identifier": "DIN 471 figures", "title": "External circlips for shafts, metric", "url": "https://amesweb.info/Fasteners/Retaining-Ring/Circlips-External-Shafts-Metric.aspx", "retrievedOn": "2026-12-19", "summary": "Ring thickness, groove diameter and width, edge margin, and the load capacity of the groove at a 200 MPa yield point and of the ring, which include no safety factor." },
@@ -72,6 +81,46 @@
     "washersIn": {
       "#2": [0.094, 0.25, 0.02], "#4": [0.125, 0.312, 0.032], "#6": [0.156, 0.375, 0.049], "#8": [0.188, 0.438, 0.049], "#10": [0.219, 0.5, 0.049],
       "1/4": [0.312, 0.734, 0.065], "5/16": [0.375, 0.875, 0.083], "3/8": [0.438, 1, 0.083], "7/16": [0.5, 1.25, 0.083], "1/2": [0.562, 1.375, 0.109]
+    }
+  },
+  "pins": {
+    "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 120, 140, 160, 180, 200],
+    "bandsUpToMm": [3, 6, 10, 18, 30],
+    "limitsUm": {
+      "H7": [[10, 0], [12, 0], [15, 0], [18, 0], [21, 0]],
+      "E7": [[24, 14], [32, 20], [40, 25], [50, 32], [61, 40]],
+      "H11": [[60, 0], [75, 0], [90, 0], [110, 0], [130, 0]],
+      "m6": [[8, 2], [12, 4], [15, 6], [18, 7], [21, 8]],
+      "h11": [[0, -60], [0, -75], [0, -90], [0, -110], [0, -130]]
+    },
+    "types": {
+      "dowel-hardened": {
+        "label": "Hardened dowel pin", "standard": "ISO 8734", "sourceId": "iteh-iso8734", "grades": ["hardened"], "fits": ["press", "slip"], "tolerance": "m6",
+        "withoutLengthsMm": [18],
+        "lengthRangeMm": { "1": [3, 10], "1.5": [4, 16], "2": [5, 20], "2.5": [6, 24], "3": [8, 30], "4": [10, 40], "5": [12, 50], "6": [14, 60], "8": [20, 80], "10": [22, 100], "12": [26, 100], "16": [40, 100], "20": [50, 100] }
+      },
+      "dowel": {
+        "label": "Dowel pin", "standard": "ISO 2338", "sourceId": "iteh-iso2338", "grades": ["St", "A1"], "fits": ["press", "slip"], "tolerance": "m6",
+        "lengthRangeMm": { "1": [4, 10], "1.5": [4, 16], "2": [6, 20], "2.5": [6, 24], "3": [8, 30], "4": [8, 40], "5": [10, 50], "6": [12, 60], "8": [14, 80], "10": [18, 95], "12": [22, 140], "16": [26, 180], "20": [35, 200] }
+      },
+      "clevis": {
+        "label": "Clevis pin", "standard": "ISO 2341", "sourceId": "eh-iso2341", "grades": ["St"], "fits": ["clearance"], "tolerance": "h11",
+        "lengthRangeMm": { "3": [6, 30], "4": [8, 40], "5": [10, 50], "6": [12, 60], "8": [16, 80], "10": [20, 100], "12": [24, 120], "14": [28, 140], "16": [32, 160], "18": [35, 180], "20": [40, 200] },
+        "headMm": { "3": [5, 1], "4": [6, 1], "5": [8, 1.6], "6": [10, 2], "8": [14, 3], "10": [18, 4], "12": [20, 4], "14": [22, 4], "16": [25, 4.5], "18": [28, 5], "20": [30, 5] },
+        "splitPinMm": { "3": [0.8, 1.6], "4": [1, 2.2], "5": [1.2, 2.9], "6": [1.6, 3.2], "8": [2, 3.5], "10": [3.2, 4.5], "12": [3.2, 5.5], "14": [4, 6], "16": [4, 6], "18": [5, 7], "20": [5, 8] }
+      }
+    },
+    "grades": {
+      "hardened": { "label": "Hardened steel", "shearMpa": 896, "basis": "ASME B18.8.2's minimum single shear strength of 130,000 psi for hardened machine dowel pins, applied to ISO 8734 pins of like hardness (550 HV or more). ISO 8734 publishes no shear figure.", "sourceIds": ["jet-b1882", "mh-b1882"] },
+      "St": { "label": "Unhardened steel", "tensileMpa": 400, "basis": "0.6 × 400 MPa, the tensile strength of steel at the standard's lowest hardness of 125 HV. The standard publishes no shear figure.", "sourceIds": ["sl-iso18265", "upm-pins"] },
+      "A1": { "label": "A1 stainless", "tensileMpa": 500, "basis": "0.6 × 500 MPa, the lowest tensile strength of an austenitic stainless class (ISO 3506-1, class 50). ISO 2338 publishes no shear figure.", "sourceIds": ["andrews-iso3506", "upm-pins"] }
+    },
+    "shearShare": 0.6,
+    "chamferMm": { "1": 0.2, "1.5": 0.3, "2": 0.35, "2.5": 0.4, "3": 0.5, "4": 0.63, "5": 0.8, "6": 1.2, "8": 1.6, "10": 2, "12": 2.5, "16": 3, "20": 3.5 },
+    "listed": {
+      "dowel-hardened": ["3x16", "4x20", "5x24", "6x20", "6x30", "8x40"],
+      "dowel": ["3x16", "5x24", "6x30", "8x40"],
+      "clevis": ["5x20", "6x30", "8x40", "10x50"]
     }
   },
   "seals": {

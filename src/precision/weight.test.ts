@@ -7,7 +7,7 @@ import { massRollUp, partMassKg, partWeight } from './massProperties';
 import { estimatePrint, setProcess, setSetup } from './printing';
 import { filamentMm3, FDM_SHELL_MM } from './printedMaterial';
 import { solidToCheck, type CheckedSolid } from './findings';
-import { newScrewPart } from './partAuthoring';
+import { newFastenerPart } from './partAuthoring';
 import { basisSummary, weightNote } from './WeightFigure';
 import { insertComponent } from './placeSources';
 
@@ -89,7 +89,7 @@ describe('what a part weighs, and on what basis', () => {
   it('says a standard part’s mass is estimated where none is published', () => {
     // No mass is published here for an ISO 4762 M10 × 1.25 screw; its size as solid steel gives one.
     const size = { component: 'screw', type: 'socket-head', thread: 'M10x1.25', lengthMm: 30, grade: '8.8' } as const;
-    const weight = partWeight(newScrewPart(size))!;
+    const weight = partWeight(newFastenerPart(size))!;
     expect(weight).toMatchObject({ basis: 'estimated', beside: null });
     expect(weightNote(weight, METRIC)).toMatch(/^Estimated by the library/);
     const total = massRollUp(insertItem(newAssembly(), screwItemId(size)));

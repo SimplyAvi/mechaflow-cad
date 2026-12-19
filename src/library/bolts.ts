@@ -212,17 +212,17 @@ function suggestions(base: Parameters<typeof usesWith>[0], thread: string, hasHe
 
 /* One joint */
 
-/** Whether a screw shears off under `shearN`, and by what margin, in one sentence. */
-export function shearSentence(units: Units, shearN: number, capacityN: number, factor: number, planes: string): string {
+/** Whether a screw or a pin shears off under `shearN`, and by what margin, in one sentence. */
+export function shearSentence(units: Units, shearN: number, capacityN: number, factor: number, planes: string, noun: 'screw' | 'pin' = 'screw'): string {
   const figures = `${units.text('force', capacityN)} across ${planes} against ${units.text('force', shearN)}`;
-  if (shearN > capacityN) return `The screw will shear off: ${figures}.`;
+  if (shearN > capacityN) return `The ${noun} will shear off: ${figures}.`;
   // Under this there is no shear worth a margin.
   if (shearN < 0.5) return '';
   const margin = capacityN / shearN;
   const times = `${margin >= 100 ? Math.round(margin).toLocaleString('en-US') : Number(margin.toPrecision(2))} times the load`;
   return shearN * factor > capacityN
-    ? `The screw would not shear off yet, but it is inside the safety factor of ${factorText(factor)}: ${figures}, only ${times}.`
-    : `The screw will not shear off: ${figures}, ${times}.`;
+    ? `The ${noun} would not shear off yet, but it is inside the safety factor of ${factorText(factor)}: ${figures}, only ${times}.`
+    : `The ${noun} will not shear off: ${figures}, ${times}.`;
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -233,7 +233,7 @@ const listedParts = (names: string[]): string[] => {
   const entries = [...counts].map(([name, count]) => count > 1 ? `${count} × ${name}` : name);
   return entries.length > 3 ? [...entries.slice(0, 3), `${entries.length - 3} more`] : entries;
 };
-const listed = (names: string[]) => joined(listedParts(names));
+export const listed = (names: string[]) => joined(listedParts(names));
 const percentText = (share: number) => share > 0 && share < 0.005 ? 'under 1%' : `${Math.round(share * 100).toLocaleString('en-US')}%`;
 const factorText = (value: number) => Number(value.toPrecision(3)).toString();
 

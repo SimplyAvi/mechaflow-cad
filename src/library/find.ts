@@ -2,12 +2,15 @@
  * the way people say them, and filters by measurement or need. */
 import { categoryLabels, items, type Category, type LibraryItem } from './catalog';
 import { fitsFilter, isFiltering, measurementsOf, motorKind, type PartFilter } from './measure';
+import { pinOfItemId } from './standards';
+import type { PinType } from '../precision/documents';
 
 /** What people call each kind of part, besides what the catalog calls it. Search reads these. */
 const everyday: Record<Category, string[]> = {
   screw: ['bolt', 'cap screw', 'allen screw', 'allen bolt', 'allen key', 'hex key', 'hex socket', 'socket head', 'machine screw', 'fastener', 'metric screw', 'threaded'],
   nut: ['hex nut', 'fastener', 'threaded'],
   washer: ['flat washer', 'plain washer', 'fastener', 'spacer ring'],
+  pin: ['fastener'],
   bearing: ['ball bearing', 'wheel bearing', 'skate bearing', 'radial bearing', 'rotary support', 'axle', 'shaft support', 'shaft'],
   cable: ['tendon', 'tension wire', 'wire rope', 'cord', 'string', 'aircraft cable', 'dyneema', 'spectra', 'bowden'],
   motor: ['shaft', 'output shaft', 'actuator', 'drive'],
@@ -26,13 +29,19 @@ const everydayByKind: Record<string, string[]> = {
   servo: ['servo', 'hobby servo', 'rc servo', 'servo motor', 'positional'],
   'industrial-servo': ['servo', 'servo motor', 'closed loop', 'integrated servo'],
 };
+const dowelWords = ['dowel', 'dowel pin', 'parallel pin', 'locating pin', 'alignment pin'];
+const everydayByPin: Record<PinType, string[]> = {
+  'dowel-hardened': dowelWords,
+  dowel: dowelWords,
+  clevis: ['clevis', 'clevis pin', 'pivot pin', 'hinge pin'],
+};
 /** One part that has a famous use outside the workshop. */
 const famousFor: Record<string, string[]> = { 'bearing-608zz': ['skateboard', 'roller skate', 'fidget spinner'] };
 
 /** The everyday words that find an item, for the detail to show and for search to match. */
 export function aliasesOf(item: LibraryItem): string[] {
-  const kind = motorKind(item);
-  return [...everyday[item.category], ...kind ? everydayByKind[kind] ?? [] : [], ...famousFor[item.itemId] ?? []];
+  const kind = motorKind(item), pin = pinOfItemId(item.itemId);
+  return [...everyday[item.category], ...kind ? everydayByKind[kind] ?? [] : [], ...pin ? everydayByPin[pin.type] : [], ...famousFor[item.itemId] ?? []];
 }
 
 const MM_PER_INCH = 25.4;

@@ -225,7 +225,7 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
         }
         if (feature.kind === 'fastener') {
           return <li key={feature.id}>
-            <Row glyph="solid" label={feature.name} detail={feature.standard.grade === 'tapping' ? 'hardened' : feature.standard.grade}
+            <Row glyph="solid" label={feature.name} detail={feature.standard.grade === 'tapping' ? 'hardened' : feature.standard.grade === 'St' ? 'steel' : feature.standard.grade}
               locked={locked} selected={is('feature', feature.id)}
               onSelect={() => modeling.select({ kind: 'feature', id: feature.id })} onOpen={() => modeling.openFeature('fastener', feature.id)}
               visible={visibility!.body} subject="solid"

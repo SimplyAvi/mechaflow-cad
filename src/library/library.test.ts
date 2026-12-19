@@ -24,9 +24,9 @@ const reopened = <T extends AssemblyDocument | PartDocument>(document: T) =>
   openDocument(JSON.parse(JSON.stringify(saveDocument(document)))).document;
 
 describe('loading the library', () => {
-  it('holds screws, nuts, washers, bearings, motors and electronics, each pinned by id and version', () => {
+  it('holds screws, nuts, washers, pins, bearings, motors and electronics, each pinned by id and version', () => {
     expect(new Set(items.map(entry => entry.category))).toEqual(new Set([
-      'screw', 'nut', 'washer', 'bearing', 'cable', 'motor',
+      'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);

@@ -19,6 +19,7 @@ export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]
   screw: { types: ['hardware', 'diy', 'trade'], note: 'Common sizes are sold loose or in boxes; a trade supplier sells them by the box.', words: ['screw', 'fastener', 'bolt'] },
   nut: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['nut', 'fastener', 'bolt'] },
   washer: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['washer', 'fastener'] },
+  pin: { types: ['hardware', 'trade'], note: 'A hardware shop may hold a few sizes; an engineering or fastener supplier stocks the standard range.', words: ['pin', 'fastener'] },
   key: { types: ['trade', 'hardware'], note: 'Key stock is sold by the length and cut to size; bearing and power-transmission suppliers also sell cut keys.', words: ['key stock', 'keystock', 'bearing', 'power transmission'] },
   'retaining-ring': { types: ['trade', 'hardware'], note: 'Retaining rings (circlips) are sold by fastener and bearing suppliers, by the piece or in assortments; fitting them takes circlip pliers.', words: ['circlip', 'retaining ring', 'fastener', 'bearing'] },
   bearing: { types: ['trade', 'hardware'], note: 'Trade and industrial suppliers are the usual place; a hardware store may carry a few common sizes.', words: ['bearing'] },
@@ -49,7 +50,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'key', 'retaining-ring', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'key', 'retaining-ring', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
 
 /** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
 export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {

@@ -4,7 +4,7 @@ import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { holeDiameterMm, referenceFor, screwGeometry, screwItemId, seatDims } from '../library/standards';
 import { libraryPartDocument } from '../library/part';
-import { newPart, type HoleStandard, type ModifierFeature, type PartDocument, type PartFeature } from '../precision/documents';
+import { newPart, type ScrewHoleStandard, type ModifierFeature, type PartDocument, type PartFeature } from '../precision/documents';
 import { volumeMm3, createGeometry } from '../precision/model';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
@@ -24,7 +24,7 @@ function plate(depth = 10): PartDocument {
   const sketched = finishSketch(part, draft.sketch);
   return extrudeSketch(sketched, sketchOf(sketched)!.id, depth);
 }
-function drilled(standard: HoleStandard, depthMm: number | null = null, thickness = 10): PartDocument {
+function drilled(standard: ScrewHoleStandard, depthMm: number | null = null, thickness = 10): PartDocument {
   const part = plate(thickness);
   const hole: HoleFeature = {
     id: 'hole', kind: 'hole', name: featureName(part, 'hole'), metadata: {}, face: { featureId: part.body!.featureId, face: 'end' }, at: [20, 20],
@@ -39,8 +39,8 @@ const solidOf = (part: PartDocument): KernelSolid => {
   return made.solid!;
 };
 const faceNames = (solid: KernelSolid) => solid.faces.filter(face => face.ref.featureId === 'hole').map(face => face.ref.face).sort();
-const counterbored = (thread: string): HoleStandard => ({ ...referenceFor('socket-head', thread), lengthMm: null, fit: 'normal', seat: 'counterbore' });
-const countersunk = (thread: string): HoleStandard => ({ ...referenceFor('countersunk', thread), lengthMm: null, fit: 'normal', seat: 'countersink' });
+const counterbored = (thread: string): ScrewHoleStandard => ({ ...referenceFor('socket-head', thread), lengthMm: null, fit: 'normal', seat: 'counterbore' });
+const countersunk = (thread: string): ScrewHoleStandard => ({ ...referenceFor('countersunk', thread), lengthMm: null, fit: 'normal', seat: 'countersink' });
 const cylinder = (diameter: number, length: number) => Math.PI * diameter ** 2 / 4 * length;
 const frustum = (big: number, small: number, length: number) => Math.PI * length * (big ** 2 + big * small + small ** 2) / 12;
 
@@ -103,7 +103,7 @@ describe('a hole with a seat', () => {
     expect(build(made).failure!.message).not.toMatch(/thick/);
   });
 
-  const added = (part: PartDocument, id: string, face: 'start' | 'end', diameterMm: number, depthMm: number | null, standard?: HoleStandard, at: [number, number] = [20, 20]): PartDocument =>
+  const added = (part: PartDocument, id: string, face: 'start' | 'end', diameterMm: number, depthMm: number | null, standard?: ScrewHoleStandard, at: [number, number] = [20, 20]): PartDocument =>
     putModifier(part, { id, kind: 'hole', name: id, metadata: {}, face: { featureId: part.body!.featureId, face }, at, diameterMm, depthMm, ...standard && { standard } });
 
   it.each([['counterbore', 5.5, 20], ['counterbore', 8, 20], ['counterbore', 8, 21], ['countersink', 5.5, 20], ['countersink', 8, 20], ['countersink', 8, 21]] as const)('says a hole is already there where a %s is added over a Ø%s mm hole feature, centered or at %s mm', (kind, diameterMm, x) => {
@@ -120,7 +120,7 @@ describe('a hole with a seat', () => {
 
   it('is refused where it takes the whole of the wall it starts in, though a wall further on is left', () => {
     /** A U with 4 mm ears, or `earMm`, drilled through both from outside one. */
-    const fork = (standard: HoleStandard, earMm: number) => {
+    const fork = (standard: ScrewHoleStandard, earMm: number) => {
       const part = newPart('Fork'), inner = 20 - earMm;
       const points: [number, number][] = [[0, 0], [20, 0], [20, 20], [inner, 20], [inner, 4], [4, 4], [4, 20], [0, 20]];
       const draft = points.reduce((made, uv) => addPoint(made, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XZ')!.id)));

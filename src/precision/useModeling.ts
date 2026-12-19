@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { lengthFieldText, typedLength } from '../units/typedLength';
+import { pinGradeName, pinTypes } from '../library/pinStandards';
 import { standardName, seatMade } from '../library/standards';
 import { keyStandardNames } from '../library/shaftStandards';
 import { sealLabel } from '../library/seals';
@@ -90,8 +91,9 @@ export function featureDetail(feature: AuthoredFeature | BossFeature, units: Aut
   if (feature.kind === 'revolve') return `${feature.angleDeg}°`;
   if (feature.kind === 'loft') return `${feature.sketchIds.length} profiles`;
   if (feature.kind === 'fastener') {
-    const { type, thread, grade } = feature.standard;
-    return `${standardName(type, thread)}, ${grade === 'tapping' ? 'hardened' : grade}`;
+    const { standard } = feature;
+    if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGradeName(standard.grade)}`;
+    return `${standardName(standard.type, standard.thread)}, ${standard.grade === 'tapping' ? 'hardened' : standard.grade}`;
   }
   if (feature.kind === 'seal-groove') return `${sealLabel(feature.seal)}, ${feature.placement.on === 'face' ? 'face groove' : 'groove round a shaft or bore'}`;
   if (feature.kind === 'plane') return feature.definition.kind === 'offset' ? `Offset ${length(feature.definition.offsetMm)}` : 'Through 3 points';
@@ -728,7 +730,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   };
 
   /** A standard screw as a new part, with its panel open to size it. */
-  const newScrew = () => editor.openScrew(documents.createScrew());
+  const newScrew = () => editor.openFastener(documents.createFastener('screw'));
+  const newPin = () => editor.openFastener(documents.createFastener('pin'));
   const newShaft = () => documents.createShaft();
   /** The revolve panel turns the waiting sketch, or reopens a revolve already made. */
   const openRevolve = (featureId?: string | null) => {
@@ -1359,7 +1362,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     evaluate: kernel.check,
     write,
     selection, selected, element, select, filter, setFilter, feature,
-    editor, openFeature, newScrew, newShaft, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
+    editor, openFeature, newScrew, newPin, newShaft, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,
     /** Whether the open panel takes faces or edges of the exact solid, which is `topology` once built. */
     picksTopology: pickJob !== null,

@@ -10,7 +10,7 @@ import { runChecks } from '../checks/run';
 import type { CheckInput } from '../checks/types';
 import { evaluatePart } from '../kernel/evaluate';
 import { kernelPart } from '../kernel/types';
-import { newAssembly, referenceTo, type AssemblyDocument, type HoleStandard, type PartDocument } from '../precision/documents';
+import { newAssembly, referenceTo, type AssemblyDocument, type HoleStandard, type PinHoleStandard, type ScrewHoleStandard, type PartDocument } from '../precision/documents';
 import { addSnapMate } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import type { Rebuilt } from '../precision/partSolid';
@@ -18,6 +18,7 @@ import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { add, extruded, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { libraryPartDocument } from './part';
+import { proposeStandardParts } from './fasteners';
 import { proposeHoleSize } from './holeFit';
 import { sharedView } from './view';
 
@@ -32,13 +33,13 @@ const rebuilt: Rebuilt = part => {
   return solid ? { solid, revision: part.versionId } : null;
 };
 
-const screw = (thread: string, fit: HoleStandard['fit']): HoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
+const screw = (thread: string, fit: ScrewHoleStandard['fit']): ScrewHoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
 
-const tapping: HoleStandard = { component: 'screw', type: 'self-tapping', thread: 'ST4.2', lengthMm: null, grade: 'tapping', fit: 'pilot' };
+const tapping: ScrewHoleStandard = { component: 'screw', type: 'self-tapping', thread: 'ST4.2', lengthMm: null, grade: 'tapping', fit: 'pilot' };
 
-/** A 40 × 40 plate 5 mm thick with one hole through its middle. */
-const plate = (name: string, diameterMm: number, standard?: HoleStandard): PartDocument => {
-  const blank = extruded(name, { rectangle: [40, 40] }, 5);
+/** A 40 × 40 plate, 5 mm thick unless said, with one hole through its middle. */
+const plate = (name: string, diameterMm: number, standard?: HoleStandard, thickMm = 5): PartDocument => {
+  const blank = extruded(name, { rectangle: [40, 40] }, thickMm);
   return add(blank, 'hole', { face: topFace(kernel, blank), at: [20, 20], diameterMm, depthMm: null, ...standard && { standard } });
 };
 
@@ -81,6 +82,13 @@ describe('two holes joined', () => {
     expect(rebuilt(base)!.solid.threads).toHaveLength(1);
   });
 
+  it('leaves holes a placed screw goes through on the mate axis to the screw', () => {
+    const assembly = joined(plate('Base', 3.3, screw('M4x0.7', 'tapped')), plate('Top', 5.5, screw('M5x0.8', 'normal')));
+    expect(notes(assembly)).toHaveLength(1);
+    const proposed = proposeStandardParts(assembly, rebuilt);
+    expect(notes(acceptProposals(proposed, pendingProposals(proposed).map(item => item.id)))).toEqual([]);
+  });
+
   it('keeps the load stated for the hole when it takes the matching size', () => {
     const check = { shearN: 900, planes: 2, through: 'shank' as const };
     const assembly = joined(plate('Base', 3.3, { ...screw('M4x0.7', 'tapped'), check }), plate('Top', 5.5, screw('M5x0.8', 'normal')));
@@ -89,7 +97,7 @@ describe('two holes joined', () => {
   });
 
   it('offers a plain hole over one tapped for a set screw, which has no clearance fit', () => {
-    const set: HoleStandard = { component: 'screw', type: 'set', thread: 'M5x0.8', lengthMm: null, grade: '45H', fit: 'tapped' };
+    const set: ScrewHoleStandard = { component: 'screw', type: 'set', thread: 'M5x0.8', lengthMm: null, grade: '45H', fit: 'tapped' };
     const assembly = joined(plate('Collar', 4.2, set), plate('Top', 4.2));
     const fixed = takeOffer(assembly, 'Review: make the Top hole Ø5.5 mm, for the M5 screw to pass through');
     const hole = fixed.parts.find(part => part.name === 'Top')!.features.at(-1)!;
@@ -128,17 +136,30 @@ describe('two holes joined', () => {
   });
 
   it('keeps a countersink and its kind of screw at the size it offers, and offers no size that has none', () => {
-    const sunk: HoleStandard = { ...screw('M5x0.8', 'normal'), type: 'countersunk', grade: '10.9', seat: 'countersink' };
+    const sunk: ScrewHoleStandard = { ...screw('M5x0.8', 'normal'), type: 'countersunk', grade: '10.9', seat: 'countersink' };
     const top = (assembly: AssemblyDocument) => assembly.parts.find(part => part.name === 'Top')!.features.at(-1);
     const fixed = takeOffer(joined(plate('Base', 6.6, screw('M6x1', 'normal')), plate('Top', 5.5, sunk)), 'Review: make the Top hole an M6 clearance hole (Ø6.6 mm)');
     expect(top(fixed)).toMatchObject({ diameterMm: 6.6, standard: { type: 'countersunk', thread: 'M6x1', grade: '10.9', seat: 'countersink' } });
     expect(notes(fixed)).toEqual([]);
 
     // DIN 974-1 lists no counterbore for M2, and a plain pin hole has none at all.
-    const bored: HoleStandard = { ...screw('M5x0.8', 'normal'), seat: 'counterbore' };
-    const offered = (under: PartDocument) => notes(joined(under, plate('Top', 5.5, bored))).flatMap(note => note.remedies ?? []).map(item => item.label.toString());
+    const bored: ScrewHoleStandard = { ...screw('M5x0.8', 'normal'), seat: 'counterbore' };
+    const offered = (under: PartDocument) => notes(joined(under, plate('Top', 5.5, bored, 12))).flatMap(note => note.remedies ?? []).map(item => item.label.toString());
     expect(offered(plate('Base', 2.4, screw('M2x0.4', 'normal'))).filter(label => label.includes('Top'))).toEqual([]);
     expect(offered(plate('Base', 8)).filter(label => label.includes('Top'))).toEqual([]);
+  });
+
+  it.each([
+    ['counterbore', { ...screw('M5x0.8', 'normal'), seat: 'counterbore' }],
+    ['countersink', { ...screw('M5x0.8', 'normal'), type: 'countersunk', grade: '10.9', seat: 'countersink' }],
+  ] as [string, ScrewHoleStandard][])('offers no pin hole in place of a %s, only the change to the pin hole', (_, seated) => {
+    const dowel: PinHoleStandard = { component: 'pin', type: 'dowel-hardened', diameterMm: 6, lengthMm: null, grade: 'hardened', fit: 'press' };
+    // Thick enough for the counterbore, which is as deep as the M5 head is high.
+    const assembly = joined(plate('Base', 6, dowel), plate('Top', 5.5, seated, 12));
+    expect(notes(assembly).map(note => note.remedies!.map(item => item.label.toString()))).toEqual([['Review: make the Base hole an M5 clearance hole (Ø5.5 mm)']]);
+    const fixed = takeOffer(assembly, 'Review: make the Base hole an M5 clearance hole (Ø5.5 mm)');
+    expect(fixed.parts.find(part => part.name === 'Top')!.features.at(-1)).toMatchObject({ diameterMm: 5.5, standard: seated });
+    expect(notes(fixed)).toEqual([]);
   });
 
   it('says when no one pin or bolt suits two plain holes', () => {

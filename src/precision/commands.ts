@@ -7,7 +7,7 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -157,14 +157,14 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const undo = !sketching && projects.undoLabel ? { label: projects.undoLabel, run: () => void projects.undo() } : { label: modeling.undoLabel, run: modeling.undo };
   const redo = !sketching && projects.redoLabel ? { label: projects.redoLabel, run: () => void projects.redo() } : { label: modeling.redoLabel, run: modeling.redo };
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
-  /** A standard screw's shape comes from its size, so nothing is drawn on it. */
-  const screw = Boolean(part?.features.some(item => item.kind === 'fastener'));
+  /** A standard screw's or pin's shape comes from its size, so nothing is drawn on it. */
+  const fastener = part?.features.find(item => item.kind === 'fastener')?.standard.component;
   /** Cuts, holes, patterns, blends, threads and planes change a solid modeled here. */
   const needSolid = needPart || locked || noScene
-    || (!base && (screw ? 'A standard screw is changed by its size. Edit it in the tree.' : part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
-  const imported = Boolean(part?.body) && !base && !screw;
+    || (!base && (fastener ? `A standard ${fastener} is changed by its size. Edit it in the tree.` : part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
+  const imported = Boolean(part?.body) && !base && !fastener;
   /** Extrude, revolve and loft add material: to nothing, or to a solid modeled here. */
-  const needAddable = needPart || locked || (screw && 'A standard screw cannot be added to.') || (imported && 'An imported solid cannot be added to yet.');
+  const needAddable = needPart || locked || (fastener && `A standard ${fastener} cannot be added to.`) || (imported && 'An imported solid cannot be added to yet.');
   /** Extrude and revolve take a finished sketch nothing has used. */
   const needSketch = needAddable || (!openSketch && (base ? 'Draw another sketch first, on a plane or a face.' : 'Finish a closed sketch first.'));
   const open = modeling.editor.draft;
@@ -183,7 +183,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
   });
   // A sketch waiting to be used does not stop another: a loft takes several.
-  const sketchRefused = needPart || unready || noScene || (screw && 'A standard screw cannot be sketched on.')
+  const sketchRefused = needPart || unready || noScene || (fastener && `A standard ${fastener} cannot be sketched on.`)
     || (imported && 'Imported solids cannot be sketched on yet.');
   // A sketch tool picked outside a sketch starts one, with that tool in hand.
   const startWith = (name: SketchTool, label: string): Command => ({
@@ -233,6 +233,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     newDesign: { icon: FilePlus, label: 'New design…', reason: locked, run: onNewDesign },
     newPart: { icon: Box, label: 'New part', reason: locked, run: () => documents.create('part') },
     newScrew: { icon: ScrewIcon, label: 'New screw', hint: 'A standard screw or bolt as a part of its own', reason: locked, run: modeling.newScrew },
+    newPin: { icon: PinIcon, label: 'New pin', hint: 'A standard dowel or clevis pin as a part of its own', reason: locked, run: modeling.newPin },
     newShaft: { icon: ShaftIcon, label: 'New shaft', hint: 'A round steel shaft as a part of its own, for keyways and ring grooves', reason: locked, run: modeling.newShaft },
     newAssembly: { icon: Boxes, label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
     open: { icon: FolderOpen, label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
@@ -412,7 +413,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       reason: noDocument || locked
         || (!part ? 'A drawing is of one part. Open the part, or use Open part on a component.'
           : isStandardPart(part) ? 'A standard part is bought, not drawn.'
-            : screw ? 'A standard screw is bought, not drawn.'
+            : fastener ? `A standard ${fastener} is bought, not drawn.`
               : !base && (part.body ? 'This imported solid has no exact geometry to draw yet.' : 'Extrude a sketch first.')),
       run: onDrawing,
     },

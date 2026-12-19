@@ -6,11 +6,12 @@
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
-import { isBoss, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PlaneBase, type PlanePoint, type RingGrooveFeature, type SealGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
+import { isBoss, isScrewHole, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PinReference, type PlaneBase, type PlanePoint, type RingGrooveFeature, type ScrewReference, type SealGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
 import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
 import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { centerlineMm, grooveOf, grooveProblem, MIN_WALL_MM } from '../library/seals';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
+import { pinDims } from '../library/pinStandards';
 import { followsStandard, overallLength, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
 import { datumFrames, framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame } from '../precision/planes';
@@ -492,8 +493,9 @@ function checkThread(kernel: OcctKernel, solid: Named, feature: ThreadFeature): 
 
 /** The thread a hole or a screw carries by being made for a standard size, one mark on each of its round faces. */
 function impliedThreads(kernel: OcctKernel, handles: ShapeHandle[], solid: Named, feature: PartFeature): KernelThread[] {
-  const standard = feature.kind === 'fastener' ? feature.standard
-    : feature.kind === 'hole' && feature.standard?.fit === 'tapped' && followsStandard(feature.diameterMm, feature.standard) ? feature.standard : undefined;
+  // A pin has no thread.
+  const standard = feature.kind === 'fastener' ? isScrewReference(feature.standard) ? feature.standard : undefined
+    : feature.kind === 'hole' && isScrewHole(feature.standard) && feature.standard.fit === 'tapped' && followsStandard(feature.diameterMm, feature.standard) ? feature.standard : undefined;
   const size = standard && threadInfo(standard.thread);
   if (!size) return [];
   const face = feature.kind === 'fastener' ? 'shank' : 'wall';
@@ -519,6 +521,42 @@ function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: 
       { ...feature, featureId: feature.id },
     )];
   });
+}
+
+type Fastener = Extract<PartFeature, { kind: 'fastener' }>;
+const isScrewReference = (standard: Fastener['standard']): standard is ScrewReference => standard.component === 'screw';
+
+/** A standard pin, running down -Z from its origin. A clevis pin has its head above the origin and the
+ * hole its split pin goes through near the far end. A dowel has a short chamfer at each end, drawn at 45°
+ * over half the standard's chamfer length. */
+function pinSolid(kernel: OcctKernel, featureId: string, reference: PinReference): Named {
+  const { diameterMm, chamferMm, head } = pinDims(reference);
+  const { lengthMm } = reference, radius = diameterMm / 2, chamfer = chamferMm / 2;
+  const up = (shape: ShapeHandle, z: number) => kernel.translate(shape, 0, 0, z);
+  let shape: ShapeHandle;
+  if (head) {
+    shape = kernel.fuseAll([up(kernel.makeCylinder(radius, lengthMm), -lengthMm), kernel.makeCylinder(head.diameterMm / 2, head.heightMm)]);
+    const hole = kernel.makeCircleEdge({ x: -diameterMm, y: 0, z: head.splitHoleFromEndMm - lengthMm }, { x: 1, y: 0, z: 0 }, head.splitHoleMm / 2);
+    shape = kernel.cut(shape, kernel.extrude(kernel.makeFace(kernel.makeWire([hole])), diameterMm * 2, 0, 0));
+  } else {
+    shape = kernel.fuseAll([
+      up(kernel.makeCone(radius - chamfer, radius, chamfer), -lengthMm),
+      up(kernel.makeCylinder(radius, lengthMm - 2 * chamfer), chamfer - lengthMm),
+      up(kernel.makeCone(radius, radius - chamfer, chamfer), -chamfer),
+    ]);
+  }
+  const names = faces(kernel, shape).map((handle): FaceReference => {
+    const of = (face: string) => ({ featureId, face });
+    if (kernel.surfaceType(handle) === 'plane') {
+      const height = tuple(kernel.getSurfaceCenterOfMass(handle))[2];
+      if (Math.abs(height + lengthMm) < 1e-6) return of('tip');
+      return of(head && Math.abs(height) < 1e-6 ? 'under-head' : head ? 'head-top' : 'end');
+    }
+    const cylinder = cylinderOf(kernel, handle);
+    if (!cylinder) return of('chamfer');
+    return of(cylinder.internal ? 'split-hole' : Math.abs(cylinder.radiusMm - radius) < 1e-6 ? 'shank' : 'head');
+  });
+  return onlySolid(kernel, shape, names);
 }
 
 /** The tool of a hole with a counterbore or a countersink: one profile turned about the hole's axis, so
@@ -733,13 +771,15 @@ function cutGroove(kernel: OcctKernel, build: Build, solid: Named, feature: Ring
   return next;
 }
 
-/** A standard screw: its shank running down -Z from under the head, the head above, and its hex socket.
- * A dome or a cross recess is not modeled, and a socket is drawn half the head's height deep. */
-function screwSolid(kernel: OcctKernel, feature: Extract<PartFeature, { kind: 'fastener' }>): Named {
+/** A standard screw or pin. A screw has its shank running down -Z from under the head, the head above, and its
+ * hex socket. A dome or a cross recess is not modeled, and a socket is drawn half the head's height deep. */
+function fastenerSolid(kernel: OcctKernel, feature: Fastener): Named {
   const problem = referenceProblem(feature.standard);
   if (problem) throw new FeatureError(problem);
-  const { diameterMm, headMm, headHeightMm, socketMm } = screwDims(feature.standard);
-  const { lengthMm, type } = feature.standard, head = screwTypes[type].head;
+  const { standard } = feature;
+  if (!isScrewReference(standard)) return pinSolid(kernel, feature.id, standard);
+  const { diameterMm, headMm, headHeightMm, socketMm } = screwDims(standard);
+  const { lengthMm, type } = standard, head = screwTypes[type].head;
   // A countersunk screw's length is overall, so its head is within it and nothing is above its origin.
   const cone = head === 'countersunk';
   const hexagon = (acrossFlatsMm: number, fromMm: number, heightMm: number) => {
@@ -814,8 +854,8 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
   }
   if (feature.kind === 'imported-primitive') throw new FeatureError('Imported primitives have no exact solid yet.');
   if (feature.kind === 'fastener') {
-    if (solid) throw new FeatureError('A standard screw is the whole part.');
-    return screwSolid(kernel, feature);
+    if (solid) throw new FeatureError(`A standard ${feature.standard.component} is the whole part.`);
+    return fastenerSolid(kernel, feature);
   }
   if (!solid) throw new FeatureError('There is no solid to change yet.');
 
@@ -873,7 +913,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     const sized = feature.standard && followsStandard(feature.diameterMm, feature.standard) ? feature.standard : undefined;
     const problem = sized && seatProblem(sized);
     if (problem) throw new FeatureError(problem);
-    const seat = sized && seatDims(sized);
+    const seat = isScrewHole(sized) ? seatDims(sized) : undefined;
     if (seat && feature.depthMm !== null && feature.depthMm <= seat.depthMm) throw new FeatureError(`The hole is no deeper than its ${seat.kind}, which takes ${seat.depthMm} mm. Make it deeper, or through all.`);
     const make: ToolMaker = (against, pad) => {
       const [low] = reach(kernel, against.shape, normal);

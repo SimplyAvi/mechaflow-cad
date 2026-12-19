@@ -11,7 +11,7 @@ import { modelXml, stlBytes } from '../print/formats';
 import { assemblyStepFile } from '../precision/assemblyFile';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { insertPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type CadDocument, type MeasuredReference, type PartDocument } from '../precision/documents';
-import { firstScrew, newScrewPart } from '../precision/partAuthoring';
+import { firstScrew, newFastenerPart } from '../precision/partAuthoring';
 import { buildReport, toMarkdown } from '../report/rationale';
 import { buildPacket } from '../sourcing/packet';
 import { inProcessKernel } from '../test/inProcessKernel';
@@ -47,7 +47,7 @@ describe('the clinician tick', () => {
     const own = withReference(cuff, measured);
     expect(wornIn([own])(own)).toBe(true);
 
-    const screw = newScrewPart(firstScrew);
+    const screw = newFastenerPart(firstScrew);
     const arm = insertPart(insertPart(withReference(newAssembly('Arm'), measured), cuff), screw);
     const project = [arm, cuff, screw, newPart('Bracket')];
     expect(project.filter(wornIn(project)).map(item => item.name)).toEqual(['Arm', 'Cuff']);

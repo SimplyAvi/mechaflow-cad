@@ -5,6 +5,7 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
+import { proposePinSize } from '../library/pinCheck';
 import { proposeHoleSize, type HoleOffer } from '../library/holeFit';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { proposeFastenerSizing } from '../library/sizing';
@@ -1049,6 +1050,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const proposeFasteners = () => queueStandard('Propose standard parts', document => proposeStandardParts(document, assembling.rebuilt));
   const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library, assembling.rebuilt));
+  const changePins = (jointIds: string[], diameterMm: number) => queueStandard('Change pin size', document => proposePinSize(document, jointIds, diameterMm, assembling.library, assembling.rebuilt));
   const changeHole = (offer: HoleOffer) => queueStandard('Change hole size', document => proposeHoleSize(document, offer));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
@@ -1146,7 +1148,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const showView = (next: StandardView) => scene.current?.setView(next);
   const emptyPart = part && !part.features.length && !sketching;
   // A part with a solid and nothing on screen would look like a failure.
-  const allHidden = part?.body && !sketching && !solids.length && !presentation.sketches.length && !presentation.planes.length;
+  const allHidden = part?.body && !sketching && !building && !solids.length && !presentation.sketches.length && !presentation.planes.length;
 
   // What happened to the projects is said on the page that follows it.
   const { announcement } = projects;
@@ -1795,7 +1797,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
       <StandardPartsPanel documents={documents} worn={Boolean(activeDocument && isWorn(activeDocument))} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
-        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onPlace={takeInHand} onDragPart={dragPart}
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onChangePins={changePins} onPlace={takeInHand} onDragPart={dragPart}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
@@ -1836,7 +1838,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           current => withBudgetRate(current ?? newCharter('', 'typed'), statedBudget.currency, rate))}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
           current => withRequiredSafetyFactor(current ?? newCharter('', 'typed'), value))}
-        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : changeScrews(action.jointIds, action.thread)}
+        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : action.kind === 'pin-size' ? changePins(action.jointIds, action.diameterMm) : changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
