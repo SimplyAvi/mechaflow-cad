@@ -4,8 +4,10 @@ import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Pixel } from './camera';
 import { DISAGREE_MM, fitLines, placeDots, type Line } from './fit';
+import { PAGES, type Paper } from './layout';
 import { guessEdges } from './outline';
-import { aroundOval, CAN, dotPlaces, edgePlaces, FOREARM, render, seenAt, shots, sizeAt, type Shot, type TestObject } from './testScene';
+import { aroundOval, CAN, dotPlaces, edgePlaces, FOREARM, render, seenAt, shots, sizeAt, type RenderOptions, type Shot, type TestObject } from './testScene';
+import { SIDE_ASKED } from './viewpoint';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 
 /* Photos of objects of known size, rendered, put through the whole of photo measuring. */
@@ -15,8 +17,8 @@ beforeAll(async () => { ({ cv } = await ready(createRequire(import.meta.url)('@t
 
 const LINES = [15, 60, 105, 150, 195];
 
-function photograph(object: TestObject, plan: Shot[], { bar = 100 } = {}) {
-  const photos = plan.map((shot, i) => render(object, shot, { seed: 7 + i, samples: 2 }));
+function photograph(object: TestObject, plan: Shot[], { bar = 100, ...setting }: { bar?: number } & Pick<RenderOptions, 'page' | 'table'> = {}) {
+  const photos = plan.map((shot, i) => render(object, shot, { seed: 7 + i, samples: 2, ...setting }));
   const views = photos.map(photo => ({ width: photo.width, height: photo.height, markers: findMarkers(cv, photo) }));
   const { cameras, errorPx } = solveCameras(cv, views, bar);
   // A person's click lands a pixel or two off the dot.
@@ -86,6 +88,41 @@ describe('measuring from photos, on objects of known size', () => {
     // Against the sheet the edges are plain, and these lines are still read.
     const fits = measure(arm, plan, seen, [15, 40, 60, 105, 120, 135, 150, 165, 180, 195], 'guessed').filter(fit => fit.missMm <= DISAGREE_MM);
     expect(fits.map(fit => fit.distanceMm)).toEqual(expect.arrayContaining([15, 40, 60]));
+    expect(worst(fits.map(fit => fit.widthOff))).toBeLessThan(1.5);
+    expect(worst(fits.map(fit => fit.aroundOff))).toBeLessThan(4);
+  }, 60_000);
+
+  const WOOD = [170, 125, 90] as const, DARK_WOOD = [96, 68, 50] as const;
+  const NINE = [15, 40, 60, 105, 120, 150, 165, 180, 195];
+
+  it.each([
+    ['a3', 'light', [198, 146, 118], WOOD],
+    ['tabloid', 'light', [198, 146, 118], WOOD],
+    ['a3', 'dark', [92, 62, 48], DARK_WOOD],
+    ['tabloid', 'dark', [92, 62, 48], DARK_WOOD],
+  ] as const)('reads a forearm at the asked angle on the %s sheet, %s skin on a table near it in colour', (paper, _, skin, table) => {
+    const arm: TestObject = { ...FOREARM, skin: [...skin] };
+    const plan = shots(1, SIDE_ASKED), seen = photograph(arm, plan, { page: PAGES[paper], table: [...table] });
+    const fits = measure(arm, plan, seen, NINE, 'guessed').filter(fit => fit.missMm <= DISAGREE_MM);
+    // A line the app is unsure of is left out, never guessed: dark skin past the sheet's edge or by a square.
+    expect(fits.length).toBeGreaterThanOrEqual(6);
+    expect(fits.map(fit => fit.distanceMm)).toEqual(expect.arrayContaining([15, 60, 105]));
+    expect(worst(fits.map(fit => fit.widthOff))).toBeLessThan(1.5);
+    expect(worst(fits.map(fit => fit.aroundOff))).toBeLessThan(4);
+  }, 60_000);
+
+  // Why the instructions ask for white out to the sides.
+  it.each(['a4', 'letter'] as const)('fills nothing at the asked angle from an %s sheet alone on a wooden table', (paper: Paper) => {
+    const plan = shots(1, SIDE_ASKED), seen = photograph(FOREARM, plan, { page: PAGES[paper], table: [...WOOD] });
+    expect(measure(FOREARM, plan, seen, NINE, 'guessed')).toEqual([]);
+  }, 60_000);
+
+  it('finds the far edge in side photos well below the asked angle, on white paper', () => {
+    const paper = PAGES.a4;
+    // A sheet of the same paper laid along each long side of the printed one.
+    const plan = shots(1, 25), seen = photograph(FOREARM, plan, { page: { width: 3 * paper.width, height: paper.height }, table: [...WOOD] });
+    const fits = measure(FOREARM, plan, seen, NINE, 'guessed').filter(fit => fit.missMm <= DISAGREE_MM);
+    expect(fits.length).toBeGreaterThanOrEqual(8);
     expect(worst(fits.map(fit => fit.widthOff))).toBeLessThan(1.5);
     expect(worst(fits.map(fit => fit.aroundOff))).toBeLessThan(4);
   }, 60_000);

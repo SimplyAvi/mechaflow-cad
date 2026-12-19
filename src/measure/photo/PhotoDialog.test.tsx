@@ -93,6 +93,18 @@ describe('measuring from photos', () => {
     expect(next()).toBeEnabled();
   });
 
+  it('asks for side photos at about 30 degrees, with white paper well out to both sides', () => {
+    open();
+    expect(within(screen.getByRole('group', { name: 'Large sheet, white edges built in' })).getAllByRole('button').map(item => item.textContent))
+      .toEqual(['Marker sheet, A3', 'Marker sheet, Tabloid']);
+    const small = screen.getByRole('group', { name: 'Small sheet, with more paper' });
+    expect(small).toHaveAccessibleDescription(/white paper along each long side/);
+    expect(within(small).getAllByRole('button').map(item => item.textContent)).toEqual(['Marker sheet, A4', 'Marker sheet, US Letter']);
+    expect(screen.getByRole('img', { name: /about 30 degrees up from the table, with white paper/ })).toBeVisible();
+    toPhotos();
+    expect(screen.getByRole('region', { name: 'From one side' })).toHaveTextContent('about 30° up from the table');
+  });
+
   it('says what is wrong with a photo, and will not go on with it', async () => {
     open();
     toPhotos();

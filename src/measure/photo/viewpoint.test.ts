@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SHEET_MARKERS } from './layout';
 import { seenAt, shots, type Shot } from './testScene';
-import { viewProblems } from './viewpoint';
+import { SIDE_ASKED, viewProblems } from './viewpoint';
 import { ready, solveCameras, type OpenCv } from './vision';
 
 let cv: OpenCv;
@@ -22,6 +22,15 @@ describe('where photos may be taken from', () => {
   it('accepts one from above and one from each side at about 45 degrees', () => {
     expect(problems([above, one, other])).toEqual(['', '', '']);
     expect(problems([above, square.one, square.other])).toEqual(['', '', '']);
+  });
+
+  it('accepts side photos at the asked angle, and names it when one is too steep or too low', () => {
+    const asked = { one: { ...square.one, elevation: SIDE_ASKED }, other: { ...square.other, elevation: SIDE_ASKED } };
+    expect(problems([above, asked.one, asked.other])).toEqual(['', '', '']);
+    expect(SIDE_ASKED).toBe(30);
+    for (const elevation of [52, 15]) {
+      expect(problems([above, { ...asked.one, elevation }, asked.other])[1]).toMatch(/to about 30° up from the table/);
+    }
   });
 
   it.each([

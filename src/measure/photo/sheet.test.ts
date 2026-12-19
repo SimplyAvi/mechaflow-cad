@@ -2,8 +2,8 @@
 /// <reference types="node" />
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CHECK_BAR_MM, SHEET_LENGTH_MM, SHEET_MARKERS, SHEET_WIDTH_MM } from './layout';
-import { sheetPage, sheetPdf, type Paper } from './sheet';
+import { CHECK_BAR_MM, SHEET_LENGTH_MM, SHEET_MARKERS, SHEET_WIDTH_MM, type Paper } from './layout';
+import { sheetPage, sheetPdf } from './sheet';
 import { findMarkers, ready, type OpenCv, type Photo } from './vision';
 
 /** Pixels per millimetre the page is painted at. */
@@ -28,7 +28,7 @@ let cv: OpenCv;
 beforeAll(async () => { ({ cv } = await ready(createRequire(import.meta.url)('@techstark/opencv-js'))); });
 
 describe('the printed marker sheet', () => {
-  it.each(['a4', 'letter'] as const)('reads back on %s as ten squares where the measuring expects them, the right way round', paper => {
+  it.each(['a3', 'tabloid', 'a4', 'letter'] as const)('reads back on %s as ten squares where the measuring expects them, the right way round', paper => {
     const page = sheetPage(paper);
     const left = (page.width - SHEET_WIDTH_MM) / 2, top = (page.height - SHEET_LENGTH_MM) / 2;
     const found = findMarkers(cv, printed(paper));
@@ -43,7 +43,14 @@ describe('the printed marker sheet', () => {
     }
   });
 
-  it.each(['a4', 'letter'] as const)('fits on %s with a margin and prints a 100 mm bar', paper => {
+  it.each(['a3', 'tabloid'] as const)('leaves %s white far enough out on each side of the arm for a side photo to see its edge against paper', paper => {
+    const page = sheetPage(paper);
+    expect(page.width / 2).toBeGreaterThanOrEqual(210);
+    const across = page.marks.flatMap(mark => mark.kind === 'fill' ? mark.points.map(([x]) => Math.abs(x - page.width / 2)) : []);
+    expect(Math.max(...across)).toBeLessThanOrEqual(SHEET_WIDTH_MM / 2);
+  });
+
+  it.each(['a3', 'tabloid', 'a4', 'letter'] as const)('fits on %s with a margin and prints a 100 mm bar', paper => {
     const page = sheetPage(paper);
     const points = page.marks.flatMap(mark => mark.kind === 'fill' ? mark.points : []);
     for (const [x, y] of points) {
