@@ -160,26 +160,40 @@ export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: 
   return along.size === 0 ? null : Math.max(1, ...[...along.values()].map(walls => 2 * (walls - 1)));
 }
 
+/** What is left of a hole read from its sketch or feature once wider holes on its line are cut: the length none of
+ * them takes from either end, or nothing. */
+function leftOf(hole: Hole, all: Hole[]): Hole | undefined {
+  const along = (point: Vec3) => dot(point, hole.axis) - dot(hole.from, hole.axis);
+  const covers = all.flatMap(other => {
+    const start = along(other.from), end = start + dot(other.axis, hole.axis) * other.lengthMm;
+    const aside = new Vector3(...other.from).distanceTo(new Vector3(...unit(hole.from, hole.axis, start)));
+    return other.diameterMm > hole.diameterMm + 1e-6 && Math.abs(dot(other.axis, hole.axis)) > 1 - 1e-6 && aside + hole.diameterMm / 2 <= other.diameterMm / 2 + 1e-6
+      ? [{ low: Math.min(start, end), high: Math.max(start, end) }] : [];
+  });
+  let low = 0, high = hole.lengthMm;
+  for (const cover of covers.sort((a, b) => a.low - b.low)) if (cover.low <= low + 1e-6) low = Math.max(low, cover.high);
+  for (const cover of covers.sort((a, b) => b.high - a.high)) if (cover.high >= high - 1e-6) high = Math.min(high, cover.low);
+  return high - low > 1e-6 ? { ...hole, from: unit(hole.from, hole.axis, low), lengthMm: high - low } : undefined;
+}
+
 /** The holes of a part a screw or pin can be read against. Those of its first extrusion, and
  * every hole feature, which is read from the rebuilt solid when there is one, so it is found
- * on any face of any solid, through every wall it crosses. */
+ * on any face of any solid, through every wall it crosses. The others are then read as far as wider holes leave them. */
 export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   if (isStandardPart(part)) return [];
-  const holes = extrusionHoles(part).map((hole): Hole => {
+  const built = part.features.flatMap(feature => {
+    if (feature.kind !== 'hole') return [];
+    const standard = holeStandard(feature), walls = wallsOf(part, feature.id, rebuilt);
+    return walls.map((wall, span): Hole => ({
+      from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, bore: wall.faces[0], ...madeFor(part, wall, walls, standard),
+    }));
+  });
+  const drawn = extrusionHoles(part).filter(({ ref }) => !built.some(hole => ref.kind === 'hole' && hole.ref.kind === 'hole' && hole.ref.featureId === ref.featureId));
+  const left = rebuilt?.(part)?.solid ? drawn.flatMap(hole => leftOf(hole, [...drawn, ...built]) ?? []) : drawn;
+  return [...left.map((hole): Hole => {
     const wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))] };
     return { ...hole, ...madeFor(part, wall, [wall], hole.standard) };
-  });
-  for (const feature of part.features) {
-    if (feature.kind !== 'hole') continue;
-    const standard = holeStandard(feature);
-    const walls = wallsOf(part, feature.id, rebuilt);
-    if (!walls.length) continue;
-    const others = holes.filter(hole => hole.ref.kind !== 'hole' || hole.ref.featureId !== feature.id);
-    holes.splice(0, holes.length, ...others, ...walls.map((wall, span): Hole => ({
-      from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, bore: wall.faces[0], ...madeFor(part, wall, walls, standard),
-    })));
-  }
-  return holes;
+  }), ...built];
 }
 
 /** The holes that run along the first extrusion: from its sketch, from cuts on the same

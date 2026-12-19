@@ -20,10 +20,10 @@ import type { Rebuilt } from '../precision/partSolid';
 import { addSnapMate } from '../precision/mates';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import { add } from '../test/drawingParts';
+import { add, drilled } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { itemById } from './catalog';
-import { dowelEnd, proposeStandardParts } from './fasteners';
+import { dowelEnd, holesOf, proposeStandardParts } from './fasteners';
 import { holeFitNotes } from './holeFit';
 import { jointsOf } from './joints';
 import { setDemand, setShearPlane } from './part';
@@ -534,6 +534,54 @@ describe('placing a pin in the holes made for it', () => {
     const grown = acceptAll(proposePinSize(assembly, [id], 10, sharedView, rebuilt));
     expect(evaluate(grown.parts.find(part => part.name === 'Top')!).failure).toBeNull();
     expect(pinRow(loaded(grown, 100))).toMatchObject({ state: 'fail', why: expect.stringContaining('Top has a Ø9 mm hole, which the Ø10 mm pin will not go through.') });
+  });
+
+  describe('a pin hole drilled over a narrower one', () => {
+    /** A 40 × 20 block with a Ø4 hole drawn at [10, 10] in the sketch it is extruded from. */
+    const piloted = (name: string, depth: number): PartDocument => {
+      const part = { ...newFastenerPart(firstPin), name, features: [], body: null } as PartDocument;
+      const outer = closeLoop(([[0, 0], [40, 0], [40, 20], [0, 20]] as [number, number][]).reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XY')!.id))));
+      const draft = addPoint(addPoint(newDraft(outer.sketch), [10, 10], 'circle'), [12, 10], 'circle');
+      const sketched = finishSketch(part, draft.sketch);
+      return extrudeSketch(sketched, sketchOf(sketched)!.id, depth);
+    };
+    const bores = (part: PartDocument) => holesOf(part, rebuilt).map(hole => [hole.diameterMm, hole.from[2], hole.lengthMm].map(value => Math.round(value * 1e6) / 1e6)).sort((a, b) => a[0] - b[0]);
+    const onTop = (base: PartDocument): AssemblyDocument => {
+      const top = doweled().parts[1];
+      return { ...newAssembly('Pilot'), parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, 20] }] };
+    };
+
+    it('reads only what is left of a sketched hole, and passes the dowel that stops above it', () => {
+      const base = pinHole(piloted('Base', 20), [0, 0, 1], [10, 10, 20], DOWEL, 12);
+      expect(bores(base)).toEqual([[4, 0, 8], [6, 8, 12]]);
+      const assembly = fastened(onTop(base)), [joint] = pinsOf(assembly);
+      expect([joint.reference.lengthMm, joint.pin.positionMm[2], joint.holes.map(hole => hole.diameterMm)]).toEqual([20, 28, [6, 6]]);
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+      const bare = { ...assembly, instances: assembly.instances.map(item => item.id === joint.id ? { ...item, metadata: {} } : item) };
+      expect(pinRow(loaded(bare, 100))).toMatchObject({ state: 'pass' });
+    });
+
+    it.each([
+      ['sketched', () => piloted('Base', 20)],
+      ['drilled', () => drilled(kernel, outline('Base', 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], 20), [[10, 10, 4, null]])],
+    ])('passes a dowel where a %s pilot hole is drilled out to its size', (_, made) => {
+      const base = pinHole(made(), [0, 0, 1], [10, 10, 20], DOWEL);
+      expect(bores(base)).toEqual([[6, 0, 20]]);
+      const assembly = fastened(onTop(base)), [joint] = pinsOf(assembly);
+      expect([joint.reference.lengthMm, joint.holes.map(hole => hole.diameterMm)]).toEqual([28, [6, 6]]);
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+    });
+
+    it('passes a clevis pin where a sketched pilot hole is drilled out to its size, and leaves the pilot alone when it changes', () => {
+      const lever = pinHole(piloted('Lever', 20), [0, 0, 1], [10, 10, 20], PIN), plate = pinHole(outline('Plate', 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], 8), [0, 0, 1], [10, 10, 8], PIN);
+      const assembly = fastened({ ...newAssembly('Lever'), parts: [lever, plate], instances: [place(lever, 'lever', true), { ...place(plate, 'plate'), positionMm: [0, 0, 20] }] });
+      const [joint] = pinsOf(assembly);
+      expect(joint.holes.map(hole => hole.diameterMm)).toEqual([6, 6]);
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+      const grown = acceptAll(proposePinSize(assembly, [joint.id], 8, sharedView, rebuilt));
+      expect(pinRow(loaded(grown, 100))).toMatchObject({ state: 'pass' });
+      expect(sketchOf(grown.parts.find(part => part.name === 'Lever')!)!.entities.flatMap(entity => entity.kind === 'circle' ? [entity.radius] : [])).toEqual([2]);
+    });
   });
 
   it('refits a dowel to the stack it sits in once another of its parts has moved away', () => {
