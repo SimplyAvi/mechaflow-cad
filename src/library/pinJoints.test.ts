@@ -137,7 +137,7 @@ describe('standard pin sizes', () => {
     expect(holeDiameterMm({ ...PIN, fit: 'press' })).toBeUndefined();
     expect(holeDiameterMm({ ...PIN, diameterMm: 7 })).toBeUndefined();
     expect(referenceProblem({ component: 'pin', type: 'clevis', diameterMm: 7, grade: 'St' })).toMatch(/no Ø7 mm clevis pin/);
-    expect(referenceProblem({ component: 'pin', type: 'dowel-hardened', diameterMm: 6, grade: 'A1' })).toMatch(/not listed in a1 stainless/);
+    expect(referenceProblem({ component: 'pin', type: 'dowel-hardened', diameterMm: 6, grade: 'A1' })).toMatch(/not listed in A1 stainless/);
   });
 
   it('expands every listed reference into a library part with a cited shear rating', () => {
@@ -226,6 +226,69 @@ describe('placing a pin in the holes made for it', () => {
     // Nothing anchored: the load cannot be worked out, and the row says what to state.
     const floating = { ...assembly, instances: assembly.instances.map(instance => ({ ...instance, grounded: false })) };
     expect(pinRow(floating)).toMatchObject({ state: 'not-checked', fix: 'State the load across this pin in Standard parts, on the pin, or on its hole.' });
+  });
+
+  it('does not pass a pin while something it holds has no known mass', () => {
+    const pla = materials.find(item => item.materialId === 'mat-pla-generic')!, made = { materialId: pla.materialId, name: pla.name };
+    const bare = fastened(clevis()), weight = outline('Weight', 'XY', [[0, 0], [10, 0], [10, 10], [0, 10]], 10);
+    const holding = (payload: number, material: typeof made | null): AssemblyDocument => ({
+      ...bare,
+      parts: [...bare.parts.map(part => isStandardPart(part) ? part : { ...part, material: made }), { ...weight, material }],
+      instances: [...bare.instances, place(weight, 'weight')],
+      mates: [...bare.mates, { id: 'held', name: 'Held', kind: 'fastened', motion: null, limits: null, metadata: {}, ends: [{ instanceId: 'tongue', portId: null, frame: null }, { instanceId: 'weight', portId: null, frame: null }] }],
+      brief: { statement: 'A hinge', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value: payload, unit: 'kg', provenance: 'user-stated' }] },
+    });
+    expect(pinRow(holding(2, made))).toMatchObject({ state: 'pass' });
+    const row = pinRow(holding(2, null));
+    expect(row).toMatchObject({ state: 'not-checked', fix: expect.stringContaining('Give Weight a material') });
+    expect(row.why).toContain('mass unknown: Weight, so the load is only a floor.');
+    expect(row.figures!.rows).toHaveLength(1);
+    // 13.6 kN at a factor of 2 is about 692 kg: the payload alone is over it.
+    expect(pinRow(holding(800, null))).toMatchObject({ state: 'fail' });
+    expect(pinRow(loaded(holding(2, null), 100))).toMatchObject({ state: 'pass' });
+  });
+
+  it('gives each of two doweled pairs on one line its own dowel, and resizes each in its own holes', () => {
+    const pair = doweled(), far = pair.instances.map(instance => ({ ...instance, id: `far-${instance.id}`, positionMm: [0, 0, instance.positionMm[2] + 100] as Vec3 }));
+    const apart = { ...pair, instances: [...pair.instances, ...far] };
+    const tops = (assembly: AssemblyDocument) => pinsOf(assembly).map(joint => [joint.pin.positionMm[2], joint.reference.lengthMm, joint.holes.map(hole => hole.instanceId).sort()]);
+    const both = fastened(apart);
+    expect(tops(both)).toEqual([[16, 16, ['base', 'top']], [116, 16, ['far-base', 'far-top']]]);
+    for (const { id } of pinsOf(both)) expect(pinRow(setDemand(both, id, { shearN: 100, safetyFactor: 2 })).why).not.toContain('does not reach');
+    expect(() => proposeStandardParts(both, rebuilt)).toThrow('Every hole already has its library screw or pin.');
+
+    // One pair pinned already: the other still gets its dowel.
+    const [first, second] = pinsOf(both);
+    const half = { ...both, instances: both.instances.filter(item => item.id !== second.id), mates: both.mates.filter(mate => mate.ends.every(end => end.instanceId !== second.id)) };
+    expect(tops(fastened(half))).toEqual(tops(both));
+
+    const smaller = acceptAll(proposePinSize(both, [first.id], 5, sharedView, rebuilt));
+    expect(pinsOf(smaller).map(joint => [joint.reference.diameterMm, joint.reference.lengthMm, joint.pin.positionMm[2]])).toEqual([[5, 16, 16], [5, 16, 116]]);
+  });
+
+  it('refits a dowel to the stack it sits in once another of its parts has moved away', () => {
+    const assembly = fastened(doweled(DOWEL, undefined, [30, 30])), [joint] = pinsOf(assembly);
+    expect(joint.reference.lengthMm).toBe(60);
+    const parted = { ...assembly, instances: assembly.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [0, 0, 130] as Vec3 } : instance) };
+    const [changed] = pinsOf(acceptAll(proposePinSize(parted, [joint.id], 5, sharedView, rebuilt)));
+    expect([changed.pin.positionMm[2], changed.reference.lengthMm]).toEqual([30, 30]);
+  });
+
+  it('keeps one dowel through parts with only running clearance between them', () => {
+    const pair = doweled(), eased = { ...pair, instances: pair.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [0, 0, 8.5] as Vec3 } : instance) };
+    expect(pinsOf(fastened(eased)).map(joint => joint.holes.length)).toEqual([2]);
+  });
+
+  it('puts one clevis pin through an open fork', () => {
+    const open = clevis(), alone = { ...open, instances: open.instances.filter(instance => instance.id === 'fork') };
+    expect(pinsOf(fastened(alone)).map(joint => [joint.reference.lengthMm, joint.holes.length])).toEqual([[24, 2]]);
+  });
+
+  it('names the tolerance class of a hole in capitals', () => {
+    const matched = doweled(), [base, top] = matched.parts;
+    const plain = { ...top, features: top.features.map(feature => feature.kind === 'hole' ? { ...feature, diameterMm: 7, standard: undefined } : feature) };
+    const mated = addSnapMate({ ...matched, parts: [base, plain] }, { baseId: 'base', movingId: 'top', kind: 'cylindrical', transform: new Matrix4(), frame: new Matrix4().setPosition(10, 10, 8) }).assembly;
+    expect(holeFitNotes(mated, sharedView, rebuilt).flatMap(note => note.offers.map(offer => offer.label)).join(' ')).toContain('sliding fit, E7');
   });
 
   it('sits a dowel inside the holes across the face where the plates meet', () => {

@@ -185,7 +185,7 @@ function offer(round: Round, other: Round): HoleOffer[] {
   if (isPinHole(other.standard)) {
     // A dowel is held in one part and slides into the other; a clevis pin passes both.
     const { check: _, ...pin } = other.standard, fit = pin.fit === 'press' ? 'slip' as const : pin.fit;
-    return made(pin.diameterMm, `a pin hole for the same pin (Ø${mm(pin.diameterMm)} mm, ${pinFitLabels[fit].toLowerCase()})`, { ...pin, lengthMm: null, fit });
+    return made(pin.diameterMm, `a pin hole for the same pin (Ø${mm(pin.diameterMm)} mm, ${lowerFirst(pinFitLabels[fit])})`, { ...pin, lengthMm: null, fit });
   }
   const [wanted] = readings(other, round);
   if (!wanted) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);

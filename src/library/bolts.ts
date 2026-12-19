@@ -222,7 +222,7 @@ const listedParts = (names: string[]): string[] => {
   const entries = [...counts].map(([name, count]) => count > 1 ? `${count} × ${name}` : name);
   return entries.length > 3 ? [...entries.slice(0, 3), `${entries.length - 3} more`] : entries;
 };
-const listed = (names: string[]) => joined(listedParts(names));
+export const listed = (names: string[]) => joined(listedParts(names));
 const percentText = (share: number) => share > 0 && share < 0.005 ? 'under 1%' : `${Math.round(share * 100).toLocaleString('en-US')}%`;
 const factorText = (value: number) => Number(value.toPrecision(3)).toString();
 

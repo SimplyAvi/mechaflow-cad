@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AuthoredFeature } from './featureDraft';
-import { pinGrades, pinTypes } from '../library/pinStandards';
+import { pinGradeName, pinTypes } from '../library/pinStandards';
 import { standardName } from '../library/standards';
 import { typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
@@ -83,7 +83,7 @@ export function featureDetail(feature: AuthoredFeature | SweptFeature, units: Au
   if (feature.kind === 'revolve') return `${feature.angleDeg}°`;
   if (feature.kind === 'fastener') {
     const { standard } = feature;
-    if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGrades[standard.grade].label.toLowerCase()}`;
+    if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGradeName(standard.grade)}`;
     return `${standardName(standard.type, standard.thread)}, ${standard.grade === 'tapping' ? 'hardened' : standard.grade}`;
   }
   if (feature.kind === 'plane') return feature.definition.kind === 'offset' ? `Offset ${length(feature.definition.offsetMm)}` : 'Through 3 points';

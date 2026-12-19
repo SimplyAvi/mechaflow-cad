@@ -9,12 +9,12 @@ import { identity, referenceTo, resolvePart, type AssemblyChange, type AssemblyD
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
-import { shearSentence } from './bolts';
+import { listed, shearSentence } from './bolts';
 import { itemById, type LibraryItem } from './catalog';
-import { dowelEnd, holeKey, withHoleDiameter } from './fasteners';
+import { dowelEnd, dowelRuns, holeKey, withHoleDiameter } from './fasteners';
 import { closure, repinned, withReference } from './joints';
 import { libraryPartDocument } from './part';
-import { pinDiameters, pinDims, pinGrades, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
+import { pinDiameters, pinDims, pinGradeName, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
 import { pinHoleCheck, pinJointsOf, pinSpans, type PinJoint, type PinJointHole } from './pinJoints';
 import { pinLoading } from './shearPlanes';
 import { analyzeFasteners, type FastenerAnalysis } from './sizing';
@@ -43,7 +43,7 @@ export function pinMisfits(joint: PinJoint): string[] {
   for (const hole of holes) {
     const wanted = hole.standard;
     if (wanted && wanted.diameterMm === diameterMm && (wanted.type !== type || wanted.grade !== grade)) {
-      list.push(`${hole.partName} has a hole made for ${article(pinTypeName(wanted.type))} ${pinTypeName(wanted.type)} of ${pinGrades[wanted.grade].label.toLowerCase()}, and ${pin.name} is ${article(pinTypeName(type))} ${pinTypeName(type)} of ${pinGrades[grade].label.toLowerCase()}.`);
+      list.push(`${hole.partName} has a hole made for ${article(pinTypeName(wanted.type))} ${pinTypeName(wanted.type)} of ${pinGradeName(wanted.grade)}, and ${pin.name} is ${article(pinTypeName(type))} ${pinTypeName(type)} of ${pinGradeName(grade)}.`);
     }
     if (hole.diameterMm < diameterMm - SAME_MM) list.push(`${hole.partName} has a Ø${mm(hole.diameterMm)} mm hole, which the Ø${mm(diameterMm)} mm pin will not go through.`);
     else if (hole.diameterMm > diameterMm + (head ? CLEVIS_LOOSE_MM : SAME_MM)) {
@@ -120,14 +120,15 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
       shearN = onHole.shearN;
       from = `The load is the one stated on the hole in ${onHole.partName}.`;
     }
-    let reason = '';
+    let reason = '', unweighed = '';
     if (shearN === undefined) {
       const worked = computed(joint.id);
       if ('reason' in worked) reason = worked.reason!;
       else {
         shearN = worked.shearN;
         usesPayload = Boolean(worked.load.payload);
-        from = `The load is worked out from the design: the weight of what ${worked.load.weighed.length > 1 || worked.carried.length > 1 ? 'these pins hold' : 'it holds'}${usesPayload ? ` and the ${worked.load.payload!.text} payload` : ''}, taken all as shear.${worked.load.unweighed.length ? ` Left out, mass unknown: ${worked.load.unweighed.join(', ')}.` : ''} Forces that hold a part against turning, from a link or an actuator, are not counted.`;
+        unweighed = listed(worked.load.unweighed);
+        from = `The load is worked out from the design: the weight of what ${worked.load.weighed.length > 1 || worked.carried.length > 1 ? 'these pins hold' : 'it holds'}${usesPayload ? ` and the ${worked.load.payload!.text} payload` : ''}, taken all as shear.${unweighed ? ` Left out, mass unknown: ${unweighed}, so the load is only a floor.` : ''} Forces that hold a part against turning, from a link or an actuator, are not counted.`;
       }
     }
     const unjoined = holes.length ? '' : 'No hole of your own parts lies on this pin, so one shear plane is assumed.';
@@ -146,13 +147,14 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
     const bigger = shears && !misfits.length ? pinDiameters(reference.type)
       .find(size => size > reference.diameterMm && pinShearPerPlaneN({ ...reference, diameterMm: size }, loading.strengthMpa) * loading.count >= shearN! * factor) : undefined;
     const why = [...misfits.map(text => units.prose(text)), unjoined, loading.caution, sentence].filter(Boolean).join(' ');
-    const state = misfits.length || shears ? 'fail' : shearN === undefined ? 'not-checked' : 'pass';
+    const state = misfits.length || shears ? 'fail' : shearN === undefined || unweighed ? 'not-checked' : 'pass';
     const fix = misfits.length
       ? holes.some(hole => !hole.aligned) ? 'Move the part or its hole back in line with the pin, or remove this pin and add fasteners again.'
         : base.remedySizes.length ? 'Change the pin to the size its holes are, or open the part and set the hole to the pin. The review changes the pin, the holes and their drawings together.'
         : 'Open the part and set the hole to this pin, or change the pin in the part that names it, then add fasteners again.'
       : shears ? `Use a larger pin or a stronger steel, let it cross more shear planes, or lower the load.`
-        : shearN === undefined ? 'State the load across this pin in Standard parts, on the pin, or on its hole.' : undefined;
+        : shearN === undefined ? 'State the load across this pin in Standard parts, on the pin, or on its hole.'
+          : unweighed ? `Give ${unweighed} a material, or state the load across this pin in Standard parts, so the whole load is known.` : undefined;
     return {
       ...base, state, why, usesPayload, ...loading.caution && { caution: loading.caution }, ...fix && { fix }, ...figures && { figures },
       remedySizes: bigger ? [bigger] : base.remedySizes,
@@ -162,13 +164,20 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
 
 /* Changing the pin */
 
-/** The length of `type` pins of this diameter that suits a joint whose holes lie as `holes` do: the pin's own
+/** The holes a changed pin is fitted to: all of a clevis pin's, or the one stack a dowel sits in. */
+function seatOf(joint: PinJoint): PinJointHole[] {
+  if (pinDims(joint.reference).head) return joint.holes;
+  const runs = dowelRuns(joint.holes), reached = pinSpans(joint);
+  return runs.find(run => run.some(hole => reached.includes(hole))) ?? runs[0] ?? [];
+}
+
+/** The length of `type` pins of this diameter that suits the holes of its seat: the pin's own
  * where it still does. A clevis pin has to pass them with its split pin clear; a dowel sits inside them. */
-function lengthFor(joint: PinJoint, diameterMm: number): number | undefined {
-  const { type, lengthMm } = joint.reference, { head } = pinDims({ type, diameterMm });
-  const lows = joint.holes.map(hole => hole.low), highs = joint.holes.map(hole => hole.high);
+function lengthFor({ reference: { type, lengthMm } }: PinJoint, holes: PinJointHole[], diameterMm: number): number | undefined {
+  const { head } = pinDims({ type, diameterMm });
+  const lows = holes.map(hole => hole.low), highs = holes.map(hole => hole.high);
   const lengths = pinLengths(type, diameterMm);
-  if (!joint.holes.length) return lengths.includes(lengthMm) ? lengthMm : lengths.find(length => length >= lengthMm) ?? lengths.at(-1);
+  if (!holes.length) return lengths.includes(lengthMm) ? lengthMm : lengths.find(length => length >= lengthMm) ?? lengths.at(-1);
   const needed = head ? -Math.min(...lows) + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
   const most = Math.max(...highs) - Math.min(...lows);
   const suits = (length: number) => head ? length >= needed - 1e-9 : length <= most + 1e-9;
@@ -217,7 +226,7 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
   for (const joint of joints) {
     const { reference, pin } = joint;
     if (!pinDiameters(reference.type).includes(diameterMm)) throw Error(`There is no ${sizeName(diameterMm, reference.type)}.`);
-    const lengthMm = lengthFor(joint, diameterMm);
+    const seat = seatOf(joint), lengthMm = lengthFor(joint, seat, diameterMm);
     const item: LibraryItem | undefined = lengthMm === undefined ? undefined : itemById(pinItemId({ ...reference, diameterMm, lengthMm }));
     if (!item) throw Error(`No ${sizeName(diameterMm, reference.type)} is the right length for the joint at ${pin.name}.`);
     sizes.push(`Ø${mm(diameterMm)} × ${lengthMm}`);
@@ -227,7 +236,7 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
     gone.set(pin.reference.versionId, resolvePart(assembly, pin.reference));
     // A dowel is seated in its holes again; a clevis pin keeps its head on the face.
     const axis = new Vector3(0, 0, 1).applyEuler(new Euler(...pin.rotationRad, 'XYZ'));
-    const shift = pinDims(reference).head ? 0 : joint.holes.length ? dowelEnd(joint.holes, lengthMm!) : (lengthMm! - reference.lengthMm) / 2;
+    const shift = pinDims(reference).head ? 0 : seat.length ? dowelEnd(seat, lengthMm!) : (lengthMm! - reference.lengthMm) / 2;
     const positionMm = new Vector3(...pin.positionMm).addScaledVector(axis, shift).toArray().map(value => Math.round(value * 1000) / 1000 || 0) as unknown as Vec3;
     const name = pin.name.startsWith(joint.item.name) ? `${item.name}${pin.name.slice(joint.item.name.length)}` : pin.name;
     hardware.push({ collection: 'instances', before: pin, after: { ...pin, name, reference: referenceTo(next), positionMm } });

@@ -539,6 +539,19 @@ const PIN_PASS_MM = 1;
  * reported; any other is a separate feature on the line once it is more than 1 mm wider than the pin. */
 export const pinCanHold = (diameterMm: number, hole: Pick<Hole, 'diameterMm' | 'standard'>): boolean =>
   isPinHole(hole.standard) || hole.diameterMm <= diameterMm + PIN_PASS_MM;
+/** The widest space between two holes on a line, in mm, that is play between parts one dowel still crosses. */
+const DOWEL_GAP_MM = 1;
+/** The holes of a line by the stacks they make: a dowel sits inside one, never across the open space to the next. */
+export function dowelRuns<T extends Pick<LineHole, 'low' | 'high'>>(holes: T[]): T[][] {
+  const runs: T[][] = [];
+  let end = -Infinity;
+  for (const hole of [...holes].sort((a, b) => a.low - b.low)) {
+    if (hole.low - end > DOWEL_GAP_MM) runs.push([]);
+    runs.at(-1)!.push(hole);
+    end = Math.max(end, hole.high);
+  }
+  return runs;
+}
 /** Where the high end of a dowel lies along its holes: over the face where two parts meet, and inside the holes. */
 export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): number {
   const held = [...holes].sort((a, b) => a.low - b.low);
@@ -547,21 +560,34 @@ export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[],
   const meet = parting > 0 ? (held[parting].low + held[parting - 1].high) / 2 : (low + high) / 2;
   return Math.min(high, Math.max(low + lengthMm, meet + lengthMm / 2));
 }
-/** What goes on one line of pin holes: the pin, where it sits along the line, and the component that keeps it. */
+/** The holes of one pin on a line, from the low end up, and the one that names it. */
+interface PinRun { asked: Span; held: Span[] }
+/** The pins a line of holes asks for: one clevis pin through them all, or a dowel for each stack. */
+function pinRuns(line: Stack): PinRun[] {
+  const found: PinRun[] = [];
+  let rest = line.spans;
+  for (let asked = rest.find(span => isPinHole(span.standard)); asked; asked = rest.find(span => isPinHole(span.standard))) {
+    const named = asked, standard = named.standard as PinHoleStandard;
+    const onLine = rest.filter(span => pinCanHold(standard.diameterMm, span)).sort((a, b) => a.low - b.low);
+    const held = pinDims(standard).head ? onLine : dowelRuns(onLine).find(run => run.includes(named))!;
+    found.push({ asked: named, held });
+    rest = rest.filter(span => !held.includes(span));
+  }
+  return found;
+}
+/** What goes in the holes of one pin: the pin, where it sits along the line, and the component that keeps it. */
 interface PinChoice {
   item: LibraryItem; standard: PinHoleStandard; asked: Span; held: Span[];
   /** How far along the line the pin's origin is: under a clevis pin's head, or a dowel's far end. */
   at: number; host: string; why: string[];
 }
 
-/** A line with a hole made for a standard pin: that pin, at the length the hole asks for or one that suits
+/** Holes of which one is made for a standard pin: that pin, at the length the hole asks for or one that suits
  * what it joins. A dowel sits inside the holes, over the face where two parts meet. A clevis pin has its
  * head on the outer face and runs on far enough for its split pin to be clear of the last part. */
-function byPin(line: Stack): PinChoice | string {
-  const asked = line.spans.find(span => isPinHole(span.standard))!;
+function byPin({ asked, held }: PinRun): PinChoice | string {
   const standard = asked.standard as PinHoleStandard;
   const { type, diameterMm, grade, lengthMm: stated } = standard;
-  const held = line.spans.filter(span => pinCanHold(diameterMm, span)).sort((a, b) => a.low - b.low);
   const low = Math.min(...held.map(span => span.low)), high = Math.max(...held.map(span => span.high));
   const { head } = pinDims(standard), lengths = pinLengths(type, diameterMm);
   const grip = high - low, needed = head ? grip + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
@@ -588,10 +614,12 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     return part.features.some(feature => feature.kind === 'hole') && !solidFeature(part, rebuilt);
   });
   if (unbuilt.length) throw Error(`The holes cannot be read until the parts are built. Not built yet: ${unbuilt.map(item => item.name).join(', ')}. Add fasteners again when the model has settled.`);
-  const taken = assembly.instances.filter(instance => ['screw', 'pin'].includes(itemFor(resolvePart(assembly, instance.reference))?.category ?? '')).map(instance => {
-    const direction = new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
-    const at = new Vector3(...instance.positionMm);
-    return { direction: upward(direction), foot: at.clone().addScaledVector(upward(direction), -at.dot(upward(direction))) };
+  const taken = assembly.instances.flatMap(instance => {
+    const item = itemFor(resolvePart(assembly, instance.reference));
+    if (item?.category !== 'screw' && item?.category !== 'pin') return [];
+    const axis = new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ')), direction = upward(axis);
+    const at = new Vector3(...instance.positionMm), head = at.dot(direction), tip = head - item.lengthMm! * axis.dot(direction);
+    return [{ direction, foot: at.clone().addScaledVector(direction, -head), low: Math.min(head, tip), high: Math.max(head, tip) }];
   });
   const nameOf = (instanceId: string) => assembly.instances.find(item => item.id === instanceId)!.name;
   interface Group { choice: Choice; seats: Seat[]; nutSeats: Seat[]; grips: number[]; why: string[]; holes: JointMemory['holes'][]; lone: number }
@@ -601,13 +629,14 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
   const pinGroups = new Map<string, { choice: PinChoice; seats: Seat[]; holes: JointMemory['holes'][]; why: string[]; lone: number }>();
   const noPin: string[] = [];
   for (const line of stacks(assembly, rebuilt)) {
-    const filled = taken.some(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM);
-    if (line.spans.some(span => isPinHole(span.standard))) {
-      if (filled) {
+    const onLine = taken.filter(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM);
+    const pinHoles = pinRuns(line);
+    for (const run of pinHoles) {
+      if (onLine.some(item => run.held.some(span => span.high > item.low + REACH_MM && span.low < item.high - REACH_MM))) {
         pinned++;
         continue;
       }
-      const choice = byPin(line);
+      const choice = byPin(run);
       if (typeof choice === 'string') {
         if (!noPin.includes(choice)) noPin.push(choice);
         continue;
@@ -618,14 +647,14 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       group.why.push(...choice.why.filter(text => !group.why.includes(text)));
       if (new Set(choice.held.map(span => span.instanceId)).size === 1) group.lone++;
       pinGroups.set(choice.item.itemId, group);
-      continue;
     }
+    if (pinHoles.length) continue;
     const choice = line.spans.some(span => span.standard || span.threads) ? byReference(line, nameOf) : byDiameter(line);
     if (!choice && !line.spans.some(span => clearanceThread(span.diameterMm))) {
       for (const span of line.spans) unmatched.set(tidy(span.diameterMm), (unmatched.get(tidy(span.diameterMm)) ?? 0) + 1);
       continue;
     }
-    if (filled) {
+    if (onLine.length) {
       fitted++;
       continue;
     }

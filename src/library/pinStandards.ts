@@ -40,6 +40,8 @@ export function pinLengths(type: PinType, diameterMm: number): number[] {
 }
 
 export const pinTypeName = (type: PinType): string => types[type].label.toLowerCase();
+/** A pin's steel as a sentence names it: "hardened steel", "A1 stainless". */
+export const pinGradeName = (grade: PinGrade): string => grade === 'A1' ? pinGrades[grade].label : pinGrades[grade].label.toLowerCase();
 const gradeText = (grade: PinGrade): string => grade === 'hardened' ? '' : grade === 'St' ? ', unhardened steel' : ', A1 stainless';
 
 /** "Ø6 × 30 hardened dowel pin", "Ø8 × 40 clevis pin, unhardened steel". */
@@ -58,7 +60,7 @@ export function pinDesignation({ type, diameterMm, lengthMm, grade }: PinReferen
 export function pinProblem({ type, diameterMm, grade }: Pick<PinReference, 'type' | 'diameterMm' | 'grade'>): string | null {
   if (!types[type]) return 'That kind of pin is not in the table.';
   if (!types[type].lengthRangeMm[String(diameterMm)]) return `There is no Ø${diameterMm} mm ${pinTypeName(type)} in the table.`;
-  if (!types[type].grades.includes(grade)) return `A ${pinTypeName(type)} is not listed in ${pinGrades[grade]?.label.toLowerCase() ?? grade}.`;
+  if (!types[type].grades.includes(grade)) return `A ${pinTypeName(type)} is not listed in ${pinGrades[grade] ? pinGradeName(grade) : grade}.`;
   return null;
 }
 
