@@ -5,7 +5,7 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
-import { proposeFit, type FitOffer } from '../library/holeFit';
+import { proposeFit, seatTrials, type FitOffer } from '../library/holeFit';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
@@ -1100,7 +1100,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const safetyFactor = requiredSafetyFactor(charter);
   // Every provider reads the open design; the answer is kept until something it reads changes.
   const checkStamp = activeDocument ? [
-    ...distinct.map(item => assembling.rebuilt(item.part)?.revision ?? ''),
+    ...[...distinct.map(item => item.part), ...activeDocument.kind === 'assembly' ? seatTrials(activeDocument, library.view) : []].map(item => assembling.rebuilt(item)?.revision ?? ''),
     ...studiesOf(activeDocument).map(study => {
       const studied = subjectOf(activeDocument, study.instanceId);
       return studied ? Object.keys(modeling.facesOf(studied.part).known)[0] : '';

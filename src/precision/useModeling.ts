@@ -52,7 +52,7 @@ import { atRisk } from './documentTab';
 import { featureFrom, isPlacedDraft, type AuthoredFeature } from './featureDraft';
 import { edgeDistance, partBefore, useFeatureEditor } from './useFeatureEditor';
 import { useKernel, type KernelJob } from './useKernel';
-import { joinSaid, type WithFitNote } from '../library/holeFit';
+import { joinSaid, seatTrials, type WithFitNote } from '../library/holeFit';
 import { usePlacement, type PlaceVia } from './usePlacement';
 import type { PlaceSource } from './placeSources';
 import type { StudyFaces } from '../solver/spec';
@@ -312,6 +312,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     return list;
   }, [document, holding, part, studied]);
+  // A seat is offered to the bearing joined to it only once the part is built that way.
+  const trials = useMemo(() => document?.kind === 'assembly' ? seatTrials(holding ?? document, library).map((made): KernelJob => ({ id: made.versionId, part: kernelPart(made) })) : [], [document, holding, library]);
   // A connector sits on a face of the finished solid; an imported solid has no exact faces.
   const placing = connector.draft !== null && Boolean(base);
   const pickJob = useMemo(() => part && (picking || placing || choosingFace) ? { id: `${part.id}:pick`, part: picking ? partBefore(part, picking.id) : kernelPart(part) } : null, [part, picking?.id, picking?.kind, placing, choosingFace]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
@@ -329,7 +331,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   }, [part, picking, units]);
   const drafted = useDrafted(candidate?.part ?? null);
   const previewJob = useMemo(() => part && drafted ? { id: `${part.id}:preview`, part: drafted } : null, [part?.id, drafted]); // eslint-disable-line react-hooks/exhaustive-deps -- only the part's identity names the job.
-  const kernel = useKernel([...jobs, ...pickJob ? [pickJob] : [], ...previewJob ? [previewJob] : []], createKernel);
+  const kernel = useKernel([...jobs, ...pickJob ? [pickJob] : [], ...previewJob ? [previewJob] : [], ...trials], createKernel);
 
   const rebuilds = jobs.map(job => kernel.rebuild(job));
   const pickRebuild = pickJob && kernel.rebuild(pickJob);
@@ -339,6 +341,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // Not from the solid of an earlier panel, which is shown while this one builds.
   const exactTopology = pickRebuild?.status === 'ready' ? topology : null;
   const exactSolids = rebuilds.map(rebuild => solidFrom(rebuild) ?? null);
+  const tried = trials.map(job => ({ id: job.id, rebuild: kernel.rebuild(job) }));
   const all = [...rebuilds, ...pickRebuild ? [pickRebuild] : []];
   const building = all.some(rebuild => rebuild.status === 'building');
   const kernelError = all.flatMap(rebuild => rebuild.status === 'unavailable' ? [rebuild.message] : [])[0] ?? '';
@@ -386,6 +389,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const drawingOnSolid = Boolean(part?.body && session && session.draft?.sketch.id !== sketchOf(part)?.id);
   /** The kernel's solid for a part of this document, once it has one. */
   const rebuilt = (used: PartDocument) => {
+    const trial = tried.find(item => item.id === used.versionId)?.rebuild;
+    if (trial) return trial.status === 'ready' && trial.evaluation.solid ? { solid: trial.evaluation.solid, revision: revisionOf(trial.evaluation.solid), failure: trial.evaluation.failure } : null;
     const job = jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId));
     const solid = document?.kind === 'part' && topology ? topology : exactSolids[job];
     return solid ? { solid, revision: revisionOf(solid) } : null;

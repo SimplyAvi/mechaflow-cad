@@ -7,7 +7,7 @@
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import { isBoss, type BearingSeatFeature, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PlaneBase, type PlanePoint, type RingGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
-import { bearingProblem, bearingSeatSize, bearingSeatSizes, journalRun, SHOULDER_COLLAR_MM, type BearingSeatSize } from '../library/bearingSeats';
+import { bearingProblem, bearingSeatSize, journalRun, SHOULDER_COLLAR_MM, type BearingSeatSize } from '../library/bearingSeats';
 import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
 import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
@@ -293,8 +293,8 @@ interface Build {
   seats: CutSeat[];
 }
 /** A seat as it was cut, with the round face it is in, the name of its floor, the frame a keyway was measured along and
- * what holds its bearing. */
-interface CutSeat { seat: Omit<KernelSeat, 'faceKey' | 'shoulder' | 'bearsMm' | 'suits'>; face: FaceReference; floor: string; frame?: ShaftFrame; bearing?: SeatedBearing }
+ * the rings a bearing stands on and bears in. */
+interface CutSeat { seat: Omit<KernelSeat, 'faceKey' | 'shoulder' | 'bearsMm'>; face: FaceReference; floor: string; frame?: ShaftFrame; rings?: SeatRings }
 const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {}, seats: [] });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
@@ -536,8 +536,6 @@ const END_TREATMENT_MM = 2.5;
 interface SeatRing { origin: Vec3; along: Vec3; innerMm: number; outerMm: number; lengthMm: number }
 /** What is behind a bearing's shoulder, and the skin of the bore or journal it bears on, from the shoulder to its far face. */
 interface SeatRings { shoulder: SeatRing; surface: SeatRing }
-/** A bearing's seat as it was cut: what it removed, and the rings that would hold a bearing of another size there. */
-interface SeatedBearing { size: BearingSeatSize; rings: SeatRings; removed: ShapeHandle; ringsFor: (size: BearingSeatSize, solid: Named) => SeatRings | null }
 /** How thick that skin is, on the diameter. */
 const SKIN_MM = 0.1;
 
@@ -558,11 +556,9 @@ const ringTube = (kernel: OcctKernel, { origin, along, innerMm, outerMm }: SeatR
 const standsOn = (kernel: OcctKernel, solid: Named, ring: SeatRing): boolean =>
   kernel.getVolume(kernel.common(solid.shape, ringTube(kernel, { ...ring, outerMm: ring.innerMm + SKIN_MM }, 0.01))) > 1e-6;
 
-/** How far along a ring the solid goes without a gap anywhere round it: zero where it starts broken.
- * `restored` is counted as solid too. */
-function unbroken(kernel: OcctKernel, solid: Named, ring: SeatRing, restored?: ShapeHandle): number {
-  const open = kernel.cut(ringTube(kernel, ring, ring.lengthMm), solid.shape);
-  const gaps = restored === undefined ? open : kernel.cut(open, restored);
+/** How far along a ring the solid goes without a gap anywhere round it: zero where it starts broken. */
+function unbroken(kernel: OcctKernel, solid: Named, ring: SeatRing): number {
+  const gaps = kernel.cut(ringTube(kernel, ring, ring.lengthMm), solid.shape);
   if (!(kernel.getVolume(gaps) > 1e-6)) return ring.lengthMm;
   const { origin, along } = ring, across = faceAxes(along).u;
   const rows = [across, cross(along, across), along].flatMap(axis => [...axis, -dot(axis, origin)]);
@@ -581,17 +577,13 @@ function cutBoreSeat(kernel: OcctKernel, build: Build, solid: Named, feature: Ex
   const bore = size.outerMm / 2, shoulder = size.housingShoulderMm / 2, deep = size.widthMm;
   if (feature.depthMm !== undefined && feature.depthMm <= deep) throw new FeatureError(`The depth is no more than the bearing's ${deep} mm width, so there is no shoulder. Make it deeper, or through all.`);
   const [low] = reach(kernel, solid.shape, normal);
-  const lengthFor = ({ widthMm }: BearingSeatSize) => feature.depthMm ?? Math.max(widthMm, dot(center, normal) - low) + 1;
-  const ringsFor = (other: BearingSeatSize) => seatRings({
-    origin: add(center, inward, other.widthMm), along: inward, innerMm: other.housingShoulderMm, outerMm: other.outerMm, lengthMm: lengthFor(other) - other.widthMm,
-  }, other, true);
-  const length = lengthFor(size);
+  const length = feature.depthMm ?? Math.max(deep, dot(center, normal) - low) + 1;
   const tool = turnedTool(kernel, feature.id, center, inward, [[0, 0], [bore, 0], [bore, deep], [shoulder, deep], [shoulder, length], [0, length]], {
     flat: down => Math.abs(down) < 1e-6 ? 'start' : Math.abs(down - deep) < 1e-6 ? 'shoulder' : 'floor',
     round: radius => radius !== undefined && Math.abs(radius - bore) < 1e-6 ? 'bore' : 'wall',
   });
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The seat misses the solid. Move its center onto the face.');
-  const rings = ringsFor(size);
+  const rings = seatRings({ origin: add(center, inward, deep), along: inward, innerMm: size.housingShoulderMm, outerMm: size.outerMm, lengthMm: length - deep }, size, true);
   if (!standsOn(kernel, next, rings.shoulder)) {
     throw new FeatureError(`Nothing is left to hold the bearing: the part is no thicker here than its ${deep} mm width, or a wider hole is already there. Use a thicker part or move the seat.`);
   }
@@ -600,8 +592,7 @@ function cutBoreSeat(kernel: OcctKernel, build: Build, solid: Named, feature: Ex
   }
   build.seats.push({
     seat: { featureId: feature.id, diameterMm: size.outerMm, material: [{ fromMm: 0, toMm: deep }], internal: true },
-    face: feature.face, floor: 'shoulder',
-    bearing: { size, rings, removed: kernel.common(solid.shape, tool.shape), ringsFor: other => lengthFor(other) > other.widthMm ? ringsFor(other) : null },
+    face: feature.face, floor: 'shoulder', rings,
   });
   return next;
 }
@@ -619,17 +610,11 @@ function cutShaftSeat(kernel: OcctKernel, build: Build, solid: Named, feature: E
   const { shoulderAt, stepAt, collared, fits } = journalRun(size, diameterMm, feature.atMm, frame.lengthMm);
   if (stepAt > frame.lengthMm + 1e-6) throw new FeatureError(`The seat takes ${mm(stepAt)} mm of a surface that is ${mm(frame.lengthMm)} mm long. Use a longer shaft, or bring the bearing nearer the end.`);
   if (!fits) throw new FeatureError(`The seat takes all ${mm(frame.lengthMm)} mm of this surface, so no shoulder is left to stop the bearing. Use a longer shaft, or bring the bearing nearer the end.`);
-  // A bearing slides on from this end, so nothing past it may be wider than the bearing's bore, but for a
+  // The bearing slides on from this end, so nothing past it may be wider than the bearing's bore, but for a
   // chamfer or a rounded edge, which the seat cuts away.
-  const slidesOn = (other: BearingSeatSize, { shape }: Named) => {
-    const beside = radius + 0.05, passes = other.boreMm / 2 + 0.01, clear = Math.max(other.outerMm / 2, radius + 1), far = -diagonal(kernel, shape) - END_TREATMENT_MM;
-    const path = tube(kernel, frame.start, frame.along, [[passes, far], [clear, far], [clear, 0], [beside, 0], [beside, -END_TREATMENT_MM], [passes, -END_TREATMENT_MM]]);
-    return !(kernel.getVolume(kernel.common(shape, path)) > 1e-3);
-  };
-  const ringsFor = (other: BearingSeatSize) => seatRings({
-    origin: shaftPoint(frame, feature.atMm + other.widthMm, 0, 0), along: frame.along, innerMm: other.boreMm, outerMm: Math.min(mm(diameterMm), other.shaftShoulderMaxMm), lengthMm: SHOULDER_COLLAR_MM,
-  }, other, false);
-  if (!slidesOn(size, solid)) {
+  const beside = radius + 0.05, passes = journal + 0.01, clear = Math.max(size.outerMm / 2, radius + 1), far = -diagonal(kernel, solid.shape) - END_TREATMENT_MM;
+  const path = tube(kernel, frame.start, frame.along, [[passes, far], [clear, far], [clear, 0], [beside, 0], [beside, -END_TREATMENT_MM], [passes, -END_TREATMENT_MM]]);
+  if (kernel.getVolume(kernel.common(solid.shape, path)) > 1e-3) {
     throw new FeatureError('The shaft goes on past this end, so the bearing cannot slide onto it. Start from the other end.');
   }
   const outer = radius + 0.1, from = -END_TREATMENT_MM - 0.5, collar = size.shaftShoulderMaxMm / 2;
@@ -640,17 +625,13 @@ function cutShaftSeat(kernel: OcctKernel, build: Build, solid: Named, feature: E
     round: found => found !== undefined && Math.abs(found - journal) < 1e-6 ? 'journal' : found !== undefined && Math.abs(found - collar) < 1e-6 ? 'collar' : 'outer',
   });
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The seat misses the solid.');
-  const rings = ringsFor(size);
+  const rings = seatRings({ origin: shaftPoint(frame, shoulderAt, 0, 0), along: frame.along, innerMm: size.boreMm, outerMm: Math.min(mm(diameterMm), size.shaftShoulderMaxMm), lengthMm: SHOULDER_COLLAR_MM }, size, false);
   if (!standsOn(kernel, next, rings.surface)) {
     throw new FeatureError(`The hole in this shaft is too wide for the bearing's ${size.boreMm} mm bore, so no journal is left to hold it. Use a smaller hole, or a bearing with a larger bore.`);
   }
   build.seats.push({
     seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: [{ fromMm: feature.atMm, toMm: shoulderAt }], internal: false },
-    face: feature.face, floor: 'shoulder',
-    bearing: {
-      size, rings, removed: kernel.common(solid.shape, tool.shape),
-      ringsFor: (other, finished) => diameterMm >= other.shaftShoulderMinMm - 0.005 && journalRun(other, diameterMm, feature.atMm, frame.lengthMm).fits && slidesOn(other, finished) ? ringsFor(other) : null,
-    },
+    face: feature.face, floor: 'shoulder', rings,
   });
   return next;
 }
@@ -767,22 +748,16 @@ function roundPieces(kernel: OcctKernel, solid: Named, ref: FaceReference): Kern
 
 /** The seats as the finished solid leaves them: a key bears only on what later features kept of its surface, and a
  * bearing on what they kept of its shoulder and its bore or journal. */
-const seatMarks = (kernel: OcctKernel, solid: Named, seats: CutSeat[]): KernelSeat[] => seats.map(({ seat, face, floor, frame, bearing }) => {
+const seatMarks = (kernel: OcctKernel, solid: Named, seats: CutSeat[]): KernelSeat[] => seats.map(({ seat, face, floor, frame, rings }) => {
   const named = (ref: FaceReference) => solid.names.find(name => unsplit(faceKey(name)) === unsplit(faceKey(ref)));
   return {
     ...seat, faceKey: faceKey(named({ featureId: seat.featureId, face: floor }) ?? named(face) ?? face),
     ...frame && { material: materialAlong(frame, piecesOf(kernel, solid, face).flatMap(item => cylinderOf(kernel, item) ?? [])) },
-    ...bearing && { shoulder: shoulderOf(kernel, solid, bearing.rings.shoulder, seat.internal), bearsMm: mm(unbroken(kernel, solid, bearing.rings.surface)), suits: suitsOf(kernel, solid, bearing) },
+    ...rings && { shoulder: shoulderOf(kernel, solid, rings.shoulder, seat.internal), bearsMm: mm(unbroken(kernel, solid, rings.surface)) },
   };
 });
 
 const mm = (value: number) => Number(value.toFixed(3));
-
-/** The other bearings the seat could be made for: those whose seat the material there, with what this one removed, would hold. */
-const suitsOf = (kernel: OcctKernel, solid: Named, { size, removed, ringsFor }: SeatedBearing): string[] => bearingSeatSizes.filter(other => {
-  const rings = other !== size && ringsFor(other, solid);
-  return rings && [rings.shoulder, rings.surface].every(ring => unbroken(kernel, solid, ring, removed) > 1e-3);
-}).map(other => other.designation);
 
 function shoulderOf(kernel: OcctKernel, solid: Named, ring: SeatRing, internal: boolean): KernelSeat['shoulder'] {
   const behindMm = mm(unbroken(kernel, solid, ring));

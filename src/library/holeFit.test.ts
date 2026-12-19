@@ -28,8 +28,8 @@ beforeAll(async () => { kernel = await OcctKernel.init(); });
 const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
 const rebuilt: Rebuilt = part => {
   if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
-  const { solid } = solids.get(part)!;
-  return solid ? { solid, revision: part.versionId } : null;
+  const { solid, failure } = solids.get(part)!;
+  return solid ? { solid, revision: part.versionId, failure } : null;
 };
 
 const screw = (thread: string, fit: HoleStandard['fit']): HoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });

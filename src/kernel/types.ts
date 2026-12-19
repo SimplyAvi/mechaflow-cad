@@ -54,8 +54,6 @@ export interface KernelSeat {
   /** A bearing seat's shoulder in the finished solid: what stops the bearing, whether it goes all the way round,
    * and for one in a bore how much unbroken material is behind it. */
   shoulder?: { diameterMm: number; behindMm: number | null; whole: boolean };
-  /** The other bearings a bearing seat could be made for where it is, by the material round and behind it. */
-  suits?: string[];
 }
 /** A corner of the solid, where three or more faces meet. */
 export interface KernelCorner { faces: FaceReference[]; index: number; point: Vec3 }

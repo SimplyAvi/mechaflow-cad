@@ -6,11 +6,13 @@ import { Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
 import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
 import { unsplit } from '../kernel/references';
-import { frameMatrix, mateFrames } from '../precision/mates';
-import { createGeometry, type Vec3 } from '../precision/model';
+import type { KernelCylinder } from '../kernel/types';
+import { frameIn, frameMatrix, mateFrames, worldFrame } from '../precision/mates';
+import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
 import type { Units } from '../units/units';
+import { seatWhole, shoulderLow } from './bearingSeatCheck';
 import { basicDesignation, bearingSeatSize } from './bearingSeats';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
@@ -36,7 +38,7 @@ interface Round {
   /** How the hole is changed, when it is one of the designer's own that can be. */
   ref?: HoleRef;
   /** The bearing seat this face is where the bearing bears: its bore, or its journal. */
-  seat?: Seat;
+  seat?: Seat & { takes: (designation: string) => boolean };
 }
 
 interface Seat {
@@ -44,11 +46,8 @@ interface Seat {
   designation: string;
   hole: boolean;
   diameterMm: number;
-  /** A point on its axis and the axis. */
-  point: Vec3;
-  axis: Vec3;
-  /** The other bearings it could be made for where it is. */
-  suits: string[];
+  /** The face it bears in, more than one where something split it. */
+  pieces: KernelCylinder[];
 }
 
 /** A change of one hole that would make the join suit. */
@@ -117,11 +116,44 @@ function seatsOf(part: PartDocument, rebuilt: Rebuilt | undefined): Seat[] {
   return part.features.flatMap((feature): Seat[] => {
     if (feature.kind !== 'bearing-seat') return [];
     const name = feature.seat === 'bore' ? 'bore' : 'journal';
-    const cylinder = solid.faces.find(face => face.ref.featureId === feature.id && unsplit(face.ref.face) === name)?.cylinder;
-    return cylinder ? [{
-      featureId: feature.id, designation: feature.standard.designation, hole: feature.seat === 'bore', diameterMm: cylinder.radiusMm * 2,
-      point: cylinder.point, axis: cylinder.direction, suits: solid.seats?.find(seat => seat.featureId === feature.id)?.suits ?? [],
+    const pieces = solid.faces.flatMap(face => face.ref.featureId === feature.id && unsplit(face.ref.face) === name ? face.cylinder ?? [] : []);
+    return pieces.length ? [{
+      featureId: feature.id, designation: feature.standard.designation, hole: feature.seat === 'bore', diameterMm: pieces[0].radiusMm * 2, pieces,
     }] : [];
+  });
+}
+
+/** How far along its axis a point is from a seat, zero inside it. */
+const apartFrom = (seat: Seat, at: Vector3): number => Math.min(...seat.pieces.map(({ point, direction, fromMm, toMm }) => {
+  const along = at.clone().sub(new Vector3(...point)).dot(new Vector3(...direction));
+  return Math.max(0, fromMm - along, along - toMm);
+}));
+
+/** The part with one seat made for another bearing. */
+const withBearing = (part: PartDocument, featureId: string, designation: string): PartDocument => ({
+  ...part, versionId: `${part.versionId}:${featureId}:${designation}`,
+  features: part.features.map(feature => feature.kind === 'bearing-seat' && feature.id === featureId ? { ...feature, standard: { component: 'bearing' as const, designation } } : feature),
+});
+
+/** The parts to build to know which seats can be offered to the bearings joined to them. */
+export function seatTrials(assembly: AssemblyDocument, view: LibraryView = sharedView): PartDocument[] {
+  const trials = assembly.mates.flatMap(mate => mate.kind === 'unspecified' ? [] : [0, 1].flatMap(end => {
+    const [part, other] = [mate.ends[end], mate.ends[1 - end]].map(({ instanceId }) => resolvePart(assembly, assembly.instances.find(item => item.id === instanceId)!.reference));
+    if (!part.features.some(feature => feature.kind === 'bearing-seat')) return [];
+    const item = itemFor(other, view), wanted = item?.category === 'bearing' ? basicDesignation(item.designation) : '';
+    return bearingSeatSize(wanted) ? part.features.flatMap(feature => feature.kind === 'bearing-seat' && feature.standard.designation !== wanted ? [withBearing(part, feature.id, wanted)] : []) : [];
+  }));
+  return [...new Map(trials.map(part => [part.versionId, part])).values()];
+}
+
+/** Whether a part built with one seat made for another bearing builds, and leaves that seat and every other whole. */
+function takesBearing(part: PartDocument, rebuilt: Rebuilt | undefined, featureId: string, designation: string): boolean {
+  const trial = withBearing(part, featureId, designation), built = rebuilt?.(trial), size = bearingSeatSize(designation);
+  if (!built || built.failure || !size) return false;
+  return trial.features.every(feature => {
+    if (feature.kind !== 'bearing-seat') return true;
+    const seat = built.solid.seats?.find(item => item.featureId === feature.id);
+    return seat !== undefined && seatWhole(seat) && (feature.id !== featureId || !shoulderLow(seat, size));
   });
 }
 
@@ -131,17 +163,19 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
   const instance = assembly.instances.find(item => item.id === instanceId)!;
   const part = resolvePart(assembly, instance.reference), item = itemFor(part, view);
   if (item && ['screw', 'washer', 'nut'].includes(item.category)) return [];
-  const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
+  const frames = mateFrames(assembly, mate), matrix = frameMatrix(frames[end]);
   const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
   // A counterbore or countersink is part of its hole: the bore is what takes the screw.
   const seats = item ? [] : holesOf(part, rebuilt).filter(hole => hole.seat && onAxis(new Vector3(...hole.from), new Vector3(...hole.axis).normalize(), origin, axis));
   const inSeat = (face: RoundTarget) => face.hole && seats.some(hole => face.radiusMm * 2 > hole.diameterMm + SAME_MM && face.radiusMm * 2 <= hole.seat!.diameterMm + SAME_MM);
-  const bearingSeats = item ? [] : seatsOf(part, rebuilt).filter(seat => onAxis(new Vector3(...seat.point), new Vector3(...seat.axis).normalize(), origin, axis));
+  // Of several seats on the axis, the one the other part is at now, which a sliding mate can have moved.
+  const at = new Vector3(...frameIn(instance, worldFrame(assembly, mate.ends[1 - end], frames[1 - end])).originMm);
+  const [seat] = item ? [] : seatsOf(part, rebuilt).filter(({ pieces: [{ point, direction }] }) => onAxis(new Vector3(...point), new Vector3(...direction).normalize(), origin, axis))
+    .sort((a, b) => apartFrom(a, at) - apartFrom(b, at));
   return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis) && !inSeat(face)).map((face): Round => {
     const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole };
     if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
-    const seat = bearingSeats.find(found => found.hole === face.hole && Math.abs(found.diameterMm - face.radiusMm * 2) <= SAME_MM);
-    if (seat) return { ...base, seat };
+    if (seat && seat.hole === face.hole && Math.abs(seat.diameterMm - face.radiusMm * 2) <= SAME_MM) return { ...base, seat: { ...seat, takes: wanted => takesBearing(part, rebuilt, seat.featureId, wanted) } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
     const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
     const threaded = threadOf(part, rebuilt, face) ?? (standard && isThreadedFit(standard.fit) ? standard.thread : undefined);
@@ -244,12 +278,12 @@ const boundary = (designation: string) => {
 };
 
 /** A seat against the bearing joined to it: made for that bearing, or not. */
-function judgeSeat(seated: Round & { seat: Seat }, bearing: Round & { bearing: string }): { text: string; offers: FitOffer[] } | null {
+function judgeSeat(seated: Round & { seat: NonNullable<Round['seat']> }, bearing: Round & { bearing: string }): { text: string; offers: FitOffer[] } | null {
   const { seat } = seated, wanted = basicDesignation(bearing.bearing);
   if (seat.designation === wanted) return null;
   return {
     text: `${seated.partName} has a ${seat.designation} seat${boundary(seat.designation)} and is joined to a ${bearing.bearing} bearing${boundary(wanted)}.`,
-    offers: seat.suits.includes(wanted) ? [{ label: `Make the ${seated.partName} seat for the ${wanted} bearing`, instanceId: seated.instanceId, seat: { featureId: seat.featureId, designation: wanted } }] : [],
+    offers: seat.takes(wanted) ? [{ label: `Make the ${seated.partName} seat for the ${wanted} bearing`, instanceId: seated.instanceId, seat: { featureId: seat.featureId, designation: wanted } }] : [],
   };
 }
 
@@ -327,9 +361,7 @@ export function proposeFit<T extends CadDocument>(document: T, chosen: FitOffer)
   if ('seat' in chosen) {
     const { featureId, designation } = chosen.seat;
     if (!before.features.some(feature => feature.kind === 'bearing-seat' && feature.id === featureId)) throw Error('That seat is no longer in the part.');
-    const features = before.features.map(feature => feature.kind === 'bearing-seat' && feature.id === featureId
-      ? { ...feature, standard: { component: 'bearing' as const, designation } } : feature);
-    return review(assembly, before, { ...before, features, revision: before.revision + 1, versionId: identity() }, chosen.label, 'so the bearing joined to it fits') as T;
+    return review(assembly, before, { ...withBearing(before, featureId, designation), revision: before.revision + 1, versionId: identity() }, chosen.label, 'so the bearing joined to it fits') as T;
   }
   const holes = holeGroup(before, chosen.ref);
   if (!holesOf(before).some(hole => holes.some(ref => holeKey(ref) === holeKey(hole.ref))) && !before.features.some(feature => chosen.ref.kind === 'hole' && feature.id === chosen.ref.featureId)) {

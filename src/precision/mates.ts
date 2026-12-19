@@ -127,7 +127,8 @@ export function mateFrames(assembly: AssemblyDocument, mate: Mate): [Frame, Fram
   return mate.ends.map(item => item.frame ?? frameIn(instanceOf(assembly, item.instanceId), world)) as [Frame, Frame];
 }
 
-const worldFrame = (assembly: AssemblyDocument, end: MateEnd, frame: Frame) =>
+/** A connector frame of one end of a mate, where it stands in the assembly. */
+export const worldFrame = (assembly: AssemblyDocument, end: MateEnd, frame: Frame) =>
   poseMatrix(instanceOf(assembly, end.instanceId)).multiply(frameMatrix(frame));
 
 /** A rotation inside (center - 180°, center + 180°], so limits on either side of ±180° read right. */

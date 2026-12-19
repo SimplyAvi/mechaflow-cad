@@ -24,10 +24,15 @@ export interface SeatInput {
 
 const ringArea = (outerMm: number, innerMm: number) => Math.PI / 4 * Math.max(0, outerMm ** 2 - innerMm ** 2);
 
+/** Whether a seat and its shoulder go all the way round the bearing in the finished part. */
+export const seatWhole = (seat: KernelSeat): boolean => Boolean(seat.shoulder?.whole) && (seat.bearsMm ?? 0) > 0;
+/** Whether a shaft's shoulder is too small to hold the bearing's inner ring. */
+export const shoulderLow = (seat: KernelSeat, size: BearingSeatSize): boolean => !seat.internal && (seat.shoulder?.diameterMm ?? 0) < size.shaftShoulderMinMm - 0.005;
+
 /** A bearing seat: a shaft shoulder too small to hold the inner ring always, the loads where they are stated. */
 export function judgeBearingSeat({ units, factor, size, seat, check, own }: SeatInput): Judgement | undefined {
   const shoulderMm = seat.shoulder?.diameterMm ?? 0;
-  const low = !seat.internal && shoulderMm < size.shaftShoulderMinMm - 0.005
+  const low = shoulderLow(seat, size)
     ? `The shaft leaves a ${units.text('length', shoulderMm)} shoulder: a ${size.designation} needs at least ${units.text('length', size.shaftShoulderMinMm)} to bear on its inner ring.` : null;
   const lowFix = `Use a shaft of at least ${units.text('length', size.shaftShoulderMinMm)}, or a bearing with a smaller bore.`;
   const radialN = check?.radialN ?? 0, axialN = check?.axialN ?? 0;
@@ -41,7 +46,7 @@ export function judgeBearingSeat({ units, factor, size, seat, check, own }: Seat
     note: axialN ? `Radial and axial together, against its static rating` : 'Its static rating',
   }];
   if (axialN) limits.push({ name: 'Bearing axial load', load: axialN, limit: axialShare(size) * size.staticLoadN, note: `${axialShare(size) * 100}% of its static rating of ${force(size.staticLoadN)}` });
-  const bearsMm = seat.bearsMm ?? 0, whole = Boolean(seat.shoulder?.whole) && bearsMm > 0;
+  const bearsMm = seat.bearsMm ?? 0, whole = seatWhole(seat);
   if (strength && whole) {
     const yields = `${strength.from}, ${units.text('stress', strength.mpa)} yield`;
     const across = seat.internal ? size.outerMm : size.boreMm;

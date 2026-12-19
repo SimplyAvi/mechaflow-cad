@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { runChecks } from '../checks/run';
 import { planDimensions } from '../drawing/dimensions';
-import { proposeFit } from '../library/holeFit';
+import { proposeFit, seatTrials } from '../library/holeFit';
 import { libraryPartDocument } from '../library/part';
 import { sharedView } from '../library/view';
 import { newAssembly, referenceTo, type AssemblyDocument, type BearingSeatFeature, type FaceReference, type PartDocument, type SketchFeature } from '../precision/documents';
@@ -68,7 +68,7 @@ describe('a bore seat', () => {
     expect(removed(blank, seated)).toBeCloseTo(Math.PI * (11 ** 2 * 7 + 10 ** 2 * 13), 2);
     const solid = solidOf(seated);
     expect(solid.seats).toEqual([{
-      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, bearsMm: 7, shoulder: { diameterMm: 20, behindMm: 13, whole: true }, suits: ['625', '6000', '6200'], faceKey: expect.any(String),
+      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, bearsMm: 7, shoulder: { diameterMm: 20, behindMm: 13, whole: true }, faceKey: expect.any(String),
     }]);
     const shoulder = solid.faces.find(face => face.ref.featureId === 'pocket' && face.ref.face === 'shoulder')!;
     expect(shoulder.center[2]).toBeCloseTo(13, 6);
@@ -344,8 +344,8 @@ describe('the load check', () => {
 const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
 const rebuilt: Rebuilt = part => {
   if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
-  const { solid } = solids.get(part)!;
-  return solid ? { solid, revision: part.versionId } : null;
+  const { solid, failure } = solids.get(part)!;
+  return solid ? { solid, revision: part.versionId, failure } : null;
 };
 
 /** A part with a library bearing set on its axis and mated there. */
@@ -424,6 +424,46 @@ describe('a bearing joined to a seat', () => {
     const bushed = bore(flanged, '625', { at: [0, 0] });
     expect(failureOf(bushed)).toBeUndefined();
     expect(offers(bushed, 'bearing-608zz', [0, 0, 13])).toBe(0);
+  });
+
+  const offeredSeats = (assembly: AssemblyDocument) => notes(assembly).flatMap(note => note.remedies ?? []).map(({ action }) => action.kind === 'hole-size' && 'seat' in action.offer ? action.offer.seat : null);
+
+  it('reads the seat the bearing is at, of two on one axis', () => {
+    const seatedAt = (top: string, bottom: string) => {
+      const first = bore(plate(30), top, { id: 'top', depthMm: 10 });
+      return bore(first, bottom, { id: 'bottom', depthMm: 10, face: solidOf(first).faces.find(face => face.normal?.[2] === -1)!.ref, at: toFaceUV([20, 20, 0], [0, 0, -1]) });
+    };
+    const opposed = seatedAt('608', '608');
+    expect(offeredSeats(bearingOn(opposed, 'bearing-6000zz', [20, 20, 0]))).toEqual([{ featureId: 'bottom', designation: '6000' }]);
+    expect(offeredSeats(bearingOn(opposed, 'bearing-6000zz', [20, 20, 22]))).toEqual([{ featureId: 'top', designation: '6000' }]);
+    const mixed = seatedAt('625', '608');
+    expect(notes(bearingOn(mixed, 'bearing-608zz', [20, 20, 0]))).toEqual([]);
+    expect(notes(bearingOn(mixed, 'bearing-608zz', [20, 20, 25]))[0].why).toContain('has a 625 seat');
+    // Slid along its mate from the bottom seat to the top one.
+    const slid = bearingOn(opposed, 'bearing-6000zz', [20, 20, 0]);
+    const moved = { ...slid, instances: slid.instances.map(item => item.id === 'over' ? { ...item, positionMm: [20, 20, 22] as Vec3 } : item) };
+    expect(offeredSeats(moved)).toEqual([{ featureId: 'top', designation: '6000' }]);
+
+    const rod = journal(extruded('Rod', { circle: 10 }, 100), '608', { id: 'high' });
+    const ends = journal(rod, '608', { id: 'low', fromFarEnd: true, face: { featureId: rod.features[1].id, face: surfaceOf(rod).face } });
+    expect(failureOf(ends)).toBeUndefined();
+    expect(offeredSeats(bearingOn(ends, 'bearing-6000zz', [0, 0, 0]))).toEqual([{ featureId: 'low', designation: '6000' }]);
+    expect(offeredSeats(bearingOn(ends, 'bearing-6000zz', [0, 0, 92]))).toEqual([{ featureId: 'high', designation: '6000' }]);
+  });
+
+  it('does not offer a seat that a later feature would cut away', () => {
+    const first = bore(plate(30), '608', { id: 'top' });
+    const opposed = bore(first, '608', { id: 'bottom', face: solidOf(first).faces.find(face => face.normal?.[2] === -1)!.ref, at: toFaceUV([20, 20, 0], [0, 0, -1]) });
+    // The bottom seat's Ø20 bore, cut second, takes the whole of a Ø16 pocket at the top.
+    const [note] = notes(bearingOn(opposed, 'bearing-625zz', [20, 20, 25]));
+    expect(note.why).toContain('has a 608 seat');
+    expect(note.remedies ?? []).toEqual([]);
+  });
+
+  it('builds only the parts an offer depends on', () => {
+    const housing = bore(plate());
+    expect(seatTrials(bearingOn(housing, 'bearing-608zz', [20, 20, 13]))).toEqual([]);
+    expect(seatTrials(bearingOn(housing, 'bearing-6000zz', [20, 20, 12])).map(part => part.features.at(-1))).toEqual([{ ...housing.features.at(-1), standard: reference('6000') }]);
   });
 
   it('offers a smaller journal past its own ring groove, from either end, but not over a hole too wide for it', () => {

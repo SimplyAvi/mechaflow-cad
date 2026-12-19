@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { KernelSolid } from '../kernel/types';
+import type { KernelEvaluation, KernelSolid } from '../kernel/types';
 import { screwGeometry } from '../library/standards';
 import { isModifier, isBoss, sketchesUsedBy, type PartDocument, type BossFeature, type SketchFeature } from './documents';
 import { createGeometry, type PlaneFrame, type SolidFeature, type Vec3 } from './model';
@@ -13,15 +13,15 @@ import { entityPoints, profileEntities, profileOf } from './sketchGeometry';
 export const needsKernel = (part: PartDocument): boolean => part.features.filter(isBoss).length > 1
   || part.features.some(feature => isModifier(feature) || feature.kind === 'plane' || feature.kind === 'revolve' || feature.kind === 'loft' || feature.kind === 'fastener'
     || (feature.kind === 'sketch' && Boolean(feature.face)));
-/** The kernel's rebuild of a part, when there is one. */
-export type Rebuilt = (part: PartDocument) => { solid: KernelSolid; revision: string } | null;
+/** The kernel's rebuild of a part, when there is one: its solid, as far as it got where a feature failed. */
+export type Rebuilt = (part: PartDocument) => { solid: KernelSolid; revision: string; failure?: KernelEvaluation['failure'] } | null;
 
 /** The solid a part's body displays, in part coordinates. Null while it has none, or
  * while its cuts and blends still wait for the kernel. */
 export function solidFeature(part: PartDocument, rebuilt: Rebuilt = () => null): SolidFeature | null {
   if (!part.body) return null;
   const exact = rebuilt(part);
-  if (exact) return { kind: 'mesh', ...exact, history: { body: part.body, features: part.features } };
+  if (exact) return { kind: 'mesh', solid: exact.solid, revision: exact.revision, history: { body: part.body, features: part.features } };
   return needsKernel(part) ? null : baseFeature(part);
 }
 
