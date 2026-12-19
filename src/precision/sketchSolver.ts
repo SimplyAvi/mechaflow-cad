@@ -429,7 +429,7 @@ function measured(gcs: GcsWrapper, input: SketchFeature): { sketch?: SketchFeatu
 function settle(gcs: GcsWrapper, input: SketchFeature): { result: Run; sketch?: SketchFeature; problem?: string } {
   const none = new Set<string>(), { DogLeg, LevenbergMarquardt, BFGS } = planegcs.Algorithm, { Failed } = planegcs.SolveStatus;
   const directed = measuresOff(input), list = constraintSystem(gcs, input, none);
-  // The second moves free geometry least, which keeps lines and distances the way they were.
+  // LevenbergMarquardt moves free geometry least, which keeps lines and distances the way they were.
   const methods = directed ? [LevenbergMarquardt, DogLeg, BFGS] : [DogLeg, LevenbergMarquardt, BFGS];
   let result!: Run, problem: string | undefined;
   for (const method of methods) {
