@@ -1,8 +1,8 @@
 /* The forearm cuff: a shell and its liner, each blended (lofted) through sections of the measured
  * arm, flared and rounded at both ends, with vents, strap slots and relief openings over marked bony
- * points cut through. Everything it makes is ordinary geometry, so the
- * user edits it like any other. It arrives as a proposal; once accepted, the cuff is remade from the
- * table only when asked, and a part edited by hand is replaced only if the user says so.
+ * points cut through. Everything it makes is ordinary geometry, so the user edits it like any other.
+ * It arrives as a proposal; once accepted, the cuff is remade from the table only when asked, and a
+ * part edited by hand is replaced only if the user says so.
  *
  * Part coordinates: x from the wrist crease toward the elbow, y across the arm, z up, the part
  * resting on the floor. Nothing here works out how hard it presses on the skin. See docs/measuring.md. */
@@ -709,7 +709,7 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
     });
   }
   // Every edge round both end faces, named by the faces that meet at it. Rounded after the vents and
-  // slots, which cut far faster from the plain blend, and before the reliefs, which may notch an end.
+  // slots, which cut far faster from the plain blend.
   const walls = sketchEntityIds(features.find(item => item.id === sketches[0]) as SketchFeature);
   const edges: EdgeReference[] = (['start', 'end'] as const).flatMap(cap => walls.map((wall): EdgeReference =>
     ({ faces: [{ featureId: loft, face: cap }, { featureId: loft, face: `side:${wall}` }], index: 0 })));
