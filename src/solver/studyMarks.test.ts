@@ -14,7 +14,7 @@ const positions = new Float32Array([
 ]);
 const solid: KernelSolid = {
   positions, normals: new Float32Array(positions.length), indices: new Uint32Array(Array.from({ length: 12 }, (_, i) => i)),
-  faces: [], edges: [], corners: [], threads: [], volumeMm3: 20000, areaMm2: 0, bounds: [[0, 0, 0], [100, 20, 10]],
+  faces: [], edges: [], corners: [], threads: [], grooves: [], volumeMm3: 20000, areaMm2: 0, bounds: [[0, 0, 0], [100, 20, 10]],
 };
 const face = (name: string, label: string, start: number, normal: [number, number, number], center: [number, number, number]): Labelled<KernelFace> => ({
   key: `f/${name}`, label, item: { ref: { featureId: 'f', face: name }, surface: 'plane', center, normal, areaMm2: 1, cylinder: null, triangleStart: start, triangleCount: 2 },

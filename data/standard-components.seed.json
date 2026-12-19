@@ -33,7 +33,9 @@
     { "id": "noramark-b171", "issuingBody": "Noramark", "identifier": "ASME B17.1 figures", "title": "Keyway dimensions, inch square keys", "url": "https://www.noramark.com/resources/charts/keyway-dimensions/", "retrievedOn": "2026-12-19", "summary": "Square key width by inch shaft diameter, keyseat depth of half the key in shaft and hub, and the keyseat depth formulas." },
     { "id": "amesweb-din471", "issuingBody": "AMES", "identifier": "DIN 471 figures", "title": "External circlips for shafts, metric", "url": "https://amesweb.info/Fasteners/Retaining-Ring/Circlips-External-Shafts-Metric.aspx", "retrievedOn": "2026-12-19", "summary": "Ring thickness, groove diameter and width, edge margin, and the load capacity of the groove at a 200 MPa yield point and of the ring, which include no safety factor." },
     { "id": "roymech-en10277", "issuingBody": "Roymech", "identifier": "EN 10277-2 figures", "title": "Bright steels, mechanical properties", "url": "https://roymech.org/Useful_Tables/Matter/Steel_Data/Steel-10277.html", "retrievedOn": "2026-12-19", "summary": "Minimum 0.2% proof strength of cold drawn bar by thickness." },
-    { "id": "wiki-von-mises", "issuingBody": "Wikipedia", "identifier": "von Mises yield criterion", "title": "von Mises yield criterion", "url": "https://en.wikipedia.org/wiki/Von_Mises_yield_criterion", "retrievedOn": "2026-12-19", "summary": "Shear yield strength taken as 0.577 of the tensile yield strength." }
+    { "id": "wiki-von-mises", "issuingBody": "Wikipedia", "identifier": "von Mises yield criterion", "title": "von Mises yield criterion", "url": "https://en.wikipedia.org/wiki/Von_Mises_yield_criterion", "retrievedOn": "2026-12-19", "summary": "Shear yield strength taken as 0.577 of the tensile yield strength." },
+    { "id": "parker-ord5700", "issuingBody": "Parker Hannifin", "identifier": "ORD 5700, AS568 sizes", "title": "Parker O-Ring Handbook: gland design charts 4-2 and 4-3, table 4-2, sections 3.3 and 3.7", "url": "https://www.marcorubber.com/downloads/Parker_O-Ring_Handbook_ORD_5700.pdf", "retrievedOn": "2026-12-19", "summary": "Inside diameters and cross-sections of AS568 O-rings, static face and radial gland depth, width and squeeze, stretch limit and gland fill." },
+    { "id": "trelleborg-oring-2024", "issuingBody": "Trelleborg Sealing Solutions", "identifier": "O-Rings catalog, June 2024, after ISO 3601-2", "title": "O-Rings and Back-up Rings: table 23, figure 18 and sections B.2.2 and B.2.3", "url": "https://www.trelleborg.com/seals/-/media/tss-media-repository/tss_website/pdf-and-other-literature/catalogs/o_ring_gb_en.pdf", "retrievedOn": "2026-12-19", "summary": "Metric O-ring groove depth, width and corner radius by cross-section, permissible initial compression and how far a ring may be stretched or compressed to fit." }
   ],
   "metric": {
     "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100],
@@ -71,6 +73,74 @@
       "#2": [0.094, 0.25, 0.02], "#4": [0.125, 0.312, 0.032], "#6": [0.156, 0.375, 0.049], "#8": [0.188, 0.438, 0.049], "#10": [0.219, 0.5, 0.049],
       "1/4": [0.312, 0.734, 0.065], "5/16": [0.375, 0.875, 0.083], "3/8": [0.438, 1, 0.083], "7/16": [0.5, 1.25, 0.083], "1/2": [0.562, 1.375, 0.109]
     }
+  },
+  "seals": {
+    "as568Note": "Inside diameter in inches by AS568 dash number, as listed in Parker design table 4-2.",
+    "as568InsideDiameterIn": {
+      "004": 0.07, "005": 0.101, "006": 0.114, "007": 0.145, "008": 0.176, "009": 0.208, "010": 0.239, "011": 0.301, "012": 0.364, "013": 0.426,
+      "014": 0.489, "015": 0.551, "016": 0.614, "017": 0.676, "018": 0.739, "019": 0.801, "020": 0.864, "021": 0.926, "022": 0.989, "023": 1.051,
+      "024": 1.114, "025": 1.176, "026": 1.239, "027": 1.301, "028": 1.364, "029": 1.489, "030": 1.614, "031": 1.739, "032": 1.864, "033": 1.989,
+      "034": 2.114, "035": 2.239, "036": 2.364, "037": 2.489, "038": 2.614, "039": 2.739, "040": 2.864, "041": 2.989, "042": 3.239, "043": 3.489,
+      "044": 3.739, "045": 3.989, "046": 4.239, "047": 4.489, "048": 4.739, "049": 4.989, "050": 5.239, "102": 0.049, "103": 0.081, "104": 0.112,
+      "105": 0.143, "106": 0.174, "107": 0.206, "108": 0.237, "109": 0.299, "110": 0.362, "111": 0.424, "112": 0.487, "113": 0.549, "114": 0.612,
+      "115": 0.674, "116": 0.737, "117": 0.799, "118": 0.862, "119": 0.924, "120": 0.987, "121": 1.049, "122": 1.112, "123": 1.174, "124": 1.237,
+      "125": 1.299, "126": 1.362, "127": 1.424, "128": 1.487, "129": 1.549, "130": 1.612, "131": 1.674, "132": 1.737, "133": 1.799, "134": 1.862,
+      "135": 1.925, "136": 1.987, "137": 2.05, "138": 2.112, "139": 2.175, "140": 2.237, "141": 2.3, "142": 2.362, "143": 2.425, "144": 2.487,
+      "145": 2.55, "146": 2.612, "147": 2.675, "148": 2.737, "149": 2.8, "150": 2.862, "151": 2.987, "152": 3.237, "153": 3.487, "154": 3.737,
+      "155": 3.987, "156": 4.237, "157": 4.487, "158": 4.737, "159": 4.987, "160": 5.237, "161": 5.487, "162": 5.737, "163": 5.987, "164": 6.237,
+      "165": 6.487, "166": 6.737, "167": 6.987, "168": 7.237, "169": 7.487, "170": 7.737, "171": 7.987, "172": 8.237, "173": 8.487, "174": 8.737,
+      "175": 8.987, "176": 9.237, "177": 9.487, "178": 9.737, "201": 0.171, "202": 0.234, "203": 0.296, "204": 0.359, "205": 0.421, "206": 0.484,
+      "207": 0.546, "208": 0.609, "209": 0.671, "210": 0.734, "211": 0.796, "212": 0.859, "213": 0.921, "214": 0.984, "215": 1.046, "216": 1.109,
+      "217": 1.171, "218": 1.234, "219": 1.296, "220": 1.359, "221": 1.421, "222": 1.484, "223": 1.609, "224": 1.734, "225": 1.859, "226": 1.984,
+      "227": 2.109, "228": 2.234, "229": 2.359, "230": 2.484, "231": 2.609, "232": 2.734, "233": 2.859, "234": 2.984, "235": 3.109, "236": 3.234,
+      "237": 3.359, "238": 3.484, "239": 3.609, "240": 3.734, "241": 3.859, "242": 3.984, "243": 4.109, "244": 4.234, "245": 4.359, "246": 4.484,
+      "247": 4.609, "248": 4.734, "249": 4.859, "250": 4.984, "251": 5.109, "252": 5.234, "253": 5.359, "254": 5.484, "255": 5.609, "256": 5.734,
+      "257": 5.859, "258": 5.984, "259": 6.234, "260": 6.484, "261": 6.734, "262": 6.984, "263": 7.234, "264": 7.484, "265": 7.734, "266": 7.984,
+      "267": 8.234, "268": 8.484, "269": 8.734, "270": 8.984, "271": 9.234, "272": 9.484, "273": 9.734, "274": 9.984, "275": 10.484, "276": 10.984,
+      "277": 11.484, "278": 11.984, "279": 12.984, "280": 13.984, "281": 14.984, "282": 15.955, "283": 16.955, "284": 17.955, "309": 0.412, "310": 0.475,
+      "311": 0.537, "312": 0.6, "313": 0.662, "314": 0.725, "315": 0.787, "316": 0.85, "317": 0.912, "318": 0.975, "319": 1.037, "320": 1.1,
+      "321": 1.162, "322": 1.225, "323": 1.287, "324": 1.35, "325": 1.475, "326": 1.6, "327": 1.725, "328": 1.85, "329": 1.975, "330": 2.1,
+      "331": 2.225, "332": 2.35, "333": 2.475, "334": 2.6, "335": 2.725, "336": 2.85, "337": 2.975, "338": 3.1, "339": 3.225, "340": 3.35,
+      "341": 3.475, "342": 3.6, "343": 3.725, "344": 3.85, "345": 3.975, "346": 4.1, "347": 4.225, "348": 4.35, "349": 4.475, "350": 4.6,
+      "351": 4.725, "352": 4.85, "353": 4.975, "354": 5.1, "355": 5.225, "356": 5.35, "357": 5.475, "358": 5.6, "359": 5.725, "360": 5.85,
+      "361": 5.975, "362": 6.225, "363": 6.475, "364": 6.725, "365": 6.975, "366": 7.225, "367": 7.475, "368": 7.725, "369": 7.975, "370": 8.225,
+      "371": 8.475, "372": 8.725, "373": 8.975, "374": 9.225, "375": 9.475, "376": 9.725, "377": 9.975, "378": 10.475, "379": 10.975, "380": 11.475,
+      "381": 11.975, "382": 12.975, "383": 13.975, "384": 14.975, "385": 15.955, "386": 16.955, "387": 17.955, "388": 18.955, "389": 19.955, "390": 20.955,
+      "391": 21.955, "392": 22.94, "393": 23.94, "394": 24.94, "395": 25.94, "425": 4.475, "426": 4.6, "427": 4.725, "428": 4.85, "429": 4.975,
+      "430": 5.1, "431": 5.225, "432": 5.35, "433": 5.475, "434": 5.6, "435": 5.725, "436": 5.85, "437": 5.975, "438": 6.225, "439": 6.475,
+      "440": 6.725, "441": 6.975, "442": 7.225, "443": 7.475, "444": 7.725, "445": 7.975, "446": 8.475, "447": 8.975, "448": 9.475, "449": 9.975,
+      "450": 10.475, "451": 10.975, "452": 11.475, "453": 11.975, "454": 12.475, "455": 12.975, "456": 13.475, "457": 13.975, "458": 14.475, "459": 14.975,
+      "460": 15.475, "461": 15.955, "462": 16.455, "463": 16.955, "464": 17.455, "465": 17.955, "466": 18.455, "467": 18.955, "468": 19.455, "469": 19.955,
+      "470": 20.955, "471": 21.955, "472": 22.94, "473": 23.94, "474": 24.94, "475": 25.94
+    },
+    "parkerGlands": [
+      {"first": "004", "last": "050", "crossSectionIn": 0.07, "face": {"depthIn": [0.05, 0.054], "widthIn": [0.101, 0.107], "gasWidthIn": [0.084, 0.089], "radiusIn": [0.005, 0.015], "squeezePct": [19, 32]}, "radial": {"depthIn": [0.05, 0.052], "widthIn": [0.093, 0.098], "radiusIn": [0.005, 0.015], "squeezePct": [22, 32], "clearanceIn": [0.002, 0.005]}},
+      {"first": "102", "last": "178", "crossSectionIn": 0.103, "face": {"depthIn": [0.074, 0.08], "widthIn": [0.136, 0.142], "gasWidthIn": [0.12, 0.125], "radiusIn": [0.005, 0.015], "squeezePct": [20, 30]}, "radial": {"depthIn": [0.081, 0.083], "widthIn": [0.14, 0.145], "radiusIn": [0.005, 0.015], "squeezePct": [17, 24], "clearanceIn": [0.002, 0.005]}},
+      {"first": "201", "last": "284", "crossSectionIn": 0.139, "face": {"depthIn": [0.101, 0.107], "widthIn": [0.177, 0.187], "gasWidthIn": [0.158, 0.164], "radiusIn": [0.01, 0.025], "squeezePct": [20, 30]}, "radial": {"depthIn": [0.111, 0.113], "widthIn": [0.187, 0.192], "radiusIn": [0.01, 0.025], "squeezePct": [16, 23], "clearanceIn": [0.003, 0.006]}},
+      {"first": "309", "last": "395", "crossSectionIn": 0.21, "face": {"depthIn": [0.152, 0.162], "widthIn": [0.27, 0.29], "gasWidthIn": [0.239, 0.244], "radiusIn": [0.02, 0.035], "squeezePct": [21, 30]}, "radial": {"depthIn": [0.17, 0.173], "widthIn": [0.281, 0.286], "radiusIn": [0.02, 0.035], "squeezePct": [15, 21], "clearanceIn": [0.003, 0.006]}},
+      {"first": "425", "last": "475", "crossSectionIn": 0.275, "face": {"depthIn": [0.201, 0.211], "widthIn": [0.342, 0.362], "gasWidthIn": [0.309, 0.314], "radiusIn": [0.02, 0.035], "squeezePct": [21, 29]}, "radial": {"depthIn": [0.226, 0.229], "widthIn": [0.375, 0.38], "radiusIn": [0.02, 0.035], "squeezePct": [15, 20], "clearanceIn": [0.004, 0.007]}}
+    ],
+    "metricNote": "[cross-section, radial static depth t, radial width b1, axial depth h, axial width b4, radius r] in mm, Trelleborg table 23.",
+    "metricHousingMm": [
+      [1.78, 1.3, 2.4, 1.3, 2.6, 0.3],
+      [1.8, 1.3, 2.4, 1.3, 2.6, 0.3],
+      [2.62, 2.0, 3.6, 2.0, 3.8, 0.3],
+      [2.65, 2.0, 3.6, 2.0, 3.8, 0.3],
+      [3.53, 2.7, 4.8, 2.7, 5.0, 0.6],
+      [3.55, 2.7, 4.8, 2.7, 5.0, 0.6],
+      [5.3, 4.3, 7.1, 4.3, 7.3, 0.6],
+      [5.33, 4.3, 7.1, 4.3, 7.3, 0.6],
+      [6.99, 5.8, 9.5, 5.8, 9.7, 1.0],
+      [7.0, 5.8, 9.5, 5.8, 9.7, 1.0]
+    ],
+    "metricCompressionNote": "Permissible initial compression in percent, static, read from the curves of Trelleborg figure 18 to the nearest half percent.",
+    "metricCompressionPct": [
+      {"crossSectionMm": 1.78, "axial": [21, 36], "radial": [14, 35]},
+      {"crossSectionMm": 2.62, "axial": [19, 30], "radial": [13.5, 30]},
+      {"crossSectionMm": 3.53, "axial": [17, 26], "radial": [13.5, 30]},
+      {"crossSectionMm": 5.33, "axial": [15, 23], "radial": [12, 28.5]},
+      {"crossSectionMm": 6.99, "axial": [13, 20], "radial": [10.5, 25]}
+    ]
   },
   "screwTypes": {
     "socket-head": {

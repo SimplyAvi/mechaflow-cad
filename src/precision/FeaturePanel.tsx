@@ -6,19 +6,15 @@ import { LoftFields } from './LoftFields';
 import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, earlier, verbsFor, type FeatureDraft } from './featureDraft';
-import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
+import { axisName, Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
 import { FastenerFields, HoleScrew } from './ScrewFields';
 import { GrooveFields, KeywayFields } from './ShaftFields';
+import { SealGrooveFields } from './SealGrooveFields';
 import { edgeDistance } from './useFeatureEditor';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
 /* The feature panels, and the summary of a feature already made. */
-
-const axisName = (axis: Vec3, fallback: string) => {
-  const index = axis.findIndex(value => Math.abs(value) === 1);
-  return index < 0 ? fallback : 'XYZ'[index];
-};
 
 function Depth({ modeling, draft, from, reversed }: {
   modeling: Modeling; draft: Extract<FeatureDraft, { through: boolean }>; from: string;
@@ -161,9 +157,10 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'keyway') fields = <KeywayFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'ring-groove') fields = <GrooveFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'seal-groove') fields = <SealGrooveFields modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
-  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
+  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' || draft.kind === 'seal-groove' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
     <div className="panel-heading">
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>

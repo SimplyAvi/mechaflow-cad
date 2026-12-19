@@ -730,7 +730,7 @@ def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as
 
 @pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36"])
 def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_the_current_version(version: str) -> None:
-    """2.30 to 2.37 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone."""
+    """Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone."""
     saved = load("modeled.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
@@ -886,3 +886,45 @@ def test_a_measured_reference_that_cannot_be_right_is_refused(change: dict, said
     saved = load("referenced.mfpart.json")
     with pytest.raises(ValueError, match=said):
         read_document(with_measurement(saved, {**MEASURED_REFERENCE, **change}))
+
+
+def _sealed(**changes: Any) -> dict[str, Any]:
+    """The featured plate with one face seal groove on its top."""
+
+    saved = load("featured.mfpart.json")
+    groove: dict[str, Any] = {
+        "id": "seal", "kind": "seal-groove", "name": "Seal groove 1", "face": {"featureId": "extrude", "face": "end"},
+        "seal": {"series": "metric", "crossSectionMm": 2.65, "insideDiameterMm": 10},
+        "placement": {"on": "face", "at": [20, 15], "path": {"shape": "circle"}, "pressure": "internal"},
+        "metadata": {},
+    }
+    saved["document"]["features"].append({**groove, **changes})
+    return saved
+
+
+@pytest.mark.parametrize("changes", [
+    {},
+    {"seal": {"series": "as568", "dash": "214"}, "placement": {"on": "round", "offsetMm": 0, "fromFarEnd": True}},
+    {"seal": {"series": "cord", "crossSectionMm": 3.55}, "depthMm": 2.6, "widthMm": 5, "gapMm": 0,
+     "squeeze": {"minPercent": 20, "maxPercent": 30},
+     "placement": {"on": "face", "at": [0, 0], "pressure": "external",
+                   "path": {"shape": "rectangle", "lengthMm": 40, "widthMm": 20, "cornerRadiusMm": 6}}},
+], ids=["face groove", "round groove", "cord gasket with its own figures"])
+def test_a_seal_groove_is_kept_as_saved(changes: dict[str, Any]) -> None:
+    saved = _sealed(**changes)
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+
+@pytest.mark.parametrize("changes", [
+    {"seal": {"series": "cord", "crossSectionMm": 3.55}, "placement": {"on": "round", "offsetMm": 4}},
+    {"placement": {"on": "face", "at": [0, 0], "pressure": "internal",
+                   "path": {"shape": "rectangle", "lengthMm": 40, "widthMm": 20, "cornerRadiusMm": 6}}},
+    {"squeeze": {"minPercent": 30, "maxPercent": 20}},
+    {"depthMm": 0},
+    {"gapMm": -1},
+    {"face": {"featureId": "gone", "face": "end"}},
+], ids=["cord round a shaft", "a ring on a rectangle", "squeeze limits reversed", "no depth", "negative gap", "missing face"])
+def test_an_impossible_seal_groove_is_rejected(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(_sealed(**changes))

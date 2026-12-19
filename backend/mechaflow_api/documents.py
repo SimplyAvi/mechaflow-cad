@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.37"
+DOCUMENT_SCHEMA_VERSION = "2.38"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -702,8 +702,92 @@ class RingGrooveFeature(DocumentModel):
     metadata: Metadata
 
 
+class As568Seal(DocumentModel):
+    series: Literal["as568"]
+    dash: Text
+
+
+class MetricSeal(DocumentModel):
+    series: Literal["metric"]
+    cross_section_mm: Length
+    inside_diameter_mm: Length
+
+
+class CordSeal(DocumentModel):
+    """A gasket made of O-ring cord, cut to the length of its groove."""
+
+    series: Literal["cord"]
+    cross_section_mm: Length
+
+
+# The O-ring or cord a groove is made for (2.38). Its size and groove come from the frontend's tables.
+SealReference = Annotated[As568Seal | MetricSeal | CordSeal, Field(discriminator="series")]
+
+
+class CircleSealPath(DocumentModel):
+    shape: Literal["circle"]
+    diameter_mm: Length = Field(default=None)
+
+
+class RectangleSealPath(DocumentModel):
+    shape: Literal["rectangle"]
+    length_mm: Length
+    width_mm: Length
+    corner_radius_mm: Length
+
+
+class FaceGroove(DocumentModel):
+    on: Literal["face"]
+    at: Vec2
+    path: Annotated[CircleSealPath | RectangleSealPath, Field(discriminator="shape")]
+    pressure: Literal["internal", "external"]
+
+
+class RoundGroove(DocumentModel):
+    on: Literal["round"]
+    offset_mm: Annotated[float, Field(ge=0, le=100000)]
+    from_far_end: bool = Field(default=None)
+
+
+class SqueezeLimits(DocumentModel):
+    min_percent: Annotated[float, Field(ge=0, le=100)]
+    max_percent: Annotated[float, Field(ge=0, le=100)]
+
+    @model_validator(mode="after")
+    def check_order(self) -> SqueezeLimits:
+        if self.min_percent >= self.max_percent:
+            raise ValueError("the least squeeze is under the most")
+        return self
+
+
+class SealGrooveFeature(DocumentModel):
+    """An O-ring or gasket groove (2.38). A field left out follows the seal's published groove."""
+
+    id: Text
+    kind: Literal["seal-groove"]
+    name: Text
+    face: FaceReference
+    seal: SealReference
+    placement: Annotated[FaceGroove | RoundGroove, Field(discriminator="on")]
+    depth_mm: Length = Field(default=None)
+    width_mm: Length = Field(default=None)
+    gap_mm: Annotated[float, Field(ge=0, le=100000)] = Field(default=None)
+    squeeze: SqueezeLimits = Field(default=None)
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_placement(self) -> SealGrooveFeature:
+        if self.seal.series == "cord" and self.placement.on == "round":
+            raise ValueError("a cord gasket sits on a flat face")
+        if (self.placement.on == "face" and self.placement.path.shape == "rectangle"
+                and self.seal.series != "cord"):
+            raise ValueError("a rectangular groove takes cord")
+        return self
+
+
 ModifierFeature = (
     CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature | KeywayFeature | RingGrooveFeature
+    | SealGrooveFeature
 )
 
 
@@ -1443,7 +1527,7 @@ def _feature_faces(feature: Any) -> list[FaceReference]:
     def of(base: Any) -> list[FaceReference]:
         return [base.face] if isinstance(base, FacePlaneBase) else []
 
-    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature):
+    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature | SealGrooveFeature):
         return [feature.face]
     if isinstance(feature, FilletFeature | ChamferFeature):
         return [face for edge in feature.edges for face in edge.faces]
@@ -2245,7 +2329,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.37"] = Field(alias="schema_version")
+    schema_version: Literal["2.38"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2376,8 +2460,8 @@ def upgrade_document(data: Any) -> Any:
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
     stack primitive, 2.35 the keyway and ring groove features, 2.36 the loft feature, and 2.37 the optional
-    ``measuredReference`` of a part or assembly. Every change is deterministic, so a part and the copy pinned inside
-    an assembly stay identical.
+    ``measuredReference`` of a part or assembly. Version 2.38 added the O-ring and gasket groove feature. Every
+    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

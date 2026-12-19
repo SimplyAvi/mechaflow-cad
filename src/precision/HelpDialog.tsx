@@ -8,7 +8,7 @@ const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
   { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
-  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
+  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
