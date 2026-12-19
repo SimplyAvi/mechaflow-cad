@@ -6,7 +6,7 @@
 import {
   identity, insertPart, isBought, resolvePart,
   type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type ShearPlane, type PartDocument,
-  USER_LIBRARY_ID, isSwept } from '../precision/documents';
+  USER_LIBRARY_ID, isBoss } from '../precision/documents';
 import { partExtent } from '../precision/partSolid';
 import { featureSize } from '../precision/model';
 import { systemTemplates } from '../precision/systemTemplates';
@@ -36,8 +36,8 @@ export const standardInstances = (assembly: AssemblyDocument, view: LibraryView 
   return isBought(part) ? [{ instance, part, item: itemFor(part, view) }] : [];
 });
 
-/** The extent of a part that one sketch and depth do not describe: one with a revolve or several bosses. */
-const builtExtent = (part: PartDocument) => part.features.some(item => item.kind === 'revolve') || part.features.filter(isSwept).length > 1
+/** The extent of a part that one sketch and depth do not describe: one with a revolve, a loft or several bosses. */
+const builtExtent = (part: PartDocument) => part.features.some(item => item.kind === 'revolve' || item.kind === 'loft') || part.features.filter(isBoss).length > 1
   ? partExtent(part) : null;
 
 /** How far to raise a part so that it rests on the ground plane. */

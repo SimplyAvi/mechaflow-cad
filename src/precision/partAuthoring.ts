@@ -1,7 +1,7 @@
 import type { KernelEvaluation } from '../kernel/types';
 import { editDocument } from './documentFile';
 import { materialOptions } from './massProperties';
-import { ORIGIN, featureRefs, identity, isModifier, isSwept, newPart, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type SweptFeature } from './documents';
+import { ORIGIN, featureRefs, identity, isModifier, isBoss, newPart, sketchesUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type BossFeature, type LoftFeature } from './documents';
 import { screwName } from '../library/standards';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
@@ -15,11 +15,20 @@ export const sketchesOf = (part: PartDocument): SketchFeature[] =>
 /** The part's first sketch, which its solid starts from. */
 export const sketchOf = (part: PartDocument): SketchFeature | undefined => sketchesOf(part)[0];
 
-/** A sketch no feature has been built from yet, waiting for an extrude, a revolve or a cut. */
-export function openSketch(part: PartDocument): SketchFeature | undefined {
+/** The sketches nothing has been built from yet, in the order they were drawn. */
+export function waitingSketches(part: PartDocument): SketchFeature[] {
   // A sketch a plane goes through has done its job too.
   const used = new Set(part.features.flatMap(featureRefs));
-  return sketchesOf(part).find(sketch => !used.has(sketch.id));
+  return sketchesOf(part).filter(sketch => !used.has(sketch.id));
+}
+
+/** The newest waiting sketch: the one an extrude, a revolve or a cut takes when none is selected. */
+export const openSketch = (part: PartDocument): SketchFeature | undefined => waitingSketches(part).at(-1);
+
+/** The sketches a loft can blend through: those no other feature is built from. */
+export function profileChoices(part: PartDocument, loftId: string | null): SketchFeature[] {
+  const taken = new Set(part.features.flatMap(feature => feature.id === loftId ? [] : sketchesUsedBy(feature)));
+  return sketchesOf(part).filter(sketch => !taken.has(sketch.id));
 }
 
 /** The first extrusion. */
@@ -28,8 +37,8 @@ export const extrusionOf = (part: PartDocument) =>
 
 /** The feature that makes the solid from a sketch: what cuts, holes and blends change, and
  * later bosses add to. Undefined for a part with no solid or an imported one. */
-export const modeledBase = (part: PartDocument): SweptFeature | undefined =>
-  part.features.find((feature): feature is SweptFeature => feature.id === part.body?.featureId && isSwept(feature));
+export const modeledBase = (part: PartDocument): BossFeature | undefined =>
+  part.features.find((feature): feature is BossFeature => feature.id === part.body?.featureId && isBoss(feature));
 
 function sketchIn(part: PartDocument, sketchId: string): SketchFeature {
   const feature = part.features.find(item => item.id === sketchId);
@@ -49,23 +58,51 @@ export function replaceSketch(part: PartDocument, sketch: SketchFeature): PartDo
   });
 }
 
-/** Add an extrude or a revolve, or replace the one with the same identity. The first makes the
- * solid, and each later one adds to it. */
-export function putBoss(part: PartDocument, feature: SweptFeature): PartDocument {
+/** A loft can take a sketch drawn after it was made, as a section added to it is. Its history
+ * then needs that sketch, and the planes it is drawn on, moved up to come before the loft. */
+function bringForward(part: PartDocument, loft: LoftFeature): void {
+  const place = (id: string) => part.features.findIndex(item => item.id === id);
+  const at = place(loft.id);
+  const later = new Set<string>();
+  const need = (id: string, profile: PartFeature) => {
+    const feature = part.features[place(id)];
+    // Datum planes are no feature, and whatever comes first already is in order.
+    if (!feature || (place(id) < at && id !== loft.id)) return;
+    if (feature.kind !== 'sketch' && feature.kind !== 'plane') {
+      throw Error(`${profile.name} is built on ${feature.name}, which does not come before ${loft.name}, so the loft cannot blend through it.`);
+    }
+    later.add(id);
+    featureRefs(feature).forEach(ref => need(ref, profile));
+  };
+  loft.sketchIds.forEach(id => need(id, sketchIn(part, id)));
+  if (!later.size) return;
+  const moved = part.features.filter(item => later.has(item.id));
+  const rest = part.features.filter(item => !later.has(item.id));
+  rest.splice(rest.findIndex(item => item.id === loft.id), 0, ...moved);
+  part.features = rest;
+}
+
+/** Add an extrude, a revolve or a loft, or replace the one with the same identity. The first makes
+ * the solid, and each later one adds to it. */
+export function putBoss(part: PartDocument, feature: BossFeature): PartDocument {
   return editDocument(part, draft => {
     const at = draft.features.findIndex(item => item.id === feature.id);
-    if (at >= 0) {
-      draft.features[at] = structuredClone(feature);
-      return;
+    if (at < 0) {
+      if (draft.features.some(item => item.kind === 'fastener')) throw Error('A standard screw cannot be added to.');
+      if (draft.body && !modeledBase(draft)) throw Error('An imported solid cannot be added to.');
     }
-    if (draft.features.some(item => item.kind === 'fastener')) throw Error('A standard screw cannot be added to.');
-    if (draft.body && !modeledBase(draft)) throw Error('An imported solid cannot be added to.');
-    const source = sketchIn(draft, feature.sketchId);
-    const user = draft.features.find(item => sketchUsedBy(item) === source.id);
-    if (user) throw Error(`${source.name} is already used by ${user.name}.`);
-    closedProfile(profileOf(source));
-    draft.features.push(structuredClone(feature));
-    draft.body ??= { id: identity(), featureId: feature.id, color: '#356caa' };
+    for (const sketchId of sketchesUsedBy(feature)) {
+      const source = sketchIn(draft, sketchId);
+      const user = draft.features.find(item => item.id !== feature.id && sketchesUsedBy(item).includes(source.id));
+      if (user) throw Error(`${source.name} is already used by ${user.name}.`);
+      closedProfile(profileOf(source));
+    }
+    if (at >= 0) draft.features[at] = structuredClone(feature);
+    else {
+      draft.features.push(structuredClone(feature));
+      draft.body ??= { id: identity(), featureId: feature.id, color: '#356caa' };
+    }
+    if (feature.kind === 'loft') bringForward(draft, feature);
   });
 }
 
@@ -83,8 +120,8 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
   });
 }
 
-type AuthoredKind = ModifierFeature['kind'] | SweptFeature['kind'] | 'plane' | 'fastener';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove' };
+type AuthoredKind = ModifierFeature['kind'] | BossFeature['kind'] | 'plane' | 'fastener';
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -158,21 +195,24 @@ export const dependentOf = (part: PartDocument, featureId: string): PartFeature 
 
 /** Whether a feature can be taken out on its own: everything but the sketches and the first solid. */
 export const isRemovable = (part: PartDocument, feature: PartFeature): boolean =>
-  isModifier(feature) || feature.kind === 'plane' || (isSwept(feature) && feature.id !== part.body?.featureId);
+  isModifier(feature) || feature.kind === 'plane' || (isBoss(feature) && feature.id !== part.body?.featureId);
 
-/** Take a feature out again, with the sketch only it used. Refused while a later one is built on it. */
+/** Take a feature out again, with the sketches only it used. Refused while a later one is built on it. */
 export function removeFeature(part: PartDocument, featureId: string): PartDocument {
   const feature = part.features.find(item => item.id === featureId);
   if (!feature || !isRemovable(part, feature)) throw Error('Choose a cut, hole, pattern, thread, blend, plane or added boss to remove.');
   const dependent = dependentOf(part, featureId);
   if (dependent) {
     // A sketch is named by what was made from it, which is what can be removed.
-    const made = dependent.kind === 'sketch' ? part.features.find(item => sketchUsedBy(item) === dependent.id) : undefined;
+    const made = dependent.kind === 'sketch' ? part.features.find(item => sketchesUsedBy(item).includes(dependent.id)) : undefined;
     throw Error(`Remove ${(made ?? dependent).name} first: it is built on ${feature.name}.`);
   }
   return editDocument(part, draft => {
-    const sketchId = sketchUsedBy(feature);
-    draft.features = draft.features.filter(item => item.id !== featureId && item.id !== sketchId);
+    const rest = draft.features.filter(item => item.id !== featureId);
+    // A sketch a plane goes through stays for the plane.
+    const needed = new Set(rest.flatMap(featureRefs));
+    const gone = new Set(sketchesUsedBy(feature).filter(id => !needed.has(id)));
+    draft.features = rest.filter(item => !gone.has(item.id));
   });
 }
 
@@ -197,7 +237,7 @@ export function partVisibility(part: PartDocument) {
     body: value.body !== false,
     planes: value.planes === true,
     // A sketch is shown until a feature is built from it.
-    sketch: (id: string): boolean => typeof sketches[id] === 'boolean' ? sketches[id] as boolean : openSketch(part)?.id === id,
+    sketch: (id: string): boolean => typeof sketches[id] === 'boolean' ? sketches[id] as boolean : waitingSketches(part).some(item => item.id === id),
     // A plane is shown until something is drawn on it.
     plane: (id: string): boolean => typeof planes[id] === 'boolean' ? planes[id] as boolean : !part.features.some(feature => feature.kind === 'sketch' && feature.planeId === id),
   };

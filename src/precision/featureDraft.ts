@@ -5,11 +5,12 @@ import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type {
-  EdgeReference, FaceReference, HoleStandard, KeyCheck, KeyForm, KeyStandard, KeySteel, KeywayFeature, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint,
+  EdgeReference, FaceReference, HoleStandard, KeyCheck, KeyForm, KeyStandard, KeySteel, KeywayFeature, LoftFeature, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint,
   RevolveFeature, RingCheck, RingGrooveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
 import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
 import { bearingLengthMm, keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
+import { LOFT_PROFILES } from './documents';
 import type { PlaneFrame, Vec3 } from './model';
 import { materialAlong, roundSurfaces, shaftFrame, surfaceRef, type RoundSurface } from './shaftSeat';
 import { featureName, openSketch } from './partAuthoring';
@@ -20,11 +21,11 @@ import { fittingThreads, threadSize } from './threads';
 
 export type FastenerFeature = Extract<PartFeature, { kind: 'fastener' }>;
 export type FeatureKind = ModifierFeature['kind'] | 'plane' | 'fastener';
-export type AuthoredFeature = ModifierFeature | PlaneFeature | RevolveFeature | FastenerFeature;
+export type AuthoredFeature = ModifierFeature | PlaneFeature | RevolveFeature | LoftFeature | FastenerFeature;
 /** What the panel can be opened for from the solid. A pattern is opened by the layout it starts with. */
 export type OpenKind = FeatureKind | PatternLayout['kind'];
-/** Everything a panel can be defining. A revolve starts from a sketch, not from the solid. */
-export type DraftKind = OpenKind | 'revolve';
+/** Everything a panel can be defining. A revolve and a loft start from sketches, not from the solid. */
+export type DraftKind = OpenKind | 'revolve' | 'loft';
 /** What the next click in the view picks for a pattern. */
 export type Aim = 'source' | 'along' | 'along2' | 'around' | 'about';
 
@@ -37,7 +38,8 @@ export interface PatternDraft {
 }
 export type FeatureDraft = { id: string | null } & (
   | { kind: 'revolve'; sketchId: string; axisId: string; angle: string }
-  | { kind: 'cut'; through: boolean; depth: string; reversed: boolean | null }
+  | { kind: 'loft'; sketchIds: string[] }
+  | { kind: 'cut'; sketchId: string | null; through: boolean; depth: string; reversed: boolean | null }
   // `held` are the edges that hold the hole, and `replaced` whether the last one took the place of another;
   // `measuring` is an edge picked to, until its distance is accepted.
   | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; held: HeldPosition[]; replaced: boolean; measuring: EdgeReference | null; standard: HoleStandard | null; check: ShearCheck | null }
@@ -54,12 +56,13 @@ export type DraftPatch = Partial<
   Record<'through' | 'reversed' | 'second' | 'full' | 'fromFarEnd', boolean>
   & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation' | 'at', string>
   & { keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; keyCheck: KeyCheck; ringCheck: RingCheck }
-  & { standard: HoleStandard; check: ShearCheck; screw: ScrewReference; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
+  & { sketchIds: string[]; standard: HoleStandard; check: ShearCheck; screw: ScrewReference; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
 type Verbs = { title: string; create: string; done: string };
 const verbs: Record<Exclude<DraftKind, 'pattern'>, Verbs> = {
   revolve: { title: 'Revolve', create: 'Create revolve', done: 'Revolved' },
+  loft: { title: 'Loft', create: 'Create loft', done: 'Lofted' },
   cut: { title: 'Cut', create: 'Create cut', done: 'Cut made' },
   hole: { title: 'Hole', create: 'Create hole', done: 'Hole made' },
   fillet: { title: 'Fillet', create: 'Create fillet', done: 'Edges filleted' },
@@ -101,7 +104,7 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
   const datum = (plane: 'XY' | 'YZ'): PlaneBase => ({ kind: 'plane', planeId: part.datumPlanes.find(item => item.plane === plane)!.id });
   if (kind === 'cut') {
     const cut = feature?.kind === 'cut' ? feature : undefined;
-    return { kind, id, through: cut ? cut.depthMm === null : true, depth: text(cut?.depthMm ?? 5), reversed: cut ? cut.reversed === true : null };
+    return { kind, id, sketchId: cut?.sketchId ?? selected ?? openSketch(part)?.id ?? null, through: cut ? cut.depthMm === null : true, depth: text(cut?.depthMm ?? 5), reversed: cut ? cut.reversed === true : null };
   }
   if (kind === 'hole') {
     const hole = feature?.kind === 'hole' ? feature : undefined;
@@ -203,6 +206,11 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     if (!(angleDeg >= 1 && angleDeg <= 360)) throw Error('Enter an angle from 1 to 360 degrees.');
     return { ...base, kind: 'revolve', sketchId: draft.sketchId, axisId: draft.axisId, angleDeg };
   }
+  if (draft.kind === 'loft') {
+    if (draft.sketchIds.length < 2) throw Error('Choose at least two profiles.');
+    if (draft.sketchIds.length > LOFT_PROFILES) throw Error(`A loft blends through at most ${LOFT_PROFILES} profiles.`);
+    return { ...base, kind: 'loft', sketchIds: draft.sketchIds };
+  }
   const within = (result: number, what: string) => {
     if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
     return result;
@@ -214,7 +222,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
   };
   const signed = (value: string, what: string, original?: number) => finite(length(value, original), what);
   if (draft.kind === 'cut') {
-    const sketchId = existing?.kind === 'cut' ? existing.sketchId : openSketch(part)?.id;
+    const { sketchId } = draft;
     if (!sketchId) throw Error('Sketch the area to remove first.');
     const sketch = part.features.find(item => item.id === sketchId);
     const reversed = draft.reversed ?? cutsBackward(part, sketch, frames);
@@ -435,7 +443,7 @@ export function pickedEdge(draft: FeatureDraft, solid: KernelSolid | null, edge:
 
 /** Whether clicks in the view choose faces or edges for this draft. */
 export function clickTarget(draft: FeatureDraft): 'face' | 'edge' | null {
-  if (draft.kind === 'cut' || draft.kind === 'revolve' || draft.kind === 'fastener') return null;
+  if (draft.kind === 'cut' || draft.kind === 'revolve' || draft.kind === 'loft' || draft.kind === 'fastener') return null;
   if (draft.kind === 'fillet' || draft.kind === 'chamfer') return 'edge';
   return draft.kind === 'pattern' && (draft.aim === 'along' || draft.aim === 'along2') ? 'edge' : 'face';
 }

@@ -10,7 +10,7 @@ import { editDocument } from '../precision/documentFile';
 import {
   identity, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type Proposal, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isSwept } from '../precision/documents';
+  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type Proposal, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isBoss } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
@@ -275,7 +275,7 @@ function extrusionHoles(part: PartDocument): Hole[] {
       holes.push(seat && bore.lengthMm > 0 ? seated(bore, seat, [top ? 'high' : 'low']) : hole);
     }
   }
-  const bosses = part.features.filter(isSwept).filter(item => item.id !== extrude.id).flatMap(item => sweptExtent(part, item) ?? []);
+  const bosses = part.features.filter(isBoss).filter(item => item.id !== extrude.id).flatMap(item => sweptExtent(part, item) ?? []);
   return holes.filter(hole => bosses.every(box => !reaches(box, hole)));
 }
 

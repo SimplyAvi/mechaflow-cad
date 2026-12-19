@@ -10,6 +10,8 @@ import shafted from '../../tests/fixtures/documents/shafted.mfpart.json';
 import invalidShaftCases from '../../tests/fixtures/documents/invalid-shaft-cases.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import invalidModelingCases from '../../tests/fixtures/documents/invalid-modeling-cases.json';
+import invalidLoftCases from '../../tests/fixtures/documents/invalid-loft-cases.json';
+import lofted from '../../tests/fixtures/documents/lofted.mfpart.json';
 import invalidReferenceCases from '../../tests/fixtures/documents/invalid-reference-cases.json';
 import modeled from '../../tests/fixtures/documents/modeled.mfpart.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
@@ -175,12 +177,12 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  // 2.30 to 2.35 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  // 2.30 to 2.36 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone.
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -190,6 +192,16 @@ describe('documents shared with the backend', () => {
 
   it.each(invalidShaftCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(shafted, set as Record<string, unknown>))).toThrow();
+  });
+
+  it('round-trips the lofted fixture unchanged', () => {
+    const file = openDocument(lofted);
+    expect(file).toEqual(lofted);
+    expect(saveDocument(file.document, file)).toEqual(lofted);
+  });
+
+  it.each(invalidLoftCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(lofted, set as Record<string, unknown>))).toThrow();
   });
 
   it('opens a 2.25 part with its content', () => {

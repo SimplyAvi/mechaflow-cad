@@ -4003,6 +4003,77 @@ export const bossAndRevolve = (id: string, part: string): Step => ({
   },
 });
 
+/** A square duct that narrows from 40 mm to 20 mm, lofted and then drilled. The volumes are exact,
+ * so a profile that was skipped, or a hole that did not follow the loft's end, would show. */
+export const loft = (id: string, part: string): Step => ({
+  id: `${id}.loft`,
+  title: `Loft ${part} through profiles on two planes, drill it, and have the hole follow a plane that moves`,
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+    const tree = await featureTree(page);
+    const status = (text: string) => expect(page.getByRole('contentinfo')).toContainText(text);
+    const volume = async (expected: RegExp) => {
+      await tree.getByRole('button', { name: /^Loft 1\b/ }).click();
+      await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(expected);
+    };
+    const square = async (plane: string, half: number) => {
+      await page.getByRole('tab', { name: 'Sketch' }).click();
+      await button('New sketch').click();
+      await page.getByRole('region', { name: 'Sketch' }).getByRole('button', { name: plane, exact: true }).click();
+      await button('Rectangle').click();
+      for (const corner of [-half, half]) {
+        await page.getByRole('textbox', { name: /Point U/ }).fill(String(corner));
+        await page.getByRole('textbox', { name: /Point V/ }).fill(String(corner));
+        await button('Add point').click();
+      }
+      await button('Finish sketch').click();
+    };
+
+    await button('New part').click();
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    await title.fill(`${part} loft`);
+    await title.press('Enter');
+    await square('XY', 20);
+    await page.getByRole('tab', { name: 'Features' }).click();
+    await button('Datum plane').click();
+    await page.getByRole('textbox', { name: /Offset/ }).fill('30');
+    await button('Create plane').click();
+    await expect(tree.getByRole('button', { name: /^Plane 1\b/ })).toBeVisible();
+    await square('Plane 1', 10);
+
+    // The waiting profiles are taken in the order their planes stack.
+    await button('Loft…').click();
+    await button('Create loft').click();
+    await status('Lofted');
+    await expect(tree.getByRole('button', { name: /^Loft 1 ?, 2 profiles/ })).toBeVisible();
+    await volume(/Volume\s*28,000 mm³/);
+
+    await page.getByRole('tab', { name: 'Features' }).click();
+    await button('Hole').click();
+    await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+    await page.getByRole('textbox', { name: /Diameter/ }).fill('6');
+    await button('Create hole').click();
+    await status('Hole made');
+    await volume(/Volume\s*27,151\.8 mm³/);
+
+    await button('Save').click();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${part} loft` })).toBeVisible();
+    await page.reload();
+    await volume(/Volume\s*27,151\.8 mm³/);
+
+    await tree.getByRole('button', { name: /^Plane 1\b/ }).dblclick();
+    await page.getByRole('textbox', { name: /Offset/ }).fill('45');
+    await button('Apply').click();
+    await volume(/Volume\s*40,727\.7 mm³/);
+    await expect(tree).toContainText('Hole 1');
+    await expect(tree).not.toContainText('Failed');
+
+    await leaveForCockpit(context);
+  },
+});
+
 /** Start a design, accept its whole part tree and save it. Returns the design's name. */
 const breakDown = async (context: StepContext, sentence: string, kind: RegExp): Promise<string> => {
   const { page } = context;

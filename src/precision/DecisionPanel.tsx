@@ -8,7 +8,7 @@ import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
 import { isLibraryPart } from '../library/part';
 import { editDocument } from './documentFile';
-import { identity, isStandardPart, isSwept, type CadDocument, type Decision, type DecisionEvidence, type DecisionOption, type PartDocument } from './documents';
+import { identity, isStandardPart, isBoss, type CadDocument, type Decision, type DecisionEvidence, type DecisionOption, type PartDocument } from './documents';
 import { evidenceKindLabels, figureSource, linkableCheck, readEvidence, standingLabels, type EvidenceRow } from './evidence';
 import { FigureWorking } from './FigureWorking';
 import { LEARNING_NOT_ANALYZED, useLearning } from './learning';
@@ -99,7 +99,7 @@ export function DecisionPanel({ modeling, documents, checks, instanceId, locked,
   const parameter = parameters.find(item => `${item.featureId}|${item.field}` === parameterKey);
 
   const build = async (candidate: PartDocument): Promise<Built> => {
-    if (candidate.features.some(isSwept)) {
+    if (candidate.features.some(isBoss)) {
       const { solid, failure } = await modeling.evaluate(kernelPart(candidate));
       return solid && !failure ? { solid, volumeMm3: solid.volumeMm3, areaMm2: solid.areaMm2 } : { solid: null, volumeMm3: null, failure: failure?.message ?? 'It does not build.' };
     }

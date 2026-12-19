@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { CheckMark, type CheckMarkData } from '../checks/CheckMark';
 import { jointText } from './AssemblyPanels';
-import { isModifier, isStandardPart, isSwept, resolvePart, type AssemblyInstance, type PartDocument } from './documents';
+import { isModifier, isStandardPart, isBoss, resolvePart, type AssemblyInstance, type PartDocument } from './documents';
 import { isFastenerPart } from '../library/fasteners';
 import { NewerRevision } from './NewerRevision';
 import { stateNames } from './SketchBrowser';
@@ -92,7 +92,7 @@ function ComponentFeatures({ part, units, label }: { part: PartDocument; units: 
       const detail = feature.kind === 'sketch' ? undefined
         : isModifier(feature) || feature.kind === 'plane' ? featureDetail(feature, units).split(', ')[0]
           : feature.kind === 'extrude' ? system.text('length', feature.depthMm)
-            : feature.kind === 'revolve' ? featureDetail(feature, units) : undefined;
+            : feature.kind === 'revolve' || feature.kind === 'loft' ? featureDetail(feature, units) : undefined;
       return <li key={feature.id} className="tree-row tree-feature">
         <span className={`tree-glyph glyph-${feature.kind === 'imported-primitive' || feature.kind === 'extrude' ? 'solid' : feature.kind}`} aria-hidden="true" />
         <span className="tree-label">{feature.name}</span>
@@ -212,8 +212,8 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
               onToggle={() => modeling.setVisible({ kind: 'plane', id: feature.id }, !shown)} />
           </li>;
         }
-        // The first extrusion or revolve stands for the solid; a later boss is a feature of its own.
-        if (isModifier(feature) || (isSwept(feature) && feature.id !== part.body?.featureId)) {
+        // The first extrusion, revolve or loft stands for the solid; a later boss is a feature of its own.
+        if (isModifier(feature) || (isBoss(feature) && feature.id !== part.body?.featureId)) {
           const broken = failure?.featureId === feature.id, unbuilt = failedAt >= 0 && position > failedAt;
           return <li key={feature.id}>
             <Row glyph={feature.kind === 'extrude' ? 'solid' : feature.kind} label={feature.name} failed={broken} column
@@ -234,9 +234,9 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
         }
         return <li key={feature.id}>
           <Row glyph="solid" label={feature.name}
-            detail={feature.kind === 'extrude' ? `${lengthText(feature.depthMm, units)} ${units}` : feature.kind === 'revolve' ? featureDetail(feature, units) : undefined}
+            detail={feature.kind === 'extrude' ? `${lengthText(feature.depthMm, units)} ${units}` : feature.kind === 'revolve' || feature.kind === 'loft' ? featureDetail(feature, units) : undefined}
             failed={failure?.featureId === feature.id}
-            onOpen={feature.kind === 'revolve' ? () => modeling.openFeature('revolve', feature.id) : undefined}
+            onOpen={feature.kind === 'revolve' || feature.kind === 'loft' ? () => modeling.openFeature(feature.kind, feature.id) : undefined}
             locked={locked} selected={part.body?.featureId === feature.id && is('solid', part.body.id)}
             onSelect={() => { if (part.body) modeling.select({ kind: 'solid', id: part.body.id }); }}
             visible={visibility!.body} subject="solid"

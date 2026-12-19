@@ -1,6 +1,6 @@
 import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { referenceProblem } from '../library/standards';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -163,18 +163,18 @@ function part(doc: PartDocument): void {
       const problem = referenceProblem(f.standard);
       if (problem) fail(problem);
     }
-    if (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'cut') {
-      const source = priorSketches.get(f.sketchId);
+    for (const sketchId of sketchesUsedBy(f)) {
+      const source = priorSketches.get(sketchId);
       if (!source) fail('A feature must depend on an earlier sketch.');
-      if (usedSketches.has(f.sketchId)) fail('A sketch drives one feature.');
-      usedSketches.add(f.sketchId);
+      if (usedSketches.has(sketchId)) fail('A sketch drives one feature.');
+      usedSketches.add(sketchId);
       closedProfile(profileOf(source!));
       if (f.kind === 'revolve' && !source!.entities.some(entity => entity.id === f.axisId && entity.kind === 'line')) {
         fail(`${f.name} turns about a line of ${source!.name}. Keep that line, or give the revolve another axis first.`);
       }
     }
     if (isModifier(f)) {
-      if (!solid || !isSwept(solid)) fail('Cut, hole, fillet and chamfer need an earlier extrusion or revolve.');
+      if (!solid || !isBoss(solid)) fail('Cut, hole, fillet and chamfer need an earlier extrusion, revolve or loft.');
       if (f.kind === 'pattern') {
         if (new Set(f.sources).size !== f.sources.length || f.sources.some(id => !copyable.has(id))) fail('A pattern copies earlier cuts, holes and patterns.');
         const about = f.layout.kind === 'mirror' ? f.layout.about : null;

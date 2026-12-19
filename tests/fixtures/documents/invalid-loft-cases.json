@@ -1,0 +1,112 @@
+[
+  {
+    "name": "a loft through one profile",
+    "set": {
+      "/document/features/5/sketchIds": [
+        "wrist"
+      ]
+    }
+  },
+  {
+    "name": "a loft through the same sketch twice",
+    "set": {
+      "/document/features/5/sketchIds": [
+        "wrist",
+        "wrist"
+      ]
+    }
+  },
+  {
+    "name": "a loft through a sketch that does not exist",
+    "set": {
+      "/document/features/5/sketchIds": [
+        "wrist",
+        "gone"
+      ]
+    }
+  },
+  {
+    "name": "a loft through a plane",
+    "set": {
+      "/document/features/5/sketchIds": [
+        "wrist",
+        "mid"
+      ]
+    }
+  },
+  {
+    "name": "a loft through more than fifty profiles",
+    "set": {
+      "/document/features/5/sketchIds": [
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow",
+        "wrist",
+        "elbow"
+      ]
+    }
+  },
+  {
+    "name": "a loft through an open profile",
+    "set": {
+      "/document/features/0/entities/3/construction": true
+    }
+  },
+  {
+    "name": "a sketch drawn on a face of the loft made from it",
+    "set": {
+      "/document/features/4/planeId": null,
+      "/document/features/4/face": {
+        "featureId": "loft-1",
+        "face": "end"
+      }
+    }
+  }
+]
