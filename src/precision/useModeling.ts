@@ -505,7 +505,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** The hole's distance from the edge its position is being dimensioned from. */
   const holeEdge = useMemo(() => {
     const drafted = editor.draft;
-    if (drafted?.kind !== 'hole' || !drafted.measuring || !drafted.face || !topology) return null;
+    if (!isPlacedDraft(drafted) || !drafted.measuring || !drafted.face || !topology) return null;
     const face = topology.faces.find(item => faceKey(item.ref) === faceKey(drafted.face!));
     const edge = topology.edges.find(item => item.ref && edgeKey(item.ref) === edgeKey(drafted.measuring!));
     const center = [drafted.u, drafted.v].map(value => typedLength(value, units)) as [number, number];

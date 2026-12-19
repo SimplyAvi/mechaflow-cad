@@ -284,12 +284,12 @@
     "S235JRC+C": { "label": "S235 cold drawn mild steel", "sourceId": "roymech-en10277", "yieldByThicknessMm": [[10, 355], [16, 300], [40, 260], [63, 235], [100, 215]] }
   },
   "bearingSeats": {
-    "note": "Seats for deep groove ball bearings, by basic designation. Boundary sizes and load ratings are the library bearing's. Abutment figures are the maker's: the shaft shoulder runs from the least that holds the inner ring (da min) to the most that clears its shield (da or db max), the housing shoulder bore is the widest that still holds the outer ring (Da max), then the largest corner fillet (ra max) and the ring's chamfer (r min).",
+    "note": "Seats for deep groove ball bearings, by basic designation. Boundary sizes and load ratings are the library bearing's. Abutment figures are the maker's: the shaft shoulder runs from the least that holds the inner ring (da min) to the most that clears its shield (da or db max), the housing shoulder bore is the widest that still holds the outer ring (Da max), then the ring's chamfer (r min).",
     "abutments": {
-      "625": { "shaftShoulderMinMm": 7, "shaftShoulderMaxMm": 7.5, "housingShoulderMm": 14, "filletMaxMm": 0.3, "chamferMinMm": 0.3, "sourceId": "nsk-catalog" },
-      "608": { "shaftShoulderMinMm": 10, "shaftShoulderMaxMm": 10.5, "housingShoulderMm": 20, "filletMaxMm": 0.3, "chamferMinMm": 0.3, "sourceId": "nsk-catalog" },
-      "6000": { "shaftShoulderMinMm": 12, "shaftShoulderMaxMm": 13, "housingShoulderMm": 24, "filletMaxMm": 0.3, "chamferMinMm": 0.3, "sourceId": "nsk-6000zz" },
-      "6200": { "shaftShoulderMinMm": 14, "shaftShoulderMaxMm": 16, "housingShoulderMm": 26, "filletMaxMm": 0.6, "chamferMinMm": 0.6, "sourceId": "nsk-6200" }
+      "625": { "shaftShoulderMinMm": 7, "shaftShoulderMaxMm": 7.5, "housingShoulderMm": 14, "chamferMinMm": 0.3, "sourceId": "nsk-catalog" },
+      "608": { "shaftShoulderMinMm": 10, "shaftShoulderMaxMm": 10.5, "housingShoulderMm": 20, "chamferMinMm": 0.3, "sourceId": "nsk-catalog" },
+      "6000": { "shaftShoulderMinMm": 12, "shaftShoulderMaxMm": 13, "housingShoulderMm": 24, "chamferMinMm": 0.3, "sourceId": "nsk-6000zz" },
+      "6200": { "shaftShoulderMinMm": 14, "shaftShoulderMaxMm": 16, "housingShoulderMm": 26, "chamferMinMm": 0.6, "sourceId": "nsk-6200" }
     },
     "fits": {
       "sourceId": "nsk-e9010c",

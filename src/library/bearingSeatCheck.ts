@@ -41,7 +41,8 @@ export function judgeBearingSeat({ units, factor, size, seat, check, own }: Seat
     note: axialN ? `Radial and axial together, against its static rating` : 'Its static rating',
   }];
   if (axialN) limits.push({ name: 'Bearing axial load', load: axialN, limit: axialShare(size) * size.staticLoadN, note: `${axialShare(size) * 100}% of its static rating of ${force(size.staticLoadN)}` });
-  if (strength) {
+  const whole = seat.shoulder?.whole ?? false;
+  if (strength && whole) {
     const yields = `${strength.from}, ${units.text('stress', strength.mpa)} yield`;
     const across = seat.internal ? size.outerMm : size.boreMm;
     if (radialN) limits.push({ name: 'Seat pressure', load: radialN, limit: across * size.widthMm * strength.mpa, note: yields });
@@ -54,7 +55,8 @@ export function judgeBearingSeat({ units, factor, size, seat, check, own }: Seat
       }
     }
   }
-  const missing = strength ? null : 'This part has no yield strength, so its seat and shoulder are not judged. Give the part a material, or state its strength.';
+  const missing = !whole ? `The shoulder does not go all the way round: ${seat.internal ? 'the bore breaks out of the part, or ' : ''}another feature cuts into it. Its seat and shoulder are not judged. Move the seat, or what cuts it.`
+    : strength ? null : 'This part has no yield strength, so its seat and shoulder are not judged. Give the part a material, or state its strength.';
   const result = judge(units, 'force', 0, factor, limits, missing, { holds: 'The bearing and its seat hold', fails: 'The bearing or its seat fails' });
   return {
     ...result,

@@ -1,6 +1,6 @@
 /* What a feature panel holds while a feature is being defined, and the feature it describes.
  * Values are typed text in display units. No React here. */
-import { edgeKey, faceKey, heldPositions, toFaceUV, type HeldPosition } from '../kernel/references';
+import { edgeKey, faceKey, heldPositions, toFaceUV, unsplit, type HeldPosition } from '../kernel/references';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
@@ -444,7 +444,7 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
       return { draft: { ...draft, seat: 'bore', face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units), held: [], replaced: false, measuring: null } };
     }
     if (!face.cylinder || face.cylinder.internal) return { problem: 'Click the flat face a bore goes into, or a round shaft for a journal.' };
-    if (maker?.kind === 'bearing-seat' || maker?.kind === 'keyway' || maker?.kind === 'ring-groove') return { problem: 'Click the round surface of the shaft itself.' };
+    if ((maker?.kind === 'bearing-seat' && unsplit(face.ref.face) !== 'journal') || maker?.kind === 'keyway' || maker?.kind === 'ring-groove') return { problem: 'Click the round surface of the shaft itself.' };
     const diameterMm = face.cylinder.radiusMm * 2;
     // A bearing that cannot sit on this shaft gives way to the largest that can, with a shoulder to spare.
     const current = bearingSeatSize(draft.designation);

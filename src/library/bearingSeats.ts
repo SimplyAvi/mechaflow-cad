@@ -11,45 +11,45 @@ const seats = data.bearingSeats;
 export interface BearingSeatSize {
   /** The basic designation, which every shield and seal variant shares: "608". */
   designation: string;
-  /** The library bearing it is. */
-  itemId: string;
   boreMm: number;
   outerMm: number;
   widthMm: number;
   staticLoadN: number;
-  limitingSpeedRpm: number;
   /** The shaft shoulder: no smaller than holds the inner ring, no larger than clears its shield. */
   shaftShoulderMinMm: number;
   shaftShoulderMaxMm: number;
   /** The bore through the housing shoulder, the widest that still holds the outer ring. */
   housingShoulderMm: number;
-  /** The largest corner radius at a shoulder. */
-  filletMaxMm: number;
+  /** The smallest chamfer of the bearing's rings. */
   chamferMinMm: number;
-  /** Where the boundary sizes and ratings, and the shoulder sizes, are published. */
-  sourceIds: string[];
 }
 
 /** "608ZZ" is a 608 with two shields: a seat is the same for all of them. */
 export const basicDesignation = (designation: string): string => /^\d+/.exec(designation)?.[0] ?? designation;
 
-const abutments = seats.abutments as Record<string, Omit<BearingSeatSize, 'designation' | 'itemId' | 'boreMm' | 'outerMm' | 'widthMm' | 'staticLoadN' | 'limitingSpeedRpm' | 'sourceIds'> & { sourceId: string }>;
+const abutments = seats.abutments as Record<string, Pick<BearingSeatSize, 'shaftShoulderMinMm' | 'shaftShoulderMaxMm' | 'housingShoulderMm' | 'chamferMinMm'>>;
 
 /** Every library bearing whose shoulder sizes are published, smallest bore first. */
 export const bearingSeatSizes: BearingSeatSize[] = parts.bearings.flatMap(bearing => {
   const designation = basicDesignation(bearing.designation), row = abutments[designation];
   if (!row) return [];
-  const { sourceId, ...abutment } = row;
-  const { itemId, boreMm, outerMm, widthMm, staticLoadN, limitingSpeedRpm } = bearing;
-  return [{ designation, itemId, boreMm, outerMm, widthMm, staticLoadN, limitingSpeedRpm, ...abutment, sourceIds: [...new Set([bearing.sourceId, sourceId])] }];
+  const { boreMm, outerMm, widthMm, staticLoadN } = bearing;
+  const { shaftShoulderMinMm, shaftShoulderMaxMm, housingShoulderMm, chamferMinMm } = row;
+  return [{ designation, boreMm, outerMm, widthMm, staticLoadN, shaftShoulderMinMm, shaftShoulderMaxMm, housingShoulderMm, chamferMinMm }];
 }).sort((a, b) => a.boreMm - b.boreMm || a.outerMm - b.outerMm);
 
 export const bearingSeatSize = (designation: string): BearingSeatSize | undefined => bearingSeatSizes.find(size => size.designation === designation);
 export const bearingProblem = (designation: string): string => `No shoulder sizes are recorded for a ${designation} bearing. Choose ${bearingSeatSizes.map(size => size.designation).join(', ')}.`;
 
-export const fitSourceId = seats.fits.sourceId;
-export const staticLoadSourceId = seats.staticLoad.sourceId;
-export const axialLimitSourceId = seats.axialLimit.sourceId;
+/** A shoulder narrower than the shaft it stands on is this wide, clear of the bearing's face. */
+export const SHOULDER_COLLAR_MM = 1;
+
+/** Where a journal's shoulder and the step up to its shaft come along a round face, and whether the face is long enough for them. */
+export function journalRun(size: BearingSeatSize, shaftMm: number, atMm: number, lengthMm: number): { shoulderAt: number; stepAt: number; collared: boolean; fits: boolean } {
+  const shoulderAt = atMm + size.widthMm, collared = shaftMm > size.shaftShoulderMaxMm + 0.01;
+  const stepAt = collared ? shoulderAt + SHOULDER_COLLAR_MM : shoulderAt;
+  return { shoulderAt, stepAt, collared, fits: collared ? stepAt <= lengthMm + 1e-6 : stepAt < lengthMm - 1e-6 };
+}
 
 export const turnsLabels: Record<BearingTurns, string> = { shaft: 'The shaft turns (inner ring)', housing: 'The housing turns (outer ring)' };
 

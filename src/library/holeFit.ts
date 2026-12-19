@@ -6,12 +6,13 @@ import { Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
 import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
 import { unsplit } from '../kernel/references';
+import type { KernelSeat } from '../kernel/types';
 import { frameMatrix, mateFrames } from '../precision/mates';
 import { createGeometry, type Vec3 } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
 import type { Units } from '../units/units';
-import { basicDesignation, bearingSeatSize } from './bearingSeats';
+import { basicDesignation, bearingSeatSize, journalRun, type BearingSeatSize } from './bearingSeats';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
@@ -47,8 +48,10 @@ interface Seat {
   /** A point on its axis and the axis. */
   point: Vec3;
   axis: Vec3;
-  /** The diameter of the shaft a journal is turned on. */
-  shaftMm?: number;
+  /** The seat as the kernel cut it. */
+  built?: KernelSeat;
+  /** How wide the shaft is past a journal's end, where a bearing slides over it. */
+  pastMm: number;
 }
 
 /** A change of one hole that would make the join suit. */
@@ -117,10 +120,17 @@ function seatsOf(part: PartDocument, rebuilt: Rebuilt | undefined): Seat[] {
   return part.features.flatMap((feature): Seat[] => {
     if (feature.kind !== 'bearing-seat') return [];
     const name = feature.seat === 'bore' ? 'bore' : 'journal';
-    const cylinder = solid.faces.find(face => face.ref.featureId === feature.id && unsplit(face.ref.face) === name)?.cylinder;
+    const made = (base: string) => solid.faces.find(face => face.ref.featureId === feature.id && unsplit(face.ref.face) === base);
+    const own = made(name), cylinder = own?.cylinder, shoulder = made('shoulder');
+    const past = !cylinder || !shoulder || feature.seat === 'bore' ? [] : solid.faces.filter(({ cylinder: other, center }) => {
+      const point = new Vector3(...own.center), outward = point.clone().sub(new Vector3(...shoulder.center));
+      return other && !other.internal && new Vector3(...center).sub(point).dot(outward) > 0
+        && onAxis(new Vector3(...other.point), new Vector3(...other.direction), point, new Vector3(...cylinder.direction));
+    });
     return cylinder ? [{
       featureId: feature.id, designation: feature.standard.designation, hole: feature.seat === 'bore', diameterMm: cylinder.radiusMm * 2,
-      point: cylinder.point, axis: cylinder.direction, shaftMm: feature.seat === 'shaft' ? solid.seats?.find(seat => seat.featureId === feature.id)?.diameterMm : undefined,
+      point: cylinder.point, axis: cylinder.direction, built: solid.seats?.find(seat => seat.featureId === feature.id),
+      pastMm: Math.max(0, ...past.map(face => face.cylinder!.radiusMm * 2)),
     }] : [];
   });
 }
@@ -243,16 +253,24 @@ const boundary = (designation: string) => {
   return size ? ` (${size.boreMm} × ${size.outerMm} × ${size.widthMm} mm)` : '';
 };
 
+/** Whether a built seat leaves room for a bearing of another size: material behind a bore's shoulder, and on a
+ * shaft a thick enough one, a long enough face and an end the bearing passes over. */
+function takes({ hole, built, pastMm }: Seat, size: BearingSeatSize): boolean {
+  if (!built?.shoulder?.whole) return false;
+  const [{ fromMm, toMm }] = built.material;
+  if (hole) return toMm + built.shoulder.behindMm! > size.widthMm + 1e-6;
+  return built.diameterMm >= size.shaftShoulderMinMm - 0.005 && pastMm <= size.boreMm + 0.01
+    && journalRun(size, built.diameterMm, fromMm, built.faceLengthMm!).fits;
+}
+
 /** A seat against the bearing joined to it: made for that bearing, or not. */
 function judgeSeat(seated: Round & { seat: Seat }, bearing: Round & { bearing: string }): { text: string; offers: FitOffer[] } | null {
   const { seat } = seated, wanted = basicDesignation(bearing.bearing);
   if (seat.designation === wanted) return null;
   const size = bearingSeatSize(wanted);
-  // A journal is not offered for a bearing its shaft is too thin to stop.
-  const offered = size && (seat.shaftMm === undefined || seat.shaftMm >= size.shaftShoulderMinMm - 0.005);
   return {
     text: `${seated.partName} has a ${seat.designation} seat${boundary(seat.designation)} and is joined to a ${bearing.bearing} bearing${boundary(wanted)}.`,
-    offers: offered ? [{ label: `Make the ${seated.partName} seat for the ${wanted} bearing`, instanceId: seated.instanceId, seat: { featureId: seat.featureId, designation: wanted } }] : [],
+    offers: size && takes(seat, size) ? [{ label: `Make the ${seated.partName} seat for the ${wanted} bearing`, instanceId: seated.instanceId, seat: { featureId: seat.featureId, designation: wanted } }] : [],
   };
 }
 

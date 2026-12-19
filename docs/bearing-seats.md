@@ -10,7 +10,7 @@ The bearing's bore `d`, outside diameter `D`, width `B` and static load rating `
 
 | Figure | From |
 | --- | --- |
-| Shaft and housing shoulder diameters, largest corner radius and smallest ring chamfer, per bearing | [NSK rolling bearings, E126h](https://www.nsk.com/common/data/ctrgPdf/bearings/e126h.pdf) (625, 608), NSK product pages for the [6000ZZ](https://www.oss.nsk.com/6000zz-dgbb-sr.html) and [6200](https://www.oss.nsk.com/6200-dgbb-sr.html) |
+| Shaft and housing shoulder diameters and smallest ring chamfer, per bearing | [NSK rolling bearings, E126h](https://www.nsk.com/common/data/ctrgPdf/bearings/e126h.pdf) (625, 608), NSK product pages for the [6000ZZ](https://www.oss.nsk.com/6000zz-dgbb-sr.html) and [6200](https://www.oss.nsk.com/6200-dgbb-sr.html) |
 | Fit classes and their limits | [NSK fits and tolerances, E9010c](https://www.nsk.com/content/dam/nsk/common/catalogs/ctrgPdf/bearings/e9010c.pdf) |
 | Static equivalent load `max(Fr, 0.6 Fr + 0.5 Fa)` | [NSK rolling bearings, E126h](https://www.nsk.com/common/data/ctrgPdf/bearings/e126h.pdf) |
 | Largest pure axial load, `0.25 C0` for bores up to 12 mm and `0.5 C0` above | [SKF deep groove ball bearings](https://www.famcocorp.com/uploads/product/Bearing/SKF/Ball-Bearing/Deep-Groove/SKF-Deep-Groove-Ball-Bearings-Catalog.pdf) |
@@ -38,7 +38,7 @@ The end of the round face is turned to `d` for the bearing's width, and the step
 
 **From the end** leaves the journal running that far past the bearing, so a [ring groove](shafts.md#retaining-ring-groove) can go in it to hold the bearing. **Start from the other end** swaps ends.
 
-It is refused on a shaft no thicker than the bearing's bore, where the seat is longer than the round face, and where the shaft goes on past the chosen end, so the bearing could not slide on. A chamfered or rounded end is still an end.
+It is refused on a shaft no thicker than the bearing's bore, where the seat leaves none of the round face for a shoulder, and where anything past the chosen end is wider than the bearing's bore, so the bearing could not slide on. A chamfered or rounded end is still an end, and so is one with a narrower stub.
 
 ## Will it hold?
 
@@ -48,15 +48,15 @@ The panel asks, when wanted, for the radial and axial loads, and judges at the p
 - **Bearing axial load:** against its largest pure axial load.
 - **Seat pressure:** the radial load over `D × B` in a bore, `d × B` on a journal, against the part's yield strength.
 - **Shoulder pressure:** the axial load over the ring of the shoulder the bearing's ring touches, inside its chamfer.
-- **Shoulder shear:** in a bore, the shoulder pushed out: `π × D ×` the material behind it `× 0.577 ×` yield.
+- **Shoulder shear:** in a bore, the shoulder pushed out: `π × D ×` the unbroken material behind it `× 0.577 ×` yield.
 
-The part's yield strength is its material's (across the layers where it is printed), or one you state; with neither, the seat is **Not checked**. A shaft too thin to reach the smallest shoulder the inner ring needs **Fails** with or without a load. A shoulder holds the bearing one way only, and a passing axial load says so.
+The part's yield strength is its material's (across the layers where it is printed), or one you state; with neither, the seat is **Not checked**. The shoulder is the one the finished part has. Where it does not go all the way round, because the bore breaks out of the part or another feature cuts into it, the seat and shoulder are **Not checked**. A shaft too thin to reach the smallest shoulder the inner ring needs **Fails** with or without a load. A shoulder holds the bearing one way only, and a passing axial load says so.
 
 **Not counted:** bearing life, speed, misalignment, fatigue, shock, the press or clearance the fit itself gives, and the shaft's own strength.
 
 ## When the bearing changes
 
-Choose another bearing in the panel and the seat is recut for it. In an assembly, a seat joined to a library bearing of another designation is a **Note** in Checks and on the mate, and **Review: make the … seat for the … bearing** puts that one change in the review queue. It is not offered for a journal whose shaft is too thin for that bearing.
+Choose another bearing in the panel and the seat is recut for it. In an assembly, a seat joined to a library bearing of another designation is a **Note** in Checks and on the mate, and **Review: make the … seat for the … bearing** puts that one change in the review queue. It is not offered where the part has no room for that bearing: too little material behind a bore's shoulder, or a shaft too thin, too short or too wide past its end.
 
 A seat adds nothing to the bill of materials: place the bearing from Standard parts.
 

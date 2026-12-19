@@ -48,8 +48,11 @@ export interface KernelSeat {
   internal: boolean;
   /** A face of the finished solid to show it by: its floor, or the round face it is in where the floor is gone. */
   faceKey: string;
-  /** A bearing seat's shoulder: what stops the bearing, and for one in a bore how much material is behind it. */
-  shoulder?: { diameterMm: number; behindMm: number | null };
+  /** How long the round face a bearing's journal was turned on was. */
+  faceLengthMm?: number;
+  /** A bearing seat's shoulder in the finished solid: what stops the bearing, whether it goes all the way round,
+   * and for one in a bore how much unbroken material is behind it. */
+  shoulder?: { diameterMm: number; behindMm: number | null; whole: boolean };
 }
 /** A corner of the solid, where three or more faces meet. */
 export interface KernelCorner { faces: FaceReference[]; index: number; point: Vec3 }

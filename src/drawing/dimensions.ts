@@ -116,9 +116,9 @@ const seatText = (seat: SeatDims | undefined, units: AuthoringUnit, both: boolea
 export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null, thread?: NamedThread, seat?: SeatDims, both = false): string =>
   `${roundCalloutText(count, diameterMm, units, blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`, thread, true)}${seatText(seat, units, both)}`;
 
-/** The callout of `count` alike faces a bearing bears in: the size with its fit class, and a bore's depth. */
-export const seatCalloutText = (count: number, diameterMm: number, fit: string, designation: string, units: AuthoringUnit, deepMm: number | null = null): string =>
-  `${times(count)}Ø${figure(diameterMm, units)} ${fit}${deepMm === null ? '' : ` × ${figure(deepMm, units)} DEEP`}, ${designation} SEAT`;
+/** The callout of `count` alike faces a bearing bears in: the size with its fit class, a bore's depth, and any thread. */
+export const seatCalloutText = (count: number, diameterMm: number, fit: string, designation: string, units: AuthoringUnit, deepMm: number | null = null, thread?: NamedThread): string =>
+  `${times(count)}Ø${figure(diameterMm, units)} ${fit}${deepMm === null ? '' : ` × ${figure(deepMm, units)} DEEP`}, ${designation} SEAT${thread ? `, ${thread.designation.replace('x', '×')}${thread.lengthMm === null ? '' : ` × ${figure(thread.lengthMm, units)}`} THREAD` : ''}`;
 
 export interface NamedThread { designation: string; lengthMm: number | null }
 /** The thread a hole carries by being tapped for a standard screw. */
@@ -214,7 +214,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const seat = seats.get(first);
     const bearing = fitted.get(first), deepMm = floorOf(first) ? behind(first) ?? first.to - first.from + (seat?.dims.depthMm ?? 0) : null;
-    const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units, deepMm)
+    const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units, deepMm, threadOf(first))
       : holeCalloutText(group.length, first.radius * 2, units, deepMm, threadOf(first), seat?.dims, seat?.ends.size === 2);
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
@@ -228,7 +228,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}/${threadName(round)}/${fitted.get(round)?.designation ?? ''}/${fitted.get(round)?.fit ?? ''}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const bearing = fitted.get(first);
-    const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units) : roundCalloutText(group.length, first.radius * 2, units, '', threadOf(first), false);
+    const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units, null, threadOf(first)) : roundCalloutText(group.length, first.radius * 2, units, '', threadOf(first), false);
     callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text, anchors: group.map(center), radius: first.radius, axis: first.axis });
   }
   for (const group of groups(arcs, round => `${round.axis}/${round.radius.toFixed(5)}/${round.concave}`)) {
