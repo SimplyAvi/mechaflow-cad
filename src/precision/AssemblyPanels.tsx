@@ -1,4 +1,4 @@
-import { holeFitNotes, lowerFirst, type HoleOffer } from '../library/holeFit';
+import { holeFitNotes, lowerFirst, type FitOffer } from '../library/holeFit';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
@@ -352,7 +352,7 @@ function PinionForm({ mate, units, assembling }: { mate: Mate; units: AuthoringU
   </form>;
 }
 
-export function MatePanel({ modeling, mate, onResize, onClose }: { modeling: Modeling; mate: Mate; onResize: (offer: HoleOffer) => void; onClose: () => void }) {
+export function MatePanel({ modeling, mate, onResize, onClose }: { modeling: Modeling; mate: Mate; onResize: (offer: FitOffer) => void; onClose: () => void }) {
   const { assembling, units } = modeling;
   const assembly = assembling.shown!;
   const fit = holeFitNotes(assembly, assembling.library, assembling.rebuilt).find(note => note.mateId === mate.id);

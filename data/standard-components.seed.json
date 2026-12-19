@@ -1,5 +1,5 @@
 {
-  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, shaft keys and retaining rings, used to size a referenced hole or groove, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
+  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, shaft keys, retaining rings and bearing seats, used to size a referenced hole, groove or seat, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
   "sources": [
     { "id": "eu-iso4762", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4762", "title": "Hexagon socket head cap screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4762/", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of metric socket head cap screws." },
     { "id": "eu-iso4017", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4017", "title": "Hexagon head screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4017/", "retrievedOn": "2026-12-18", "summary": "Width across flats and head height of metric hexagon head screws." },
@@ -33,7 +33,9 @@
     { "id": "noramark-b171", "issuingBody": "Noramark", "identifier": "ASME B17.1 figures", "title": "Keyway dimensions, inch square keys", "url": "https://www.noramark.com/resources/charts/keyway-dimensions/", "retrievedOn": "2026-12-19", "summary": "Square key width by inch shaft diameter, keyseat depth of half the key in shaft and hub, and the keyseat depth formulas." },
     { "id": "amesweb-din471", "issuingBody": "AMES", "identifier": "DIN 471 figures", "title": "External circlips for shafts, metric", "url": "https://amesweb.info/Fasteners/Retaining-Ring/Circlips-External-Shafts-Metric.aspx", "retrievedOn": "2026-12-19", "summary": "Ring thickness, groove diameter and width, edge margin, and the load capacity of the groove at a 200 MPa yield point and of the ring, which include no safety factor." },
     { "id": "roymech-en10277", "issuingBody": "Roymech", "identifier": "EN 10277-2 figures", "title": "Bright steels, mechanical properties", "url": "https://roymech.org/Useful_Tables/Matter/Steel_Data/Steel-10277.html", "retrievedOn": "2026-12-19", "summary": "Minimum 0.2% proof strength of cold drawn bar by thickness." },
-    { "id": "wiki-von-mises", "issuingBody": "Wikipedia", "identifier": "von Mises yield criterion", "title": "von Mises yield criterion", "url": "https://en.wikipedia.org/wiki/Von_Mises_yield_criterion", "retrievedOn": "2026-12-19", "summary": "Shear yield strength taken as 0.577 of the tensile yield strength." }
+    { "id": "wiki-von-mises", "issuingBody": "Wikipedia", "identifier": "von Mises yield criterion", "title": "von Mises yield criterion", "url": "https://en.wikipedia.org/wiki/Von_Mises_yield_criterion", "retrievedOn": "2026-12-19", "summary": "Shear yield strength taken as 0.577 of the tensile yield strength." },
+    {"id": "nsk-e9010c", "issuingBody": "NSK", "identifier": "Catalog E9010c, fits and tolerances", "title": "Fits of radial bearings with shafts and housings, and ISO shaft and bore tolerances", "url": "https://www.nsk.com/content/dam/nsk/common/catalogs/ctrgPdf/bearings/e9010c.pdf", "retrievedOn": "2026-12-19", "summary": "Recommended fit classes by which ring turns (Tables 1 and 2) and their limit deviations (Appendix Tables 1 and 2)."},
+    {"id": "skf-dgbb-axial", "issuingBody": "SKF", "identifier": "Deep groove ball bearings, axial load carrying capacity", "title": "SKF deep groove ball bearings catalogue, axial load carrying capacity", "url": "https://www.famcocorp.com/uploads/product/Bearing/SKF/Ball-Bearing/Deep-Groove/SKF-Deep-Groove-Ball-Bearings-Catalog.pdf", "retrievedOn": "2026-12-19", "summary": "A pure axial load should not exceed half the static load rating, or a quarter of it for bores up to 12 mm and for light series. Reprinted by a distributor."}
   ],
   "metric": {
     "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100],
@@ -280,6 +282,28 @@
     "C45+C": { "label": "C45 cold drawn key steel", "sourceId": "roymech-en10277", "yieldByThicknessMm": [[10, 565], [16, 500], [40, 410], [63, 360], [100, 310]] },
     "E295GC+C": { "label": "E295 cold drawn steel", "sourceId": "roymech-en10277", "yieldByThicknessMm": [[10, 510], [16, 420], [40, 320], [63, 300], [100, 255]] },
     "S235JRC+C": { "label": "S235 cold drawn mild steel", "sourceId": "roymech-en10277", "yieldByThicknessMm": [[10, 355], [16, 300], [40, 260], [63, 235], [100, 215]] }
+  },
+  "bearingSeats": {
+    "note": "Seats for deep groove ball bearings, by basic designation. Boundary sizes and load ratings are the library bearing's. Abutment figures are the maker's: the shaft shoulder runs from the least that holds the inner ring (da min) to the most that clears its shield (da or db max), the housing shoulder bore is the widest that still holds the outer ring (Da max), then the largest corner fillet (ra max) and the ring's chamfer (r min).",
+    "abutments": {
+      "625": { "shaftShoulderMinMm": 7, "shaftShoulderMaxMm": 7.5, "housingShoulderMm": 14, "filletMaxMm": 0.3, "chamferMinMm": 0.3, "sourceId": "nsk-catalog" },
+      "608": { "shaftShoulderMinMm": 10, "shaftShoulderMaxMm": 10.5, "housingShoulderMm": 20, "filletMaxMm": 0.3, "chamferMinMm": 0.3, "sourceId": "nsk-catalog" },
+      "6000": { "shaftShoulderMinMm": 12, "shaftShoulderMaxMm": 13, "housingShoulderMm": 24, "filletMaxMm": 0.3, "chamferMinMm": 0.3, "sourceId": "nsk-6000zz" },
+      "6200": { "shaftShoulderMinMm": 14, "shaftShoulderMaxMm": 16, "housingShoulderMm": 26, "filletMaxMm": 0.6, "chamferMinMm": 0.6, "sourceId": "nsk-6200" }
+    },
+    "fits": {
+      "sourceId": "nsk-e9010c",
+      "shaftTurns": { "shaft": "js5", "bore": "H7" },
+      "housingTurns": { "shaft": "h6", "bore": "M7" },
+      "deviationsUm": {
+        "js5": [[3, 6, 2.5, -2.5], [6, 10, 3, -3]],
+        "h6": [[3, 6, 0, -8], [6, 10, 0, -9]],
+        "H7": [[10, 18, 18, 0], [18, 30, 21, 0]],
+        "M7": [[10, 18, 0, -18], [18, 30, 0, -21]]
+      }
+    },
+    "staticLoad": { "radialFactor": 0.6, "axialFactor": 0.5, "sourceId": "nsk-catalog" },
+    "axialLimit": { "smallBoreUpToMm": 12, "smallShare": 0.25, "share": 0.5, "sourceId": "skf-dgbb-axial" }
   },
   "shearYield": { "share": 0.577, "sourceId": "wiki-von-mises" }
 }

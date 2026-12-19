@@ -7,7 +7,7 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, BearingSeatIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -60,7 +60,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'bearingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
   'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
 ] as const;
 
@@ -359,6 +359,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
     keyway: onSolid('Keyway', KeywayIcon, 'keyway', 'A seat for a standard parallel key in a shaft or bore, with a key shear check', () => modeling.openFeature('keyway')),
     ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft, with an axial load check', () => modeling.openFeature('ring-groove')),
+    bearingSeat: onSolid('Bearing seat', BearingSeatIcon, 'bearing-seat', 'A seat for a standard ball bearing: a bore with a shoulder, or a journal on a shaft, with a load check', () => modeling.openFeature('bearing-seat')),
     linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
     circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
     mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),

@@ -385,3 +385,93 @@ test('a shaft takes a standard keyway and ring groove, checked and kept through 
     await stop();
   }
 });
+
+/**
+ * Bearing seats in the real app: a journal on a shaft with its load check, a bore in a housing, both sized by the
+ * bearing they name, and the offer that makes the seat follow when a different bearing is joined to it.
+ */
+test('a bearing seat is sized by its bearing and follows the bearing joined to it', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    page.setDefaultTimeout(20_000);
+    await page.goto(workspacePath);
+    await command(page, 'New shaft');
+    await expect(tree(page).getByRole('button', { name: /^Extrude/ })).toBeVisible();
+    await command(page, 'Bearing seat');
+    const bearing = page.getByRole('combobox', { name: 'Bearing', exact: true });
+    await expect(bearing).toHaveValue('608');
+    await choose(page, 'Where it goes', 'Shaft ⌀ 20 mm');
+    await expect(page.getByText(/Journal ⌀ 8 mm js5 \(±3 µm\), 7 mm long, stopped by a shoulder up to ⌀ 10\.5 mm/)).toBeVisible();
+    await page.getByText('Will it hold?').click();
+    await page.getByRole('textbox', { name: 'Radial load (N)' }).fill('400');
+    await page.getByRole('textbox', { name: 'Axial load on the shoulder (N)' }).fill('600');
+    await expect(page.getByRole('status').filter({ hasText: /^Fail\. The bearing or its seat fails: bearing axial load/ })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Axial load on the shoulder (N)' }).fill('150');
+    await expect(page.getByRole('status').filter({ hasText: /^Pass\. The bearing and its seat hold.*one way only/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Cut seat' }).click();
+    const seat = tree(page).getByRole('button', { name: /^Bearing seat 1/ });
+    await expect(seat).toHaveAccessibleName(/608/);
+    // A different bearing is one change of the seat.
+    await seat.dblclick();
+    await bearing.selectOption('6000');
+    await expect(page.getByText(/Journal ⌀ 10 mm js5/)).toBeVisible();
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(seat).toHaveAccessibleName(/6000/);
+    // The ribbon still fits on one row at the narrowest desktop width.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const tops = await commands(page).locator('.ribbon-group').evaluateAll(groups => new Set(groups.map(group => Math.round(group.getBoundingClientRect().bottom))).size);
+    expect(tops).toBe(1);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    await command(page, 'New part');
+    await title.fill('Housing');
+    await title.press('Enter');
+    await command(page, 'Rectangle');
+    await page.getByRole('button', { name: 'XY', exact: true }).click();
+    await point(page, 0, 0);
+    await point(page, 40, 40);
+    await command(page, 'Finish sketch');
+    await command(page, 'Extrude');
+    await page.getByLabel('Extrusion depth (mm)').fill('12');
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+    await command(page, 'Bearing seat');
+    await choose(page, 'Where it goes', 'Top face');
+    await expect(page.getByText(/Bore ⌀ 22 mm H7 \(\+21 \/ 0 µm\), 7 mm deep, on a shoulder with a ⌀ 20 mm bore/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('bearing-seat-panel.png') });
+    await page.getByRole('button', { name: 'Cut seat' }).click();
+    await expect(tree(page).getByRole('button', { name: /^Bearing seat 1/ })).toBeVisible();
+    await command(page, 'Save');
+    await expect(page.getByRole('contentinfo')).toContainText('Saved Housing');
+
+    // A bigger bearing joined to the seat is noted, and the seat follows it in one review.
+    await command(page, 'New assembly');
+    await command(page, 'Insert component');
+    await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: /^Housing/ }).click();
+    await page.getByRole('region', { name: /^Placing / }).getByRole('button', { name: 'Place', exact: true }).click();
+    await page.getByRole('button', { name: 'Standard parts', exact: true }).click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('6000');
+    await parts.getByRole('option', { name: /6000ZZ/ }).first().click();
+    await parts.getByRole('button', { name: 'Insert', exact: true }).click();
+    await page.getByRole('region', { name: /^Placing / }).getByRole('button', { name: 'Place', exact: true }).click();
+    await parts.getByRole('button', { name: 'Close standard parts' }).click();
+    await command(page, 'Mate');
+    const mate = page.getByRole('region', { name: 'New mate' });
+    await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Housing' });
+    await mate.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+    await expect(mate.getByRole('combobox', { name: 'Moving component' }).locator('option:checked')).toContainText('6000ZZ');
+    await mate.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
+    await mate.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
+    await mate.getByRole('button', { name: 'Create mate' }).click();
+    const mismatch = 'Housing has a 608 seat (8 × 22 × 7 mm) and is joined to a 6000ZZ bearing (10 × 26 × 8 mm).';
+    const selected = page.getByRole('region', { name: 'Selected mate' });
+    await expect(selected).toContainText(mismatch);
+    await selected.getByRole('button', { name: 'Review: make the Housing seat for the 6000 bearing' }).click();
+    const change = page.getByRole('article', { name: 'Make the Housing seat for the 6000 bearing' });
+    await change.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(selected).not.toContainText(mismatch);
+  } finally {
+    await stop();
+  }
+});

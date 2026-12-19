@@ -1,6 +1,7 @@
 /* What the open feature panel marks on the model: what has been chosen, and what it will make. */
 import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
 import type { KernelSolid } from '../kernel/types';
+import { bearingSeatSize } from '../library/bearingSeats';
 import { keySeat, ringSize } from '../library/shaftStandards';
 import type { AuthoringUnit } from '../types';
 import { typedLength } from '../units/typedLength';
@@ -112,6 +113,25 @@ export function featurePreview(draft: FeatureDraft, context: PreviewContext, hov
       loops = [helix, circle];
     }
     return { faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces], edges: [], loops };
+  }
+  if (draft.kind === 'bearing-seat') {
+    const size = bearingSeatSize(draft.designation);
+    if (draft.seat === 'bore') {
+      const face = draft.face && faceOf(solid, faceKey(draft.face));
+      const [u, v] = [draft.u, draft.v].map(value => typedLength(value, units));
+      return {
+        faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces],
+        edges: [],
+        circle: size && face?.normal && [u, v].every(Number.isFinite) ? { center: fromFaceUV([u, v], face.normal, face.center), normal: face.normal, radius: size.outerMm / 2 } : undefined,
+      };
+    }
+    const surface = draft.face && solid && roundSurfaces(solid, context.part).find(item => item.key === faceKey(draft.face!));
+    const at = typedLength(draft.at, units);
+    // Where the bearing will sit: its two faces round the shaft.
+    const frame = surface && shaftFrame(surface.cylinder, draft.fromFarEnd);
+    const loops = size && frame && at >= 0 ? [shaftCircle(frame, at), shaftCircle(frame, at + size.widthMm)] : undefined;
+    const shown = surface ? solid!.faces.filter(face => faceKey(surfaceRef(face.ref)) === surface.key).map(face => faceKey(face.ref)) : [];
+    return { faces: [...shown, ...hovered.faces], edges: [], loops };
   }
   if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
     const surface = draft.face && solid && roundSurfaces(solid, context.part).find(item => item.key === faceKey(draft.face!));

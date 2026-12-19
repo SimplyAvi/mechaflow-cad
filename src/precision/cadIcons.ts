@@ -104,6 +104,16 @@ export const RingGrooveIcon = createLucideIcon('cad-ring-groove', [
   ['path', { d: 'M3 8h10v3h3V8h5v8h-5v-3h-3v3H3Z', key: 'shaft' }],
 ]);
 
+/* A ball bearing face on: its two rings and the balls between them. */
+export const BearingSeatIcon = createLucideIcon('cad-bearing-seat', [
+  ['circle', { cx: '12', cy: '12', r: '10', key: 'outer' }],
+  ['circle', { cx: '12', cy: '12', r: '4', key: 'inner' }],
+  ['circle', { cx: '12', cy: '5', r: '1', key: 'top' }],
+  ['circle', { cx: '12', cy: '19', r: '1', key: 'bottom' }],
+  ['circle', { cx: '5', cy: '12', r: '1', key: 'left' }],
+  ['circle', { cx: '19', cy: '12', r: '1', key: 'right' }],
+]);
+
 /* A shaft with its axis. */
 export const ShaftIcon = createLucideIcon('cad-shaft', [
   ['path', { d: 'M5 8h14v8H5Z', key: 'shaft' }],

@@ -37,7 +37,7 @@ export interface KernelCylinder {
 }
 /** A stretch along an axis. */
 export interface Span { fromMm: number; toMm: number }
-/** A keyway or ring groove that was cut, with the round surface it is in. */
+/** A keyway, ring groove or bearing seat that was cut, with the round surface it is in. */
 export interface KernelSeat {
   featureId: string;
   diameterMm: number;
@@ -48,6 +48,8 @@ export interface KernelSeat {
   internal: boolean;
   /** A face of the finished solid to show it by: its floor, or the round face it is in where the floor is gone. */
   faceKey: string;
+  /** A bearing seat's shoulder: what stops the bearing, and for one in a bore how much material is behind it. */
+  shoulder?: { diameterMm: number; behindMm: number | null };
 }
 /** A corner of the solid, where three or more faces meet. */
 export interface KernelCorner { faces: FaceReference[]; index: number; point: Vec3 }

@@ -18,7 +18,7 @@ import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { add, extruded, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { libraryPartDocument } from './part';
-import { proposeHoleSize } from './holeFit';
+import { proposeFit } from './holeFit';
 import { sharedView } from './view';
 
 let kernel: OcctKernel;
@@ -61,7 +61,7 @@ const notes = (assembly: AssemblyDocument) => report(assembly).checks.filter(ite
 function takeOffer(assembly: AssemblyDocument, label: string): AssemblyDocument {
   const remedy = notes(assembly)[0].remedies!.find(item => item.label === label)!;
   if (remedy.action.kind !== 'hole-size') throw Error('Not a hole change.');
-  const proposed = proposeHoleSize(assembly, remedy.action.offer);
+  const proposed = proposeFit(assembly, remedy.action.offer);
   return acceptProposals(proposed, pendingProposals(proposed).map(item => item.id));
 }
 

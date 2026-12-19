@@ -730,7 +730,7 @@ def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as
 
 @pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"])
 def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_the_current_version(version: str) -> None:
-    """2.30 to 2.36 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone."""
+    """2.30 to 2.37 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone."""
     saved = load("modeled.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
@@ -755,6 +755,26 @@ def test_a_shaft_keeps_its_keyway_and_ring_groove() -> None:
     saved = load("shafted.mfpart.json")
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
+
+
+def test_a_part_keeps_its_bearing_journal_and_bearing_bore() -> None:
+    saved = load("seated.mfpart.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-seat-cases.json"), ids=lambda case: case["name"])
+def test_invalid_bearing_seats_are_rejected(case: dict[str, Any]) -> None:
+    broken = patched(load("seated.mfpart.json"), case["set"])
+    with pytest.raises(ValueError):
+        read_document(broken)
+
+
+def test_a_2_36_loft_opens_unchanged_as_the_current_version() -> None:
+    """2.37 adds only the bearing seat feature, so a 2.36 file changes its number alone."""
+    saved = load("lofted.mfpart.json")
+    opened = dump_document(read_document({**saved, "schema_version": "2.36"}))
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
 @pytest.mark.parametrize("case", load("invalid-shaft-cases.json"), ids=lambda case: case["name"])

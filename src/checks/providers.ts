@@ -13,6 +13,8 @@ import { keyName, keySeat, ringName } from '../library/shaftStandards';
 import { faceKey, unsplit } from '../kernel/references';
 import { holeSize } from '../library/holeSizes';
 import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, placeAgain, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
+import { BEARING_SEAT_SOURCE, judgeBearingSeat } from '../library/bearingSeatCheck';
+import { bearingSeatSize } from '../library/bearingSeats';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
@@ -502,6 +504,32 @@ const shaftLoads: CheckProvider = {
   },
 };
 
+/* A bearing seat against the loads stated on its bearing. A shaft shoulder too small for the bearing is
+ * reported anyway. */
+const bearingSeats: CheckProvider = {
+  id: 'bearing-seats',
+  run({ parts, units, rebuilt, safetyFactor }) {
+    return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
+      if (feature.kind !== 'bearing-seat') return [];
+      const size = bearingSeatSize(feature.standard.designation);
+      const seat = rebuilt(part)?.solid?.seats?.find(item => item.featureId === feature.id);
+      const base = {
+        id: `bearing-seats:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${feature.standard.designation} bearing`,
+        needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
+        show: { kind: 'face', partId: part.id, instanceId, faceKey: seat?.faceKey ?? faceKey(feature.face) } as const,
+        source: BEARING_SEAT_SOURCE,
+      };
+      if (!size || !seat) {
+        return feature.check?.radialN || feature.check?.axialN
+          ? [{ ...base, state: 'not-checked', why: `The ${feature.name.toLowerCase()} is not built, so its bearing is not judged.` }] : [];
+      }
+      const judged = judgeBearingSeat({ units, factor: safetyFactor.value, size, seat, check: feature.check, own: partYield(part) });
+      // A shoulder that is only too small was not judged against a factor.
+      return judged ? [{ ...base, ...judged, needs: judged.figures ? base.needs : [] }] : [];
+    }));
+  },
+};
+
 /* Every screwed joint against what it carries: each screw's tension and shear, and the material under its head,
  * washer and nut, at the project's required safety factor. Worked out from the design as it is, so it is never
  * older than the design. The material figures are a rough estimate and say so. */
@@ -683,4 +711,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, shaftLoads, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, shaftLoads, bearingSeats, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];

@@ -6,7 +6,8 @@
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
-import { isBoss, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PlaneBase, type PlanePoint, type RingGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
+import { isBoss, type BearingSeatFeature, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PlaneBase, type PlanePoint, type RingGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
+import { bearingProblem, bearingSeatSize, type BearingSeatSize } from '../library/bearingSeats';
 import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
 import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
@@ -228,7 +229,7 @@ function localMaterialSide(kernel: OcctKernel, edgeOn: ReturnType<typeof faceEdg
 }
 
 /** Where a hole's center is on its face: at its own position, or off the edges that hold it. */
-function holeCenter(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
+function holeCenter(kernel: OcctKernel, solid: Named, feature: { at: [number, number]; metadata: Record<string, unknown> }, normal: Vec3, face: ShapeHandle, what = 'hole'): [number, number] {
   const held = heldPositions(feature.metadata);
   if (!held.length) return feature.at;
   const table = edgeTable(kernel, solid), edgeOn = faceEdges(kernel, face);
@@ -237,11 +238,11 @@ function holeCenter(kernel: OcctKernel, solid: Named, feature: Extract<PartFeatu
     const inward = edge && localMaterialSide(kernel, edgeOn, edge.shape, normal);
     const [a, b] = edge ? kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex))) : [];
     if (!edge || !inward || Math.abs(distance(a, b) - edge.length) > 1e-4 * Math.max(1, edge.length)) {
-      throw new FeatureError('The straight edge this hole is dimensioned from is no longer on its face. Move the hole, or dimension it from another edge.');
+      throw new FeatureError(`The straight edge this ${what} is dimensioned from is no longer on its face. Move the ${what}, or dimension it from another edge.`);
     }
     return { start: toFaceUV(a, normal), toward: toFaceUV(inward, normal), distanceMm };
   }));
-  if (!center) throw new FeatureError('The two edges this hole is dimensioned from are now parallel, so they no longer set its position. Move the hole, then dimension it again.');
+  if (!center) throw new FeatureError(`The two edges this ${what} is dimensioned from are now parallel, so they no longer set its position. Move the ${what}, then dimension it again.`);
   return center;
 }
 
@@ -499,21 +500,108 @@ function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: 
 /** The tool of a hole with a counterbore or a countersink: one profile turned about the hole's axis, so
  * its bore is a single face called "wall", as a plain hole's is, and its seat is named apart. */
 function seatedTool(kernel: OcctKernel, featureId: string, center: Vec3, inward: Vec3, radiusMm: number, lengthMm: number, seat: SeatDims): Named {
-  const across = faceAxes(inward).u, outer = seat.diameterMm / 2, deep = seat.depthMm;
-  const at = ([out, down]: readonly [number, number]) => xyz(add(add(center, across, out), inward, down));
+  const outer = seat.diameterMm / 2, deep = seat.depthMm;
   const outline: [number, number][] = [[0, 0], [outer, 0], ...seat.kind === 'counterbore' ? [[outer, deep] as [number, number]] : [], [radiusMm, deep], [radiusMm, lengthMm], [0, lengthMm]];
-  const face = kernel.makeFace(kernel.makeWire(outline.map((from, i) => kernel.makeLineEdge(at(from), at(outline[(i + 1) % outline.length])))));
-  const shape = kernel.revolve(face, { point: xyz(center), direction: xyz(inward) }, Math.PI * 2);
-  const names = faces(kernel, shape).map((handle): FaceReference => {
-    const of = (name: string) => ({ featureId, face: name });
-    if (kernel.surfaceType(handle) === 'plane') {
-      const down = dot(add(tuple(kernel.getSurfaceCenterOfMass(handle)), center, -1), inward);
-      return of(Math.abs(down) < 1e-6 ? 'start' : Math.abs(down - lengthMm) < 1e-6 ? 'floor' : 'seat-floor');
-    }
-    const cylinder = cylinderOf(kernel, handle);
-    return of(cylinder && Math.abs(cylinder.radiusMm - radiusMm) < 1e-6 ? 'wall' : 'seat');
+  return turnedTool(kernel, featureId, center, inward, outline, {
+    flat: down => Math.abs(down) < 1e-6 ? 'start' : Math.abs(down - lengthMm) < 1e-6 ? 'floor' : 'seat-floor',
+    round: radius => radius !== undefined && Math.abs(radius - radiusMm) < 1e-6 ? 'wall' : 'seat',
   });
+}
+
+/** A profile of [radius, distance along] points turned about an axis, its faces named by where they lie. */
+function turnedTool(
+  kernel: OcctKernel, featureId: string, origin: Vec3, along: Vec3, outline: [number, number][],
+  name: { flat: (down: number) => string; round: (radiusMm: number | undefined) => string },
+): Named {
+  const across = faceAxes(along).u;
+  const at = ([out, down]: readonly [number, number]) => xyz(add(add(origin, across, out), along, down));
+  const face = kernel.makeFace(kernel.makeWire(outline.map((from, i) => kernel.makeLineEdge(at(from), at(outline[(i + 1) % outline.length])))));
+  const shape = kernel.revolve(face, { point: xyz(origin), direction: xyz(along) }, Math.PI * 2);
+  const names = faces(kernel, shape).map((handle): FaceReference => ({
+    featureId,
+    face: kernel.surfaceType(handle) === 'plane'
+      ? name.flat(dot(add(tuple(kernel.getSurfaceCenterOfMass(handle)), origin, -1), along))
+      : name.round(cylinderOf(kernel, handle)?.radiusMm),
+  }));
   return onlySolid(kernel, shape, names);
+}
+
+/* Bearing seats */
+
+/** A shoulder narrower than the shaft it stands on is this wide, clear of the bearing's face. */
+export const SHOULDER_COLLAR_MM = 1;
+/** An end of a shaft may be chamfered or rounded back this far and still be its end. */
+const END_TREATMENT_MM = 2.5;
+
+/** A bore the bearing drops into, flush with the face, on a shoulder with a bore through it. */
+function cutBoreSeat(kernel: OcctKernel, build: Build, solid: Named, feature: Extract<BearingSeatFeature, { seat: 'bore' }>, size: BearingSeatSize): Named {
+  const target = findFace(kernel, solid, feature.face);
+  if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('A bearing bore starts on a flat face. For a journal, pick a round shaft.');
+  const normal = planarNormal(kernel, target);
+  const at = holeCenter(kernel, solid, feature, normal, target, 'seat');
+  if (heldPositions(feature.metadata).length) build.holes[feature.id] = at;
+  const center = fromFaceUV(at, normal, tuple(kernel.getSurfaceCenterOfMass(target)));
+  const inward = add([0, 0, 0], normal, -1);
+  const bore = size.outerMm / 2, shoulder = size.housingShoulderMm / 2, deep = size.widthMm;
+  if (feature.depthMm !== undefined && feature.depthMm <= deep) throw new FeatureError(`The depth is no more than the bearing's ${deep} mm width, so there is no shoulder. Make it deeper, or through all.`);
+  const [low] = reach(kernel, solid.shape, normal);
+  const length = feature.depthMm ?? Math.max(deep, dot(center, normal) - low) + 1;
+  const tool = turnedTool(kernel, feature.id, center, inward, [[0, 0], [bore, 0], [bore, deep], [shoulder, deep], [shoulder, length], [0, length]], {
+    flat: down => Math.abs(down) < 1e-6 ? 'start' : Math.abs(down - deep) < 1e-6 ? 'shoulder' : 'floor',
+    round: radius => radius !== undefined && Math.abs(radius - bore) < 1e-6 ? 'bore' : 'wall',
+  });
+  const next = removeMaterial(kernel, solid, tool, feature.id, 'The seat misses the solid. Move its center onto the face.');
+  const made = faces(kernel, next.shape).map((face, i) => ({ face, name: next.names[i] })).filter(item => item.name.featureId === feature.id);
+  const behind = made.flatMap(item => unsplit(item.name.face) === 'wall' ? cylinderOf(kernel, item.face) ?? [] : []);
+  if (!behind.length || !made.some(item => unsplit(item.name.face) === 'shoulder')) {
+    throw new FeatureError(`Nothing is left to hold the bearing: the part is no thicker here than its ${deep} mm width, or a wider hole is already there. Use a thicker part or move the seat.`);
+  }
+  build.seats.push({
+    seat: { featureId: feature.id, diameterMm: size.outerMm, material: [{ fromMm: 0, toMm: deep }], internal: true,
+      shoulder: { diameterMm: size.housingShoulderMm, behindMm: mm(Math.max(...behind.map(item => item.toMm - item.fromMm))) } },
+    face: feature.face, floor: 'shoulder',
+  });
+  return next;
+}
+
+/** A journal turned on the end of a round shaft. Its step is the shoulder, and where the shaft is wider than
+ * the bearing's shield allows, a short collar of the shoulder's size stands between them. */
+function cutShaftSeat(kernel: OcctKernel, build: Build, solid: Named, feature: Extract<BearingSeatFeature, { seat: 'shaft' }>, size: BearingSeatSize): Named {
+  const pieces = roundPieces(kernel, solid, feature.face), cylinder = joinCylinders(pieces);
+  if (cylinder.internal) throw new FeatureError('A journal goes on a round shaft. For a bearing in a bore, pick the flat face it goes into.');
+  const radius = cylinder.radiusMm, diameterMm = radius * 2, journal = size.boreMm / 2;
+  if (diameterMm <= size.boreMm + 0.01) {
+    throw new FeatureError(`This shaft is ${mm(diameterMm)} mm, no thicker than the bearing's ${size.boreMm} mm bore, so there is no shoulder to stop it. Use a shaft of at least ${size.shaftShoulderMinMm} mm.`);
+  }
+  const frame = shaftFrame(cylinder, feature.fromFarEnd);
+  const shoulderAt = feature.atMm + size.widthMm;
+  const collared = diameterMm > size.shaftShoulderMaxMm + 0.01;
+  const stepAt = collared ? shoulderAt + SHOULDER_COLLAR_MM : shoulderAt;
+  if (stepAt > frame.lengthMm + 1e-6) throw new FeatureError(`The seat takes ${mm(stepAt)} mm of a surface that is ${mm(frame.lengthMm)} mm long. Use a longer shaft, or bring the bearing nearer the end.`);
+  // The bearing slides on from this end, so the shaft has to stop here: nothing wider beside it, and nothing
+  // further along but a chamfer or a rounded edge.
+  const occupied = (alongMm: number, outMm: number) => [0, 1, 2, 3].some(quarter => {
+    const angle = quarter * Math.PI / 2;
+    const [x, y, z] = shaftPoint(frame, alongMm, outMm * Math.sin(angle), outMm * Math.cos(angle));
+    return kernel.containsPoint(solid.shape, { x, y, z });
+  });
+  if (occupied(-0.05, radius + 0.05) || occupied(-END_TREATMENT_MM, journal / 2)) {
+    throw new FeatureError('The shaft goes on past this end, so the bearing cannot slide onto it. Start from the other end.');
+  }
+  const outer = radius + 0.1, from = -END_TREATMENT_MM - 0.5, collar = size.shaftShoulderMaxMm / 2;
+  const tool = turnedTool(kernel, feature.id, frame.start, frame.along, collared
+    ? [[journal, from], [outer, from], [outer, stepAt], [collar, stepAt], [collar, shoulderAt], [journal, shoulderAt]]
+    : [[journal, from], [outer, from], [outer, shoulderAt], [journal, shoulderAt]], {
+    flat: down => Math.abs(down - shoulderAt) < 1e-6 ? 'shoulder' : Math.abs(down - stepAt) < 1e-6 ? 'step' : 'start',
+    round: found => found !== undefined && Math.abs(found - journal) < 1e-6 ? 'journal' : found !== undefined && Math.abs(found - collar) < 1e-6 ? 'collar' : 'outer',
+  });
+  const next = removeMaterial(kernel, solid, tool, feature.id, 'The seat misses the solid.');
+  build.seats.push({
+    seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: [{ fromMm: feature.atMm, toMm: shoulderAt }], internal: false,
+      shoulder: { diameterMm: Math.min(mm(diameterMm), size.shaftShoulderMaxMm), behindMm: null } },
+    face: feature.face, floor: 'shoulder',
+  });
+  return next;
 }
 
 /* Lofts */
@@ -799,6 +887,11 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     return solid;
   }
   if (feature.kind === 'keyway') return cutKeyway(kernel, build, solid, feature);
+  if (feature.kind === 'bearing-seat') {
+    const size = bearingSeatSize(feature.standard.designation);
+    if (!size) throw new FeatureError(bearingProblem(feature.standard.designation));
+    return feature.seat === 'bore' ? cutBoreSeat(kernel, build, solid, feature, size) : cutShaftSeat(kernel, build, solid, feature, size);
+  }
   if (feature.kind === 'ring-groove') return cutGroove(kernel, build, solid, feature);
   if (feature.kind === 'pattern') {
     // A copied pattern brings what it copies, so a tool reached twice is used once.
@@ -949,7 +1042,7 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
   const base = part.features.find(isBoss);
   const sketch = base?.kind === 'extrude' ? part.features.find((feature): feature is SketchFeature => feature.id === base.sketchId) : undefined;
   const frame = sketch ? frames.get(planeKeyOf(sketch)) : undefined;
-  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' ? [feature.id] : []));
+  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' || feature.kind === 'bearing-seat' ? [feature.id] : []));
   return drawingGeometry(kernel, solid.shape, solid.names, frame ? extrusionNormal(frame.n) : null, cuts);
 }
 

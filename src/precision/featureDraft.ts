@@ -5,10 +5,11 @@ import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type {
-  EdgeReference, FaceReference, HoleStandard, KeyCheck, KeyForm, KeyStandard, KeySteel, KeywayFeature, LoftFeature, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint,
+  BearingSeatCheck, BearingSeatFeature, BearingTurns, EdgeReference, FaceReference, HoleStandard, KeyCheck, KeyForm, KeyStandard, KeySteel, KeywayFeature, LoftFeature, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint,
   RevolveFeature, RingCheck, RingGrooveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
 import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
+import { bearingSeatSize, bearingSeatSizes } from '../library/bearingSeats';
 import { bearingLengthMm, keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
 import { LOFT_PROFILES } from './documents';
 import type { PlaneFrame, Vec3 } from './model';
@@ -50,12 +51,17 @@ export type FeatureDraft = { id: string | null } & (
   | { kind: 'thread'; face: FaceReference | null; designation: string; full: boolean; length: string; fromFarEnd: boolean }
   | { kind: 'keyway'; face: FaceReference | null; bore: boolean; keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; length: string; at: string; fromFarEnd: boolean; angle: string; keyCheck: KeyCheck | null }
   | { kind: 'ring-groove'; face: FaceReference | null; at: string; fromFarEnd: boolean; ringCheck: RingCheck | null }
+  // A bore is placed on a flat face as a hole is; a journal is measured from an end of a shaft. The face picked says which.
+  | { kind: 'bearing-seat'; seat: 'bore' | 'shaft'; face: FaceReference | null; designation: string; rotating: BearingTurns; u: string; v: string; through: boolean; depth: string; held: HeldPosition[]; replaced: boolean; measuring: EdgeReference | null; at: string; fromFarEnd: boolean; seatCheck: BearingSeatCheck | null }
 );
+/** A draft placed at a point of a flat face, which edges can hold there: a hole, or a bearing's bore. */
+export type PlacedDraft = Extract<FeatureDraft, { kind: 'hole' | 'bearing-seat' }>;
+export const isPlacedDraft = (draft: FeatureDraft | null | undefined): draft is PlacedDraft => draft?.kind === 'hole' || (draft?.kind === 'bearing-seat' && draft.seat === 'bore');
 /** The fields a panel changes. */
 export type DraftPatch = Partial<
   Record<'through' | 'reversed' | 'second' | 'full' | 'fromFarEnd', boolean>
   & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation' | 'at', string>
-  & { keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; keyCheck: KeyCheck; ringCheck: RingCheck }
+  & { keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; keyCheck: KeyCheck; ringCheck: RingCheck; rotating: BearingTurns; seatCheck: BearingSeatCheck }
   & { sketchIds: string[]; standard: HoleStandard; check: ShearCheck; screw: ScrewReference; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
@@ -72,6 +78,7 @@ const verbs: Record<Exclude<DraftKind, 'pattern'>, Verbs> = {
   fastener: { title: 'Standard screw', create: 'Create screw', done: 'Screw made' },
   keyway: { title: 'Keyway', create: 'Cut keyway', done: 'Keyway cut' },
   'ring-groove': { title: 'Retaining ring groove', create: 'Cut groove', done: 'Groove cut' },
+  'bearing-seat': { title: 'Bearing seat', create: 'Cut seat', done: 'Seat cut' },
   linear: { title: 'Linear pattern', create: 'Create pattern', done: 'Pattern made' },
   circular: { title: 'Circular pattern', create: 'Create pattern', done: 'Pattern made' },
   mirror: { title: 'Mirror', create: 'Create mirror', done: 'Mirrored' },
@@ -97,6 +104,9 @@ export function earlier(part: PartDocument, featureId: string | null): PartFeatu
   const index = featureId ? part.features.findIndex(feature => feature.id === featureId) : -1;
   return index < 0 ? part.features : part.features.slice(0, index);
 }
+
+/** The bearing a new seat starts with: the one most often reached for. */
+const DEFAULT_BEARING = '608';
 
 export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFeature | undefined, units: AuthoringUnit, selected?: string): FeatureDraft {
   const id = feature?.id ?? null;
@@ -149,6 +159,16 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
     const groove = feature?.kind === 'ring-groove' ? feature : undefined;
     return { kind, id, face: groove?.face ?? null, at: groove ? text(groove.atMm) : '', fromFarEnd: groove?.fromFarEnd === true, ringCheck: groove?.check ?? null };
   }
+  if (kind === 'bearing-seat') {
+    const made = feature?.kind === 'bearing-seat' ? feature : undefined;
+    const bore = made?.seat === 'bore' ? made : undefined, shaft = made?.seat === 'shaft' ? made : undefined;
+    return {
+      kind, id, seat: made?.seat ?? 'bore', face: made?.face ?? null, designation: made?.standard.designation ?? DEFAULT_BEARING, rotating: made?.rotating ?? 'shaft',
+      u: text(bore?.at[0] ?? 0), v: text(bore?.at[1] ?? 0), through: bore?.depthMm === undefined, depth: text(bore?.depthMm ?? (bearingSeatSize(made?.standard.designation ?? DEFAULT_BEARING)?.widthMm ?? 7) + 3),
+      held: bore ? heldPositions(bore.metadata) : [], replaced: false, measuring: null,
+      at: text(shaft?.atMm ?? 0), fromFarEnd: shaft?.fromFarEnd === true, seatCheck: made?.check ?? null,
+    };
+  }
   const pattern = feature?.kind === 'pattern' ? feature : undefined;
   const layout = pattern?.layout;
   const linear = layout?.kind === 'linear' ? layout : undefined, circular = layout?.kind === 'circular' ? layout : undefined;
@@ -189,6 +209,11 @@ export const draftKeyLength = ({ length, keyStandard }: Pick<Extract<FeatureDraf
   standardLength(length, units, keyLengthsMm(keyStandard), original);
 export const draftGrooveAt = ({ at }: Pick<Extract<FeatureDraft, { kind: 'ring-groove' }>, 'at'>, units: AuthoringUnit, original?: number): number =>
   standardLength(at, units, ringMarginsMm, original);
+
+/** A feature's metadata with the edges that hold its position, or without any. */
+const positioned = (metadata: Record<string, unknown>, held: HeldPosition[]) => held.length
+  ? { ...metadata, holePosition: held.length === 1 ? held[0] : held }
+  : Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== 'holePosition'));
 
 /** The feature a complete draft describes. Throws what is still missing. */
 export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit, frames: ReadonlyMap<string, PlaneFrame>): AuthoredFeature {
@@ -236,9 +261,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => length(value, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    const metadata = draft.held.length
-      ? { ...base.metadata, holePosition: draft.held.length === 1 ? draft.held[0] : draft.held }
-      : Object.fromEntries(Object.entries(base.metadata).filter(([key]) => key !== 'holePosition'));
+    const metadata = positioned(base.metadata, draft.held);
     const diameterMm = within(draftDiameter(draft, units, held?.diameterMm), 'a diameter');
     // A diameter typed by hand is its own size, and names no screw.
     const standard = draft.standard && followsStandard(diameterMm, draft.standard)
@@ -296,6 +319,23 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const stated = check && (check.torqueNm > 0 || [check.keyStrengthMpa, check.strengthMpa, check.matingStrengthMpa].some(value => value !== undefined));
     const lengthMm = within(draftKeyLength(draft, units, (held as KeywayFeature | undefined)?.standard.lengthMm), 'a key length');
     return { ...placed, kind: 'keyway', ...(draft.bore ? { bore: true as const } : {}), angleDeg, standard: { component: 'key', standard: draft.keyStandard, form: draft.form, lengthMm, grade: draft.grade }, ...stated && { check } };
+  }
+  if (draft.kind === 'bearing-seat') {
+    if (!draft.face) throw Error('Click the flat face the bearing goes into, or the round shaft it goes onto.');
+    const held = existing?.kind === 'bearing-seat' ? existing as BearingSeatFeature : undefined;
+    const check = draft.seatCheck;
+    const stated = check && (check.radialN > 0 || check.axialN > 0 || check.strengthMpa !== undefined);
+    const common = { ...base, kind: 'bearing-seat' as const, face: draft.face, rotating: draft.rotating, standard: { component: 'bearing' as const, designation: draft.designation }, ...stated && { check } };
+    if (draft.seat === 'shaft') {
+      const atMm = finite(length(draft.at, held?.seat === 'shaft' ? held.atMm : undefined), 'how far the journal runs past the bearing');
+      if (atMm < 0) throw Error('Enter a length past the bearing of zero or more.');
+      // A journal is not placed by edges, so none that held it as a bore stay.
+      return { ...common, metadata: positioned(base.metadata, []), seat: 'shaft', atMm, ...(draft.fromFarEnd ? { fromFarEnd: true } : {}) };
+    }
+    const bore = held?.seat === 'bore' ? held : undefined;
+    const at = [draft.u, draft.v].map((value, i) => length(value, bore?.at[i])) as [number, number];
+    if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
+    return { ...common, metadata: positioned(base.metadata, draft.held), seat: 'bore', at, ...!draft.through && { depthMm: positive(draft.depth, 'a depth', bore?.depthMm) } };
   }
   if (!draft.sources.length) throw Error('Choose a cut, hole or pattern to copy.');
   const count = (value: string) => {
@@ -396,6 +436,22 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
       return { draft: { ...draft, face: ref, at: untouched && margin !== undefined ? lengthFieldText(margin, units) : draft.at } };
     }
     return { draft: withKeyLength({ ...draft, face: ref, bore: surface.cylinder.internal }, surface, units) };
+  }
+  if (draft.kind === 'bearing-seat') {
+    const maker = part.features.find(item => item.id === face.ref.featureId);
+    if (face.normal) {
+      const [u, v] = toFaceUV(point ?? face.center, face.normal).map(value => point ? Math.round(value) + 0 : value);
+      return { draft: { ...draft, seat: 'bore', face: face.ref, u: lengthFieldText(u, units), v: lengthFieldText(v, units), held: [], replaced: false, measuring: null } };
+    }
+    if (!face.cylinder || face.cylinder.internal) return { problem: 'Click the flat face a bore goes into, or a round shaft for a journal.' };
+    if (maker?.kind === 'bearing-seat' || maker?.kind === 'keyway' || maker?.kind === 'ring-groove') return { problem: 'Click the round surface of the shaft itself.' };
+    const diameterMm = face.cylinder.radiusMm * 2;
+    // A bearing that cannot sit on this shaft gives way to the largest that can, with a shoulder to spare.
+    const current = bearingSeatSize(draft.designation);
+    const fits = current && current.boreMm < diameterMm && current.shaftShoulderMinMm <= diameterMm + 0.01;
+    const designation = fits ? draft.designation
+      : [...bearingSeatSizes].reverse().find(size => size.boreMm < diameterMm && size.shaftShoulderMinMm <= diameterMm + 0.01)?.designation ?? draft.designation;
+    return { draft: { ...draft, seat: 'shaft', face: surfaceRef(face.ref), designation, held: [], replaced: false, measuring: null } };
   }
   if (draft.kind !== 'pattern') return { draft };
   if (draft.aim === 'around') {

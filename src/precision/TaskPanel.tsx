@@ -4,7 +4,7 @@ import { stateNames } from './SketchBrowser';
 import { analysisRefusal, studyFor, subjectOf } from './studies';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
-import type { HoleOffer } from '../library/holeFit';
+import type { FitOffer } from '../library/holeFit';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
@@ -213,7 +213,7 @@ function StudyAction({ modeling, documents, instanceId }: { modeling: Modeling; 
 export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
   modeling: Modeling; documents: Documents; onDone: () => void; onUsedBy?: (instanceId: string) => void;
   /** Put a matching hole size in the review queue. */
-  onResize: (offer: HoleOffer) => void;
+  onResize: (offer: FitOffer) => void;
 }) {
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   if (sketching) return <SketchPanel modeling={modeling} />;

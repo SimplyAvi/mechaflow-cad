@@ -80,7 +80,7 @@ The command bar holds New design, New part, New assembly, [New screw](standard-p
 
 With nothing open, commands that have nothing to act on are left out rather than greyed, as are tabs that would be empty. Otherwise a command that cannot run stays, and says why.
 
-The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Thread, Keyway, Ring groove, Datum plane, Fillet or Chamfer.
+The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Thread, Keyway, Ring groove, Bearing seat, Datum plane, Fillet or Chamfer.
 
 ### Planes, patterns and threads
 
@@ -93,6 +93,8 @@ The ribbon opens the tab for the next step: Sketch for an empty part or an open 
 **Thread** records a cosmetic thread on a hole or shaft: a standard size (ISO metric coarse and fine, UNC, UNF) and its length, full or measured from either end. The size a hole was drilled to be tapped for is offered first. The thread is drawn on the model and called out on the [2D drawing](drawings.md); the solid and its exports keep the drilled or turned diameter.
 
 **Keyway** and **Ring groove** cut a seat for a standard parallel key or retaining ring into a round shaft (or, for a keyway, a bore), sized by its diameter, and say whether it takes a stated load. See [shafts](shafts.md).
+
+**Bearing seat** cuts a bore with a shoulder in a flat face, or a journal on a shaft, sized and fitted for a standard ball bearing. See [bearing seats](bearing-seats.md).
 
 All of these stay in the feature tree: double-click to edit, and what is built on a feature must be removed before it.
 

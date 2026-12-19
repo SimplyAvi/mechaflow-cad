@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.36"
+DOCUMENT_SCHEMA_VERSION = "2.37"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -702,8 +702,61 @@ class RingGrooveFeature(DocumentModel):
     metadata: Metadata
 
 
+class BearingReference(DocumentModel):
+    """A standard deep groove ball bearing by the basic designation its shield and seal variants share."""
+
+    component: Literal["bearing"]
+    designation: Text
+
+
+class BearingSeatCheck(DocumentModel):
+    """The loads stated on a bearing seat."""
+
+    radial_n: float = Field(ge=0, le=1e9)
+    axial_n: float = Field(ge=0, le=1e9)
+    strength_mpa: Positive = Field(default=None)
+
+
+class BearingSeatFeature(DocumentModel):
+    """The seat a standard bearing sits in (2.37). ``rotating`` is the side that turns under the load, which
+    decides the fits. A ``bore`` with a shoulder is at ``at`` on a flat face, and the bore behind the
+    shoulder goes through, or to ``depth_mm``. A ``shaft`` journal runs ``at_mm`` past the bearing."""
+
+    # The schema says which fields go with which seat, as the validator below does.
+    model_config = ConfigDict(json_schema_extra={
+        "if": {"properties": {"seat": {"const": "bore"}}},
+        "then": {"required": ["at"], "properties": {"atMm": False, "fromFarEnd": False}},
+        "else": {"required": ["atMm"], "properties": {"at": False, "depthMm": False}},
+    })
+
+    id: Text
+    kind: Literal["bearing-seat"]
+    name: Text
+    face: FaceReference
+    seat: Literal["bore", "shaft"]
+    rotating: Literal["shaft", "housing"]
+    standard: BearingReference
+    at: Vec2 = Field(default=None)
+    depth_mm: Length = Field(default=None)
+    at_mm: float = Field(default=None, ge=0, le=_MAX_LENGTH_MM)
+    from_far_end: bool = Field(default=None)
+    check: BearingSeatCheck = Field(default=None)
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_placement(self) -> BearingSeatFeature:
+        given = self.model_fields_set
+        if self.seat == "bore":
+            if "at" not in given or given & {"at_mm", "from_far_end"}:
+                raise ValueError("a bore seat is placed by at, with an optional depth")
+        elif "at_mm" not in given or given & {"at", "depth_mm"}:
+            raise ValueError("a shaft seat is placed by at_mm from an end")
+        return self
+
+
 ModifierFeature = (
     CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature | KeywayFeature | RingGrooveFeature
+    | BearingSeatFeature
 )
 
 
@@ -1443,7 +1496,7 @@ def _feature_faces(feature: Any) -> list[FaceReference]:
     def of(base: Any) -> list[FaceReference]:
         return [base.face] if isinstance(base, FacePlaneBase) else []
 
-    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature):
+    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature | BearingSeatFeature):
         return [feature.face]
     if isinstance(feature, FilletFeature | ChamferFeature):
         return [face for edge in feature.edges for face in edge.faces]
@@ -2198,7 +2251,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.36"] = Field(alias="schema_version")
+    schema_version: Literal["2.37"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2328,8 +2381,8 @@ def upgrade_document(data: Any) -> Any:
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
-    stack primitive, 2.35 the keyway and ring groove features, and 2.36 the loft feature. Every change is
-    deterministic, so a part and the copy pinned inside an assembly stay identical.
+    stack primitive, 2.35 the keyway and ring groove features, 2.36 the loft feature and 2.37 the bearing seat
+    feature. Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

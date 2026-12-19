@@ -1,0 +1,147 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.37",
+  "document": {
+    "kind": "part",
+    "id": "bearing-spindle",
+    "definitionId": "bearing-spindle-definition",
+    "revision": 1,
+    "versionId": "bearing-spindle-v1",
+    "name": "Bearing spindle",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "plane-xy",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "plane-xz",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "plane-yz",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "outline",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "plane-yz",
+        "points": [
+          {
+            "id": "centre",
+            "uv": [
+              0,
+              0
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "round",
+            "kind": "circle",
+            "center": "centre",
+            "radius": 15
+          }
+        ],
+        "dimensions": [
+          {
+            "id": "across",
+            "kind": "diameter",
+            "entityId": "round",
+            "valueMm": 30
+          }
+        ],
+        "constraints": [
+          {
+            "id": "on-origin",
+            "kind": "coincident",
+            "refs": [
+              "centre",
+              "origin"
+            ]
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "id": "body",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "outline",
+        "depthMm": 60,
+        "metadata": {}
+      },
+      {
+        "id": "journal",
+        "kind": "bearing-seat",
+        "name": "Bearing seat",
+        "face": {
+          "featureId": "body",
+          "face": "side:round"
+        },
+        "seat": "shaft",
+        "rotating": "shaft",
+        "atMm": 2,
+        "fromFarEnd": true,
+        "standard": {
+          "component": "bearing",
+          "designation": "6000"
+        },
+        "check": {
+          "radialN": 400,
+          "axialN": 150
+        },
+        "metadata": {}
+      },
+      {
+        "id": "pocket",
+        "kind": "bearing-seat",
+        "name": "Bearing seat 2",
+        "face": {
+          "featureId": "body",
+          "face": "end"
+        },
+        "seat": "bore",
+        "rotating": "housing",
+        "at": [
+          0,
+          0
+        ],
+        "depthMm": 14,
+        "standard": {
+          "component": "bearing",
+          "designation": "608"
+        },
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "shaft-body",
+      "featureId": "body",
+      "color": "#8a9099"
+    },
+    "ports": [],
+    "material": {
+      "materialId": "mat-low-carbon-steel",
+      "name": "Low-carbon steel"
+    },
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

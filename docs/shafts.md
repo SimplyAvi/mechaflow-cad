@@ -47,4 +47,4 @@ An assembly's bill of materials lists one key for each keyway in a placed shaft,
 
 ## Not here
 
-Woodruff and tapered keys, splines, internal rings for bores (DIN 472), E-clips, and bearing seats, which have their own work.
+Woodruff and tapered keys, splines, internal rings for bores (DIN 472) and E-clips. A journal for a bearing is a [bearing seat](bearing-seats.md).

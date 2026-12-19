@@ -8,6 +8,7 @@ import type { SceneController } from './SceneController';
 import { pointUv } from './sketchGeometry';
 import { planePoint } from './SketchScene';
 import type { Modeling } from './useModeling';
+import { isPlacedDraft } from './featureDraft';
 
 /* Values entered on the model itself: a dimension beside its line, a size typed while
  * drawing, the depth of an extrusion and the size of a hole or blend. Each is held over
@@ -174,7 +175,13 @@ function DepthBox({ modeling, scene, onDone }: { modeling: Modeling; scene: Scen
   </>;
 }
 
-/** The size of the hole or blend being made, beside it on the model; a hole can also be moved. */
+/** Why the feature being placed cannot be built, beside where it is placed. */
+function HeldProblem({ scene, at, problem }: { scene: Scene; at: Vec3; problem: string }) {
+  const held = useHeld<HTMLDivElement>(scene, at, [22, -44]);
+  return <div ref={held} className="canvas-box is-chip" data-workspace-overlay="true"><p className="panel-problem" role="status">{problem}</p></div>;
+}
+
+/** The size of the hole or blend being made, beside it on the model; a hole and a bearing's bore can also be moved. */
 function SizeChip({ modeling, scene }: { modeling: Modeling; scene: Scene }) {
   const { editor, onModel, units, previewProblem } = modeling;
   const draft = editor.draft;
@@ -199,17 +206,24 @@ function SizeChip({ modeling, scene }: { modeling: Modeling; scene: Scene }) {
       if (to && offset) moveTo(Math.round(to[0] + offset[0]) + 0, Math.round(to[1] + offset[1]) + 0);
     },
     key => {
-      if (draft?.kind !== 'hole') return;
+      if (!isPlacedDraft(draft)) return;
       const [u, v] = [draft.u, draft.v].map(value => typedLength(value, units));
       moveTo(u + (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0), v + (key === 'ArrowUp' ? 1 : key === 'ArrowDown' ? -1 : 0));
     },
   );
-  if (!draft || (draft.kind !== 'hole' && draft.kind !== 'fillet' && draft.kind !== 'chamfer') || !at) return null;
+  if (!draft || (!isPlacedDraft(draft) && draft.kind !== 'fillet' && draft.kind !== 'chamfer') || !at) return null;
+  const moved = draft.kind === 'bearing-seat' ? 'bearing seat' : 'hole';
+  const mover = face && <div ref={handle} className="canvas-handle is-move" data-workspace-overlay="true" role="button" tabIndex={0}
+    aria-label={`Move ${moved}`} title={`Drag to move the ${moved}, or use the arrow keys`} {...drag} />;
+  // A bearing's bore is the bearing's size, so there is none to type.
+  if (draft.kind === 'bearing-seat') return <>
+    {mover}
+    {previewProblem && <HeldProblem scene={scene} at={at} problem={previewProblem} />}
+  </>;
   const key = draft.kind === 'hole' ? 'diameter' : 'size';
   const value = draft.kind === 'hole' ? draft.diameter : draft.size;
   return <>
-    {face && <div ref={handle} className="canvas-handle is-move" data-workspace-overlay="true" role="button" tabIndex={0}
-      aria-label="Move hole" title="Drag to move the hole, or use the arrow keys" {...drag} />}
+    {mover}
     <div ref={chip} className="canvas-box is-chip" data-workspace-overlay="true">
       <label><span aria-hidden="true">{draft.kind === 'hole' ? '⌀' : draft.kind === 'fillet' ? 'R' : 'C'}</span>
         <input form="feature-form" aria-label={`Size on the model (${units})`} inputMode="decimal" value={value} size={5} onChange={event => editor.change({ [key]: event.target.value })} />

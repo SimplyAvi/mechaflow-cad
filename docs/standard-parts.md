@@ -120,7 +120,7 @@ Every kind but self-tapping comes in inch sizes: socket head, button head and co
 
 **New screw** makes a standard screw or bolt as a part of its own, built from the same table, so it can be exported and inserted like any part. Its shape comes from its size alone: nothing is sketched on it, cut from it or added to it, and it has no 2D drawing because it is bought. Placed in an assembly it is listed under Buy and checked like a screw from the library. Its process is never asked for, and its weight is the library's, labelled *Published* or [*Estimated*](weights.md#basis).
 
-Shaft keys and retaining rings work the same way, a reference and a cited table, but are cut into the shaft instead of placed as parts: see [shafts](shafts.md).
+Shaft keys, retaining rings and bearing seats work the same way, a reference and a cited table, but are cut into the part instead of placed as parts: see [shafts](shafts.md) and [bearing seats](bearing-seats.md).
 
 ## Sizes of joined parts
 
@@ -133,7 +133,7 @@ A [mate](document-schema.md#mates) only lines two axes up. What it joins is also
 | Bearing in a bore | the bore is the bearing's outside diameter (from 0.05 mm under to 0.15 mm over) |
 | Shaft in a bearing | the shaft is the bearing's bore (from 0.1 mm under to 0.02 mm over) |
 
-When they do not suit, a plain **note** names the mismatch, such as "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt", in the message of the join, on the selected mate and as a **Note** row in [Checks](checks.md). Where a hole of your own part can be resized to match, a button puts that one change in the review queue. A note is not a failure: it counts nothing to fix and blocks nothing, because the designer may mean what they drew. Parts that a placed screw already joins are judged by the screw's own row instead. Pins, shafts and bearings are read from the round faces on the mate's axis; they are not yet standard parts of their own.
+When they do not suit, a plain **note** names the mismatch, such as "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt", in the message of the join, on the selected mate and as a **Note** row in [Checks](checks.md). Where a hole of your own part can be resized to match, a button puts that one change in the review queue. A note is not a failure: it counts nothing to fix and blocks nothing, because the designer may mean what they drew. Parts that a placed screw already joins are judged by the screw's own row instead. Pins and shafts are read from the round faces on the mate's axis; they are not yet standard parts of their own. A [bearing seat](bearing-seats.md#when-the-bearing-changes) is judged by the bearing it was made for, not by its diameters.
 
 ## Sizing a joint
 

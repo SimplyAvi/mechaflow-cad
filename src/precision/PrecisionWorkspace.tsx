@@ -5,7 +5,7 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
-import { proposeHoleSize, type HoleOffer } from '../library/holeFit';
+import { proposeFit, type FitOffer } from '../library/holeFit';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { proposeFastenerSizing } from '../library/sizing';
 import { choosePart, partsFitting, templateItemOf } from '../library/breakdown';
@@ -133,7 +133,7 @@ import { checkHarness, filletPath, routeLines } from './routing';
 import { cableRuns, connectorsOf } from './wiring';
 import { poseMatrix } from './mates';
 import { relationOf, type RelationView } from './relations';
-import { clickTarget } from './featureDraft';
+import { clickTarget, isPlacedDraft } from './featureDraft';
 import { clickHint } from './FeatureDraftFields';
 import './precision.css';
 import '../library/library.css';
@@ -255,7 +255,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     : modeling.choosingFace ? modeling.topology ? 'face' : null
       : modeling.connector.draft ? 'face'
         // A placed hole also takes an edge, to dimension its position from.
-        : drafted?.kind === 'hole' && drafted.face ? 'face-or-edge' : drafted ? clickTarget(drafted) : null;
+        : isPlacedDraft(drafted) && drafted.face ? 'face-or-edge' : drafted ? clickTarget(drafted) : null;
 
   const openDialog = useRef<HTMLDialogElement>(null);
   const designDialog = useRef<HTMLDialogElement>(null);
@@ -537,7 +537,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onSketchDragEnd = useEffectEvent(modeling.sketchDragEnd);
   const onPick = useEffectEvent((id: string | null, element?: string) => modeling.select(id ? { kind: 'solid', id, element } : null));
   const onPickEdge = useEffectEvent((edge: EdgeReference) => {
-    if (modeling.editor.draft?.kind === 'hole') modeling.measureHoleFrom(edge);
+    if (isPlacedDraft(modeling.editor.draft)) modeling.measureHoleFrom(edge);
     else modeling.editor.toggleEdge(edge, modeling.topology);
   });
   const onPickFace = useEffectEvent((ref: FaceReference, point: Vec3) => {
@@ -963,7 +963,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const proposeFasteners = () => queueStandard('Propose standard parts', document => proposeStandardParts(document, assembling.rebuilt));
   const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library, assembling.rebuilt));
-  const changeHole = (offer: HoleOffer) => queueStandard('Change hole size', document => proposeHoleSize(document, offer));
+  const changeHole = (offer: FitOffer) => queueStandard('seat' in offer ? 'Change bearing seat' : 'Change hole size', document => proposeFit(document, offer));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** Any design can be told what it has to meet, however it was started. */
@@ -1509,7 +1509,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           : modeling.tool === 'dimension' ? 'Click geometry, then where its value goes · Escape steps back · Drag to orbit'
             : `Click or drag to draw${modeling.canType ? ' · Type a size for an exact one' : ''} · Escape steps back · Alt-drag to orbit · Scroll to zoom`
         : picking === 'face' ? `${modeling.connector.draft || !modeling.editor.draft ? 'Click a flat face to place the connector' : clickHint(modeling.editor.draft)} · Drag to orbit`
-          : picking === 'face-or-edge' ? 'Click a face to move the hole, or an edge to dimension it from · Drag to orbit'
+          : picking === 'face-or-edge' ? `Click a face to move the ${modeling.editor.draft?.kind === 'bearing-seat' ? 'seat' : 'hole'}, or an edge to dimension it from · Drag to orbit`
           : picking === 'edge' ? `${modeling.editor.draft ? clickHint(modeling.editor.draft) : 'Click edges to add or remove them'} · Drag to orbit`
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face, hole or edge on the part it joins to' : 'Click a face, hole or edge on the part that moves'} · Escape cancels · Drag to orbit`

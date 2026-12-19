@@ -32,12 +32,13 @@ export const surfaceRef = (ref: FaceReference): FaceReference => ({ featureId: r
 export interface RoundSurface { key: string; ref: FaceReference; cylinder: KernelCylinder; pieces: KernelCylinder[]; face: KernelFace }
 
 /** Every round shaft and bore of the solid, once each, in the order of its faces. The walls of a keyway or
- * a groove are not offered. */
+ * a groove are not offered, nor is anything of a bearing seat but the journal, which can take a ring groove. */
 export function roundSurfaces(solid: KernelSolid, part: Pick<PartDocument, 'features'>): RoundSurface[] {
   const cuts = new Set(part.features.flatMap(feature => feature.kind === 'keyway' || feature.kind === 'ring-groove' ? [feature.id] : []));
+  const seats = new Set(part.features.flatMap(feature => feature.kind === 'bearing-seat' ? [feature.id] : []));
   const found = new Map<string, KernelFace[]>();
   for (const face of solid.faces) {
-    if (!face.cylinder || cuts.has(face.ref.featureId)) continue;
+    if (!face.cylinder || cuts.has(face.ref.featureId) || (seats.has(face.ref.featureId) && unsplit(face.ref.face) !== 'journal')) continue;
     const key = faceKey(surfaceRef(face.ref));
     found.set(key, [...found.get(key) ?? [], face]);
   }

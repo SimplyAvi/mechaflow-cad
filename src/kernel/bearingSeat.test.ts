@@ -1,0 +1,292 @@
+// @vitest-environment node
+/* Bearing seats against the real OpenCascade build: what they remove, their checks, the fit note on a
+ * joined bearing and the drawing callouts, worked by hand. */
+import { Matrix4 } from 'three';
+import { OcctKernel } from 'occt-wasm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import { runChecks } from '../checks/run';
+import { planDimensions } from '../drawing/dimensions';
+import { proposeFit } from '../library/holeFit';
+import { libraryPartDocument } from '../library/part';
+import { sharedView } from '../library/view';
+import { newAssembly, referenceTo, type AssemblyDocument, type BearingSeatFeature, type FaceReference, type PartDocument, type SketchFeature } from '../precision/documents';
+import { editDocument, openDocument, saveDocument } from '../precision/documentFile';
+import { draftOf, featureFrom, pickedFace, type FeatureDraft } from '../precision/featureDraft';
+import { addSnapMate } from '../precision/mates';
+import type { Vec3 } from '../precision/model';
+import { newShaftPart, putModifier, settleHoles } from '../precision/partAuthoring';
+import type { Rebuilt } from '../precision/partSolid';
+import { acceptProposals, pendingProposals } from '../precision/proposals';
+import { roundSurfaces } from '../precision/shaftSeat';
+import { add, extruded, geometryOf, topFace } from '../test/drawingParts';
+import { METRIC } from '../units/units';
+import { evaluatePart } from './evaluate';
+import { kernelPart, type KernelSolid } from './types';
+
+let kernel: OcctKernel;
+beforeAll(async () => { kernel = await OcctKernel.init(); });
+
+const evaluate = (part: PartDocument) => evaluatePart(kernel, kernelPart(part));
+function solidOf(part: PartDocument): KernelSolid {
+  const { solid, failure } = evaluate(part);
+  expect(failure).toBeNull();
+  return solid!;
+}
+const failureOf = (part: PartDocument) => evaluate(part).failure?.message;
+const removed = (before: PartDocument, after: PartDocument) => solidOf(before).volumeMm3 - solidOf(after).volumeMm3;
+
+type Bore = Extract<BearingSeatFeature, { seat: 'bore' }>;
+type Journal = Extract<BearingSeatFeature, { seat: 'shaft' }>;
+const reference = (designation: string) => ({ component: 'bearing' as const, designation });
+
+/** A 40 × 40 plate with a bearing bore through its middle. */
+const plate = (thicknessMm = 20) => extruded('Housing', { rectangle: [40, 40] }, thicknessMm);
+const bore = (part: PartDocument, designation = '608', values: Partial<Bore> = {}) => putModifier(part, {
+  id: 'pocket', kind: 'bearing-seat', name: 'Bearing seat 1', face: values.face ?? topFace(kernel, part), seat: 'bore', at: [20, 20], rotating: 'shaft',
+  standard: reference(designation), metadata: {}, ...values,
+});
+
+/** The round face of a shaft. */
+const surfaceOf = (part: PartDocument): FaceReference => roundSurfaces(solidOf(part), part)[0].ref;
+const journal = (part: PartDocument, designation = '608', values: Partial<Journal> = {}) => putModifier(part, {
+  id: values.id ?? 'journal', kind: 'bearing-seat', name: 'Bearing seat 1', face: values.face ?? surfaceOf(part), seat: 'shaft', atMm: 0, rotating: 'shaft',
+  standard: reference(designation), metadata: {}, ...values,
+});
+/** The 100 mm shaft along X, Ø20 as it comes. */
+const shaft = (diameterMm = 20) => editDocument(newShaftPart('Shaft'), draft => {
+  const sketch = draft.features[0] as SketchFeature;
+  sketch.entities = sketch.entities.map(entity => entity.kind === 'circle' ? { ...entity, radius: diameterMm / 2 } : entity);
+  sketch.dimensions = sketch.dimensions.map(item => item.kind === 'diameter' ? { ...item, valueMm: diameterMm } : item);
+});
+
+describe('a bore seat', () => {
+  it('cuts the bearing pocket flush with the face, on a shoulder with a bore through it', () => {
+    const blank = plate(), seated = bore(blank);
+    // Ø22 for the 7 mm width, then Ø20 through the other 13.
+    expect(removed(blank, seated)).toBeCloseTo(Math.PI * (11 ** 2 * 7 + 10 ** 2 * 13), 2);
+    const solid = solidOf(seated);
+    expect(solid.seats).toEqual([{
+      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, shoulder: { diameterMm: 20, behindMm: 13 }, faceKey: expect.any(String),
+    }]);
+    const shoulder = solid.faces.find(face => face.ref.featureId === 'pocket' && face.ref.face === 'shoulder')!;
+    expect(shoulder.center[2]).toBeCloseTo(13, 6);
+    expect(openDocument(saveDocument(seated)).document).toEqual(seated);
+  });
+
+  it('follows the bearing it names', () => {
+    const blank = plate();
+    expect(removed(blank, bore(blank, '6000'))).toBeCloseTo(Math.PI * (13 ** 2 * 8 + 12 ** 2 * 12), 2);
+    expect(removed(blank, bore(blank, '625'))).toBeCloseTo(Math.PI * (8 ** 2 * 5 + 7 ** 2 * 15), 2);
+  });
+
+  it('stops the bore behind the shoulder at a depth', () => {
+    const blank = plate(), blind = bore(blank, '608', { depthMm: 10 });
+    expect(removed(blank, blind)).toBeCloseTo(Math.PI * (11 ** 2 * 7 + 10 ** 2 * 3), 2);
+    expect(solidOf(blind).seats![0].shoulder).toEqual({ diameterMm: 20, behindMm: 3 });
+  });
+
+  it('says why a bore cannot be cut', () => {
+    expect(failureOf(bore(plate(7)))).toContain('no thicker here than its 7 mm width');
+    expect(failureOf(bore(plate(), '608', { depthMm: 7 }))).toContain('there is no shoulder');
+    expect(failureOf(bore(plate(), '999'))).toBe('No shoulder sizes are recorded for a 999 bearing. Choose 625, 608, 6000, 6200.');
+    const blank = plate(), drilled = add(blank, 'hole', { id: 'drill', face: topFace(kernel, blank), at: [8, 8], diameterMm: 6, depthMm: null });
+    expect(failureOf(bore(drilled, '608', { face: { featureId: 'drill', face: 'wall' } }))).toBe('A bearing bore starts on a flat face. For a journal, pick a round shaft.');
+  });
+
+  it('holds its distance from an edge as the plate changes', () => {
+    const blank = plate(), face = topFace(kernel, blank);
+    const edge = solidOf(blank).edges.find(item => item.ref && item.ref.faces.some(ref => ref.face === 'end') && Math.abs(item.midpoint[0]) < 1e-6)!.ref!;
+    const held = bore(blank, '608', { face, metadata: { holePosition: { edge, distanceMm: 14 } } });
+    const evaluation = evaluate(held);
+    expect(evaluation.failure).toBeNull();
+    const settled = settleHoles(held, evaluation.holes).features.at(-1) as Bore;
+    expect(Math.abs(settled.at[0])).toBeCloseTo(14, 6);
+  });
+});
+
+describe('a journal', () => {
+  it('turns the end of a shaft to the bore, with a collar where the shaft is wider than the shield allows', () => {
+    const blank = shaft(), seated = journal(blank);
+    // Ø8 for the 7 mm width, then Ø10.5 for 1 mm, both out of Ø20.
+    expect(removed(blank, seated)).toBeCloseTo(Math.PI * ((10 ** 2 - 4 ** 2) * 7 + (10 ** 2 - 5.25 ** 2)), 2);
+    const solid = solidOf(seated);
+    const face = (name: string) => solid.faces.find(item => item.ref.featureId === 'journal' && item.ref.face === name)!;
+    expect(face('journal').cylinder!.radiusMm).toBeCloseTo(4, 6);
+    expect(face('collar').cylinder!.radiusMm).toBeCloseTo(5.25, 6);
+    // From the end at x = 100: the bearing against x = 93, the step to the shaft at x = 92.
+    expect(face('shoulder').center[0]).toBeCloseTo(93, 6);
+    expect(face('step').center[0]).toBeCloseTo(92, 6);
+    expect(solid.seats![0]).toMatchObject({ diameterMm: 20, internal: false, material: [{ fromMm: 0, toMm: 7 }], shoulder: { diameterMm: 10.5, behindMm: null } });
+    expect(openDocument(saveDocument(seated)).document).toEqual(seated);
+  });
+
+  it('needs no collar on a shaft the shield clears, and runs past the bearing when asked', () => {
+    const blank = shaft(10);
+    expect(removed(blank, journal(blank))).toBeCloseTo(Math.PI * (5 ** 2 - 4 ** 2) * 7, 2);
+    expect(removed(blank, journal(blank, '608', { atMm: 3 }))).toBeCloseTo(Math.PI * (5 ** 2 - 4 ** 2) * 10, 2);
+    // From the other end: the bearing against x = 7.
+    const far = solidOf(journal(blank, '608', { fromFarEnd: true }));
+    expect(far.faces.find(item => item.ref.face === 'shoulder')!.center[0]).toBeCloseTo(7, 6);
+  });
+
+  it('keeps the journal and the shaft for a ring groove, and nothing else of the seat', () => {
+    const seated = journal(shaft(), '6000', { atMm: 4 });
+    const surfaces = roundSurfaces(solidOf(seated), seated);
+    expect(surfaces.map(item => item.cylinder.radiusMm * 2)).toEqual([expect.closeTo(20, 6), expect.closeTo(10, 6)]);
+    const ringed = putModifier(seated, {
+      id: 'groove', kind: 'ring-groove', name: 'Ring groove 1', face: surfaces[1].ref, atMm: 2, standard: { component: 'retaining-ring', standard: 'din471' }, metadata: {},
+    });
+    expect(failureOf(ringed)).toBeUndefined();
+  });
+
+  it('takes a chamfered shaft end as its end', () => {
+    const blank = shaft(10);
+    const rim = solidOf(blank).edges.filter(edge => edge.ref && edge.midpoint[0] > 99).map(edge => edge.ref);
+    const chamfered = add(blank, 'chamfer', { edges: rim, distanceMm: 0.5 });
+    expect(failureOf(journal(chamfered))).toBeUndefined();
+  });
+
+  it('says why a journal cannot be turned', () => {
+    expect(failureOf(journal(shaft(8)))).toContain('no thicker than the bearing\'s 8 mm bore');
+    expect(failureOf(journal(shaft(), '608', { atMm: 95 }))).toBe('The seat takes 103 mm of a surface that is 100 mm long. Use a longer shaft, or bring the bearing nearer the end.');
+    // The far end of a journal is the shoulder of the first seat, not an end a bearing can slide on from.
+    const first = journal(shaft(), '6000');
+    const step = roundSurfaces(solidOf(first), first).find(item => Math.abs(item.cylinder.radiusMm - 5) < 1e-6)!.ref;
+    expect(failureOf(journal(first, '625', { id: 'second', face: step, fromFarEnd: true }))).toBe('The shaft goes on past this end, so the bearing cannot slide onto it. Start from the other end.');
+  });
+});
+
+describe('the panel', () => {
+  const picked = (part: PartDocument, pick: (solid: KernelSolid) => KernelSolid['faces'][number]) => {
+    const solid = solidOf(part), result = pickedFace(draftOf('bearing-seat', part, undefined, 'mm'), part, solid, pick(solid), 'mm');
+    return 'draft' in result ? featureFrom(result.draft as FeatureDraft, part, 'mm', new Map()) : result;
+  };
+
+  it('makes a bore of a flat face and a journal of a shaft', () => {
+    expect(picked(plate(), solid => solid.faces.find(face => face.normal?.[2] === 1)!)).toMatchObject({ kind: 'bearing-seat', seat: 'bore', standard: { designation: '608' }, rotating: 'shaft' });
+    const made = picked(shaft(), solid => solid.faces.find(face => face.cylinder)!);
+    expect(made).toMatchObject({ kind: 'bearing-seat', seat: 'shaft', atMm: 0, standard: { designation: '608' } });
+    expect(made).not.toHaveProperty('check');
+    expect(made).not.toHaveProperty('at');
+  });
+
+  it('starts a shaft too thin for the bearing with the largest that sits on it', () => {
+    expect(picked(shaft(9), solid => solid.faces.find(face => face.cylinder)!)).toMatchObject({ standard: { designation: '625' } });
+  });
+
+  it('lets go of the edges that held a bore when the seat moves to a shaft', () => {
+    const shafted = shaft();
+    const edge = solidOf(plate()).edges.find(item => item.ref)!.ref!;
+    const part = bore(shafted, '608', { face: { featureId: shafted.features[1].id, face: 'end' }, metadata: { holePosition: { edge, distanceMm: 14 }, note: 'kept' } });
+    const made = featureFrom({ ...draftOf('bearing-seat', part, part.features.at(-1) as BearingSeatFeature, 'mm'), seat: 'shaft', face: surfaceOf(shafted) } as FeatureDraft, part, 'mm', new Map());
+    expect(made.metadata).toEqual({ note: 'kept' });
+  });
+
+  it('asks for a face before it can be made', () => {
+    expect(() => featureFrom(draftOf('bearing-seat', plate(), undefined, 'mm'), plate(), 'mm', new Map())).toThrow('Click the flat face');
+  });
+});
+
+const checked = (part: PartDocument) => runChecks({
+  document: part, units: METRIC, library: sharedView, rebuilt: item => ({ solid: evaluate(item).solid!, revision: 'one' }),
+  safetyFactor: { value: 1, basis: 'set' }, stated: new Map(), facesOf: () => ({ faces: [], solid: null, known: { building: true } }),
+  solvedRun: () => undefined, parts: [{ part, instanceId: null }], partChecks: new Map(), unchosen: 0,
+}).checks.filter(check => check.id.startsWith('bearing-seats:'));
+
+describe('the load check', () => {
+  const check = (axialN: number) => ({ radialN: 500, axialN, strengthMpa: 100 });
+
+  it('judges the bearing, its seat and its shoulder', () => {
+    const [entry] = checked(bore(plate(), '608', { check: check(200) }));
+    expect(entry.state).toBe('pass');
+    expect(entry.why).toContain('bearing axial load takes');
+    expect(entry.caution).toContain('one way only');
+    const shares = [
+      // 608: static rating 1370 N, a quarter of it axially for an 8 mm bore.
+      500 / 1370, 200 / (0.25 * 1370),
+      // 22 × 7 mm of seat, a Ø21.4 to Ø20 shoulder, and 13 mm of material behind it, at 100 MPa.
+      500 / (22 * 7 * 100), 200 / (Math.PI / 4 * (21.4 ** 2 - 20 ** 2) * 100), 200 / (Math.PI * 22 * 13 * 0.577 * 100),
+    ];
+    expect(entry.figures!.rows.map(row => row.name)).toEqual(['Bearing static load', 'Bearing axial load', 'Seat pressure', 'Shoulder pressure', 'Shoulder shear']);
+    entry.figures!.rows.forEach((row, i) => expect(row.share).toBeCloseTo(shares[i], 9));
+  });
+
+  it('judges a journal by its own seat and shoulder', () => {
+    const [entry] = checked(journal(shaft(), '608', { check: check(200) }));
+    expect(entry.figures!.rows.map(row => row.name)).toEqual(['Bearing static load', 'Bearing axial load', 'Seat pressure', 'Shoulder pressure']);
+    expect(entry.figures!.rows[2].share).toBeCloseTo(500 / (8 * 7 * 100), 9);
+    expect(entry.figures!.rows[3].share).toBeCloseTo(200 / (Math.PI / 4 * (10.5 ** 2 - 8.6 ** 2) * 100), 9);
+  });
+
+  it('fails past the bearing\'s axial limit', () => {
+    expect(checked(bore(plate(), '608', { check: check(400) }))[0]).toMatchObject({ state: 'fail', why: expect.stringContaining('bearing axial load'), fix: expect.any(String) });
+  });
+
+  it('says nothing without a load, but fails a shoulder too small to hold the inner ring', () => {
+    expect(checked(bore(plate()))).toEqual([]);
+    expect(checked(journal(shaft(10)))).toEqual([]);
+    expect(checked(journal(shaft(9.5)))[0]).toMatchObject({ state: 'fail', why: 'The shaft leaves a 9.5 mm shoulder: a 608 needs at least 10 mm to bear on its inner ring.' });
+  });
+
+  it('does not judge the part without a strength', () => {
+    expect(checked(bore(plate(), '608', { check: { radialN: 500, axialN: 0 } }))[0]).toMatchObject({ state: 'not-checked' });
+  });
+});
+
+const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
+const rebuilt: Rebuilt = part => {
+  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
+  const { solid } = solids.get(part)!;
+  return solid ? { solid, revision: part.versionId } : null;
+};
+
+/** A part with a library bearing set on its axis and mated there. */
+function bearingOn(under: PartDocument, itemId: string, at: Vec3): AssemblyDocument {
+  const over = libraryPartDocument(itemId);
+  const place = (part: PartDocument, id: string, positionMm: Vec3, grounded: boolean) =>
+    ({ id, name: part.name, reference: referenceTo(part), positionMm, rotationRad: [0, 0, 0] as Vec3, grounded, metadata: {} });
+  const assembly: AssemblyDocument = { ...newAssembly('Joined'), parts: [under, over], instances: [place(under, 'under', [0, 0, 0], true), place(over, 'over', at, false)] };
+  return addSnapMate(assembly, { baseId: 'under', movingId: 'over', kind: 'cylindrical', transform: new Matrix4(), frame: new Matrix4().setPosition(...at) }).assembly;
+}
+const notes = (assembly: AssemblyDocument) => runChecks({
+  document: assembly, units: METRIC, library: sharedView, rebuilt, safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(assembly, null),
+  facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts: [], partChecks: new Map(), unchosen: 0,
+}).checks.filter(item => item.id.startsWith('hole-fit:'));
+
+describe('a bearing joined to a seat', () => {
+  it('says nothing where the seat was made for it', () => {
+    expect(notes(bearingOn(bore(plate()), 'bearing-608zz', [20, 20, 13]))).toEqual([]);
+  });
+
+  it('offers to make the seat for the bearing that is there, and the seat follows', () => {
+    const assembly = bearingOn(bore(plate()), 'bearing-6000zz', [20, 20, 12]);
+    const [note] = notes(assembly);
+    expect(note.why).toBe('Housing has a 608 seat (8 × 22 × 7 mm) and is joined to a 6000ZZ bearing (10 × 26 × 8 mm).');
+    const [remedy] = note.remedies!;
+    expect(remedy.label).toBe('Review: make the Housing seat for the 6000 bearing');
+    if (remedy.action.kind !== 'hole-size') throw Error('Not a seat change.');
+    const proposed = proposeFit(assembly, remedy.action.offer);
+    const changed = acceptProposals(proposed, pendingProposals(proposed).map(item => item.id));
+    const housing = changed.parts.find(part => part.name === 'Housing')!;
+    expect(housing.features.at(-1)).toMatchObject({ standard: { designation: '6000' } });
+    expect(notes(changed)).toEqual([]);
+  });
+});
+
+describe('the drawing', () => {
+  const callouts = (part: PartDocument) => planDimensions({ geometry: geometryOf(kernel, part), features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+
+  it('calls out a bore with its fit, depth and bearing, and the bore behind it', () => {
+    const plan = callouts(bore(plate()));
+    expect(plan.callouts.map(item => item.text).sort()).toEqual(['Ø20 THRU', 'Ø22 H7 × 7 DEEP, 608 SEAT']);
+    expect(plan.findings).toEqual([]);
+    expect(callouts(bore(plate(), '608', { rotating: 'housing', depthMm: 12 })).callouts.map(item => item.text).sort()).toEqual(['Ø20 × 12 DEEP', 'Ø22 M7 × 7 DEEP, 608 SEAT']);
+  });
+
+  it('calls out a journal with its fit and bearing, and locates its shoulder', () => {
+    const plan = callouts(journal(shaft()));
+    expect(plan.callouts.map(item => item.text).sort()).toEqual(['Ø10.5', 'Ø20', 'Ø8 js5, 608 SEAT']);
+    expect(plan.dimensions.map(item => item.label).sort()).toEqual(expect.arrayContaining(['100', '92', '93']));
+  });
+});
