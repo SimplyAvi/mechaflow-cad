@@ -17,6 +17,7 @@ import { jointLoads, setGearRatio, type JointLoad } from './loads';
 import type { LayoutView, LayoutViewLabel } from './LayoutScene';
 import { mountOn } from './mounts';
 import { followParts, turnIntoPart } from './parts';
+import { addStarter, freeSpot, starterLayouts } from './starter';
 
 const NO_POINTS: string[] = [];
 
@@ -47,6 +48,9 @@ interface Host {
   onTool: () => void;
 }
 
+/** A starter layout on its way into the drawing: `drag` ends when the button is let go, `add` with a click or Enter. */
+export interface Carried { templateId: string; name: string; atMm: Vec3; via: 'drag' | 'add'; owner: string }
+
 /** A torque as a label says it. */
 export const torqueLabel = (units: Units, nm: number): string =>
   nm > 0 && nm < 0.01 ? `under ${units.fixed('torque', 0.01, { digits: 2 })}` : units.fixed('torque', nm, { digits: 3 });
@@ -68,6 +72,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   };
   const [hover, setHover] = useState<{ pointId: string | null; atMm: Vec3 } | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [carried, setCarried] = useState<Carried | null>(null);
   // What is half drawn belongs to the document it was drawn in, and to the open panel.
   const [owner, setOwner] = useState(id);
   if (owner !== id || (!open && tool !== 'select')) {
@@ -138,6 +143,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   });
   const stopDrawing = () => { setFrom(null); setVia([]); setHover(null); };
   const chooseTool = (next: LayoutTool) => {
+    cancelStarter();
     stopDrawing();
     onTool();
     setTool(next);
@@ -204,6 +210,45 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
     setSelected(null);
   };
 
+  /* A starter is shown where it would land, with its torques, and recorded only when it is put down. */
+  const carrying = carried && carried.owner === id ? carried : null;
+  const show = (next: Carried) => {
+    if (!assembly) return;
+    setCarried(next);
+    try {
+      preview(addStarter(assembly, next.templateId, next.atMm).assembly);
+    } catch {
+      // A spot the drawing cannot take leaves the last one showing.
+    }
+  };
+  function cancelStarter() {
+    if (!carried) return;
+    setCarried(null);
+    preview(null);
+  }
+  const carryStarter = (templateId: string, via: Carried['via']) => {
+    const starter = starterLayouts.find(item => item.templateId === templateId);
+    if (!assembly || !starter) return;
+    stopDrawing();
+    onTool();
+    setTool('select');
+    setSelected(null);
+    setHidden(false);
+    show({ templateId, name: starter.name, atMm: freeSpot(assembly, starter), via, owner: assembly.id });
+  };
+  const putStarter = (atMm?: Vec3) => {
+    if (!carrying || !assembly) return;
+    const at = atMm ?? carrying.atMm;
+    setCarried(null);
+    preview(null);
+    change(current => addStarter(current, carrying.templateId, at).assembly, 'Add starter layout',
+      `Added the ${carrying.name.toLowerCase()} starter. Drag its points to reshape it; add, rename or delete anything.`);
+  };
+  const restingSpot = (): Vec3 | null => {
+    const starter = carrying && starterLayouts.find(item => item.templateId === carrying.templateId);
+    return assembly && starter ? freeSpot(assembly, starter) : null;
+  };
+
   /** Mount a library motor on a joint, in place of the one there. */
   const mountMotor = (pointId: string, itemId: string, name: string, gearRatio = 1) => change(current => {
     const added = insertItem(current, itemId);
@@ -233,10 +278,15 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   useEffect(() => {
     try { followNow(); } catch { /* A part that cannot be followed keeps the copy it is placed as. */ }
   }, [assembly]);
+  // A starter in hand is put away with its panel or its document.
+  const leaveStarter = useEffectEvent(() => { if (carried && (!open || carried.owner !== id)) cancelStarter(); });
+  useEffect(() => {
+    leaveStarter();
+  }, [open, id]);
 
   return {
     layout, loads, safetyFactor, view, tool, selected, hidden, from, via,
-    drawing: tool !== 'select',
+    drawing: tool !== 'select' && !carrying,
     /** The point a new one takes its depth from. */
     through: ((): Vec3 | null => {
       if (!layout) return null;
@@ -255,6 +305,13 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
     remove,
     mountMotor,
     turnInto,
+    carried: carrying,
+    carryStarter,
+    aimStarter: (atMm: Vec3) => { if (carrying && atMm.some((value, i) => value !== carrying.atMm[i])) show({ ...carrying, atMm }); },
+    putStarter,
+    /** Put it at its resting spot: the origin, or clear of what is drawn. */
+    restStarter: () => { const at = restingSpot(); if (at) putStarter(at); },
+    cancelStarter,
     /** Escape ends what is being drawn, then puts the tool down, then clears the selection. Returns whether it did anything. */
     escape(): boolean {
       if (from || via.length) stopDrawing();

@@ -14,6 +14,7 @@ import { Figure, Name, Selected } from './fields';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
 import { leftOutOf, setGearRatio, type JointLoad } from './loads';
 import { bodyOf } from './mounts';
+import { STARTER_DRAG, starterLayouts } from './starter';
 import { jointFigure, toolHints, torqueLabel, type LayoutSession, type LayoutTool } from './useLayout';
 import './layout.css';
 
@@ -34,9 +35,13 @@ interface Props {
   onClose: () => void;
   onBrowseMotors: () => void;
   onOpenPart: (standInId: string) => void;
+  /** A starter is picked up to be dragged into the view, or let go. */
+  onDragStarter: (templateId: string | null) => void;
+  /** A starter is taken in hand to be put down by click or key. */
+  onAddStarter: (templateId: string) => void;
 }
 
-export function LayoutPanel({ session, assembly, units, locked, onClose, onBrowseMotors, onOpenPart }: Props) {
+export function LayoutPanel({ session, assembly, units, locked, onClose, onBrowseMotors, onOpenPart, onDragStarter, onAddStarter }: Props) {
   const { layout, loads, tool, selected, change } = session;
   if (!layout) return null;
   const point = selected ? pointOf(layout, selected) : undefined;
@@ -173,6 +178,23 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
           </li>)}
         </ul>
       </section>}
+
+      <section aria-label="Starter layouts">
+        <h3>Starters</h3>
+        <p className="layout-note">A machine already drawn, to change as you like. Drag one into the view, or choose Add and click where it goes.</p>
+        <ul className="layout-list">
+          {starterLayouts.map(starter => <li key={starter.templateId} className="layout-starter" draggable={!locked}
+            onDragStart={event => {
+              event.dataTransfer.setData(STARTER_DRAG, starter.templateId);
+              event.dataTransfer.effectAllowed = 'copy';
+              onDragStarter(starter.templateId);
+            }}
+            onDragEnd={() => onDragStarter(null)}>
+            <div><strong>{starter.name}</strong><span>{starter.hint}</span></div>
+            <button type="button" disabled={locked} aria-label={`Add the ${starter.name} starter`} onClick={() => onAddStarter(starter.templateId)}>Add</button>
+          </li>)}
+        </ul>
+      </section>
     </div>
   </aside>;
 }

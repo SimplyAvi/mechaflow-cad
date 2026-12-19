@@ -121,6 +121,8 @@ import { sizeText, useModeling } from './useModeling';
 import { PlacementBar } from './PlacementBar';
 import { bodyOf } from '../layout/mounts';
 import { LayoutPanel } from '../layout/LayoutPanel';
+import { STARTER_DRAG, starterFrame, starterLayouts } from '../layout/starter';
+import { StarterBar } from '../layout/StarterBar';
 import { chipText, MeasurePanel } from '../measure/MeasurePanel';
 import { newReference, withReference } from '../measure/reference';
 import { ShareDialog, type ShareQuestion } from '../measure/ShareDialog';
@@ -592,6 +594,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const onPlaceDrop = useEffectEvent(dropAt);
   const onLayoutClick = useEffectEvent((hit: Parameters<typeof drawing.click>[0]) => drawing.click(hit));
   const onLayoutHover = useEffectEvent((hit: Parameters<typeof drawing.hover>[0]) => drawing.hover(hit));
+  const onFloorAim = useEffectEvent((at: Vec3) => drawing.aimStarter(at));
+  const onFloorPick = useEffectEvent((at: Vec3) => drawing.putStarter(at));
   const onLayoutDrag = useEffectEvent((pointId: string, atMm: Vec3) => drawing.drag(pointId, atMm));
   const onLayoutDragEnd = useEffectEvent((commit: boolean) => drawing.dragEnd(commit));
   const onPin = useEffectEvent((found: { instanceId: string; at: Vec3; normal: Vec3 }) => {
@@ -626,6 +630,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: (commit, at) => onDragEnd(commit, at),
         onHover: id => onHover(id), onMatePick: (target, at) => onMatePick(target, at), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
         onPlaceAim: aim => onPlaceAim(aim), onPlaceDrop: aim => onPlaceDrop(aim),
+        onFloorAim: at => onFloorAim(at), onFloorPick: at => onFloorPick(at),
         onLayoutClick: hit => onLayoutClick(hit), onLayoutHover: hit => onLayoutHover(hit), onLayoutDrag: (id, at) => onLayoutDrag(id, at), onLayoutDragEnd: commit => onLayoutDragEnd(commit),
       });
     } catch {
@@ -825,11 +830,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (toSketch && modeling.part?.id === toSketch) sketchNewPart();
   }, [toSketch, modeling.part?.id]);
 
-  const startDesign = (brief: DesignBrief) => {
+  const startDesign = (brief: DesignBrief, options?: { drawn?: boolean }) => {
     designDialog.current?.close();
-    documents.startDesign(brief);
+    const documentId = documents.startDesign(brief, options);
     setStatement('');
     setTreeOpen(roomForTree());
+    return documentId;
   };
   const [charterAsked, setCharterAsked] = useState(false);
   const reviewCharter = () => {
@@ -843,7 +849,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onSketch={() => { designDialog.current?.close(); setToSketch(documents.create('part')); }}
     onLayout={() => { designDialog.current?.close(); setLayoutId(documents.create('assembly')); focusViewport(); }}
     onMeasure={() => { designDialog.current?.close(); startMeasuring(); }}
-    onStarter={starter => { startDesign(starterBrief(starter.domain.id, starter.kind.id, intentDefaults(charter))); focusViewport(); }}
+    onStarter={starter => {
+      const brief = starterBrief(starter.domain.id, starter.kind.id, intentDefaults(charter));
+      const documentId = startDesign(brief, { drawn: true });
+      if (documentId && starterLayouts.some(item => item.templateId === brief.templateId)) setStartedWith({ documentId, templateId: brief.templateId! });
+      focusViewport();
+    }}
     suggested={new Set(charter?.suggestions.flatMap(item => item.field === 'template' && item.status !== 'rejected' ? [item.value] : []))} />;
 
   const [sharing, setSharing] = useState<ShareQuestion | null>(null);
@@ -935,12 +946,41 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setReceiving(null);
     if (carried?.via === 'drag') placement.abandon();
   };
+  /** The starter layout being dragged toward the view from the Layout panel. */
+  const draggedStarter = useRef<string | null>(null);
+  const [startedWith, setStartedWith] = useState<{ documentId: string; templateId: string } | null>(null);
+  const dragStarter = (templateId: string | null) => {
+    draggedStarter.current = templateId;
+    if (!templateId && drawing.carried?.via === 'drag') drawing.cancelStarter();
+  };
+  const takesStarter = (event: DragEvent) => !sketching && draggedStarter.current !== null && event.dataTransfer.types.includes(STARTER_DRAG);
+  /** Show a starter whole, from the front, when nothing else is drawn to keep in view. */
+  const frameStarter = (templateId: string) => {
+    const frame = assembling.shown && !assembling.shown.layout?.points.length ? starterFrame(assembling.shown, templateId) : null;
+    if (!frame) return;
+    scene.current?.setView('front');
+    scene.current?.showArea(frame.center, frame.heightMm);
+  };
+  const addStarterLayout = (templateId: string) => {
+    if (!roomForTree()) setTreeOpen(false);
+    frameStarter(templateId);
+    drawing.carryStarter(templateId, 'add');
+    focusViewport();
+  };
   const dragPart = (source: PlaceSource | null) => {
     dragged.current = source;
     if (!source) stopReceiving();
   };
   const takes = (event: DragEvent) => !sketching && dragged.current !== null && event.dataTransfer.types.includes(PART_DRAG);
   const dragOver = (event: DragEvent) => {
+    if (takesStarter(event)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      const at = scene.current?.floorAt(event.clientX, event.clientY);
+      if (drawing.carried?.via !== 'drag') drawing.carryStarter(draggedStarter.current!, 'drag');
+      else if (at) drawing.aimStarter(at);
+      return;
+    }
     if (!takes(event)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
@@ -950,9 +990,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     else scene.current?.aimClient(event.clientX, event.clientY, !event.altKey);
   };
   const dragLeave = (event: DragEvent) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stopReceiving();
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    if (drawing.carried?.via === 'drag') drawing.cancelStarter();
+    stopReceiving();
   };
   const drop = (event: DragEvent) => {
+    if (takesStarter(event)) {
+      event.preventDefault();
+      draggedStarter.current = null;
+      // It lands where it was let go.
+      if (drawing.carried) drawing.putStarter(scene.current?.floorAt(event.clientX, event.clientY) ?? undefined);
+      focusViewport();
+      return;
+    }
     if (!takes(event)) return;
     event.preventDefault();
     const source = dragged.current!;
@@ -977,7 +1027,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   /** The keys of a part in hand, taken before anything else would read them. */
   const onPlacingKey = useEffectEvent((event: KeyboardEvent) => {
-    if (carried?.via !== 'insert' || covered || window.document.querySelector('dialog[open]')) return;
+    if (covered || window.document.querySelector('dialog[open]')) return;
+    if (drawing.carried?.via === 'add') { onStarterKey(event, drawing.carried.atMm); return; }
+    if (carried?.via !== 'insert') return;
     const target = event.target as HTMLElement;
     const inView = target === canvas.current || target === window.document.body;
     const inBar = Boolean(target.closest?.('.placement-bar'));
@@ -998,6 +1050,22 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (nudges[event.key]) run(() => placement.nudge(nudges[event.key]));
     else if (event.key === 'Enter') run(() => placement.drop());
   });
+  /** The keys of a starter in hand: arrows move it over the floor, Enter puts it down, Escape lets it go. */
+  function onStarterKey(event: KeyboardEvent, atMm: Vec3) {
+    const target = event.target as HTMLElement;
+    const inView = target === canvas.current || target === window.document.body;
+    const inBar = Boolean(target.closest?.('.placement-bar'));
+    const run = (step: () => void) => { event.preventDefault(); event.stopPropagation(); step(); };
+    if (event.ctrlKey || event.metaKey || event.altKey || isTextEntry(target)) return;
+    if (event.key === 'Escape' || (event.key === 'Delete' || event.key === 'Backspace') && (inView || inBar)) { run(() => { drawing.cancelStarter(); focusViewport(); }); return; }
+    // A focused button keeps its own Enter; arrows move it only from the view.
+    if (!inView) return;
+    const step = event.shiftKey ? 1 : 10;
+    const nudges: Record<string, Vec3> = { ArrowLeft: [-step, 0, 0], ArrowRight: [step, 0, 0], ArrowUp: [0, step, 0], ArrowDown: [0, -step, 0] };
+    const by = nudges[event.key];
+    if (by) run(() => drawing.aimStarter([atMm[0] + by[0], atMm[1] + by[1], atMm[2] + by[2]]));
+    else if (event.key === 'Enter') run(() => drawing.putStarter());
+  }
   useEffect(() => {
     const listen = (event: KeyboardEvent) => onPlacingKey(event);
     window.addEventListener('keydown', listen, true);
@@ -1202,12 +1270,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     library: assembling.library, safetyFactor: safetyFactor.value, units: quantities, open: layoutOpen, onSelect: () => modeling.select(null),
     onTool: () => { placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
   });
-  const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through]);
+  const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   // One command has the pointer: the layout gives way to a part in hand, a mate being picked and a range being set.
   const yielding = Boolean(carried || assembling.mating || (assembling.ranging && assembling.ranging.stops.length < 2));
   const showLayout = useEffectEvent(() => {
-    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null && !yielding;
+    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
+    scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching);
   });
   useEffect(() => {
     showLayout();
@@ -1236,6 +1305,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     if (layoutId && activeDocument?.id === layoutId) startLayout();
   }, [layoutId, activeDocument?.id]);
+  // A design started from a starter shows its drawing whole, beside the plan waiting for review.
+  const showStarted = useEffectEvent((templateId: string) => {
+    setStartedWith(null);
+    const frame = assembling.shown && starterFrame(assembling.shown, templateId);
+    if (frame) { scene.current?.setView('front'); scene.current?.showArea(frame.center, frame.heightMm); }
+    focusViewport();
+  });
+  useEffect(() => {
+    if (startedWith && activeDocument?.id === startedWith.documentId) showStarted(startedWith.templateId);
+  }, [startedWith, activeDocument?.id]);
   // A budget in a currency other than US dollars needs a rate, which the user enters in the Checks panel.
   const statedBudget = useMemo(() => {
     const need = statedFor.get('budget'), currency = need?.unit?.trim().toUpperCase();
@@ -1693,6 +1772,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         {assembling.joined && !error && <JointChip assembling={assembling} onUndo={() => { documents.undo(); focusViewport(); }}
           onClose={() => { assembling.closeJoin(); focusViewport(); }} />}
         {assembling.ranging && !error && <RangeBar assembling={assembling} units={units} onClose={() => { assembling.cancelRange(); focusViewport(); }} />}
+        {drawing.carried?.via === 'add' && <StarterBar name={drawing.carried.name} onPlace={() => { drawing.putStarter(); focusViewport(); }}
+          onCancel={() => { drawing.cancelStarter(); focusViewport(); }} />}
+        {drawing.carried?.via === 'drag' && <p className="drop-hint" data-workspace-overlay="true">Drop to place the {drawing.carried.name} starter</p>}
         {receiving && <p className="drop-hint" data-workspace-overlay="true">{assembling.assembly ? `Drop to place ${receiving.name}` : `Drop to start an assembly with ${receiving.name}`}</p>}
         {carried?.via === 'insert' && <PlacementBar carried={carried} unit={units} onTurn={placement.turn} onMove={placement.moveTo}
           onPlace={() => { placement.drop(); focusViewport(); }} onOrigin={() => { placement.dropAtOrigin(); focusViewport(); }}
@@ -1845,6 +1927,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)} onRemove={removeMeasured} onClose={closeMeasure} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
+        onDragStarter={dragStarter} onAddStarter={addStarterLayout}
         onBrowseMotors={() => openParts('library')}
         onOpenPart={standInId => {
           const body = bodyOf(assembling.shown!, standInId);

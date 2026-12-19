@@ -193,6 +193,9 @@ export interface SceneEvents {
   onPlaceAim?: (aim: Aim) => void;
   /** The view was clicked with a part in hand. */
   onPlaceDrop?: (aim: Aim) => void;
+  /** Where the pointer is on the floor with something to be put down there, and the click that puts it. */
+  onFloorAim?: (atMm: Vec3) => void;
+  onFloorPick?: (atMm: Vec3) => void;
   /** The layout was clicked: on a point, on a line, or, while drawing, anywhere. */
   onLayoutClick?: (hit: { pointId: string | null; lineId: string | null; atMm: Vec3 }) => void;
   /** Where the pointer is while drawing on the layout, or null off the view. */
@@ -275,6 +278,7 @@ export class SceneController {
   private markLayer: StudyMarkLayer;
   private joint: ReturnType<typeof jointMarker> | null = null;
   private hovered: string | null = null;
+  private floorPlacing = false;
   private relation: RelationView | null = null;
   private freedom: Group | null = null;
   private links: Group | null = null;
@@ -692,7 +696,7 @@ export class SceneController {
 
   /** The pointer over nothing in particular: a crosshair while a click would put or choose something. */
   private idleCursor(): string {
-    return this.placing || this.matePick || this.pinning || this.sketchPlacing ? 'crosshair' : '';
+    return this.floorPlacing || this.placing || this.matePick || this.pinning || this.sketchPlacing ? 'crosshair' : '';
   }
 
   /** Mark the pinned point, or nothing. */
@@ -875,6 +879,26 @@ export class SceneController {
     const met = ray.ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(normal, through), new Vector3()) ?? through.clone();
     const at = met.toArray().map((value, i) => normal.getComponent(i) ? through.getComponent(i) : Math.round(value / 5) * 5 || 0);
     return at as unknown as Vec3;
+  }
+
+  /** While something is to be put on the floor, the pointer carries it and a click puts it there. */
+  setFloorPlacing(on: boolean): void {
+    if (on === this.floorPlacing) return;
+    this.floorPlacing = on;
+    this.setHovered(null);
+    this.canvas.style.cursor = this.idleCursor();
+  }
+
+  /** Where on the floor a point on the page is, to the nearest 10 mm. Seen near edge-on the floor cannot be
+   * pointed at, so it is where the upright plane facing the viewer through the origin meets it. */
+  floorAt(clientX: number, clientY: number): Vec3 | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const forward = this.camera.getWorldDirection(new Vector3());
+    const normal = Math.abs(forward.z) >= 0.2 ? new Vector3(0, 0, 1) : Math.abs(forward.y) >= Math.abs(forward.x) ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+    const ray = this.ray({ x: clientX - rect.x, y: clientY - rect.y });
+    ray.ray.origin.addScaledVector(ray.ray.direction, -1e5);
+    const met = ray.ray.intersectPlane(new Plane(normal, 0), new Vector3());
+    return met && [Math.round(met.x / 10) * 10 || 0, Math.round(met.y / 10) * 10 || 0, 0];
   }
 
   private layoutHit(point: Point): { pointId: string | null; lineId: string | null; atMm: Vec3 } {
@@ -1191,7 +1215,7 @@ export class SceneController {
     if (this.joinsFinger(event) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (this.sketch.mode === 'draw') { this.press(event); return; }
     // An exploded view is a presentation, so its parts are not where the joints are.
-    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing) return;
+    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing || this.floorPlacing) return;
     const start = this.local(event);
     // A point is taken hold of with any tool: a drag moves it, and a press that does not move is still a click.
     const held = this.layoutMode.editable ? this.layout.pointAt(start, this.camera) : null;
@@ -1445,7 +1469,7 @@ export class SceneController {
 
   /** Say which component is looked at, once per change. Nothing is, while clicks mean something else. */
   private setHovered(id: string | null): void {
-    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.placing && !this.pinning && !this.picking && !this.overlay;
+    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.placing && !this.floorPlacing && !this.pinning && !this.picking && !this.overlay;
     const next = looking ? id : null;
     if (next === this.hovered) return;
     this.hovered = next;
@@ -1495,6 +1519,11 @@ export class SceneController {
     if (this.stroke) { this.stroking(point); return; }
     if (!this.drag) {
       if (event.buttons) { this.events.onProbe?.(null); return; }
+      if (this.floorPlacing) {
+        const at = this.floorAt(event.clientX, event.clientY);
+        if (at) this.events.onFloorAim?.(at);
+        return;
+      }
       // Holding Alt places without snapping, as it does for a drag.
       if (this.placing) { this.aimPlace(point, !event.altKey); return; }
       if (this.sketch.mode === 'view' && this.layoutMode.editable) {
@@ -1620,6 +1649,11 @@ export class SceneController {
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
+    if (this.floorPlacing) {
+      const at = this.floorAt(event.clientX, event.clientY);
+      if (at) this.events.onFloorPick?.(at);
+      return;
+    }
     if (this.layoutMode.editable && this.sketch.mode === 'view' && !this.placing && !this.matePick && !this.pinning) {
       const hit = this.layoutHit(point);
       if (this.layoutMode.drawing || hit.pointId || hit.lineId) { this.events.onLayoutClick?.(hit); return; }

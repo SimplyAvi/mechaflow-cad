@@ -921,6 +921,90 @@ export const layoutMachine = (id: string): Step => ({
   },
 });
 
+export const starterLayout = (id: string): Step => ({
+  id: `${id}.starter-layout`,
+  title: 'The arm starter is dragged into a layout where it is dropped, then changed: a joint taken out, a point dragged, a motor mounted, all taken back',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    let dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await expect(panel.getByRole('button', { name: 'Link', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    /** Where the layout's points are on the page, in the order they were drawn. */
+    const points = async (): Promise<{ x: number; y: number }[]> => {
+      const box = (await viewport.boundingBox())!;
+      const drawn = JSON.parse(await viewport.getAttribute('data-layout-points') ?? '{}') as Record<string, [number, number]>;
+      return Object.values(drawn).map(([x, y]) => ({ x: box.x + x, y: box.y + y }));
+    };
+    const joints = panel.getByRole('region', { name: 'Joints' }).getByRole('listitem');
+
+    // Dragged from its card, the arm stands where it is dropped.
+    const card = panel.getByRole('region', { name: 'Starter layouts' }).getByRole('listitem').filter({ hasText: 'Industrial arm' });
+    const view = (await viewport.boundingBox())!;
+    const dropped = { x: view.width * 0.4, y: view.height * 0.75 };
+    await card.dragTo(viewport, { targetPosition: dropped });
+    await expect(joints).toHaveCount(4);
+    await expect(joints.filter({ hasText: 'No motor' })).toHaveCount(4);
+    await expect.poll(async () => (await points()).length).toBe(6);
+    // The waist is on the floor, under the pointer to the nearest 10 mm.
+    await expect.poll(async () => Math.abs((await points())[0]!.x - (view.x + dropped.x))).toBeLessThan(8);
+
+    // It is the user's to change: take the wrist joint out, and put it back.
+    await joints.filter({ hasText: 'Wrist' }).getByRole('button', { name: /^Wrist/ }).click();
+    await panel.getByRole('button', { name: 'Delete Wrist' }).click();
+    await expect(joints).toHaveCount(3);
+    await documentCommand(page, 'Undo').click();
+    await expect(joints).toHaveCount(4);
+
+    // Dragging a point reshapes it, and the shoulder's torque follows.
+    const shoulder = joints.filter({ hasText: 'Shoulder' }).first();
+    const before = await shoulder.textContent();
+    const tool = (await points())[4]!;
+    await page.mouse.move(tool.x, tool.y);
+    await page.mouse.down();
+    await page.mouse.move(tool.x + view.width * 0.1, tool.y, { steps: 8 });
+    await page.mouse.up();
+    await expect(shoulder).not.toHaveText(before!);
+
+    // A motor goes on whichever joint it is dropped on: none was chosen for the user.
+    await documentCommand(page, 'Standard parts').click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('NEMA 17 stepper');
+    const elbow = (await points())[2]!;
+    const now = (await viewport.boundingBox())!;
+    await parts.getByRole('option', { name: /NEMA 17/ }).first().dragTo(viewport, { targetPosition: { x: elbow.x - now.x, y: elbow.y - now.y } });
+    await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17/ })).toHaveCount(1);
+    await documentCommand(page, 'Layout').click();
+    await expect(joints.filter({ hasText: 'No motor' })).toHaveCount(3);
+
+    // By keyboard: Add takes it in hand, the arrows move it, Enter puts it down, beside what is there.
+    await panel.getByRole('button', { name: 'Add the Industrial arm starter' }).focus();
+    await page.keyboard.press('Enter');
+    const bar = page.getByRole('region', { name: 'Placing the Industrial arm starter' });
+    await expect(bar).toBeVisible();
+    await expect(viewport).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(bar).toBeHidden();
+    await expect(joints).toHaveCount(8);
+    await documentCommand(page, 'Undo').click();
+    await expect(joints).toHaveCount(4);
+
+    // Taken as a starter from the start screen, it comes drawn, with its plan waiting for review.
+    dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Use a starter' }).click();
+    await dialog.getByRole('button', { name: 'Industrial pick-and-place' }).click();
+    await expect(page.getByRole('region', { name: /proposed (part|system) tree/i })).toBeVisible();
+    await expect.poll(async () => (await points()).length).toBe(6);
+    await documentCommand(page, 'Layout').click();
+    await expect(joints).toHaveCount(4);
+    await leaveForCockpit(context);
+  },
+});
+
 export const tendonCable = (id: string): Step => ({
   id: `${id}.tendon-cable`,
   title: 'A tension cable is drawn in the layout, made of a cable from Standard parts, tensioned to hold its joint and judged in Checks',

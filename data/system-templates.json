@@ -98,6 +98,29 @@
       "version": 3,
       "label": "Industrial pick-and-place arm",
       "appliesTo": ["arm-industrial"],
+      "starter": {
+        "name": "Industrial arm",
+        "hint": "A turning column, three pitching joints, a gripper and a bay for the electronics. Move, add or take away anything.",
+        "reachMm": 800,
+        "points": [
+          { "key": "waist", "name": "Waist", "atMm": [0, 0, 0], "fixed": true, "joint": "Z" },
+          { "key": "shoulder", "name": "Shoulder", "atMm": [0, 0, 240], "joint": "Y" },
+          { "key": "elbow", "name": "Elbow", "atMm": [0, 0, 600], "joint": "Y" },
+          { "key": "wrist", "name": "Wrist", "atMm": [304, 0, 600], "joint": "Y" },
+          { "key": "tool", "name": "Tool", "atMm": [440, 0, 600] },
+          { "key": "bay", "name": "Bay", "atMm": [-280, 0, 24], "fixed": true }
+        ],
+        "links": [
+          { "group": "base", "from": "waist", "to": "shoulder", "widthMm": 90, "thicknessMm": 90 },
+          { "group": "shoulder", "from": "shoulder", "to": "elbow", "widthMm": 60, "thicknessMm": 40 },
+          { "group": "elbow", "from": "elbow", "to": "wrist", "widthMm": 45, "thicknessMm": 30 },
+          { "group": "wrist", "from": "wrist", "to": "tool", "widthMm": 40, "thicknessMm": 30 }
+        ],
+        "boxes": [
+          { "group": "gripper", "at": "tool", "sizeMm": [100, 60, 50] },
+          { "group": "electrical", "at": "bay", "sizeMm": [260, 150, 48] }
+        ]
+      },
       "wiring": {
         "note": "How Wire the arm reads this template's electronics. `parts` names, for each role in the wiring plan, the plan node keys that have it: a node proposed under one of them, in any template, is tagged with the role (where two have one role, the first one placed wins). `pins` names the pin each wire end goes to, by pin role from the library's connectors (`role`, with `connector` to narrow it to one connector), or by the pin's own name where the template chooses it (`pin`).",
         "parts": {

@@ -56,7 +56,7 @@ export function StartChoices({ onSketch, onLayout, onStarter, onMeasure, suggest
   if (choosing) return <div ref={list} className="start start-starters" role="group" aria-labelledby={`${id}-starters`}
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setChoosing(false); } }}>
     <h3 id={`${id}-starters`}>Choose a starter</h3>
-    <p className="start-note">It records what it assumes and proposes a part plan. Nothing is added until you accept.</p>
+    <p className="start-note">It records what it assumes and proposes a part plan, which adds no parts until you accept. The industrial arm also comes drawn, ready to change.</p>
     <ul>
       {templateChoices.map(starter => <li key={starter.id}>
         <button type="button" aria-labelledby={`${id}-${starter.id}-title`} aria-describedby={`${id}-${starter.id}-domain ${id}-${starter.id}-hint`}

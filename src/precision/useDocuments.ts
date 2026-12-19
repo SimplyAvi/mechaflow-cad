@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { addStarter } from '../layout/starter';
 import { emptyStack, record, redoStep, undoStep } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
@@ -357,8 +358,9 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setNotice(message);
       return file.document.id;
     },
-    /** A blank assembly that carries what the user said they are building. */
-    startDesign(brief: DesignBrief) {
+    /** A blank assembly that carries what the user said they are building. `drawn` also draws the template's
+     * starter layout in it, where it has one, as a step Undo takes back. Returns the new document's id. */
+    startDesign(brief: DesignBrief, { drawn = false }: { drawn?: boolean } = {}) {
       const base = designName(brief);
       const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);
       const name = used.has(base) ? nextName(base) : base;
@@ -366,11 +368,22 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       const units = said === 'cm' || said === 'm' || said === 'in' ? said : 'mm';
       const blank: AssemblyDocument = { ...newAssembly(name), units, brief };
       const tree = systemTemplateFor(brief.templateId);
-      start(saveDocument(tree ? proposeSystemTree(blank) : blank));
+      const planned = saveDocument(tree ? proposeSystemTree(blank) : blank);
+      const starter = drawn && tree?.starter ? tree : null;
+      if (starter) {
+        const file = fileWith({ file: planned, saved: null, token: null, history: emptyStack() }, addStarter(planned.document as AssemblyDocument, starter.id).assembly);
+        changed();
+        show({ file, saved: null, token: null, history: record(emptyStack(), 'Add starter layout', planned.document) });
+      } else {
+        start(planned);
+      }
       setError('');
-      setNotice(tree
-        ? `Started ${name} with its requirements. Its part tree is proposed for review. Save to keep it.`
-        : `Started ${name} with its requirements. Save to keep it.`);
+      setNotice(starter
+        ? `Started ${name} with its requirements and a starter drawing. Open Layout to reshape it. Its part tree is proposed for review.`
+        : tree
+          ? `Started ${name} with its requirements. Its part tree is proposed for review. Save to keep it.`
+          : `Started ${name} with its requirements. Save to keep it.`);
+      return planned.document.id;
     },
     /** Propose the active design's part tree, as one undoable step. */
     proposeTree() {
