@@ -86,8 +86,8 @@ describe('the referenced sizes', () => {
     expect([holeDiameterMm(INSERT), holeDiameterMm(RIVET), holeDiameterMm(SPRING)]).toEqual([5.7, 4.1, 16]);
     expect(rivetGrips(4, 8, 4)).toBe(true);
     expect(rivetGrips(4, 8, 4.5)).toBe(false);
-    // Green-book rate and deflections of a 16 × 38 medium die spring.
-    expect(springSize(SPRING)).toMatchObject({ rodMm: 8, rateNmm: expect.any(Number), lengthMm: 38 });
+    // The Special Springs table for a 16 × 38 medium spring: 33.9 N/mm, longest life to 25% of 38 and at most 37.5% of it.
+    expect(springSize(SPRING)).toMatchObject({ rodMm: 8, rateNmm: 33.9, lengthMm: 38, longLifeMm: 9.5, maxMm: 14.25 });
     expect(couplingHub(19.1)).toMatchObject({ hubMm: 9.8, lengthMm: 27.2 });
   });
 
@@ -248,7 +248,104 @@ describe('placing them', () => {
   });
 });
 
+describe('a placed rivet and every hole it goes through', () => {
+  const rivet = (diameterMm = 4, strengthClass: 'L' | 'H' = 'L', check?: { shearN: number }) =>
+    ({ component: 'rivet', diameterMm, lengthMm: null, strengthClass, ...check && { check } }) as const;
+  const bare = (part: PartDocument): PartDocument => ({ ...part, material: null });
+  /** Plates 2 mm thick, set one on the other from the anchored first. */
+  const pile = (...parts: PartDocument[]): AssemblyDocument => ({
+    ...newAssembly('Pile'), parts, instances: parts.map((part, i) => place(part, part.name, [0, 0, 2 * i], i === 0)),
+  });
+  const brief = (kg: number) => ({ statement: 'A panel', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value: kg, unit: 'kg' as const, provenance: 'user-stated' as const }] });
+  const rowOf = (assembly: AssemblyDocument) => rows(assembly, 'fitting:')[0];
+  /** The assembly with one part's hole edited after the rivet was placed. */
+  const edited = (assembly: AssemblyDocument, name: string, change: (part: PartDocument) => PartDocument): AssemblyDocument => {
+    const before = assembly.parts.find(part => part.name === name)!, after = { ...change(before), versionId: `${before.versionId}-edited` };
+    return { ...assembly, parts: assembly.parts.map(part => part === before ? after : part), instances: assembly.instances.map(item => item.name === name ? { ...item, reference: referenceTo(after) } : item) };
+  };
+  const holeAs = (diameterMm: number, standard?: HoleStandard) => (part: PartDocument): PartDocument => ({
+    ...part, features: part.features.map(feature => { if (feature.kind !== 'hole') return feature; const { standard: _, ...plain } = feature; return { ...plain, diameterMm, ...standard && { standard } }; }),
+  });
+
+  it('does not pass on a load that leaves out a part of unknown mass', () => {
+    const known = placed(pile(plate('Back', 2, rivet()), plate('Bracket', 2, rivet()), plate('Cover', 2, rivet())));
+    expect(rowOf(known)).toMatchObject({ state: 'pass', needs: ['safety-factor'] });
+    const floor = placed(pile(plate('Back', 2, rivet()), plate('Bracket', 2, rivet()), bare(plate('Cover', 2, rivet()))));
+    expect(rowOf(floor)).toMatchObject({ state: 'not-checked', needs: [], why: expect.stringContaining('mass unknown: Cover'), fix: expect.stringContaining('Give Cover a material') });
+    // 200 kg is 1,961 N, over the 850 N of a Ø4 class L rivet, whatever the cover weighs.
+    expect(rowOf({ ...floor, brief: brief(200) })).toMatchObject({ state: 'fail' });
+    const nothing = placed(pile(plate('Back', 2, rivet()), bare(plate('Cover', 2, rivet()))));
+    expect(rowOf(nothing)).toMatchObject({ state: 'not-checked', why: expect.stringContaining('Cover') });
+  });
+
+  it('says when the payload is in the load, and serves that need', () => {
+    const assembly = placed(pile(plate('Back', 2, rivet()), plate('Cover', 2, rivet())));
+    const result = rowOf({ ...assembly, brief: brief(1) });
+    expect(result).toMatchObject({ state: 'pass', needs: ['safety-factor', 'payload'] });
+    expect(result.why).toContain('1 kg payload');
+  });
+
+  it('takes the largest load stated on any of its holes', () => {
+    const assembly = placed(pile(plate('Back', 2, rivet(4, 'L', { shearN: 10 })), plate('Cover', 2, rivet(4, 'L', { shearN: 900 }))));
+    expect(rowOf(assembly)).toMatchObject({ state: 'fail', why: expect.stringContaining('stated on the hole in Cover') });
+  });
+
+  it.each([
+    ['another class', 'Cover', holeAs(4.1, rivet(4, 'H'))],
+    ['another size', 'Cover', holeAs(3.1, rivet(3))],
+    ['a screw', 'Cover', holeAs(4.5, M4)],
+    ['a plain hole too narrow', 'Cover', holeAs(3)],
+    ['a plain hole wider than 4.2 mm', 'Back', holeAs(4.6)],
+    ['no hole', 'Cover', (part: PartDocument) => ({ ...part, features: part.features.filter(feature => feature.kind !== 'hole') })],
+  ] as const)('fails when one hole becomes %s', (_name, host, change) => {
+    const assembly = placed(pile(plate('Back', 2, rivet()), plate('Cover', 2, rivet())));
+    expect(rowOf(assembly).state).toBe('pass');
+    expect(rowOf(edited(assembly, host, change))).toMatchObject({ state: 'fail', why: expect.stringContaining(host) });
+  });
+
+  it('keeps a placed rivet whose hole asked for a length that does not grip', () => {
+    // 4 mm of material: the 8 mm rivet, not the 16 mm one asked for.
+    const assembly = placed(pile(plate('Back', 2, rivet()), plate('Cover', 2, { ...rivet(), lengthMm: 16 })));
+    expect(assembly.instances.some(item => item.name.includes('Ø4 × 8 blind rivet'))).toBe(true);
+    expect(rowOf(assembly).state).toBe('pass');
+  });
+
+  it.each([
+    ['made for another rivet', () => plate('Cover', 2, rivet(3)), /made for/],
+    ['narrower than the rivet', () => holeAs(2)(plate('Cover', 2, rivet())), /does not go through/],
+    ['wider than the standard allows', () => holeAs(4.8)(plate('Cover', 2, rivet())), /wider than/],
+  ])('puts no rivet through a hole %s', (_name, cover, said) => {
+    expect(() => proposeStandardParts(pile(plate('Back', 2, rivet()), cover()), rebuilt)).toThrow(said);
+  });
+
+  it('puts no rivet where its tail would meet a floor', () => {
+    const block = plate('Block', 20, rivet(), [20], 5), alone = (part: PartDocument): AssemblyDocument => ({ ...newAssembly('Alone'), parts: [part], instances: [place(part, 'block', [0, 0, 0], true)] });
+    expect(() => proposeStandardParts(alone(block), rebuilt)).toThrow(/Block has a floor/);
+    // Also where only the plain hole under the rivet's own ends in one.
+    const under = holeAs(4.1)(block);
+    expect(() => proposeStandardParts(stacked(under, plate('Cover', 2, rivet()), 20), rebuilt)).toThrow(/Block has a floor/);
+  });
+
+  it('fails an insert whose hole is gone, whatever its load', () => {
+    const assembly = placed(stacked(plate('Base', 10, { ...INSERT }), plate('Lid', 4, M4), 10));
+    expect(rowOf(edited(assembly, 'Base', holeAs(5.7)))).toMatchObject({ state: 'fail', why: expect.stringContaining('Base') });
+  });
+});
+
 describe('load checks', () => {
+  it('judges an insert in a bolted joint by the strength its own row uses', () => {
+    const shown = (base: PartDocument) => {
+      const assembly = placed(stacked(base, plate('Lid', 4, M4), 10));
+      return rows(assembly, 'bolt:')[0];
+    };
+    // Half of π × 6.3 × 8.1 mm at 0.577 × the 276 MPa yield of 6061-T6: 12,765 N. At 40 MPa as stated, 1,850 N.
+    const limit = (base: PartDocument) => shown(base).figures!.rows.find(item => item.name === 'Base: insert pull-out')!.limit;
+    const own = plate('Base', 10, { ...INSERT }), said = plate('Base', 10, { ...INSERT, check: { axialN: 0, strengthMpa: 40 } });
+    expect(limit(own)).toBe('12.8 kN');
+    expect(limit(said)).toBe('1,850 N');
+    expect(limit({ ...said, material: null })).toBe('1,850 N');
+  });
+
   const stated = (standard: object, check: HoleCheck, thickMm = 10, depthMm: number | null = null) =>
     plate('Panel', thickMm, { ...standard, check } as HoleStandard, [30], depthMm);
 
@@ -266,9 +363,14 @@ describe('load checks', () => {
   });
 
   it('judges a spring by how far the force presses it', () => {
-    const { rateNmm, maxMm } = springSize(SPRING)!;
-    expect(partRows(stated(SPRING, { axialN: rateNmm * 2 }, 30, 20), 'fitting-hole:')[0]).toMatchObject({ state: 'pass' });
-    expect(partRows(stated(SPRING, { axialN: rateNmm * (maxMm + 2) }, 30, 20), 'fitting-hole:')[0]).toMatchObject({ state: 'fail', why: expect.stringContaining('past what it takes') });
+    // 33.9 N/mm over the 14.25 mm the table allows is 483 N.
+    const judged = (axialN: number) => runChecks({ ...input(stated(SPRING, { axialN }, 30, 20)), safetyFactor: { ...requiredSafetyFactor(null), value: 1 }, parts: [{ part: stated(SPRING, { axialN }, 30, 20), instanceId: null }] })
+      .checks.find(item => item.id.startsWith('fitting-hole:'))!;
+    expect(judged(300)).toMatchObject({ state: 'pass' });
+    expect(judged(300).caution ?? '').not.toContain('shorter life');
+    // Past 9.5 mm, 322 N, the maker gives it a shorter life.
+    expect(judged(470)).toMatchObject({ state: 'pass', caution: expect.stringContaining('shorter life') });
+    expect(judged(495)).toMatchObject({ state: 'fail', why: expect.stringContaining('past what it takes') });
   });
 
   it('judges a placed coupling by the torque stated on it, and says when none is', () => {

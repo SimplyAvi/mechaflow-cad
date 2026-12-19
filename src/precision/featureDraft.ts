@@ -82,7 +82,7 @@ export type DraftPatch = Partial<
     | 'dash' | 'section' | 'inside' | 'rectWidth' | 'corner' | 'grooveWidth' | 'gap' | 'squeezeMin' | 'squeezeMax', string>
   & Pick<GrooveDraft, 'series' | 'shape' | 'pressure'>
   & { keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; keyCheck: KeyCheck; ringCheck: RingCheck; rotating: BearingTurns; seatCheck: BearingSeatCheck }
-  & { sketchIds: string[]; standard: HoleStandard; check: HoleCheck; screw: FastenerReference; sizeMm: number; boreMm: number; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
+  & { sketchIds: string[]; standard: HoleStandard; check: HoleCheck | null; screw: FastenerReference; sizeMm: number; boreMm: number; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
 type Verbs = { title: string; create: string; done: string };

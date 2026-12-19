@@ -4,7 +4,7 @@
  * never a refusal: the designer may mean exactly what they drew. */
 import { Euler, Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
-import { identity, isPinHole, isScrewHole, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal, type ScrewHoleStandard } from '../precision/documents';
+import { identity, isFittingHole, isInsertHole, isPinHole, isRivetHole, isScrewHole, isSpringHole, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal, type ScrewHoleStandard } from '../precision/documents';
 import { unsplit } from '../kernel/references';
 import type { KernelCylinder } from '../kernel/types';
 import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
@@ -13,7 +13,7 @@ import { matingRounds, type RoundTarget } from '../precision/snap';
 import type { Units } from '../units/units';
 import { seatWhole, shoulderLow } from './bearingSeatCheck';
 import { basicDesignation, bearingSeatSize } from './bearingSeats';
-import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
+import { holeGroup, holeKey, holesOf, rivetMisfit, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
 import { pinJointsOf } from './pinJoints';
@@ -34,7 +34,7 @@ interface Round {
   bearing?: string;
   /** A coupling's bore, which clamps the shaft in it. */
   clamps?: boolean;
-  /** The thread it carries, as a designation. */
+  /** The thread it carries, as a designation: its own, or that of the insert it is made for. */
   threaded?: string;
   /** The screw or pin the hole is made for. */
   standard?: HoleStandard;
@@ -186,7 +186,7 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
     if (seat && at && seat.hole === face.hole && Math.abs(seat.diameterMm - face.radiusMm * 2) <= SAME_MM && gapTo(seat, new Vector3(...face.center), face.lengthMm) < -ALONG_MM) return { ...base, seat: { ...seat, apartMm: apartFrom(seat, at), takes: wanted => takesBearing(part, rebuilt, seat.featureId, wanted) } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
     const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
-    const threaded = threadOf(part, rebuilt, face) ?? (isScrewHole(standard) && isThreadedFit(standard.fit) ? standard.thread : undefined);
+    const threaded = threadOf(part, rebuilt, face) ?? (isScrewHole(standard) && isThreadedFit(standard.fit) || isInsertHole(standard) ? standard.thread : undefined);
     // A thread the designer added as its own feature would not follow a new diameter, so that hole is not offered.
     const fixed = own !== undefined && threadsOn(part, holeGroup(part, own.ref)).length > 0;
     return { ...base, ...own && !fixed && { ref: own.ref }, ...standard && { standard }, ...threaded && { threaded } };
@@ -205,7 +205,7 @@ const namedThread = (round: Round): string | undefined => round.threaded ?? (isS
 function readings(round: Round, other?: Round): Reading[] {
   if (round.threaded) return [{ thread: round.threaded, role: 'tapped' }];
   if (isScrewHole(round.standard)) return [{ thread: round.standard.thread, role: 'clearance' }];
-  // A pin hole takes its pin and no screw.
+  // A hole made for a pin, a rivet or a spring takes no screw.
   if (round.standard) return [];
   const asked = other && namedThread(other), role = asked && holeFor(threadKey(asked), round.diameterMm);
   if (asked && role) return [{ thread: asked, role }];
@@ -224,15 +224,24 @@ function readings(round: Round, other?: Round): Reading[] {
 const article = (word: string) => /^[aeioM8]/.test(word) ? 'an' : 'a';
 /** "M5 clearance hole", "M4 threaded hole", or the diameter. */
 function holeName(round: Round): string {
+  if (isInsertHole(round.standard)) return `${threadKey(round.standard.thread)} insert hole`;
   if (round.threaded) return `${threadKey(round.threaded)} threaded hole`;
   if (isScrewHole(round.standard)) return `${threadKey(round.standard.thread)} clearance hole`;
-  if (round.standard) return `${size(round)} pin hole`;
+  if (round.standard) return `${size(round)} ${round.standard.component} hole`;
   const [first] = readings(round);
   return first?.role === 'clearance' ? `${threadKey(first.thread)} clearance hole` : `${size(round)} hole`;
 }
 
-/** Whether one pin, or one screw with what it threads into, suits both holes. */
+/** Whether one pin or rivet, or one screw with what it threads into, suits both holes. */
 function holesSuit(a: Round, b: Round): boolean {
+  // A spring only sits in its pocket: another hole on the line is no part of it, unless it is a pocket too.
+  if (isSpringHole(a.standard) || isSpringHole(b.standard)) return !(isSpringHole(a.standard) && isSpringHole(b.standard)) || a.standard.holeMm === b.standard.holeMm;
+  for (const [made, other] of [[a, b], [b, a]]) {
+    if (!isRivetHole(made.standard)) continue;
+    // A plain opening over twice as wide only lets something through.
+    const passes = !other.standard && !other.threaded && other.diameterMm > 2 * made.diameterMm;
+    return passes || !other.threaded && !rivetMisfit(made.standard, other);
+  }
   // A pin goes through holes of its own size.
   if ([a, b].some(round => isPinHole(round.standard))) return ![a, b].some(namedThread) && Math.abs(a.diameterMm - b.diameterMm) <= SAME_MM;
   // An opening that is no screw's hole and over twice the other lets something through, such as a motor's
@@ -262,6 +271,8 @@ function shaftSuits(hole: Round, shaft: Round, mate: Mate): boolean {
 /** `round` resized to suit `other`, as an offer, or nothing when it is not a hole that can be changed. */
 function offer(round: Round, other: Round): HoleOffer[] {
   if (!round.ref || !round.hole) return [];
+  // A hole made for an insert, a rivet or a spring stays made for it: what it is joined to is changed instead.
+  if (isFittingHole(round.standard)) return [];
   // A counterbore or countersink is never dropped by an offer, so the hole stays made for its own kind of screw.
   const sunk = isScrewHole(round.standard) && round.standard.seat ? round.standard : undefined;
   const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => (sunk && !isScrewHole(standard)) || (!standard && Math.abs(diameterMm - round.diameterMm) <= SAME_MM) ? [] : [{
@@ -315,7 +326,8 @@ function judge(first: Round, second: Round, mate: Mate): { text: string; offers:
     if (holesSuit(first, second)) return null;
     const names = `${holeName(first)} in ${first.partName} and ${holeName(second)} in ${second.partName}`;
     const shared = readings(first, second).some(a => readings(second, first).some(b => a.thread === b.thread));
-    const why = shared ? 'a screw cannot draw two threads together, so one needs to be a clearance hole'
+    const single = [first, second].flatMap(round => isRivetHole(round.standard) || isSpringHole(round.standard) ? [round.standard.component] : [])[0];
+    const why = single ? `no one ${single} suits both` : shared ? 'a screw cannot draw two threads together, so one needs to be a clearance hole'
       : readings(first).length || readings(second).length ? "these don't take the same bolt" : 'no one pin or bolt suits both';
     // Change the hole that says least about itself first.
     const weight = (round: Round) => round.standard || round.threaded ? 2 : readings(round).length ? 1 : 0;

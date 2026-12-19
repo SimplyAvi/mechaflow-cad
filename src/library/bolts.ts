@@ -18,7 +18,7 @@ import type { Units } from '../units/units';
 import { items, type LibraryItem } from './catalog';
 import { nutFor, seatFaces, threadWithin, washerFor, widest } from './fasteners';
 import { holeSizes } from './holeSizes';
-import { insertShearOutN } from './fittings';
+import { insertPullOutN, insertStrength } from './fittings';
 import { acrossPlanes, designationOfKey, otherThread, screwOfItemId, stripCapacityN, typeName } from './standards';
 import { planesOf, shearLoading, spansOf, type Span } from './shearPlanes';
 import { flatFace, jointsOf, missingHoles, offFace, pastNut, placeAgain, type Joint } from './joints';
@@ -298,21 +298,33 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
     }
   }
   for (const { span, engagedMm, designation } of tapped.values()) {
-    const strength = strengthOf(span.part, span.owner.name);
-    if (typeof strength === 'string') {
-      unknown.push(strength);
-      continue;
-    }
     // A screw in an insert does not cut into the part: the insert pulls out of it first.
-    const insert = span.standard && isInsertHole(span.standard) ? span.standard : undefined;
-    const capacity = !insert ? stripCapacityN(designation, engagedMm, strength.shearMpa) : engagedMm > 0 ? insertShearOutN(insert, strength.shearMpa) ?? 0 : 0;
+    const insert = isInsertHole(span.standard) ? span.standard : undefined;
+    let capacity: number, label: string;
+    if (insert) {
+      const own = insertStrength(span.part, insert);
+      if (!own) {
+        unknown.push(span.part.material ? `${span.part.material.name} has no yield strength on record` : `${span.owner.name} has no material`);
+        continue;
+      }
+      capacity = engagedMm > 0 ? insertPullOutN(insert, own.mpa) ?? 0 : 0;
+      label = `${own.from}, ${units.text('stress', own.mpa)} yield`;
+    } else {
+      const strength = strengthOf(span.part, span.owner.name);
+      if (typeof strength === 'string') {
+        unknown.push(strength);
+        continue;
+      }
+      capacity = stripCapacityN(designation, engagedMm, strength.shearMpa);
+      label = strength.label;
+    }
     const share = capacity > 0 ? load.axialN * factor / capacity : Infinity;
     links.push({ name: `${span.owner.name} ${insert ? 'insert (pulling out)' : 'thread (stripping)'}`, share });
     rows.push({
       name: `${span.owner.name}: ${insert ? 'insert pull-out' : 'thread stripping'}`, takes: units.text('force', load.axialN * factor), limit: units.text('force', capacity), share,
       group: `Material under the screws: a ${ROUGH_LABEL}`, note: insert
-        ? `${strength.label}, ${units.text('length', insert.lengthMm)} insert, shear area 0.5 π × outside diameter × length`
-        : `${strength.label}, ${units.text('length', engagedMm)} of thread engaged, shear area 0.5 π × pitch diameter × engagement`,
+        ? `${label}, ${units.text('length', insert.lengthMm)} insert, shear area 0.5 π × outside diameter × length`
+        : `${label}, ${units.text('length', engagedMm)} of thread engaged, shear area 0.5 π × pitch diameter × engagement`,
     });
   }
   for (const contact of contacts) {

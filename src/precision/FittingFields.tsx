@@ -11,7 +11,7 @@ import { partYield } from '../library/shaftCheck';
 import { threadKey } from '../library/standards';
 import { useUnits } from '../units/UnitsContext';
 import { Verdict } from './CheckFields';
-import type { CouplingReference, FittingHoleStandard, FittingReference, HoleCheck, InsertHoleStandard, InsertReference, RivetHoleStandard, RivetReference, SpiderGrade, SpringHoleStandard, SpringReference, SpringSeries } from './documents';
+import type { CouplingReference, FittingHoleStandard, FittingReference, InsertHoleStandard, InsertReference, RivetHoleStandard, RivetReference, SpiderGrade, SpringHoleStandard, SpringReference, SpringSeries } from './documents';
 import type { FeatureDraft } from './featureDraft';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { EndChoice, SurfaceChoice, useSurface } from './ShaftFields';
@@ -88,7 +88,7 @@ function RivetSelects({ rivet, make, size, part }: { rivet: RivetReference | Riv
       </select>
     </label>
     <p className="panel-note panel-wide">ISO 15977 open end rivet, aluminium with a steel mandrel. {part
-      ? `Its head is ${size(data.headMm)} across.` : `Drilled ${size(data.holeMm)}, up to ${size(data.holeMaxMm)}. Add fasteners in an assembly places it through the holes on this line, head on the face this one starts on.`}</p>
+      ? `Its head is ${size(data.headMm)} across.` : `Drilled ${size(data.holeMm)}, up to ${size(data.holeMaxMm)}, right through: its tail is set behind the parts. Add fasteners in an assembly places it through the holes on this line, head on the face this one starts on.`}</p>
   </>;
 }
 
@@ -128,12 +128,12 @@ export function FittingLoad({ modeling, draft, fitting }: { modeling: Modeling; 
   const units = useUnits();
   const factor = useContext(SafetyFactorContext);
   const check = draft.check;
-  const loadOf = (value: HoleCheck | null) => !value ? 0 : 'shearN' in value ? value.shearN : value.axialN;
-  const stated = check && 'strengthMpa' in check ? check.strengthMpa : undefined;
-  const [text, setText] = useState(loadOf(check) ? units.value('force', loadOf(check)) : '');
+  const statedN = !check ? 0 : fitting.component === 'rivet' ? 'shearN' in check ? check.shearN : 0 : 'axialN' in check ? check.axialN : 0;
+  const stated = fitting.component === 'insert' && check && 'axialN' in check && 'strengthMpa' in check ? check.strengthMpa : undefined;
+  const [text, setText] = useState(statedN ? units.value('force', statedN) : '');
   const [strengthText, setStrengthText] = useState(stated === undefined ? '' : units.value('stress', stated));
-  const [asked, setAsked] = useState(Boolean(loadOf(check)));
-  const read = text.trim() ? units.read('force', text, loadOf(check) || undefined) : null;
+  const [asked, setAsked] = useState(Boolean(statedN));
+  const read = text.trim() ? units.read('force', text, statedN || undefined) : null;
   const load = read?.ok && read.value >= 0 && read.value <= 1e9 ? read.value : null;
   const typed = strengthText.trim() ? units.read('stress', strengthText, stated) : null;
   const badStrength = typed !== null && !(typed.ok && typed.value > 0 && typed.value <= 1e5);

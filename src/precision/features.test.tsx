@@ -12,7 +12,7 @@ import type { Highlight } from './TopologyScene';
 import { DOCUMENT_SCHEMA_VERSION, type PartDocument } from './documents';
 import { holesOf } from '../library/fasteners';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn(), fit: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setGhosts() {}
@@ -34,7 +34,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketchLabels() {}
   setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {}
-  fit() {}
+  fit = spies.fit;
   setExploded() {}
   pin() { return () => {}; }
   /** Looking straight down on the plate's top face, a pixel to the millimetre. */
@@ -608,6 +608,71 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     fireEvent.click(commands().getByRole('button', { name: /^Checks/ }));
     expect(screen.getByRole('region', { name: 'Checks' })).not.toHaveTextContent('no manufacturing process');
+  });
+
+  it('frames a standard part again only when it becomes another kind', async () => {
+    await workspace();
+    const shown = () => (shownSolid()?.feature as { revision?: string } | undefined)?.revision;
+    const open = (name: RegExp) => fireEvent.doubleClick(tree().getByRole('button', { name }));
+    /** Apply the open panel, and wait for the solid the kernel builds of it. */
+    const applied = async () => {
+      const before = shown();
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(shown()).not.toBe(before));
+    };
+    command('New screw');
+    await waitFor(() => expect(shown()).toBeDefined());
+    fill('Screw size', 'M10x1.25');
+    await applied();
+    open(/M10/);
+    fireEvent.change(screen.getByLabelText('Screw length'), { target: { value: '60' } });
+    await applied();
+    command('New pin');
+    await waitFor(() => expect(shown()).toBeDefined());
+    fireEvent.change(screen.getByLabelText('Pin size'), { target: { value: '10' } });
+    await applied();
+    expect(spies.fit).not.toHaveBeenCalled();
+
+    command('New fitting');
+    await waitFor(() => expect(shown()).toBeDefined());
+    fill('Kind of part', 'coupling');
+    await applied();
+    await waitFor(() => expect(spies.fit).toHaveBeenCalledTimes(1));
+    open(/coupling/i);
+    fill('Coupling size', '41.3');
+    await applied();
+    expect(spies.fit).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a stated load when the hole type gives it another meaning, and takes a rivet right through', async () => {
+    const { documents } = await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fill('Hole type', 'insert');
+    fireEvent.change(screen.getByLabelText(/^Load pulling it out/), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/^Part yield strength/), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'To a depth' }));
+    fill('Hole type', 'rivet');
+    expect(screen.getByLabelText(/^Load across the rivet/)).toHaveValue('');
+    expect(screen.getByRole('radio', { name: 'Through all' })).toBeChecked();
+    fireEvent.change(screen.getByLabelText(/^Load across the rivet/), { target: { value: '300' } });
+    // Across a pin is the load across the rivet; the pin's steel is not the plate's.
+    fill('Hole type', 'pin');
+    expect(screen.getByLabelText(/^Load across the pin/)).toHaveValue('300');
+    fireEvent.change(screen.getByLabelText(/^Shear strength/), { target: { value: '400' } });
+    fill('Hole type', 'insert');
+    expect(screen.getByLabelText(/^Load pulling it out/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Part yield strength/)).toHaveValue('');
+    fill('Hole type', 'rivet');
+    fireEvent.change(screen.getByLabelText(/^Load across the rivet/), { target: { value: '300' } });
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(tree().getByRole('button', { name: /^Hole 1/ })).toBeVisible());
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    const saved = (await documents.open())!.file.document as PartDocument;
+    const hole = saved.features.find(feature => feature.kind === 'hole');
+    expect(hole).toMatchObject({ depthMm: null, standard: { component: 'rivet', check: { shearN: 300 } } });
   });
 
   it('undoes and redoes features as document edits, closing any open editor', async () => {

@@ -16,7 +16,7 @@ import { lengthFieldText, typedLength } from '../units/typedLength';
 import { fittingFor, fittingHoleTypes, FittingLoad, FittingPartFields, FittingSelects } from './FittingFields';
 import { newFitting } from '../library/fittingStandards';
 import { useUnits } from '../units/UnitsContext';
-import { isFittingHole, isPinHole, type FittingHoleStandard, type FittingReference, type PinShearCheck, type ShearCheck, type HoleFit, type HoleSeat, type PinFit, type PinGrade, type PinHoleStandard, type PinReference, type PinType, type ScrewGrade, type ScrewHoleStandard, type ScrewReference, type ScrewType } from './documents';
+import { isFittingHole, isPinHole, type FittingHoleStandard, type FittingReference, type PinShearCheck, type ShearCheck, type HoleFit, type HoleSeat, type HoleStandard, type PinFit, type PinGrade, type PinHoleStandard, type PinReference, type PinType, type ScrewGrade, type ScrewHoleStandard, type ScrewReference, type ScrewType } from './documents';
 import { draftDiameter, type FeatureDraft } from './featureDraft';
 import { SafetyFactorContext } from './safetyFactorContext';
 import type { Modeling } from './useModeling';
@@ -67,6 +67,8 @@ const pinGradeOptions = (type: PinType) => pinTypes[type].grades.map(grade => <o
 const threadNear = (type: ScrewType, diameterMm: number): string => threadsOfType(type).reduce((best, item) => Math.abs(item.diameterMm - diameterMm) < Math.abs(best.diameterMm - diameterMm) ? item : best).designation;
 
 type HoleDraft = Extract<FeatureDraft, { kind: 'hole' }>;
+/** What a load stated on a hole does: it pulls an insert out, presses a spring, and runs across any other part. */
+const loadMeaning = (component: HoleStandard['component'] | undefined) => component === 'insert' || component === 'spring' ? component : 'across';
 
 /** A hole by type and screw size, which fill the diameter in and name the screw it is for. A diameter typed by hand is its own size. */
 export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: HoleDraft }) {
@@ -88,6 +90,11 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
   const kind = fit === 'pilot' ? 'pilot' : fit === 'tapped' ? 'tapMm' : seat ?? 'holeMm';
   const inUnits = (mm: number) => lengthFieldText(mm, units);
 
+  /** Make the hole for a standard part. A stated load stays only where it means the same for the new one. */
+  const madeFor = (made: HoleStandard, drilledMm: number, depth?: { through: boolean; depth?: string }) => editor.change({
+    standard: made, diameter: inUnits(drilledMm), ...depth, ...loadMeaning(made.component) !== loadMeaning(draft.standard?.component) && { check: null },
+  });
+
   /** Name a screw, and size the hole to it. A null seat takes the hole's seat away. */
   const make = (next: { type?: ScrewType; thread?: string; fit?: HoleFit; grade?: ScrewGrade; lengthMm?: number | null; seat?: HoleSeat | null }) => {
     const nextType = next.type ?? type;
@@ -108,7 +115,7 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       ...nextSeat && { seat: nextSeat },
     };
     const drilled = holeDiameterMm(made);
-    if (drilled !== undefined) editor.change({ standard: made, diameter: inUnits(drilled) });
+    if (drilled !== undefined) madeFor(made, drilled);
   };
 
   /** Name a pin, and size the hole to it. */
@@ -120,15 +127,15 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       ...reference, fit: [next.fit, pin?.fit].find((item): item is PinFit => Boolean(item && fits.includes(item))) ?? fits[0],
       lengthMm: lengthMm !== null && pinLengths(nextType, reference.diameterMm).includes(lengthMm) ? lengthMm : null,
     };
-    editor.change({ standard: made, diameter: inUnits(made.diameterMm) });
+    madeFor(made, made.diameterMm);
   };
-  /** Name an insert, rivet or spring, and size the hole to it. A spring sits on a floor, and an insert needs a hole no shallower than it. */
+  /** Name an insert, rivet or spring, and size the hole to it. A spring sits on a floor, an insert needs a hole no shallower than it, and a rivet's tail is set behind a through one. */
   const makeFitting = (made: FittingHoleStandard) => {
     const drilled = holeDiameterMm(made);
     if (drilled === undefined) return;
     const depthMm = made.component === 'spring' ? (draft.through ? Math.round(made.lengthMm / 2) : undefined)
       : made.component === 'insert' && !draft.through && !(typedLength(draft.depth, units) >= made.lengthMm) ? made.lengthMm + 1 : undefined;
-    editor.change({ standard: made, diameter: inUnits(drilled), ...depthMm !== undefined && { through: false, depth: inUnits(depthMm) } });
+    madeFor(made, drilled, made.component === 'rivet' ? { through: true } : depthMm !== undefined ? { through: false, depth: inUnits(depthMm) } : undefined);
   };
   const pickType = (chosen: string) => {
     if (chosen === 'pin') return makePin({});

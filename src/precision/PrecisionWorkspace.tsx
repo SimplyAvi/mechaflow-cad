@@ -774,17 +774,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the camera follows the step, not the content.
   }, [frameKey]);
 
-  // A standard part remade as another one can be many times its size, so it is framed again, from where it was looked at.
+  // A standard part remade as another kind can be many times its size, so it is framed again, from where it was looked at.
+  // Another size, length or grade of the same kind leaves the camera where the user put it.
   // The kernel builds it after the document has changed: what is watched is the solid on screen.
-  const only = part?.features.length === 1 && part.features[0].kind === 'fastener' ? settled[0]?.feature : undefined;
+  const alone = part?.features.length === 1 && part.features[0].kind === 'fastener' ? part.features[0] : undefined;
+  const only = alone && settled[0]?.feature;
   const standardSolid = only?.kind === 'mesh' ? only.revision : undefined;
-  const framedSolid = useRef<{ document?: string; revision: string }>(undefined);
+  const framedPart = useRef<{ document?: string; kind: string }>(undefined);
   useEffect(() => {
-    if (!standardSolid) return;
-    const last = framedSolid.current;
-    framedSolid.current = { document: activeDocument?.id, revision: standardSolid };
+    if (!standardSolid || !alone) return;
+    const last = framedPart.current, kind = alone.standard.component;
+    framedPart.current = { document: activeDocument?.id, kind };
     // Another document is framed by the effect above.
-    if (last && last.document === activeDocument?.id && last.revision !== standardSolid) scene.current?.fit();
+    if (last && last.document === activeDocument?.id && last.kind !== kind) scene.current?.fit();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new solid alone moves the camera.
   }, [standardSolid]);
 

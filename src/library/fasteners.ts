@@ -11,7 +11,7 @@ import { editDocument } from '../precision/documentFile';
 import {
   identity, isFittingHole, isInsertHole, isPinHole, isRivetHole, isScrewHole, isSpringHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type PinHoleStandard, type PinReference, type Proposal, type RivetHoleStandard, type ScrewHoleStandard, type ScrewReference, type SealGrooveFeature, type InsertHoleStandard, type SketchFeature, type ThreadFeature, isStandardPart, isBoss } from '../precision/documents';
+  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type PinHoleStandard, type PinReference, type Proposal, type RivetHoleStandard, type RivetReference, type ScrewHoleStandard, type ScrewReference, type SealGrooveFeature, type InsertHoleStandard, type SketchFeature, type ThreadFeature, isStandardPart, isBoss } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
@@ -20,11 +20,11 @@ import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeFor, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
-import { fittingOfItemId, insertSize, rivetGrips, rivetLengths, rivetSize, springSeriesInfo } from './fittingStandards';
+import { fittingOfItemId, insertSize, rivetGrips, rivetLengths, rivetName, rivetSize, springSeriesInfo } from './fittingStandards';
 import { pinDesignation, pinDims, pinHoleClass, pinFitText, pinLengths, pinTypeName } from './pinStandards';
 import { grooveSpan, wholeWalls, type GrooveSpan } from './seals';
 import {
-  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, referenceItemId, referenceProblem, lengthsFor, lengthText, nutItemId, pinItemId, pinOfItemId, screwDims, screwItemId, screwOfItemId, seatMade, seriesOf, threadKey, washerItemId, type SeatDims,
+  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, referenceItemId, referenceName, referenceProblem, lengthsFor, lengthText, nutItemId, pinItemId, pinOfItemId, screwDims, screwItemId, screwOfItemId, seatMade, seriesOf, threadKey, washerItemId, type SeatDims,
 } from './standards';
 import { itemFor } from './view';
 
@@ -63,7 +63,7 @@ export const holeKey = (ref: HoleRef): string =>
  * around a sketched hole leaves less of it. `bore` is shared by the walls that one hole feature, or one copy a pattern
  * makes of it, goes through. */
 export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; bore?: string; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number[] }; built?: { fromMm: number; toMm: number }[]; open?: Opening }
-/** Which way along a hole's axis it was drilled from, and whether it ends in a floor. Read for the holes of inserts, rivets and springs. */
+/** Which way along a hole's axis it was drilled from, and whether it ends in a floor. Read for hole features, and for blind cuts. */
 export interface Opening { mouth: 1 | -1; blind: boolean }
 /** `seatEnds` are the ends of the wall its hole's seat is at. */
 type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[]; seatEnds: ('low' | 'high')[] };
@@ -130,9 +130,9 @@ function insertThread({ thread, lengthMm }: InsertHoleStandard, holeMm: number, 
   return { designation: thread, fromMm: from, toMm: from + run };
 }
 
-/** Where a hole feature's wall is open: a floor closes one end of a blind one, and a through one is taken to
- * open onto the face it was drilled in. Undefined where the solid shows neither. */
-function openingOf(part: PartDocument, feature: Extract<PartFeature, { kind: 'hole' }>, wall: Wall, rebuilt: Rebuilt | undefined): Opening | undefined {
+/** Where the wall of a hole feature or a round cut is open: a floor closes one end of a blind one, and a through one
+ * is taken to open onto the face it was drilled in. Undefined where the solid shows neither. */
+function openingOf(part: PartDocument, feature: { id: string; diameterMm: number; face?: FaceReference }, wall: Wall, rebuilt: Rebuilt | undefined): Opening | undefined {
   const faces = rebuilt?.(part)?.solid.faces ?? [], axis = new Vector3(...wall.axis);
   const floors = faces.filter(face => madeBy(face.ref, 'floor', feature.id)).map(face => new Vector3(...face.center));
   const closed = [0, wall.lengthMm].map(along => {
@@ -140,7 +140,7 @@ function openingOf(part: PartDocument, feature: Extract<PartFeature, { kind: 'ho
     return floors.some(floor => floor.distanceTo(end) <= feature.diameterMm / 2 && Math.abs(floor.clone().sub(end).dot(axis)) < 1e-3);
   });
   if (closed[0] !== closed[1]) return { mouth: closed[0] ? 1 : -1, blind: true };
-  const start = faces.find(face => unsplit(faceKey(face.ref)) === unsplit(faceKey(feature.face)) && face.normal);
+  const { face: drilled } = feature, start = drilled && faces.find(face => unsplit(faceKey(face.ref)) === unsplit(faceKey(drilled)) && face.normal);
   return start ? { mouth: new Vector3(...start.normal!).dot(axis) < 0 ? -1 : 1, blind: false } : undefined;
 }
 
@@ -271,7 +271,7 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
     if (feature.kind !== 'hole') return [];
     const standard = holeStandard(feature), walls = wallsOf(part, feature.id, rebuilt), seat = holeSeat(feature);
     return walls.map((wall, span): Hole => {
-      const open = isFittingHole(standard) ? openingOf(part, feature, wall, rebuilt) : undefined;
+      const open = openingOf(part, feature, wall, rebuilt);
       const hole: Hole = { from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, bore: wall.faces[0], ...madeFor(part, wall, walls, standard, open), ...open && { open } };
       const whole = seat && wall.seatEnds.length ? seated(hole, seat, wall.seatEnds) : hole;
       return { ...whole, built: [{ fromMm: 0, toMm: whole.lengthMm }] };
@@ -282,7 +282,8 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   return [...left.map((hole): Hole => {
     const wall: Wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))], seatEnds: [] };
     const pieces = hole.ref.kind === 'hole' ? undefined : builtWalls(part, hole, rebuilt);
-    return { ...hole, ...madeFor(part, wall, [wall], hole.standard), ...pieces && { built: pieces } };
+    const open = hole.ref.kind === 'cut' ? openingOf(part, { id: hole.ref.featureId, diameterMm: hole.diameterMm }, wall, rebuilt) : undefined;
+    return { ...hole, ...madeFor(part, wall, [wall], hole.standard), ...pieces && { built: pieces }, ...open && { open } };
   }), ...built];
 }
 
@@ -905,6 +906,19 @@ function fitLine(line: Stack, placed: Filled[], nameOf: (instanceId: string) => 
         found.fills.push({ low, high });
         continue;
       }
+      const shut = run.find(held => held.open?.blind);
+      if (shut) {
+        say(`The hole in ${nameOf(shut.instanceId)} has a floor, so the Ø${standard.diameterMm} blind rivet cannot set its tail behind the parts. Make the hole go through.`);
+        continue;
+      }
+      const misfits = run.flatMap(held => {
+        const misfit = rivetMisfit(standard, held);
+        return misfit ? [`The hole in ${nameOf(held.instanceId)} ${misfit}`] : [];
+      });
+      if (misfits.length) {
+        misfits.forEach(misfit => say(`${misfit}. Make every hole on this line for one rivet.`));
+        continue;
+      }
       const chosen = rivetChoice(standard, high - low);
       if (chosen === undefined) {
         say(`No Ø${standard.diameterMm} blind rivet grips ${tidy(high - low)} mm: ISO 15977 grips ${size.grips[0].fromMm} to ${size.grips.at(-1)!.toMm} mm at this diameter.`);
@@ -928,6 +942,15 @@ function fitLine(line: Stack, placed: Filled[], nameOf: (instanceId: string) => 
   const rest = line.spans.filter(span => !isSpringHole(span.standard) && !riveted.has(span));
   if (rest.length !== line.spans.length) found.rest = { ...line, spans: rest };
   return found;
+}
+
+/** Why a rivet does not suit a hole it goes through, to read after "the hole in Base", or undefined where it does. */
+export function rivetMisfit(rivet: Pick<RivetReference, 'diameterMm' | 'strengthClass'>, { diameterMm, standard }: Pick<Hole, 'diameterMm' | 'standard'>): string | undefined {
+  const name = rivetName({ component: 'rivet', diameterMm: rivet.diameterMm, strengthClass: rivet.strengthClass, lengthMm: null });
+  if (standard && !(isRivetHole(standard) && standard.diameterMm === rivet.diameterMm && standard.strengthClass === rivet.strengthClass)) return `is made for ${referenceName(standard)}, not for ${name}`;
+  if (diameterMm < rivet.diameterMm - 1e-3) return `is Ø${tidy(diameterMm)} mm, which ${name} does not go through`;
+  const { holeMaxMm } = rivetSize(rivet.diameterMm)!;
+  return diameterMm > holeMaxMm + 1e-3 ? `is Ø${tidy(diameterMm)} mm, wider than the Ø${holeMaxMm} mm ISO 15977 allows ${name}` : undefined;
 }
 
 /** The length of the rivet for a stack this thick: the one asked for where it grips, else the shortest that does. */

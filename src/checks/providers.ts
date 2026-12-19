@@ -783,8 +783,9 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
 /* Inserts, rivets, die springs and couplings against the loads on them, and those stated on their holes. */
 const fittings: CheckProvider = {
   id: 'fittings',
-  run({ document, parts, library, units, rebuilt, safetyFactor }) {
-    return fittingRows({ document, parts, library, units, rebuilt, factor: safetyFactor.value });
+  run({ document, parts, library, units, rebuilt, safetyFactor, stated }) {
+    return fittingRows({ document, parts, library, units, rebuilt, factor: safetyFactor.value })
+      .map(entry => ({ ...entry, needs: entry.needs.filter(need => need !== 'payload' || stated.has('payload')) }));
   },
 };
 
