@@ -271,6 +271,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 /* A mate's motion, kind and values take their own line, so rows hold still while a joint moves. */
 .precision-app .tree-mates .tree-row .tree-item { flex-wrap: wrap; row-gap: 0; min-height: 40px; }
 .tree-mates .tree-detail { flex-basis: 100%; margin-left: 0; padding-left: 19px; text-align: left; }
+/* A long mate name is cut short beside its mark, not dropped to a line of its own under it. */
+.tree-mates .tree-row .tree-label { flex: 1 1 0; }
 
 .precision-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .precision-app .precision-canvas:focus-visible { outline-offset: -3px; }

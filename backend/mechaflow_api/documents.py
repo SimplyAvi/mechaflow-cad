@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.34"
+DOCUMENT_SCHEMA_VERSION = "2.35"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -357,15 +357,21 @@ class CylinderPrimitive(DocumentModel):
 
 class StackSection(DocumentModel):
     """One prism of a stack. ``size_mm`` is a circle's diameter, a hexagon's width across flats or a
-    square's side. ``bore_mm`` is the diameter of a hole through its centre."""
+    square's side. ``bore_mm`` is the diameter of a hole through its centre. A round section with
+    ``from_size_mm`` is a cone: that diameter at its lower end, widening to ``size_mm`` (2.34)."""
 
     shape: Literal["circle", "hexagon", "square"]
     size_mm: Length
     bore_mm: Length | None
     length_mm: Length
+    from_size_mm: Length = Field(default=None)
 
     @model_validator(mode="after")
     def check_bore(self) -> StackSection:
+        if self.from_size_mm is not None and (
+            self.shape != "circle" or self.bore_mm is not None or self.from_size_mm >= self.size_mm
+        ):
+            raise ValueError("a cone is a solid round section that widens from its lower end")
         if self.bore_mm is not None and self.bore_mm >= self.size_mm:
             raise ValueError("a bore must be smaller than its section")
         return self
@@ -470,8 +476,11 @@ class CutFeature(DocumentModel):
     metadata: Metadata
 
 
-ScrewType = Literal["socket-head", "button-head", "hex", "pan-head", "set", "self-tapping"]
-ScrewGrade = Literal["4.6", "4.8", "5.8", "8.8", "10.9", "12.9", "A2-70", "A4-80", "A574", "18-8", "45H", "tapping"]
+ScrewType = Literal["socket-head", "button-head", "countersunk", "hex", "pan-head", "set", "self-tapping"]
+ScrewGrade = Literal[
+    "4.6", "4.8", "5.8", "8.8", "10.9", "12.9", "A2-70", "A4-80", "A574", "18-8", "45H", "tapping",
+    "J429-2", "J429-5", "J429-8", "F912",
+]
 
 
 class ScrewReference(DocumentModel):
@@ -490,7 +499,7 @@ PinGrade = Literal["hardened", "St", "A1"]
 
 
 class PinReference(DocumentModel):
-    """An industry-standard dowel or clevis pin: what it is and its size (2.34). Its dimensions and
+    """An industry-standard dowel or clevis pin: what it is and its size (2.35). Its dimensions and
     strength come from the standard's table in the frontend, never from the document."""
 
     component: Literal["pin"]
@@ -517,11 +526,21 @@ class HoleStandard(DocumentModel):
     length_mm: Length | None
     grade: ScrewGrade
     fit: Literal["close", "normal", "loose", "tapped", "pilot"]
+    # The seat the head is sunk into, sized from the screw (2.34).
+    seat: Literal["counterbore", "countersink"] = Field(default=None)
     check: ShearCheck = Field(default=None)
+
+    @model_validator(mode="after")
+    def check_seat(self) -> HoleStandard:
+        if self.seat is not None and self.fit in ("tapped", "pilot"):
+            raise ValueError("a head seats in a clearance hole, not in one the screw threads into")
+        if self.seat is not None and self.type != {"counterbore": "socket-head", "countersink": "countersunk"}[self.seat]:
+            raise ValueError("a counterbore is for a socket head and a countersink for a countersunk screw")
+        return self
 
 
 class PinShearCheck(DocumentModel):
-    """The load across a pin that the designer states for a hole (2.34)."""
+    """The load across a pin that the designer states for a hole (2.35)."""
 
     shear_n: Annotated[float, Field(ge=0, le=1e9)]
     planes: Annotated[int, Field(ge=1, le=8)] | None
@@ -530,7 +549,7 @@ class PinShearCheck(DocumentModel):
 
 
 class PinHoleStandard(DocumentModel):
-    """The pin a hole is made for (2.34). A null length is whatever suits what the pin joins."""
+    """The pin a hole is made for (2.35). A null length is whatever suits what the pin joins."""
 
     component: Literal["pin"]
     type: PinType
@@ -542,7 +561,7 @@ class PinHoleStandard(DocumentModel):
 
 
 class FastenerFeature(DocumentModel):
-    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.34)."""
+    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.35)."""
 
     id: Text
     kind: Literal["fastener"]
@@ -1578,7 +1597,7 @@ class ShearPlane(DocumentModel):
 
     count: Annotated[int, Field(ge=1, le=8)] | None
     through: Literal["threads", "shank"]
-    # Optional (2.34): a pin's shear strength of the designer's own, in place of the table's.
+    # Optional (2.35): a pin's shear strength of the designer's own, in place of the table's.
     strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
 
 
@@ -2132,7 +2151,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.34"] = Field(alias="schema_version")
+    schema_version: Literal["2.35"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2260,9 +2279,10 @@ def upgrade_document(data: Any) -> Any:
     shear planes. Version 2.31 added the optional assembly ``layout``, and 2.32 the optional cable ``rope``, its end
     strength, design factor and pulley and anchor ``fittings``. Version 2.33 changes no shape: a hole may be held
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
-    rebuilds differently, so a reader without that must refuse the file. Version 2.34 added dowel and clevis pins
-    beside screws and a pin's stated shear strength. Every change is deterministic, so a part and the copy pinned
-    inside an assembly stay identical.
+    rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
+    inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
+    stack primitive. Version 2.35 added dowel and clevis pins beside screws and a pin's stated shear strength. Every
+    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

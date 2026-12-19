@@ -9,36 +9,55 @@ import {
   pinDims, pinDiameters, pinFitLabels, pinFitsOfType, pinFitText, pinGrades, pinLengths, pinReferenceFor, pinShearMpa, pinShearPerPlaneN, pinTypeIds, pinTypes,
 } from '../library/pinStandards';
 import {
-  designationOfKey, fitLabels, fitsOfType, followsStandard, gradesOfType, holeDiameterMm, isThreadedFit, lengthsOf, lengthText,
-  referenceFor, screwDims, screwTypeIds, screwTypes, shearPerPlaneN, standardName, threadKey, threadsOfType, type ThreadInfo,
+  designationOfKey, fitLabels, fitsOfType, followsStandard, gradeLabel, gradesOfType, holeDiameterMm, isThreadedFit, lengthsFor, lengthText,
+  referenceFor, screwDims, screwTypeIds, screwTypes, seatDims, seatOfType, shearPerPlaneN, standardName, threadKey, threadsOfType, type SeatDims, type ThreadInfo,
 } from '../library/standards';
 import { lengthFieldText } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
-import { isPinHole, type HoleFit, type HoleStandard, type PinFit, type PinGrade, type PinHoleStandard, type PinReference, type PinType, type ScrewGrade, type ScrewHoleStandard, type ScrewReference, type ScrewType } from './documents';
+import { isPinHole, type HoleFit, type HoleSeat, type HoleStandard, type PinFit, type PinGrade, type PinHoleStandard, type PinReference, type PinType, type ScrewGrade, type ScrewHoleStandard, type ScrewReference, type ScrewType } from './documents';
 import { draftDiameter, type FeatureDraft } from './featureDraft';
 import { SafetyFactorContext } from './safetyFactorContext';
 import type { Modeling } from './useModeling';
 
 const seriesLabels: Record<ThreadInfo['series'], string> = { 'Metric coarse': 'Metric', 'Metric fine': 'Metric fine', UNC: 'Inch UNC', UNF: 'Inch UNF', ST: 'Tapping (ST)' };
 
+/** The sizes a kind of screw has a seat listed for, or all its sizes where no seat is asked for. */
+const sizesFor = (type: ScrewType, seat?: HoleSeat): ThreadInfo[] =>
+  threadsOfType(type).filter(thread => !seat || seatDims({ type, thread: thread.designation, fit: 'normal', seat }));
+
 /** The sizes a kind of screw comes in, grouped by thread series. */
-function sizeOptions(type: ScrewType, label: (thread: ThreadInfo) => string) {
-  const offered = threadsOfType(type);
+function sizeOptions(type: ScrewType, label: (thread: ThreadInfo) => string, seat?: HoleSeat) {
+  const offered = sizesFor(type, seat);
   return [...new Set(offered.map(thread => thread.series))].map(series => <optgroup key={series} label={seriesLabels[series]}>
     {offered.filter(thread => thread.series === series).map(thread => <option key={thread.designation} value={threadKey(thread.designation)}>{label(thread)}</option>)}
   </optgroup>);
 }
 
 /** The same size in another kind of screw, or the nearest that kind has. */
-function threadFor(type: ScrewType, thread: string): string {
-  const offered = threadsOfType(type);
+function threadFor(type: ScrewType, thread: string, seat?: HoleSeat): string {
+  const offered = sizesFor(type, seat);
   if (offered.some(item => item.designation === thread)) return thread;
   const wanted = threadsOfType('socket-head').concat(threadsOfType('self-tapping')).find(item => item.designation === thread)?.diameterMm ?? 5;
   return offered.reduce((best, item) => Math.abs(item.diameterMm - wanted) < Math.abs(best.diameterMm - wanted) ? item : best).designation;
 }
 
 const typeOptions = screwTypeIds.map(type => <option key={type} value={type}>{screwTypes[type].label}</option>);
-const gradeOptions = (type: ScrewType, thread: string) => gradesOfType(type, thread).map(grade => <option key={grade} value={grade}>{grade === 'tapping' ? 'Hardened' : grade}</option>);
+const gradeOptions = (type: ScrewType, thread: string) => gradesOfType(type, thread).map(grade => <option key={grade} value={grade}>{gradeLabel(grade)}</option>);
+
+/** The size, in the units of the project, whose clearance hole is nearest a diameter. */
+function nearestSize(type: ScrewType, seat: HoleSeat, diameterMm: number, inch: boolean): string {
+  const series: ThreadInfo['series'] = inch ? 'UNC' : 'Metric coarse';
+  const off = (thread: ThreadInfo) => Math.abs((holeDiameterMm({ type, thread: thread.designation, fit: 'normal' }) ?? Infinity) - diameterMm);
+  // Between two as near, the larger: a 5 mm hole is taken for M5.
+  return sizesFor(type, seat).filter(thread => thread.series === series).reduce((best, thread) => off(thread) <= off(best) + 1e-9 ? thread : best).designation;
+}
+
+/** What a seat measures and where the figure is from. */
+function seatNote(seat: SeatDims, size: (mm: number) => string): string {
+  return seat.kind === 'counterbore'
+    ? `Counterbore ${size(seat.diameterMm)} across and ${size(seat.depthMm)} deep, sized for the head after ${seat.standard}. A blind depth is measured from the face. Add fasteners sinks the screw in it, with no washer.`
+    : `Countersink ${size(seat.diameterMm)} across at ${seat.angleDeg}°, as wide as the head so it sits flush, after ${seat.standard}.`;
+}
 
 const pinTypeOptions = pinTypeIds.map(type => <option key={type} value={type}>{pinTypes[type].label}, {pinTypes[type].standard}</option>);
 const pinGradeOptions = (type: PinType) => pinTypes[type].grades.map(grade => <option key={grade} value={grade}>{pinGrades[grade].label}</option>);
@@ -61,21 +80,29 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
   const type: ScrewType = held?.type ?? 'socket-head';
   const fit = standard?.fit ?? (fitsOfType(type).includes(wanted) ? wanted : fitsOfType(type)[0]);
   const size = standard ? threadKey(standard.thread) : (isThreadedFit(wanted) ? tapping : clearance) ?? '';
-  const kind = fit === 'pilot' ? 'pilot' : fit === 'tapped' ? 'tapMm' : 'holeMm';
+  const seat = standard?.seat;
+  const sunk = standard ? seatDims(standard) : undefined;
+  const kind = fit === 'pilot' ? 'pilot' : fit === 'tapped' ? 'tapMm' : seat ?? 'holeMm';
   const inUnits = (mm: number) => lengthFieldText(mm, units);
 
-  /** Name a screw, and size the hole to it. */
-  const make = (next: { type?: ScrewType; thread?: string; fit?: HoleFit; grade?: ScrewGrade; lengthMm?: number | null }) => {
+  /** Name a screw, and size the hole to it. A null seat takes the hole's seat away. */
+  const make = (next: { type?: ScrewType; thread?: string; fit?: HoleFit; grade?: ScrewGrade; lengthMm?: number | null; seat?: HoleSeat | null }) => {
     const nextType = next.type ?? type;
     const nextFit = next.fit && fitsOfType(nextType).includes(next.fit) ? next.fit : fitsOfType(nextType).includes(fit) ? fit : fitsOfType(nextType)[0];
     setWanted(nextFit);
-    const thread = next.thread ?? standard?.thread ?? (size ? designationOfKey(size) : pin ? threadNear(nextType, pin.diameterMm) : undefined);
+    // A countersunk screw brings its countersink; another kind keeps a seat only where it is one it takes.
+    const asked = next.seat !== undefined ? next.seat : next.type === 'countersunk' ? 'countersink' : seat;
+    const nextSeat = asked && !isThreadedFit(nextFit) && seatOfType(nextType) === asked ? asked : undefined;
+    const thread = next.thread ?? standard?.thread ?? (size ? designationOfKey(size) : pin ? threadNear(nextType, pin.diameterMm) : undefined)
+      // Asked for a seat before any screw: the size nearest the hole as drawn.
+      ?? (nextSeat && next.seat ? nearestSize(nextType, nextSeat, diameterMm || 5, units === 'in') : undefined);
     if (!thread) return;
-    const fitted = threadFor(nextType, thread);
+    const fitted = threadFor(nextType, thread, nextSeat);
     const lengthMm = next.lengthMm !== undefined ? next.lengthMm : standard?.lengthMm ?? null;
     const made: ScrewHoleStandard = {
       ...referenceFor(nextType, fitted, { grade: next.grade ?? held?.grade }),
-      lengthMm: lengthMm !== null && lengthsOf(fitted).includes(lengthMm) ? lengthMm : null, fit: nextFit,
+      lengthMm: lengthMm !== null && lengthsFor(nextType, fitted).includes(lengthMm) ? lengthMm : null, fit: nextFit,
+      ...nextSeat && { seat: nextSeat },
     };
     const drilled = holeDiameterMm(made);
     if (drilled !== undefined) editor.change({ standard: made, diameter: inUnits(drilled) });
@@ -92,9 +119,14 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
     };
     editor.change({ standard: made, diameter: inUnits(made.diameterMm) });
   };
-  const pickType = (value: string) => {
-    if (value === 'pin') makePin({});
-    else make({ fit: value === 'tapMm' ? 'tapped' : value === 'pilot' ? 'pilot' : 'normal' });
+  const pickType = (chosen: string) => {
+    if (chosen === 'pin') return makePin({});
+    if (chosen === 'tapMm' || chosen === 'pilot') return make({ fit: chosen === 'tapMm' ? 'tapped' : 'pilot' });
+    // A seat is for one kind of head, so choosing one chooses its screw.
+    const clearanceFit = isThreadedFit(fit) ? 'normal' : fit;
+    if (chosen === 'counterbore') return make({ type: 'socket-head', fit: clearanceFit, seat: 'counterbore' });
+    if (chosen === 'countersink') return make({ type: 'countersunk', fit: clearanceFit, seat: 'countersink' });
+    make({ fit: clearanceFit, seat: null });
   };
 
   return <>
@@ -102,7 +134,11 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       <label className="panel-field">Hole type
         <select value={pin ? 'pin' : kind} onChange={event => pickType(event.target.value)}>
           {type === 'self-tapping' ? <option value="pilot">Pilot</option> : <>
-            {type !== 'set' && <option value="holeMm">Clearance</option>}
+            {type !== 'set' && <>
+              <option value="holeMm">Clearance</option>
+              <option value="counterbore">Counterbore</option>
+              <option value="countersink">Countersink</option>
+            </>}
             <option value="tapMm">Tap drill</option>
           </>}
           <option value="pin">For a pin</option>
@@ -115,7 +151,7 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
           {sizeOptions(type, thread => {
             const drilled = holeDiameterMm({ type, thread: thread.designation, fit });
             return drilled === undefined ? threadKey(thread.designation) : `${threadKey(thread.designation)}, ${inUnits(drilled)} ${units}`;
-          })}
+          }, seat)}
         </select>
       </label>
       {size && <label className="panel-field panel-wide">Screw
@@ -127,7 +163,7 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       {standard && <label className="panel-field panel-wide">Screw length
         <select value={standard.lengthMm ?? ''} onChange={event => make({ lengthMm: event.target.value === '' ? null : Number(event.target.value) })}>
           <option value="">To suit the joint</option>
-          {lengthsOf(standard.thread).map(length => <option key={length} value={length}>{lengthText(standard.thread, length)}</option>)}
+          {lengthsFor(type, standard.thread).map(length => <option key={length} value={length}>{lengthText(standard.thread, length)}</option>)}
         </select>
       </label>}
       {standard && !isThreadedFit(fit) && <label className="panel-field">Clearance fit
@@ -141,6 +177,8 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       {kind === 'tapMm' && <p className="panel-note panel-wide">{standard
         ? `Drilled for tapping ${standard.thread}. The thread is drawn on the hole and called out on the drawing; it is not cut.`
         : 'The hole is drilled for tapping. The thread is not modeled: use Thread to record its size.'}</p>}
+      {sunk && <p className="panel-note panel-wide">{seatNote(sunk, mm => `${inUnits(mm)} ${units}`)}</p>}
+      {standard && type === 'countersunk' && !seat && !isThreadedFit(fit) && <p className="panel-note panel-wide">With no countersink the head stands proud of the face. Choose Countersink to sit it flush.</p>}
       {kind === 'pilot' && <p className="panel-note panel-wide">A pilot of 0.8 of the screw, the maker's figure for forming a thread in ABS plastics. Type another diameter for other materials.</p>}
       {standard && <p className="panel-note panel-wide">{standardName(type, standard.thread)}. Add fasteners in an assembly places this screw.</p>}
       </>}
@@ -303,7 +341,7 @@ function ScrewPartFields({ modeling, screw }: { modeling: Modeling; screw: Screw
   const units = useUnits();
   const { type, thread, lengthMm, grade } = screw;
   const set = (next: { type?: ScrewType; thread?: string; lengthMm?: number; grade?: ScrewGrade }) => {
-    const nextType = next.type ?? type, nextThread = threadFor(nextType, next.thread ?? thread), lengths = lengthsOf(nextThread);
+    const nextType = next.type ?? type, nextThread = threadFor(nextType, next.thread ?? thread), lengths = lengthsFor(nextType, nextThread);
     const length = next.lengthMm ?? lengthMm;
     editor.change({ screw: {
       ...referenceFor(nextType, nextThread, { grade: next.grade ?? grade }),
@@ -322,7 +360,7 @@ function ScrewPartFields({ modeling, screw }: { modeling: Modeling; screw: Screw
       </label>
       <label className="panel-field">Screw length
         <select value={lengthMm} onChange={event => set({ lengthMm: Number(event.target.value) })}>
-          {lengthsOf(thread).map(length => <option key={length} value={length}>{lengthText(thread, length)}</option>)}
+          {lengthsFor(type, thread).map(length => <option key={length} value={length}>{lengthText(thread, length)}</option>)}
         </select>
       </label>
       <label className="panel-field">Strength grade

@@ -3,7 +3,7 @@
  * note with the matching size on offer, never a refusal: the designer may mean exactly what they drew. */
 import { Euler, Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
-import { identity, isPinHole, isScrewHole, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
+import { identity, isPinHole, isScrewHole, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal, type ScrewHoleStandard } from '../precision/documents';
 import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
@@ -14,7 +14,7 @@ import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
 import { pinJointsOf } from './pinJoints';
 import { pinFitLabels } from './pinStandards';
-import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
+import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, seatProblem, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const HOLE_RECIPE = 'hole-size';
@@ -99,7 +99,10 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
   if (item && ['screw', 'washer', 'nut', 'pin'].includes(item.category)) return [];
   const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
   const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
-  return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis)).map((face): Round => {
+  // A counterbore or countersink is part of its hole: the bore is what takes the screw.
+  const seats = item ? [] : holesOf(part, rebuilt).filter(hole => hole.seat && onAxis(new Vector3(...hole.from), new Vector3(...hole.axis).normalize(), origin, axis));
+  const inSeat = (face: RoundTarget) => face.hole && seats.some(hole => face.radiusMm * 2 > hole.diameterMm + SAME_MM && face.radiusMm * 2 <= hole.seat!.diameterMm + SAME_MM);
+  return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis) && !inSeat(face)).map((face): Round => {
     const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole };
     if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
@@ -178,7 +181,9 @@ function shaftSuits(hole: Round, shaft: Round, mate: Mate): boolean {
 /** `round` resized to suit `other`, as an offer, or nothing when it is not a hole that can be changed. */
 function offer(round: Round, other: Round): HoleOffer[] {
   if (!round.ref || !round.hole) return [];
-  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => Math.abs(diameterMm - round.diameterMm) <= SAME_MM && !standard ? [] : [{
+  // A counterbore or countersink is never dropped by an offer, so the hole stays made for its own kind of screw.
+  const sunk = isScrewHole(round.standard) && round.standard.seat ? round.standard : undefined;
+  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => !standard && (sunk || Math.abs(diameterMm - round.diameterMm) <= SAME_MM) ? [] : [{
     label: `Make the ${round.partName} hole ${what}`, instanceId: round.instanceId, ref: round.ref!, diameterMm, ...standard && { standard },
   }];
   if (!other.hole) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
@@ -191,7 +196,7 @@ function offer(round: Round, other: Round): HoleOffer[] {
   if (!wanted) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
   // A screw passes one part and threads into the other, or passes both into a nut.
   const role: Role = wanted.role === 'tapped' ? 'clearance' : round.threaded || readings(round).some(reading => reading.role === 'tapped') ? 'tapped' : 'clearance';
-  const screw = isScrewHole(other.standard) ? other.standard : undefined, type = screw?.type ?? 'socket-head';
+  const like = sunk ?? (isScrewHole(other.standard) ? other.standard : undefined), type = like?.type ?? 'socket-head';
   const fit = role === 'tapped' ? type === 'self-tapping' ? 'pilot' as const : 'tapped' as const : 'normal' as const;
   const key = threadKey(wanted.thread);
   // A set or a tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
@@ -202,8 +207,8 @@ function offer(round: Round, other: Round): HoleOffer[] {
   const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
   if (diameterMm === undefined) return [];
   const what = `${article(key)} ${key} ${role === 'tapped' ? 'threaded' : 'clearance'} hole (Ø${mm(diameterMm)} mm)`;
-  const standard: HoleStandard = { ...referenceFor(type, wanted.thread, { grade: screw?.grade }), lengthMm: null, fit };
-  return made(diameterMm, what, standard);
+  const standard: ScrewHoleStandard = { ...referenceFor(type, wanted.thread, like), lengthMm: null, fit, ...sunk && { seat: sunk.seat } };
+  return seatProblem(standard) ? [] : made(diameterMm, what, standard);
 }
 
 function judge(first: Round, second: Round, mate: Mate): { text: string; offers: HoleOffer[] } | null {

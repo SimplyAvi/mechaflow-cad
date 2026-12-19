@@ -3,7 +3,7 @@ import { edgeKey, faceKey } from '../kernel/references';
 import type { KernelEdge, KernelFace, KernelSolid } from '../kernel/types';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
-import { isSwept, type PartDocument } from './documents';
+import { isScrewHole, isSwept, type PartDocument } from './documents';
 import type { Vec3 } from './model';
 
 export interface Labelled<T> { key: string; label: string; item: T }
@@ -42,7 +42,7 @@ export function faceLabels(solid: KernelSolid, part: FeatureHistory): Labelled<K
     const side = direction(face.normal);
     const shape = face.surface === 'plane' ? side ? `${side} face` : 'Angled face' : 'Curved face';
     const label = !maker || maker.id === base ? shape
-      : maker.kind === 'hole' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : 'wall'}`
+      : maker.kind === 'hole' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : face.ref.face.startsWith('seat') ? `${(isScrewHole(maker.standard) ? maker.standard.seat : undefined) ?? 'seat'}${face.ref.face.startsWith('seat-floor') ? ' floor' : ''}` : 'wall'}`
         : maker.kind === 'cut' || maker.kind === 'pattern' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : side ? `${side.toLowerCase()}-facing wall` : 'wall'}`
           // An added boss or revolve says which way its flat faces look, as the first solid's do.
           : isSwept(maker) ? `${maker.name} ${face.surface !== 'plane' ? 'wall' : side ? `${side.toLowerCase()} face` : 'angled face'}`

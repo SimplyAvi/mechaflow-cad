@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.34';
+export const DOCUMENT_SCHEMA_VERSION = '2.35';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -39,8 +39,9 @@ export interface SketchFeature {
   metadata: Metadata;
 }
 /** The kinds of screw and bolt a design can reference (2.30). */
-export type ScrewType = 'socket-head' | 'button-head' | 'hex' | 'pan-head' | 'set' | 'self-tapping';
-export type ScrewGrade = '4.6' | '4.8' | '5.8' | '8.8' | '10.9' | '12.9' | 'A2-70' | 'A4-80' | 'A574' | '18-8' | '45H' | 'tapping';
+export type ScrewType = 'socket-head' | 'button-head' | 'countersunk' | 'hex' | 'pan-head' | 'set' | 'self-tapping';
+export type ScrewGrade = '4.6' | '4.8' | '5.8' | '8.8' | '10.9' | '12.9' | 'A2-70' | 'A4-80' | 'A574' | '18-8' | '45H' | 'tapping'
+  | 'J429-2' | 'J429-5' | 'J429-8' | 'F912';
 /** An industry-standard screw: what it is and its size. Its dimensions and strength come from the
  * standard's table (`library/standards.ts`), never from the document. */
 export interface ScrewReference {
@@ -51,7 +52,7 @@ export interface ScrewReference {
   lengthMm: number;
   grade: ScrewGrade;
 }
-/** The kinds of pin a design can reference (2.34): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
+/** The kinds of pin a design can reference (2.35): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
 export type PinType = 'dowel-hardened' | 'dowel' | 'clevis';
 export type PinGrade = 'hardened' | 'St' | 'A1';
 /** An industry-standard pin: what it is and its size. Its dimensions and strength come from the
@@ -73,11 +74,15 @@ export interface ShearCheck {
   planes: number | null;
   through: 'threads' | 'shank';
 }
+/** Where a screw's head is sunk into the face its hole starts on (2.34): a counterbore or a countersink. */
+export type HoleSeat = 'counterbore' | 'countersink';
 /** The screw a hole is made for. The hole's diameter follows it, and a tapped hole carries its thread. */
 export interface ScrewHoleStandard extends Omit<ScrewReference, 'lengthMm'> {
   /** Null is whatever length reaches through what the screw holds. */
   lengthMm: number | null;
   fit: HoleFit;
+  /** Its sizes come from the screw's table, as the diameter does. */
+  seat?: HoleSeat;
   check?: ShearCheck;
 }
 /** How a hole takes its pin: an H7 hole an m6 dowel is pressed into, an E7 hole it slides into, or an H11 hole a clevis pin turns in. */
@@ -90,7 +95,7 @@ export interface PinShearCheck {
   /** The shear strength of the pin's steel, where the designer has a better figure than the table's. */
   strengthMpa?: number;
 }
-/** The pin a hole is made for (2.34). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
+/** The pin a hole is made for (2.35). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
 export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
   /** Null is whatever length suits what the pin joins. */
   lengthMm: number | null;
@@ -457,7 +462,7 @@ export interface ShearPlane {
   /** How many planes cut the screw or pin; null counts the parts it holds. */
   count: number | null;
   through: 'threads' | 'shank';
-  /** A pin's shear strength, where the designer has a better figure than the table's (2.34). */
+  /** A pin's shear strength, where the designer has a better figure than the table's (2.35). */
   strengthMpa?: number;
 }
 export interface AssemblyInstance {

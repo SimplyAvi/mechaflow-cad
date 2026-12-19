@@ -5,8 +5,8 @@
  * on from here, so a hole, a fastener feature and a library part take either. See docs/standard-parts.md. */
 import data from '../../data/standard-components.seed.json';
 import seeded from '../../data/standard-parts.seed.json';
-import type { HoleFit, HoleStandard, PinFit, PinReference, PinType, ScrewGrade, ScrewReference, ScrewType, ShearPlane } from '../precision/documents';
-import type { PrimitiveFeature, StackSection } from '../precision/model';
+import type { HoleFit, HoleSeat, HoleStandard, PinFit, PinReference, PinType, ScrewGrade, ScrewHoleStandard, ScrewReference, ScrewType, ShearPlane } from '../precision/documents';
+import { sectionAreaMm2, type PrimitiveFeature, type StackSection } from '../precision/model';
 import { threadSize, threadSizes } from '../precision/threads';
 import type { LibraryItem, Mass, Rating, Source } from './catalog';
 import {
@@ -23,12 +23,18 @@ export interface ScrewTypeInfo {
   label: string;
   standard: Partial<Record<FastenerSeries, string>>;
   sourceIds: Partial<Record<FastenerSeries, string>>;
-  head: 'socket' | 'hex' | 'round' | 'none';
+  head: 'socket' | 'hex' | 'round' | 'countersunk' | 'none';
   grades: Partial<Record<FastenerSeries, ScrewGrade[]>>;
 }
 /** `[head diameter or width across flats, head height, socket size]`, in the series' unit. */
 type Dims = number[];
-type TypeData = ScrewTypeInfo & { metric: Record<string, Dims>; inch?: Record<string, Dims>; pitchMm?: Record<string, number>; pilotShare?: number; pilotSourceId?: string };
+type TypeData = ScrewTypeInfo & {
+  metric: Record<string, Dims>; inch?: Record<string, Dims>; pitchMm?: Record<string, number>; pilotShare?: number; pilotSourceId?: string;
+  /** `[diameter, depth]` of the counterbore a head of each size sits in, where a standard gives one. */
+  counterbore?: { standard: Record<FastenerSeries, string>; sourceId: string; metric: Record<string, Dims>; inch: Record<string, Dims> };
+  /** The included angle of the head and of the countersink it sits in. */
+  countersink?: { angleDeg: Record<FastenerSeries, number>; sourceId: string };
+};
 const types = data.screwTypes as unknown as Record<ScrewType, TypeData>;
 export const screwTypes = data.screwTypes as unknown as Record<ScrewType, ScrewTypeInfo>;
 export const screwTypeIds = Object.keys(data.screwTypes) as ScrewType[];
@@ -47,8 +53,9 @@ export interface GradeInfo {
 export const grades = data.grades as unknown as Record<ScrewGrade, GradeInfo>;
 /** Through the plain shank every class carries 0.6 of its tensile strength (EN 1993-1-8). */
 export const SHANK_SHEAR = 0.6;
-/** A button head's low head is allowed this share of the class's tensile figure; our allowance, not a published one. */
-export const BUTTON_HEAD_SHARE = 0.8;
+/** A button head's low head, or a countersunk head, is allowed this share of the class's tensile figure; our
+ * allowance, not a published one. */
+export const REDUCED_HEAD_SHARE = 0.8;
 
 /* Threads and sizes */
 
@@ -83,6 +90,14 @@ export const threadsOfType = (type: ScrewType): ThreadInfo[] =>
 export const gradesOfType = (type: ScrewType, designation: string): ScrewGrade[] => types[type].grades[seriesOf(designation)] ?? [];
 export const lengthsOf = (designation: string): number[] =>
   seriesOf(designation) === 'inch' ? data.inch.lengthsIn.map(value => round(value * INCH_MM, 4)) : data.metric.lengthsMm;
+/** The head height a screw's overall length includes, so no screw is that short: a countersunk one's. */
+const headInLengthMm = (type: ScrewType, designation: string): number =>
+  types[type].head === 'countersunk' ? screwDims({ type, thread: designation }).headHeightMm : 0;
+/** The lengths a kind of screw is offered in. */
+export const lengthsFor = (type: ScrewType, designation: string): number[] => {
+  const head = headInLengthMm(type, designation);
+  return lengthsOf(designation).filter(length => length > head);
+};
 
 const FRACTIONS = 16;
 /** A length as it is ordered: `20 mm`, or `3/4 in` for an inch thread. */
@@ -99,13 +114,17 @@ export function lengthText(designation: string, lengthMm: number): string {
 
 export const typeName = (type: ScrewType): string => types[type].label.toLowerCase();
 export const standardName = (type: ScrewType, designation: string): string => types[type].standard[seriesOf(designation)] ?? '';
-const gradeText = (grade: ScrewGrade): string => grade === '45H' ? 'class 45H' : grade === 'tapping' ? 'hardened' : /^\d/.test(grade) && grade.includes('.') ? `class ${grade}` : grade;
+const gradeText = (grade: ScrewGrade): string => grade === '45H' ? 'class 45H' : grade === 'tapping' ? 'hardened' : grade === 'F912' ? 'alloy steel'
+  : grade.startsWith('J429-') ? `SAE grade ${grade.slice(5)}` : /^\d/.test(grade) && grade.includes('.') ? `class ${grade}` : grade;
+/** The grade as a choice in a list reads it. */
+export const gradeLabel = (grade: ScrewGrade): string => grade === 'tapping' ? 'Hardened' : grade === 'F912' ? 'Alloy (F912)'
+  : grade.startsWith('J429-') ? `Grade ${grade.slice(5)}` : grade;
 
 /** "M5 × 20 socket head cap screw, class 8.8". */
 export const screwName = ({ type, thread, lengthMm, grade }: Omit<ScrewReference, 'lengthMm'> & { lengthMm: number | null }): string =>
   `${threadKey(thread)}${lengthMm === null ? '' : ` × ${seriesOf(thread) === 'inch' ? lengthText(thread, lengthMm) : round(lengthMm, 2)}`} ${typeName(type)}, ${gradeText(grade)}`;
 
-type ScrewKey = Pick<ScrewReference, 'type' | 'thread' | 'grade'> & { component?: 'screw' };
+type ScrewKey = Pick<ScrewReference, 'type' | 'thread' | 'grade'> & { component?: 'screw'; lengthMm?: number | null };
 type PinKey = Pick<PinReference, 'component' | 'type' | 'diameterMm' | 'grade'>;
 /** A screw or a pin, as a fastener feature names one. */
 export type ComponentReference = ScrewReference | PinReference;
@@ -114,10 +133,11 @@ const isPin = <T extends { component?: string }>(reference: T): reference is Ext
 /** Why the table has no such screw or pin, or null when it does. */
 export function referenceProblem(reference: ScrewKey | PinKey): string | null {
   if (isPin(reference)) return pinProblem(reference);
-  const { type, thread, grade } = reference as ScrewKey;
+  const { type, thread, grade, lengthMm } = reference as ScrewKey;
   if (!types[type]) return 'That kind of screw is not in the table.';
   if (!threadInfo(thread) || !dimsOf(type, thread)) return `There is no ${thread} ${typeName(type)} in the table.`;
   if (!gradesOfType(type, thread).includes(grade)) return `A ${thread} ${typeName(type)} is not listed in grade ${grade}.`;
+  if (lengthMm && lengthMm <= headInLengthMm(type, thread)) return `A ${thread} ${typeName(type)} is longer than its head: ${lengthText(thread, lengthMm)} is not.`;
   return null;
 }
 
@@ -170,6 +190,45 @@ export const followsStandard = (diameterMm: number, standard: HoleStandard): boo
   const wanted = holeDiameterMm(standard);
   return wanted !== undefined && Math.abs(wanted - diameterMm) < 1e-3;
 };
+
+/* The seat a head sits in */
+
+/** The kind of seat a head of this screw can be sunk into: a counterbore or a countersink, where the table has one. */
+export const seatOfType = (type: ScrewType): HoleSeat | undefined =>
+  types[type].countersink ? 'countersink' : types[type].counterbore ? 'counterbore' : undefined;
+
+export interface SeatDims {
+  kind: HoleSeat;
+  /** Across the seat at the face. */
+  diameterMm: number;
+  /** How far the seat goes in from the face: the flat floor of a counterbore, or where a countersink meets the hole. */
+  depthMm: number;
+  /** The included angle of a countersink. */
+  angleDeg?: number;
+  standard: string;
+}
+/** The seat a hole made for a screw has, sized from the screw: none for a hole that asks for none, or whose
+ * screw and size have none listed. */
+export function seatDims({ type, thread, fit, seat }: Pick<ScrewHoleStandard, 'type' | 'thread' | 'fit' | 'seat'>): SeatDims | undefined {
+  if (!seat || isThreadedFit(fit) || seat !== seatOfType(type)) return undefined;
+  const series = seriesOf(thread), bore = holeDiameterMm({ type, thread, fit });
+  if (bore === undefined) return undefined;
+  if (seat === 'countersink') {
+    const angleDeg = types[type].countersink!.angleDeg[series], diameterMm = screwDims({ type, thread }).headMm;
+    // For a flush head the countersink is as wide as the head's sharp edge (ISO 10642 and ASME B18.3 figures).
+    return { kind: seat, diameterMm, depthMm: round((diameterMm - bore) / 2 / Math.tan(angleDeg * Math.PI / 360)), angleDeg, standard: standardName(type, thread) };
+  }
+  const table = types[type].counterbore!, found = table[series][sizeKey(thread)];
+  if (!found) return undefined;
+  const [diameterMm, depthMm] = found.map(value => round(value * (series === 'inch' ? INCH_MM : 1)));
+  return { kind: seat, diameterMm, depthMm, standard: table.standard[series] };
+}
+/** The seat a drawn hole has: the one it asks for, while it is still the size its screw needs. */
+export const seatMade = (diameterMm: number, standard: HoleStandard | undefined): SeatDims | undefined =>
+  standard?.component === 'screw' && followsStandard(diameterMm, standard) ? seatDims(standard) : undefined;
+/** Why a hole cannot have the seat it asks for, or null. */
+export const seatProblem = (standard: HoleStandard): string | null => standard.component !== 'screw' || !standard.seat || seatDims(standard) ? null
+  : `No ${standard.seat} is listed for a ${fitLabels[standard.fit].toLowerCase()} hole for a ${threadKey(standard.thread)} ${typeName(standard.type)}.`;
 
 /* Strength */
 
@@ -229,8 +288,14 @@ export function screwGeometry(reference: ScrewReference): PrimitiveFeature {
   const { diameterMm, headMm, headHeightMm } = screwDims(reference);
   const shank = circle(diameterMm, reference.lengthMm);
   const head = types[reference.type].head;
-  return { kind: 'stack', baseMm: -reference.lengthMm, sections: head === 'none' ? [shank] : [shank, circle(headMm, headHeightMm, head === 'hex' ? 'hexagon' : 'circle')] };
+  // A countersunk screw's length is overall: its head is the top of it, flush with the face it sits in.
+  const sections = head === 'none' ? [shank] : head === 'countersunk'
+    ? [circle(diameterMm, round(reference.lengthMm - headHeightMm, 4)), { ...circle(headMm, headHeightMm), fromSizeMm: diameterMm }]
+    : [shank, circle(headMm, headHeightMm, head === 'hex' ? 'hexagon' : 'circle')];
+  return { kind: 'stack', baseMm: -reference.lengthMm, sections };
 }
+/** Whether a screw's length is measured overall, with nothing of it above its origin. */
+export const overallLength = (type: ScrewType): boolean => ['none', 'countersunk'].includes(types[type].head);
 
 /** The envelope of a screw or a pin: its origin under the head (a headless one at its top), running along -Z. */
 export function referenceGeometry(reference: ComponentReference): PrimitiveFeature {
@@ -253,8 +318,7 @@ componentSources.push({
   url: 'https://github.com/SimplyAvi/mechaflow-cad/blob/main/docs/standard-parts.md', retrievedOn: '2026-12-18', summary: 'Volume of the simplified shape at 7.85 g/cm³.',
 });
 const volumeOf = (geometry: PrimitiveFeature): number => geometry.kind !== 'stack' ? 0 : geometry.sections.reduce((sum, section) => {
-  const area = section.shape === 'hexagon' ? Math.sqrt(3) / 2 * section.sizeMm ** 2 : Math.PI / 4 * section.sizeMm ** 2;
-  return sum + (area - Math.PI / 4 * (section.boreMm ?? 0) ** 2) * section.lengthMm;
+  return sum + sectionAreaMm2(section) * section.lengthMm;
 }, 0);
 const factsWithMass = (item: LibraryItem): LibraryItem => item.mass ? { ...item, facts: [...item.facts, ['Mass', `${item.mass.g} g, estimated`]] } : item;
 
@@ -262,13 +326,13 @@ const ratingsOf = (reference: ScrewReference): Rating[] => {
   const size = threadInfo(reference.thread)!, info = gradeAt(reference.grade, size.diameterMm);
   const shear = shearPerPlaneN(reference, 'threads');
   if (info.proofMpa === undefined || shear === undefined) return [];
-  const button = reference.type === 'button-head';
+  const low = reference.type === 'button-head' ? 'low button head' : reference.type === 'countersunk' ? 'countersunk head' : undefined;
   const proofName = info.proofName ?? 'proof stress';
   return [
     {
-      quantity: 'axialN', limit: Math.round(info.proofMpa * stressAreaMm2(reference.thread) * (button ? BUTTON_HEAD_SHARE : 1)),
+      quantity: 'axialN', limit: Math.round(info.proofMpa * stressAreaMm2(reference.thread) * (low ? REDUCED_HEAD_SHARE : 1)),
       label: 'Proof load (tension)', sourceId: info.sourceId, derived: true,
-      basis: `${info.label}: ${info.proofMpa} MPa ${proofName} × ${round(stressAreaMm2(reference.thread), 2)} mm² stress area.${button ? ` Taken at ${BUTTON_HEAD_SHARE * 100}% because the low button head holds less than the thread: an allowance of MechaFlow's, not a published figure.` : ''}`,
+      basis: `${info.label}: ${info.proofMpa} MPa ${proofName} × ${round(stressAreaMm2(reference.thread), 2)} mm² stress area.${low ? ` Taken at ${REDUCED_HEAD_SHARE * 100}% because the ${low} holds less than the thread: an allowance of MechaFlow's, not a published figure.` : ''}`,
     },
     { quantity: 'shearN', limit: shear, label: 'Shear, estimated', sourceId: 'en1993-1-8', derived: true, basis: `One shear plane through the thread: ${shearBasis(reference, 'threads')}` },
   ];
@@ -284,9 +348,10 @@ function screwItem(reference: ScrewReference): LibraryItem {
     designation: `${standardName(type, thread)} ${threadKey(thread)} × ${series === 'inch' ? lengthText(thread, lengthMm) : lengthMm} ${grade === 'tapping' ? '' : grade}`.trim(),
     thread: threadKey(thread), lengthMm,
     facts: [
-      ['Type', info.label], ['Thread', `${thread}, ${round(size.pitchMm, 3)} mm pitch`], ['Length', `${lengthText(thread, lengthMm)}${info.head === 'none' ? '' : ' under head'}`],
+      ['Type', info.label], ['Thread', `${thread}, ${round(size.pitchMm, 3)} mm pitch`], ['Length', `${lengthText(thread, lengthMm)}${info.head === 'none' ? '' : info.head === 'countersunk' ? ' overall, head included' : ' under head'}`],
       ...info.head === 'none' ? [] : [[info.head === 'hex' ? 'Head across flats' : 'Head', info.head === 'hex' ? `${dims.headMm} × ${dims.headHeightMm} mm` : `Ø${dims.headMm} × ${dims.headHeightMm} mm`] as [string, string]],
       ...dims.socketMm ? [['Hex socket', `${dims.socketMm} mm`] as [string, string]] : [],
+      ...types[type].countersink ? [['Head angle', `${types[type].countersink!.angleDeg[series]}°`] as [string, string]] : [],
       ...grades[grade].tensileMpa === undefined ? [['Strength', 'No published figure, so it is never called strong enough'] as [string, string]] : [['Stress area', `${round(stressAreaMm2(thread), 2)} mm²`] as [string, string]],
     ],
     geometry, color: STEEL, ratings: ratingsOf(reference), price: null, mass: estimatedMass(volumeOf(geometry)),
@@ -294,21 +359,32 @@ function screwItem(reference: ScrewReference): LibraryItem {
   });
 }
 
-function nutItem(designation: string): LibraryItem | undefined {
+/** The inch table a nut comes from: a hex bolt takes the finished hex nut (ASME B18.2.2), anything else the
+ * machine screw nut, and each falls back on the other where its own table has no such size. */
+function inchNut(designation: string, finished: boolean): { found: number[]; finished: boolean } | undefined {
+  const key = sizeKey(designation);
+  const machine = (data.inch.nutsIn as Record<string, number[]>)[key], hex = (data.inch.hexNutsIn as Record<string, number[]>)[key];
+  if (hex && (finished || !machine)) return { found: hex, finished: true };
+  return machine && { found: machine, finished: false };
+}
+function nutItem(designation: string, finished = false): LibraryItem | undefined {
   const size = threadSize(designation);
   if (!size || size.series === 'Metric fine') return undefined;
   const inch = seriesOf(designation) === 'inch';
-  const found = ((inch ? data.inch.nutsIn : data.metric.nuts) as Record<string, number[]>)[sizeKey(designation)];
+  const table = inch ? inchNut(designation, finished) : undefined;
+  const found = inch ? table?.found : (data.metric.nuts as Record<string, number[]>)[sizeKey(designation)];
   if (!found) return undefined;
+  // Its own id only where the two tables both list the size.
+  const own = Boolean(table?.finished && (data.inch.nutsIn as Record<string, number[]>)[sizeKey(designation)]);
   const [flats, height] = found.map(value => round(value * (inch ? INCH_MM : 1)));
   const geometry: PrimitiveFeature = { kind: 'stack', baseMm: 0, sections: [{ shape: 'hexagon', sizeMm: flats, boreMm: size.diameterMm, lengthMm: height }] };
   const thread = threadKey(designation);
   return factsWithMass({
-    itemId: `nut~${designation}`, version: '1.0.0', category: 'nut', name: `${thread} hex nut`,
+    itemId: `nut~${designation}${own ? '~hex' : ''}`, version: '1.0.0', category: 'nut', name: `${thread} ${own ? 'finished hex' : 'hex'} nut`,
     designation: `${inch ? 'ASME B18.2.2' : 'ISO 4032'} ${thread}`, thread, lengthMm: height,
     facts: [['Across flats', `${flats} mm`], ['Height', `${height} mm`]],
     geometry, color: STEEL, ratings: [], price: null, mass: estimatedMass(volumeOf(geometry)),
-    sourceIds: [inch ? 'fasten-b1822-11' : 'eu-iso4032', 'mechaflow-estimate'],
+    sourceIds: [inch ? table!.finished ? 'aft-hexnut' : 'fasten-b1822-11' : 'eu-iso4032', 'mechaflow-estimate'],
   });
 }
 
@@ -372,9 +448,10 @@ export function pinOfItemId(itemId: string): PinReference | undefined {
   const reference: PinReference = { component: 'pin', type: type as PinType, diameterMm: Number(diameter), lengthMm: Number(length), grade: grade as PinReference['grade'] };
   return reference.lengthMm > 0 && !pinProblem(reference) ? reference : undefined;
 }
-export const nutItemId = (designation: string): string | undefined => {
+/** The nut that goes with a screw of this thread, and of this kind where the kind matters. */
+export const nutItemId = (designation: string, type?: ScrewType): string | undefined => {
   if (seeded.nuts.sizes.some(size => size.thread === threadKey(designation))) return `iso4032-${threadKey(designation).toLowerCase()}-${seeded.nuts.propertyClass}`;
-  return nutItem(designation)?.itemId;
+  return nutItem(designation, type === 'hex')?.itemId;
 };
 export const washerItemId = (designation: string): string | undefined => {
   if (seriesOf(designation) === 'metric' && seeded.washers.sizes.some(size => size.thread === sizeKey(designation))) return `iso7089-${sizeKey(designation).toLowerCase()}`;
@@ -398,12 +475,12 @@ const made = new Map<string, LibraryItem | undefined>();
 /** The library part a table id names, expanded from its size table when first asked for. */
 export function standardItem(itemId: string): LibraryItem | undefined {
   if (made.has(itemId)) return made.get(itemId);
-  const [prefix, designation] = itemId.split('~');
+  const [prefix, designation, variant] = itemId.split('~');
   const reference = prefix === 'screw' ? screwOfItemId(itemId) : undefined;
   const pin = prefix === 'pin' ? pinOfItemId(itemId) : undefined;
   const item = reference ? screwItem(reference)
     : pin ? pinItem(pin)
-      : prefix === 'nut' ? nutItem(designation)
+      : prefix === 'nut' ? nutItem(designation, variant === 'hex')
         : prefix === 'washer' ? washerItem(designation) : undefined;
   if (['screw', 'pin', 'nut', 'washer'].includes(prefix)) made.set(itemId, item);
   return item;

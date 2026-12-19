@@ -95,8 +95,53 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  frontend-validation:
-    name: Frontend, smoke, and captain desktop smoke
+  # The test files are split over parallel jobs, each with its own clock.
+  frontend-tests:
+    name: Frontend tests - part ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        timeout-minutes: 3
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Node.js dependencies
+        timeout-minutes: 4
+        run: npm ci
+
+      - name: Run frontend tests
+        # In one job the whole suite took 324 to 534 s, and over the 9 minute limit on a slow runner. In four parts
+        # the slowest is estimated at about 250 s there, under half the limit. If a part grows past 70% of it, add a
+        # part (here, in the job's name and in the command below) or split the slow files; do not raise the limit.
+        timeout-minutes: 9
+        run: |
+          mkdir -p ci-logs
+          npm test -- --reporter=verbose --shard=${{ matrix.part }}/4 2>&1 | tee ci-logs/frontend-tests.log
+
+      - name: Upload logs
+        if: ${{ !success() }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-tests-logs-${{ matrix.part }}
+          path: ci-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  frontend-smoke:
+    name: Frontend lint, build and smokes
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -120,22 +165,15 @@ jobs:
         timeout-minutes: 2
         run: npm run lint
 
-      - name: Run frontend tests
-        # The suite takes about 1 minute on a laptop and 4 to 6.5 minutes on a runner (242 to 386 s seen, over the
-        # old limit of 6 minutes). At 9 minutes the slowest run seen uses about 70% of the limit. If it grows past
-        # that, split the suite or find the slow files in the verbose log; do not raise the limit.
-        timeout-minutes: 9
-        run: |
-          mkdir -p ci-logs
-          npm test -- --reporter=verbose 2>&1 | tee ci-logs/frontend-tests.log
-
       - name: Build frontend
         timeout-minutes: 3
         run: npm run build
 
       - name: Run frontend and mock backend smoke
         timeout-minutes: 3
-        run: npm run smoke 2>&1 | tee ci-logs/frontend-smoke.log
+        run: |
+          mkdir -p ci-logs
+          npm run smoke 2>&1 | tee ci-logs/frontend-smoke.log
 
       - name: Install headless display for Electron smoke
         timeout-minutes: 7
@@ -146,25 +184,49 @@ jobs:
 
       - name: Run captain desktop smoke headlessly
         timeout-minutes: 4
-        run: xvfb-run -a npm run captain:smoke 2>&1 | tee ci-logs/captain-smoke.log
+        run: |
+          mkdir -p ci-logs
+          xvfb-run -a npm run captain:smoke 2>&1 | tee ci-logs/captain-smoke.log
 
       - name: Run Electron desktop shell smoke headlessly
         timeout-minutes: 3
-        run: xvfb-run -a npm run desktop:smoke 2>&1 | tee ci-logs/desktop-smoke.log
+        run: |
+          mkdir -p ci-logs
+          xvfb-run -a npm run desktop:smoke 2>&1 | tee ci-logs/desktop-smoke.log
 
       - name: Run repeated Electron desktop shell smoke headlessly
         timeout-minutes: 8
-        run: xvfb-run -a npm run desktop:reliability 2>&1 | tee ci-logs/desktop-reliability.log
+        run: |
+          mkdir -p ci-logs
+          xvfb-run -a npm run desktop:reliability 2>&1 | tee ci-logs/desktop-reliability.log
 
       - name: Upload logs
         if: ${{ !success() }}
         timeout-minutes: 3
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-validation-logs
+          name: frontend-smoke-logs
           path: ci-logs/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The check the branch rule requires by name. It fails if any part of the tests or the smokes did not pass.
+  frontend-validation:
+    name: Frontend, smoke, and captain desktop smoke
+    needs: [frontend-tests, frontend-smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Every frontend job passed
+        timeout-minutes: 1
+        env:
+          TESTS: ${{ needs.frontend-tests.result }}
+          SMOKE: ${{ needs.frontend-smoke.result }}
+        run: |
+          echo "The frontend tests: $TESTS. Lint, build and smokes: $SMOKE"
+          [ "$TESTS" = success ] && [ "$SMOKE" = success ]
 
   # Each design journey runs as a job of its own, so each has its own clock and a slow one cannot starve the others.
   # `limit_minutes` is Playwright's own time limit for the journey; `step_minutes`, the step's limit, sits two
@@ -301,7 +363,7 @@ jobs:
 
   explain:
     name: Why the run passed or failed
-    needs: [python-validation, frontend-validation, design-gate-journey, design-acceptance]
+    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance]
     # Also after a failure, a time limit or a newer push.
     if: always()
     runs-on: ubuntu-latest

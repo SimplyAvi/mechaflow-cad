@@ -2373,7 +2373,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.34).",
+      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.35).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -3059,6 +3059,7 @@
           "enum": [
             "socket-head",
             "button-head",
+            "countersunk",
             "hex",
             "pan-head",
             "set",
@@ -3100,7 +3101,11 @@
             "A574",
             "18-8",
             "45H",
-            "tapping"
+            "tapping",
+            "J429-2",
+            "J429-5",
+            "J429-8",
+            "F912"
           ],
           "title": "Grade",
           "type": "string"
@@ -3114,6 +3119,15 @@
             "pilot"
           ],
           "title": "Fit",
+          "type": "string"
+        },
+        "seat": {
+          "default": null,
+          "enum": [
+            "counterbore",
+            "countersink"
+          ],
+          "title": "Seat",
           "type": "string"
         },
         "check": {
@@ -5453,7 +5467,7 @@
     },
     "PinHoleStandard": {
       "additionalProperties": false,
-      "description": "The pin a hole is made for (2.34). A null length is whatever suits what the pin joins.",
+      "description": "The pin a hole is made for (2.35). A null length is whatever suits what the pin joins.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5524,7 +5538,7 @@
     },
     "PinReference": {
       "additionalProperties": false,
-      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.34). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
+      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.35). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5574,7 +5588,7 @@
     },
     "PinShearCheck": {
       "additionalProperties": false,
-      "description": "The load across a pin that the designer states for a hole (2.34).",
+      "description": "The load across a pin that the designer states for a hole (2.35).",
       "properties": {
         "shearN": {
           "maximum": 1000000000.0,
@@ -6294,6 +6308,7 @@
           "enum": [
             "socket-head",
             "button-head",
+            "countersunk",
             "hex",
             "pan-head",
             "set",
@@ -6328,7 +6343,11 @@
             "A574",
             "18-8",
             "45H",
-            "tapping"
+            "tapping",
+            "J429-2",
+            "J429-5",
+            "J429-8",
+            "F912"
           ],
           "title": "Grade",
           "type": "string"
@@ -6909,7 +6928,7 @@
     },
     "StackSection": {
       "additionalProperties": false,
-      "description": "One prism of a stack. ``size_mm`` is a circle's diameter, a hexagon's width across flats or a\nsquare's side. ``bore_mm`` is the diameter of a hole through its centre.",
+      "description": "One prism of a stack. ``size_mm`` is a circle's diameter, a hexagon's width across flats or a\nsquare's side. ``bore_mm`` is the diameter of a hole through its centre. A round section with\n``from_size_mm`` is a cone: that diameter at its lower end, widening to ``size_mm`` (2.34).",
       "properties": {
         "shape": {
           "enum": [
@@ -6943,6 +6962,13 @@
           "exclusiveMinimum": 0,
           "maximum": 100000,
           "title": "Lengthmm",
+          "type": "number"
+        },
+        "fromSizeMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Fromsizemm",
           "type": "number"
         }
       },
@@ -7569,7 +7595,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.34",
+      "const": "2.35",
       "title": "Schema Version",
       "type": "string"
     },

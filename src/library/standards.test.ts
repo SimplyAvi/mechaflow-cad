@@ -13,11 +13,12 @@ import { toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import materials from '../../schema/materials.json';
-import { isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type ScrewHoleStandard, type PartDocument, type PartFeature, type ScrewReference } from '../precision/documents';
+import { isStandardPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type CadDocument, type ScrewHoleStandard, type PartDocument, type PartFeature, type PlaneBase, type ScrewReference } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
+import { frameUv, normalFrame } from '../precision/planes';
 import { extrudeSketch, firstScrew, newFastenerPart, sketchOf } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import type { Rebuilt } from '../precision/partSolid';
+import { needsKernel, type Rebuilt } from '../precision/partSolid';
 import { threadSize } from '../precision/threads';
 import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
@@ -33,7 +34,7 @@ import { holeCallouts, jointsOf, misfits, proposeThreadChange } from './joints';
 import { libraryPartDocument, setDemand, setShearPlane, standardInstances } from './part';
 import { proposeFastenerSizing } from './sizing';
 import { describeProposal } from '../precision/describeProposal';
-import { holeDiameterMm, screwItemId, stressAreaMm2 } from './standards';
+import { holeDiameterMm, lengthsFor, nutItemId, referenceProblem, screwDims, screwItemId, stressAreaMm2 } from './standards';
 import { itemFor, sharedView } from './view';
 
 let kernel: OcctKernel;
@@ -45,7 +46,9 @@ const evaluate = (part: PartDocument) => {
   if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
   return solids.get(part)!;
 };
+/** The kernel's solid, for the parts the workspace has it build. */
 const rebuilt: Rebuilt = part => {
+  if (!needsKernel(part)) return null;
   const { solid } = evaluate(part);
   return solid ? { solid, revision: part.versionId } : null;
 };
@@ -883,5 +886,513 @@ describe('a screw modeled as its own part, placed in an assembly', () => {
     expect(massRollUp(assembly, () => null).unbuilt).toEqual([screw.name]);
     expect(analysisRefusal(screw)).toMatch(/not analyzed/);
     expect(designNeeds(assembly, [])).toMatchObject({ custom: [], standard: [{ quantity: 1 }] });
+  });
+});
+
+/** An M5 socket head in a counterbore, and a countersunk screw in a countersink. */
+const BORED: ScrewHoleStandard = { ...M5, seat: 'counterbore' };
+const SUNK: ScrewHoleStandard = { component: 'screw', type: 'countersunk', thread: 'M5x0.8', lengthMm: null, grade: '8.8' as const, fit: 'normal', seat: 'countersink' };
+const PLAIN_SUNK: ScrewHoleStandard = { component: 'screw', type: 'countersunk', thread: 'M5x0.8', lengthMm: null, grade: '10.9', fit: 'normal' };
+const fastenedStack = (lower: ScrewHoleStandard, upper: ScrewHoleStandard) => acceptAll(proposeStandardParts(stacked(lower, upper, [10], 10), rebuilt));
+const jointOf = (assembly: AssemblyDocument) => jointsOf(assembly, sharedView, rebuilt)[0];
+
+/** The design with its screws, washers and nuts removed. */
+const withoutHardware = (assembly: AssemblyDocument): AssemblyDocument => {
+  const made = new Set(assembly.parts.filter(part => !isStandardPart(part) && part.source.kind !== 'library').map(part => part.versionId));
+  const instances = assembly.instances.filter(item => made.has(item.reference.versionId)), kept = new Set(instances.map(item => item.id));
+  return { ...assembly, instances, mates: assembly.mates.filter(mate => mate.ends.every(end => kept.has(end.instanceId))), proposals: [] };
+};
+
+describe('a counterbored hole', () => {
+  it('takes its screw on the floor of the counterbore, with no washer, and passes', () => {
+    const assembly = fastenedStack(M5, BORED), joint = jointOf(assembly);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([0, 1]);
+    // The counterbore is 5.4 mm deep (DIN 974-1) in the top plate, whose face is at 20.
+    expect(joint.screw.positionMm[2]).toBeCloseTo(14.6, 6);
+    // 4.6 mm of the top plate, 10 mm of the lower one and the 4.7 mm nut.
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(19.3);
+    expect(misfits(joint)).toEqual([]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('calls the counterbore out on the drawing, and in the same words where a change reviews it', () => {
+    const top = stacked(M5, BORED, [10], 10).parts[1];
+    expect(holeCallouts(top, 'mm')).toEqual(['Ø5.5 THRU, CBORE Ø10 × 5.4 DEEP']);
+    const texts = planDimensions({ geometry: evaluate(top).drawing!, features: top.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } }).callouts.map(item => item.text);
+    expect(texts).toEqual(['Ø5.5 THRU, CBORE Ø10 × 5.4 DEEP']);
+  });
+
+  it('is called out once on the sheet, on every copy of a pattern and only on the ear it is in', () => {
+    const plan = (part: PartDocument) => planDimensions({ geometry: evaluate(part).drawing!, features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+    const along = (part: PartDocument) => plan(part).dimensions.filter(item => item.axis === 2).map(item => item.valueMm);
+    const [, top] = stacked(M5, BORED, [10], 10).parts, [, sunk] = stacked(M5, SUNK, [10], 10).parts;
+    // The plate's thickness is the only height: the callout gives the depth of the seat.
+    expect([along(top), along(sunk)]).toEqual([[10], [10]]);
+    expect([plan(top).findings, plan(sunk).findings]).toEqual([[], []]);
+    for (const part of [top, sunk]) {
+      const four = add(part, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 20, count: 4 } });
+      expect(plan(four).callouts.map(item => item.text)).toEqual(holeCallouts(four, 'mm'));
+      expect(plan(four).callouts[0].text).toMatch(/^4× Ø5.5 THRU, C/);
+      expect(plan(four).findings).toEqual([]);
+    }
+    const { part: fork } = hinge(SUNK);
+    expect(plan(fork).callouts.map(item => item.text).sort()).toEqual(['Ø5.5 THRU', 'Ø5.5 THRU, CSK Ø11.2 × 90°']);
+  });
+
+  it('fails while the screw and washer stay where the plain hole had them, until they are placed again', () => {
+    const bored = withHoles(fastenedStack(M5, M5), 'Top', feature => ({ ...feature, standard: BORED }));
+    // The floor is 5.4 mm down (DIN 974-1); the washer and the head on it are still on the face.
+    const check = row(bored, 'joint:')!;
+    expect(check).toMatchObject({ state: 'fail', why: expect.stringContaining('5.4 mm too high') });
+    const { screw, washers, nuts } = jointOf(bored);
+    for (const { name } of [screw, washers[0].instance, nuts[0].instance]) expect(check.fix).toContain(name);
+    const again = acceptAll(proposeStandardParts(withoutHardware(bored), rebuilt));
+    expect(row(again, 'joint:')).toMatchObject({ state: 'pass' });
+    // A change of size puts the head on the new floor, 6.4 mm down, on its 1.6 mm washer (ISO 7089).
+    const changed = acceptAll(proposeThreadChange(bored, [screw.id], 'M6', sharedView, rebuilt));
+    expect(jointOf(changed).screw.positionMm[2]).toBeCloseTo(15.2, 6);
+    expect(misfits(jointOf(changed)).map(item => item.text).join(' ')).not.toContain('does not sit');
+  });
+
+  it.each([[[10, 50]], [[50, 10]]])('keeps its screw apart from the same screw in a plain hole, drilled at %j', at => {
+    const thirty = (standard: ScrewHoleStandard) => ({ ...standard, lengthMm: 30 });
+    const made = stacked(M5, thirty(M5), at, 10), [base, top] = made.parts, bored = top.features.at(-1)!.id;
+    const mixed = { ...top, features: top.features.map(feature => feature.id === bored ? { ...feature, standard: thirty(BORED) } : feature) } as PartDocument;
+    const joints = jointsOf(acceptAll(proposeStandardParts({ ...made, parts: [base, mixed] }, rebuilt)), sharedView, rebuilt);
+    const seen = joints.map(({ screw, washers, item }) => [screw.positionMm[0], Number(screw.positionMm[2].toFixed(3)), washers.length, item.lengthMm]);
+    // Under a 1 mm washer on the face at 20, and bare on the counterbore floor at 14.6.
+    expect(seen.sort((a, b) => Number(a[0]) - Number(b[0]))).toEqual([[at[0], 21, 1, 30], [at[1], 14.6, 0, 30]].sort((a, b) => a[0] - b[0]));
+    expect(joints.flatMap(misfits)).toEqual([]);
+  });
+
+  it('moves the screw down with the floor when the size changes', () => {
+    const assembly = fastenedStack(M5, BORED);
+    const changed = acceptAll(proposeThreadChange(assembly, [jointOf(assembly).id], 'M6', sharedView, rebuilt)), joint = jointOf(changed);
+    expect(joint).toMatchObject({ thread: 'M6' });
+    expect(joint.washers).toHaveLength(0);
+    // The M6 counterbore is 6.4 mm deep.
+    expect(joint.screw.positionMm[2]).toBeCloseTo(13.6, 6);
+    expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('refuses a size no counterbore is listed for rather than dropping the counterbore', () => {
+    const assembly = fastenedStack(M5, BORED);
+    expect(() => proposeThreadChange(assembly, [jointOf(assembly).id], 'M2', sharedView, rebuilt)).toThrow(/M2/);
+  });
+});
+
+/** The part with a plane `offsetMm` from another, or from a face. */
+const withPlane = (part: PartDocument, from: PlaneBase, offsetMm: number): PartDocument =>
+  ({ ...part, features: [...part.features, { id: 'middle', kind: 'plane', name: 'Middle', metadata: {}, definition: { kind: 'offset', from, offsetMm } }] });
+/** The part with its last hole mirrored to the far face, about a plane halfway through its 10 mm. */
+const mirrored = (part: PartDocument, from: 'datum' | 'face' = 'datum'): PartDocument => {
+  const hole = part.features.at(-1)! as PartFeature & { kind: 'hole' };
+  const base = from === 'face' ? { kind: 'face' as const, face: hole.face } : { kind: 'plane' as const, planeId: part.datumPlanes.find(item => item.plane === 'XY')!.id };
+  const halved = withPlane(part, base, from === 'face' ? -5 : 5);
+  return add(halved, 'pattern', { sources: [hole.id], layout: { kind: 'mirror', about: { kind: 'plane', planeId: 'middle' } } });
+};
+/** Two 10 mm plates with the given parts in place of the plain ones. */
+const swapped = (assembly: AssemblyDocument, parts: PartDocument[]): AssemblyDocument =>
+  ({ ...assembly, parts, instances: assembly.instances.map((instance, i) => ({ ...instance, reference: referenceTo(parts[i]) })) });
+const callouts = (part: PartDocument) => planDimensions({ geometry: evaluate(part).drawing!, features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+
+describe('a nut over a countersink', () => {
+  /** Two cover plates back to back, each countersunk on its outer face. */
+  const covers = () => {
+    const made = stacked(M5, SUNK, [10], 10), blank = outline('Base', 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 10);
+    return swapped(made, [screwHole(blank, [0, 0, -1], [10, 10, 0], SUNK), made.parts[1]]);
+  };
+
+  it('fails the joint and the bolt check, is said when it is placed, and passes once that end is plain', () => {
+    const proposed = proposeStandardParts(covers(), rebuilt), assembly = acceptAll(proposed);
+    expect(pendingProposals(proposed)[0].rationale.join(' ')).toContain('covers only the mouth of the countersink in Base');
+    // An M5 nut is 8 mm across flats (ISO 4032) and the countersink 11.2 mm across (ISO 10642).
+    const check = row(assembly, 'joint:')!;
+    expect(check).toMatchObject({ state: 'fail', why: expect.stringContaining('no flat face to bear on'), fix: "Open Base and set its hole's type to Clearance." });
+    const bolt = row(carrying(assembly, 1), 'bolt:')!;
+    expect(bolt).toMatchObject({ state: 'fail', fix: expect.stringContaining('Open Base') });
+    expect(bolt.figures!.rows.map(item => item.name)).toContain('Base under the nut: nothing to press on');
+
+    const plain = withHoles(assembly, 'Base', feature => ({ ...feature, standard: { ...SUNK, seat: undefined } }));
+    expect(row(plain, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(row(carrying(plain, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain('Base under the nut: crushing');
+  });
+});
+
+describe('a nut over a countersink cut by the same hole as the one under the head', () => {
+  it('is not told to make the hole of a mirrored U-hinge plain, and passes once the mirror is gone', () => {
+    const { part, y } = hinge(SUNK), yz = part.datumPlanes.find(item => item.plane === 'YZ')!.id, halved = withPlane(part, { kind: 'plane', planeId: yz }, 10);
+    const both = add(halved, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'mirror', about: { kind: 'plane', planeId: 'middle' } } });
+    const assembled = (fork: PartDocument): AssemblyDocument => {
+      const inner = tongue(y);
+      return { ...newAssembly('Hinge'), parts: [fork, inner], instances: [place(fork, 'fork', true), place(inner, 'tongue')] };
+    };
+    const proposed = proposeStandardParts(assembled(both), rebuilt), assembly = acceptAll(proposed), check = row(assembly, 'joint:')!;
+    expect(check).toMatchObject({ state: 'fail', why: expect.stringContaining('no flat face to bear on') });
+    for (const said of [check.fix, row(carrying(assembly, 1), 'bolt:')!.fix, pendingProposals(proposed)[0].rationale.join(' ')]) {
+      expect(said).toContain('remove the mirror or pattern');
+      expect(said).not.toContain('Clearance');
+    }
+    expect(row(acceptAll(proposeStandardParts(assembled(part), rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('asks for a separate part where both plates are copies of one', () => {
+    const made = stacked(M5, SUNK, [10], 10), cover = made.parts[1];
+    const assembly: AssemblyDocument = { ...made, parts: [cover], instances: [{ ...place(cover, 'under', true), name: 'Under', rotationRad: [Math.PI, 0, 0], positionMm: [0, 20, 10] }, { ...place(cover, 'over'), name: 'Over', positionMm: [0, 0, 10] }] };
+    const { fix } = row(acceptAll(proposeStandardParts(assembly, rebuilt)), 'joint:')!;
+    expect(fix).toContain('Under is another copy of the part under the head');
+    expect(fix).not.toContain("type to Clearance");
+  });
+});
+
+describe('a nut in a counterbore', () => {
+  const blank = (name: string) => outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 10);
+  /** A plate drilled from below, so a seat of its hole opens on the far face. */
+  const fromBelow = (standard: ScrewHoleStandard) => screwHole(blank('Base'), [0, 0, -1], [10, 10, 0], standard);
+
+  it('fails while the nut stays on the face a counterbore was cut into, and a change of size puts it on the floor', () => {
+    const made = stacked(M5, M5, [10], 10), placed = acceptAll(proposeStandardParts(swapped(made, [fromBelow(M5), made.parts[1]]), rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const bored = withHoles(placed, 'Base', feature => ({ ...feature, standard: BORED })), { id, nuts } = jointOf(bored);
+    // 5.4 mm deep for M5 and 6.4 mm for M6 (DIN 974-1); the M6 nut is 5.2 mm high (ISO 4032).
+    expect(row(bored, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('5.4 mm off the floor'), fix: expect.stringContaining(nuts[0].instance.name) });
+    const bolt = row(carrying(bored, 1), 'bolt:')!;
+    expect(bolt.state).toBe('fail');
+    expect(bolt.figures!.rows.map(item => item.name)).toContain('Base under the nut: nothing to press on');
+    expect(row(acceptAll(proposeStandardParts(withoutHardware(bored), rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+    expect(jointOf(acceptAll(proposeThreadChange(bored, [id], 'M6', sharedView, rebuilt))).nuts[0].instance.positionMm[2]).toBeCloseTo(1.2, 6);
+  });
+
+  it.each(['M4x0.7', 'M6x1', 'M8x1.25'])('is not judged by a %s counterbore that another plate covers, on either side', thread => {
+    const plain: ScrewHoleStandard = { ...M5, thread }, bored: ScrewHoleStandard = { ...plain, seat: 'counterbore' };
+    const covered = acceptAll(proposeStandardParts(stacked(bored, plain, [10], 10), rebuilt));
+    // The washer (ISO 7089) is wider than the counterbore (DIN 974-1), but it is on the plate above.
+    expect(jointOf(covered).washers).toHaveLength(1);
+    expect(misfits(jointOf(covered))).toEqual([]);
+    expect(row(covered, 'joint:')).toMatchObject({ state: 'pass' });
+    const made = stacked(plain, plain, [10], 10), facing = acceptAll(proposeStandardParts(swapped(made, [made.parts[0], { ...fromBelow(bored), name: 'Top' }]), rebuilt));
+    expect(jointOf(facing).nuts[0].instance.positionMm[2]).toBeLessThan(0);
+    expect(misfits(jointOf(facing))).toEqual([]);
+    expect(row(facing, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('fails while the nut is left behind by a wall that moved away from it, and a change of size puts it on the floor again', () => {
+    const made = stacked(M5, BORED, [10], 10), placed = acceptAll(proposeStandardParts(swapped(made, [fromBelow(BORED), made.parts[1]]), rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const away: AssemblyDocument = { ...placed, instances: placed.instances.map(item => item.id === 'base' ? { ...item, positionMm: [0, 0, -6] } : item) };
+    expect(row(away, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining(`${jointOf(placed).nuts[0].instance.name} does not sit in the counterbore in Base`) });
+    expect(row(carrying(away, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain('Base under the nut: nothing to press on');
+    // The M6 floor is 6.4 mm up (DIN 974-1) from the lower face at -6, and the nut 5.2 mm high (ISO 4032).
+    const changed = acceptAll(proposeThreadChange(away, [jointOf(away).id], 'M6', sharedView, rebuilt));
+    expect(jointOf(changed).nuts[0].instance.positionMm[2]).toBeCloseTo(-4.8, 6);
+  });
+
+  it.each([['Top', 'head'], ['Base', 'nut']] as const)('fails when the counterbore in %s is taken away from the %s in it, and a change of size brings it out', (name, held) => {
+    const made = stacked(M5, BORED, [10], 10), assembly = name === 'Top' ? made : swapped(made, [fromBelow(BORED), made.parts[1]]);
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const plain = withHoles(placed, name, feature => ({ ...feature, standard: M5 }));
+    expect(row(plain, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining(`5.4 mm inside ${name}`) });
+    expect(row(carrying(plain, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain(`${name} under the ${held}: nothing to press on`);
+    expect(row(acceptAll(proposeThreadChange(plain, [jointOf(plain).id], 'M5', sharedView, rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it.each(['Base first', 'Top first'])('goes with a countersunk head at the other end, whichever way round, with %s', order => {
+    const turned = (assembly: AssemblyDocument): AssemblyDocument => order === 'Base first' ? assembly : { ...assembly, instances: [...assembly.instances].reverse() };
+    const made = stacked(M5, SUNK, [10], 10), placed = acceptAll(proposeStandardParts(turned(swapped(made, [fromBelow(BORED), made.parts[1]])), rebuilt)), joint = jointOf(placed);
+    expect(joint.item.itemId).toMatch(/^screw~countersunk~/);
+    expect([joint.screw.positionMm[2], joint.nuts[0].instance.positionMm[2]]).toEqual([20, 0.7]);
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    // The other way up: the counterbore on top and the countersink below, so the screw goes in from below.
+    const below = stacked(M5, BORED, [10], 10), flipped = acceptAll(proposeStandardParts(turned(swapped(below, [fromBelow(SUNK), below.parts[1]])), rebuilt));
+    expect(jointOf(flipped).screw.positionMm[2]).toBeCloseTo(0, 6);
+    expect(row(flipped, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
+describe('a recess cut by hand around a hole drawn in the sketch', () => {
+  const outlined = (name: string) => {
+    const blank = newPart(name), corners: [number, number][] = [[0, 0], [80, 0], [80, 20], [0, 20]];
+    const closed = closeLoop(corners.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(blank.datumPlanes.find(item => item.plane === 'XY')!.id))));
+    const sketched = finishSketch(blank, addPoint(addPoint(closed, [10, 10], 'circle'), [12.75, 10], 'circle').sketch);
+    return extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+  };
+  /** The plate with a round Ø10 pocket, 5.4 mm deep, around its Ø5.5 hole on the face at `z`. */
+  const recessed = (part: PartDocument, z: number) => {
+    const face = evaluate(part).solid!.faces.find(item => item.normal?.[2] === (z ? 1 : -1))!, uv = (x: number) => frameUv(normalFrame(face.normal!, face.center), [x, 10, z]);
+    const sketched = finishSketch(part, addPoint(addPoint(newDraft(newSketch(face.ref)), uv(10), 'circle'), uv(15), 'circle').sketch);
+    const cut = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: 5.4 });
+    // The bore that is left, read from the solid, stops at the pocket's floor.
+    const bore = evaluate(cut).solid!.faces.find(item => item.cylinder?.internal && Math.abs(item.cylinder.radiusMm - 2.75) < 1e-6)!.cylinder!;
+    expect(Math.abs(bore.toMm - bore.fromMm)).toBeCloseTo(4.6, 6);
+    return cut;
+  };
+
+  it.each([['head', 14.6, -4.7, 14.6, -3.2], ['nut', 21, 0.7, 20.8, 2.2]] as const)('holds a %s on its floor, which passes and stays there when the size changes', (held, screwZ, nutZ, screwAfter, nutAfter) => {
+    const [base, top] = [outlined('Base'), outlined('Top')];
+    const parts = held === 'head' ? [base, recessed(top, 10)] : [recessed(base, 0), top];
+    const assembly: AssemblyDocument = { ...newAssembly('Stack'), parts, instances: [place(parts[0], 'base', true), { ...place(parts[1], 'top'), positionMm: [0, 0, 10] }] };
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt)), { screw, washers, nuts } = jointOf(placed);
+    const to: Record<string, number> = { [screw.id]: screwZ, [nuts[0].instance.id]: nutZ };
+    const gone = held === 'head' ? washers[0].instance.id : undefined;
+    const down: AssemblyDocument = {
+      ...placed, mates: placed.mates.filter(mate => mate.ends.every(end => end.instanceId !== gone)),
+      instances: placed.instances.filter(item => item.id !== gone)
+        .map(item => item.id in to ? { ...item, positionMm: [10, 10, to[item.id]] as Vec3 } : item),
+    };
+    expect(row(down, 'joint:')).toMatchObject({ state: 'pass' });
+    const names = row(carrying(down, 1), 'bolt:')!.figures!.rows.map(item => item.name);
+    expect(names.join()).not.toContain('nothing to press on');
+    expect(names.join()).toContain(`under the ${held}: crushing`);
+    // The M4 nut is 3.2 mm high (ISO 4032) and the M4 washer 0.8 mm thick (ISO 7089).
+    const changed = jointOf(acceptAll(proposeThreadChange(down, [screw.id], 'M4', sharedView, rebuilt)));
+    expect(changed.screw.positionMm[2]).toBeCloseTo(screwAfter, 6);
+    expect(changed.nuts[0].instance.positionMm[2]).toBeCloseTo(nutAfter, 6);
+  });
+});
+
+describe('a plate made thicker than it was when its screw was placed', () => {
+  /** A 10 mm plate with a Ø5.5 hole, drawn in its outline or cut through it. */
+  const plate = (name: string, made: 'circle' | 'cut') => {
+    const part = outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 10), base = sketchOf(part)!;
+    const circled = (sketch: typeof base) => addPoint(addPoint(newDraft(sketch), [10, 10], 'circle'), [12.75, 10], 'circle').sketch;
+    if (made === 'circle') return finishSketch(part, circled(base));
+    const sketched = finishSketch(part, circled(newSketch(base.planeId!)));
+    return add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+  };
+
+  it.each([['nut', 'circle'], ['nut', 'cut'], ['head', 'circle'], ['head', 'cut']] as const)('fails with its %s left inside around a hole made as a %s, and a change of size brings it out', (held, made) => {
+    // The lower plate is turned over, so it grows down as the upper one grows up.
+    const parts = [plate('Base', made), plate('Top', made)], name = held === 'nut' ? 'Base' : 'Top';
+    const assembly: AssemblyDocument = {
+      ...newAssembly('Stack'), parts,
+      instances: [{ ...place(parts[0], 'base', true), rotationRad: [Math.PI, 0, 0], positionMm: [0, 20, 10] }, { ...place(parts[1], 'top'), positionMm: [0, 0, 10] }],
+    };
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const thick: AssemblyDocument = {
+      ...placed, parts: placed.parts.map(part => part.name !== name ? part : { ...part, features: part.features.map(feature => feature.kind === 'extrude' ? { ...feature, depthMm: 15 } : feature) }),
+    };
+    expect(row(thick, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining(`5 mm inside ${name}`) });
+    const changed = acceptAll(proposeThreadChange(thick, [jointOf(thick).id], 'M6', sharedView, rebuilt)), joint = jointOf(changed);
+    // The faces are now at -5 and 20, or 0 and 25. The M6 nut is 5.2 mm high (ISO 4032), its washer 1.6 mm thick (ISO 7089).
+    expect(joint.nuts[0].instance.positionMm[2]).toBeCloseTo(held === 'nut' ? -10.2 : -5.2, 6);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(held === 'nut' ? 21.6 : 26.6, 6);
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(31.8);
+    expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
+describe('hardware held in a slot across its hole', () => {
+  /** A 20 mm block with an M5 hole along Z, and a slot from 8 to 13 mm up it that is cut in from the side across the hole. */
+  const slotted = (made: 'circle' | 'hole') => {
+    const blank = outline('Block', 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 20), base = sketchOf(blank)!;
+    const bored = made === 'hole' ? screwHole(blank, [0, 0, 1], [10, 10, 20], M5)
+      : finishSketch(blank, addPoint(addPoint(newDraft(base), [10, 10], 'circle'), [12.75, 10], 'circle').sketch);
+    const side = evaluate(bored).solid!.faces.find(item => item.normal?.[1] === -1)!, frame = normalFrame(side.normal!, side.center);
+    const corners: Vec3[] = [[-1, 0, 8], [30, 0, 8], [30, 0, 13], [-1, 0, 13]];
+    const drawn = closeLoop(corners.reduce((value, point) => addPoint(value, frameUv(frame, point), 'line'), newDraft(newSketch(side.ref)))).sketch;
+    const sketched = finishSketch(bored, drawn), part = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+    const bores = evaluate(part).solid!.faces.flatMap(item => item.cylinder?.internal ? [Math.abs(item.cylinder.toMm - item.cylinder.fromMm)] : []);
+    expect(bores.sort((a, b) => a - b).map(value => Number(value.toFixed(6)))).toEqual([7, 8]);
+    return part;
+  };
+  /** The block with a 10 mm plate on the side away from what the slot holds, and its hardware moved to the heights given. */
+  const held = (made: 'circle' | 'hole', plateZ: number, heights: (joint: ReturnType<typeof jointOf>) => Record<string, number>) => {
+    const block = slotted(made), [plate] = stacked(M5, M5, [10], 10).parts;
+    const placed = acceptAll(proposeStandardParts({ ...newAssembly('Stack'), parts: [block, plate], instances: [place(block, 'block', true), { ...place(plate, 'plate'), positionMm: [0, 0, plateZ] }] }, rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const to = heights(jointOf(placed));
+    return { ...placed, instances: placed.instances.map(item => item.id in to ? { ...item, positionMm: [10, 10, to[item.id]] as Vec3 } : item) };
+  };
+  const resized = (assembly: AssemblyDocument) => jointOf(acceptAll(proposeThreadChange(assembly, [jointOf(assembly).id], 'M6', sharedView, rebuilt)));
+  const bolted = (assembly: AssemblyDocument) => row(carrying(assembly, 1), 'bolt:')!.figures!.rows.map(item => item.name).join();
+
+  it.each(['circle', 'hole'] as const)('passes with a nut against the upper side of the slot across a %s, and keeps it there when the size changes', made => {
+    // The M5 nut is 4.7 mm high and the M6 one 5.2 mm (ISO 4032).
+    const captive = held(made, 20, joint => ({ [joint.nuts[0].instance.id]: 8.3 }));
+    expect(row(captive, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(bolted(captive)).not.toContain('nothing to press on');
+    expect(resized(captive).nuts[0].instance.positionMm[2]).toBeCloseTo(7.8, 6);
+  });
+
+  it.each(['circle', 'hole'] as const)('passes with a head on the lower side of the slot across a %s, and keeps it there when the size changes', made => {
+    // The M5 washer is 1 mm thick and the M6 one 1.6 mm (ISO 7089).
+    const captive = held(made, -10, joint => ({ [joint.washers[0].instance.id]: 8, [joint.screw.id]: 9 }));
+    expect(row(captive, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(bolted(captive)).not.toContain('nothing to press on');
+    expect(resized(captive).screw.positionMm[2]).toBeCloseTo(9.6, 6);
+  });
+
+  it.each(['circle', 'hole'] as const)('still fails with a nut inside the wall past the slot across a %s, and a change of size brings it out', made => {
+    const buried = held(made, 20, joint => ({ [joint.nuts[0].instance.id]: 0.3 }));
+    expect(row(buried, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('5 mm inside Block') });
+    expect(bolted(buried)).toContain('Block under the nut: nothing to press on');
+    expect(resized(buried).nuts[0].instance.positionMm[2]).toBeCloseTo(-5.2, 6);
+  });
+});
+
+describe('a hole with a seat at each end', () => {
+  it.each([['from the top', 0], ['turned over', Math.PI]] as const)('takes a countersunk screw flush %s', (_, turn) => {
+    const made = stacked(M5, SUNK, [10], 10), assembly = swapped(made, [made.parts[0], mirrored(made.parts[1])]);
+    // Turned about X, the 20 mm wide plate is put back over the other one.
+    assembly.instances[1] = { ...assembly.instances[1], rotationRad: [turn, 0, 0], positionMm: turn ? [0, 20, 20] : [0, 0, 10] };
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt)), joint = jointOf(placed);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(20, 6);
+    expect(joint.washers).toHaveLength(0);
+    const top = joint.holes.find(hole => hole.partName === 'Top')!;
+    expect(top.high - top.low).toBeCloseTo(10, 6);
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('holds a head in one counterbore and a nut in the other, and moves both with their floors', () => {
+    const part = outline('Block', 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 20), bored = screwHole(part, [0, 0, 1], [10, 10, 20], BORED);
+    const halved = withPlane(bored, { kind: 'plane', planeId: bored.datumPlanes.find(item => item.plane === 'XY')!.id }, 10);
+    const both = add(halved, 'pattern', { sources: [bored.features.at(-1)!.id], layout: { kind: 'mirror', about: { kind: 'plane', planeId: 'middle' } } });
+    const placed = acceptAll(proposeStandardParts({ ...newAssembly('Block'), parts: [both], instances: [place(both, 'block', true)] }, rebuilt)), joint = jointOf(placed);
+    // Floors 5.4 mm in from each face (DIN 974-1); the nut is 4.7 mm high (ISO 4032).
+    expect([joint.screw.positionMm[2], joint.nuts[0].instance.positionMm[2], joint.washers.length]).toEqual([14.6, 0.7, 0]);
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it.each(['datum', 'face'] as const)('is one callout for both ends, on the sheet and in a review, mirrored about a plane off a %s', from => {
+    for (const [standard, text] of [[SUNK, 'Ø5.5 THRU, CSK Ø11.2 × 90° BOTH ENDS'], [{ ...BORED, thread: 'M3x0.5' }, 'Ø3.4 THRU, CBORE Ø6.5 × 3.4 DEEP BOTH ENDS']] as const) {
+      const part = mirrored(stacked(M5, standard, [10], 10).parts[1], from), plan = callouts(part);
+      expect(plan.callouts.map(item => item.text)).toEqual([text]);
+      expect(plan.findings).toEqual([]);
+      expect(holeCallouts(part, 'mm')).toEqual([text]);
+      const row4 = add(part, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 20, count: 3 } });
+      expect(callouts(row4).callouts.map(item => item.text)).toEqual([`3× ${text}`]);
+      expect(holeCallouts(row4, 'mm')).toEqual([`3× ${text}`]);
+    }
+  });
+
+  it('leaves no flat face for a nut at its other end, which the row says how to give it', () => {
+    const made = stacked(M5, SUNK, [10], 10), both = mirrored(made.parts[1]);
+    const assembly = acceptAll(proposeStandardParts({ ...swapped(made, [both, both]), parts: [both], instances: [place(both, 'one', true)] }, rebuilt));
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'fail', fix: expect.stringContaining('Open Top and remove the mirror or pattern') });
+  });
+});
+
+describe('a countersunk screw', () => {
+  it('sits flush in its countersink, its length counted overall, with a nut and no washer', () => {
+    const assembly = fastenedStack(M5, SUNK), joint = jointOf(assembly);
+    expect(joint.item.itemId).toMatch(/^screw~countersunk~M5x0\.8~/);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([0, 1]);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(20, 6);
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(24.7);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(holeCallouts(assembly.parts.find(part => part.name === 'Top')!, 'mm')).toEqual(['Ø5.5 THRU, CSK Ø11.2 × 90°']);
+  });
+
+  it('stands proud of a plain hole, which the check says, with what to do', () => {
+    const assembly = fastenedStack(PLAIN_SUNK, PLAIN_SUNK), joint = jointOf(assembly);
+    expect(joint.screw.positionMm[2]).toBeGreaterThan(20);
+    const check = row(assembly, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain('Top has no countersink for it');
+    expect(check.fix).toContain("set the hole's type to Countersink");
+    expect(check.remedies ?? []).toHaveLength(0);
+  });
+
+  it('still fails once its hole is countersunk, until it is placed again in the seat', () => {
+    const sunk = withHoles(fastenedStack(PLAIN_SUNK, PLAIN_SUNK), 'Top', feature => ({ ...feature, standard: { ...PLAIN_SUNK, seat: 'countersink' } }));
+    expect(row(sunk, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('does not sit in the countersink in Top') });
+    const again = acceptAll(proposeStandardParts(withoutHardware(sunk), rebuilt));
+    expect(jointOf(again).screw.positionMm[2]).toBeCloseTo(20, 6);
+    expect(row(again, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it.each([['a tapped hole', { ...M5, fit: 'tapped' }, 'M5'], ['a tapped hole of another size', { ...M5, thread: 'M6x1', fit: 'tapped' }, 'M6']] as const)('is the screw placed through a countersink into %s', (_, tapped, thread) => {
+    const joint = jointOf(fastenedStack(tapped, { ...SUNK, lengthMm: 16 }));
+    expect(joint).toMatchObject({ thread, tap: { partName: 'Base' }, washers: [], nuts: [] });
+    expect(joint.item.itemId).toMatch(/^screw~countersunk~/);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(20, 6);
+    if (thread === 'M5') {
+      expect(joint.item.lengthMm).toBe(16);
+      expect(misfits(joint)).toEqual([]);
+    }
+  });
+
+  it.each([['countersink', SUNK, 20], ['counterbore', BORED, 14.6]] as const)('is placed in a %s that breaks the edge of its plate', (kind, standard, height) => {
+    // 4.5 mm from the end of the plate: inside the seat's radius, outside the bore's.
+    const assembly = acceptAll(proposeStandardParts(stacked(M5, standard, [4.5], 10), rebuilt)), joint = jointOf(assembly);
+    expect(joint.holes.find(hole => hole.partName === 'Top')!.seat).toMatchObject({ kind });
+    expect(joint.washers).toHaveLength(0);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(height, 6);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('names its nut with it wherever it says to place the screw again, since removing the screw leaves the nut', () => {
+    const plain = fastenedStack(PLAIN_SUNK, PLAIN_SUNK), { screw, nuts } = jointOf(plain);
+    const bored = withHoles(plain, 'Top', feature => ({ ...feature, standard: BORED }));
+    const grade = withHoles(fastenedStack(M5, M5), 'Top', feature => ({ ...feature, standard: { ...M5, grade: '12.9' } }));
+    const lost = { ...plain, parts: plain.parts.map(part => part.name === 'Top' ? { ...part, features: part.features.filter(feature => feature.kind !== 'hole') } : part) };
+    for (const assembly of [plain, bored, lost]) expect(row(assembly, 'joint:')!.fix).toContain(`remove ${screw.name}, ${nuts[0].instance.name}, then add fasteners again`);
+    const { screw: other, washers, nuts: [nut] } = jointOf(grade);
+    expect(row(grade, 'joint:')!.fix).toContain(`remove ${[other, washers[0].instance, nut.instance].map(item => item.name).join(', ')}, then`);
+  });
+
+  it('is still held to the kind of the hole its head sits in', () => {
+    const assembly = fastenedStack(M5, SUNK);
+    const bored = withHoles(assembly, 'Top', feature => ({ ...feature, standard: BORED }));
+    expect(row(bored, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('made for a M5 socket head cap screw') });
+  });
+
+  it('says a socket head on a countersink bears on its rim', () => {
+    const assembly = fastenedStack(M5, BORED);
+    const sunk = withHoles(assembly, 'Top', feature => ({ ...feature, standard: SUNK }));
+    expect(row(sunk, 'joint:')!.why).toContain('bears only on its rim');
+  });
+
+  it('is offered no length its head would not fit in', () => {
+    expect(lengthsFor('countersunk', 'M16x2')[0]).toBeGreaterThan(screwDims({ type: 'countersunk', thread: 'M16x2' }).headHeightMm);
+    expect(referenceProblem({ type: 'countersunk', thread: 'M20x2.5', grade: '8.8', lengthMm: 10 })).toMatch(/longer than its head/);
+  });
+});
+
+describe('inch screws beside the socket head', () => {
+  const inch = (type: ScrewHoleStandard['type'], thread: string, grade: ScrewHoleStandard['grade']): ScrewHoleStandard => ({ component: 'screw', type, thread, lengthMm: null, grade, fit: 'normal' });
+
+  it.each([
+    ['1/4-20 UNC', 'nut~1/4-20 UNC~hex', 0.226], ['7/16-14 UNC', 'nut~7/16-14 UNC', 0.385], ['1/2-13 UNC', 'nut~1/2-13 UNC', 0.448],
+  ] as const)('places a %s hex bolt with its washer and finished hex nut', (thread, nutId, thickIn) => {
+    const assembly = acceptAll(proposeStandardParts(stacked(inch('hex', thread, 'J429-5'), undefined, [10]), rebuilt)), joint = jointOf(assembly);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([1, 1]);
+    expect(joint.nuts[0].item.itemId).toBe(nutId);
+    expect(joint.nuts[0].item.lengthMm).toBeCloseTo(thickIn * 25.4, 3);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('gives a socket head of the same size the machine screw nut, as before', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked(inch('socket-head', '1/4-20 UNC', 'A574')), rebuilt));
+    expect(jointOf(assembly).nuts[0].item).toMatchObject({ itemId: 'nut~1/4-20 UNC', name: '1/4-20 UNC hex nut' });
+    expect(nutItemId('1/4-20 UNC', 'hex')).toBe('nut~1/4-20 UNC~hex');
+  });
+
+  it.each([
+    ['pan-head', '#10-24 UNC', '18-8'], ['hex', '3/8-16 UNC', 'J429-8'], ['countersunk', '1/4-20 UNC', '18-8'],
+  ] as const)('judges a %s %s bolt for shear across a stated load', (type, thread, grade) => {
+    const item = itemById(screwItemId({ component: 'screw', type, thread, lengthMm: 25.4, grade }))!;
+    expect(item.ratings.map(rating => rating.quantity)).toEqual(['axialN', 'shearN']);
+    const capacity = item.ratings.find(rating => rating.quantity === 'shearN')!.limit;
+    const part = stacked(inch(type, thread, grade), undefined, [10], 10).parts[1];
+    const loaded = (shearN: number) => ({ ...part, features: part.features.map(feature => feature.kind === 'hole' ? { ...feature, standard: { ...feature.standard!, check: { shearN, planes: 1, through: 'threads' as const } } } : feature) });
+    expect(row(loaded(capacity / 4), 'hole-shear:', [{ part: loaded(capacity / 4), instanceId: null }])).toMatchObject({ state: 'pass' });
+    expect(row(loaded(capacity * 2), 'hole-shear:', [{ part: loaded(capacity * 2), instanceId: null }])).toMatchObject({ state: 'fail' });
+  });
+
+  it('rates SAE grades from their tensile strength and never judges a set screw', () => {
+    const bolt = (grade: 'J429-2' | 'J429-5' | 'J429-8') => itemById(screwItemId({ component: 'screw', type: 'hex', thread: '1/4-20 UNC', lengthMm: 25.4, grade }))!.ratings.find(rating => rating.quantity === 'shearN')!.limit;
+    expect(bolt('J429-8')).toBeGreaterThan(bolt('J429-5'));
+    expect(bolt('J429-5')).toBeGreaterThan(bolt('J429-2'));
+    expect(itemById(screwItemId({ component: 'screw', type: 'set', thread: '1/4-20 UNC', lengthMm: 9.525, grade: 'F912' }))!.ratings).toEqual([]);
+  });
+
+  it('places an inch set screw alone in its tapped hole', () => {
+    const tapped: ScrewHoleStandard = { ...inch('set', '1/4-20 UNC', 'F912'), fit: 'tapped' };
+    const assembly = acceptAll(proposeStandardParts(stacked(tapped, { ...inch('set', '1/4-20 UNC', 'F912'), fit: 'tapped' }), rebuilt)), joint = jointOf(assembly);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([0, 0]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
   });
 });

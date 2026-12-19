@@ -17,7 +17,7 @@ Along each axis the solid has positions: flat faces, hole and arc centers, and t
 
 Sizes are callouts, given once each:
 
-- holes, grouped when alike, with `THRU` or a depth;
+- holes, grouped when alike, with `THRU` or a depth, and the [counterbore or countersink](standard-parts.md#counterbores-and-countersinks) they start with;
 - threaded holes and shafts by their designation (`M5×0.8 THRU`), with the thread length and the drilled diameter when the thread is shorter than the hole;
 - equally spaced holes on a circle about a round part's centerline, as one callout with the circle's diameter in place of positions;
 - bosses (diameter), arcs (radius), and the radius or distance of each fillet and chamfer feature.

@@ -223,6 +223,94 @@ test('joined holes made for different screws are noted, and the matching size is
 });
 
 /**
+ * A counterbored plate on a plain one: the panel says what the counterbore measures and where from, Add fasteners sinks
+ * the screw with no washer, and Checks passes it. An inch hex bolt brings its own grades.
+ */
+test('a counterbored hole takes its screw sunk with no washer, and countersunk and inch screws are offered', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    page.setDefaultTimeout(20_000);
+    await page.goto(workspacePath);
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    const size = page.getByRole('combobox', { name: 'Screw size', exact: true });
+    const holeType = page.getByRole('combobox', { name: 'Hole type', exact: true });
+    const screw = page.getByRole('combobox', { name: 'Screw', exact: true });
+    const plate = async (name: string) => {
+      await command(page, 'New part');
+      await title.fill(name);
+      await title.press('Enter');
+      await command(page, 'Rectangle');
+      await page.getByRole('button', { name: 'XY', exact: true }).click();
+      await point(page, 0, 0);
+      await point(page, 40, 30);
+      await command(page, 'Finish sketch');
+      await command(page, 'Extrude');
+      await page.getByLabel('Extrusion depth (mm)').fill('10');
+      await page.getByRole('button', { name: 'Create extrusion' }).click();
+      await command(page, 'Hole');
+      await choose(page, 'Start face', 'Top face');
+      await openExactValues(page);
+    };
+    const made = async (name: string) => {
+      await page.getByRole('button', { name: 'Create hole' }).click();
+      await expect(tree(page).getByRole('button', { name: /^Hole 1/ })).toBeVisible();
+      await command(page, 'Save');
+      await expect(page.getByRole('contentinfo')).toContainText(`Saved ${name}`);
+    };
+    await plate('Base plate');
+    await size.selectOption('M5');
+    await made('Base plate');
+
+    await plate('Top plate');
+    // Chosen before any screw: the hole takes the socket head nearest the diameter shown.
+    await holeType.selectOption('counterbore');
+    await expect(screw).toHaveValue('socket-head');
+    await size.selectOption('M5');
+    await expect(page.getByText(/Counterbore 10 mm across and 5\.4 mm deep.*DIN 974-1/)).toBeVisible();
+    // A countersunk screw brings its countersink, and a plain hole says its head would stand proud.
+    await screw.selectOption('countersunk');
+    await expect(holeType).toHaveValue('countersink');
+    await expect(page.getByText(/Countersink 11\.2 mm across at 90°/)).toBeVisible();
+    await holeType.selectOption('holeMm');
+    await expect(page.getByText(/the head stands proud/)).toBeVisible();
+    await size.selectOption('1/4-20 UNC');
+    await screw.selectOption('hex');
+    await expect(page.getByRole('combobox', { name: 'Strength grade' }).locator('option')).toHaveText(['Grade 5', 'Grade 2', 'Grade 8', '18-8']);
+    await screw.selectOption('socket-head');
+    await size.selectOption('M5');
+    await holeType.selectOption('counterbore');
+    await made('Top plate');
+
+    await command(page, 'New assembly');
+    for (const name of ['Base plate', 'Top plate']) {
+      await command(page, 'Insert component');
+      await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await page.getByRole('region', { name: /^Placing / }).getByRole('button', { name: 'Place', exact: true }).click();
+    }
+    await command(page, 'Mate');
+    const mate = page.getByRole('region', { name: 'New mate' });
+    await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Base plate' });
+    await mate.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+    await mate.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: 'Top plate' });
+    await mate.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
+    await mate.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
+    await mate.getByRole('button', { name: 'Create mate' }).click();
+
+    await page.getByRole('button', { name: 'Add fasteners' }).click();
+    const screws = page.getByRole('article', { name: /^1 × M5 × \d+ screw$/ });
+    await expect(screws).toContainText('Its head sits in the counterbore in Top plate, so there is no washer under it.');
+    for (const name of [/^1 × M5 × \d+ screw$/, '1 × M5 nut']) await page.getByRole('article', { name }).getByRole('button', { name: 'Accept', exact: true }).click();
+    await commands(page).getByRole('tab', { name: 'Analyze', exact: true }).click();
+    await commands(page).getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    await expect(checks).toContainText('the standard size for M5');
+    await page.screenshot({ path: testInfo.outputPath('counterbored-joint.png') });
+  } finally {
+    await stop();
+  }
+});
+
+/**
  * Standard pins in the real app: two plates holed for a clevis pin, the pin placed through them and judged for shear,
  * its size changed in one review, and a dowel pin modeled as its own part and kept through a reload.
  */

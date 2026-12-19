@@ -4,7 +4,8 @@ import type { KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { typedLength } from '../units/typedLength';
 import type { PartDocument, PlaneBase, PlanePoint } from './documents';
-import { copiedWith, featureFrom, straightDirection, type FeatureDraft, type PatternDraft } from './featureDraft';
+import { copiedWith, featureFrom, straightDirection, type FeatureDraft, type PatternDraft, draftDiameter } from './featureDraft';
+import { seatMade } from '../library/standards';
 import type { PlaneFrame, Vec3 } from './model';
 import { patternTransforms, transformPoint } from './patterns';
 import { partMiddle } from './partSolid';
@@ -81,7 +82,9 @@ export function featurePreview(draft: FeatureDraft, context: PreviewContext, hov
   if (draft.kind === 'fillet' || draft.kind === 'chamfer') return { faces: [], edges: [...draft.edges.map(edgeKey), ...hovered.edges] };
   if (draft.kind === 'hole') {
     const face = draft.face && faceOf(solid, faceKey(draft.face));
-    const [u, v, diameter] = [draft.u, draft.v, draft.diameter].map(value => typedLength(value, units));
+    const [u, v, typed] = [draft.u, draft.v, draft.diameter].map(value => typedLength(value, units));
+    // A seated hole opens on the face as wide as its seat.
+    const diameter = seatMade(draftDiameter(draft, context.units), draft.standard ?? undefined)?.diameterMm ?? typed;
     return {
       faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces],
       edges: [],
