@@ -51,7 +51,7 @@ The inside is the arm's oval pushed out by the gap, each section drawn as four a
 | Opening (% of width) | 70 | How much of the arm's width is left open along the top, measured at the nearest edge of the liner or the shell |
 | Liner | Soft TPU | Soft TPU or foam |
 | Vent size, Vent spacing | 12 mm, 32 mm | 0 for no vents |
-| Straps, Strap width | 2, 25 mm | Fewer to start with where two do not fit |
+| Straps, Strap width | 2, 25 mm | Fewer to start with where two do not fit clear of the relief openings |
 
 Numbers can be changed in the proposal while it waits, or under **Forearm cuff** in **Measure arm** afterwards. A number that cannot work is refused in words and nothing changes. **Update cuff** remakes the accepted parts in place after the table or a number changes, and adds back a part that was turned down or removed. A part edited by hand, in the assembly or in its own document, is replaced only if you say so.
 
@@ -61,6 +61,8 @@ A **bony point** marked in the table and under the cuff gets a round opening 22 
 
 - Sore spots, scars and other points get no opening; have a clinician check them.
 - A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
+- An opening that would leave less than 8 mm of the cuff between it and the wrist end, the elbow end or the edge of the opening along the top is opened right out through that edge instead, in the shell and the liner alike. The corners it makes there are rounded by 4 mm, and vents and strap slots keep 8 mm from it. The panel says which edge it opens through.
+- Where an opening would have to go through an edge but the arm curves too tightly there, or the straps you asked for would then have no clear place, none is cut.
 - Where the arm curves too tightly for an opening that size, none is cut.
 - A point in or within 3 mm of the opening over one higher in the table gets none of its own, so a bump marked twice is cut once and the openings never join up.
 - There is never relief at the **base of the thumb**: it lies past the wrist crease, where nothing is measured.

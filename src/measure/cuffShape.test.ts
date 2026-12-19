@@ -5,7 +5,7 @@ import { type AroundArm, type BodyReading, type MeasuredReference } from '../pre
 import { closedProfile } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
 import { armShape, AROUND_STEPS, ovalPoint } from './armShape';
-import { CUFF_DEFAULTS, FLARE_LENGTH_MM, FLARE_MM, NO_THUMB_RELIEF, RELIEF_MM, reliefNotes, cuffLayout, cuffRecord, type CuffRole, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, FLARE_LENGTH_MM, FLARE_MM, MOUTH_MM, NO_THUMB_RELIEF, RELIEF_MM, reliefNotes, cuffLayout, cuffRecord, type CuffRole, type CuffSettings } from './cuff';
 import { startKernel, measured, reading, piece, built } from './cuffTestSupport';
 
 beforeAll(startKernel);
@@ -95,6 +95,41 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     }
   });
 
+  // 1 mm short of the end, and through it: both left a thin strip or sharp points when cut as a circle.
+  it.each((['shell', 'liner'] as const).flatMap(role => [[role, 'wrist', 27, 15], [role, 'wrist', 25, 15], [role, 'elbow', 93, 105], [role, 'elbow', 95, 105]] as const))(
+    'opens the %s right out through its %s end beside a bone at %s mm, with rounded corners', (role, _end, atMm, endMm) => {
+      const reference: MeasuredReference = { ...measured, points: [point('p', 'bony', 'Knob', atMm, 'little')] };
+      const part = piece(role, short, reference), solid = built(part), lift = cuffRecord(part)!.liftMm;
+      expect([solid.bounds[0][0], solid.bounds[1][0]]).toEqual([expect.closeTo(15, 2), expect.closeTo(105, 2)]);
+      const beside: number[] = [];
+      for (let i = 0; i < solid.positions.length; i += 3) {
+        const [x, y, z] = [solid.positions[i]!, solid.positions[i + 1]!, Math.abs(solid.positions[i + 2]! - lift)];
+        if (y <= 0) continue;
+        if (Math.abs(x - endMm) < Math.abs(atMm - endMm)) expect(z).toBeGreaterThan(RELIEF_MM / 2 - 0.05);
+        if (Math.abs(x - endMm) < 0.3) beside.push(z);
+      }
+      expect(Math.min(...beside)).toBeGreaterThan(RELIEF_MM / 2 + MOUTH_MM / 2);
+    });
+
+  it.each((['shell', 'liner'] as const).flatMap(role => [[role, 'little', 70], [role, 'thumb', 70], [role, 'little', 25]] as const))(
+    'opens the %s of a child’s arm up through the edge of the opening beside a bone on the %s side at %s mm, with rounded corners', (role, around, atMm) => {
+      const readings = [reading('a', 10, 120, 42), reading('b', 130, 120, 42)];
+      const part = piece(role, { ventMm: 0, straps: 0 }, { ...measured, readings, points: [point('p', 'bony', 'Knob', atMm, around)] });
+      const solid = built(part), lift = cuffRecord(part)!.liftMm, side = around === 'little' ? 1 : -1;
+      const upper: [number, number][] = [];
+      for (let i = 0; i < solid.positions.length; i += 3) {
+        const [x, y, z] = [solid.positions[i]! - atMm, solid.positions[i + 1]! * side, solid.positions[i + 2]! - lift];
+        if (y > 0 && z > 0) {
+          expect(Math.abs(x)).toBeGreaterThan(RELIEF_MM / 2 - 0.05);
+          if (x > 0) upper.push([x, z]);
+        }
+        // Through the wrist end too, nothing is left in the corner between the two.
+        if (atMm === 25 && y > 0 && x < 0) expect(z).toBeLessThan(0.05 - RELIEF_MM / 2);
+      }
+      const top = Math.max(...upper.map(([, z]) => z));
+      expect(Math.min(...upper.filter(([, z]) => z > top - 0.3).map(([x]) => x))).toBeGreaterThan(RELIEF_MM / 2 + MOUTH_MM / 2);
+    });
+
   // Both lower diagonals at one distance, on an adult's wrist and on a child's arm.
   it.each(([
     ['an adult wrist', [reading('a', 10, 176, 62), reading('b', 80, 176, 62)]],
@@ -134,16 +169,16 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     const reference = marked;
     const layout = cuffLayout(reference, CUFF_DEFAULTS);
     expect(layout.reliefs.map(relief => relief.atMm)).toEqual([20]);
-    const notes = reliefNotes(reference, CUFF_DEFAULTS, layout).join(' ');
+    const notes = reliefNotes(reference, layout).join(' ');
     expect(notes).toContain('Relief opening cut over Knob at 20 mm.');
     expect(notes).toContain('Graze at 100 mm is under the cuff and gets no relief opening.');
     expect(notes).toContain('Elbow tip at 250 mm is outside the cuff');
     expect(notes).toContain('Ridge at 100 mm is in the opening');
     expect(notes).toContain(NO_THUMB_RELIEF);
-    expect(reliefNotes(measured, CUFF_DEFAULTS, cuffLayout(measured, CUFF_DEFAULTS)).join(' ')).toContain('No relief over the wrist bones');
+    expect(reliefNotes(measured, cuffLayout(measured, CUFF_DEFAULTS)).join(' ')).toContain('No relief over the wrist bones');
     const unsided = { ...reference, arm: null };
     expect(cuffLayout(unsided, CUFF_DEFAULTS).reliefs).toEqual([]);
-    expect(reliefNotes(unsided, CUFF_DEFAULTS, cuffLayout(unsided, CUFF_DEFAULTS)).join(' ')).toContain('Knob at 20 mm cannot be placed');
+    expect(reliefNotes(unsided, cuffLayout(unsided, CUFF_DEFAULTS)).join(' ')).toContain('Knob at 20 mm cannot be placed');
   });
 
   it.each<[string, Partial<CuffSettings>]>([

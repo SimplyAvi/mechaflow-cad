@@ -48,7 +48,7 @@ describe('a forearm cuff', () => {
 
   it('cuts one relief for a bump marked twice, and says so', () => {
     const marked: MeasuredReference = { ...measured, points: [bony('Knob', 60, 'little'), bony('Again', 60, 'little'), bony('Near', 75, 'little'), bony('Far', 90, 'little')] };
-    const layout = cuffLayout(marked, CUFF_DEFAULTS), notes = reliefNotes(marked, CUFF_DEFAULTS, layout);
+    const layout = cuffLayout(marked, CUFF_DEFAULTS), notes = reliefNotes(marked, layout);
     expect(layout.reliefs.map(relief => relief.atMm)).toEqual([60, 90]);
     expect(notes[1]).toContain('Again at 60 mm is in or right beside the relief opening over another marked point');
     expect(notes[2]).toContain('Near at 75 mm is in or right beside');
@@ -58,10 +58,10 @@ describe('a forearm cuff', () => {
     const wide = { ...CUFF_DEFAULTS, openingPercent: 90, straps: 0 };
     const round: MeasuredReference = { ...measured, readings: [reading('a', 10, 232, 74), reading('b', 130, 232, 74)], points: [bony('Ridge', 70, 'top-little')] };
     expect(cuffLayout(round, wide).reliefs).toEqual([]);
-    expect(reliefNotes(round, wide, cuffLayout(round, wide))[0]).toContain('Ridge at 70 mm is in the opening');
+    expect(reliefNotes(round, cuffLayout(round, wide))[0]).toContain('Ridge at 70 mm is in the opening');
     const flat: MeasuredReference = { ...measured, readings: [reading('a', 10, 130, 52), reading('b', 130, 130, 52)], points: [bony('Edge', 70, 'under-little')] };
     expect(cuffLayout(flat, CUFF_DEFAULTS).reliefs).toEqual([]);
-    expect(reliefNotes(flat, CUFF_DEFAULTS, cuffLayout(flat, CUFF_DEFAULTS))[0]).toContain('curves too tightly');
+    expect(reliefNotes(flat, cuffLayout(flat, CUFF_DEFAULTS))[0]).toContain('curves too tightly');
   });
 
   it('moves a strap clear of a relief opening', () => {
@@ -71,9 +71,55 @@ describe('a forearm cuff', () => {
     expect(Math.abs(layout.straps[0]!.atMm - 36)).toBeGreaterThan(Math.abs(usual.straps[0]!.atMm - 36));
   });
 
+  const little = (distanceMm: number, readings = measured.readings): MeasuredReference => ({ ...measured, readings, points: [bony('Bone', distanceMm, 'little')] });
+
+  it('starts with as many straps as a short cuff holds clear of a marked bone', () => {
+    const readings = measured.readings.slice(0, 3);
+    for (const atMm of [25, 30, 40, 50]) for (const around of ['little', 'top-little'] as const) {
+      const reference: MeasuredReference = { ...measured, readings, points: [bony('Bone', atMm, around)] };
+      const [shell] = proposals(proposeCuff(withReference(newAssembly('Arm'), reference)));
+      const straps = Number(shell!.source.parameters.find(item => item.name === 'cuff.straps')!.value);
+      expect(straps).toBeLessThan(2);
+      const layout = cuffLayout(reference, { ...CUFF_DEFAULTS, straps });
+      expect(reliefNotes(reference, layout)[0]).toContain('Relief opening cut over Bone');
+      if (around !== 'little') continue;
+      // Seen from the side, the slot's nearest corner is outside the opening.
+      for (const strap of layout.straps) {
+        const along = Math.max(0, Math.abs(strap.atMm - atMm) - (CUFF_DEFAULTS.strapWidthMm + 2) / 2);
+        expect(Math.hypot(along, strap.bottomMm - layout.reliefs[0]!.heightMm)).toBeGreaterThan(RELIEF_MM / 2 + 1.9);
+      }
+    }
+  });
+
+  it('cuts no relief through an edge where the straps asked for need the room, and says so', () => {
+    const reference = little(25, measured.readings.slice(0, 3)), layout = cuffLayout(reference, CUFF_DEFAULTS);
+    expect(layout.straps).toHaveLength(2);
+    expect(layout.reliefs).toEqual([]);
+    expect(reliefNotes(reference, layout)[0]).toContain('leaves no room for the strap slots');
+  });
+
+  it('opens a relief out through an edge it would leave under 8 mm to, and says which', () => {
+    const note = (atMm: number) => reliefNotes(little(atMm), cuffLayout(little(atMm), { ...CUFF_DEFAULTS, straps: 0 }))[0];
+    for (const atMm of [15, 25, 27, 33.9]) expect(note(atMm)).toContain('opens out through the wrist end of the cuff');
+    for (const atMm of [176.1, 183, 195]) expect(note(atMm)).toContain('opens out through the elbow end of the cuff');
+    for (const atMm of [34.1, 100, 175.9]) expect(note(atMm)).not.toContain('end of the cuff');
+    const child = [reading('a', 10, 120, 42), reading('b', 130, 120, 42)];
+    expect(reliefNotes(little(70, child), cuffLayout(little(70, child), { ...CUFF_DEFAULTS, straps: 0 }))[0]).toContain('opens out through the edge of the opening');
+  });
+
+  it('draws an arm whose end readings are sixteenths of an inch', () => {
+    for (const [first, last] of [[15, 87.3125], [14.2875, 90], [17.4625, 87.3125]] as const) {
+      const reference = { ...little(last), readings: [reading('a', first, 176, 62), reading('b', last, 220, 72)] };
+      const layout = cuffLayout(reference, { ...CUFF_DEFAULTS, straps: 0 });
+      expect(layout.toMm).toBe(last);
+      expect(reliefNotes(reference, layout)[0]).toContain('Relief opening cut');
+    }
+  });
+
   it('opens in the sketch editor as it was made', async () => {
     const solver = await loadSketchSolver();
-    for (const feature of piece('shell').features) {
+    const opened = { ...measured, points: [bony('End', 25, 'little'), bony('Top', 100, 'top-thumb')] };
+    for (const feature of [...piece('shell').features, ...piece('liner', { straps: 0 }, opened).features]) {
       if (feature.kind !== 'sketch') continue;
       const solved = solver.analyze(feature);
       expect([solved.conflicting, solved.problem]).toEqual([[], undefined]);

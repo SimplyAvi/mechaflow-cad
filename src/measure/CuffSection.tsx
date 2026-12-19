@@ -4,8 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CadDocument, MeasuredReference, PartDocument, Proposal } from '../precision/documents';
 import type { Units } from '../units/units';
 import {
-  CUFF_DEFAULTS, CUFF_RECIPE, cuffLayout, cuffPlan, cuffRecord, cuffSettingsOf, linerChoiceNames, pendingCuff, pendingCuffOutdated, placedCuff,
-  PRESSURE_NOT_CHECKED, reliefNotes, type CuffSettings, type LinerKind, type PlacedCuff,
+  CUFF_RECIPE, cuffLayout, cuffPlan, cuffRecord, cuffSettingsOf, linerChoiceNames, pendingCuff, pendingCuffOutdated, placedCuff,
+  PRESSURE_NOT_CHECKED, reliefNotes, startingSettings, type CuffSettings, type LinerKind, type PlacedCuff,
 } from './cuff';
 import { AskReplace, LengthField } from './fields';
 
@@ -35,7 +35,7 @@ const waitingSettings = (document: CadDocument): CuffSettings | undefined => doc
 /** What the marked points mean for the cuff these numbers would make. On screen only. */
 function Reliefs({ reference, settings }: { reference: MeasuredReference; settings: CuffSettings }) {
   let notes: string[];
-  try { notes = reliefNotes(reference, settings, cuffLayout(reference, { ...settings, straps: 0, ventMm: 0 })); } catch { return null; }
+  try { notes = reliefNotes(reference, cuffLayout(reference, settings)); } catch { return null; }
   return <ul className="measure-relief" aria-label="Relief over marked points">{notes.map(note => <li key={note}>{note}</li>)}</ul>;
 }
 
@@ -79,7 +79,8 @@ export function CuffSection({ reference, document, documents, units, locked, rea
   const pending = pendingCuff(document);
   const outdated = useMemo(() => pending && document.kind === 'assembly' && pendingCuffOutdated(document), [pending, document]);
   // What stops a cuff being drawn to these readings at all, such as an arm measured over too short a length.
-  const unfit = ready < 2 ? '' : problemOf(() => cuffLayout(reference, { ...CUFF_DEFAULTS, straps: 0, ventMm: 0 }));
+  const starting = useMemo(() => startingSettings(reference), [reference]);
+  const unfit = ready < 2 ? '' : problemOf(() => cuffLayout(reference, starting));
   const [screening, setScreening] = useState(false);
   const asked = useRef<HTMLButtonElement>(null);
   const screen = screening && !locked && <Screening onClear={() => { setScreening(false); onPropose(); }}
@@ -109,7 +110,7 @@ export function CuffSection({ reference, document, documents, units, locked, rea
       {ready < 2 && <p className="measure-note">Two complete readings are needed.</p>}
       {unfit && <p className="measure-note">{unfit}</p>}
       {!unfit && screen}
-      {ready >= 2 && !unfit && <Reliefs reference={reference} settings={CUFF_DEFAULTS} />}
+      {ready >= 2 && !unfit && <Reliefs reference={reference} settings={starting} />}
     </>}
 
     {placed.length > 0 && document.kind === 'assembly' && <>
