@@ -128,7 +128,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
     </div>
-    <form ref={form} id="feature-form" className="feature-form" onSubmit={send} onFocus={event => keepClear(event.target)} noValidate>
+    <form ref={form} id="feature-form" className="feature-form" onSubmit={send} onFocus={event => { if (event.target.matches(':focus-visible')) keepClear(event.target); }} noValidate>
       {fields}
       {kernelError && <div role="alert" className="panel-problem">
         <p>The geometry kernel is not running. {kernelError}</p>
