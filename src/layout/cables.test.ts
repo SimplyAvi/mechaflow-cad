@@ -305,6 +305,15 @@ describe('saving and checking cables', () => {
     expect(entry!.working!.steps.join(' ')).toContain('At Joint 1 the cables add');
   });
 
+  it('says which carried things its joint figures leave out', () => {
+    const { assembly, tip } = tendonArm(300, 50);
+    const provider = builtInChecks.find(item => item.id === 'tendons')!;
+    const steps = (document: AssemblyDocument) => provider.run({ document, units, library: sharedView, rebuilt: () => null, safetyFactor: { value: 2, basis: 'default' }, stated: new Map() } as unknown as CheckInput)[0]!.working!.steps.join(' ');
+    const boxed = addBox(assembly, { pointId: tip });
+    expect(steps(boxed.assembly)).toContain('This counts only what has been weighed. Left out, no mass yet: Box 1.');
+    expect(steps(updateStandIn(boxed.assembly, boxed.standInId, { massKg: 1 }))).not.toContain('Left out');
+  });
+
   it('lists only the joints a cable crosses, even where another has its name', () => {
     const { assembly, tip } = tendonArm(300, 50);
     const far = addPoint(addPoint(assembly, [500, 0, 0], { fixed: true }).assembly, [600, 0, 0], { fixed: true }).assembly;

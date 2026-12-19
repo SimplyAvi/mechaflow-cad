@@ -65,6 +65,9 @@ export interface JointLoad {
   candidates: Candidate[];
 }
 
+/** What a joint's figures leave out for want of a mass, or nothing. */
+export const leftOutOf = (load: JointLoad): string => load.missing.length ? `Left out, no mass yet: ${load.missing.join(', ')}.` : '';
+
 interface Mass { name: string; kg: number; at: Vector3 }
 interface Carried {
   masses: Mass[]; missing: string[]; estimated: string[]; motors: string[];

@@ -13,7 +13,7 @@ import { CableDetail } from './CableDetail';
 import { judgeCable } from './cableCheck';
 import { Figure, Name, Selected } from './fields';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
-import { setGearRatio, type JointLoad } from './loads';
+import { leftOutOf, setGearRatio, type JointLoad } from './loads';
 import { bodyOf } from './mounts';
 import { jointFigure, toolHints, torqueLabel, type LayoutSession, type LayoutTool } from './useLayout';
 import './layout.css';
@@ -196,7 +196,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
   load: JointLoad; units: Units; locked: boolean; onMount: (itemId: string, name: string, ratio: number) => void; onRatio: (ratio: number) => void; onBrowse: () => void;
 }) {
   if (load.why) return <p className="layout-note is-warning">{load.why}</p>;
-  const leftOut = load.missing.length > 0 && <p className="layout-note is-warning">Left out, no mass yet: {load.missing.join(', ')}. The total is only a floor.</p>;
+  const leftOut = load.missing.length > 0 && <p className="layout-note is-warning">{leftOutOf(load)} The total is only a floor.</p>;
   if (load.kind === 'slides') {
     return <>
       <p className="layout-note">Holding it takes {jointFigure(load, units)} along its axis. A screw or rack's motor torque is not worked out here.</p>

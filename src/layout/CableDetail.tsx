@@ -13,7 +13,7 @@ import {
 import { ropeOf, updateCable, updateFitting, type CablePatch } from './edit';
 import { Figure, Name, Plain, Selected } from './fields';
 import { pointOf } from './geometry';
-import type { JointLoad } from './loads';
+import { leftOutOf, type JointLoad } from './loads';
 import { torqueLabel, type LayoutSession } from './useLayout';
 
 const cables = items.filter(item => item.category === 'cable');
@@ -40,7 +40,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   const set = (patch: CablePatch, label: string, message: string) => change(current => updateCable(current, cable.id, patch), label, message);
   const rope = (part: NonNullable<LayoutCable['rope']>) => set({ rope: { ...cable.rope, ...part } }, 'Set cable', `Set what ${cable.name} is made of.`);
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
-  const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({ load, hold })));
+  const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({ load, hold, what: load.missing.length ? `what is weighed on ${load.name}` : load.name })));
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
 
   return <Selected title={cable.name} removeLabel={`Delete ${cable.name}`} locked={locked} onRemove={session.remove}>
@@ -91,11 +91,11 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
     {crossed.length > 0 && <section aria-label={`Joints ${cable.name} crosses`}>
       <h3>Joints it crosses</h3>
       <ul className="layout-motors">
-        {crossed.map(({ load, hold }) => <li key={load.pointId}>
+        {crossed.map(({ load, hold, what }) => <li key={load.pointId}>
           <span><strong>{load.name}</strong>: {cablePull(load, units)} {hold.tensionN === null ? 'This cable pulls the wrong way to hold it as drawn.'
-            : hold.tensionN < 0.05 ? 'As drawn it needs no pull from this cable.' : `Holding it as drawn with no motor takes ${force(hold.tensionN)}. In any other pose the motor makes up the difference.`}</span>
-          {hold.tensionN !== null && hold.tensionN >= 0.05 && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${force(hold.tensionN)} to hold ${load.name} as drawn`}
-            onClick={() => set({ tensionN: Math.ceil(hold.tensionN! * 10) / 10 }, 'Set tension', `Set ${cable.name} to the tension that holds ${load.name} as drawn.`)}>Use {force(hold.tensionN)}</button>}
+            : hold.tensionN < 0.05 ? 'As drawn it needs no pull from this cable.' : `Holding it as drawn with no motor takes ${force(hold.tensionN)}. In any other pose the motor makes up the difference.`}{load.missing.length > 0 && ` This counts only what has been weighed. ${leftOutOf(load)}`}</span>
+          {hold.tensionN !== null && hold.tensionN >= 0.05 && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${force(hold.tensionN)} to hold ${what} as drawn`}
+            onClick={() => set({ tensionN: Math.ceil(hold.tensionN! * 10) / 10 }, 'Set tension', `Set ${cable.name} to the tension that holds ${what} as drawn.`)}>Use {force(hold.tensionN)}</button>}
         </li>)}
       </ul>
     </section>}

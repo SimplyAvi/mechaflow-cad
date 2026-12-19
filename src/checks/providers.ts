@@ -15,7 +15,7 @@ import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
 import { judgeCable } from '../layout/cableCheck';
-import { jointLoads } from '../layout/loads';
+import { jointLoads, leftOutOf } from '../layout/loads';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
@@ -334,7 +334,7 @@ const tendons: CheckProvider = {
     return layout.cables.map((cable): CheckEntry => {
       const judged = judgeCable(layout, cable, units, safetyFactor.value);
       const across = loads.filter(load => load.need && load.cableIds.includes(cable.id)).map(load =>
-        `At ${load.name} the cables ${load.cableNm < 0 ? 'take' : 'add'} ${units.fixed('torque', Math.abs(load.cableNm), { digits: 3 })} ${load.cableNm < 0 ? 'off' : 'to'} the holding torque, so it needs ${units.fixed('torque', load.need!.totalNm, { digits: 3 })}.`);
+        `At ${load.name} the cables ${load.cableNm < 0 ? 'take' : 'add'} ${units.fixed('torque', Math.abs(load.cableNm), { digits: 3 })} ${load.cableNm < 0 ? 'off' : 'to'} the holding torque, so it needs ${units.fixed('torque', load.need!.totalNm, { digits: 3 })}.${load.missing.length ? ` This counts only what has been weighed. ${leftOutOf(load)}` : ''}`);
       return {
         id: `tendon:${cable.id}`, title: `${cable.name}: tension cable strength`, state: judged.state, why: judged.why,
         ...judged.fix && { fix: judged.fix }, ...judged.caution && { caution: judged.caution }, ...judged.figures && { figures: judged.figures },

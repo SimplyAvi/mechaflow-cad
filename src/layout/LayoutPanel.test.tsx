@@ -213,6 +213,27 @@ describe('the layout panel', () => {
     expect(within(panel()).queryByRole('status', { name: 'Cable 1 strength' })).toBeNull();
   });
 
+  it('says what the holding tension leaves out while something carried has no mass', async () => {
+    await layOut();
+    press('Add a first link');
+    const tip = (scene.setLayout.mock.lastCall![0] as LayoutView).points.at(-1)!;
+    press('Envelope');
+    act(() => (scene.events as Required<SceneEvents>).onLayoutClick({ pointId: tip.id, lineId: null, atMm: tip.at }));
+    press('Add anchor point');
+    type('Z (mm)', '600');
+    press(/^Cable$/);
+    press('Run through Point 3');
+    press('Run through Point 2');
+    press('Finish cable');
+    const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
+    expect(crossed()).toHaveTextContent('This counts only what has been weighed. Left out, no mass yet: Box 1.');
+    expect(within(crossed()).getByRole('button', { name: /^Set Cable 1 to .* to hold what is weighed on Joint 1 as drawn$/ })).toBeVisible();
+    press(/^Box 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    type('Mass (kg)', '1');
+    press(/^Cable 1/, within(panel()).getByRole('region', { name: 'Cables' }));
+    expect(crossed()).not.toHaveTextContent('Left out');
+  });
+
   it('turns a link into a part that keeps the link’s length', async () => {
     await layOut();
     press('Add a first link');
