@@ -7,10 +7,11 @@ import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import { runChecks } from '../checks/run';
 import { shearPlanesAsDrawn, holesOf } from '../library/fasteners';
 import { judgeGroove } from '../library/seals';
+import { referenceFor, seatDims } from '../library/standards';
 import { sharedView } from '../library/view';
 import { planDimensions } from '../drawing/dimensions';
 import { openDocument, saveDocument } from '../precision/documentFile';
-import { newPart, type GroovePlacement, type PartDocument, type SealGrooveFeature, type SealReference, type SketchFeature } from '../precision/documents';
+import { newPart, type GroovePlacement, type HoleStandard, type PartDocument, type SealGrooveFeature, type SealReference, type SketchFeature } from '../precision/documents';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { add, extruded, geometryOf, topFace } from '../test/drawingParts';
@@ -326,6 +327,38 @@ describe('a groove in the bore of a screw hole', () => {
     expect(holes[0].lengthMm).toBeCloseTo(20, 6);
     const { callouts } = planDimensions({ geometry: geometryOf(kernel, blended), features: blended.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
     expect(callouts.filter(item => item.text.includes('Ø22')).map(item => item.text)).toEqual(['Ø22 THRU']);
+  });
+
+  it('leaves a bore cut from a sketch one wall', () => {
+    const part = disc(true);
+    const grooved = groove(part, roundOf(solidOf(part), true), { series: 'as568', dash: '214' }, { on: 'round', offsetMm: 10 });
+    for (const value of [part, grooved]) {
+      const [bore] = holesOf(value, rebuilt);
+      expect(bore.built!.map(({ fromMm, toMm }) => [fromMm, toMm].map(at => Number(at.toFixed(6))))).toEqual([[0, 20]]);
+    }
+  });
+
+  it.each([[null, 'THRU'], [50, '× 50 DEEP']])('keeps its counterbore with a groove in the hole or the counterbore, %s deep', (depthMm, depth) => {
+    // M20: a 22 hole under a counterbore in the top of a 60 block.
+    const block = extruded('Block', { rectangle: [60, 60] }, 60);
+    const standard: HoleStandard = { ...referenceFor('socket-head', 'M20x2.5'), lengthMm: null, fit: 'normal', seat: 'counterbore' };
+    const seat = seatDims(standard)!;
+    const part = add(block, 'hole', { face: topFace(kernel, block), at: [30, 30], diameterMm: 22, depthMm, standard });
+    // In the middle of the hole's wall, and in the counterbore's, flush with its floor.
+    for (const [name, insideDiameterMm, places] of [['wall', 20, 1], ['seat', 31.5, 0]] as const) {
+      const face = solidOf(part).faces.find(item => item.cylinder && item.ref.face === name)!, { toMm, fromMm, direction } = face.cylinder!;
+      const grooved = groove(part, face, { series: 'metric', crossSectionMm: 2.65, insideDiameterMm },
+        { on: 'round', offsetMm: name === 'wall' ? (toMm - fromMm) / 2 : 1.8, fromFarEnd: direction[2] < 0 });
+      const [plain] = holesOf(part, rebuilt), holes = holesOf(grooved, rebuilt);
+      expect(holes).toHaveLength(1);
+      expect(holes[0].lengthMm).toBeCloseTo(plain.lengthMm, 6);
+      expect(holes[0].seat).toEqual(plain.seat);
+      const { callouts, stations, findings } = planDimensions({ geometry: geometryOf(kernel, grooved), features: grooved.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+      expect(callouts.map(item => item.text).sort()).toEqual([expect.stringMatching(/^SEAL GROOVE/), `Ø22 ${depth}, CBORE Ø${seat.diameterMm} × ${seat.depthMm} DEEP`]);
+      // The bottom and top of the block, and one wall of a groove that no called-out depth already places.
+      expect(stations[2]).toHaveLength(2 + places);
+      expect(findings).toEqual([]);
+    }
   });
 
   it('keeps the two ears of a bracket apart when one has a rounded groove', () => {

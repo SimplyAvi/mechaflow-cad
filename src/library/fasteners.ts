@@ -4,13 +4,14 @@
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { faceKey, fromFaceUV, madeBy, unsplit } from '../kernel/references';
+import type { KernelFace } from '../kernel/types';
 import { needsKernel, solidFeature, sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
 import {
   identity, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type Proposal, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isBoss } from '../precision/documents';
+  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type Proposal, type ScrewReference, type SealGrooveFeature, type SketchFeature, type ThreadFeature, isStandardPart, isBoss } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
@@ -133,6 +134,16 @@ function sketchCircles(sketch: SketchFeature): { at: [number, number]; diameterM
 
 const unit = (from: Vec3, direction: Vec3, along: number): Vec3 => plus(from, scaled(direction, along));
 
+/** The seal grooves cut round a hole's wall, by their ids. */
+const groovesIn = (part: PartDocument, featureId: string, wall: string) =>
+  new Map(part.features.flatMap(item => item.kind === 'seal-groove' && madeBy(item.face, wall, featureId) ? [[item.id, item] as const] : []));
+
+/** Where a seal groove lies, as `along` measures it, from the ends of its floor and one of its flat walls. */
+function grooveAlong(part: PartDocument, faces: KernelFace[], seal: SealGrooveFeature, [low, high]: number[], along: (point: Vector3) => number): GrooveSpan[] {
+  const side = faces.find(item => item.ref.featureId === seal.id && item.normal);
+  return side ? [grooveSpan(seal, part.features, (low + high) / 2, along(new Vector3(...side.center)))].flatMap(span => span ?? []) : [];
+}
+
 /** The separate walls a hole feature leaves in the rebuilt solid, in order along their axes. */
 export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): Wall[] {
   const solid = rebuilt?.(part)?.solid;
@@ -140,7 +151,7 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   const feature = part.features.find(item => item.id === holeId), dims = feature && holeSeat(feature);
   const lines: { foot: Vector3; axis: Vector3; pieces: { low: number; high: number; face: string }[]; grooves: GrooveSpan[] }[] = [];
   const walls = solid.faces.filter(face => madeBy(face.ref, 'wall', holeId));
-  const seals = new Map(part.features.flatMap(item => item.kind === 'seal-groove' && madeBy(item.face, 'wall', holeId) ? [[item.id, item] as const] : []));
+  const seals = groovesIn(part, holeId, 'wall');
   const floors = solid.faces.filter(face => seals.has(face.ref.featureId));
   // The hole itself comes before its copies, so the first span is the one it was drilled at.
   for (const face of [...walls.sort((a, b) => Number(a.ref.face.includes('@')) - Number(b.ref.face.includes('@'))), ...floors]) {
@@ -153,9 +164,7 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
     const seal = seals.get(face.ref.featureId);
     if (seal) {
-      const side = solid.faces.find(item => item.ref.featureId === seal.id && item.normal);
-      const span = side && grooveSpan(seal, part.features, (low + high) / 2, new Vector3(...side.center).dot(axis));
-      if (span) line?.grooves.push(span);
+      line?.grooves.push(...grooveAlong(part, solid.faces, seal, [low, high], point => point.dot(axis)));
       continue;
     }
     if (!line) lines.push(line = { foot, axis, pieces: [], grooves: [] });
@@ -183,14 +192,19 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
 function builtWalls(part: PartDocument, hole: Hole, rebuilt: Rebuilt | undefined): Hole['built'] {
   if (!needsKernel(part)) return [{ fromMm: 0, toMm: hole.lengthMm }];
   const { featureId, face } = wallFace(part, hole.ref), axis = new Vector3(...hole.axis), from = new Vector3(...hole.from);
-  const pieces = (rebuilt?.(part)?.solid.faces ?? []).flatMap(item => {
-    const { cylinder } = item;
-    if (!cylinder?.internal || !madeBy(item.ref, face, featureId)) return [];
+  const faces = rebuilt?.(part)?.solid.faces ?? [], seals = groovesIn(part, featureId, face);
+  const pieces: { low: number; high: number }[] = [], grooves: GrooveSpan[] = [];
+  for (const item of faces) {
+    const { cylinder } = item, seal = seals.get(item.ref.featureId);
+    if (!cylinder?.internal || !seal && !madeBy(item.ref, face, featureId)) continue;
     const points = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)).sub(from));
-    const [fromMm, toMm] = points.map(point => point.dot(axis)).sort((a, b) => a - b);
-    return points.every(point => point.clone().cross(axis).length() <= LINE_TOLERANCE_MM) ? [{ fromMm, toMm }] : [];
-  });
-  return pieces.length ? pieces : undefined;
+    if (points.some(point => point.clone().cross(axis).length() > LINE_TOLERANCE_MM)) continue;
+    const [low, high] = points.map(point => point.dot(axis)).sort((a, b) => a - b);
+    if (seal) grooves.push(...grooveAlong(part, faces, seal, [low, high], point => point.sub(from).dot(axis)));
+    else pieces.push({ low, high });
+  }
+  // A seal groove parts the faces of a wall, not the wall.
+  return pieces.length ? wholeWalls(pieces, grooves).map(({ low, high }) => ({ fromMm: low, toMm: high })) : undefined;
 }
 
 /** How many planes would cut a screw through this hole, as its own part draws it. A hole through two
