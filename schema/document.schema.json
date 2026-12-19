@@ -2479,6 +2479,7 @@
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                   "keyway": "#/$defs/KeywayFeature",
+                  "loft": "#/$defs/LoftFeature",
                   "pattern": "#/$defs/PatternFeature",
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
@@ -2497,6 +2498,9 @@
                 },
                 {
                   "$ref": "#/$defs/RevolveFeature"
+                },
+                {
+                  "$ref": "#/$defs/LoftFeature"
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -2552,6 +2556,7 @@
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                   "keyway": "#/$defs/KeywayFeature",
+                  "loft": "#/$defs/LoftFeature",
                   "pattern": "#/$defs/PatternFeature",
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
@@ -2570,6 +2575,9 @@
                 },
                 {
                   "$ref": "#/$defs/RevolveFeature"
+                },
+                {
+                  "$ref": "#/$defs/LoftFeature"
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -3852,6 +3860,57 @@
         "kind"
       ],
       "title": "LinearLayout",
+      "type": "object"
+    },
+    "LoftFeature": {
+      "additionalProperties": false,
+      "description": "A smooth blend through closed sketches on separate planes, in the order listed (2.36).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "loft",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "sketchIds": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 2,
+          "title": "Sketchids",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "sketchIds",
+        "metadata"
+      ],
+      "title": "LoftFeature",
       "type": "object"
     },
     "MachineLimits": {
@@ -5140,6 +5199,7 @@
                 "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                 "keyway": "#/$defs/KeywayFeature",
+                "loft": "#/$defs/LoftFeature",
                 "pattern": "#/$defs/PatternFeature",
                 "plane": "#/$defs/PlaneFeature",
                 "revolve": "#/$defs/RevolveFeature",
@@ -5158,6 +5218,9 @@
               },
               {
                 "$ref": "#/$defs/RevolveFeature"
+              },
+              {
+                "$ref": "#/$defs/LoftFeature"
               },
               {
                 "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -7718,7 +7781,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.35",
+      "const": "2.36",
       "title": "Schema Version",
       "type": "string"
     },

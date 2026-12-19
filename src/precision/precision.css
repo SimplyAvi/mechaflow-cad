@@ -183,6 +183,7 @@
 /* Features that change the solid: what is left of the block after each. */
 .glyph-cut { background: linear-gradient(135deg, var(--pw-blue) 50%, transparent 50%); }
 .glyph-revolve { border-radius: 50%; background: conic-gradient(var(--pw-blue) 270deg, transparent 0); }
+.glyph-loft { background: var(--pw-blue); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
 .glyph-hole { border-radius: 50%; border-width: 3px; }
 .glyph-fillet { background: var(--pw-blue); border-top-right-radius: 7px; }
 .glyph-chamfer { border: 0; background: var(--pw-blue); clip-path: polygon(0 0, 55% 0, 100% 45%, 100% 100%, 0 100%); }
@@ -386,6 +387,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .task-panel button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .task-panel button.is-primary:hover:not(:disabled) { background: #3a4b60; }
 .plane-buttons button, .panel-actions button { flex: 1; }
+/* Several next steps share the row by the length of their names, and none of them breaks in two. */
+.panel-actions.is-choices button { flex: 1 1 auto; white-space: nowrap; }
 .plane-buttons button { white-space: nowrap; }
 .point-form { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }
 .point-form label { flex: 1; min-width: 0; }
@@ -1088,6 +1091,16 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .task-panel .edge-list label { display: flex; align-items: center; gap: 7px; padding: 3px 8px; color: var(--pw-graphite); cursor: pointer; font-variant-numeric: tabular-nums; }
 .task-panel .edge-list label:hover, .task-panel .edge-list label:focus-within { background: #fdf0db; }
 .edge-list input { flex: none; margin: 0; }
+.profile-list { max-height: 216px; margin: 4px 0 0; padding: 2px 0; overflow: auto; list-style: none; border: 1px solid var(--pw-line); border-radius: 5px; background: white; }
+.profile-list li { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; }
+.profile-list li:hover, .profile-list li:focus-within { background: #fdf0db; }
+.task-panel .profile-list label { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; min-height: 34px; color: var(--pw-graphite); cursor: pointer; }
+.profile-list input { flex: none; margin: 0; }
+.profile-list label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-plane { display: block; overflow: hidden; color: var(--pw-muted); font-size: 11px; text-overflow: ellipsis; }
+.profile-moves { display: flex; flex: none; gap: 2px; }
+.task-panel .profile-moves button { display: grid; place-items: center; width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; }
+.profile-moves svg { width: 14px; height: 14px; }
 .precision-app .feature-form .panel-actions button, .precision-app .panel-problem button { border-color: var(--pw-line); }
 .precision-app .feature-form button[aria-busy="true"] { cursor: progress; }
 /* Apply and Cancel stay in reach however far a short window makes the panel scroll. */
@@ -1158,6 +1171,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
   .motion-bar { top: 100px; width: calc(100% - 16px); min-width: 0; }
   .precision-status #viewport-instructions { display: none; }
   .edge-list { max-height: 104px; }
+  .profile-list { max-height: 140px; }
 }
 /* Fit, Tree and References take the view bar to a second row on a phone; the panel stays above both. */
 @media (max-width: 520px) {

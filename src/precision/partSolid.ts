@@ -1,17 +1,17 @@
 import { Vector3 } from 'three';
 import type { KernelSolid } from '../kernel/types';
 import { screwGeometry } from '../library/standards';
-import { isModifier, isSwept, type PartDocument, type SweptFeature } from './documents';
-import { createGeometry, type SolidFeature, type Vec3 } from './model';
+import { isModifier, isBoss, sketchesUsedBy, type PartDocument, type BossFeature, type SketchFeature } from './documents';
+import { createGeometry, type PlaneFrame, type SolidFeature, type Vec3 } from './model';
 import { framePoint, planeFramesOf, planeKeyOf } from './planes';
 import { closedProfile } from './profile';
 import { revolveAxis, revolveSweep } from './revolve';
 import { entityPoints, profileEntities, profileOf } from './sketchGeometry';
 
 /** A cut, hole, pattern, blend, thread or standard screw needs the geometry kernel, and so does placing a
- * plane on the solid, a revolve, a second boss or a sketch on a face; one plain extrusion does not. */
-export const needsKernel = (part: PartDocument): boolean => part.features.filter(isSwept).length > 1
-  || part.features.some(feature => isModifier(feature) || feature.kind === 'plane' || feature.kind === 'revolve' || feature.kind === 'fastener'
+ * plane on the solid, a revolve, a loft, a second boss or a sketch on a face; one plain extrusion does not. */
+export const needsKernel = (part: PartDocument): boolean => part.features.filter(isBoss).length > 1
+  || part.features.some(feature => isModifier(feature) || feature.kind === 'plane' || feature.kind === 'revolve' || feature.kind === 'loft' || feature.kind === 'fastener'
     || (feature.kind === 'sketch' && Boolean(feature.face)));
 /** The kernel's rebuild of a part, when there is one. */
 export type Rebuilt = (part: PartDocument) => { solid: KernelSolid; revision: string } | null;
@@ -26,13 +26,13 @@ export function solidFeature(part: PartDocument, rebuilt: Rebuilt = () => null):
 }
 
 /** The primitive or first extrusion, before anything else changes it. It is enough to place
- * components roughly, and needs no kernel. Null for a part that starts with a revolve. */
+ * components roughly, and needs no kernel. Null for a part that starts with a revolve or a loft. */
 export function baseFeature(part: PartDocument): SolidFeature | null {
   if (!part.body) return null;
   const feature = part.features.find(f => f.id === part.body!.featureId);
   if (feature?.kind === 'imported-primitive') return structuredClone(feature.primitive);
   if (feature?.kind === 'fastener') return screwGeometry(feature.standard);
-  if (feature?.kind === 'revolve') return null;
+  if (feature?.kind === 'revolve' || feature?.kind === 'loft') return null;
   if (feature?.kind !== 'extrude') throw Error('Missing solid-producing feature. No substitute primitive will be displayed.');
   const sketch = part.features.find(f => f.id === feature.sketchId);
   if (sketch?.kind !== 'sketch') throw Error('Extrusion has a missing sketch dependency.');
@@ -58,18 +58,30 @@ export function partMiddle(part: PartDocument): Vec3 | null {
 
 export interface Extent { min: Vec3; max: Vec3; centroid: Vec3 }
 
-/** The box one boss reaches, worked out from its sketch. Null when the sketch is on a face
- * only the kernel can place, or when its sketch no longer forms the sweep, such as a profile
- * edited across the axis it turns about. */
-export function sweptExtent(part: PartDocument, feature: SweptFeature): Extent | null {
-  const sketch = part.features.find(item => item.id === feature.sketchId);
-  const frame = sketch?.kind === 'sketch' ? planeFramesOf(part).get(planeKeyOf(sketch)) : null;
-  if (sketch?.kind !== 'sketch' || !frame) return null;
+/** The sketches a boss is built from that can be placed without the kernel, each with its plane. */
+function placedSketches(part: PartDocument, feature: BossFeature) {
+  const frames = planeFramesOf(part);
+  return sketchesUsedBy(feature).flatMap(id => {
+    const sketch = part.features.find(item => item.id === id);
+    const frame = sketch?.kind === 'sketch' ? frames.get(planeKeyOf(sketch)) : null;
+    return sketch?.kind === 'sketch' && frame ? [{ sketch, frame }] : [];
+  });
+}
+
+/** The box one boss reaches, worked out from its sketches. Null when a sketch is on a face
+ * only the kernel can place, or when a sketch no longer forms the sweep, such as a profile
+ * edited across the axis it turns about. A loft's box is that of its profiles: a smooth blend
+ * between them can bulge a little past it. */
+export function sweptExtent(part: PartDocument, feature: BossFeature): Extent | null {
+  const placed = placedSketches(part, feature);
+  if (placed.length !== sketchesUsedBy(feature).length) return null;
+  const [{ sketch, frame }] = placed;
+  const outline = (item: typeof placed[number], lift = 0) => closedProfile(profileOf(item.sketch)).points.flatMap(uv => [...framePoint(item.frame, ...uv, lift)]);
   let points: ArrayLike<number>;
   try {
-    points = feature.kind === 'extrude'
-      ? closedProfile(profileOf(sketch)).points.flatMap(uv => [...framePoint(frame, ...uv), ...framePoint(frame, ...uv, feature.depthMm)])
-      : revolveSweep(sketch, frame, revolveAxis(sketch, feature.axisId, frame), feature.angleDeg).positions;
+    points = feature.kind === 'extrude' ? [...outline(placed[0]), ...outline(placed[0], feature.depthMm)]
+      : feature.kind === 'loft' ? placed.flatMap(item => outline(item))
+        : revolveSweep(sketch, frame, revolveAxis(sketch, feature.axisId, frame), feature.angleDeg).positions;
   } catch {
     return null;
   }
@@ -93,18 +105,18 @@ export function partExtent(part: PartDocument, rebuilt: Rebuilt = () => null): E
   const feature = solidFeature(part, rebuilt);
   if (feature) return solidExtent(feature);
   if (!part.body) return null;
-  if (!part.features.some(item => item.kind === 'revolve') && part.features.filter(isSwept).length < 2) return solidExtent(baseFeature(part)!);
-  const bosses = part.features.filter(isSwept);
+  if (!part.features.some(item => item.kind === 'revolve' || item.kind === 'loft') && part.features.filter(isBoss).length < 2) return solidExtent(baseFeature(part)!);
+  const bosses = part.features.filter(isBoss);
   const boxes = bosses.flatMap(item => sweptExtent(part, item) ?? []);
   if (boxes.length) return extentOf(boxes.flatMap(box => [...box.min, ...box.max]));
   const outlines = bosses.flatMap(item => sketchOutline(part, item));
   return outlines.length ? extentOf(outlines) : null;
 }
 
-function sketchOutline(part: PartDocument, feature: SweptFeature): number[] {
-  const sketch = part.features.find(item => item.id === feature.sketchId);
-  const frame = sketch?.kind === 'sketch' ? planeFramesOf(part).get(planeKeyOf(sketch)) : null;
-  if (sketch?.kind !== 'sketch' || !frame) return [];
+const sketchOutline = (part: PartDocument, feature: BossFeature): number[] =>
+  placedSketches(part, feature).flatMap(({ sketch, frame }) => flatOutline(sketch, frame));
+
+function flatOutline(sketch: SketchFeature, frame: PlaneFrame): number[] {
   const shape = profileEntities(sketch);
   const used = new Set(shape.flatMap(entityPoints));
   const uvs = sketch.points.filter(point => used.has(point.id)).map(point => point.uv);

@@ -2,7 +2,7 @@
 
 **2D drawing** in the 3D workspace draws the open part for a machinist: orthographic views, a section, a pictorial view, dimensions from datums, a title block and notes, saved as PDF, DXF or SVG. It is a basic drawing after ISO 128 and ISO 129-1. It names the standards it follows and reproduces none of them.
 
-It needs a part with an exact solid: one that has been extruded. Standard parts are bought rather than made, so they are not drawn. Assembly drawings, full geometric tolerancing and 3D annotations are not covered.
+It needs a part with an exact solid: one that has been extruded, revolved or lofted. Standard parts are bought rather than made, so they are not drawn. Assembly drawings, full geometric tolerancing and 3D annotations are not covered.
 
 ## What is on the sheet
 

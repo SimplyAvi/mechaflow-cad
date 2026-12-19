@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.35';
+export const DOCUMENT_SCHEMA_VERSION = '2.36';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -109,6 +109,7 @@ export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
   | RevolveFeature
+  | LoftFeature
   | PlaneFeature
   | { id: string; kind: 'fastener'; name: string; standard: ScrewReference; metadata: Metadata }
   | ModifierFeature;
@@ -116,12 +117,18 @@ export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
 /** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
  * sketch plane toward the side an extrusion would go. */
 export interface RevolveFeature { id: string; kind: 'revolve'; name: string; sketchId: string; axisId: string; angleDeg: number; metadata: Metadata }
-/** A feature that adds material from a sketch: the part's solid starts with one, and each later one adds to it. */
-export type SweptFeature = ExtrudeFeature | RevolveFeature;
-export const isSwept = (feature: PartFeature): feature is SweptFeature => feature.kind === 'extrude' || feature.kind === 'revolve';
-/** The sketch a feature is built from, when it is built from one. */
-export const sketchUsedBy = (feature: PartFeature): string | null =>
-  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? feature.sketchId : null;
+/** A smooth blend through two or more closed sketches on separate planes, in the order listed. */
+export interface LoftFeature { id: string; kind: 'loft'; name: string; sketchIds: string[]; metadata: Metadata }
+/** The most profiles one loft blends through. */
+export const LOFT_PROFILES = 50;
+/** A feature that adds material from sketches: the part's solid starts with one, and each later one adds to it. */
+export type BossFeature = ExtrudeFeature | RevolveFeature | LoftFeature;
+export const isBoss = (feature: PartFeature): feature is BossFeature =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'loft';
+/** The sketches a feature is built from: none, one, or a loft's profiles in order. */
+export const sketchesUsedBy = (feature: PartFeature): string[] =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? [feature.sketchId]
+    : feature.kind === 'loft' ? feature.sketchIds : [];
 
 /** What a plane is offset from: a datum plane or earlier plane feature, or a flat face. */
 export type PlaneBase = { kind: 'plane'; planeId: string } | { kind: 'face'; face: FaceReference };
@@ -203,8 +210,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
 export function featureRefs(feature: PartFeature): string[] {
   const refs = featureFaces(feature).map(face => face.featureId);
   if (feature.kind === 'sketch' && feature.planeId !== null) refs.push(feature.planeId);
-  const sketchId = sketchUsedBy(feature);
-  if (sketchId) refs.push(sketchId);
+  refs.push(...sketchesUsedBy(feature));
   if (feature.kind === 'pattern') {
     refs.push(...feature.sources);
     if (feature.layout.kind === 'mirror') refs.push(...planeBaseRefs(feature.layout.about));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { holesOf } from '../library/fasteners';
 import modeledFile from '../../tests/fixtures/documents/modeled.mfpart.json';
 import { openDocument } from './documentFile';
-import { newPart, type PartDocument, type SweptFeature } from './documents';
+import { newPart, type PartDocument, type BossFeature } from './documents';
 import { partExtent, sweptExtent } from './partSolid';
 
 /** The modeled part with its revolved lug's sketch edited so the profile crosses the axis
@@ -18,7 +18,7 @@ function crossedPart(): PartDocument {
 describe('sizing a part without the kernel', () => {
   it('leaves out a revolve whose profile was edited across its axis, and still sizes the other bosses', () => {
     const part = crossedPart();
-    const revolve = part.features.find(feature => feature.id === 'revolve-1') as SweptFeature;
+    const revolve = part.features.find(feature => feature.id === 'revolve-1') as BossFeature;
     expect(sweptExtent(part, revolve)).toBeNull();
     // A 40 x 30 x 10 block, with a 5 mm post at (10, 15) rising 8 mm from its top face.
     const extent = partExtent(part)!;
@@ -40,7 +40,7 @@ describe('sizing a part without the kernel', () => {
       { id: 'r', kind: 'revolve', name: 'Revolve', sketchId: 's', axisId: 'axis', angleDeg: 360, metadata: {} },
     ];
     part.body = { id: 'body', featureId: 'r', color: '#888888' };
-    expect(sweptExtent(part, part.features[1] as SweptFeature)).toBeNull();
+    expect(sweptExtent(part, part.features[1] as BossFeature)).toBeNull();
     // The profile on XY, from (0, -2) to (10, 6). The centerline is construction, so its ends do not count.
     const extent = partExtent(part)!;
     expect(extent.min).toEqual([0, -2, 0]);

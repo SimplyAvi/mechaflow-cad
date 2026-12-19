@@ -239,8 +239,7 @@ export const clickHint = (draft: FeatureDraft): string => {
   }
 };
 
-export const planeText = (part: PartDocument, draft: FeatureDraft, sketchId: string | undefined): string => {
-  const existing = part.features.find(feature => feature.id === draft.id);
-  const sketch = part.features.find(feature => feature.id === (existing?.kind === 'cut' ? existing.sketchId : sketchId));
+export const planeText = (part: PartDocument, draft: Extract<FeatureDraft, { kind: 'cut' }>): string => {
+  const sketch = part.features.find(feature => feature.id === draft.sketchId);
   return sketch?.kind === 'sketch' ? planeName(part, sketch.planeId) : 'sketch plane';
 };
