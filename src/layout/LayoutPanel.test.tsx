@@ -174,6 +174,45 @@ describe('the layout panel', () => {
     if (geared !== '1') expect(joints()[0]).toMatch(/Motor short/);
   });
 
+  it('sets up a tension cable: chosen from the library, judged, and tensioned to hold a joint', async () => {
+    await layOut();
+    press('Add a first link');
+    type('Mass (kg)', '1');
+    press('Add anchor point');
+    type('Z (mm)', '600');
+    press(/^Cable$/);
+    // By keyboard, the points are picked in the panel.
+    press('Run through Point 3');
+    press('Run through Point 2');
+    press('Finish cable');
+    const strength = () => within(panel()).getByRole('status', { name: 'Cable 1 strength' });
+    expect(strength()).toHaveTextContent(/Not checked.*No breaking strength is known/);
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Cable, from Standard parts' }), { target: { value: 'cable-ss-7x19-3-32' } });
+    expect((within(panel()).getByRole('textbox', { name: 'Diameter (mm)' }) as HTMLInputElement).value).toBe('2.38');
+    expect(strength()).toHaveTextContent('Pass');
+    expect(within(panel()).getByRole('region', { name: 'Stand-ins' })).toBeVisible();
+    // The tension that holds the joint is offered, and using it is one Undo step.
+    const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
+    expect(crossed()).toHaveTextContent(/Holding it with no motor takes [\d.]+ N/);
+    const tension = () => (within(panel()).getByRole('textbox', { name: 'Tension (N)' }) as HTMLInputElement).value;
+    const before = tension();
+    press(/^Set Cable 1 to .* to hold Joint 1$/, crossed());
+    expect(tension()).not.toBe(before);
+    undo();
+    await waitFor(() => expect(tension()).toBe(before));
+    // Far past what 3/32 in rope holds, the cable and its row in the list say so.
+    type('Tension (N)', '5000');
+    expect(strength()).toHaveTextContent('Fail');
+    expect(within(panel()).getByRole('region', { name: 'Stand-ins' }).parentElement).toHaveTextContent(/Cable 1.*Fails/);
+    // What an anchor holds is typed at the anchor, and Delete takes the cable away.
+    const anchor = within(panel()).getByRole('group', { name: 'Point 2' }), holds = within(anchor).getByRole('textbox', { name: 'Holds (N)' });
+    fireEvent.change(holds, { target: { value: '10' } });
+    fireEvent.keyDown(holds, { key: 'Enter' });
+    expect(strength()).toHaveTextContent('Point 2, anchor');
+    press('Delete Cable 1', within(panel()).getByRole('region', { name: 'Cable 1' }));
+    expect(within(panel()).queryByRole('status', { name: 'Cable 1 strength' })).toBeNull();
+  });
+
   it('turns a link into a part that keeps the link’s length', async () => {
     await layOut();
     press('Add a first link');

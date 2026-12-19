@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.31';
+export const DOCUMENT_SCHEMA_VERSION = '2.32';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -555,8 +555,43 @@ export interface StandIn {
   /** The group of the system tree it stands for, which its part is planned under. */
   nodeId?: string;
 }
+/** What a cable is made of. `construction` decides which published pulley sizes and friction apply. */
+export type CableConstruction = 'steel-7x7' | 'steel-7x19' | 'hmpe' | 'other';
+/** The cable chosen for a tendon. The figures are copied from the library item when it is chosen, so a
+ * later library revision does not change them, and the user may type over them. */
+export interface CableRope {
+  itemId?: string; itemVersion?: string; name?: string;
+  construction?: CableConstruction;
+  diameterMm?: number;
+  /** The maker's breaking strength, N. */
+  breakingN?: number;
+}
+/** What a cable runs over, or is held by, at one of its points. Ends are anchors and use `holdsN` only. */
+export interface CableFitting {
+  pointId: string;
+  /** A pulley on ball bearings (the default), one on a plain bushing, or a fixed guide the cable slides over. */
+  kind?: 'bearing' | 'bushed' | 'guide';
+  /** The diameter the cable bends round, mm. Without one the point is taken as it is. */
+  diameterMm?: number;
+  /** Pass the other side of the pulley than the bend of the drawing suggests. */
+  otherSide?: boolean;
+  /** The share of the tension a pulley passes on. */
+  efficiency?: number;
+  /** The friction coefficient of a fixed guide. */
+  friction?: number;
+  /** What the pulley or anchor holds, N. */
+  holdsN?: number;
+}
 /** A tensioned cable from its first point, over the pulleys between, to its last. */
-export interface LayoutCable { id: string; name: string; via: string[]; tensionN: number }
+export interface LayoutCable {
+  id: string; name: string; via: string[]; tensionN: number;
+  rope?: CableRope;
+  /** The share of the cable's breaking strength its end fittings hold. */
+  terminationShare?: number;
+  /** The design factor on the cable's strength. */
+  safetyFactor?: number;
+  fittings?: CableFitting[];
+}
 export interface Layout { points: LayoutPoint[]; standIns: StandIn[]; cables: LayoutCable[] }
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;

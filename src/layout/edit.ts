@@ -1,8 +1,9 @@
 /* The changes a user makes to a layout. Each returns a validated copy of the assembly, with what
  * stands on the layout moved along and its joints mated, so one change is one Undo step. */
 import { Vector3 } from 'three';
+import { ratingOf, type LibraryItem } from '../library/catalog';
 import { editDocument } from '../precision/documentFile';
-import { identity, type AssemblyDocument, type Layout, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
+import { identity, type AssemblyDocument, type CableFitting, type CableRope, type Layout, type LayoutCable, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import { renameNode } from '../precision/systemTree';
 import {
@@ -14,6 +15,12 @@ export function changeLayout(assembly: AssemblyDocument, change: (layout: Layout
   return editDocument(assembly, draft => {
     const before = layoutOf(assembly), layout = structuredClone(before === EMPTY_LAYOUT ? { points: [], standIns: [], cables: [] } : before);
     change(layout, draft);
+    // A fitting goes when its cable no longer runs through its point.
+    for (const cable of layout.cables) {
+      if (!cable.fittings) continue;
+      cable.fittings = cable.fittings.filter(fitting => cable.via.includes(fitting.pointId));
+      if (!cable.fittings.length) delete cable.fittings;
+    }
     if (layout.points.length || layout.standIns.length || layout.cables.length) draft.layout = layout;
     else delete draft.layout;
     settleLayout(draft, assembly);
@@ -202,11 +209,41 @@ export const removePoint = (assembly: AssemblyDocument, pointId: string): Assemb
 export const removeCable = (assembly: AssemblyDocument, cableId: string): AssemblyDocument =>
   changeLayout(assembly, layout => { layout.cables = layout.cables.filter(cable => cable.id !== cableId); });
 
-export function updateCable(assembly: AssemblyDocument, cableId: string, patch: { name?: string; tensionN?: number; via?: string[] }): AssemblyDocument {
+/** A library cable's figures, as a layout cable keeps them: copied, so a later library revision does not change them. */
+export const ropeOf = (item: LibraryItem): CableRope => ({
+  itemId: item.itemId, itemVersion: item.version, name: item.name, ...item.cable!, breakingN: ratingOf(item, 'axialN')!.limit,
+});
+
+/** Null takes a setting away, so its default applies again; a key left out is left as it is. */
+type Patch<T> = { [K in keyof T]?: T[K] | null };
+function patched(target: object, patch: object): void {
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete (target as Record<string, unknown>)[key];
+    else if (value !== undefined) (target as Record<string, unknown>)[key] = value;
+  }
+}
+
+export type CablePatch = Patch<Pick<LayoutCable, 'name' | 'tensionN' | 'via' | 'rope' | 'terminationShare' | 'safetyFactor'>>;
+export function updateCable(assembly: AssemblyDocument, cableId: string, patch: CablePatch): AssemblyDocument {
   return changeLayout(assembly, layout => {
     const cable = layout.cables.find(item => item.id === cableId);
     if (!cable) throw Error('That cable is no longer in the layout.');
-    Object.assign(cable, patch);
+    patched(cable, patch);
+  });
+}
+
+/** Set what a cable runs over, or is held by, at one of its points. */
+export function updateFitting(assembly: AssemblyDocument, cableId: string, pointId: string, patch: Patch<Omit<CableFitting, 'pointId'>>): AssemblyDocument {
+  return changeLayout(assembly, layout => {
+    const cable = layout.cables.find(item => item.id === cableId);
+    if (!cable?.via.includes(pointId)) throw Error('That cable no longer runs through the point.');
+    const fitting: CableFitting = cable.fittings?.find(item => item.pointId === pointId) ?? { pointId };
+    patched(fitting, patch);
+    // Defaults are not written down.
+    if (fitting.kind === 'bearing') delete fitting.kind;
+    if (!fitting.otherSide) delete fitting.otherSide;
+    const rest = (cable.fittings ?? []).filter(item => item.pointId !== pointId);
+    cable.fittings = Object.keys(fitting).length > 1 ? [...rest, fitting] : rest;
   });
 }
 

@@ -79,6 +79,7 @@ export const robotArm: Journey = {
     shared.assemblyExport('arm', 'Fit export', [links[0]!, links[1]!]),
     shared.modelTreeNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, { name: 'Base plate', size: [120, 100, 12] }),
     shared.gripperTree('arm'),
+    shared.tendonCable('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
       { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
     shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),

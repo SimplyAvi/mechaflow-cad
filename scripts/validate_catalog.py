@@ -314,9 +314,22 @@ def validate_standard_parts(errors: list[str]) -> None:
     parts = object_list(library.get("bearings"), "standard bearings", errors)
     parts += object_list(library.get("motors"), "standard motors", errors)
     electronics = object_list(library.get("electronics"), "standard electronics", errors)
+    cables = object_list(library.get("cables"), "standard cables", errors)
     parts += electronics
     item_ids = [part.get("itemId") for part in parts]
     ensure(len(item_ids) == len(set(item_ids)), "standard parts lists an itemId twice", errors)
+    for cable in cables:
+        label = f"standard cable {cable.get('itemId')}"
+        ensure(cable.get("construction") in {"steel-7x7", "steel-7x19", "hmpe"}, f"{label} needs a known construction", errors)
+        for field in ("diameterMm", "breakingN"):
+            ensure(cable.get(field, 0) > 0, f"{label} {field} must be positive", errors)
+        string_value(cable.get("basis"), f"{label} basis", errors)
+        cited = string_list(cable.get("sourceIds"), f"{label} sourceIds", errors)
+        ensure(bool(cited), f"{label} needs a source", errors)
+        for source_id in cited:
+            known(source_id, label)
+    cable_ids = [cable.get("itemId") for cable in cables]
+    ensure(len(cable_ids) == len(set(cable_ids)), "standard cables lists an itemId twice", errors)
     for part in parts:
         label = f"standard part {part.get('itemId')}"
         check_price(part.get("price"), label)

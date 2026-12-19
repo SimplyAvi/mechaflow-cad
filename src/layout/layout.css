@@ -43,6 +43,26 @@
 .layout-motors li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
 .precision-app .layout-link { min-height: 28px; margin-top: 4px; padding: 2px 0; color: var(--pw-blue); text-align: left; text-decoration: underline; }
 
+/* A tension cable: its verdict, then what it runs over, folded until asked for. */
+.layout-verdict { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
+.layout-verdict p { margin: 0; overflow-wrap: anywhere; }
+.layout-verdict p.is-warning { color: #8a4a05; }
+.precision-app .layout-selected section h3 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pw-muted); }
+.layout-sources a, .layout-point a { color: var(--pw-blue); }
+.layout-point { border-top: 1px solid var(--pw-line); }
+.layout-point summary { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 4px; cursor: pointer; }
+.layout-point summary > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-point summary::before { content: '▸'; color: var(--pw-muted); }
+.layout-point[open] summary::before { content: '▾'; }
+.layout-point summary { list-style: none; }
+.layout-point summary::-webkit-details-marker { display: none; }
+.precision-app .layout-point summary:focus-visible, .precision-app .layout-working summary:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: -2px; }
+.layout-working { margin-top: 8px; }
+.layout-working summary { min-height: 28px; padding: 4px 0; color: var(--pw-blue); cursor: pointer; }
+.layout-working ul { margin: 4px 0; padding-left: 16px; color: var(--pw-muted); }
+.layout-working li + li { margin-top: 4px; }
+.layout-motors li > span strong { font-weight: 600; }
+
 /* Names and torques beside the drawing. */
 .layout-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .layout-label { position: absolute; top: 0; left: 0; padding: 0 6px; border: 1px solid var(--pw-line); border-radius: 4px; background: #ffffffeb; color: var(--pw-graphite); font-size: 11px; line-height: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -51,6 +71,6 @@
 .layout-label.is-selected { border-color: #c77b0c; box-shadow: 0 0 0 1px #c77b0c; }
 
 @media (max-width: 760px) {
-  .precision-app .layout-tools button, .precision-app .layout-actions button, .precision-app .layout-row, .precision-app .layout-icon { min-height: 36px; }
+  .precision-app .layout-tools button, .precision-app .layout-actions button, .precision-app .layout-row, .precision-app .layout-icon, .layout-point summary { min-height: 36px; }
   .precision-app .layout-icon { width: 36px; }
 }

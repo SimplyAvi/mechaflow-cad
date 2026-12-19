@@ -2,7 +2,7 @@
 
 A motor in an assembly says which joint it drives. The app then works out the torque that joint needs, from the design, and judges the motor through a gear ratio. It is a rough static estimate that answers one question: can this motor, through this reduction, move this joint at all. It is not a dynamic simulation, and the result says so.
 
-The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md). A [layout](layout.md) shows the same estimate for its joints before any motor or part is in the design.
+The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md). A [layout](layout.md) shows the same estimate for its joints before any motor or part is in the design. Where a [tension cable](layout.md#tension-cables) of the layout crosses the joint of a motor mounted on it, the holding torque counts the cable's pull, worked from the layout as drawn, and the check says how much it takes off or adds.
 
 ## Saying which joint a motor drives
 

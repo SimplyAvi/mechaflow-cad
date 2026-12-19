@@ -26,7 +26,8 @@ export interface LayoutView {
   points: LayoutViewPoint[];
   links: { id: string; from: Vec3; to: Vec3 }[];
   boxes: { id: string; center: Vec3; size: Vec3 }[];
-  cables: { id: string; via: Vec3[] }[];
+  /** Each cable as it runs, tangent to its pulleys, and the pulleys drawn at their size. */
+  cables: { id: string; path: Vec3[]; wheels: { center: Vec3; axis: Vec3; radiusMm: number }[] }[];
   labels: LayoutViewLabel[];
   /** The point, link, box or cable being looked at. */
   selected: string | null;
@@ -38,6 +39,13 @@ export interface LayoutView {
 function boxEdges({ center, size }: LayoutView['boxes'][number]): [Vec3, Vec3][] {
   const corner = (i: number) => center.map((value, axis) => value + (i & (1 << axis) ? size[axis]! : -size[axis]!) / 2) as unknown as Vec3;
   return ([[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]] as const).map(([a, b]) => [corner(a), corner(b)]);
+}
+
+/** The rim of a pulley, round its axle. */
+function rim({ center, axis, radiusMm }: LayoutView['cables'][number]['wheels'][number]): Vec3[] {
+  const along = new Vector3(...axis).normalize(), middle = new Vector3(...center);
+  const across = new Vector3(Math.abs(along.x) < 0.9 ? 1 : 0, Math.abs(along.x) < 0.9 ? 0 : 1, 0).cross(along).normalize().multiplyScalar(radiusMm);
+  return Array.from({ length: 49 }, (_, i) => across.clone().applyAxisAngle(along, i * Math.PI / 24).add(middle).toArray() as unknown as Vec3);
 }
 
 interface Point2 { x: number; y: number }
@@ -124,7 +132,11 @@ export class LayoutLayer {
     }
     for (const link of view.links) this.line([link.from, link.to], link.id === view.selected ? CHOSEN : INK, link.id === view.selected ? 5 : 3.5);
     for (const box of view.boxes) for (const edge of boxEdges(box)) this.line(edge, box.id === view.selected ? CHOSEN : '#5b6b7d', 1.5);
-    for (const cable of view.cables) this.line(cable.via, cable.id === view.selected ? CHOSEN : CABLE, 2);
+    for (const cable of view.cables) {
+      const color = cable.id === view.selected ? CHOSEN : CABLE;
+      for (const wheel of cable.wheels) this.line(rim(wheel), color, 1.5);
+      this.line(cable.path, color, 2);
+    }
     if (view.preview && view.preview.length > 1) this.line(view.preview, JOINT, 2, true);
     this.markers = view.points.map(point => marker(point, point.id === view.selected));
     if (this.markers.length) this.group.add(...this.markers);
@@ -166,7 +178,7 @@ export class LayoutLayer {
     if (!this.view) return;
     // Labels keep clear of what is already over the view, of the point markers, then of each other.
     const placed: ScreenBox[] = [...taken, ...this.markerBoxes(camera)];
-    const lines = [...this.view.links.map(link => [link.from, link.to]), ...this.view.cables.map(cable => cable.via)]
+    const lines = [...this.view.links.map(link => [link.from, link.to]), ...this.view.cables.map(cable => cable.path)]
       .flatMap(path => path.slice(1).map((to, i) => [this.screen(path[i]!, camera), this.screen(to, camera)] as const));
     this.view.labels.forEach((label, i) => {
       const element = this.root.children[i] as HTMLElement;
@@ -223,7 +235,7 @@ export class LayoutLayer {
     };
     for (const box of this.view?.boxes ?? []) for (const [a, b] of boxEdges(box)) test(box.id, a, b);
     for (const link of this.view?.links ?? []) test(link.id, link.from, link.to);
-    for (const cable of this.view?.cables ?? []) cable.via.slice(1).forEach((to, i) => test(cable.id, cable.via[i]!, to));
+    for (const cable of this.view?.cables ?? []) cable.path.slice(1).forEach((to, i) => test(cable.id, cable.path[i]!, to));
     return best;
   }
 

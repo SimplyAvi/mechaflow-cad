@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.31"
+DOCUMENT_SCHEMA_VERSION = "2.32"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1849,6 +1849,29 @@ class StandIn(DocumentModel):
     node_id: Text = Field(default=None)
 
 
+class CableRope(DocumentModel):
+    """The cable chosen for a tendon, with the figures copied from the library item (2.32)."""
+
+    item_id: Text = Field(default=None)
+    item_version: Text = Field(default=None)
+    name: Text = Field(default=None)
+    construction: Literal["steel-7x7", "steel-7x19", "hmpe", "other"] = Field(default=None)
+    diameter_mm: Annotated[float, Field(gt=0, le=100, allow_inf_nan=False)] = Field(default=None)
+    breaking_n: Annotated[float, Field(gt=0, le=10000000, allow_inf_nan=False)] = Field(default=None)
+
+
+class CableFitting(DocumentModel):
+    """What a cable runs over, or is held by, at one of its points (2.32)."""
+
+    point_id: Text
+    kind: Literal["bearing", "bushed", "guide"] = Field(default=None)
+    diameter_mm: Annotated[float, Field(gt=0, le=10000, allow_inf_nan=False)] = Field(default=None)
+    other_side: bool = Field(default=None)
+    efficiency: Annotated[float, Field(ge=0.5, le=1, allow_inf_nan=False)] = Field(default=None)
+    friction: Annotated[float, Field(ge=0, le=2, allow_inf_nan=False)] = Field(default=None)
+    holds_n: Annotated[float, Field(gt=0, le=10000000, allow_inf_nan=False)] = Field(default=None)
+
+
 class LayoutCable(DocumentModel):
     """A tensioned cable from its first point, over the pulleys between, to its last."""
 
@@ -1856,6 +1879,10 @@ class LayoutCable(DocumentModel):
     name: Text
     via: Annotated[list[Text], Field(min_length=2, max_length=100)]
     tension_n: Annotated[float, Field(ge=0, le=1000000, allow_inf_nan=False)]
+    rope: CableRope = Field(default=None)
+    termination_share: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)] = Field(default=None)
+    safety_factor: Annotated[float, Field(ge=1, le=100, allow_inf_nan=False)] = Field(default=None)
+    fittings: list[CableFitting] = Field(default=None, max_length=100)
 
 
 class Layout(DocumentModel):
@@ -1883,6 +1910,9 @@ class Layout(DocumentModel):
         for cable in self.cables:
             if not set(cable.via) <= point_ids or any(a == b for a, b in zip(cable.via, cable.via[1:])):
                 raise ValueError("a cable runs between different points of the layout")
+            fitted = [fitting.point_id for fitting in cable.fittings or []]
+            if len(set(fitted)) != len(fitted) or not set(fitted) <= set(cable.via):
+                raise ValueError("a cable fitting is at one point the cable runs through")
         return self
 
 
@@ -2065,7 +2095,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.31"] = Field(alias="schema_version")
+    schema_version: Literal["2.32"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2190,7 +2220,8 @@ def upgrade_document(data: Any) -> Any:
     circles and reversed cuts, and 2.28 lets a design brief's statement be empty. Version 2.29
     added sketches on faces, construction lines, revolves and more than one extrusion, and 2.30
     added the optional standard screw a hole is made for, the fastener feature and a component's
-    shear planes. Version 2.31 added the optional assembly ``layout``. Every change is
+    shear planes. Version 2.31 added the optional assembly ``layout``, and 2.32 the optional cable ``rope``, its end
+    strength, design factor and pulley and anchor ``fittings``. Every change is
     deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

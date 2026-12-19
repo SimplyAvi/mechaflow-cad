@@ -1,0 +1,157 @@
+/* One tension cable in the Layout panel: whether it holds, what it is made of, what it runs over, and
+ * what it does for each joint it crosses. */
+import { useId } from 'react';
+import { stateLabels } from '../checks/types';
+import { items, sourceById } from '../library/catalog';
+import type { CableConstruction, LayoutCable } from '../precision/documents';
+import type { Units } from '../units/units';
+import { fittingLabels, judgeCable, degrees } from './cableCheck';
+import {
+  CONSTRUCTIONS, constructionOf, DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, efficiencyOf, fittingAt, frictionOf, kindOf, ropeSource,
+  STRENGTH_SOURCE_ID, totalPointLoads, type PointLoad,
+} from './cables';
+import { ropeOf, updateCable, updateFitting, type CablePatch } from './edit';
+import { Figure, Name, Plain, Selected } from './fields';
+import { pointOf } from './geometry';
+import type { JointLoad } from './loads';
+import { torqueLabel, type LayoutSession } from './useLayout';
+
+const cables = items.filter(item => item.category === 'cable');
+
+function Cite({ sourceId }: { sourceId: string }) {
+  const source = sourceById(sourceId);
+  return <a href={source.url} target="_blank" rel="noreferrer" title={source.title}>{source.issuingBody}<span className="sr-only">, {source.identifier}, opens in a new tab</span></a>;
+}
+
+/** Where a figure of the chosen cable comes from. */
+function From({ cable, field, label }: { cable: LayoutCable; field: 'breakingN' | 'diameterMm'; label: string }) {
+  if (cable.rope?.[field] === undefined) return null;
+  const from = ropeSource(cable, field);
+  return <>{label} {from?.kind === 'library' ? <>from <Cite sourceId={from.sourceId} /></> : from?.kind === 'earlier' ? `from library version ${from.version}` : 'as you entered it'}. </>;
+}
+
+export function CableDetail({ cable, session, units, locked }: { cable: LayoutCable; session: LayoutSession; units: Units; locked: boolean }) {
+  const id = useId();
+  const { layout, loads, change, safetyFactor } = session;
+  if (!layout) return null;
+  const nameOf = (pointId: string) => pointOf(layout, pointId)!.name;
+  const judged = judgeCable(layout, cable, units, safetyFactor);
+  const totals = totalPointLoads(layout);
+  const force = (value: number) => units.text('force', Math.round(value * 10) / 10);
+  const set = (patch: CablePatch, label: string, message: string) => change(current => updateCable(current, cable.id, patch), label, message);
+  const rope = (part: NonNullable<LayoutCable['rope']>) => set({ rope: { ...cable.rope, ...part } }, 'Set cable', `Set what ${cable.name} is made of.`);
+  const listed = cables.find(item => item.itemId === cable.rope?.itemId);
+  // One row for each point, however often the cable comes back to it, with the most it takes there.
+  const points = [...judged.analysis.points.reduce((found, point) => {
+    const was = found.get(point.pointId);
+    return found.set(point.pointId, !was ? point : { ...was, loadN: Math.max(was.loadN, point.loadN), wrapRad: was.wrapRad ?? point.wrapRad });
+  }, new Map<string, PointLoad>()).values()];
+  const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({ load, hold })));
+  const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
+
+  return <Selected title={cable.name} removeLabel={`Delete ${cable.name}`} locked={locked} onRemove={session.remove}>
+    <p className="layout-note">{cable.via.map(nameOf).join(' → ')}</p>
+    <div className="layout-verdict" role="status" aria-label={`${cable.name} strength`}>
+      <span className={`layout-tag ${tag}`}>{judged.state === 'pass' && judged.caution ? 'Pass - read first' : stateLabels[judged.state]}</span>
+      <p className={judged.state === 'fail' ? 'is-warning' : ''}>{judged.why}{judged.fix && ` ${judged.fix}`}</p>
+    </div>
+    <Name label="Name" value={cable.name} disabled={locked} onApply={name => set({ name }, 'Rename cable', `Renamed to ${name}.`)} />
+    <div className="layout-fields">
+      <Figure label="Tension" quantity="force" value={cable.tensionN} units={units} disabled={locked}
+        onApply={value => value !== null && set({ tensionN: value }, 'Set tension', `Set ${cable.name}'s tension.`)} />
+      <Plain label="Design factor" value={cable.safetyFactor ?? null} min={1} max={100} empty={String(DEFAULT_CABLE_FACTOR)} disabled={locked}
+        onApply={value => set({ safetyFactor: value }, 'Set design factor', `Set ${cable.name}'s design factor.`)} />
+      <Plain label="End fittings (%)" value={cable.terminationShare === undefined ? null : cable.terminationShare * 100} min={1} max={100} empty={String(DEFAULT_TERMINATION_SHARE * 100)} disabled={locked}
+        onApply={value => set({ terminationShare: value === null ? null : value / 100 }, 'Set end fittings', `Set what ${cable.name}'s end fittings hold.`)} />
+    </div>
+    <label className="layout-field is-wide" htmlFor={`${id}-cable`}>
+      <span>Cable, from Standard parts</span>
+      <select id={`${id}-cable`} value={listed?.itemId ?? (cable.rope ? 'own' : '')} disabled={locked} onChange={event => {
+        const item = cables.find(entry => entry.itemId === event.target.value);
+        set({ rope: item ? ropeOf(item) : null }, 'Choose cable', item ? `${cable.name}: made of ${item.name}.` : `${cable.name} has no cable chosen.`);
+      }}>
+        <option value="">Not chosen</option>
+        {cables.map(item => <option key={item.itemId} value={item.itemId}>{item.name}</option>)}
+        {cable.rope && !listed && <option value="own">Entered here</option>}
+      </select>
+    </label>
+    <div className="layout-fields">
+      <Figure label="Diameter" quantity="length" value={cable.rope?.diameterMm ?? null} units={units} disabled={locked} empty="not stated"
+        onApply={value => rope({ diameterMm: value ?? undefined })} />
+      <Figure label="Breaking" quantity="force" value={cable.rope?.breakingN ?? null} units={units} disabled={locked} empty="not stated"
+        onApply={value => rope({ breakingN: value ?? undefined })} />
+      {!listed && <label className="layout-field" htmlFor={`${id}-made`}>
+        <span>Made of</span>
+        <select id={`${id}-made`} value={cable.rope?.construction ?? 'other'} disabled={locked} onChange={event => rope({ construction: event.target.value as CableConstruction })}>
+          {(Object.keys(CONSTRUCTIONS) as CableConstruction[]).map(key => <option key={key} value={key}>{CONSTRUCTIONS[key].label}</option>)}
+        </select>
+      </label>}
+    </div>
+    <p className="layout-note layout-sources">
+      <From cable={cable} field="breakingN" label="Breaking strength" />
+      <From cable={cable} field="diameterMm" label="Diameter" />
+      Design factor {DEFAULT_CABLE_FACTOR} and fittings at {DEFAULT_TERMINATION_SHARE * 100}% are from <Cite sourceId={STRENGTH_SOURCE_ID} />.
+      {safetyFactor > (cable.safetyFactor ?? DEFAULT_CABLE_FACTOR) && ` The project’s safety factor of ${safetyFactor} asks for more and is used.`}
+    </p>
+
+    {crossed.length > 0 && <section aria-label={`Joints ${cable.name} crosses`}>
+      <h3>Joints it crosses</h3>
+      <ul className="layout-motors">
+        {crossed.map(({ load, hold }) => <li key={load.pointId}>
+          <span><strong>{load.name}</strong>: {cablePull(load, units)} {hold.tensionN === null ? 'This cable pulls the wrong way to hold it.'
+            : hold.tensionN < 0.05 ? 'It needs no pull from this cable.' : `Holding it with no motor takes ${force(hold.tensionN)}.`}</span>
+          {hold.tensionN !== null && hold.tensionN >= 0.05 && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${force(hold.tensionN)} to hold ${load.name}`}
+            onClick={() => set({ tensionN: Math.ceil(hold.tensionN! * 10) / 10 }, 'Set tension', `Set ${cable.name} to the tension that holds ${load.name}.`)}>Use {force(hold.tensionN)}</button>}
+        </li>)}
+      </ul>
+    </section>}
+
+    <section aria-label={`Pulleys and anchors of ${cable.name}`}>
+      <h3>Pulleys and anchors</h3>
+      {points.map(point => {
+        const fitting = fittingAt(cable, point.pointId), kind = kindOf(fitting), name = nameOf(point.pointId);
+        const total = totals.get(point.pointId) ?? 0;
+        const fit = (patch: Parameters<typeof updateFitting>[3]) => change(current => updateFitting(current, cable.id, point.pointId, patch), 'Set fitting', `Set what ${cable.name} runs over at ${name}.`);
+        const holds = <Figure label="Holds" quantity="force" value={fitting?.holdsN ?? null} units={units} disabled={locked} empty="not stated" onApply={value => fit({ holdsN: value })} />;
+        return <details key={point.pointId} className="layout-point" aria-label={name}>
+          <summary>
+            <span>{name}</span>
+            <span className="layout-figure">{point.role === 'anchor' ? 'Anchor' : `${degrees(point.wrapRad ?? 0)} round`} · {force(point.loadN)}</span>
+          </summary>
+          {Math.abs(total - point.loadN) > 0.05 && <p className="layout-note">All the cables together put {force(total)} on {name}.</p>}
+          {point.role === 'anchor' ? <div className="layout-fields">{holds}</div> : <>
+            <label className="layout-field is-wide" htmlFor={`${id}-${point.pointId}`}>
+              <span>At {name}</span>
+              <select id={`${id}-${point.pointId}`} value={kind} disabled={locked} onChange={event => fit({ kind: event.target.value as keyof typeof fittingLabels, efficiency: null, friction: null })}>
+                {(Object.keys(fittingLabels) as (keyof typeof fittingLabels)[]).map(key => <option key={key} value={key}>{fittingLabels[key]}</option>)}
+              </select>
+            </label>
+            <div className="layout-fields">
+              <Figure label="Across" quantity="length" value={fitting?.diameterMm ?? null} units={units} disabled={locked} empty="a point" onApply={value => fit({ diameterMm: value })} />
+              {kind === 'guide'
+                ? <Plain label="Friction (μ)" value={fitting?.friction ?? null} min={0} max={2} empty={String(frictionOf(cable, undefined))} disabled={locked} onApply={value => fit({ friction: value })} />
+                : <Plain label="Passes on (%)" value={fitting?.efficiency === undefined ? null : fitting.efficiency * 100} min={50} max={100} empty={String(Math.round(efficiencyOf(fitting) * 100))} disabled={locked}
+                  onApply={value => fit({ efficiency: value === null ? null : value / 100 })} />}
+              {holds}
+            </div>
+            {fitting?.diameterMm !== undefined && <label className="layout-check"><input type="checkbox" checked={Boolean(fitting.otherSide)} disabled={locked} onChange={event => fit({ otherSide: event.target.checked })} />Pass the other side of this pulley</label>}
+            <p className="layout-note">{kind === 'guide'
+              ? <>Friction {fitting?.friction === undefined ? <>for {constructionOf(cable).guideNote}, <Cite sourceId={constructionOf(cable).frictionSourceId} /></> : 'as you entered it'}.</>
+              : <>Share of tension passed on {fitting?.efficiency === undefined ? <>from <Cite sourceId="crosby-sheave-efficiency" /></> : 'as you entered it'}.</>}</p>
+          </>}
+        </details>;
+      })}
+    </section>
+
+    <details className="layout-working">
+      <summary>How this was worked out</summary>
+      <ul>{judged.steps.map(step => <li key={step}>{step}</li>)}</ul>
+    </details>
+  </Selected>;
+}
+
+/** What all the cables across a joint do to the torque its motor has to hold. */
+function cablePull(load: JointLoad, units: Units): string {
+  if (Math.abs(load.cableNm) < 0.005) return 'The cables leave its motor’s torque as it is.';
+  return `The cables ${load.cableNm < 0 ? 'take' : 'add'} ${torqueLabel(units, Math.abs(load.cableNm))} ${load.cableNm < 0 ? 'off' : 'to'} its motor’s torque.`;
+}

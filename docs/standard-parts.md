@@ -6,7 +6,7 @@ Open the library with **Standard parts** (`P`), in the command bar for a part an
 
 ## The library
 
-`data/standard-parts.seed.json` holds ISO metric screws, nuts and washers (M3 to M8), four deep groove ball bearings, hobby and industrial motors, and the [electronics](#electronics) an arm runs on. `src/library/catalog.ts` expands the fastener size tables into items. `scripts/validate_catalog.py` checks the file.
+`data/standard-parts.seed.json` holds ISO metric screws, nuts and washers (M3 to M8), four deep groove ball bearings, [tension cables](#tension-cables), hobby and industrial motors, and the [electronics](#electronics) an arm runs on. `src/library/catalog.ts` expands the fastener size tables into items. `scripts/validate_catalog.py` checks the file.
 
 - Only facts are recorded (sizes, ratings, masses, prices), restated in our own words. No datasheet text or drawing is copied.
 - Every item names its `sources`, each with a URL and the date it was read. The sources also appear in the [reference index](reference-index.md) as built-in `datasheet` entries.
@@ -37,6 +37,10 @@ An item is pinned by `itemId` and `version`, and a design keeps a copy of everyt
 ### Role keys
 
 A rating a check reads carries a `role` (`motor-supply-range`, `coil-range`, `output-voltage`) and a connector's `pinRoles` maps pin names to roles (`motor-supply`, `rail-out`, `normally-open`, `motor-coil-1`). Checks find a figure or a pin by role, never by the words of its label or the maker's note, so rewording either changes nothing: the pin rules, the driver, power budget and stop checks, and Wire the arm all read these (`src/library/roles.ts`). A role is lower-case words joined by hyphens, one rating role per part; `scripts/validate_catalog.py` checks the form, and that a pin has a role only if the connector has the pin. `pinRoles` is copied onto the placed port's metadata, as `pinNotes` is. The top-level `rails` table of the seed data says how a rail goes through the parts, by role: `sources` (the pin each category makes a rail at) and `passes` (the pairs a rail goes straight through: a fuse's terminals, a stop's contact, a relay's contacts, a converter from output to input). `src/library/roles.test.ts` runs every voltage and pin rule, the rail table and the arm's wiring map against every shipped part. Adding the keys made every motor, servo and electronics part a new version. A design that pinned an earlier one is read with the keys of the library's current entry of the same part: a pin's role by its connector and pin name, a rating's by its quantity and label, and a motor's kind (`withRoleKeys` and `electricalPorts` in `src/library/roles.ts`). A placed part none of whose pins can be matched that way is named, and the pin rules, driver, stop, power budget and fuse rows and the pins-that-matter row read Not checked until it is updated, instead of dropping a row or judging a wiring they cannot follow.
+
+## Tension cables
+
+Steel wire rope (7×7 and 7×19 stainless) and HMPE braid (Samson AmSteel-Blue), with each maker's published minimum breaking strength. A cable is not placed in the design like other parts: it is what a [cable of the layout](layout.md#tension-cables) is made of. Draw one in the Layout panel, then pick it under **For** and press **Use this cable**. No price or mass is recorded, since a cable is bought by the length.
 
 ## Seeing and finding a part
 

@@ -4,6 +4,9 @@
  * dynamic simulation. See docs/motor-torque.md. */
 import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
+import { cablesAcross, holdingTorque } from '../layout/cables';
+import { beyondOf, layoutOf, pointOf } from '../layout/geometry';
+import { asDrawn, LAYOUT_JOINT } from '../layout/mounts';
 import { editDocument } from '../precision/documentFile';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Mate } from '../precision/documents';
@@ -78,6 +81,10 @@ export interface TorqueNeed {
   speed: 'stated' | 'move';
   /** The axis as drawn is vertical, where the weight turns nothing; the worst pose is still taken. */
   vertical: boolean;
+  /** What the layout's tension cables add to the holding torque, N·m: below zero they help. Already in the total. */
+  cableNm: number;
+  /** The names of the cables that pull across the joint. */
+  cables: string[];
 }
 
 export type Need = { ok: true; need: TorqueNeed } | { ok: false; why: string };
@@ -120,7 +127,13 @@ export function swingOf(mate: Pick<Mate, 'drive' | 'limits'>, needs: ReadonlyMap
 /** The torque a joint has to give, worked out from the design as it is now. `driver` is the motor that turns the joint:
  * it is the joint's own actuator, so its weight is not added to what the joint carries even if it is mated beyond it.
  * Any other motor beyond the joint is a part of the chain like the rest, and is counted. */
-export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView, driver?: string): Need {
+export function torqueNeed(current: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView, driver?: string): Need {
+  // Tension cables are drawn with the layout, so a joint one crosses is judged as the layout is drawn.
+  const layout = layoutOf(current), pointId = current.mates.find(item => item.id === mateId)?.metadata[LAYOUT_JOINT];
+  const point = typeof pointId === 'string' ? pointOf(layout, pointId) : undefined;
+  const hung = point?.joint ? beyondOf(layout, point.id) : null;
+  const cabled = hung?.ok && cablesAcross(layout, hung.points).length ? hung.points : null;
+  const assembly = cabled ? asDrawn(current) : current;
   const mate = assembly.mates.find(item => item.id === mateId);
   if (!mate) return { ok: false, why: 'The joint it drives is no longer in the assembly.' };
   if (!mateDofs(mate.kind).includes('rz')) {
@@ -142,6 +155,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   const moment = new Vector3();
   let beyondKg = 0, inertia = 0, farthestMm = 0;
   const beyond: string[] = [], missing: string[] = [], motorsBeyond: string[] = [];
+  let farthest = new Vector3();
   for (const id of beyondIds) {
     if (id === driver) continue;
     const instance = assembly.instances.find(item => item.id === id)!;
@@ -150,7 +164,8 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     const kg = part.body ? partMassKg(part, rebuilt, library) : null;
     const { min, max } = componentBounds(assembly, id, rebuilt);
     for (let corner = 0; corner < 8; corner++) {
-      farthestMm = Math.max(farthestMm, across(new Vector3(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z)).length());
+      const arm = across(new Vector3(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z));
+      if (arm.length() > farthestMm) [farthest, farthestMm] = [arm, arm.length()];
     }
     if (kg === null) { missing.push(instance.name); continue; }
     const arm = across(partCenter(part, instance, rebuilt)).multiplyScalar(0.001);
@@ -180,6 +195,15 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   if (payloadKg && payloadOnJoint) inertia += payloadKg * leverM * leverM;
   // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
   const weightNm = moment.length() * STANDARD_GRAVITY;
+  let staticNm = weightNm + payloadNm, cables: string[] = [];
+  if (cabled) {
+    const outward = farthest.normalize();
+    const headingOf = (arm: Vector3) => arm.lengthSq() > 1e-12 ? arm.clone().normalize() : outward;
+    ({ staticNm, cables } = holdingTorque(layout, new Vector3(...point!.atMm), new Vector3(...point!.joint!.axis).normalize(), cabled, [
+      { nm: weightNm, heading: headingOf(moment) },
+      { nm: weightNm + payloadNm, heading: headingOf(moment.clone().addScaledVector(outward, payloadNm / STANDARD_GRAVITY)) },
+    ]));
+  }
 
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf(mate, needs);
   const accelerationNm = inertia * accelerationRadS2;
@@ -189,7 +213,8 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   return {
     ok: true,
     need: {
-      mateId, jointName: mate.name, weightNm, payloadNm, accelerationNm, totalNm: weightNm + payloadNm + accelerationNm,
+      mateId, jointName: mate.name, weightNm, payloadNm, accelerationNm, totalNm: staticNm + accelerationNm,
+      cableNm: staticNm - (weightNm + payloadNm), cables,
       beyondKg, beyond, missing, payloadKg, leverM, lever, graspM: graspAt && payloadOnJoint ? graspM : null, payloadOnJoint, graspName: holder?.name ?? null, motorsBeyond,
       inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
@@ -271,10 +296,15 @@ export function candidates(need: TorqueNeed, efficiency: number, safetyFactor: n
 
 const round = (value: number) => Number(value.toPrecision(5));
 /** Everything the figures rest on, so a later change to any of it shows. The safety factor is not in it: it only moves the verdict. */
+/** Whether cables change what the joint needs: a slack one, or one through the axis, does not. */
+const pulls = (need: TorqueNeed): boolean => Math.abs(need.cableNm) > 1e-6;
+
 export function fingerprintOf(need: TorqueNeed, drive: Pick<MotorDrive, 'mateId' | 'gearRatio' | 'efficiency'>, item: LibraryItem): string {
   return JSON.stringify([
     item.itemId, item.version, drive.mateId, drive.gearRatio, drive.efficiency,
     round(need.weightNm), round(need.payloadNm), round(need.accelerationNm), round(need.speedRpm), need.missing.length,
+    // Only where a cable changes the torque, so a figure recorded without one still matches.
+    ...pulls(need) ? [round(need.cableNm)] : [],
   ]);
 }
 
@@ -321,6 +351,9 @@ export function needText(need: TorqueNeed, units: Units): string {
   const parts = [
     `${torque(need.weightNm)} for the ${units.text('mass', need.beyondKg)} beyond it${need.beyond.length ? counted : ' (nothing weighed)'}`,
     ...payload,
+    ...!pulls(need) ? [] : [need.cableNm < 0
+      ? `less ${torque(-need.cableNm)} held by ${listed(need.cables)}`
+      : `${torque(need.cableNm)} more for the pull of ${listed(need.cables)}`],
     `${torque(need.accelerationNm)} to speed it up (${sig(need.spanRad * 180 / Math.PI)}° ${need.span === 'assumed' ? 'assumed' : 'of travel'} in half of the ${sig(need.cycleS)} s cycle${need.cycle === 'assumed' ? ', assumed' : ''})`,
   ];
   return `${need.jointName} needs ${torque(need.totalNm)} at its worst pose: ${parts.join(', ')}.`;

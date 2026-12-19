@@ -19,6 +19,7 @@ export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]
   nut: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['nut', 'fastener', 'bolt'] },
   washer: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['washer', 'fastener'] },
   bearing: { types: ['trade', 'hardware'], note: 'Trade and industrial suppliers are the usual place; a hardware store may carry a few common sizes.', words: ['bearing'] },
+  cable: { types: ['trade', 'hardware'], note: 'Wire rope and braided cord are sold by the length; a marine, rigging or hardware supplier cuts them and may fit the ends.', words: ['rope', 'rigging', 'wire', 'marine'] },
   motor: { types: ['trade', 'electronics'], note: 'Stepper and servo motors are usually bought from a trade or electronics supplier rather than a hardware store.', words: ['motor'] },
   controller: { types: ['electronics'], note: 'Boards are usually bought from an electronics supplier or a maker shop.', words: ['controller', 'board', 'arduino', 'electronic'] },
   driver: { types: ['electronics'], note: 'Stepper drivers are usually bought from an electronics supplier or a maker shop.', words: ['electronic', 'driver', 'stepper'] },
@@ -45,7 +46,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'bearing', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
 
 /** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
 export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {
