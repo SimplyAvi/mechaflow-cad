@@ -2,6 +2,7 @@
  * for one part or several. It says what is wanted and nothing about the sender: no shop,
  * price, estimate, location or file path goes into it. */
 
+import { isWorn, WORN_NOTE } from '../measure/worn';
 import materials from '../../schema/materials.json';
 import { toDxf } from '../drawing/dxf';
 import { drawingOf, makeDrawing } from '../drawing/drawing';
@@ -120,7 +121,7 @@ function packetPart(item: PacketInput, folder: string, date: string): { part: Pa
       generalTolerance: setup.generalTolerance && `ISO 2768-${setup.generalTolerance}`,
       askedTolerancePlusMinusMm: item.tolerancePlusMinusMm,
       finish: setup.finish, heatTreatment: setup.heatTreatment, surfaceTexture: setup.surfaceFinish,
-      notes: setup.notes.split('\n').map(line => line.trim()).filter(Boolean),
+      notes: [...isWorn(part) ? [WORN_NOTE] : [], ...setup.notes.split('\n').map(line => line.trim()).filter(Boolean)],
       neededWithinDays: item.neededWithinDays,
       files: files.map(file => file.path), notDecided,
     },

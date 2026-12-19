@@ -1,6 +1,7 @@
 /* The whole assembly as one STEP file: each part's exact geometry, named, standing where it stands.
  * It is the second kind of export beside a part's mesh, and says what it leaves out. */
 
+import { isWorn, partsOf, wornStep } from '../measure/worn';
 import { fileStem } from '../print/printFile';
 import type { AssemblyDocument } from './documents';
 import { fitComponents, type FitKernel } from './fit';
@@ -20,5 +21,5 @@ export async function assemblyStepFile(kernel: FitKernel, assembly: AssemblyDocu
   const names = new Map(assembly.instances.map(instance => [instance.id, instance.name]));
   const left = answer.failed.map(item => ({ name: names.get(item.id) ?? item.id, message: item.message }));
   if (answer.step === undefined) throw Error(`None of the components could be built. ${left[0]?.message ?? ''}`.trim());
-  return { name: `${fileStem(assembly.name)}.step`, bytes: new TextEncoder().encode(answer.step) as Uint8Array<ArrayBuffer>, parts: answer.built.length, left };
+  return { name: `${fileStem(assembly.name)}.step`, bytes: new TextEncoder().encode(partsOf(assembly).some(isWorn) ? wornStep(answer.step) : answer.step) as Uint8Array<ArrayBuffer>, parts: answer.built.length, left };
 }

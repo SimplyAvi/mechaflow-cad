@@ -54,6 +54,23 @@
 .precision-app .measure-problem { margin: 4px 0; color: #9d2316; }
 .precision-app .measure-worn { margin: 8px 0; padding: 8px 10px; border: 1px solid #e2b87a; border-radius: 6px; background: #fff6e8; color: #5f3703; }
 
+/* The box a file of a worn part waits for: in the side panels, the drawing view and Sourcing. */
+.worn-check { margin: 8px 0; padding: 8px 10px; border: 1px solid #e2b87a; border-radius: 6px; background: #fff6e8; color: #5f3703; font-size: 12px; line-height: 1.45; }
+.worn-check h3, .precision-app .study-body section.worn-check h3 { margin: 0 0 4px; color: inherit; font-size: 12px; font-weight: 700; letter-spacing: normal; text-transform: none; }
+.worn-check p, .precision-app .worn-check p { margin: 0; }
+.worn-check label { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-weight: 600; cursor: pointer; }
+.worn-check label input[type='checkbox'] { flex: none; width: 16px; height: 16px; min-height: 0; margin: 1px 0 0; accent-color: #225f9f; }
+.worn-check .worn-reason, .precision-app .worn-check .worn-reason { margin-top: 4px; }
+/* A strip across the top of the drawing view. */
+.drawing-view > .worn-check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; padding: 8px 16px; border-width: 0 0 1px; border-radius: 0; }
+.drawing-view > .worn-check :is(h3, p, label) { margin: 0; }
+.drawing-view > .worn-check label { align-items: center; }
+.drawing-view > .worn-check label input[type='checkbox'] { margin: 0; }
+/* Not one of the Sourcing page's own sections, so without their underlined heading. */
+.sourcing-view .sourcing-page > section.worn-check > h3 { margin: 0 0 4px; padding-bottom: 0; border-bottom: 0; font-size: 12px; }
+/* Held back for the tick rather than busy. */
+.sourcing-view button:disabled[aria-describedby] { cursor: default; }
+
 .measure-ring-list, .measure-points { margin: 8px 0; padding: 0; list-style: none; }
 .measure-ring-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; border-bottom: 1px solid var(--pw-line); }
 .measure-ring-list span { min-width: 0; overflow-wrap: anywhere; }

@@ -9,6 +9,7 @@ import { layoutSheet, type TitleBlock } from './layout';
 import { fabricationLabel, labelValues, termOf } from '../fabrication/label';
 import { unwritable } from './pdf';
 import type { Sheet } from './sheet';
+import { isWorn, WORN_NOTE } from '../measure/worn';
 
 // A part with no process is assumed to be neither machined nor anything else.
 const machined = (setup: ManufacturingSetup | undefined) => setup?.process === 'cnc-milling' || setup?.process === 'sheet-metal';
@@ -52,5 +53,6 @@ export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date:
   if (setup.generalTolerance === null && !setup.tolerances.length) note('No tolerance is stated. Choose a general tolerance class, or put one on the dimensions that matter.');
   const strange = unwritable([part.name, setup.finish, setup.heatTreatment, setup.surfaceFinish, setup.notes, ...setup.tolerances.map(item => item.text)]);
   if (strange.length) note(`The PDF cannot write ${strange.join(' ')}; ${strange.length === 1 ? 'it shows' : 'they show'} as question marks there.`);
-  return { plan, sheet: layoutSheet({ geometry, plan, units, setup, title }) };
+  const onSheet = isWorn(part) ? { ...setup, notes: [WORN_NOTE, setup.notes].filter(Boolean).join('\n') } : setup;
+  return { plan, sheet: layoutSheet({ geometry, plan, units, setup: onSheet, title }) };
 }

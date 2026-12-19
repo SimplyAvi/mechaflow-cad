@@ -39,10 +39,10 @@ async function open(documents: CadDocument[], shops = readShops(pack.shops), eva
   const user = userEvent.setup();
   const openProject = async () => memory.directory, shared = () => memory.directory;
   const unused = async () => { throw Error('No kernel is needed for an imported shape.'); };
-  const onOpenPart = vi.fn(), onClose = vi.fn();
-  render(<UnitsProvider system={system}><SourcingView documents={documents} activeId={documents[0]?.id ?? null} openProject={openProject} shared={shared} library={sharedView}
+  const onOpenPart = vi.fn(), onClose = vi.fn(), onWornCheck = vi.fn<(design: CadDocument) => void>();
+  render(<UnitsProvider system={system}><SourcingView onWornCheck={onWornCheck} documents={documents} activeId={documents[0]?.id ?? null} openProject={openProject} shared={shared} library={sharedView}
     evaluate={evaluate ?? unused} packetSolid={unused} meshSolid={unused} onOpenPart={onOpenPart} onClose={onClose} today="2026-12-16" /></UnitsProvider>);
-  return { memory, user, onOpenPart, onClose };
+  return { memory, user, onOpenPart, onClose, onWornCheck };
 }
 const section = (name: RegExp) => screen.getByRole('region', { name });
 const field = (name: string) => screen.getByRole('textbox', { name });
@@ -53,6 +53,17 @@ describe('the sourcing view', () => {
     expect(screen.getByText(/Nothing to source yet/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Close sourcing' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('makes no quote packet of a worn part until the clinician tick is given', async () => {
+    const worn = { ...block('Ring'), metadata: { testRing: { measurementId: 'm', readingId: 'r', made: 'x' } } };
+    const { user, onWornCheck } = await open([insertPart(insertPart(newAssembly('Rig'), worn), block('Lid'))]);
+    const packet = (name: string) => screen.findByRole('button', { name });
+    expect(await packet('Quote packet for Ring')).toBeDisabled();
+    expect(await packet('Quote packet for all 2 parts')).toBeDisabled();
+    expect(await packet('Quote packet for Lid')).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));
+    expect(onWornCheck).toHaveBeenCalledWith(expect.objectContaining({ name: 'Rig', metadata: expect.objectContaining({ clinicianCheck: expect.anything() }) }));
   });
 
   it('offers the shop directory while there are no shops', async () => {

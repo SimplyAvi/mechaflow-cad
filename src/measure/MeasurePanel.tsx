@@ -8,10 +8,9 @@ import type { Units } from '../units/units';
 import { armShape, drawableReadings, pointPlace, readingState, type ArmShape } from './armShape';
 import { aroundNames, methodNames, newPoint, newReading, pointKindNames, SUGGESTED_DISTANCES_MM } from './reference';
 import { placedRings, RING, ringPlan } from './testRings';
+import { WORN_NOTE } from './worn';
 import type { MeasureSession } from './useMeasure';
 import './measure.css';
-
-export const WORN_NOTE = 'Design draft. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 

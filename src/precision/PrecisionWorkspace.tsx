@@ -120,13 +120,14 @@ import { sizeText, useModeling } from './useModeling';
 import { PlacementBar } from './PlacementBar';
 import { bodyOf } from '../layout/mounts';
 import { LayoutPanel } from '../layout/LayoutPanel';
-import { chipText, MeasurePanel, WORN_NOTE } from '../measure/MeasurePanel';
+import { chipText, MeasurePanel } from '../measure/MeasurePanel';
 import { newReference, withReference } from '../measure/reference';
 import { ShareDialog, type ShareQuestion } from '../measure/ShareDialog';
 import { holdsMeasurements } from '../measure/share';
 import { makeRings, ringRecord } from '../measure/testRings';
 import { useMeasure } from '../measure/useMeasure';
 import { measureView } from '../measure/view';
+import { partsOf, wornGate } from '../measure/worn';
 import { useLayout, type LayoutTool } from '../layout/useLayout';
 import { nodeChoiceSource, PART_DRAG, type PlaceSource } from './placeSources';
 import { nodeInstanceId } from '../library/breakdown';
@@ -1262,7 +1263,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...assemblyNotes(projectWide().flatMap(item => item.kind === 'assembly' && item.instances.some(instance => instance.reference.documentId === exported.id)
       ? [{ name: item.name, standing: fitStanding(item, fit.runs.get(item.id)) }] : [])),
     ...exportNotes(checkReport),
-    ...ringRecord(exported) ? [{ state: 'note' as const, text: WORN_NOTE }] : [],
   ] : [];
   const fitEntries = checkReport?.checks.filter(entry => entry.id.startsWith('fit:')) ?? [];
   const wireEntries = checkReport?.checks.filter(entry => entry.id.startsWith('wires:') || entry.id.startsWith('wire-heat:')) ?? [];
@@ -1821,10 +1821,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onAddPrinter={() => setEditingProfile({ id: '', add: isPrintSetup(setupPart.manufacturing) ? setupPart.manufacturing.process : 'fdm' })}
         onSourcing={() => openOverlay('sourcing')}
         onPrintFile={openPrintFile} onClose={closeSetup} />}
-      {exported && <PrintFilePanel key={exported.id} notes={printNotes} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
+      {exported && <PrintFilePanel key={exported.id} notes={printNotes} worn={wornGate(exported, [exported], next => documents.apply(next, 'Clinician check'))}
+        part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
         announce={documents.announce} onExported={(kind, file) => documents.apply(withExport(exported, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)}
         onSetup={openSetup} onClose={closeSetup} />}
-      {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
+      {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} worn={wornGate(fitAssembly, partsOf(fitAssembly), next => documents.apply(next, 'Clinician check'))} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
       {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
         safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject}
@@ -1888,7 +1889,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} toolLabels={toolLabels} onToolLabels={chooseToolLabels} />
   </div>
-    {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
+    {drawn && <DrawingView part={drawn} worn={wornGate(drawn, [drawn], next => documents.apply(next, 'Clinician check'))} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
       undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}
       onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)}
       onExported={(kind, file) => documents.apply(withExport(drawn, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)} />}
@@ -1908,6 +1909,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
       activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view} rebuilt={assembling.rebuilt}
       evaluate={modeling.evaluate} packetSolid={modeling.packetSolid} meshSolid={modeling.meshSolid}
+      onWornCheck={next => documents.revise([next], 'Clinician check', '')}
       onOpenPart={target => { closeOverlay(); void documents.openPart(target); }} onClose={closeOverlay} today={localDay()} />}
   </UnitsProvider>;
 }

@@ -28,6 +28,19 @@ The arm is shown see-through. It is a reference, not a part: it has no weight, i
 
 Print them, slip them on, and correct the table where one is tight or loose. **Update test rings** remakes the rings whose readings changed, adds rings for new readings and removes those of removed ones. A ring edited by hand is replaced or removed only if you say so.
 
+## Before anyone wears it
+
+A test ring is a worn part. No file of one is made until **A clinician will check this before anyone wears it** is ticked, under the note above. The tick is asked wherever a ring can leave as something to make:
+
+| Export | The file carries |
+| --- | --- |
+| [3MF and STL](3d-printing.md), and the slicer | The note in the 3MF description, a short one in the STL header and the first line of text G-code |
+| [2D drawing](drawings.md): PDF, DXF, SVG | The note on the sheet |
+| [Assembly STEP](assembly-fit.md) | The note as a comment |
+| [Quote packet](sourcing.md) | The note on the drawing, in the part's notes and in the STEP file |
+
+It is saved with the design it was given in (the ring, or the assembly for STEP and a quote packet) for the shapes ticked, so a changed or new ring is asked about again. It records that the user was told, not that a clinician has signed anything. Downloading the design itself does not ask.
+
 ## Privacy
 
 Body measurements are health information. They are saved in the document, in this project, like the rest of the design. A copy that leaves the project carries them only if the user ticks **Include body measurements**, which is unticked each time:
@@ -39,4 +52,4 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 ## Code
 
-`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `share.ts` (what leaves the project), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
+`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (the clinician tick and the note in files), `share.ts` (what leaves the project), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).

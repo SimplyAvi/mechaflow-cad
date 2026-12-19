@@ -72,7 +72,7 @@ export function ringRecord(part: PartDocument): RingRecord | null {
   return record && typeof record.measurementId === 'string' && typeof record.readingId === 'string' && typeof record.made === 'string' ? record as RingRecord : null;
 }
 /** A digest of the shape, with the datum plane it is on left out: each part has planes of its own. */
-const shapeOf = (part: PartDocument): string => digest(canonicalJson(part.features.map(feature => feature.kind === 'sketch' ? { ...feature, planeId: null } : feature)));
+export const shapeOf = (part: PartDocument): string => digest(canonicalJson(part.features.map(feature => feature.kind === 'sketch' ? { ...feature, planeId: null } : feature)));
 export const isEdited = (part: PartDocument): boolean => shapeOf(part) !== ringRecord(part)?.made;
 
 /** One ring for a reading, ready to print: standing on its end, along the arm. */

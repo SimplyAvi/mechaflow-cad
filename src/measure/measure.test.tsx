@@ -6,6 +6,7 @@ import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import { parseDocument } from '../precision/documentFile';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
+import type { SlicerApi } from '../print/slicerApi';
 import type { MeasureView } from './view';
 
 const scene = vi.hoisted(() => ({ view: null as unknown }));
@@ -17,9 +18,13 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
 } }));
 
 const drawn = () => scene.view as MeasureView | null;
+const slicer: SlicerApi = {
+  status: async () => ({ name: 'PrusaSlicer', available: true, version: '2.9.8', path: '/usr/bin/prusa-slicer', install: '', config: null, config_problem: null }),
+  slice: async () => { throw Error('Not sliced here.'); }, open: async () => {}, file: async () => new Uint8Array(),
+};
 const workspace = async () => {
   const memory = memoryProject();
-  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} createKernel={inProcessKernel} />);
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} createKernel={inProcessKernel} createSlicer={() => slicer} />);
   await waitFor(() => expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible());
   return memory;
 };
@@ -33,6 +38,7 @@ const fill = (row: number, distance: number, around: number, width: number) => {
 };
 const button = (name: string | RegExp, scope = panel()) => within(scope).getByRole('button', { name });
 const command = (name: string) => within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name });
+const tab = (name: RegExp) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('tab', { name }));
 const measureSomething = async () => {
   fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Measure something' }));
   await screen.findByRole('complementary', { name: 'Measure' });
@@ -183,6 +189,52 @@ describe('measuring an arm', () => {
     expect(without).toContain('Assembly 1');
     expect(without).not.toContain('Palm down on a table');
     expect(await answer(1, true)).toContain('Palm down on a table');
+  });
+
+  it('asks for the clinician tick before any file of a ring is made, and keeps it', async () => {
+    await workspace();
+    const file = downloads();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    fill(2, 105, 215, 74);
+    fireEvent.click(button('Make 2 test rings'));
+    const tick = (scope: HTMLElement) => within(scope).getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' });
+
+    // The assembly as STEP.
+    tab(/^Analyze/);
+    fireEvent.click(command('Check fit'));
+    const fit = await screen.findByRole('region', { name: 'Assembly fit' });
+    expect(button('Download STEP', fit)).toBeDisabled();
+    expect(button('Download STEP', fit)).toHaveAccessibleDescription('Tick this to make the file.');
+    fireEvent.click(tick(fit));
+    expect(tick(fit)).toBeChecked();
+    expect(button('Download STEP', fit)).toBeEnabled();
+
+    // One ring as a print file, or through the slicer.
+    tab(/^Assembly/);
+    fireEvent.click(command('Measure arm'));
+    fireEvent.click(within(within(panel()).getByRole('list', { name: 'Test rings made' })).getByRole('button', { name: 'Open Test ring at 15 mm' }));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Test ring at 15 mm'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export STL or 3MF' }));
+    const print = await screen.findByRole('region', { name: 'Print file of Test ring at 15 mm' });
+    await within(print).findByText('Watertight and manifold');
+    for (const name of ['Download 3MF', 'Download STL', 'Open in PrusaSlicer', 'Slice']) {
+      expect(await within(print).findByRole('button', { name })).toBeDisabled();
+    }
+    expect(print).toHaveTextContent('A clinician must check fit');
+    fireEvent.click(tick(print));
+    for (const name of ['Download 3MF', 'Download STL', 'Open in PrusaSlicer', 'Slice']) expect(button(name, print)).toBeEnabled();
+    fireEvent.click(button('Download STL', print));
+    expect(await file(0)).toContain('clinician must check before wear');
+
+    // The drawing of the same ring is covered by the tick already given, and says so on the sheet.
+    fireEvent.click(command('2D drawing'));
+    const drawing = await screen.findByRole('region', { name: /^2D drawing/ });
+    await waitFor(() => expect(button('Download PDF', drawing)).toBeEnabled());
+    expect(tick(drawing)).toBeChecked();
+    expect(within(drawing).getByRole('img', { name: '2D drawing of Test ring at 15 mm' })).toHaveTextContent('A clinician must check');
+    fireEvent.click(tick(drawing));
+    for (const name of ['Download PDF', 'Download DXF', 'Download SVG']) expect(button(name, drawing)).toBeDisabled();
   });
 
   it('removes the measurements, which Undo brings back', async () => {

@@ -779,7 +779,7 @@ export const threeStarts = (id: string): Step => ({
 
 export const measureArm = (id: string): Step => ({
   id: `${id}.measure-arm`,
-  title: 'An arm typed in from a tape measure is drawn between its readings, gets test rings, reopens, and leaves the project only when included',
+  title: 'An arm typed in from a tape measure is drawn between its readings, gets test rings that export only once ticked for a clinician, reopens, and leaves the project only when included',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
@@ -827,6 +827,25 @@ export const measureArm = (id: string): Step => ({
     await documentCommand(page, 'Measure arm').click();
     await expect(field('Reading 2, around')).toHaveValue('215');
     await expect(rings.getByRole('listitem')).toHaveCount(3);
+
+    // A ring is worn, so no file of it is made before the clinician tick, which its design keeps.
+    const ring = 'Test ring at 15 mm';
+    await rings.getByRole('button', { name: `Open ${ring}` }).click();
+    const printFile = page.getByRole('region', { name: `Print file of ${ring}` });
+    const tick = printFile.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' });
+    const stl = printFile.getByRole('button', { name: 'Download STL' });
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    await expect(printFile).toContainText('A clinician must check fit');
+    await expect(stl).toBeDisabled();
+    await tick.check();
+    const download = page.waitForEvent('download');
+    await stl.click();
+    expect(readFileSync(await (await download).path()).subarray(0, 80).toString()).toContain('clinician must check before wear');
+    await saveDocumentNamed(context, ring);
+    await page.reload();
+    await ribbonTab(page, 'Features');
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    await expect(tick).toBeChecked();
   },
 });
 
