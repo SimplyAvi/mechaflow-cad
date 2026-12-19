@@ -5,7 +5,7 @@ import { isPinHole, resolvePart, type AssemblyDocument, type AssemblyInstance, t
 import type { Rebuilt } from '../precision/partSolid';
 import { poseMatrix } from '../precision/mates';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinStacks, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
+import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinStacks, shankReaches, stacks, upward, type Hole, type HoleRef, type JointMemory, type LineHole } from './fasteners';
 import { pinOfItemId } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -42,6 +42,16 @@ export interface PinJoint {
 const keyOf = ({ instanceId, ref }: { instanceId: string; ref: HoleRef }) => `${instanceId}/${holeKey(ref)}`;
 const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
 
+/** Where a hole lies along a placed pin, rivet, insert or spring, measured from its origin along its own Z, and whether the part's line goes through it. */
+export function holeAlong(instance: AssemblyInstance, owner: AssemblyInstance, hole: Hole): Pick<LineHole, 'low' | 'high' | 'open'> & { aligned: boolean } {
+  const matrix = poseMatrix(owner), origin = new Vector3(...instance.positionMm), along = zAxis(instance);
+  const { low, high, open } = lineSpan(hole, point => point.applyMatrix4(matrix).sub(origin).dot(along));
+  const ends = [0, hole.lengthMm].map(mm => new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), mm).applyMatrix4(matrix).sub(origin));
+  const aligned = Math.abs(ends[1].clone().sub(ends[0]).normalize().dot(along)) > 1 - 1e-6
+    && ends.every(end => end.addScaledVector(along, -end.dot(along)).length() <= LINE_TOLERANCE_MM);
+  return { low, high, aligned, ...open && { open } };
+}
+
 /** Every pin placed in the assembly, with the holes it goes through: those it remembers, or else those on its line, and
  * any other its shank runs into that is too narrow for it. */
 export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): PinJoint[] {
@@ -69,11 +79,7 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
       const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(candidate => holeKey(candidate.ref) === holeKey(ref));
       if (owner && !hole) missing.add(owner.name);
       if (!owner || !hole) return [];
-      const matrix = poseMatrix(owner), along = zAxis(instance);
-      const { low, high } = lineSpan(hole, point => point.applyMatrix4(matrix).sub(head).dot(along));
-      const ends = [0, hole.lengthMm].map(mm => new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), mm).applyMatrix4(matrix).sub(head));
-      const aligned = Math.abs(ends[1].clone().sub(ends[0]).normalize().dot(along)) > 1 - 1e-6
-        && ends.every(end => end.addScaledVector(along, -end.dot(along)).length() <= LINE_TOLERANCE_MM);
+      const { low, high, aligned } = holeAlong(instance, owner, hole);
       return [{ instanceId, partName: owner.name, ref, bore: hole.bore, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard }, ...beside.has(keyOf({ instanceId, ref })) && { beside: true } }];
     });
     return { id: instance.id, pin: instance, item, reference, holes, missing: [...missing] };

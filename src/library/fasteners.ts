@@ -9,7 +9,7 @@ import { needsKernel, solidFeature, sweptExtent, type Extent } from '../precisio
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
 import {
-  identity, isFittingHole, isInsertHole, isPinHole, isRivetHole, isScrewHole, isSpringHole, referenceTo, resolvePart,
+  identity, isInsertHole, isPinHole, isRivetHole, isScrewHole, isSpringHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
   type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type PinHoleStandard, type PinReference, type Proposal, type RivetHoleStandard, type RivetReference, type ScrewHoleStandard, type ScrewReference, type SealGrooveFeature, type InsertHoleStandard, type SketchFeature, type ThreadFeature, isStandardPart, isBoss } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
@@ -894,8 +894,7 @@ function fitLine(line: Stack, placed: Filled[], nameOf: (instanceId: string) => 
       }
     }
     if (isRivetHole(standard) && !riveted.has(span)) {
-      const taken = line.spans.filter(other => isRivetHole(other.standard) || !isScrews(other) && !isFittingHole(other.standard) && other.diameterMm <= standard.diameterMm + PIN_PASS_MM);
-      const run = dowelRuns(taken).find(stack => stack.includes(span))!;
+      const run = dowelRuns(line.spans).find(stack => stack.includes(span))!;
       for (const held of run) riveted.add(held);
       const low = Math.min(...run.map(held => held.low)), high = Math.max(...run.map(held => held.high));
       const size = rivetSize(standard.diameterMm);

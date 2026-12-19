@@ -314,6 +314,8 @@ describe('a placed rivet and every hole it goes through', () => {
     ['made for another rivet', () => plate('Cover', 2, rivet(3)), /made for/],
     ['narrower than the rivet', () => holeAs(2)(plate('Cover', 2, rivet())), /does not go through/],
     ['wider than the standard allows', () => holeAs(4.8)(plate('Cover', 2, rivet())), /wider than/],
+    ['much wider', () => holeAs(8)(plate('Cover', 2, rivet())), /wider than/],
+    ['made for a screw', () => plate('Cover', 2, M4), /Cover is made for/],
   ])('puts no rivet through a hole %s', (_name, cover, said) => {
     expect(() => proposeStandardParts(pile(plate('Back', 2, rivet()), cover()), rebuilt)).toThrow(said);
   });
@@ -324,6 +326,53 @@ describe('a placed rivet and every hole it goes through', () => {
     // Also where only the plain hole under the rivet's own ends in one.
     const under = holeAs(4.1)(block);
     expect(() => proposeStandardParts(stacked(under, plate('Cover', 2, rivet()), 20), rebuilt)).toThrow(/Block has a floor/);
+  });
+
+  describe('once the parts around it change', () => {
+    const joined = () => {
+      const assembly = placed(pile(plate('Back', 2, rivet(4, 'L', { shearN: 100 })), plate('Cover', 2, rivet())));
+      expect(rowOf(assembly)).toMatchObject({ state: 'pass' });
+      return assembly;
+    };
+    const moved = (assembly: AssemblyDocument, name: string, by: Vec3): AssemblyDocument => ({
+      ...assembly, instances: assembly.instances.map(item => item.name === name ? { ...item, positionMm: [item.positionMm[0] + by[0], item.positionMm[1] + by[1], item.positionMm[2] + by[2]] as Vec3 } : item),
+    });
+    const swapped = (assembly: AssemblyDocument, name: string, made: PartDocument) => edited(assembly, name, before => {
+      const old = before.features.find(feature => feature.kind === 'hole')!;
+      return { ...made, id: before.id, features: made.features.map(feature => feature.kind === 'hole' ? { ...feature, id: old.id } : feature) };
+    });
+
+    it('fails a rivet that no longer grips', () => {
+      // 14 mm of parts; ISO 15977 gives the Ø4 × 8 rivet 2.5 to 4 mm.
+      const thick = moved(swapped(joined(), 'Back', plate('Back', 12, rivet())), 'Back', [0, 0, -10]);
+      expect(rowOf(thick)).toMatchObject({ state: 'fail', why: expect.stringContaining('does not grip the 14 mm') });
+      expect(rowOf(moved(joined(), 'Back', [0, 0, -5]))).toMatchObject({ state: 'fail', why: expect.stringContaining('does not grip') });
+    });
+
+    it('fails a rivet out of line, off its face or over a floor', () => {
+      expect(rowOf(moved(joined(), 'Cover', [5, 0, 0]))).toMatchObject({ state: 'fail', why: expect.stringContaining('Cover is not in line') });
+      expect(rowOf(swapped(joined(), 'Cover', plate('Cover', 2, rivet(), [25])))).toMatchObject({ state: 'fail', why: expect.stringContaining('Cover is not in line') });
+      expect(rowOf(swapped(joined(), 'Back', plate('Back', 2, rivet(), [20], 1)))).toMatchObject({ state: 'fail', why: expect.stringContaining('Back has a floor') });
+      const lifted = joined(), pin = lifted.instances.find(item => item.name.includes('rivet'))!;
+      expect(rowOf(moved(lifted, pin.name, [0, 0, 3]))).toMatchObject({ state: 'fail', why: expect.stringContaining('no longer on the face') });
+    });
+
+    it('fails an insert in a hole made too shallow, and one whose hole moved', () => {
+      const assembly = placed(stacked(plate('Base', 12, { ...INSERT, check: { axialN: 100 } }), plate('Lid', 4, M4), 12));
+      expect(rowOf(assembly)).toMatchObject({ state: 'pass' });
+      // The insert is 8.1 mm long.
+      expect(rowOf(swapped(assembly, 'Base', plate('Base', 12, { ...INSERT }, [20], 5)))).toMatchObject({ state: 'fail', why: expect.stringContaining('5 mm deep') });
+      expect(rowOf(swapped(assembly, 'Base', plate('Base', 12, { ...INSERT }, [30])))).toMatchObject({ state: 'fail', why: expect.stringContaining('not in line') });
+      expect(rowOf(swapped(assembly, 'Base', plate('Base', 12, { ...INSERT, check: { axialN: 100 } }, [20], 10)))).toMatchObject({ state: 'pass' });
+    });
+
+    it('fails a spring whose pocket goes through or is another depth', () => {
+      const seat = plate('Seat', 30, { ...SPRING, check: { axialN: 100 } }, [30], 20);
+      const assembly = placed({ ...newAssembly('Sprung'), parts: [seat], instances: [place(seat, 'seat', [0, 0, 0], true)] });
+      expect(rowOf(assembly)).toMatchObject({ state: 'pass' });
+      expect(rowOf(swapped(assembly, 'Seat', plate('Seat', 30, { ...SPRING }, [30])))).toMatchObject({ state: 'fail', why: expect.stringContaining('nothing to sit on') });
+      expect(rowOf(swapped(assembly, 'Seat', plate('Seat', 30, { ...SPRING }, [30], 10)))).toMatchObject({ state: 'fail', why: expect.stringContaining('at its floor') });
+    });
   });
 
   it('fails an insert whose hole is gone, whatever its load', () => {

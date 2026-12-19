@@ -5,14 +5,14 @@
 import { Euler, Vector3 } from 'three';
 import type { CheckEntry, NeedId, ShowTarget } from '../checks/types';
 import { faceKey } from '../kernel/references';
-import { isFittingHole, isInsertHole, resolvePart, type AssemblyDocument, type AssemblyInstance, type HoleStandard, type InsertHoleStandard, type InsertReference, type RivetReference, type SpringReference, type CouplingReference, type PartDocument } from '../precision/documents';
-import { poseMatrix } from '../precision/mates';
-import type { Rebuilt } from '../precision/partSolid';
+import { isFittingHole, isInsertHole, resolvePart, type AssemblyDocument, type AssemblyInstance, type InsertHoleStandard, type InsertReference, type RivetReference, type SpringReference, type CouplingReference, type PartDocument } from '../precision/documents';
+import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
 import type { LibraryItem } from './catalog';
 import { listed } from './bolts';
-import { holeKey, holesOf, holeStandard, JOINT, lineSpan, rivetMisfit, type Hole, type JointMemory } from './fasteners';
-import { couplingMaxSpeedRpm, fittingOfItemId, insertSize, rivetGrips, rivetSize, spiderRating, springSize } from './fittingStandards';
+import { holeKey, holesOf, holeStandard, JOINT, LINE_TOLERANCE_MM, rivetMisfit, type Hole, type JointMemory } from './fasteners';
+import { couplingMaxSpeedRpm, fittingOfItemId, insertSize, rivetGrip, rivetGrips, rivetSize, spiderRating, springSize } from './fittingStandards';
+import { holeAlong } from './pinJoints';
 import { judge, partYield, type Judgement, type Strength } from './shaftCheck';
 import { shearYield } from './shaftStandards';
 import { analyzeFasteners, type FastenerAnalysis } from './sizing';
@@ -107,47 +107,61 @@ const unjudged = (base: Row, why: string, fix: string): CheckEntry => ({ ...base
 
 const holesOfMemory = (instance: AssemblyInstance) => (instance.metadata[JOINT] as unknown as JointMemory | undefined)?.holes ?? [];
 
-/** A hole a placed part went in or through: the component it is in, and the hole as it is now, where each is still there. */
-interface HeldHole { host?: AssemblyInstance; part?: PartDocument; hole?: Pick<Hole, 'diameterMm' | 'standard'>; wall?: Hole }
+/** A hole a placed part went in or through: the component it is in, the hole as it is now and, once its part is built,
+ * where it lies along the placed part. Each is there only while it still is in the design. */
+interface HeldHole { host?: AssemblyInstance; part?: PartDocument; hole?: Pick<Hole, 'diameterMm' | 'standard'>; span?: ReturnType<typeof holeAlong> }
 
 function heldHoles(assembly: AssemblyDocument, instance: AssemblyInstance, rebuilt: Rebuilt | undefined): HeldHole[] {
   return holesOfMemory(instance).map(({ instanceId, ref }): HeldHole => {
     const host = assembly.instances.find(item => item.id === instanceId);
     if (!host) return {};
     const part = resolvePart(assembly, host.reference), wall = holesOf(part, rebuilt).find(hole => holeKey(hole.ref) === holeKey(ref));
-    if (ref.kind !== 'hole') return { host, part, hole: wall, wall };
+    if (solidFeature(part, rebuilt)) return { host, part, ...wall && { hole: wall, span: holeAlong(instance, host, wall) } };
     // A hole feature is there before the part is built again, which its walls are not.
-    const feature = part.features.find(item => item.id === ref.featureId);
-    return { host, part, wall, ...feature?.kind === 'hole' && { hole: { diameterMm: feature.diameterMm, standard: holeStandard(feature) } } };
+    const feature = ref.kind === 'hole' ? part.features.find(item => item.id === ref.featureId) : undefined;
+    return { host, part, hole: feature?.kind === 'hole' ? { diameterMm: feature.diameterMm, standard: holeStandard(feature) } : wall };
   });
-}
-
-/** How thick the material a rivet goes through is, along it, or undefined while a hole is not built. */
-function gripOf(instance: AssemblyInstance, held: HeldHole[]): number | undefined {
-  const axis = new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
-  const spans = held.flatMap(({ host, wall }) => host && wall ? [lineSpan(wall, point => point.applyMatrix4(poseMatrix(host)).dot(axis))] : []);
-  return spans.length === held.length ? Math.max(...spans.map(span => span.high)) - Math.min(...spans.map(span => span.low)) : undefined;
 }
 
 type Seated = Exclude<ReturnType<typeof fittingOfItemId>, CouplingReference | undefined>;
+const mm = (value: number) => `${Number(value.toFixed(2))} mm`;
+
+/** Why a placed part does not suit the purpose and size of one hole it was placed in, to read after "The hole in Base". */
+function purposeMisfit(name: string, reference: Seated, hole: Pick<Hole, 'diameterMm' | 'standard'>): string | undefined {
+  if (reference.component === 'rivet') return rivetMisfit(reference, hole);
+  const { standard } = hole;
+  const suits = reference.component === 'insert'
+    ? standard?.component === 'insert' && standard.thread === reference.thread && standard.lengthMm === reference.lengthMm
+    : standard?.component === 'spring' && standard.series === reference.series && standard.holeMm === reference.holeMm && standard.lengthMm === reference.lengthMm;
+  return suits ? undefined : `is now made for ${standard ? referenceName(standard) : 'no standard part'}, not for ${name}`;
+}
+
+/** Why a placed part cannot do its job in one hole as it lies now, to read after "The hole in Base". */
+function placeMisfit(name: string, reference: Seated, { low, high, open, aligned }: NonNullable<HeldHole['span']>): string | undefined {
+  if (!aligned) return `is not in line with ${name}`;
+  if (reference.component === 'rivet') return open?.blind ? `has a floor, so ${name} cannot set its tail behind the parts` : undefined;
+  if (reference.component === 'spring' && !open?.blind) return `goes right through, so ${name} has nothing to sit on`;
+  if (open?.blind && open.mouth === -1) return `opens the other way from ${name}`;
+  if (reference.component === 'insert' && high - low < reference.lengthMm - 1e-6) return `is ${mm(high - low)} deep, less than ${name} is long`;
+  return Math.abs(reference.component === 'insert' ? high : low) > LINE_TOLERANCE_MM ? `no longer has ${name} at its ${reference.component === 'insert' ? 'mouth' : 'floor'}` : undefined;
+}
 
 /** What no longer agrees between a placed insert, rivet or spring and the holes it was placed in. */
-function holeMisfits(name: string, reference: Seated, instance: AssemblyInstance, held: HeldHole[]): string[] {
-  const gripMm = reference.component === 'rivet' ? gripOf(instance, held) : undefined;
-  const suits = (standard: HoleStandard | undefined) => reference.component === 'insert'
-    ? standard?.component === 'insert' && standard.thread === reference.thread && standard.lengthMm === reference.lengthMm
-    : reference.component === 'spring' && standard?.component === 'spring' && standard.series === reference.series && standard.holeMm === reference.holeMm && standard.lengthMm === reference.lengthMm;
-  return held.flatMap(({ host, hole }) => {
+function holeMisfits(name: string, reference: Seated, held: HeldHole[]): string[] {
+  const misfits = held.flatMap(({ host, hole, span }) => {
     if (!host) return [`A part ${name} was placed in is no longer in the design.`];
     if (!hole) return [`The hole ${name} was placed in is no longer in ${host.name}.`];
-    if (reference.component !== 'rivet') return suits(hole.standard) ? [] : [`The hole in ${host.name} is now made for ${hole.standard ? referenceName(hole.standard) : 'no standard part'}, not for ${name}.`];
-    const misfit = rivetMisfit(reference, hole);
-    if (misfit) return [`The hole in ${host.name} ${misfit}.`];
-    // A length that does not grip these parts was passed over when the rivet was placed.
-    const asked = hole.standard?.component === 'rivet' ? hole.standard.lengthMm : null;
-    return asked !== null && asked !== reference.lengthMm && gripMm !== undefined && rivetGrips(reference.diameterMm, asked, gripMm)
-      ? [`The hole in ${host.name} is now made for ${referenceName(hole.standard!)}, not for ${name}.`] : [];
+    const misfit = purposeMisfit(name, reference, hole) ?? (span && placeMisfit(name, reference, span));
+    return misfit ? [`The hole in ${host.name} ${misfit}.`] : [];
   });
+  const spans = held.flatMap(({ span }) => span ?? []);
+  if (misfits.length || reference.component !== 'rivet' || !spans.length || spans.length < held.length) return misfits;
+  const top = Math.max(...spans.map(span => span.high)), thickMm = top - Math.min(...spans.map(span => span.low));
+  if (!rivetGrips(reference.diameterMm, reference.lengthMm, thickMm)) {
+    const { fromMm, toMm } = rivetGrip(reference.diameterMm, reference.lengthMm)!;
+    return [`${name} does not grip the ${mm(thickMm)} it goes through: it grips ${fromMm} to ${mm(toMm)}.`];
+  }
+  return Math.abs(top) > LINE_TOLERANCE_MM ? [`The head of ${name} is no longer on the face of the parts it joins.`] : [];
 }
 
 /** The largest load stated on any of the holes, with the component it is in. */
@@ -207,11 +221,11 @@ export function fittingRows({ document, parts, library, units, factor, rebuilt }
         continue;
       }
       for (const held of holesOfMemory(instance)) if (held.ref.kind === 'hole') judged.add(`${held.instanceId}/${held.ref.featureId}`);
-      const held = heldHoles(document, instance, rebuilt), misfits = holeMisfits(instance.name, reference, instance, held);
+      const held = heldHoles(document, instance, rebuilt), misfits = holeMisfits(instance.name, reference, held);
       if (misfits.length) {
         entries.push({
           ...base, source: { insert: INSERT_SOURCE, rivet: RIVET_SOURCE, spring: SPRING_SOURCE }[reference.component], state: 'fail', needs: [],
-          why: [...new Set(misfits)].join(' '), fix: `Put the hole back as it was, or remove ${instance.name}, then add fasteners again.`,
+          why: units.prose([...new Set(misfits)].join(' ')), fix: `Put the holes and parts back as they were, or remove ${instance.name}, then add fasteners again.`,
         });
         continue;
       }
