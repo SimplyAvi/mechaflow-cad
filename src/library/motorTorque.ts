@@ -186,7 +186,8 @@ export function torqueNeed(current: AssemblyDocument, mateId: string, needs: Rea
   const reach = atBase ? metres(stated(needs, 'reach')) : null;
   const modeledM = farthestMm / 1000;
   const payloadOnJoint = !graspAt || beyondIds.includes(holder!.id);
-  const graspM = graspAt && payloadOnJoint ? across(new Vector3(...graspAt)).length() / 1000 : 0;
+  const graspArm = graspAt && payloadOnJoint ? across(new Vector3(...graspAt)) : new Vector3();
+  const graspM = graspArm.length() / 1000;
   const [leverM, lever] = graspAt
     ? !payloadOnJoint ? [0, 'grasp point' as const]
       : reach !== null && reach > graspM ? [reach, 'stated reach' as const] : [graspM, 'grasp point' as const]
@@ -197,7 +198,7 @@ export function torqueNeed(current: AssemblyDocument, mateId: string, needs: Rea
   const weightNm = moment.length() * STANDARD_GRAVITY;
   let staticNm = weightNm + payloadNm, cables: string[] = [];
   if (cabled) {
-    const outward = farthest.normalize();
+    const outward = (graspM > 1e-9 ? graspArm : farthest).clone().normalize();
     const headingOf = (arm: Vector3) => arm.lengthSq() > 1e-12 ? arm.clone().normalize() : outward;
     ({ staticNm, cables } = holdingTorque(layout, new Vector3(...point!.atMm), new Vector3(...point!.joint!.axis).normalize(), cabled, [
       { nm: weightNm, heading: headingOf(moment) },

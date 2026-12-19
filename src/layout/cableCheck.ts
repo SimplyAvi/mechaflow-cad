@@ -6,8 +6,8 @@ import { sourceById } from '../library/catalog';
 import type { Layout, LayoutCable } from '../precision/documents';
 import type { Units } from '../units/units';
 import {
-  analyzeCable, cableStrength, constructionOf, DEFAULT_TERMINATION_SHARE, fittingAt, frictionOf, kindOf, passedOn, pulleyRatios,
-  PULLEY_SOURCE_ID, ropeSource, STRENGTH_SOURCE_ID, type CableAnalysis,
+  analyzeCable, cableStrength, constructionOf, DEFAULT_TERMINATION_SHARE, fittingAt, frictionOf, heldAt, kindOf, passedOn, pulleyRatios,
+  PULLEY_SOURCE_ID, ropeSource, stopsOf, STRENGTH_SOURCE_ID, totalLoadAt, type CableAnalysis,
 } from './cables';
 import { pointOf } from './geometry';
 
@@ -36,6 +36,7 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
   const length = (value: number) => units.text('length', Math.round(value * 100) / 100);
   const nameOf = (id: string) => pointOf(layout, id)!.name;
   const strength = cableStrength(analysis, projectFactor);
+  const stops = stopsOf(route);
 
   const rows: CheckFigure[] = [];
   // The pulley sizes are the maker's, not a matter of the project's safety factor.
@@ -61,11 +62,13 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
     sizes.add(row);
   }
   for (const point of points) {
-    const holdsN = fittingAt(cable, point.pointId)?.holdsN;
-    if (holdsN === undefined) continue;
+    const held = cable.tensionN > 0 && stops.includes(point.pointId) ? heldAt(layout, point.pointId) : null;
+    if (!held) continue;
+    const totalN = totalLoadAt(layout, point.pointId), loadN = Math.max(point.loadN, totalN);
     rows.push({
-      name: `${nameOf(point.pointId)}, ${point.role}`, takes: `${force(point.loadN)} × ${times(projectFactor)} = ${force(point.loadN * projectFactor)}`, limit: force(holdsN),
-      share: point.loadN * projectFactor / holdsN, note: 'What it holds, as you entered it, with the project’s safety factor',
+      name: `${nameOf(point.pointId)}, ${point.role}`, takes: `${force(loadN)} × ${times(projectFactor)} = ${force(loadN * projectFactor)}`, limit: force(held.holdsN),
+      share: loadN * projectFactor / held.holdsN,
+      note: `${totalN > point.loadN * (1 + 1e-9) ? 'All the cables on it together, against what' : 'What'} it holds, as you entered it${held.cable.id === cable.id ? '' : ` for ${held.cable.name}`}, with the project’s safety factor`,
     });
   }
 
@@ -96,7 +99,7 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
         };
 
   const steps = [
-    `It runs ${points.map(point => nameOf(point.pointId)).join(' → ')}, ${length(analysis.lengthMm)} as drawn.`,
+    `It runs ${stops.map(nameOf).join(' → ')}, ${length(analysis.lengthMm)} as drawn.`,
     ...route.bends.filter(bend => passedOn(cable, bend.pointId, bend.wrapRad) < 1).map(bend => {
       const fitting = fittingAt(cable, bend.pointId), kind = kindOf(fitting), share = percent(passedOn(cable, bend.pointId, bend.wrapRad));
       const basis = kind === 'guide'

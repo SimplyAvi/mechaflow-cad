@@ -560,7 +560,7 @@ export type CableConstruction = 'steel-7x7' | 'steel-7x19' | 'hmpe' | 'other';
 /** The cable chosen for a tendon. The figures are copied from the library item when it is chosen, so a
  * later library revision does not change them, and the user may type over them. */
 export interface CableRope {
-  itemId?: string; itemVersion?: string; name?: string;
+  itemId?: string; itemVersion?: string;
   construction?: CableConstruction;
   diameterMm?: number;
   /** The maker's breaking strength, N. */

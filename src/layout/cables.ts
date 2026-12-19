@@ -123,7 +123,7 @@ function wheelsOf(layout: Layout, cable: LayoutCable): Wheel[] {
     const jointAxis = point.joint?.kind === 'turns' ? new Vector3(...point.joint.axis).normalize() : null;
     const axis = jointAxis && Math.abs(jointAxis.dot(run.clone().normalize())) < 0.95 ? jointAxis
       : bend.length() > 0.02 * incoming.length() * outgoing.length() ? bend.clone().normalize()
-        : [UP, new Vector3(0, 1, 0), new Vector3(1, 0, 0)].map(up => new Vector3().crossVectors(run, up)).find(side => side.lengthSq() > 1e-6 * run.lengthSq())!.normalize();
+        : [UP, new Vector3(0, 1, 0), new Vector3(1, 0, 0)].map(up => new Vector3().crossVectors(run, up)).find(side => side.lengthSq() > 1e-6 * run.lengthSq())?.normalize() ?? new Vector3(0, 1, 0);
     const flat = (vector: Vector3) => vector.clone().addScaledVector(axis, -vector.dot(axis)).normalize();
     let turning = axis.dot(new Vector3().crossVectors(flat(incoming), flat(outgoing)));
     if (Math.abs(turning) < 0.02) {
@@ -175,7 +175,7 @@ export function routeCable(layout: Layout, cable: LayoutCable, turn?: Turn): Cab
         contacts[i] = { from: coming.at, to: going.at, inside: coming.inside || going.inside };
       });
     }
-    const wraps = wheels.map((wheel, i) => wrapOf(wheel, contacts[i]!.from, contacts[i]!.to, i ? wheels[i - 1]!.center : start, i < wheels.length - 1 ? wheels[i + 1]!.center : end));
+    const wraps = wheels.map((wheel, i) => wrapOf(wheel, contacts[i]!.from, contacts[i]!.to, i ? contacts[i - 1]!.to : start, i < wheels.length - 1 ? contacts[i + 1]!.from : end));
     const off = wheels.findIndex((wheel, i) => wheel.radiusMm > 0 && wraps[i]! > LIFTED_RAD);
     if (off >= 0) {
       lifted.push(wheels[off]!.pointId);
@@ -220,14 +220,17 @@ export function cableTensions(cable: LayoutCable, route: CableRoute): { fall: nu
   return { fall, rise };
 }
 
+/** The points the cable touches, in the order it runs. */
+export const stopsOf = (route: CableRoute): string[] => [route.segments[0]!.fromId, ...route.segments.map(segment => segment.toId)];
+
 const toward = (from: Vector3, to: Vector3) => to.clone().sub(from).normalize();
 
 export interface PointLoad {
   pointId: string;
   role: 'anchor' | 'pulley';
-  /** The force the cable puts on it, N, the worse way friction acts. */
+  /** The force the cable puts on it, N, every visit counted and the worse way friction acts. */
   loadN: number;
-  /** The angle it goes round a pulley, rad; null at an end. */
+  /** The angle it goes round a pulley in all, rad; null where it only ends. */
   wrapRad: number | null;
 }
 export interface CableAnalysis {
@@ -236,7 +239,7 @@ export interface CableAnalysis {
   lowestN: number;
   highestN: number;
   lengthMm: number;
-  /** In the order the cable runs. A pulley it does not touch carries nothing. */
+  /** One for each point, in the order the cable is drawn. A pulley it does not touch carries nothing. */
   points: PointLoad[];
 }
 
@@ -246,29 +249,52 @@ function forces(route: CableRoute, tensions: number[]): Vector3[] {
   return [along[0]!, ...route.bends.map((_, i) => along[i + 1]!.clone().sub(along[i]!)), along.at(-1)!.clone().negate()];
 }
 
+/** The force a cable puts on each point it touches, with friction either way. Where it comes back to a point, its visits add. */
+function pointForces(cable: LayoutCable, route: CableRoute): Map<string, [Vector3, Vector3]> {
+  const { fall, rise } = cableTensions(cable, route), falling = forces(route, fall), rising = forces(route, rise);
+  const found = new Map<string, [Vector3, Vector3]>();
+  stopsOf(route).forEach((pointId, i) => {
+    const sum = found.get(pointId) ?? [new Vector3(), new Vector3()];
+    found.set(pointId, [sum[0].add(falling[i]!), sum[1].add(rising[i]!)]);
+  });
+  return found;
+}
+
 export function analyzeCable(layout: Layout, cable: LayoutCable): CableAnalysis {
   const route = routeCable(layout, cable);
-  const { fall, rise } = cableTensions(cable, route);
-  const [a, b] = [forces(route, fall), forces(route, rise)];
-  const stops = [cable.via[0]!, ...route.bends.map(bend => bend.pointId), cable.via.at(-1)!];
-  const points = stops.map((pointId, i): PointLoad => ({
-    pointId, role: i === 0 || i === stops.length - 1 ? 'anchor' : 'pulley', loadN: Math.max(a[i]!.length(), b[i]!.length()), wrapRad: route.bends[i - 1]?.wrapRad ?? null,
-  }));
-  for (const pointId of route.lifted) points.splice(points.length - 1, 0, { pointId, role: 'pulley', loadN: 0, wrapRad: 0 });
+  const { fall, rise } = cableTensions(cable, route), put = pointForces(cable, route);
+  const points = [...new Set(cable.via)].map((pointId): PointLoad => {
+    const pulley = cable.via.slice(1, -1).includes(pointId);
+    return {
+      pointId, role: pulley ? 'pulley' : 'anchor', loadN: Math.max(...(put.get(pointId) ?? []).map(force => force.length()), 0),
+      wrapRad: pulley ? route.bends.reduce((sum, bend) => bend.pointId === pointId ? sum + bend.wrapRad : sum, 0) : null,
+    };
+  });
   return { cable, route, lowestN: Math.min(...fall), highestN: Math.max(...rise), lengthMm: pathLengthMm(route), points };
 }
 
-/** What all the cables together put on each point they touch, N: two tendons on one axle add as forces. */
-export function totalPointLoads(layout: Layout): Map<string, number> {
-  const sums = [new Map<string, Vector3>(), new Map<string, Vector3>()];
-  for (const cable of layout.cables) {
-    const route = routeCable(layout, cable), { fall, rise } = cableTensions(cable, route);
-    const stops = [cable.via[0]!, ...route.bends.map(bend => bend.pointId), cable.via.at(-1)!];
-    [fall, rise].forEach((tensions, k) => forces(route, tensions).forEach((force, i) => {
-      sums[k]!.set(stops[i]!, (sums[k]!.get(stops[i]!) ?? new Vector3()).add(force));
-    }));
+/** The most all the cables together put on a point, N. They add as forces, and friction acts either way in
+ * each of them on its own, so this is a bound that no mix of directions passes. */
+export function totalLoadAt(layout: Layout, pointId: string): number {
+  const middle = new Vector3();
+  let spreadN = 0, apartN = 0;
+  for (const cable of layout.cables.filter(item => item.via.includes(pointId))) {
+    const put = pointForces(cable, routeCable(layout, cable)).get(pointId);
+    if (!put) continue;
+    const [falling, rising] = put;
+    middle.addScaledVector(falling, 0.5).addScaledVector(rising, 0.5);
+    spreadN += falling.distanceTo(rising) / 2;
+    apartN += Math.max(falling.length(), rising.length());
   }
-  return new Map([...sums[0]!].map(([id, force]) => [id, Math.max(force.length(), sums[1]!.get(id)!.length())]));
+  return Math.min(middle.length() + spreadN, apartN);
+}
+
+/** What a point is said to hold: the least stated for it by any cable there, and that cable. */
+export function heldAt(layout: Layout, pointId: string): { holdsN: number; cable: LayoutCable } | null {
+  return layout.cables.reduce<{ holdsN: number; cable: LayoutCable } | null>((least, cable) => {
+    const holdsN = fittingAt(cable, pointId)?.holdsN;
+    return holdsN !== undefined && cable.via.includes(pointId) && (!least || holdsN < least.holdsN) ? { holdsN, cable } : least;
+  }, null);
 }
 
 /** Whether a cable is strong enough: its highest tension with the design factor against what its ends hold. */
@@ -318,7 +344,8 @@ export interface Held { nm: number; heading: Vector3 }
 export interface CableHold {
   cableId: string;
   name: string;
-  /** The tension at its first point that alone, with the other cables as stated, holds the joint. Null: it pulls the wrong way. */
+  /** The tension at its first point that alone, with the other cables as stated, holds the joint in the pose it is drawn in.
+   * Null: it pulls the wrong way. */
   tensionN: number | null;
 }
 
@@ -356,16 +383,15 @@ export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, ca
       const found = pulls(pose.rotation);
       const low = found.reduce((sum, pull) => sum + Math.min(...pull.stated), 0), high = found.reduce((sum, pull) => sum + Math.max(...pull.stated), 0);
       staticNm = Math.max(staticNm, Math.abs(pose.nm + low), Math.abs(pose.nm + high));
-      // What a cable would have to be tensioned to is asked of the heaviest load only, and of one gravity turns.
-      if (w !== held.length - 1 || !level) continue;
+      // What a cable would have to be tensioned to is asked of the heaviest load as drawn only, and of one gravity turns.
+      if (w !== held.length - 1 || pose.rotation || !level) continue;
       found.forEach(({ perN }, i) => {
-        if (needed[i] === null) return;
         const others = found.flatMap((pull, j) => j === i ? [] : [pull]);
         const against = [Math.min, Math.max].map(pick => pose.nm + others.reduce((sum, pull) => sum + pick(...pull.stated), 0));
         const rest = Math.abs(against[0]!) > Math.abs(against[1]!) ? against[0]! : against[1]!;
         if (Math.abs(rest) < 1e-9) return;
         const helps = perN.every(value => value * rest < -1e-12);
-        needed[i] = helps ? Math.max(needed[i]!, Math.abs(rest) / Math.min(...perN.map(Math.abs))) : null;
+        needed[i] = helps ? Math.abs(rest) / Math.min(...perN.map(Math.abs)) : null;
       });
     }
   });

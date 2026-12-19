@@ -9,15 +9,17 @@ import { fingerprintOf, needText, torqueNeed } from '../library/motorTorque';
 import { sharedView } from '../library/view';
 import { parseDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, type AssemblyDocument, type Layout, type LayoutCable } from '../precision/documents';
+import { localPoint, setGraspPoint } from '../precision/grasp';
 import type { Vec3 } from '../precision/model';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
 import { judgeCable } from './cableCheck';
-import { analyzeCable, cableStrength, pulleyRatios, routeCable, totalPointLoads } from './cables';
+import { analyzeCable, cableStrength, pulleyRatios, routeCable, totalLoadAt } from './cables';
 import { addCable, addLink, addPoint, movePoint, ropeOf, updateCable, updateFitting } from './edit';
 import { layoutOf } from './geometry';
 import { jointLoads, type LoadContext } from './loads';
-import { mountOn } from './mounts';
+import { bodyOf, mountOn } from './mounts';
+import { turnIntoPart } from './parts';
 
 const units = unitsFor('metric');
 const POUND_FORCE = 4.4482216152605;
@@ -69,7 +71,49 @@ describe('what a cable carries', () => {
     const { layout, cable } = strung([[100, 0, 0], [0, 0, 0]]);
     const against: LayoutCable = { id: 'c2', name: 'Cable 2', via: ['p2', 'p1'], tensionN: 60 };
     const both: Layout = { ...layout, points: [...layout.points, { id: 'p2', name: 'Point 3', atMm: [-100, 0, 0] }], cables: [cable, against] };
-    expect(totalPointLoads(both).get('p1')).toBeCloseTo(40, 6);
+    expect(totalLoadAt(both, 'p1')).toBeCloseTo(40, 6);
+  });
+
+  it('takes the worse friction in each cable on a shared pulley', () => {
+    // Both turn 90 degrees at the origin and share their far run; friction e^(-0.4 * 90 degrees) is let act either way in each.
+    const { layout, cable } = strung([...CORNER, [0, 0, -300]], { via: ['p0', 'p1', 'p2'], fittings: [{ pointId: 'p1', kind: 'guide' }] });
+    const other: LayoutCable = { ...cable, id: 'c2', name: 'Cable 2', via: ['p3', 'p1', 'p2'] };
+    const total = totalLoadAt({ ...layout, cables: [cable, other] }, 'p1');
+    const share = Math.exp(-0.4 * Math.PI / 2), runs = [100 * share, 100 / share];
+    // The near runs pull opposite ways and cancel, so only the far ones are left.
+    for (const a of runs) for (const b of runs) expect(total).toBeGreaterThanOrEqual(a + b - 1e-6);
+    expect(total).toBeCloseTo(2 * runs[1]!, 6);
+  });
+
+  it('adds every visit of a cable to the same point', () => {
+    const { layout, cable } = strung([[0, 0, 0], [300, 0, 0]], { via: ['p0', 'p1', 'p0'], fittings: [{ pointId: 'p1', efficiency: 1 }] });
+    const { points } = analyzeCable(layout, cable);
+    expect(points.map(point => point.pointId)).toEqual(['p0', 'p1']);
+    for (const point of points) expect(point.loadN).toBeCloseTo(200, 6);
+  });
+
+  it('bends round a guide from the rim of the pulley before it, not from its centre', () => {
+    // The run leaves the 80 mm pulley at its top, level with the guide, and drops straight down past the guide.
+    const { layout, cable } = strung([[-300, 0, 40], [0, 0, 0], [50, 0, 40], [50, 0, -300]], { fittings: [{ pointId: 'p1', diameterMm: 80, otherSide: true }, { pointId: 'p2', kind: 'guide', friction: 0.4 }] });
+    const bend = analyzeCable(layout, cable).route.bends.find(item => item.pointId === 'p2')!;
+    expect(bend.wrapRad).toBeCloseTo(Math.PI / 2, 3);
+  });
+
+  it('survives points that all lie in one place', () => {
+    const { layout, cable } = strung([[10, 0, 0], [10, 0, 0]], { via: ['p0', 'p1', 'p0'] });
+    for (const fittings of [undefined, [{ pointId: 'p1', diameterMm: 20 }]]) {
+      const analysis = analyzeCable(layout, { ...cable, fittings });
+      for (const point of analysis.points) expect(Number.isFinite(point.loadN)).toBe(true);
+    }
+  });
+
+  it('says the order it runs in, without a pulley it does not touch', () => {
+    const at: Vec3[] = [[-300, 0, 0], [0, 0, 60], [200, 0, 0], [200, 0, -300]];
+    const { layout, cable } = strung(at, { fittings: [{ pointId: 'p1', diameterMm: 20, otherSide: true }] });
+    const judged = judgeCable(layout, cable, units, 2);
+    expect(judged.analysis.route.lifted).toEqual(['p1']);
+    expect(judged.analysis.points.map(point => point.pointId)).toEqual(['p0', 'p1', 'p2', 'p3']);
+    expect(judged.steps[0]).toContain('It runs Point 1 → Point 3 → Point 4,');
   });
 });
 
@@ -111,6 +155,18 @@ describe('whether a cable holds', () => {
     expect(failed.why).toContain('Point 3, anchor');
   });
 
+  it('judges a shared anchor against all the cables on it, whichever of them says what it holds', () => {
+    const { layout, cable } = strung([[0, 0, 0], [300, 0, 0]], { rope: rope('cable-ss-7x19-1-8'), fittings: [{ pointId: 'p1', holdsN: 150 }] });
+    const { fittings: _, ...bare } = cable, second: LayoutCable = { ...bare, id: 'c2', name: 'Cable 2' };
+    expect(judgeCable(layout, cable, units, 1).state).toBe('pass');
+    // Two tendons of 100 N put 200 N on an anchor that holds 150 N.
+    const both: Layout = { ...layout, cables: [cable, second] };
+    for (const each of both.cables) expect(judgeCable(both, each, units, 1)).toMatchObject({ state: 'fail', why: expect.stringContaining('200 N') });
+    // Pulling against each other they leave it nothing, but each alone still has to be held.
+    const against: Layout = { ...layout, points: [...layout.points, { id: 'p2', name: 'Point 3', atMm: [600, 0, 0] }], cables: [cable, { ...second, via: ['p2', 'p1'] }] };
+    expect(judgeCable(against, cable, units, 2).state).toBe('fail');
+  });
+
   it('is not checked without a breaking strength, and only noted while slack', () => {
     const bare = strung(CORNER);
     expect(judgeCable(bare.layout, bare.cable, units, 2)).toMatchObject({ state: 'not-checked', judged: false });
@@ -139,6 +195,17 @@ describe('a cable and the joint it crosses', () => {
     expect(hold!.tensionN).toBeCloseTo(tension, 4);
     const need = at(updateCable(assembly, cableId, { tensionN: tension }), shoulder).need!;
     expect(need.totalNm - need.accelerationNm).toBeCloseTo(0, 6);
+  });
+
+  it('gives that tension for the pose the arm is drawn in, not for the level one', () => {
+    const { assembly, shoulder, tip } = tendonArm();
+    // Drawn 60 degrees up, 200 mm long, with the post 200 mm above the shoulder: 30 degrees between them.
+    const raised = movePoint(assembly, tip, [100, 0, 100 + 100 * Math.sqrt(3)]);
+    // The weight acts 50 mm out, and the cable passes 200 cos 15 degrees from the shoulder.
+    expect(at(raised, shoulder).holds[0]!.tensionN).toBeCloseTo(STANDARD_GRAVITY * 0.05 / (0.2 * Math.cos(Math.PI / 12)), 3);
+    // Nearly upright, the cable on the far side would not help, and that does not matter as drawn.
+    const upright = movePoint(assembly, tip, [10, 0, 290]);
+    expect(at(upright, shoulder).holds[0]!.tensionN).toBeGreaterThan(0);
   });
 
   it('gives no tension for a cable that pulls the arm the way it already falls', () => {
@@ -172,6 +239,25 @@ describe('a cable and the joint it crosses', () => {
     expect(pulled.totalNm - pulled.accelerationNm).toBeCloseTo(5 * 0.2 / Math.SQRT2 - slack.weightNm, 4);
   });
 
+  it('hangs the payload on the side of the grasp point, though a tail reaches farther the other way', () => {
+    const front = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
+    const shoulder = layoutOf(front.assembly).points[0]!.id;
+    const back = addLink(front.assembly, { pointId: shoulder }, { atMm: [-400, 0, 100] });
+    const motor = insertItem(back.assembly, 'motor-nema17-17hs19-2004s1');
+    let made = mountOn(motor, motor.instances.at(-1)!.id, shoulder, true);
+    for (const id of [front.standInId, back.standInId]) made = turnIntoPart(made, id).assembly;
+    const hand = bodyOf(made, front.standInId)!;
+    const gripped = setGraspPoint(made, { instanceId: hand.id, atMm: localPoint(made, hand.id, [200, 0, 100]), basis: 'entered' });
+    const post = addPoint(gripped, [0, 0, 300], { fixed: true });
+    const cabled = addCable(post.assembly, [post.pointId, front.toId], 1).assembly;
+    const mate = cabled.mates.find(item => item.metadata.layoutJoint === shoulder)!;
+    const found = torqueNeed(cabled, mate.id, new Map([['payload', { value: 5, unit: 'kg' }]]) as unknown as LoadContext['needs'], context.rebuilt, context.library);
+    if (!found.ok) throw new Error(found.why);
+    expect(found.need.payloadNm).toBeCloseTo(5 * STANDARD_GRAVITY * 0.2, 4);
+    // The cable lifts the hand with 1/√2 N at 0.2 m, so it takes that off.
+    expect(found.need.cableNm).toBeCloseTo(-0.2 / Math.SQRT2, 4);
+  });
+
   it('follows a change of the drawing', () => {
     const { assembly, shoulder, tip } = tendonArm(300, 5);
     const before = at(assembly, shoulder).cableNm;
@@ -199,5 +285,17 @@ describe('saving and checking cables', () => {
     expect(entry).toMatchObject({ title: 'Cable 1: tension cable strength', state: 'pass', needs: ['safety-factor'], show: { kind: 'layout', itemId: cableId } });
     expect(entry!.figures!.rows.map(row => row.name)).toEqual(['Cable tension']);
     expect(entry!.working!.steps.join(' ')).toContain('At Joint 1 the cables add');
+  });
+
+  it('lists only the joints a cable crosses, even where another has its name', () => {
+    const { assembly, tip } = tendonArm(300, 50);
+    const far = addPoint(addPoint(assembly, [500, 0, 0], { fixed: true }).assembly, [600, 0, 0], { fixed: true }).assembly;
+    const loose = layoutOf(far).points.slice(-2).map(point => point.id);
+    const document = addCable(far, loose, 50).assembly;
+    const named = layoutOf(document).cables.reduce((current, cable) => updateCable(current, cable.id, { name: 'Tendon' }), document);
+    const provider = builtInChecks.find(item => item.id === 'tendons')!;
+    const entries = provider.run({ document: named, units, library: sharedView, rebuilt: () => null, safetyFactor: { value: 2, basis: 'default' }, stated: new Map() } as unknown as CheckInput);
+    expect(layoutOf(named).cables[0]!.via).toContain(tip);
+    expect(entries.map(entry => entry.working!.steps.some(step => step.startsWith('At Joint 1 the cables')))).toEqual([true, false]);
   });
 });

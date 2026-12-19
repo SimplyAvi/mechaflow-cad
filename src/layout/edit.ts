@@ -211,7 +211,7 @@ export const removeCable = (assembly: AssemblyDocument, cableId: string): Assemb
 
 /** A library cable's figures, as a layout cable keeps them: copied, so a later library revision does not change them. */
 export const ropeOf = (item: LibraryItem): CableRope => ({
-  itemId: item.itemId, itemVersion: item.version, name: item.name, ...item.cable!, breakingN: ratingOf(item, 'axialN')!.limit,
+  itemId: item.itemId, itemVersion: item.version, ...item.cable!, breakingN: ratingOf(item, 'axialN')!.limit,
 });
 
 /** Null takes a setting away, so its default applies again; a key left out is left as it is. */

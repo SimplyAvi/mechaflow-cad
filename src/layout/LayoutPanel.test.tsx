@@ -193,10 +193,10 @@ describe('the layout panel', () => {
     expect(within(panel()).getByRole('region', { name: 'Stand-ins' })).toBeVisible();
     // The tension that holds the joint is offered, and using it is one Undo step.
     const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
-    expect(crossed()).toHaveTextContent(/Holding it with no motor takes [\d.]+ N/);
+    expect(crossed()).toHaveTextContent(/Holding it as drawn with no motor takes [\d.]+ N/);
     const tension = () => (within(panel()).getByRole('textbox', { name: 'Tension (N)' }) as HTMLInputElement).value;
     const before = tension();
-    press(/^Set Cable 1 to .* to hold Joint 1$/, crossed());
+    press(/^Set Cable 1 to .* to hold Joint 1 as drawn$/, crossed());
     expect(tension()).not.toBe(before);
     undo();
     await waitFor(() => expect(tension()).toBe(before));

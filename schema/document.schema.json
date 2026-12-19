@@ -733,14 +733,6 @@
           "title": "Itemversion",
           "type": "string"
         },
-        "name": {
-          "default": null,
-          "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Name",
-          "type": "string"
-        },
         "construction": {
           "default": null,
           "enum": [

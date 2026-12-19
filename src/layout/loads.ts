@@ -43,7 +43,8 @@ export interface JointLoad {
   cableNm: number;
   /** The names of the cables that pull across this joint. */
   cables: string[];
-  /** The tension each of them would need to hold the joint by itself. */
+  cableIds: string[];
+  /** The tension each of them would need to hold the joint by itself, in the pose it is drawn in. */
   holds: CableHold[];
   /** How far the joint reaches with every link beyond it stretched out, mm. */
   reachMm: number;
@@ -207,13 +208,14 @@ export function jointLoads(current: AssemblyDocument, context: LoadContext): Joi
     if (!point.joint) return [];
     const mounted = motorAt(assembly, point.id, context.library);
     const load: JointLoad = {
-      pointId: point.id, name: point.name, kind: point.joint.kind, why: null, need: null, forceN: null, cableNm: 0, cables: [], holds: [],
+      pointId: point.id, name: point.name, kind: point.joint.kind, why: null, need: null, forceN: null, cableNm: 0, cables: [], cableIds: [], holds: [],
       reachMm: 0, estimated: [], missing: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
     };
     const beyond = beyondOf(layout, point.id);
     if (!beyond.ok) return [{ ...load, why: beyond.why }];
     if (!beyond.links.size && !movedAt(assembly, point.id).length) return [{ ...load, why: `Nothing hangs from ${point.name} yet, so nothing ${point.joint.kind === 'turns' ? 'turns about' : 'slides on'} it.` }];
     const carried = carriedBy(assembly, layout, point.id, beyond.links, beyond.points, context);
+    load.cableIds = cablesAcross(layout, beyond.points).map(cable => cable.id);
     load.reachMm = stretchedReachMm(layout, point.id, beyond.links);
     load.estimated = carried.estimated;
     load.missing = carried.missing;

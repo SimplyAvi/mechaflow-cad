@@ -7,8 +7,8 @@ import type { CableConstruction, LayoutCable } from '../precision/documents';
 import type { Units } from '../units/units';
 import { fittingLabels, judgeCable, degrees } from './cableCheck';
 import {
-  CONSTRUCTIONS, constructionOf, DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, efficiencyOf, fittingAt, frictionOf, kindOf, ropeSource,
-  STRENGTH_SOURCE_ID, totalPointLoads, type PointLoad,
+  CONSTRUCTIONS, constructionOf, DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, efficiencyOf, fittingAt, frictionOf, heldAt, kindOf, ropeSource,
+  STRENGTH_SOURCE_ID, totalLoadAt,
 } from './cables';
 import { ropeOf, updateCable, updateFitting, type CablePatch } from './edit';
 import { Figure, Name, Plain, Selected } from './fields';
@@ -36,16 +36,10 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   if (!layout) return null;
   const nameOf = (pointId: string) => pointOf(layout, pointId)!.name;
   const judged = judgeCable(layout, cable, units, safetyFactor);
-  const totals = totalPointLoads(layout);
   const force = (value: number) => units.text('force', Math.round(value * 10) / 10);
   const set = (patch: CablePatch, label: string, message: string) => change(current => updateCable(current, cable.id, patch), label, message);
   const rope = (part: NonNullable<LayoutCable['rope']>) => set({ rope: { ...cable.rope, ...part } }, 'Set cable', `Set what ${cable.name} is made of.`);
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
-  // One row for each point, however often the cable comes back to it, with the most it takes there.
-  const points = [...judged.analysis.points.reduce((found, point) => {
-    const was = found.get(point.pointId);
-    return found.set(point.pointId, !was ? point : { ...was, loadN: Math.max(was.loadN, point.loadN), wrapRad: was.wrapRad ?? point.wrapRad });
-  }, new Map<string, PointLoad>()).values()];
   const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({ load, hold })));
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
 
@@ -98,19 +92,19 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       <h3>Joints it crosses</h3>
       <ul className="layout-motors">
         {crossed.map(({ load, hold }) => <li key={load.pointId}>
-          <span><strong>{load.name}</strong>: {cablePull(load, units)} {hold.tensionN === null ? 'This cable pulls the wrong way to hold it.'
-            : hold.tensionN < 0.05 ? 'It needs no pull from this cable.' : `Holding it with no motor takes ${force(hold.tensionN)}.`}</span>
-          {hold.tensionN !== null && hold.tensionN >= 0.05 && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${force(hold.tensionN)} to hold ${load.name}`}
-            onClick={() => set({ tensionN: Math.ceil(hold.tensionN! * 10) / 10 }, 'Set tension', `Set ${cable.name} to the tension that holds ${load.name}.`)}>Use {force(hold.tensionN)}</button>}
+          <span><strong>{load.name}</strong>: {cablePull(load, units)} {hold.tensionN === null ? 'This cable pulls the wrong way to hold it as drawn.'
+            : hold.tensionN < 0.05 ? 'As drawn it needs no pull from this cable.' : `Holding it as drawn with no motor takes ${force(hold.tensionN)}. In any other pose the motor makes up the difference.`}</span>
+          {hold.tensionN !== null && hold.tensionN >= 0.05 && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${force(hold.tensionN)} to hold ${load.name} as drawn`}
+            onClick={() => set({ tensionN: Math.ceil(hold.tensionN! * 10) / 10 }, 'Set tension', `Set ${cable.name} to the tension that holds ${load.name} as drawn.`)}>Use {force(hold.tensionN)}</button>}
         </li>)}
       </ul>
     </section>}
 
     <section aria-label={`Pulleys and anchors of ${cable.name}`}>
       <h3>Pulleys and anchors</h3>
-      {points.map(point => {
+      {judged.analysis.points.map(point => {
         const fitting = fittingAt(cable, point.pointId), kind = kindOf(fitting), name = nameOf(point.pointId);
-        const total = totals.get(point.pointId) ?? 0;
+        const total = totalLoadAt(layout, point.pointId), held = heldAt(layout, point.pointId);
         const fit = (patch: Parameters<typeof updateFitting>[3]) => change(current => updateFitting(current, cable.id, point.pointId, patch), 'Set fitting', `Set what ${cable.name} runs over at ${name}.`);
         const holds = <Figure label="Holds" quantity="force" value={fitting?.holdsN ?? null} units={units} disabled={locked} empty="not stated" onApply={value => fit({ holdsN: value })} />;
         return <details key={point.pointId} className="layout-point" aria-label={name}>
@@ -118,7 +112,8 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
             <span>{name}</span>
             <span className="layout-figure">{point.role === 'anchor' ? 'Anchor' : `${degrees(point.wrapRad ?? 0)} round`} · {force(point.loadN)}</span>
           </summary>
-          {Math.abs(total - point.loadN) > 0.05 && <p className="layout-note">All the cables together put {force(total)} on {name}.</p>}
+          {Math.abs(total - point.loadN) > 0.05 && <p className="layout-note">All the cables together put up to {force(total)} on {name}.</p>}
+          {held && held.cable.id !== cable.id && <p className="layout-note">It is judged at the {force(held.holdsN)} entered for {held.cable.name}.</p>}
           {point.role === 'anchor' ? <div className="layout-fields">{holds}</div> : <>
             <label className="layout-field is-wide" htmlFor={`${id}-${point.pointId}`}>
               <span>At {name}</span>

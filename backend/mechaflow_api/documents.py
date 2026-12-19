@@ -1854,7 +1854,6 @@ class CableRope(DocumentModel):
 
     item_id: Text = Field(default=None)
     item_version: Text = Field(default=None)
-    name: Text = Field(default=None)
     construction: Literal["steel-7x7", "steel-7x19", "hmpe", "other"] = Field(default=None)
     diameter_mm: Annotated[float, Field(gt=0, le=100, allow_inf_nan=False)] = Field(default=None)
     breaking_n: Annotated[float, Field(gt=0, le=10000000, allow_inf_nan=False)] = Field(default=None)

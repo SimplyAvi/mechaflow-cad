@@ -333,7 +333,7 @@ const tendons: CheckProvider = {
     const loads = jointLoads(document, { needs: stated, rebuilt, library, safetyFactor: safetyFactor.value });
     return layout.cables.map((cable): CheckEntry => {
       const judged = judgeCable(layout, cable, units, safetyFactor.value);
-      const across = loads.filter(load => load.need && load.cables.includes(cable.name)).map(load =>
+      const across = loads.filter(load => load.need && load.cableIds.includes(cable.id)).map(load =>
         `At ${load.name} the cables ${load.cableNm < 0 ? 'take' : 'add'} ${units.fixed('torque', Math.abs(load.cableNm), { digits: 3 })} ${load.cableNm < 0 ? 'off' : 'to'} the holding torque, so it needs ${units.fixed('torque', load.need!.totalNm, { digits: 3 })}.`);
       return {
         id: `tendon:${cable.id}`, title: `${cable.name}: tension cable strength`, state: judged.state, why: judged.why,
