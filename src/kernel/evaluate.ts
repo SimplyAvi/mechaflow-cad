@@ -297,9 +297,9 @@ interface Build {
 }
 /** A seat as it was cut, with the round face it is in, the name of its floor, and the frame a keyway was measured along. */
 interface CutSeat { seat: Omit<KernelSeat, 'faceKey'>; face: FaceReference; floor: string; frame?: ShaftFrame }
-/** A seal groove with a thin skin of the walls and floor round it: while the groove is whole, `heldMm3` of it is
- * material. A cut into the groove's walls or floor leaves less, and a boss in or over it more. */
-interface GrooveGauge { featureId: string; shape: ShapeHandle; heldMm3: number; brokenBy: string | null }
+/** What a seal groove needs to stay whole: a thin skin of its walls and floor, which no cut may reach, and the
+ * opening between them, which no boss may. */
+interface GrooveGauge { featureId: string; skin: ShapeHandle; opening: ShapeHandle; brokenBy: string | null }
 const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {}, seats: [], grooves: [], gauges: [] });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
@@ -331,13 +331,24 @@ const diagonal = (kernel: OcctKernel, shape: ShapeHandle): number => {
   return Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
 };
 
-function removeMaterial(kernel: OcctKernel, solid: Named, tool: Named, featureId: string, miss: string): Named {
+/** More of a shape than rounding in the kernel could account for. */
+const isPart = (kernel: OcctKernel, piece: ShapeHandle, whole: ShapeHandle): boolean => kernel.getVolume(piece) > kernel.getVolume(whole) * 1e-7;
+
+/** Mark each earlier groove whose skin a cut reaches, or whose opening a boss does. */
+function markBroken(kernel: OcctKernel, build: Build, what: 'skin' | 'opening', reach: ShapeHandle, featureId: string): void {
+  for (const gauge of build.gauges) {
+    if (!gauge.brokenBy && isPart(kernel, kernel.common(gauge[what], reach), gauge[what])) gauge.brokenBy = featureId;
+  }
+}
+
+function removeMaterial(kernel: OcctKernel, build: Build, solid: Named, tool: Named, featureId: string, miss: string): Named {
   const before = kernel.getVolume(solid.shape);
   const history = kernel.cutWithHistory(solid.shape, tool.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, tool.shape)], HASHES);
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
   if (!(before - kernel.getVolume(next.shape) > before * 1e-9)) throw new FeatureError(miss);
   checkSeat(kernel, solid, next, tool);
+  markBroken(kernel, build, 'skin', tool.shape, featureId);
   return next;
 }
 
@@ -376,7 +387,7 @@ function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {
 
 /** Join a new boss to the solid. Faces that now lie on one surface become one, under the
  * name the earlier feature gave it. */
-function addMaterial(kernel: OcctKernel, part: KernelPart, solid: Named, boss: Named, featureId: string): Named {
+function addMaterial(kernel: OcctKernel, build: Build, solid: Named, boss: Named, featureId: string): Named {
   const before = kernel.getVolume(solid.shape);
   const fused = kernel.fuseWithHistory(solid.shape, boss.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, boss.shape)], HASHES);
   if (kernel.getSubShapes(fused.result, 'solid').length > 1) {
@@ -384,7 +395,7 @@ function addMaterial(kernel: OcctKernel, part: KernelPart, solid: Named, boss: N
   }
   const joined: Named = { shape: fused.result, names: inherit(kernel, [solid, boss], fused, () => ({ featureId, face: 'boss' })) };
   const merged = kernel.unifySameDomainWithHistory(joined.shape, hashes(kernel, joined.shape), HASHES);
-  const age = (name: FaceReference) => part.features.findIndex(feature => feature.id === name.featureId);
+  const age = (name: FaceReference) => build.part.features.findIndex(feature => feature.id === name.featureId);
   const earliestFirst = joined.names.map((name, index) => ({ name, index }))
     .sort((a, b) => age(a.name) - age(b.name) || a.name.face.localeCompare(b.name.face));
   const into = new Map<number, number[]>();
@@ -399,6 +410,7 @@ function addMaterial(kernel: OcctKernel, part: KernelPart, solid: Named, boss: N
   if (!(kernel.getVolume(next.shape) - before > before * 1e-9)) {
     throw new FeatureError('This adds nothing: it is inside the solid already. Make it larger or move its sketch.');
   }
+  markBroken(kernel, build, 'opening', boss.shape, featureId);
   return next;
 }
 
@@ -690,7 +702,7 @@ function cutKeyway(kernel: OcctKernel, build: Build, solid: Named, feature: Keyw
     }
     tool = sweptLoop(kernel, edges, ids, add([0, 0, 0], frame.out, radiusMm + 0.1 - seat.shaftFloorMm), feature.id);
   }
-  const next = removeMaterial(kernel, solid, tool, feature.id, 'The keyway misses the solid.');
+  const next = removeMaterial(kernel, build, solid, tool, feature.id, 'The keyway misses the solid.');
   build.seats.push({
     seat: { featureId: feature.id, diameterMm: mm(radiusMm * 2), material: materialAlong(frame, pieces), internal },
     face: feature.face, floor: internal ? 'floor' : 'start', frame,
@@ -710,7 +722,7 @@ function cutGroove(kernel: OcctKernel, build: Build, solid: Named, feature: Ring
   const centre = xyz(shaftPoint(frame, from, 0, 0));
   const circle = (radius: number) => kernel.makeCircleEdge(centre, xyz(frame.along), radius);
   const tool = sweptLoop(kernel, [circle(cylinder.radiusMm + 0.1), circle(ring.grooveDiameterMm / 2)], ['outer', 'floor'], add([0, 0, 0], frame.along, ring.grooveWidthMm), feature.id, 1);
-  const next = removeMaterial(kernel, solid, tool, feature.id, 'The groove misses the solid.');
+  const next = removeMaterial(kernel, build, solid, tool, feature.id, 'The groove misses the solid.');
   build.seats.push({ seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: materialAlong(frame, pieces), internal: false }, face: feature.face, floor: 'floor' });
   return next;
 }
@@ -788,7 +800,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
       built = swept(kernel, loop, history, feature.id, caps, wall);
     }
     const made = onlySolid(kernel, built.shape, built.names);
-    return solid ? addMaterial(kernel, build.part, solid, made, feature.id) : made;
+    return solid ? addMaterial(kernel, build, solid, made, feature.id) : made;
   }
   if (feature.kind === 'loft') {
     const made = lofted(kernel, build, feature);
@@ -819,7 +831,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     const tools = originals(solid, diagonal(kernel, solid.shape));
     checkCopies(tools.length, transforms.length);
     const copies = transforms.flatMap((matrix, i) => tools.map(tool => copyOf(kernel, tool, matrix, feature.id, i + 1)));
-    const next = copies.reduce((current, copy, i) => removeMaterial(kernel, current, copy, feature.id,
+    const next = copies.reduce((current, copy, i) => removeMaterial(kernel, build, current, copy, feature.id,
       `Copy ${Math.floor(i / tools.length) + 1} removes nothing: it lands off the solid or on material already removed. ${feature.layout.kind === 'mirror' ? 'Choose another mirror plane.' : 'Change the spacing, angle or count.'}`), solid);
     // A pattern of this pattern copies the originals too.
     build.makers.set(feature.id, (against, pad) => {
@@ -841,7 +853,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
       return [prism(kernel, profileFace(kernel, frame, profile, from * sense), add([0, 0, 0], direction, length), feature.id, { start: 'start', end: 'floor' }, id => `side:${id}`)];
     };
     build.makers.set(feature.id, make);
-    return removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The cut does not reach into the solid. Move the sketch over it, or cut the other way.');
+    return removeMaterial(kernel, build, solid, make(solid, 0)[0], feature.id, 'The cut does not reach into the solid. Move the sketch over it, or cut the other way.');
   }
   if (feature.kind === 'hole') {
     const target = findFace(kernel, solid, feature.face);
@@ -866,7 +878,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
       return [prism(kernel, { face: disc, edges: kernel.getSubShapes(disc, 'edge'), ids: ['circle'] }, add([0, 0, 0], inward, length), feature.id, { start: 'start', end: 'floor' }, () => 'wall')];
     };
     build.makers.set(feature.id, make);
-    return removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
+    return removeMaterial(kernel, build, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
   }
 
   const table = edgeTable(kernel, solid);
@@ -911,8 +923,8 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
 const OPENING_MM = 0.001;
 
 /** A closed outline as a wire: a circle, or a rounded rectangle whose sides run along `u` and `v`. */
-function outline(kernel: OcctKernel, center: Vec3, frame: { normal: Vec3; u: Vec3; v: Vec3 }, shape: { radius: number } | { length: number; width: number; radius: number }): { wire: ShapeHandle; area: number } {
-  if (!('length' in shape)) return { wire: kernel.makeWire([kernel.makeCircleEdge(xyz(center), xyz(frame.normal), shape.radius)]), area: Math.PI * shape.radius ** 2 };
+function outline(kernel: OcctKernel, center: Vec3, frame: { normal: Vec3; u: Vec3; v: Vec3 }, shape: { radius: number } | { length: number; width: number; radius: number }): ShapeHandle {
+  if (!('length' in shape)) return kernel.makeWire([kernel.makeCircleEdge(xyz(center), xyz(frame.normal), shape.radius)]);
   const { length, width, radius } = shape, x = length / 2, y = width / 2, a = x - radius, b = y - radius;
   const at = (u: number, v: number) => xyz(add(add(center, frame.u, u), frame.v, v));
   const mid = radius * Math.SQRT1_2;
@@ -925,13 +937,13 @@ function outline(kernel: OcctKernel, center: Vec3, frame: { normal: Vec3; u: Vec
     ...straightU ? [line([a, y], [-a, y])] : [], arc([-a, y], [-a - mid, b + mid], [-x, b]),
     ...straightV ? [line([-x, b], [-x, -b])] : [], arc([-x, -b], [-a - mid, -b - mid], [-a, -y]),
   ];
-  return { wire: kernel.makeWire(edges), area: length * width - (4 - Math.PI) * radius ** 2 };
+  return kernel.makeWire(edges);
 }
 
-/** The ring of material between two outlines, swept along `along`, and its volume. The groove's floor is
- * its flat end on a face, and its curved side round a shaft or bore; the rest are its walls. */
-function ringTool(kernel: OcctKernel, outer: { wire: ShapeHandle; area: number }, inner: { wire: ShapeHandle; area: number }, along: Vec3, featureId: string, floor: 'flat' | 'curved'): { tool: Named; volume: number } {
-  const face = kernel.addHolesInFace(kernel.makeFace(outer.wire), [inner.wire]);
+/** The ring of material between two outlines, swept along `along`. The groove's floor is its flat
+ * end on a face, and its curved side round a shaft or bore; the rest are its walls. */
+function ringTool(kernel: OcctKernel, outer: ShapeHandle, inner: ShapeHandle, along: Vec3, featureId: string, floor: 'flat' | 'curved'): Named {
+  const face = kernel.addHolesInFace(kernel.makeFace(outer), [inner]);
   const shape = kernel.extrude(face, ...along);
   const names = faces(kernel, shape).map((handle): FaceReference => {
     const flat = kernel.surfaceType(handle) === 'plane';
@@ -939,7 +951,7 @@ function ringTool(kernel: OcctKernel, outer: { wire: ShapeHandle; area: number }
     const end = normal && Math.abs(Math.abs(dot(normal, along)) - Math.hypot(...along)) < 1e-6;
     return { featureId, face: (floor === 'flat' ? end : !flat) ? 'floor' : 'wall' };
   });
-  return { tool: { shape, names }, volume: (outer.area - inner.area) * Math.hypot(...along) };
+  return { shape, names };
 }
 
 /** A ring-shaped groove cut in a flat face, or round a shaft or bore. It is refused when any of it would miss. */
@@ -948,7 +960,7 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
   if (problem) throw new FeatureError(problem);
   const groove = grooveOf(feature)!, target = findFace(kernel, solid, feature.face), { placement } = feature;
   const { depthMm, widthMm } = groove;
-  let made: { tool: Named; volume: number }, lined: typeof made, opening: ShapeHandle, miss: string, radial: KernelGroove | null = null;
+  let tool: Named, lined: Named, opening: ShapeHandle, miss: string, radial: KernelGroove | null = null;
   if (placement.on === 'face') {
     if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('This groove goes on a flat face. Choose one, or place the groove round a shaft or bore.');
     const normal = planarNormal(kernel, target);
@@ -960,9 +972,9 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
       return outline(kernel, center, frame, { radius: centerlineMm(path, placement.pressure, groove)! / 2 + offset });
     };
     const ring = (skin: number) => ringTool(kernel, side(widthMm / 2 + skin), side(-widthMm / 2 - skin), add([0, 0, 0], normal, -depthMm - skin), feature.id, 'flat');
-    made = ring(0);
+    tool = ring(0);
     lined = ring(MIN_WALL_MM);
-    opening = kernel.translate(made.tool.shape, ...add([0, 0, 0], normal, OPENING_MM));
+    opening = kernel.translate(tool.shape, ...add([0, 0, 0], normal, OPENING_MM));
     miss = 'The groove runs off the face or is deeper than the part. Move it, make the part thicker or use a smaller seal.';
   } else {
     const cylinder = cylinderOf(kernel, target);
@@ -981,37 +993,21 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
       return ringTool(kernel, outline(kernel, start, frame, { radius: Math.max(open, bottom) }), outline(kernel, start, frame, { radius: Math.min(open, bottom) }), add([0, 0, 0], direction, widthMm + skin * 2), feature.id, 'curved');
     };
     // Just past the face it opens onto, so no film of material is left over it.
-    made = ring(0, OPENING_MM);
+    tool = ring(0, OPENING_MM);
     lined = ring(MIN_WALL_MM, 0);
-    opening = made.tool.shape;
-    // What the ring should take out of the part: the band between the face and the groove floor.
-    made.volume = Math.PI * Math.abs(radiusMm ** 2 - floor ** 2) * widthMm;
+    opening = tool.shape;
     const atEnd = center - widthMm / 2 < fromMm + MIN_WALL_MM || center + widthMm / 2 > toMm - MIN_WALL_MM;
     miss = atEnd ? 'The groove has no whole wall where this face ends. Move it in from the end.' : internal
       ? 'The groove breaks out of the wall round this bore, or crosses another cut. Move it or use a thinner ring.'
       : 'The groove crosses another cut. Move it along the shaft.';
     radial = { featureId: feature.id, diameterMm: radiusMm * 2, internal };
   }
-  const next = removeMaterial(kernel, solid, made.tool, feature.id, miss);
-  const gauge: GrooveGauge = { featureId: feature.id, shape: kernel.fuse(lined.tool.shape, opening), heldMm3: lined.volume - made.volume, brokenBy: null };
-  if (!holds(gauge, heldBy(kernel, gauge, next))) throw new FeatureError(miss);
-  build.gauges.push(gauge);
+  const next = removeMaterial(kernel, build, solid, tool, feature.id, miss);
+  // The groove and the skin round it all have to lie in the part.
+  if (isPart(kernel, kernel.cut(lined.shape, solid.shape), lined.shape)) throw new FeatureError(miss);
+  build.gauges.push({ featureId: feature.id, skin: kernel.cut(lined.shape, opening), opening, brokenBy: null });
   if (radial) build.grooves.push(radial);
   return next;
-}
-
-const heldBy = (kernel: OcctKernel, gauge: GrooveGauge, solid: Named): number => kernel.getVolume(kernel.common(gauge.shape, solid.shape));
-const holds = (gauge: GrooveGauge, heldMm3: number): boolean => Math.abs(heldMm3 - gauge.heldMm3) <= gauge.heldMm3 * 1e-7;
-
-/** Mark each earlier groove this feature cut into or filled. Rounding a groove's own edges leaves it whole. */
-function checkGrooves(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Named): void {
-  for (const gauge of build.gauges) {
-    if (gauge.featureId === feature.id || gauge.brokenBy) continue;
-    const held = heldBy(kernel, gauge, solid);
-    const trimmed = (feature.kind === 'fillet' || feature.kind === 'chamfer') && feature.edges.some(edge => edge.faces.some(face => face.featureId === gauge.featureId));
-    if (!trimmed && !holds(gauge, held)) gauge.brokenBy = feature.id;
-    gauge.heldMm3 = held;
-  }
 }
 
 /* Display data */
@@ -1077,13 +1073,11 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
   let solid: Named | null = null, built = 0;
   const done = (failure: KernelEvaluation['failure']) => ({
     solid, failure, frames: build.frames, holes: build.holes, built, seats: build.seats, grooves: build.grooves,
-    brokenGrooves: build.gauges.flatMap(({ featureId, brokenBy }) => brokenBy ? [{ featureId, brokenBy }] : []),
+    brokenGrooves: build.gauges.flatMap(({ featureId, brokenBy }) => brokenBy && brokenBy !== failure?.featureId ? [{ featureId, brokenBy }] : []),
   });
   for (const feature of part.features) {
     try {
-      const next = apply(kernel, build, feature, solid);
-      if (next && next !== solid) checkGrooves(kernel, build, feature, next);
-      solid = next;
+      solid = apply(kernel, build, feature, solid);
     } catch (cause) {
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message

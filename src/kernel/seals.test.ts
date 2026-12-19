@@ -13,7 +13,7 @@ import { openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type GroovePlacement, type PartDocument, type SealGrooveFeature, type SealReference, type SketchFeature } from '../precision/documents';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import { add, geometryOf } from '../test/drawingParts';
+import { add, extruded, geometryOf, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { evaluatePart } from './evaluate';
 import { faceKey } from './references';
@@ -211,6 +211,26 @@ describe('a groove a later feature reaches', () => {
     expect(check(boss(grooved(), 20, 'end#1', 5)).state).toBe('fail');
   });
 
+  it('passes while the feature that would break it does not build', () => {
+    const part = grooved(), base = baseId(part);
+    const first = add(part, 'hole', { face: { featureId: base, face: 'start' }, at: [0, 0], diameterMm: 2, depthMm: null });
+    // The first copy goes through the groove's floor, and the second lands off the part.
+    const failed = add(first, 'pattern', { sources: [first.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 10.75, count: 4 } });
+    const { solid, failure } = evaluatePart(kernel, kernelPart(failed));
+    expect(failure?.featureId).toBe(failed.features.at(-1)!.id);
+    expect(solid!.brokenGrooves).toEqual([]);
+    const copied = add(first, 'pattern', { sources: [first.features.at(-1)!.id], layout: { kind: 'linear', along: 'x', spacingMm: 10.75, count: 2 } });
+    expect(check(copied)).toMatchObject({ state: 'fail', why: expect.stringContaining('Pattern 1 cuts into this groove') });
+  });
+
+  it('rebuilds a large grooved wheel with more holes without a long wait', () => {
+    const plain = extruded('Wheel', { circle: 600 }, 20), solid = solidOf(plain);
+    const faced = groove(plain, topOf(solid), { series: 'cord', crossSectionMm: 2.65 }, { ...onFace, path: { shape: 'circle', diameterMm: 900 } });
+    const part = add(faced, 'seal-groove', { face: roundOf(solid, false).ref, seal: { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 1180 }, placement: { on: 'round', offsetMm: 10 } });
+    const holed = [0, 20, 40, 60].reduce((value, x) => add(value, 'hole', { face: { featureId: baseId(plain), face: 'start' }, at: [x, 0], diameterMm: 4, depthMm: null }), part);
+    expect(solidOf(holed).brokenGrooves).toEqual([]);
+  }, 10_000);
+
   it('passes with its own edges rounded', () => {
     const part = grooved();
     const mouth = solidOf(part).edges.filter(edge => edge.ref!.faces.some(face => face.face.startsWith('wall')) && edge.ref!.faces.some(face => face.face.startsWith('end')));
@@ -223,6 +243,18 @@ describe('a groove a later feature reaches', () => {
     expect(check(part).state).toBe('pass');
     expect(check(keyway(part))).toMatchObject({ state: 'fail', why: expect.stringContaining('Keyway') });
   });
+});
+
+it('cuts a groove in a shaft another hole crosses elsewhere', () => {
+  const part = extruded('Shaft', { circle: 30 }, 60);
+  const crossed = finishSketch(part, addPoint(addPoint(newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XZ')!.id)), [0, 45], 'circle'), [6, 45], 'circle').sketch);
+  const holed = putModifier(crossed, { id: 'cross', kind: 'cut', name: 'Cross hole', sketchId: crossed.features.at(-1)!.id, depthMm: null, metadata: {} });
+  const at = (offsetMm: number) => {
+    const shaft = roundOf(solidOf(holed), false), up = shaft.cylinder!.direction[2] > 0;
+    return evaluatePart(kernel, kernelPart(groove(holed, shaft, { series: 'as568', dash: '227' }, { on: 'round', offsetMm, fromFarEnd: !up })));
+  };
+  expect(at(15).failure).toBeNull();
+  expect(at(40).failure?.message).toBe('The groove crosses another cut. Move it along the shaft.');
 });
 
 describe('a groove in the bore of a screw hole', () => {
@@ -247,6 +279,32 @@ it('saves a grooved part and opens it unchanged', () => {
   const opened = openDocument(JSON.parse(JSON.stringify(saveDocument(grooved)))).document as PartDocument;
   expect(opened.features).toEqual(grooved.features);
   expect(solidOf(opened).faces.map(face => faceKey(face.ref))).toContain('seal/floor');
+});
+
+describe('two grooves on one round face', () => {
+  const pair = (part: PartDocument, internal: boolean, seal: SealReference, offsets: [number, number]) => offsets.reduce((value, offsetMm, i) =>
+    putModifier(value, { id: `seal-${i}`, kind: 'seal-groove', name: `Seal groove ${i + 1}`, face: (i ? solidOf(value).faces.find(face => face.cylinder?.internal === internal && face.ref.featureId !== 'seal-0'
+      && face.cylinder.toMm - face.cylinder.fromMm > 20)! : roundOf(solidOf(value), internal)).ref, seal, placement: { on: 'round', offsetMm }, metadata: {} }), part);
+  const callouts = (part: PartDocument) => planDimensions({ geometry: geometryOf(kernel, part), features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } }).callouts.map(item => item.text);
+
+  it('leave a hole one wall, one shear plane and one callout', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 40);
+    const part = add(block, 'hole', { face: topFace(kernel, block), at: [30, 30], diameterMm: 22, depthMm: null });
+    const holeId = part.features.at(-1)!.id;
+    const grooved = pair(part, true, { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 }, [8, 8]);
+    const rebuilt = (value: PartDocument) => ({ solid: solidOf(value), revision: '' });
+    expect(solidOf(grooved).faces.filter(face => face.ref.featureId === holeId)).toHaveLength(3);
+    const holes = holesOf(grooved, rebuilt);
+    expect(holes).toHaveLength(1);
+    expect(holes[0].lengthMm).toBeCloseTo(40, 6);
+    expect(shearPlanesAsDrawn(grooved, holeId, rebuilt)).toBe(1);
+    expect(callouts(grooved).filter(text => text.includes('Ø22'))).toEqual(['Ø22 THRU']);
+  });
+
+  it('leave a shaft one diameter', () => {
+    const grooved = pair(extruded('Shaft', { circle: 30 }, 40), false, { series: 'as568', dash: '227' }, [8, 8]);
+    expect(callouts(grooved).filter(text => text.includes('Ø60'))).toEqual(['Ø60']);
+  });
 });
 
 describe('a drawing of a grooved part', () => {
