@@ -4,9 +4,10 @@
 import { Quaternion, Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
 import type { LibraryItem } from '../library/catalog';
+import { motorDriveOf } from '../library/driveRecord';
 import { itemFor, type LibraryView } from '../library/view';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, judge, kilograms, metres, motorDriveOf, setMotorDrive, stated, swingOf,
+  candidates, DEFAULT_GEAR_EFFICIENCY, judge, kilograms, metres, setMotorDrive, stated, swingOf,
   type Candidate, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint } from '../precision/documents';
@@ -17,7 +18,7 @@ import { componentBounds } from '../precision/useAssembly';
 import {
   beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, positionOf, stretchedReachMm,
 } from './geometry';
-import { asDrawn, carriersOf, isMotor, LAYOUT_JOINT, mountedAt, mountOf } from './mounts';
+import { asDrawn, carriersOf, isMotor, LAYOUT_JOINT, mountedAt, mountOf, turningMateAt } from './mounts';
 import { STAND_IN_MATERIAL } from './parts';
 
 export interface LoadContext {
@@ -223,9 +224,8 @@ export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gea
   const pointId = instance && mountOf(instance)?.pointId;
   if (!instance || pointId === undefined) throw Error('That motor is no longer on a joint.');
   // Until parts meet at the joint there is no mate to name.
-  const { mateId, efficiency, checked } = motorDriveOf(instance)
-    ?? { mateId: assembly.mates.find(mate => mate.metadata[LAYOUT_JOINT] === pointId && mate.kind === 'revolute')?.id ?? '', efficiency: DEFAULT_GEAR_EFFICIENCY, checked: null };
-  return setMotorDrive(assembly, instanceId, { mateId, gearRatio, efficiency, checked });
+  const drive = motorDriveOf(instance) ?? { mateId: '', efficiency: DEFAULT_GEAR_EFFICIENCY, checked: null };
+  return setMotorDrive(assembly, instanceId, { ...drive, mateId: drive.mateId || (turningMateAt(assembly, pointId) ?? ''), gearRatio });
 }
 
 /** Every joint of the layout with what it has to give. */

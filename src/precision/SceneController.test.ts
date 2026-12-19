@@ -1,4 +1,4 @@
-import { Matrix4, Vector3, type Mesh, type MeshBasicMaterial, type Scene } from 'three';
+import { Matrix4, Vector3, type Mesh, Quaternion, type MeshBasicMaterial, type Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
@@ -421,6 +421,28 @@ describe('scene controller', () => {
     expect(onLayoutClick).not.toHaveBeenCalled();
     w.click(at);
     expect(onLayoutClick).toHaveBeenLastCalledWith(expect.objectContaining({ pointId: 'a' }));
+    w.scene.dispose();
+  });
+
+  it('stands a motor in hand on a joint by its shaft however it was turned, and another part by its middle', () => {
+    const w = workspace(), aims: Aim[] = [];
+    Object.assign(w.events, { onPlaceAim: (aim: Aim) => aims.push(aim) });
+    w.scene.setParts([plate('left', -40), { ...plate('right', 40), carried: true }]);
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 60], axis: [0, 1, 0], slides: false, fixed: true }],
+      links: [], boxes: [], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: true, drawing: false, through: null });
+    const aimed = (mounts: 'shaft' | 'middle') => {
+      w.scene.setPlacing({ id: 'right', turn: [1, 0, 0, 0], snap: null, aimed: true, mounts });
+      w.flush();
+      move(w.canvas, w.screen([0, 0, 60]));
+      return aims.at(-1)!;
+    };
+    const shaft = aimed('shaft');
+    expect(shaft).toMatchObject({ positionMm: [0, 0, 60], mount: { pointId: 'a' } });
+    const along = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...shaft.mount!.turn));
+    [0, 1, 0].forEach((value, i) => expect(along.getComponent(i)).toBeCloseTo(value, 6));
+    expect(aimed('middle').mount).toEqual({ pointId: 'a', turn: [1, 0, 0, 0] });
     w.scene.dispose();
   });
 

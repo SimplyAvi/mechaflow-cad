@@ -86,6 +86,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
   const nameOf = (id: string) => pointOf(layout, id)?.name ?? 'a point';
 
   const groups = undrawnGroups(assembly);
+  const reachMm = Math.max(0, ...loads.map(item => item.reachMm));
 
   /** A link from the selected point, or from where the drawing ends, for those not clicking in the view.
    * Drawn for a group of the plan, it stands for that group. */
@@ -130,6 +131,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
 
       {loads.length > 0 && <section aria-label="Joints">
         <h3>Joints</h3>
+        {reachMm > 0 && <p className="layout-note">Reach, stretched out <strong>{units.text('length', Math.round(reachMm * 10) / 10)}</strong></p>}
         <ul className="layout-list">
           {loads.map(item => <li key={item.pointId}>
             <button type="button" className="layout-row" aria-pressed={selected === item.pointId} onClick={() => session.select(item.pointId)}>
@@ -186,7 +188,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
             <button type="button" className="layout-row" aria-pressed={selected === item.id} onClick={() => session.select(item.id)}>
               <span>{item.name}</span>
               <span className="layout-figure">{isLink(item) ? units.text('length', Math.round(linkLengthMm(layout, item) * 10) / 10) : 'Envelope'}</span>
-              {item.partId && <span className="layout-tag">Part</span>}
+              {bodyOf(assembly, item.id) && <span className="layout-tag">Part</span>}
             </button>
             <button type="button" className="layout-icon" aria-label={`Move ${item.name} up`} disabled={locked || i === 0} onClick={() => change(current => reorderStandIn(current, item.id, -1), 'Reorder', `Moved ${item.name} up.`)}><ChevronUp aria-hidden="true" /></button>
             <button type="button" className="layout-icon" aria-label={`Move ${item.name} down`} disabled={locked || i === layout.standIns.length - 1} onClick={() => change(current => reorderStandIn(current, item.id, 1), 'Reorder', `Moved ${item.name} down.`)}><ChevronDown aria-hidden="true" /></button>

@@ -1,12 +1,16 @@
+import { Euler, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { StatedNeed } from '../checks/types';
+import { choosePart, nodeInstanceId, recordPlacement } from '../library/breakdown';
 import { insertItem } from '../library/part';
 import { sharedView } from '../library/view';
 import { parseDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, resolvePart, type AssemblyDocument, type PartDocument, type SketchFeature } from '../precision/documents';
 import { addMate, driveMates, jointFrame, mateTree, mateValues, removeInstance, removeMate, setGrounded, setMateLimits } from '../precision/mates';
 import { partExtent } from '../precision/partSolid';
+import { proposalsOf, reopenProposal } from '../precision/proposals';
 import { STANDARD_GRAVITY } from '../precision/studies';
+import { node, tree } from '../test/armFixtures';
 import { addBox, addCable, addLink, addPoint, movePoint, removePoint, removeStandIn, reorderStandIn, setLinkLength, undrawnGroups, updateCable, updatePoint, updateStandIn } from './edit';
 import { layoutOf, linkLengthMm, pointOf, standInOf, isLink } from './geometry';
 import { jointLoads, setGearRatio, type LoadContext } from './loads';
@@ -266,6 +270,66 @@ describe('what stands on the layout', () => {
     const off = changed(removeMate(bare, jointAt(bare, elbow).id));
     expect(jointAt(off, elbow)).toBeUndefined();
     expect(bodyOf(changed(setGrounded(bare, bodyOf(bare, upper)!.id, false)), upper)!.grounded).toBe(false);
+  });
+
+  it.each([MOTOR, 'servo-mg996r'])('mounts %s at the joint with its shaft along the axis', itemId => {
+    const { assembly, shoulder } = arm();
+    const { positionMm, rotationRad } = onJoint(assembly, itemId, shoulder).assembly.instances[0]!;
+    expect(positionMm).toEqual([0, 0, 100]);
+    const shaft = new Vector3(0, 0, 1).applyEuler(new Euler(...rotationRad));
+    [0, 1, 0].forEach((value, i) => expect(shaft.getComponent(i)).toBeCloseTo(value, 6));
+  });
+
+  it('holds what stands mid-chain until there is something to mate it to', () => {
+    const { assembly, elbow, upper, fore, tip } = arm();
+    const held = (current: AssemblyDocument, id: string) => current.instances.find(item => item.id === id)!.grounded;
+    for (const itemId of [MOTOR, 'bearing-608zz']) for (const pointId of [elbow, tip]) {
+      const added = onJoint(assembly, itemId, pointId);
+      expect(held(added.assembly, added.id)).toBe(true);
+    }
+    const motor = onJoint(assembly, MOTOR, elbow);
+    const based = turnIntoPart(motor.assembly, upper).assembly;
+    expect(held(based, motor.id)).toBe(false);
+    expect(based.mates).toMatchObject([{ kind: 'fastened', ends: [{ instanceId: bodyOf(based, upper)!.id }, { instanceId: motor.id }] }]);
+    const forearm = turnIntoPart(assembly, fore).assembly;
+    expect(bodyOf(forearm, fore)!.grounded).toBe(true);
+    expect(bodyOf(turnIntoPart(forearm, upper).assembly, fore)!.grounded).toBe(false);
+  });
+
+  it('tells a motor geared before there were parts which mate it drives', () => {
+    const { assembly, upper, shoulder } = arm();
+    const motor = onJoint(assembly, MOTOR, shoulder);
+    const geared = setGearRatio(motor.assembly, motor.id, 10);
+    expect(geared.mates).toEqual([]);
+    const made = turnIntoPart(geared, upper).assembly;
+    expect(made.instances.find(item => item.id === motor.id)!.metadata.motorDrive).toMatchObject({ gearRatio: 10, mateId: jointAt(made, shoulder).id });
+  });
+
+  it('renames a mate with its joint, and leaves a name the user gave it', () => {
+    const { assembly, elbow, wrist } = threeParts();
+    const renamed = updatePoint(assembly, elbow, { name: 'Elbow' });
+    expect([jointAt(renamed, elbow).name, jointAt(renamed, wrist).name]).toEqual(['Elbow', jointAt(assembly, wrist).name]);
+    expect(jointAt(updatePoint(renamed, wrist, { name: 'Elbow' }), wrist).name).toBe('Elbow 2');
+    const own = editDocument(assembly, draft => { draft.mates.find(mate => mate.metadata.layoutJoint === elbow)!.name = 'Mine'; });
+    expect(jointAt(addPoint(own, [0, 0, 400], { fixed: true }).assembly, elbow).name).toBe('Mine');
+  });
+
+  it.each([
+    ['as it was mounted', (current: AssemblyDocument) => current],
+    ['after its part was swapped', (current: AssemblyDocument) => choosePart(current, node(current, 'Shoulder motor').id, 'motor-nema23-23hs22-2804s')],
+    ['after the drawing moved', (current: AssemblyDocument) => movePoint(current, layoutOf(current).points[0]!.id, [0, 0, 160])],
+  ])('gives back a tree node whose motor is on a joint %s', (_, after) => {
+    const drawn = addLink(tree(), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
+    const linked = turnIntoPart(drawn.assembly, drawn.standInId).assembly, shoulder = layoutOf(linked).points[0]!.id;
+    const nodeId = node(linked, 'Shoulder motor').id, id = nodeInstanceId(nodeId);
+    const mounted = after(mountOn(recordPlacement(choosePart(linked, nodeId, MOTOR), id), id, shoulder, true));
+    expect(mounted.mates).toMatchObject([{ kind: 'revolute', ends: [{ instanceId: id }, {}] }]);
+    expect(bodyOf(mounted, drawn.standInId)!.grounded).toBe(false);
+    const proposal = proposalsOf(mounted).find(item => item.changes.some(change => change.collection === 'nodes' && change.after?.id === nodeId))!;
+    const back = reopenProposal(mounted, proposal.id);
+    expect(back.instances.map(item => item.id)).not.toContain(id);
+    expect(back.mates).toEqual([]);
+    expect(bodyOf(back, drawn.standInId)!.grounded).toBe(true);
   });
 
   it('leaves an anchored base it is mated to by hand where it is, and off the load', () => {

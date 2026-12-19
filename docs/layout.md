@@ -13,7 +13,7 @@ A layout is a machine drawn before its parts are: links as lines, joints as poin
 | Envelope | Stands a box, for a motor bay, a battery, a payload or anything else that takes up room. |
 | Cable | Picks the points a cable runs through, in order. Enter or **Finish cable** ends it; the middle points are its pulleys. |
 
-With any tool a point is dragged to reshape the machine, and the reach and torques follow while it moves. Escape steps back one thing: the drawing in progress, then the tool, then the selection.
+With any tool a point is dragged to reshape the machine, and the reach and torques follow while it moves. The machine's reach, stretched out, heads the list of joints whatever is selected. Escape steps back one thing: the drawing in progress, then the tool, then the selection.
 
 The panel does the same by keyboard: **Add a link**, **Add anchor point**, and fields for every point's name, position, joint (rigid, or turning or sliding on X, Y or Z) and fixing, every stand-in's size and mass, and every cable's tension. A link's length changes about its end nearer the ground. The stand-ins list is the plan of the machine and can be reordered.
 
@@ -21,9 +21,10 @@ In a design with a [part tree](document-schema.md#system-tree), its groups are l
 
 ## Motors and parts
 
-- A motor dragged from **Standard parts** onto a joint mounts there, its shaft along the joint's axis. **Mount** beside a suggested motor in the panel does the same. A joint has one motor, so another takes its place.
-- Any other part dropped on a joint is moved by it and counts in its load. It is mated to the motor there or to the link that leads to the joint, and is held where it is drawn while there is neither. Motors and envelopes standing on a joint stay on its ground side.
-- Mounted parts move with their point. Dragging a joint to test it moves the parts and not the drawing: the figures are still for the machine as drawn, and the joint stays where it was dragged when the drawing changes. A layout mate that is deleted stays off, and a part that is anchored or unanchored by hand stays so.
+- A motor dragged from **Standard parts** onto a joint mounts there, its shaft along the joint's axis; servos are motors too. **Mount** beside a suggested motor in the panel puts it in the same place. A joint has one motor, so another takes its place.
+- Any other part dropped on a joint is moved by it and counts in its load. It is mated to the motor there or to the link that leads to the joint, and any part or motor with nothing yet to mate to, anywhere along the machine, is held where it is drawn until there is. Motors and envelopes standing on a joint stay on its ground side.
+- Mounted parts move with their point. Dragging a joint to test it moves the parts and not the drawing: the figures are still for the machine as drawn, and the joint stays where it was dragged when the drawing changes. A layout mate that is deleted stays off, and a part that is anchored or unanchored by hand stays so. Renaming a joint renames its mate.
+- A motor or part that fills a node of the part tree stays part of its proposal, so **Undo accept** still takes it and its layout mates away.
 - **Turn into part** starts a part from a stand-in: its outline as a dimensioned sketch, extruded to its thickness, printed PLA until another material is chosen. The part is linked to the stand-in. Lengthening a link moves the far end of the part's outline by the same amount and leaves the rest of the part as it was drawn; if that edit cannot be rebuilt, the part is left alone.
 - A part updates where it is placed as it is edited. Library parts stay at the revision recorded when they were placed.
 

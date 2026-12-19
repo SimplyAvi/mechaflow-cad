@@ -20,7 +20,7 @@ import type { LinkEnd, RelationView } from './relations';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { LayoutLayer, type LayoutView, type LayoutViewPoint } from '../layout/LayoutScene';
-import { alongAxis } from '../layout/mounts';
+import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
 import { aimAt, type Aim, type Turn } from './placement';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
@@ -1207,13 +1207,14 @@ export class SceneController {
     return aim;
   }
 
-  /** The part in hand stood on a layout joint: a motor with its mounting face there and its shaft along
-   * the joint's axis, anything else with its middle there. */
+  /** The part in hand stood on a layout joint: a motor by its shaft, anything else with its middle there. */
   private mountAim(mesh: Mesh, joint: LayoutViewPoint): Aim {
-    const shaft = this.placing!.mounts === 'shaft';
-    const stood = shaft ? new Quaternion().setFromRotationMatrix(alongAxis([...joint.axis!] as [number, number, number])) : new Quaternion(...this.placing!.turn);
-    const at = new Vector3(...joint.at);
-    if (!shaft) {
+    const stood = new Quaternion(...this.placing!.turn), at = new Vector3(...joint.at);
+    if (this.placing!.mounts === 'shaft') {
+      const pose = motorPose(joint.at, joint.axis!);
+      stood.setFromRotationMatrix(pose);
+      at.setFromMatrixPosition(pose);
+    } else {
       mesh.geometry.computeBoundingBox();
       at.sub(mesh.geometry.boundingBox!.getCenter(new Vector3()).applyQuaternion(stood));
     }

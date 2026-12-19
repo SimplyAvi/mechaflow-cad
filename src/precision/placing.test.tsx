@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LayoutView } from '../layout/LayoutScene';
 import { memoryProject } from '../test/memoryDirectory';
 import { insertFromDialog, placementBar } from '../test/placing';
 import { saveDocument } from './documentFile';
@@ -11,10 +12,10 @@ import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
 import { fitTargets, type Target } from './snap';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), aimClient: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
-  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout() {} aimClient = spies.aimClient;
+  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; aimClient = spies.aimClient;
   setSelected() {} setGhosts() {} setMatePicking() {} setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
   setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
@@ -386,6 +387,41 @@ describe('placing an inserted part', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
     expect(inTree(/^Planar|^Fastened/)).not.toBeInTheDocument();
     if (keepsBase) expect(inTree(/^Base/)).toBeVisible();
+  });
+
+  it.each([['a servo', 'MG996R', /MG996R/, 'shaft'], ['a bearing', '608', bearing, 'middle']])('takes %s in hand to stand on a joint by the right part of it', async (_, search, name, mounts) => {
+    await workspace();
+    command('Layout');
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Layout' })).getByRole('button', { name: 'Add a first link' }));
+    command('Standard parts');
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: search } });
+    fireEvent.click(panel().getByRole('option', { name }));
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ mounts }));
+  });
+
+  it('still undoes an accepted tree node whose motor was dropped on a joint', async () => {
+    await workspace({ assembly: false });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name: 'New design…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'What are you building?' }), { target: { value: 'A robot arm, 5 lb payload' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(dialog.getByRole('radio', { name: /industrial/i }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Create blank design' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Accept all \d+$/ }));
+    command('Layout');
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Layout' })).getByRole('button', { name: 'Add a first link' }));
+    const pointId = (spies.setLayout.mock.lastCall![0] as LayoutView).points[0]!.id;
+    if (!screen.queryByRole('tree', { name: 'System tree' })) fireEvent.click(screen.getByRole('tab', { name: 'System' }));
+    motor(/NEMA 17/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 0], snap: null, mount: { pointId, turn: [0, 0, 0, 1] } }));
+    expect(announced()).toHaveTextContent('Mounted on Joint 1.');
+    if (!screen.queryByRole('complementary', { name: 'Proposals' })) fireEvent.click(screen.getByRole('button', { name: /^Proposals/ }));
+    const queue = within(screen.getByRole('complementary', { name: 'Proposals' }));
+    fireEvent.keyDown(within(queue.getByRole('tree', { name: 'Proposed parts' })).getByRole('treeitem', { name: /Shoulder motor/ }), { key: 'Enter' });
+    fireEvent.click(queue.getByRole('button', { name: 'Undo accept' }));
+    expect(queue.queryByRole('alert')).not.toBeInTheDocument();
+    expect(queue.getByRole('article', { name: 'Shoulder motor' })).toHaveTextContent('To review');
   });
 
   it('keeps the next copy in hand until the quantity is placed, and leaves out the rest on Escape', async () => {

@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Box3, Vector3 } from 'three';
-import { mountOn } from '../layout/mounts';
+import { isMotor, mountOn } from '../layout/mounts';
 import { nodeInstanceId, recordPlacement } from '../library/breakdown';
 import type { WithFitNote } from '../library/holeFit';
 import { isLibraryPart } from '../library/part';
-import { itemFor, sharedView } from '../library/view';
 import { identity, resolvePart, type AssemblyDocument } from './documents';
 import { addSnapMate, carryGroup, mateRefusal } from './mates';
 import type { Vec3 } from './model';
@@ -84,12 +83,10 @@ function build(target: AssemblyDocument, source: PlaceSource, key: string): Buil
   return { assembly: made.assembly, instanceId: instance.id, box: new Box3(new Vector3(...min), new Vector3(...max)), library: isLibraryPart(part) };
 }
 
-/** A motor with a shaft stands on a joint by it; the library's motor bodies run back from their mounting face. */
+/** A motor stands on a joint by its shaft, anything else by its middle. */
 function mountsAs(built: Built): 'shaft' | 'middle' | undefined {
   if (!built.assembly.layout?.points.some(point => point.joint)) return undefined;
-  const instance = built.assembly.instances.find(item => item.id === built.instanceId)!;
-  const item = itemFor(resolvePart(built.assembly, instance.reference), sharedView);
-  return item?.category === 'motor' && item.geometry.kind === 'stack' ? 'shaft' : 'middle';
+  return isMotor(built.assembly, built.assembly.instances.find(item => item.id === built.instanceId)!) ? 'shaft' : 'middle';
 }
 const posed = (built: Built, positionMm: Vec3, turn: Turn): AssemblyDocument => ({
   ...built.assembly,

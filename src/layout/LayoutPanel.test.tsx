@@ -1,14 +1,18 @@
 // The layout in the workspace, worked from the panel, which is the keyboard path for the view. The
 // scene is mocked; dragging in the view is tested with the real controller and in the browser.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
+import type { SceneEvents } from '../precision/SceneController';
+import type { LayoutView } from './LayoutScene';
 
 const camera = vi.hoisted(() => ({ setView: vi.fn() }));
+const scene = vi.hoisted(() => ({ events: null as unknown, setLayout: vi.fn() }));
 vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setView = camera.setView;
-  constructor() { return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
+  setLayout = scene.setLayout;
+  constructor(_canvas: HTMLCanvasElement, events: unknown) { scene.events = events; return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
 } }));
 
 const panel = () => screen.getByRole('complementary', { name: 'Layout' });
@@ -52,6 +56,17 @@ describe('the layout panel', () => {
     await waitFor(() => expect(figure()).toBe(before));
   });
 
+  it('shows the machine’s reach whatever is selected, while a point is dragged', async () => {
+    await layOut();
+    press('Add a first link');
+    const reach = () => Number(/Reach, stretched out\s*([\d.]+)\s*mm/.exec(within(panel()).getByRole('region', { name: 'Joints' }).textContent!)![1]);
+    const before = reach();
+    expect(before).toBeGreaterThan(0);
+    const tip = (scene.setLayout.mock.lastCall![0] as LayoutView).points.at(-1)!;
+    act(() => (scene.events as Required<SceneEvents>).onLayoutDrag(tip.id, [tip.at[0] + 100, tip.at[1], tip.at[2]]));
+    expect(reach()).toBeCloseTo(before + 100, 1);
+  });
+
   it('reshapes, rejoints, reorders and deletes anything it drew', async () => {
     await layOut();
     press('Add a first link');
@@ -81,6 +96,7 @@ describe('the layout panel', () => {
     await screen.findByRole('complementary', { name: 'Layout' });
     const standIns = () => within(panel()).getByRole('region', { name: 'Stand-ins' });
     const component = () => within(screen.getByRole('navigation', { name: 'Feature tree' })).getByRole('button', { name: /^Link 1/ });
+    expect(standIns()).toHaveTextContent('Part');
     press(/^Link 1/, standIns());
     fireEvent.click(component());
     expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toHaveAttribute('aria-pressed', 'false');
@@ -88,6 +104,7 @@ describe('the layout panel', () => {
     expect(screen.queryByRole('navigation', { name: 'Feature tree' })?.textContent ?? '').not.toContain('Link 1');
     // The stand-in stays: it was the part that was deleted.
     expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toBeVisible();
+    expect(standIns()).not.toHaveTextContent('Part');
   });
 
   it('lets go of what Undo takes away, so nothing is deleted that is not there', async () => {
