@@ -345,21 +345,24 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
         {shot.short}{dots[i]![0] && dots[i]![1] ? <span aria-label=", both dots marked"> ✓</span> : null}
       </button>)}
     </div>
-    <div className="photo-say">
-      {missing !== null ? <>
-        <p id={`${id}-say`} role="status">Click the {missing === 0 ? 'dot on the wrist crease' : 'second dot, toward the elbow'} in this photo.</p>
-        <button type="button" onClick={() => place(missing, [crop.x + crop.width / 2, crop.y + crop.height / 2])}>Put it in the middle, to move with the arrow keys</button>
-      </> : arm ? <>
-        <p role="status">Drag each mark onto the edge of the arm, or select it and use the arrow keys. The ovals show what the app reads.</p>
-        <button type="button" onClick={onReset}>Guess this photo’s edges again</button>
-      </> : <p role="status">{problem || 'Now mark the dots in the other photos.'}</p>}
-    </div>
-    {arm?.moved && <p className="photo-problem" role="alert">The dots do not meet: the arm moved between photos, or a dot is marked in the wrong place. Check the dots, or take the three photos again.</p>}
-    {!arm?.moved && doubted.length > 0 && <p className="photo-problem">The photos disagree at {doubted.map(fit => units.text('length', fit.distanceMm)).join(', ')}. Check the marks on that line in each photo.</p>}
-    {unfound.length > 0 && <p className="photo-problem">Edges not found at {unfound.join(', ')}. Move each mark with a “?” onto the edge of the arm. A line is filled only with both edges marked in all three photos.</p>}
-    {out.length > 0 && <p className="photo-problem">Out of the photo at {out.join(', ')}, so not filled. Take that photo again with more of the arm in view, or give the reading another distance in the table.</p>}
     <PhotoStage key={active} photo={photo} crop={crop} label={`${SHOTS[active]!.title}, with its marks`} handles={handles} strokes={strokes}
       onPick={missing !== null ? at => place(missing, at) : undefined} />
+    {/* Below the photo, in a space of its own: these lines come and go while a mark is dragged, and must not move the photo under the pointer. */}
+    <div className="photo-notes">
+      <div className="photo-say">
+        {missing !== null ? <>
+          <p id={`${id}-say`} role="status">Click the {missing === 0 ? 'dot on the wrist crease' : 'second dot, toward the elbow'} in this photo.</p>
+          <button type="button" onClick={() => place(missing, [crop.x + crop.width / 2, crop.y + crop.height / 2])}>Put it in the middle, to move with the arrow keys</button>
+        </> : arm ? <>
+          <p role="status">Drag each mark onto the edge of the arm, or select it and use the arrow keys. The ovals show what the app reads.</p>
+          <button type="button" onClick={onReset}>Guess this photo’s edges again</button>
+        </> : <p role="status">{problem || 'Now mark the dots in the other photos.'}</p>}
+      </div>
+      {arm?.moved && <p className="photo-problem" role="alert">The dots do not meet: the arm moved between photos, or a dot is marked in the wrong place. Check the dots, or take the three photos again.</p>}
+      {!arm?.moved && doubted.length > 0 && <p className="photo-problem">The photos disagree at {doubted.map(fit => units.text('length', fit.distanceMm)).join(', ')}. Check the marks on that line in each photo.</p>}
+      {unfound.length > 0 && <p className="photo-problem">Edges not found at {unfound.join(', ')}. Move each mark with a “?” onto the edge of the arm. A line is filled only with both edges marked in all three photos.</p>}
+      {out.length > 0 && <p className="photo-problem">Out of the photo at {out.join(', ')}, so not filled. Take that photo again with more of the arm in view, or give the reading another distance in the table.</p>}
+    </div>
   </div>;
 }
 

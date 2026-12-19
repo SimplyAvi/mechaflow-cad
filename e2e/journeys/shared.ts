@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
-import { aroundOval, dotPlaces, FOREARM, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
+import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
 import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
@@ -6163,7 +6163,14 @@ export const measurePhotos = (id: string): Step => ({
     const plan = shots();
     const files = plan.map((shot, index) => {
       const path = context.outputPath(`arm-photo-${index + 1}.png`);
-      writeFileSync(path, toPng(render(FOREARM, shot, { seed: 7 + index }), place));
+      const picture = render(FOREARM, shot, { seed: 7 + index });
+      // In the photo from above, something the colour of skin lies against the arm, hiding one edge of the last line.
+      if (index === 0) {
+        const corners = [[180, -35], [210, -120]].map(([x, y]) => seenAt(shot, onSheet(FOREARM, [x!, y!, 30])));
+        const [us, vs] = [0, 1].map((axis) => corners.map((corner) => Math.round(corner[axis]!)).sort((a, b) => a - b)) as [number[], number[]];
+        for (let v = vs[0]!; v <= vs[1]!; v++) for (let u = us[0]!; u <= us[1]!; u++) picture.data.set(FOREARM.skin, (v * shot.width + u) * 4);
+      }
+      writeFileSync(path, toPng(picture, place));
       return path;
     });
     const truth = (atMm: number) => {
@@ -6188,6 +6195,8 @@ export const measurePhotos = (id: string): Step => ({
     // A press straight after typing, which the row's note appearing must not move from under the pointer.
     await panel.getByRole('button', { name: 'Measure from photos…' }).click();
     const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    const steps = await photos.getByRole('list', { name: 'Steps' }).getByRole('listitem').all();
+    expect(new Set(await Promise.all(steps.map(async (item) => (await item.boundingBox())!.y))).size, 'heights the steps sit at').toBe(1);
     const sheet = page.waitForEvent('download');
     await photos.getByRole('button', { name: 'Marker sheet, A4' }).click();
     expect(readFileSync(await (await sheet).path(), 'latin1').startsWith('%PDF-')).toBe(true);
@@ -6202,14 +6211,50 @@ export const measurePhotos = (id: string): Step => ({
     await next.click();
 
     const frame = photos.getByRole('group', { name: /with its marks/ });
+    /** Where a pixel of the photo is on the screen. */
+    const onScreen = async ([u, v]: readonly [number, number]) => {
+      const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
+      const box = (await frame.boundingBox())!;
+      return { x: box.x + (u - left) / width * box.width, y: box.y + (v - top) / height * box.height };
+    };
+    /** Drags a mark a little at a time, as a hand does. The photo must stay still and the mark under the pointer. */
+    const dragMark = async (name: string, place: readonly [number, number], midway?: () => Promise<void>) => {
+      const mark = photos.getByRole('button', { name });
+      const middle = async () => { const box = (await mark.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+      // Letting go of a mark frames the photo afresh, by the next time it is drawn.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const from = await middle(), to = await onScreen(place);
+      const still = await frame.boundingBox();
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      const moves = 16;
+      for (let i = 1; i <= moves; i++) {
+        const x = from.x + (to.x - from.x) * i / moves, y = from.y + (to.y - from.y) * i / moves;
+        await page.mouse.move(x, y);
+        expect(await frame.boundingBox(), `the photo while "${name}" is dragged`).toEqual(still);
+        const at = await middle();
+        expect(Math.hypot(at.x - x, at.y - y), `"${name}" from the pointer`).toBeLessThan(1.5);
+      }
+      await midway?.();
+      await page.mouse.up();
+    };
     for (const shot of plan) {
       for (const dot of dotPlaces(FOREARM)) {
-        const [u, v] = seenAt(shot, dot);
-        const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
-        const box = (await frame.boundingBox())!;
-        await page.mouse.click(box.x + (u - left) / width * box.width, box.y + (v - top) / height * box.height);
+        const { x, y } = await onScreen(seenAt(shot, dot));
+        await page.mouse.click(x, y);
       }
     }
+    await photos.getByRole('button', { name: /^Above/ }).click();
+    // A dot dragged off its place raises a warning, and dragged back takes it away.
+    const apart = photos.getByText('The dots do not meet');
+    const dotAt = seenAt(plan[0]!, dotPlaces(FOREARM)[1]!);
+    await dragMark('Elbow-end dot', [dotAt[0], dotAt[1] - 60], () => expect(apart).toBeVisible());
+    await dragMark('Elbow-end dot', dotAt, () => expect(apart).toBeHidden());
+    // The hidden edge is asked for, and put where it is.
+    const hidden = edgePlaces(FOREARM, plan[0]!, 195)[0];
+    const asked = photos.getByText('Edges not found at 195 mm');
+    await expect(asked).toBeVisible();
+    await dragMark('Line at 195 mm, first edge', seenAt(plan[0]!, hidden), () => expect(asked).toBeHidden());
     const edge = photos.getByRole('button', { name: 'Line at 105 mm, first edge' });
     await edge.focus();
     const before = Number(await edge.getAttribute('data-v'));

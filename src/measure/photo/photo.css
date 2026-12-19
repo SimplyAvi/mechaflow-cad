@@ -6,6 +6,7 @@
 .precision-app .photo-head h2 { margin: 0; }
 .precision-app .photo-head .panel-close { margin-left: auto; }
 .photo-steps { display: flex; flex-wrap: wrap; gap: 4px 16px; order: 3; flex-basis: 100%; margin: 0; padding: 0; list-style: none; color: var(--pw-muted); }
+.precision-app .photo-steps li { margin: 0; }
 .photo-steps li { display: flex; align-items: center; gap: 6px; }
 .photo-steps li span { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--pw-line); border-radius: 50%; font-size: 11px; font-variant-numeric: tabular-nums; }
 .photo-steps li[data-done] span { border-color: var(--pw-blue); color: var(--pw-blue); }
@@ -47,8 +48,10 @@
 
 .photo-marking { display: flex; flex-direction: column; min-height: 100%; }
 .photo-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.photo-say { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 40px; margin: 6px 0; }
-.photo-stage { --photo-height: max(260px, calc(min(860px, 100dvh - 32px) - 300px)); position: relative; display: flex; justify-content: center; margin-top: 6px; }
+/* Takes what the photo leaves and scrolls within it, so no length of text changes the layout. */
+.photo-notes { flex: 1 0 130px; margin-top: 6px; overflow: auto; }
+.photo-say { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 32px; }
+.photo-stage { --photo-height: max(260px, calc(min(860px, 100dvh - 32px) - 350px)); position: relative; display: flex; justify-content: center; margin-top: 6px; }
 .photo-frame { position: relative; touch-action: none; user-select: none; }
 .photo-frame[data-picking] { cursor: crosshair; }
 .photo-frame canvas, .photo-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
