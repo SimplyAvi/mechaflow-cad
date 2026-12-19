@@ -30,11 +30,12 @@ export const STARTUP_SECONDS = 10;
 
 /**
  * The matrix entries that run test files and no journey, by their `journey` id: the time those files take on a slow
- * runner. The workspace scroll test took 3.5 s on a CI runner and the ratchet tests a few milliseconds; the reference
- * features test took 9.8 s on a laptop. Times 1.8, rounded up.
+ * runner. On the slowest of eleven CI runs (50465230667) the three reference features tests took 42.6 s, the two
+ * workspace scroll tests 8.3 s and the ratchet tests a few milliseconds: 51 s. The seal grooves test
+ * (`e2e/seal-grooves.gate.ts`) took 17.5 s on a busy laptop, the fastest of ten runs; times 1.8, that is 32 s.
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
-  ratchet: 30,
+  ratchet: 51 + 32,
 };
 
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */

@@ -918,6 +918,11 @@ def test_a_seal_groove_is_kept_as_saved(changes: dict[str, Any]) -> None:
     assert dump_document(read_document(saved)) == saved
 
 
+def test_a_2_34_part_opens_as_2_35_with_only_its_version_changed() -> None:
+    saved = load("featured.mfpart.json")
+    assert dump_document(read_document({**saved, "schema_version": "2.34"})) == {**saved, "schema_version": "2.35"}
+
+
 @pytest.mark.parametrize("changes", [
     {"seal": {"series": "cord", "crossSectionMm": 3.55}, "placement": {"on": "round", "offsetMm": 4}},
     {"placement": {"on": "face", "at": [0, 0], "pressure": "internal",
