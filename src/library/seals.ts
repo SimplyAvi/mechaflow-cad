@@ -252,6 +252,10 @@ function measure(id: SealMeasure['id'], name: string, percent: number, min: numb
 const roundFitPercent = (insideMm: number, sectionMm: number, bottomMm: number, internal: boolean): number =>
   internal ? ((insideMm + 2 * sectionMm) / bottomMm - 1) * 100 : (bottomMm / insideMm - 1) * 100;
 
+/** The least and most of that a ring may have: over a shaft by its maker, in a bore by its inside diameter. */
+const roundFitLimits = (insideMm: number, sourceId: Gland['sourceId'], internal: boolean): [number, number] =>
+  internal ? [0, insideMm > 250 ? 3 : 5] : stretchLimits[sourceId].shaft;
+
 /** Squeeze, how full the groove is, and how far the ring is pulled or pushed to sit in it, all at nominal
  * sizes. Null when the seal is unknown, or a radial groove's shaft or bore is not known. */
 export function judgeGroove(spec: GrooveSpec, surface: SealSurface | null): SealJudgement | null {
@@ -276,7 +280,7 @@ export function judgeGroove(spec: GrooveSpec, surface: SealSurface | null): Seal
       const bottom = surface!.diameterMm + (bore ? 2 : -2) * depthMm;
       // A shaft groove pulls the ring over its floor; a bore groove pushes the ring into it.
       const percent = roundFitPercent(inside, section, bottom, bore);
-      const [min, max] = bore ? [0, inside > 250 ? 3 : 5] : stretchLimits[gland.sourceId].shaft;
+      const [min, max] = roundFitLimits(inside, gland.sourceId, bore);
       const fit = measure('stretch', bore ? 'Ring squeezed into the bore groove' : 'Ring stretch on the shaft', percent, min, max, {
         low: bore ? 'The ring is too small to stay against the groove floor. Choose a larger ring.' : 'The ring is not stretched enough to stay tight on the groove floor. Choose a smaller ring.',
         high: bore ? 'Choose a smaller ring.' : 'Choose a larger ring.',
@@ -304,7 +308,7 @@ export function judgeGroove(spec: GrooveSpec, surface: SealSurface | null): Seal
 export function measureText({ name, percent, min, max, margin, ok }: SealMeasure): string {
   const limit = min === null ? `the ${max}% limit` : `${min}–${max}%`;
   const points = `${Math.abs(margin)} ${Math.abs(margin) === 1 ? 'point' : 'points'}`;
-  return `${name} ${percent}%, ${!ok ? `outside ${limit} by ${points}` : margin < 0 ? `over ${limit} by ${points}` : `within ${limit} (${points} to spare)`}.`;
+  return `${name} ${percent}%, ${ok ? `within ${limit} (${points} to spare)` : `outside ${limit} by ${points}`}.`;
 }
 
 /** The ring of the same kind that suits a shaft or bore: one within the usual fit, nearest 2% of stretch
@@ -324,7 +328,8 @@ export function sealForSurface(seal: SealReference, surface: SealSurface, typed:
   }
   const distance = ({ insideDiameterMm }: As568Size) => {
     const percent = roundFitPercent(insideDiameterMm, section, bottom, surface.internal);
-    return Math.abs(percent - 2) + (percent < 0 || percent > 5 ? 1000 : 0);
+    const [min, max] = roundFitLimits(insideDiameterMm, groove.gland.sourceId, surface.internal);
+    return Math.abs(percent - 2) + (percent < min || percent > max ? 1000 : 0);
   };
   const best = as568Sizes.filter(size => size.crossSectionMm === section).reduce((a, b) => distance(b) < distance(a) ? b : a);
   return { series: 'as568', dash: best.dash };

@@ -220,6 +220,25 @@ describe('what the groove panel saves', () => {
 });
 
 describe('a shaft or bore between two ring sizes', () => {
+  it('gives a ring over 250 mm that passes the 3% it may be squeezed into a bore', () => {
+    // A 432 bore's floor is 443.4 across: -464 (443.4 inside, 457.3 outside) is 3.2% over it and -463 (430.7 inside) 0.3%.
+    const surface = { diameterMm: 432, internal: true };
+    const chosen = sealForSurface(dash('425'), surface);
+    expect(chosen).toEqual(dash('463'));
+    expect(measures({ seal: chosen, placement: round }, surface).stretch).toMatchObject({ ok: true, max: 3 });
+  });
+
+  it('never gives a failing ring where another of its thickness passes', () => {
+    const thick = as568Sizes.filter(size => size.crossSectionMm === 6.99).map(size => dash(size.dash));
+    for (const internal of [false, true]) {
+      for (let diameterMm = 120; diameterMm <= 660; diameterMm += 3) {
+        const surface = { diameterMm, internal };
+        const fits = (seal: SealReference) => measures({ seal, placement: round }, surface).stretch.ok;
+        expect([diameterMm, internal, fits(sealForSurface(thick[0], surface))]).toEqual([diameterMm, internal, thick.some(fits)]);
+      }
+    }
+  });
+
   it('gives the nearest ring and lets the check say it is outside', () => {
     const surface = { diameterMm: 40, internal: true };
     const chosen = sealForSurface(dash('214'), surface);

@@ -535,7 +535,10 @@ describe('a drawing of a grooved part', () => {
     const rectangle = groove(part, top, cord, { ...onFace, path: { shape: 'rectangle', lengthMm: 30, widthMm: 20, cornerRadiusMm: 6 } });
     expect(calloutsOf(rectangle)).toContain('SEAL GROOVE 3.8 WIDE × 2 DEEP, CORNERS R7.9 / R4.1, O-ring cord Ø2.65 mm');
     const slot = groove(part, top, cord, { ...onFace, path: { shape: 'rectangle', lengthMm: 30, widthMm: 12, cornerRadiusMm: 6 } });
-    const { stations } = planDimensions({ geometry: geometryOf(kernel, slot), features: slot.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
-    expect(stations[0].map(item => Number(item.value.toFixed(3)))).toEqual(expect.arrayContaining([-9, 9]));
+    const across = (value: PartDocument) => planOf(value).stations.slice(0, 2).map(list => list.slice(1).map(item => Number(item.value.toFixed(3))));
+    // The outer walls are half of 3.8 outside the path; the width in the callout gives the inner ones.
+    expect(across(rectangle)).toEqual([[-16.9, 16.9], [-11.9, 11.9]]);
+    expect(across(slot)).toEqual([[-9, 9], [-7.9, 7.9]]);
+    for (const value of [rectangle, slot]) expect(planOf(value).findings).toEqual([]);
   });
 });

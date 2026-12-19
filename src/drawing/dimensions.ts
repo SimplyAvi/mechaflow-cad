@@ -211,7 +211,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   // Holes: alike ones share a callout. A floor the same cut made at either end makes a hole blind.
   const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.face.startsWith('floor') && round.faces.some(face => sameCopy(face, surface.ref))
     && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))));
-  // The floor of a face groove or a counterbore is given by the depth in its callout, not dimensioned again.
+  // Faces a callout's sizes already give, so not dimensioned again: first the floors of face grooves and counterbores.
   const floors = new Set<DrawingSurface>(surfaces.filter(surface => surface.kind === 'plane'
     && (sunk.has(faceKey(surface.ref)) || (surface.ref.face.startsWith('floor') && seals.some(seal => seal.id === surface.ref.featureId)))));
   for (const group of groups(holes, round => {
@@ -261,9 +261,16 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
         if (surface.kind === 'plane' && surface.ref.featureId === seal.id && span && (flush || !same(heightOf(surface), span.low))) floors.add(surface);
       }
     }
-    // A round groove's center is located as a hole's is, and a rectangle's corners as any other arc.
-    if (path?.shape === 'rectangle') arcs.push(...walls);
-    else holes.push(...walls.filter(round => round.concave).slice(0, 1));
+    // A rectangle is placed by its outer walls and corners, as its width and both radii are called out, and a
+    // round groove's center is located as a hole's is.
+    if (path?.shape === 'rectangle') {
+      const sides = surfaces.flatMap(surface => surface.kind === 'plane' && surface.ref.featureId === seal.id && !floors.has(surface) && axisOf(surface.normal) >= 0 ? [surface] : []);
+      for (const side of sides) {
+        const level = sides.filter(item => axisOf(item.normal) === axisOf(side.normal)).map(heightOf);
+        if (![Math.min(...level), Math.max(...level)].some(outer => same(outer, heightOf(side)))) floors.add(side);
+      }
+      arcs.push(...walls.filter(round => round.concave));
+    } else holes.push(...walls.filter(round => round.concave).slice(0, 1));
   }
   for (const feature of features) {
     if (feature.kind !== 'fillet' && feature.kind !== 'chamfer') continue;
