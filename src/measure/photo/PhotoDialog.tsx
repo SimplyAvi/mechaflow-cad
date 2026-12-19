@@ -274,12 +274,16 @@ interface MarkingProps {
 
 const DOT_NAMES = ['Wrist dot', 'Elbow-end dot'] as const;
 
+/** Room left round each mark to move it, as a share of the photo. */
+const ROOM = 0.03;
+
 /** The part of a photo with the sheet, what lies on it, the marks and wherever the given lines'
  * edges can be, so the arm is shown large. */
-function aroundArm(camera: Camera, photo: Photo, arm: Dots | null, distances: readonly number[], marks: readonly Pixel[]): Crop {
+function aroundArm(camera: Camera, photo: Photo, arm: Dots, distances: readonly number[], marks: readonly Pixel[]): Crop {
+  const room = ROOM * Math.max(photo.width, photo.height);
   const box = (from: number, to: number, side: number) => [from, to].flatMap(x => [-side, side].flatMap(y => [0, 100].map((z): V3 => [x, y, z])));
-  const places = [...box(-10, 270, 105), ...arm ? distances.flatMap(at => box(at - 10, at + 10, REACH_MM)).map(arm.frame.onSheet) : []];
-  const corners = [...marks, ...places.map(place => project(camera, place)).filter((point): point is Pixel => point !== null)];
+  const places = [...box(-10, 270, 105), ...distances.flatMap(at => box(at - 10, at + 10, REACH_MM)).map(arm.frame.onSheet)];
+  const corners = [...marks.flatMap(([u, v]): Pixel[] => [[u - room, v - room], [u + room, v + room]]), ...places.map(place => project(camera, place)).filter((point): point is Pixel => point !== null)];
   const span = (axis: 0 | 1, limit: number): [number, number] => {
     const values = corners.map(point => point[axis]);
     const low = Math.max(0, Math.floor(Math.min(...values))), high = Math.min(limit, Math.ceil(Math.max(...values)) + 1);
@@ -323,7 +327,8 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
       strokes.push({ key: `oval-${fit.id}`, kind: fit.missMm > DISAGREE_MM ? 'doubt' : 'oval', points });
     }
   }
-  const crop = aroundArm(camera, photo, arm, lines.filter((_, k) => edge(active, k, 0)).map(line => line.distanceMm), handles.map(handle => handle.at));
+  const crop = arm ? aroundArm(camera, photo, arm, lines.filter((_, k) => edge(active, k, 0)).map(line => line.distanceMm), handles.map(handle => handle.at))
+    : { x: 0, y: 0, width: photo.width, height: photo.height };
   const doubted = fits.filter(fit => fit.missMm > DISAGREE_MM);
   const unfound = lines.flatMap((line, k) => {
     const where = unfoundIn(edge, k);

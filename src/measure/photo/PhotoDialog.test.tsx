@@ -274,6 +274,32 @@ describe('measuring from photos', () => {
     expect(letGo[1]).toBeGreaterThanOrEqual(shownTop);
   }, 60_000);
 
+  it('shows a dot past the end of the sheet to be marked, and leaves room to move it further', async () => {
+    open();
+    toPhotos();
+    add('from above', 'above, up the sheet');
+    add('from one side', 'one, up the sheet');
+    add('from the other side', 'other, up the sheet');
+    await waitFor(() => expect(next()).toBeEnabled());
+    fireEvent.click(next());
+    const far: TestObject = { ...UP_THE_SHEET, dotsAtMm: [0, 225] };
+    markDots(far);
+    for (const [tab, name] of [[/^Above/, 'above'], [/^Side 1/, 'one'], [/^Side 2/, 'other']] as const) {
+      fireEvent.click(button(tab));
+      const dot = () => button('Elbow-end dot');
+      const [u, v] = seenAt(plan[name]!, dotPlaces(far)[1]!);
+      expect(Math.abs(Number(dot().dataset.u) - u)).toBeLessThan(2);
+      expect(Math.abs(Number(dot().dataset.v) - v)).toBeLessThan(2);
+      const before = Number(dot().dataset.u), outward = u < plan[name]!.width / 2 ? -1 : 1;
+      for (let i = 0; i < 4; i++) fireEvent.keyDown(dot(), { key: outward < 0 ? 'ArrowLeft' : 'ArrowRight', shiftKey: true });
+      expect(Number(dot().dataset.u)).toBe(before + outward * 40);
+      for (let i = 0; i < 4; i++) fireEvent.keyDown(dot(), { key: outward < 0 ? 'ArrowRight' : 'ArrowLeft', shiftKey: true });
+    }
+    expect(next()).toBeEnabled();
+    fireEvent.click(next());
+    expect(screen.getByText(/Movement check passed/)).toBeVisible();
+  }, 60_000);
+
   it('asks before it discards photos, and lets go of the worker when it closes', async () => {
     const { onClose, dispose, view } = open();
     toPhotos();
