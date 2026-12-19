@@ -404,6 +404,26 @@ describe('scene controller', () => {
     expect(w.canvas.style.cursor).toBe('');
   });
 
+  it('drags a layout point with any tool, and takes a press that does not move as a click', () => {
+    const w = workspace(), onLayoutClick = vi.fn(), onLayoutDrag = vi.fn(), onLayoutDragEnd = vi.fn();
+    Object.assign(w.events, { onLayoutClick, onLayoutDrag, onLayoutDragEnd });
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 60], axis: [0, 1, 0], slides: false, fixed: true }],
+      links: [], boxes: [], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: true, drawing: true, through: null });
+    w.flush();
+    const at = w.screen([0, 0, 60]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...at, button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: at.clientX + 40, clientY: at.clientY, buttons: 1 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: at.clientX + 40, clientY: at.clientY, button: 0 }));
+    expect(onLayoutDrag).toHaveBeenLastCalledWith('a', expect.any(Array));
+    expect(onLayoutDragEnd).toHaveBeenLastCalledWith(true);
+    expect(onLayoutClick).not.toHaveBeenCalled();
+    w.click(at);
+    expect(onLayoutClick).toHaveBeenLastCalledWith(expect.objectContaining({ pointId: 'a' }));
+    w.scene.dispose();
+  });
+
   it('says which part is under the pointer once, and none off the parts', () => {
     const w = workspace(), onHover = vi.fn();
     Object.assign(w.events, { onHover });

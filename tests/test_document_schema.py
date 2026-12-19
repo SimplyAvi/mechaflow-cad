@@ -721,18 +721,19 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
-@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29"])
+@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30"])
 def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
     saved = load("referenced.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-def test_a_2_29_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_2_30() -> None:
-    """2.30 adds only optional fields and a feature kind, so the step from 2.29 changes the number alone."""
+@pytest.mark.parametrize("version", ["2.29", "2.30"])
+def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_the_current_version(version: str) -> None:
+    """2.30 and 2.31 add only optional fields and a feature kind, so each step from 2.29 changes the number alone."""
     saved = load("modeled.mfpart.json")
-    opened = dump_document(read_document({**saved, "schema_version": "2.29"}))
-    assert opened == {**saved, "schema_version": "2.30"}
+    opened = dump_document(read_document({**saved, "schema_version": version}))
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
 @pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
@@ -767,7 +768,7 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_an_earlier_docume
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
 
-    for version in ("2.27", "2.28", "2.29"):
+    for version in ("2.27", "2.28", "2.29", "2.30"):
         earlier = copy.deepcopy(saved)
         earlier["schema_version"] = version
         assert dump_document(read_document(earlier)) == saved

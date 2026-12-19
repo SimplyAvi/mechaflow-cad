@@ -234,6 +234,10 @@
           "$ref": "#/$defs/GraspPoint",
           "default": null
         },
+        "layout": {
+          "$ref": "#/$defs/Layout",
+          "default": null
+        },
         "unusedPins": {
           "default": null,
           "items": {
@@ -3160,6 +3164,256 @@
         "safetyFactor"
       ],
       "title": "InstanceDemand",
+      "type": "object"
+    },
+    "Layout": {
+      "additionalProperties": false,
+      "description": "A machine drawn as joint points, stand-ins and tension cables (2.31).",
+      "properties": {
+        "points": {
+          "items": {
+            "$ref": "#/$defs/LayoutPoint"
+          },
+          "maxItems": 2000,
+          "title": "Points",
+          "type": "array"
+        },
+        "standIns": {
+          "items": {
+            "$ref": "#/$defs/StandIn"
+          },
+          "maxItems": 2000,
+          "title": "Standins",
+          "type": "array"
+        },
+        "cables": {
+          "items": {
+            "$ref": "#/$defs/LayoutCable"
+          },
+          "maxItems": 500,
+          "title": "Cables",
+          "type": "array"
+        }
+      },
+      "required": [
+        "points",
+        "standIns",
+        "cables"
+      ],
+      "title": "Layout",
+      "type": "object"
+    },
+    "LayoutBox": {
+      "additionalProperties": false,
+      "description": "An envelope standing centred on a point.",
+      "properties": {
+        "kind": {
+          "const": "box",
+          "title": "Kind",
+          "type": "string"
+        },
+        "atId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Atid",
+          "type": "string"
+        },
+        "sizeMm": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Sizemm",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "atId",
+        "sizeMm"
+      ],
+      "title": "LayoutBox",
+      "type": "object"
+    },
+    "LayoutCable": {
+      "additionalProperties": false,
+      "description": "A tensioned cable from its first point, over the pulleys between, to its last.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "via": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 2,
+          "title": "Via",
+          "type": "array"
+        },
+        "tensionN": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Tensionn",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "via",
+        "tensionN"
+      ],
+      "title": "LayoutCable",
+      "type": "object"
+    },
+    "LayoutJoint": {
+      "additionalProperties": false,
+      "description": "What meets at a layout point moves about, or along, this unit axis.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "turns",
+            "slides"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "axis": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Axis",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "axis"
+      ],
+      "title": "LayoutJoint",
+      "type": "object"
+    },
+    "LayoutLink": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "link",
+          "title": "Kind",
+          "type": "string"
+        },
+        "from": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "To",
+          "type": "string"
+        },
+        "widthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Widthmm",
+          "type": "number"
+        },
+        "thicknessMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Thicknessmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to",
+        "widthMm",
+        "thicknessMm"
+      ],
+      "title": "LayoutLink",
+      "type": "object"
+    },
+    "LayoutPoint": {
+      "additionalProperties": false,
+      "description": "A point of the layout, in assembly coordinates.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "atMm": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Atmm",
+          "type": "array"
+        },
+        "fixed": {
+          "default": null,
+          "title": "Fixed",
+          "type": "boolean"
+        },
+        "joint": {
+          "$ref": "#/$defs/LayoutJoint",
+          "default": null
+        },
+        "on": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "On",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "atMm"
+      ],
+      "title": "LayoutPoint",
       "type": "object"
     },
     "LibrarySource": {
@@ -6390,6 +6644,66 @@
       "title": "StackSection",
       "type": "object"
     },
+    "StandIn": {
+      "additionalProperties": false,
+      "description": "A named part of the plan, drawn before it is designed.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "shape": {
+          "discriminator": {
+            "mapping": {
+              "box": "#/$defs/LayoutBox",
+              "link": "#/$defs/LayoutLink"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/LayoutLink"
+            },
+            {
+              "$ref": "#/$defs/LayoutBox"
+            }
+          ],
+          "title": "Shape"
+        },
+        "massKg": {
+          "default": null,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Masskg",
+          "type": "number"
+        },
+        "partId": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Partid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "shape"
+      ],
+      "title": "StandIn",
+      "type": "object"
+    },
     "Study": {
       "additionalProperties": false,
       "description": "One analysis of one part. Vectors are in the coordinates of the document that holds\nthe study: the part's own, or the assembly's at its saved pose.",
@@ -6936,7 +7250,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.30",
+      "const": "2.31",
       "title": "Schema Version",
       "type": "string"
     },

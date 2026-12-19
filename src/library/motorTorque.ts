@@ -125,7 +125,7 @@ export const seconds = (need: StatedNeed | undefined): number | null => {
 /** How a joint is allowed to swing: the span of its move, the cycle it is made in and the angular acceleration that implies.
  * One move takes half of the cycle, speeding up for half of it and slowing down for the rest, so `α = 16 × span / cycle²`.
  * The span is the drive's angle range, else the joint's limits, else a quarter turn; the cycle is the stated one, else 5 s. */
-export function swingOf(mate: Mate, needs: ReadonlyMap<string, StatedNeed>) {
+export function swingOf(mate: Pick<Mate, 'drive' | 'limits'>, needs: ReadonlyMap<string, StatedNeed>) {
   const range = mate.drive?.rotationRad ?? null, limits = mate.limits?.rotationRad ?? null;
   const [spanRad, span] = range ? [Math.abs(range[1] - range[0]), 'drive' as const]
     : limits ? [Math.abs(limits[1] - limits[0]), 'limits' as const] : [ASSUMED_SPAN_RAD, 'assumed' as const];

@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { referenceProblem } from '../library/standards';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
 import { assertShape } from './documentSchema';
@@ -271,6 +271,26 @@ function wiring(doc: AssemblyDocument, placed: Map<string, PartDocument>): void 
     if (route.via?.some(point => !placed.has(point.instanceId))) fail('Cable route passes a missing instance.');
   }
 }
+function layout({ points, standIns, cables }: Layout): void {
+  const pointIds = unique(points);
+  unique(standIns);
+  unique(cables);
+  const links = new Set<string>(), ends = new Set<string>();
+  for (const { id, shape } of standIns) {
+    if (shape.kind === 'link') {
+      if (shape.from === shape.to || !pointIds.has(shape.from) || !pointIds.has(shape.to)) fail('A link joins two different points of the layout.');
+      links.add(id);
+      ends.add(shape.from).add(shape.to);
+    } else if (!pointIds.has(shape.atId)) fail('An envelope stands on a point of the layout.');
+  }
+  for (const point of points) {
+    if (point.on !== undefined && (!links.has(point.on) || ends.has(point.id))) fail('A point rides a link it is not an end of.');
+    if (point.joint && Math.abs(Math.hypot(...point.joint.axis) - 1) > 1e-6) fail('A joint axis is a unit vector.');
+  }
+  for (const cable of cables) {
+    if (cable.via.some((id, i) => !pointIds.has(id) || id === cable.via[i - 1])) fail('A cable runs between different points of the layout.');
+  }
+}
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
   doc.managedDependencies?.forEach(validateManagedReference);
@@ -330,6 +350,7 @@ function assembly(doc: AssemblyDocument): void {
     if (leader!.coupling) fail('The mate a slider follows is not itself a follower.');
   }
   if (doc.graspPoint && !placed.has(doc.graspPoint.instanceId)) fail('The grasp point is on a component of this assembly.');
+  if (doc.layout) layout(doc.layout);
   wiring(doc, placed);
   unique(doc.nodes);
   const subassemblies = new Set<string>();

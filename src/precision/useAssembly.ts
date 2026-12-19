@@ -449,6 +449,10 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         join(current.base, current.snap.pair, at);
       });
     },
+    /** Show a change being made, such as a layout point being dragged, without recording it; null shows the document again. */
+    showChange(next: AssemblyDocument | null) {
+      setPending(next && assembly ? { base: assembly, next, label: '' } : null);
+    },
     /** The joint to draw for a selected mate, or for the one a selected component would drag. */
     marker(selection: { kind: string; id: string } | null): DragJoint | null {
       const current = preview?.next ?? posed ?? assembly;

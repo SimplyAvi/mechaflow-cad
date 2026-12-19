@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.30';
+export const DOCUMENT_SCHEMA_VERSION = '2.31';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -532,6 +532,32 @@ export interface ReferenceLink {
 export interface Assumption { id: string; label: string; value: number; unit: string | null; reason: string }
 /** Where a gripper holds what it picks up, in one instance's part coordinates, so it moves with it. */
 export interface GraspPoint { instanceId: string; atMm: Vec3; basis: 'between-jaws' | 'entered' }
+/** What meets at a layout point moves about, or along, this unit axis. */
+export interface LayoutJoint { kind: 'turns' | 'slides'; axis: Vec3 }
+/** A point of the layout, in assembly coordinates and millimetres. */
+export interface LayoutPoint {
+  id: string; name: string; atMm: Vec3;
+  /** Held by the ground or the machine's frame. */
+  fixed?: boolean;
+  joint?: LayoutJoint;
+  /** The link this point rides on, such as a cable anchor part way along it. */
+  on?: string;
+}
+/** A link between two points, or an envelope standing centred on one. */
+export type LayoutShape =
+  | { kind: 'link'; from: string; to: string; widthMm: number; thicknessMm: number }
+  | { kind: 'box'; atId: string; sizeMm: Vec3 };
+/** A named part of the plan, drawn before it is designed. */
+export interface StandIn {
+  id: string; name: string; shape: LayoutShape;
+  /** What the user says it weighs. Without one a link is estimated and a box is left out. */
+  massKg?: number;
+  /** The part designed for it, once one has been started. */
+  partId?: string;
+}
+/** A tensioned cable from its first point, over the pulleys between, to its last. */
+export interface LayoutCable { id: string; name: string; via: string[]; tensionN: number }
+export interface Layout { points: LayoutPoint[]; standIns: StandIn[]; cables: LayoutCable[] }
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
@@ -548,6 +574,8 @@ export interface AssemblyDocument extends DocumentBase {
   proposals: Proposal<AssemblyChange>[];
   studies?: Study[];
   decisions?: Decision[];
+  /** The machine drawn as joint points, stand-ins and tension cables (2.31). */
+  layout?: Layout;
   /** Where the gripper holds a part: what the motor check reads the payload lever from. */
   graspPoint?: GraspPoint;
 }

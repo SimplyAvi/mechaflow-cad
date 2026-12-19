@@ -20,7 +20,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPicking = spies.setPicking;
   setPoses() {}
   setJoint() {}
-  setMatePicking() {} setPlacing() {} aimClient() { return null; }
+  setMatePicking() {} setPlacing() {} setLayout() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
@@ -198,7 +198,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     command('New assembly');
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);
     expect(groups()).toEqual({
-      Components: ['Insert component', 'Standard parts', 'Open part', 'Remove'], Position: ['Mate', 'Anchor'],
+      Layout: ['Layout', 'Link', 'Envelope', 'Cable'], Components: ['Insert component', 'Standard parts', 'Open part', 'Remove'], Position: ['Mate', 'Anchor'],
       Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));

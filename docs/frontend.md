@@ -61,7 +61,7 @@ A slim bar under the header holds the commands of the whole document, and the ri
 | --- | --- | --- |
 | Features | parts | Add material, Remove material, Pattern, Edges, Reference |
 | Sketch | parts | Sketch, Draw, and Constrain while sketching |
-| Assembly | assemblies | Components, Position, Fasteners, Explode & motion, Electrical |
+| Assembly | assemblies | Layout, Components, Position, Fasteners, Explode & motion, Electrical |
 | Analyze | parts and assemblies | Studies, Check, Rationale |
 
 Every command has an icon and one of three sizes: the main command of a group is large, with its label under the icon; the rest sit two high with the label beside it; the drawing tools and sketch relations, and Open, Save, Download, Undo and Redo on the command bar and Fit, Tree and References on the view bar, are icons alone, named in their tooltip and accessible name. **Show labels on all tools**, under Help, puts the words back on those too, for whoever reads rather than knows the shapes; it is kept with the browser or desktop profile. On a narrow screen, which has no tooltips, every command shows its label and the bar and ribbon scroll sideways in one row, ribbon first. The icons are [Lucide](https://lucide.dev) (ISC, [notice](../public/licenses/lucide.txt)); the few CAD actions Lucide lacks are drawn on the same grid and stroke in `cadIcons.ts`. Icons of commands that draw, constrain, or make or change solid geometry are blue, the others graphite.

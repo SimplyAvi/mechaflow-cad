@@ -1,0 +1,124 @@
+// The layout in the workspace, worked from the panel, which is the keyboard path for the view. The
+// scene is mocked; dragging in the view is tested with the real controller and in the browser.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryProject } from '../test/memoryDirectory';
+import PrecisionWorkspace from '../precision/PrecisionWorkspace';
+
+const camera = vi.hoisted(() => ({ setView: vi.fn() }));
+vi.mock('../precision/SceneController', () => ({ SceneController: class {
+  setView = camera.setView;
+  constructor() { return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
+} }));
+
+const panel = () => screen.getByRole('complementary', { name: 'Layout' });
+const press = (name: string | RegExp, scope: HTMLElement = panel()) => fireEvent.click(within(scope).getByRole('button', { name }));
+const joints = () => within(within(panel()).getByRole('region', { name: 'Joints' })).getAllByRole('listitem').map(item => item.textContent);
+const type = (label: string | RegExp, value: string) => {
+  const field = within(panel()).getByRole('textbox', { name: label });
+  fireEvent.change(field, { target: { value } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+};
+const undo = () => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name: 'Undo' }));
+
+const layOut = async () => {
+  const memory = memoryProject();
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible());
+  press('Lay out a machine', screen.getByRole('main'));
+  await screen.findByRole('complementary', { name: 'Layout' });
+};
+
+describe('the layout panel', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it('draws links, gives each joint its torque and follows a new length', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    expect(joints()).toHaveLength(2);
+    const figure = () => joints()[0]!;
+    const before = figure();
+    expect(before).toMatch(/Joint 1.*N·m.*No motor/);
+    type('Length (mm)', '600');
+    expect(figure()).not.toBe(before);
+    undo();
+    await waitFor(() => expect(figure()).toBe(before));
+  });
+
+  it('reshapes, rejoints, reorders and deletes anything it drew', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    press('Move Link 2 up');
+    const names = () => within(within(panel()).getByRole('region', { name: 'Stand-ins' })).getAllByRole('listitem').map(item => item.textContent);
+    expect(names()[0]).toMatch(/^Link 2/);
+    // A joint made rigid is no longer a joint; turning again, it is back.
+    press(/^Joint 2/);
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Joint' }), { target: { value: 'rigid' } });
+    expect(joints()).toHaveLength(1);
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Joint' }), { target: { value: 'turns-Z' } });
+    expect(joints()).toHaveLength(2);
+    press(/^Link 2/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    press('Delete Link 2');
+    expect(names()).toHaveLength(1);
+    press('Close layout');
+    expect(screen.queryByRole('complementary', { name: 'Layout' })).not.toBeInTheDocument();
+  });
+
+  it('keeps one selection, so Delete takes what was picked last', async () => {
+    await layOut();
+    press('Add a first link');
+    press('Turn into part');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Open documents' })).getByRole('button', { name: /^Assembly 1/ }));
+    await screen.findByRole('complementary', { name: 'Layout' });
+    const standIns = () => within(panel()).getByRole('region', { name: 'Stand-ins' });
+    const component = () => within(screen.getByRole('navigation', { name: 'Feature tree' })).getByRole('button', { name: /^Link 1/ });
+    press(/^Link 1/, standIns());
+    fireEvent.click(component());
+    expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(screen.queryByRole('navigation', { name: 'Feature tree' })?.textContent ?? '').not.toContain('Link 1');
+    // The stand-in stays: it was the part that was deleted.
+    expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toBeVisible();
+  });
+
+  it('mounts a suggested motor on a joint and judges it', async () => {
+    await layOut();
+    press('Add a first link');
+    type('Mass (kg)', '0.5');
+    press(/^Joint 1/);
+    const mount = within(panel()).getAllByRole('button', { name: /^Mount .* on Joint 1$/ })[0]!;
+    camera.setView.mockClear();
+    fireEvent.click(mount);
+    // The suggestion is mounted with the reduction it was suggested at, so it holds.
+    await waitFor(() => expect(joints()[0]).toMatch(/Motor holds/));
+    // The first solid on a drawn layout leaves the camera where the user has it.
+    expect(camera.setView).not.toHaveBeenCalled();
+    const ratio = within(panel()).getByRole('textbox', { name: 'Gear ratio on Joint 1 (:1)' }) as HTMLInputElement;
+    const geared = ratio.value;
+    fireEvent.change(ratio, { target: { value: '1' } });
+    fireEvent.keyDown(ratio, { key: 'Enter' });
+    if (geared !== '1') expect(joints()[0]).toMatch(/Motor short/);
+  });
+
+  it('turns a link into a part that keeps the link’s length', async () => {
+    await layOut();
+    press('Add a first link');
+    press('Turn into part');
+    const tabs = screen.getByRole('navigation', { name: 'Open documents' });
+    await waitFor(() => expect(tabs).toHaveTextContent('Link 1'));
+    fireEvent.click(within(tabs).getByRole('button', { name: /^Assembly 1/ }));
+    await screen.findByRole('complementary', { name: 'Layout' });
+    press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    type('Length (mm)', '300');
+    expect(within(panel()).getByRole('button', { name: 'Open part' })).toBeVisible();
+  });
+});

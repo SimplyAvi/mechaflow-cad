@@ -1,0 +1,251 @@
+/* Working on a layout: which tool is in hand, what is selected, a point being dragged, and what the
+ * view draws of it. Changes to the drawing are ordinary Undo steps of the assembly. */
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import type { StatedNeed } from '../checks/types';
+import { insertItem } from '../library/part';
+import type { LibraryView } from '../library/view';
+import { type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
+import { removeInstance } from '../precision/mates';
+import type { Vec3 } from '../precision/model';
+import type { Rebuilt } from '../precision/partSolid';
+import type { Documents } from '../precision/useDocuments';
+import type { Units } from '../units/units';
+import { addBox, addCable, addLink, movePoint, removeCable, removePoint, removeStandIn, type End } from './edit';
+import { boxFrame, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf } from './geometry';
+import { jointLoads, motorAt, type JointLoad } from './loads';
+import type { LayoutView, LayoutViewLabel } from './LayoutScene';
+import { mountOn } from './mounts';
+import { followParts, turnIntoPart } from './parts';
+
+export type LayoutTool = 'select' | 'link' | 'box' | 'cable';
+export const toolHints: Record<LayoutTool, string> = {
+  select: 'Drag a point to reshape. Drag a motor from Standard parts onto a joint to mount it.',
+  link: 'Click where a link starts and where it ends. Keep clicking to carry the chain on. Esc ends it.',
+  box: 'Click a point, or an empty spot, to stand an envelope there.',
+  cable: 'Click the points the cable runs through, in order. Enter finishes it, Esc drops it.',
+};
+
+interface Host {
+  documents: Documents;
+  /** The assembly on screen, with any change being previewed. */
+  shown: AssemblyDocument | undefined;
+  preview: (next: AssemblyDocument | null) => void;
+  attempt: (step: () => void) => void;
+  needs: ReadonlyMap<string, StatedNeed>;
+  rebuilt: Rebuilt;
+  library: LibraryView;
+  safetyFactor: number;
+  units: Units;
+  /** The Layout panel is open, so the drawing can be worked on. */
+  open: boolean;
+  /** Something of the layout was picked, so whatever else is selected lets go: there is one selection. */
+  onSelect: () => void;
+}
+
+/** A torque as a label says it. */
+export const torqueLabel = (units: Units, nm: number): string =>
+  nm > 0 && nm < 0.01 ? `under ${units.fixed('torque', 0.01, { digits: 2 })}` : units.fixed('torque', nm, { digits: 3 });
+export const jointFigure = (load: JointLoad, units: Units): string =>
+  load.need ? torqueLabel(units, load.need.totalNm) : load.forceN !== null ? units.fixed('force', load.forceN, { digits: 3 }) : 'not worked out';
+
+export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, library, safetyFactor, units, open, onSelect }: Host) {
+  const document = documents.active?.file.document;
+  const assembly = document?.kind === 'assembly' ? document : undefined;
+  const id = assembly?.id ?? null;
+  const [tool, setTool] = useState<LayoutTool>('select');
+  /** The point the link being drawn goes on from, or a new one not yet drawn. */
+  const [from, setFrom] = useState<End | null>(null);
+  const [via, setVia] = useState<string[]>([]);
+  const [selected, setSelection] = useState<string | null>(null);
+  const setSelected = (next: string | null) => {
+    setSelection(next);
+    if (next) onSelect();
+  };
+  const [hover, setHover] = useState<{ pointId: string | null; atMm: Vec3 } | null>(null);
+  const [hidden, setHidden] = useState(false);
+  // What is half drawn belongs to the document it was drawn in, and to the open panel.
+  const [owner, setOwner] = useState(id);
+  if (owner !== id || (!open && tool !== 'select')) {
+    setOwner(id);
+    setTool('select');
+    setFrom(null);
+    setVia([]);
+    setHover(null);
+    if (owner !== id) setSelection(null);
+  }
+
+  const layout = shown ? layoutOf(shown) : null;
+  const drawn = Boolean(shown?.layout);
+  const loads = useMemo(() => shown?.layout ? jointLoads(shown, { needs, rebuilt, library, safetyFactor }) : [], [shown, needs, rebuilt, library, safetyFactor]);
+
+  const view = useMemo((): LayoutView | null => {
+    if (!shown || !layout || hidden || (!drawn && !open)) return null;
+    const at = (pointId: string) => pointOf(layout, pointId)!.atMm;
+    const labels: LayoutViewLabel[] = [];
+    for (const item of layout.standIns) {
+      if (isLink(item)) {
+        const middle = positionOf(layout, item.shape.from).add(positionOf(layout, item.shape.to)).multiplyScalar(0.5);
+        labels.push({ id: item.id, at: middle.toArray() as unknown as Vec3, text: `${item.name} · ${units.text('length', Math.round(linkLengthMm(layout, item) * 10) / 10)}`, tone: 'name', along: [at(item.shape.from), at(item.shape.to)] });
+      } else if (isBox(item)) {
+        const middle = boxFrame(layout, item).elements;
+        labels.push({ id: item.id, at: [middle[12]!, middle[13]!, middle[14]! + item.shape.sizeMm[2] / 2], text: item.name, tone: 'name', above: true });
+      }
+    }
+    for (const load of loads) {
+      const point = pointOf(layout, load.pointId);
+      if (!point) continue;
+      labels.push({
+        id: load.pointId, at: point.atMm, text: load.why ? `${load.name}: not worked out` : `${load.name} · ${jointFigure(load, units)}`,
+        tone: load.verdict ? load.verdict.passes ? 'pass' : 'fail' : 'name',
+      });
+    }
+    // The shape the pointer is about to draw.
+    const start = tool === 'link' && from ? 'pointId' in from ? pointOf(layout, from.pointId)?.atMm : from.atMm : undefined;
+    const run = tool === 'cable' ? via.flatMap(pointId => pointOf(layout, pointId) ? [at(pointId)] : []) : [];
+    const rubber = start ? [start, hover?.atMm ?? start] : run.length ? [...run, ...hover ? [hover.atMm] : []] : null;
+    return {
+      points: [
+        ...layout.points.map(point => ({ id: point.id, at: point.atMm, axis: point.joint?.axis ?? null, slides: point.joint?.kind === 'slides', fixed: Boolean(point.fixed) })),
+        // The first end of a link, before the link is there to show it.
+        ...tool === 'link' && from && !('pointId' in from) ? [{ id: 'drawing', at: from.atMm, axis: null, slides: false, fixed: false }] : [],
+      ],
+      links: layout.standIns.filter(isLink).map(item => ({ id: item.id, from: at(item.shape.from), to: at(item.shape.to) })),
+      boxes: layout.standIns.filter(isBox).map(item => ({ id: item.id, center: at(item.shape.atId), size: item.shape.sizeMm })),
+      cables: layout.cables.map(cable => ({ id: cable.id, via: cable.via.map(at) })),
+      labels, selected, preview: rubber,
+    };
+  }, [shown, layout, hidden, drawn, open, loads, units, tool, from, via, hover, selected]);
+
+  const change = (make: (current: AssemblyDocument) => AssemblyDocument, label: string, message: string) => attempt(() => {
+    if (assembly) documents.apply(make(assembly), label, message);
+  });
+  const stopDrawing = () => { setFrom(null); setVia([]); setHover(null); };
+  const chooseTool = (next: LayoutTool) => {
+    stopDrawing();
+    setTool(next);
+    setHidden(false);
+  };
+
+  const finishCable = (points = via) => {
+    if (points.length < 2) return;
+    change(current => {
+      const made = addCable(current, points);
+      setSelected(made.cableId);
+      return made.assembly;
+    }, 'Add cable', 'Added a cable. Set its tension in the Layout panel.');
+    stopDrawing();
+  };
+
+  const click = (hit: { pointId: string | null; lineId: string | null; atMm: Vec3 }) => {
+    const pointId = hit.pointId === 'drawing' ? null : hit.pointId;
+    if (tool === 'link') {
+      const end: End = pointId ? { pointId } : { atMm: hit.atMm };
+      if (!from) { setFrom(end); return; }
+      if (hit.pointId === 'drawing' || ('pointId' in from && from.pointId === pointId)) { stopDrawing(); return; }
+      change(current => {
+        const made = addLink(current, from, end);
+        setSelected(made.standInId);
+        setFrom({ pointId: made.toId });
+        return made.assembly;
+      }, 'Draw link', 'Drew a link.');
+    } else if (tool === 'box') {
+      change(current => {
+        const made = addBox(current, pointId ? { pointId } : { atMm: hit.atMm });
+        setSelected(made.standInId);
+        return made.assembly;
+      }, 'Add envelope', 'Added an envelope. Set its size in the Layout panel.');
+      setTool('select');
+    } else if (tool === 'cable') {
+      if (!pointId) return;
+      // Clicking the last point again ends the cable there.
+      if (pointId === via.at(-1)) finishCable();
+      else setVia([...via, pointId]);
+    } else setSelected(pointId ?? hit.lineId);
+  };
+
+  const drag = (pointId: string, atMm: Vec3) => {
+    if (!assembly) return;
+    setSelected(pointId);
+    try {
+      preview(movePoint(assembly, pointId, atMm));
+    } catch {
+      // A position the drawing cannot take leaves the last one showing.
+    }
+  };
+  const dragEnd = (commit: boolean) => {
+    if (commit && shown && assembly && shown !== assembly) documents.apply(shown, 'Move point', `Moved ${pointOf(layoutOf(shown), selected ?? '')?.name ?? 'a point'}.`);
+    preview(null);
+  };
+
+  /** Take out whatever is selected. */
+  const remove = () => {
+    if (!layout || !selected) return;
+    if (pointOf(layout, selected)) change(current => removePoint(current, selected), 'Delete point', 'Deleted the point and what hung on it.');
+    else if (standInOf(layout, selected)) change(current => removeStandIn(current, selected), 'Delete stand-in', `Deleted ${standInOf(layout, selected)!.name}.`);
+    else change(current => removeCable(current, selected), 'Delete cable', 'Deleted the cable.');
+    setSelected(null);
+  };
+
+  /** Mount a library motor on a joint, in place of the one there. */
+  const mountMotor = (pointId: string, itemId: string, name: string, gearRatio = 1) => change(current => {
+    const old = motorAt(current, pointId, library);
+    const cleared = old ? removeInstance(current, old.instance.id) : current;
+    const added = insertItem(cleared, itemId);
+    const instance = added.instances.at(-1)!;
+    return mountOn(added, instance.id, pointId, true, gearRatio);
+  }, 'Mount motor', `Mounted ${name}${gearRatio > 1 ? ` with a ${gearRatio}:1 reduction` : ''}.`);
+
+  const turnInto = (standInId: string) => attempt(() => {
+    if (!assembly) return;
+    const made = turnIntoPart(assembly, standInId);
+    documents.spawn(made.assembly, 'Turn into part', `${made.part.name} is a part now, started from its outline. Switch back to the assembly to keep laying out.`, made.part);
+  });
+
+  /* Parts made from stand-ins follow their links, and where they are placed follows them. */
+  const latest = useEffectEvent((partId: string): PartDocument | null => {
+    const open_ = documents.tabs.find(tab => tab.file.document.id === partId)?.file.document
+      ?? documents.savedDocuments.find(item => item.file.document.id === partId)?.file.document;
+    return open_?.kind === 'part' ? open_ : null;
+  });
+  const followNow = useEffectEvent(() => {
+    if (!assembly?.layout?.standIns.some(item => item.partId)) return;
+    const followed = followParts(assembly, latest);
+    const changes: CadDocument[] = [...followed.parts, ...followed.assembly === assembly ? [] : [followed.assembly]];
+    if (changes.length) documents.sync(changes);
+  });
+  useEffect(() => {
+    try { followNow(); } catch { /* A part that cannot be followed keeps the copy it is placed as. */ }
+  }, [assembly]);
+
+  return {
+    layout, loads, view, tool, selected, hidden, from, via,
+    drawing: tool !== 'select',
+    /** The point a new one takes its depth from. */
+    through: ((): Vec3 | null => {
+      if (!layout) return null;
+      const last = from ? 'pointId' in from ? pointOf(layout, from.pointId)?.atMm : from.atMm : via.length ? pointOf(layout, via.at(-1)!)?.atMm : undefined;
+      return last ?? layout.points[0]?.atMm ?? null;
+    })(),
+    chooseTool,
+    select: setSelected,
+    setHidden,
+    change,
+    click,
+    hover: setHover,
+    drag,
+    dragEnd,
+    finishCable,
+    remove,
+    mountMotor,
+    turnInto,
+    /** Escape ends what is being drawn, then puts the tool down, then clears the selection. Returns whether it did anything. */
+    escape(): boolean {
+      if (from || via.length) stopDrawing();
+      else if (tool !== 'select') chooseTool('select');
+      else if (selected) setSelected(null);
+      else return false;
+      return true;
+    },
+  };
+}
+export type LayoutSession = ReturnType<typeof useLayout>;

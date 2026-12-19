@@ -1,7 +1,7 @@
 import {
   AmbientLight, Box3, Matrix4, Plane, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
   GridHelper, Group, HemisphereLight, Line, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial, SphereGeometry,
+  OrthographicCamera, PCFShadowMap, PlaneGeometry, Quaternion, Raycaster, Scene, ShadowMaterial, SphereGeometry,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -19,6 +19,8 @@ import { centerOfMassMarker, connectorMarker, freedomMarker, graspPointMarker, j
 import type { LinkEnd, RelationView } from './relations';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
+import { LayoutLayer, type LayoutView, type LayoutViewPoint } from '../layout/LayoutScene';
+import { alongAxis } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
 import { aimAt, type Aim, type Turn } from './placement';
 import { ProjectedDimensions, type DimensionContent } from './ProjectedDimensions';
@@ -56,6 +58,16 @@ interface InHand {
   snap: Candidate | null;
   /** The pointer put it where it is, so turning it may meet it against what is under the pointer again. */
   aimed: boolean;
+  /** How it stands on a joint of the layout: by its shaft, along the joint's axis, or by its middle. */
+  mounts?: 'shaft' | 'middle';
+}
+/** What the pointer does with the layout: take hold of it, or draw on it. */
+export interface LayoutMode {
+  /** Points can be dragged and things picked. Without it the layout is only looked at. */
+  editable: boolean;
+  drawing: boolean;
+  /** The point a drawn shape would go on from, whose depth a new point takes. */
+  through: Vec3 | null;
 }
 
 /** What marks a face, hole or edge while mating: about to mate, under the pointer, or already chosen. */
@@ -163,6 +175,13 @@ export interface SceneEvents {
   onPlaceAim?: (aim: Aim) => void;
   /** The view was clicked with a part in hand. */
   onPlaceDrop?: (aim: Aim) => void;
+  /** The layout was clicked: on a point, on a line, or, while drawing, anywhere. */
+  onLayoutClick?: (hit: { pointId: string | null; lineId: string | null; atMm: Vec3 }) => void;
+  /** Where the pointer is while drawing on the layout, or null off the view. */
+  onLayoutHover?: (hit: { pointId: string | null; atMm: Vec3 } | null) => void;
+  /** A layout point being dragged, and then let go; `commit` is false when the drag was abandoned. */
+  onLayoutDrag?: (pointId: string, atMm: Vec3) => void;
+  onLayoutDragEnd?: (commit: boolean) => void;
 }
 
 /** A cosmetic thread: a fine helix on its hole or shaft, and a dashed circle where it starts. */
@@ -203,8 +222,11 @@ export class SceneController {
   private topology = new TopologyScene();
   private picking: 'face' | 'edge' | null = null;
   private pointerStart: { x: number; y: number } | null = null;
+  private layout: LayoutLayer;
+  private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
   private drag: ({ id: string; start: Point; active: boolean } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
+    | { kind: 'layout'; through: Vector3 }
   )) | null = null;
   /** Faces, holes and edges of each displayed solid, found when first needed. */
   private targets = new WeakMap<BufferGeometry, LocalTarget[]>();
@@ -310,6 +332,8 @@ export class SceneController {
     this.labels = new LabelLayer(canvas, id => this.events.onLabel?.(id));
     this.glyphs = new MotionGlyphLayer(canvas);
     this.markLayer = new StudyMarkLayer(canvas.parentElement!);
+    this.layout = new LayoutLayer(canvas);
+    this.scene.add(this.layout.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -333,6 +357,7 @@ export class SceneController {
     this.height = height;
     this.renderer.setSize(width, height, false);
     this.topology.setResolution(width, height);
+    this.layout.resize(width, height);
     for (const mark of this.mateMarks) if (mark instanceof Line2) mark.material.resolution.set(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     this.wiring?.traverse(object => { if (object instanceof Line2) object.material.resolution.set(width, height); });
@@ -370,10 +395,12 @@ export class SceneController {
     this.overlay?.peak.scale.setScalar(millimetresPerPixel * 6);
     this.markLayer.update(this.camera, millimetresPerPixel, this.width, this.height);
     for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
+    this.layout.scale(millimetresPerPixel);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
     this.revolve.update(this.camera, this.width, this.height);
-    this.glyphs.update(this.centerOnScreen);
+    // The motion chips go down first, off the layout's points, and the layout's names keep out from under them.
+    this.layout.place(this.camera, this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera)));
     this.reportGrabPoint();
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
@@ -748,6 +775,32 @@ export class SceneController {
   }
 
   /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones. */
+  setLayout(view: LayoutView | null, mode: LayoutMode): void {
+    this.layoutMode = mode;
+    this.layout.set(view);
+    if (!this.drag) this.canvas.style.cursor = this.idleCursor();
+    this.invalidate();
+  }
+
+  /** Where a canvas position is on the plane through `through` that faces the viewer most, to the nearest 5 mm. */
+  private layoutSpot(point: Point, through: Vector3): Vec3 {
+    const forward = this.camera.getWorldDirection(new Vector3());
+    const [x, y, z] = forward.toArray().map(Math.abs) as [number, number, number];
+    const normal = y >= x - 1e-6 && y >= z - 1e-6 ? new Vector3(0, 1, 0) : z >= x ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
+    const ray = this.ray(point);
+    ray.ray.origin.addScaledVector(ray.ray.direction, -1e5);
+    const met = ray.ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(normal, through), new Vector3()) ?? through.clone();
+    const at = met.toArray().map((value, i) => normal.getComponent(i) ? through.getComponent(i) : Math.round(value / 5) * 5 || 0);
+    return at as unknown as Vec3;
+  }
+
+  private layoutHit(point: Point): { pointId: string | null; lineId: string | null; atMm: Vec3 } {
+    const on = this.layout.pointAt(point, this.camera);
+    if (on) return { pointId: on.id, lineId: null, atMm: on.at };
+    const through = this.layoutMode.through ? new Vector3(...this.layoutMode.through) : new Vector3();
+    return { pointId: null, lineId: this.layout.lineAt(point, this.camera), atMm: this.layoutSpot(point, through) };
+  }
+
   setPicking(picking: 'face' | 'edge' | null, highlight: Highlight): void {
     this.picking = picking;
     const built = this.parts.filter(item => !item.proposed);
@@ -888,7 +941,7 @@ export class SceneController {
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds);
+    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
       const covered = this.covered();
@@ -904,12 +957,24 @@ export class SceneController {
     this.invalidate();
   }
 
+  /** Show an area `heightMm` tall centred on a point, keeping the viewing direction: the room to
+   * draw a machine in, before there is anything to fit. */
+  showArea(center: Vec3, heightMm: number): void {
+    const shift = new Vector3(...center).sub(this.controls.target);
+    this.controls.target.add(shift);
+    this.camera.position.add(shift);
+    this.camera.zoom = (this.camera.top - this.camera.bottom) / heightMm;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.invalidate();
+  }
+
   /** Fit only if part of the model is off screen or behind the inspector. */
   reveal(): void {
     this.solids.updateMatrixWorld(true);
     const bounds = new Box3();
     this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
-    bounds.union(this.revolve.bounds);
+    bounds.union(this.revolve.bounds).union(this.layout.bounds);
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
     const covered = this.covered();
@@ -966,7 +1031,19 @@ export class SceneController {
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     // An exploded view is a presentation, so its parts are not where the joints are.
     if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing) return;
-    const start = this.local(event), id = this.hitAt(start);
+    const start = this.local(event);
+    // A point is taken hold of with any tool: a drag moves it, and a press that does not move is still a click.
+    const held = this.layoutMode.editable ? this.layout.pointAt(start, this.camera) : null;
+    // The first end of a link not drawn yet is not a point of the layout.
+    if (held && held.id !== 'drawing') {
+      this.drag = { kind: 'layout', id: held.id, start, active: false, through: new Vector3(...held.at) };
+      this.controls.enabled = false;
+      this.canvas.setPointerCapture?.(event.pointerId);
+      window.addEventListener('keydown', this.abandonKey, true);
+      return;
+    }
+    if (this.layoutMode.editable && this.layoutMode.drawing) return;
+    const id = this.hitAt(start);
     const found = id ? this.events.onDragStart?.(id) : null;
     if (!id || !found) return;
     this.drag = 'free' in found
@@ -1104,6 +1181,12 @@ export class SceneController {
     const mesh = this.placing && this.meshOf(this.placing.id);
     if (!mesh) return null;
     this.solids.updateMatrixWorld(true);
+    const joint = snap && this.placing!.mounts ? this.layout.pointAt(point, this.camera, true) : null;
+    if (joint) {
+      const aim = this.mountAim(mesh, joint);
+      this.events.onPlaceAim?.(aim);
+      return aim;
+    }
     const forward = this.camera.getWorldDirection(new Vector3());
     const ray = this.ray(point);
     // Seen near edge-on the floor cannot be pointed at, so the part moves in the plane of the screen.
@@ -1122,6 +1205,20 @@ export class SceneController {
     });
     this.events.onPlaceAim?.(aim);
     return aim;
+  }
+
+  /** The part in hand stood on a layout joint: a motor with its mounting face there and its shaft along
+   * the joint's axis, anything else with its middle there. */
+  private mountAim(mesh: Mesh, joint: LayoutViewPoint): Aim {
+    const shaft = this.placing!.mounts === 'shaft';
+    const stood = shaft ? new Quaternion().setFromRotationMatrix(alongAxis([...joint.axis!] as [number, number, number])) : new Quaternion(...this.placing!.turn);
+    const at = new Vector3(...joint.at);
+    if (!shaft) {
+      mesh.geometry.computeBoundingBox();
+      at.sub(mesh.geometry.boundingBox!.getCenter(new Vector3()).applyQuaternion(stood));
+    }
+    const positionMm = at.toArray().map(value => Math.round(value * 1000) / 1000 || 0) as unknown as Vec3;
+    return { positionMm, snap: null, mount: { pointId: joint.id, turn: [stood.x, stood.y, stood.z, stood.w] } };
   }
 
   /** Mark the target a drag would mate to: both sides in one colour. */
@@ -1205,6 +1302,15 @@ export class SceneController {
       if (event.buttons) { this.events.onProbe?.(null); return; }
       // Holding Alt places without snapping, as it does for a drag.
       if (this.placing) { this.aimPlace(point, !event.altKey); return; }
+      if (this.sketch.mode === 'view' && this.layoutMode.editable) {
+        if (this.layoutMode.drawing) {
+          const { pointId, atMm } = this.layoutHit(point);
+          this.canvas.style.cursor = pointId ? 'pointer' : 'crosshair';
+          this.events.onLayoutHover?.({ pointId, atMm });
+          return;
+        }
+        if (this.layout.pointAt(point, this.camera)) { this.setHovered(null); this.canvas.style.cursor = 'grab'; return; }
+      }
       this.setHovered(this.sketch.mode === 'view' ? this.hitAt(point) : null);
       if (this.matePick) {
         const hover = this.sketch.mode === 'view' ? this.targetUnder(point) : null;
@@ -1240,6 +1346,10 @@ export class SceneController {
     if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
     this.drag.active = true;
     this.canvas.style.cursor = 'grabbing';
+    if (this.drag.kind === 'layout') {
+      this.events.onLayoutDrag?.(this.drag.id, this.layoutSpot(point, this.drag.through));
+      return;
+    }
     // A drag is a test of the relationship, so it shows while the part moves, by touch too.
     this.setHovered(this.drag.id);
     if (this.drag.kind === 'free') {
@@ -1260,6 +1370,7 @@ export class SceneController {
     this.showSnap(null);
     if (drag.active) {
       this.canvas.style.cursor = this.idleCursor();
+      if (drag.kind === 'layout') { this.events.onLayoutDragEnd?.(commit); return true; }
       // Where a carried part was let go is where what it joined is offered.
       if (at && drag.kind === 'free') this.events.onDragEnd?.(commit, at);
       else this.events.onDragEnd?.(commit);
@@ -1277,6 +1388,7 @@ export class SceneController {
 
   private pointerLeave = () => {
     this.setHovered(null);
+    if (this.layoutMode.drawing) this.events.onLayoutHover?.(null);
     this.events.onProbe?.(null);
     // A snap stays marked: the part stays met against it until the pointer comes back.
     this.placeAt = null;
@@ -1298,6 +1410,10 @@ export class SceneController {
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
+    if (this.layoutMode.editable && this.sketch.mode === 'view' && !this.placing && !this.matePick && !this.pinning) {
+      const hit = this.layoutHit(point);
+      if (this.layoutMode.drawing || hit.pointId || hit.lineId) { this.events.onLayoutClick?.(hit); return; }
+    }
     if (this.placing) {
       const aim = this.aimPlace(point, !event.altKey);
       if (aim) this.events.onPlaceDrop?.(aim);
@@ -1470,6 +1586,7 @@ export class SceneController {
     this.revolve.dispose();
     this.glyphs.dispose();
     this.markLayer.dispose();
+    this.layout.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.canvas.removeEventListener('pointerdown', this.grab, true);
