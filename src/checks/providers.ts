@@ -606,13 +606,14 @@ const bolts: CheckProvider = {
  * safety factor. Worked out from the design as it is, so it is never older than the design. */
 const pinJoints: CheckProvider = {
   id: 'pins',
-  run({ document, library, units, rebuilt, safetyFactor, stated }) {
+  run({ document, library, units, rebuilt, builds, safetyFactor, stated }) {
     if (document.kind !== 'assembly') return [];
-    return judgePins(document, { library, units, rebuilt, safetyFactor: safetyFactor.value }).map((result): CheckEntry => ({
+    return judgePins(document, { library, units, rebuilt, builds, safetyFactor: safetyFactor.value }).map((result): CheckEntry => ({
       id: result.id, title: result.title, state: result.state, why: result.why, ...result.caution && { caution: result.caution }, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
       ...result.remedySizes.length && {
         remedies: result.remedySizes.map((diameterMm): Remedy => ({ label: units.prose(`Review: change the pin to Ø${diameterMm} mm`), action: { kind: 'pin-size', jointIds: [result.components[0]], diameterMm } })),
       },
+      ...result.trials && { trials: result.trials },
       needs: result.state === 'not-checked' ? [] : ['safety-factor', ...result.usesPayload && stated.has('payload') ? ['payload' as const] : []],
       components: result.components, source: result.source, show: { kind: 'component', instanceId: result.components[0] },
     }));

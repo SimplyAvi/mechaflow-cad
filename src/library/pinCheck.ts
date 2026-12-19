@@ -6,7 +6,7 @@ import { Euler, Vector3 } from 'three';
 import type { CheckFigure } from '../checks/types';
 import { editDocument } from '../precision/documentFile';
 import { identity, referenceTo, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type PartDocument, type PinGrade, type PinReference, type Proposal } from '../precision/documents';
-import type { Rebuilt } from '../precision/partSolid';
+import { needsKernel, type Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import { listed, shearSentence } from './bolts';
@@ -71,7 +71,9 @@ export function pinSizesAsked(joint: PinJoint): number[] {
   return [...new Set(sizes)].filter(size => pinDiameters(joint.reference.type).includes(size));
 }
 
-export interface PinInput { rebuilt?: Rebuilt; library?: LibraryView; units: Units; safetyFactor: number }
+/** How the kernel's build of a part ended: with the feature that failed, or whole. Null until it has ended. */
+export type Builds = (part: PartDocument) => { failure: string | null } | null;
+export interface PinInput { rebuilt?: Rebuilt; builds?: Builds; library?: LibraryView; units: Units; safetyFactor: number }
 export interface PinResult {
   id: string; title: string;
   state: 'pass' | 'fail' | 'not-checked';
@@ -79,13 +81,38 @@ export interface PinResult {
   figures?: { caption: string; rows: CheckFigure[] };
   source: string;
   components: string[];
-  /** Pin sizes, in mm, whose review would settle it. */
+  /** Pin sizes, in mm, whose review would settle it, and whose holes the parts can be built with. */
   remedySizes: number[];
+  /** The parts a pin size would make, which have to be built to tell whether to offer it. */
+  trials?: PartDocument[];
   usesPayload: boolean;
 }
 
+/** Whether the parts can be built with the holes of a pin of another size. */
+type Tried = { parts: PartDocument[] } & ({ state: 'builds' } | { state: 'building' } | { state: 'refused'; reason: string; unbuildable: boolean });
+function trySize(assembly: AssemblyDocument, jointId: string, diameterMm: number, view: LibraryView, rebuilt: Rebuilt | undefined, builds: Builds): Tried {
+  let resized: Resized;
+  try {
+    resized = resizePins(assembly, [jointId], diameterMm, view, rebuilt);
+  } catch (cause) {
+    return { state: 'refused', reason: cause instanceof Error ? cause.message : String(cause), unbuildable: false, parts: [] };
+  }
+  // Named for what changes in it, so the same trial is the same part each time it is asked for.
+  const parts = [...resized.revised].map(([versionId, { after, holes }]): PartDocument => ({ ...after, versionId: `${versionId}:pin-${diameterMm}:${holes.join()}` }));
+  for (const part of parts) {
+    const made = builds(part);
+    if (!made) return { state: 'building', parts };
+    if (made.failure) return { state: 'refused', reason: `With a Ø${mm(diameterMm)} mm hole, ${part.name} does not build. ${made.failure}`, unbuildable: true, parts };
+  }
+  return { state: 'builds', parts };
+}
+
 /** Every placed pin against the load across it. */
-export function judgePins(assembly: AssemblyDocument, { rebuilt, library = sharedView, units, safetyFactor }: PinInput): PinResult[] {
+export function judgePins(assembly: AssemblyDocument, { rebuilt, builds, library = sharedView, units, safetyFactor }: PinInput): PinResult[] {
+  const built: Builds = builds ?? (part => {
+    const found = rebuilt?.(part);
+    return found ? { failure: found.failure?.message ?? null } : null;
+  });
   const joints = pinJointsOf(assembly, library, rebuilt);
   if (!joints.length) return [];
   let analysis: FastenerAnalysis | undefined, unread = '';
@@ -110,11 +137,22 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
     const planes = `${loading.count} shear ${loading.count === 1 ? 'plane' : 'planes'}`;
     const base = {
       id: `pin:${joint.id}`, title: `${pin.name} (pin joint)`, source: pinShearSource(reference.grade, loading.strengthMpa),
-      components: [joint.id, ...new Set(holes.map(hole => hole.instanceId))], remedySizes: pinSizesAsked(joint), usesPayload: false,
+      components: [joint.id, ...new Set(holes.map(hole => hole.instanceId))], remedySizes: [] as number[], usesPayload: false,
     };
+    // A part that does not build shows no hole where the feature that failed, or a later one, would have made it.
+    const owners = joint.owners.map(owner => ({ name: owner.name, part: resolvePart(assembly, owner.reference) }));
+    const broken = owners.flatMap(({ name, part }) => {
+      const failure = built(part)?.failure;
+      return failure ? [{ name, failure }] : [];
+    })[0];
+    if (broken) {
+      return { ...base, state: 'not-checked', why: units.prose(`${broken.name} does not build, so the pin cannot be judged against its hole. ${broken.failure}`), fix: `Open ${broken.name} and change or remove the feature that fails, or Undo the change that broke it.` };
+    }
     if (joint.missing.length) {
       return { ...base, state: 'not-checked', why: `The hole ${pin.name} goes through in ${joint.missing.join(' and ')} is not there, or is still being built.`, fix: 'If it was removed, put the hole back, or remove this pin and add fasteners again.' };
     }
+    const unbuilt = rebuilt && owners.find(({ part }) => needsKernel(part) && !rebuilt(part)?.solid);
+    if (unbuilt) return { ...base, state: 'not-checked', why: `${unbuilt.name} is still being built, so its hole cannot be read yet.` };
     const misfits = pinMisfits(joint);
     const onHole = pinHoleCheck(joint);
     let shearN = pin.demand?.shearN, from = 'The load is the one stated on the pin.', usesPayload = false;
@@ -145,21 +183,40 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
     const sentence = shearN === undefined
       ? units.prose(`Its load is not known: ${reason.replace(/\.$/, '')}. It takes ${units.text('force', capacity)} across ${planes} at ${loading.strengthMpa ?? pinShearMpa(reference.grade)} MPa.`)
       : `${shearSentence(units, shearN, capacity, factor, planes, 'pin') || `A load of ${units.text('force', shearN)} is too small to shear it.`} ${from}`;
-    // A larger pin of the same kind that would carry it.
-    const bigger = shears && !misfits.length ? pinDiameters(reference.type)
-      .find(size => size > reference.diameterMm && pinShearPerPlaneN({ ...reference, diameterMm: size }, loading.strengthMpa) * loading.count >= shearN! * factor) : undefined;
+    // The sizes to offer: a larger pin of the same kind that would carry it, or else the sizes its holes are. Only one
+    // the parts can be built with is offered.
+    const trials: PartDocument[] = [], remedySizes: number[] = [];
+    let waiting: number | undefined, refused = '';
+    const carries = shears && !misfits.length;
+    const candidates = carries ? pinDiameters(reference.type)
+      .filter(size => size > reference.diameterMm && pinShearPerPlaneN({ ...reference, diameterMm: size }, loading.strengthMpa) * loading.count >= shearN! * factor)
+      : pinSizesAsked(joint);
+    for (const size of candidates) {
+      const tried = trySize(assembly, joint.id, size, library, rebuilt, built);
+      trials.push(...tried.parts);
+      if (tried.state === 'builds') remedySizes.push(size);
+      else if (tried.state === 'building') waiting ??= size;
+      else refused ||= tried.reason;
+      // The smallest pin that carries it is the one to offer. A hole the part cannot take is not passed over for a
+      // wider one, which would only build by cutting away what holds the pin.
+      if (carries && !(tried.state === 'refused' && !tried.unbuildable)) break;
+    }
     const why = [...misfits.map(text => units.prose(text)), unjoined, loading.caution, sentence].filter(Boolean).join(' ');
     const state = misfits.length || shears ? 'fail' : shearN === undefined || unweighed ? 'not-checked' : 'pass';
+    const otherwise = 'a stronger steel, more shear planes or a lower load';
     const fix = misfits.length
       ? holes.some(hole => !hole.aligned) ? 'Move the part or its hole back in line with the pin, or remove this pin and add fasteners again.'
-        : base.remedySizes.length ? 'Change the pin to the size its holes are, or open the part and set the hole to the pin. The review changes the pin, the holes and their drawings together.'
-        : 'Open the part and set the hole to this pin, or change the pin in the part that names it, then add fasteners again.'
-      : shears ? `Use a larger pin or a stronger steel, let it cross more shear planes, or lower the load.`
+        : remedySizes.length ? 'Change the pin to the size its holes are, or open the part and set the hole to the pin. The review changes the pin, the holes and their drawings together.'
+          : `${refused ? `The pin cannot be changed to the size of its holes. ${refused} ` : ''}Open the part and set the hole to this pin, or change the pin in the part that names it, then add fasteners again.`
+      : shears ? remedySizes.length ? 'Use a larger pin or a stronger steel, let it cross more shear planes, or lower the load.'
+        : waiting !== undefined ? `Checking whether the parts can take a Ø${mm(waiting)} mm hole. Also possible: ${otherwise}.`
+          : refused ? `No larger ${pinTypeName(reference.type)} fits these holes. ${refused} Use ${otherwise}, or give the part more material around the hole.`
+            : `No larger ${pinTypeName(reference.type)} in the table carries this load. Use ${otherwise}.`
         : shearN === undefined ? 'State the load across this pin in Standard parts, on the pin, or on its hole.'
           : unweighed ? `Give ${unweighed} a material, or state the load across this pin in Standard parts, so the whole load is known.` : undefined;
     return {
-      ...base, state, why, usesPayload, ...loading.caution && { caution: loading.caution }, ...fix && { fix }, ...figures && { figures },
-      remedySizes: bigger ? [bigger] : base.remedySizes,
+      ...base, state, why, usesPayload, ...loading.caution && { caution: loading.caution }, ...fix && { fix: units.prose(fix) }, ...figures && { figures },
+      remedySizes, ...trials.length && { trials },
     };
   });
 }
@@ -185,14 +242,17 @@ function lengthFor({ reference: { type, lengthMm } }: PinJoint, holes: PinJointH
   return suits(lengthMm) && lengths.includes(lengthMm) ? lengthMm : head ? lengths.find(suits) : lengths.filter(suits).at(-1);
 }
 
-/** One review that changes `jointIds` to pins of `diameterMm`: every hole they go through takes that size, each
- * pin is replaced by the library pin of it, and the drawings, which are made from the parts, follow. */
-export function proposePinSize<T extends CadDocument>(document: T, jointIds: string[], diameterMm: number, view: LibraryView = sharedView, rebuilt?: Rebuilt): T {
-  if (document.kind !== 'assembly') throw Error('Pins are changed in an assembly.');
-  const assembly = document as AssemblyDocument;
-  if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === PIN_RECIPE)) {
-    throw Error('A pin change is already waiting in the review queue. Accept or reject it first.');
-  }
+/** What changing `jointIds` to pins of `diameterMm` would do: the parts whose holes take that size, each with those
+ * holes, and the pins placed and drawn for it. */
+export interface Resized {
+  joints: PinJoint[];
+  revised: Map<string, { before: PartDocument; after: PartDocument; holes: string[] }>;
+  parts: Map<string, PartDocument>;
+  gone: Map<string, PartDocument>;
+  hardware: AssemblyChange[];
+  sizes: string[];
+}
+export function resizePins(assembly: AssemblyDocument, jointIds: string[], diameterMm: number, view: LibraryView = sharedView, rebuilt?: Rebuilt): Resized {
   const all = pinJointsOf(assembly, view, rebuilt).map(joint => ({ ...joint, holes: ownHoles(joint) }));
   const chosen = jointIds.map(id => all.find(joint => joint.id === id));
   if (!chosen.length || chosen.some(joint => !joint)) throw Error('That pin is no longer in the assembly.');
@@ -202,11 +262,11 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
   const aside = joints.flatMap(joint => joint.holes.filter(hole => !hole.aligned).map(hole => ({ joint, hole })))[0];
   if (aside) throw Error(`${aside.joint.pin.name} is not in line with its hole in ${aside.hole.partName}. Line them up first, or remove the pin and add fasteners again.`);
 
-  const revised = new Map<string, { before: PartDocument; after: PartDocument }>();
+  const revised: Resized['revised'] = new Map();
   const retarget = (hole: PinJointHole) => {
     const owner = assembly.instances.find(item => item.id === hole.instanceId)!;
     const before = resolvePart(assembly, owner.reference);
-    const entry = revised.get(before.versionId) ?? { before, after: before };
+    const entry = revised.get(before.versionId) ?? { before, after: before, holes: [] as string[] };
     const standard = hole.standard && hole.standard.diameterMm !== diameterMm ? { ...hole.standard, diameterMm, lengthMm: null } : undefined;
     if (!standard && Math.abs(hole.diameterMm - diameterMm) <= SAME_MM) return;
     const { ref } = hole, feature = ref.kind === 'hole' ? before.features.find(item => item.id === ref.featureId) : undefined;
@@ -214,6 +274,7 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
     if (seat) throw Error(`The hole in ${hole.partName} has a ${seat.kind}, which a Ø${mm(diameterMm)} mm pin hole does not keep. Change the hole's type in ${hole.partName} first.`);
     if (standard) entry.after = withReference(entry.after, hole.ref, standard);
     entry.after = withHoleDiameter(entry.after, hole.ref, diameterMm);
+    entry.holes.push(holeKey(hole.ref));
     revised.set(before.versionId, entry);
   };
   const seen = new Set<string>();
@@ -248,6 +309,18 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
       if (mate.name === pin.name && mate.ends.some(end => end.instanceId === pin.id)) hardware.push({ collection: 'mates', before: mate, after: { ...mate, name } });
     }
   }
+  return { joints, revised, parts, gone, hardware, sizes };
+}
+
+/** One review that changes `jointIds` to pins of `diameterMm`: every hole they go through takes that size, each
+ * pin is replaced by the library pin of it, and the drawings, which are made from the parts, follow. */
+export function proposePinSize<T extends CadDocument>(document: T, jointIds: string[], diameterMm: number, view: LibraryView = sharedView, rebuilt?: Rebuilt): T {
+  if (document.kind !== 'assembly') throw Error('Pins are changed in an assembly.');
+  const assembly = document as AssemblyDocument;
+  if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === PIN_RECIPE)) {
+    throw Error('A pin change is already waiting in the review queue. Accept or reject it first.');
+  }
+  const { joints, revised, parts, gone, hardware, sizes } = resizePins(assembly, jointIds, diameterMm, view, rebuilt);
 
   const changes: AssemblyChange[] = [
     ...[...parts.values()].filter(part => !assembly.parts.some(item => item.versionId === part.versionId)).map((part): AssemblyChange => ({ collection: 'parts', before: null, after: part })),

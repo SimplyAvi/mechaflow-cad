@@ -37,10 +37,15 @@ export const STARTUP_SECONDS = 10;
  * the slowest runner, the two take 27 s. The seal grooves test (`e2e/seal-grooves.gate.ts`) took 17.5 s on a busy
  * laptop, the fastest of ten runs; times 1.8, that is 32 s. The two fittings tests (`e2e/fittings.gate.ts`) took 14 s
  * on a laptop; times 1.8, that is 26 s. They have a job of their own, since the first one has no room for them.
+ *
+ * The two pin joint tests (`e2e/pin-joints.gate.ts`) have no CI run to measure yet: on a busy laptop the slowest runs
+ * seen took 14.3 s and 13.8 s; times 1.8, that is 51 s. With them the first job would pass its share, so they run in
+ * one of their own.
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
   ratchet: 51 + 27 + 32,
   fittings: 26,
+  pins: 51,
 };
 
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */

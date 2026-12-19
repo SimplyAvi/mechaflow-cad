@@ -5,7 +5,8 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
-import { proposePinSize } from '../library/pinCheck';
+import { proposePinSize, resizePins } from '../library/pinCheck';
+import { kernelPart } from '../kernel/types';
 import { proposeFit, seatTrials, type FitOffer } from '../library/holeFit';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { proposeFastenerSizing } from '../library/sizing';
@@ -257,7 +258,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [treeTabs, setTreeTabs] = useState<Record<string, DesignTab>>({});
   /** The project's unit system, which what a result says is shown in (`units` below is the length the view is drawn in). */
   const quantities = unitsFor(system);
-  const modeling = useModeling(documents, createKernel, library.view, system);
+  /** The parts the checks ask to have built, to tell which changes they can offer. */
+  const [checkTrials, setCheckTrials] = useState<PartDocument[]>([]);
+  const modeling = useModeling(documents, createKernel, library.view, system, checkTrials);
   const activeId = modeling.document?.id ?? '';
   const { document: activeDocument, solids, units, session, sketching, selected, presentation, dimension, highlight, building, kernelError, assembling, highlighted, placement } = modeling;
   const carried = placement.carried;
@@ -1135,7 +1138,28 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const proposeFasteners = () => queueStandard('Propose standard parts', document => proposeStandardParts(document, assembling.rebuilt));
   const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library, assembling.rebuilt));
-  const changePins = (jointIds: string[], diameterMm: number) => queueStandard('Change pin size', document => proposePinSize(document, jointIds, diameterMm, assembling.library, assembling.rebuilt));
+  const checkingPins = useRef(false);
+  /** A pin size is put up for review only once every part it would change builds with it. */
+  const changePins = async (jointIds: string[], diameterMm: number) => {
+    const asked = activeDocument;
+    if (checkingPins.current) return;
+    if (asked?.kind === 'assembly') {
+      checkingPins.current = true;
+      try {
+        for (const { after } of resizePins(asked, jointIds, diameterMm, assembling.library, assembling.rebuilt).revised.values()) {
+          documents.announce(quantities.prose(`Checking that ${after.name} builds with a Ø${diameterMm} mm hole…`));
+          const { solid, failure } = await modeling.evaluate(kernelPart(after));
+          if (failure || !solid) return documents.announce(quantities.prose(`With a Ø${diameterMm} mm hole, ${after.name} does not build. ${failure?.message ?? ''} Nothing was changed.`));
+        }
+      } catch (cause) {
+        return documents.announce(cause instanceof Error ? cause.message : String(cause));
+      } finally {
+        checkingPins.current = false;
+      }
+      if (latestDocument.current !== asked) return documents.announce('The design changed while the pin size was being checked. Ask for it again.');
+    }
+    queueStandard('Change pin size', document => proposePinSize(document, jointIds, diameterMm, assembling.library, assembling.rebuilt));
+  };
   const changeHole = (offer: FitOffer) => queueStandard('seat' in offer ? 'Change bearing seat' : 'Change hole size', document => proposeFit(document, offer));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
@@ -1279,6 +1303,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       return studied ? Object.keys(modeling.facesOf(studied.part).known)[0] : '';
     }),
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
+    ...[...distinct.map(item => item.part), ...checkTrials].map(item => JSON.stringify(modeling.builds(item))),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
   const layoutOpen = side === 'layout' && assembling.assembly !== undefined && !sketching;
@@ -1341,7 +1366,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const fitStamp = fitState ? `${fitState.current}|${fitState.run?.fingerprint ?? ''}|${fitState.run?.findings.length ?? ''}|${fitState.running}|${fitState.error ?? ''}` : '';
   const wireStamp = wireState ? `${wireState.current}|${wireState.run?.fingerprint ?? ''}|${wireState.running}|${wireState.error ?? ''}` : '';
   const checkReport = useMemo(() => activeDocument ? runChecks({
-    document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, safetyFactor,
+    document: activeDocument, units: quantities, library: library.view, rebuilt: assembling.rebuilt, builds: modeling.builds, safetyFactor,
     stated: statedFor, facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
     unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
     solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState, wires: wireState, budgetRate: charter?.budgetRate ?? null,
@@ -1349,6 +1374,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp, wireStamp]);
+  const trialsWanted = checkReport?.checks.flatMap(entry => entry.trials ?? []) ?? [];
+  const trialsKey = trialsWanted.map(part => part.versionId).join();
+  useEffect(() => setCheckTrials(trialsWanted), [trialsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- a trial is named for what is in it.
   const componentChecks = useMemo(() => checkReport ? markedComponents(checkReport) : new Map<string, CheckMarkData>(), [checkReport]);
   // A node stands for the components placed for it; it is marked as the worst of them.
   const nodeChecks = new Map(treeParts.flatMap(({ entry, model }) => {
