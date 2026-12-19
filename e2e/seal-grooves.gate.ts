@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startBackend } from './gate/backend';
 import { workspacePath } from './gate/environment';
+import { openCoordinates } from './journeys/shared';
 
 const commands = (page: Page) => page.getByRole('toolbar', { name: 'CAD commands' });
 const command = (page: Page, name: string) => commands(page).getByRole('button', { name, exact: true }).click();
@@ -16,6 +17,7 @@ async function choose(page: Page, label: string, text: string) {
   await select.selectOption((await option.getAttribute('value'))!);
 }
 async function point(page: Page, u: number, v: number) {
+  await openCoordinates(page);
   await page.getByLabel('Point U (mm)').fill(String(u));
   await page.getByLabel('Point V (mm)').fill(String(v));
   await page.getByRole('button', { name: 'Add point' }).click();
