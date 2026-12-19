@@ -644,6 +644,32 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(spies.fit).toHaveBeenCalledTimes(1);
   });
 
+  it('goes back to the part’s own strength when the one stated for an insert is cleared', async () => {
+    const { documents } = await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fill('Hole type', 'insert');
+    const strength = () => screen.getByLabelText(/^Part yield strength/);
+    fireEvent.change(screen.getByLabelText(/^Load pulling it out/), { target: { value: '200' } });
+    for (const gone of ['', 'abc', '200000']) {
+      fireEvent.change(strength(), { target: { value: '500' } });
+      expect(screen.getByText(/The insert holds/)).toBeInTheDocument();
+      fireEvent.change(strength(), { target: { value: gone } });
+      // This plate has no material, so nothing is left to judge it by.
+      expect(screen.queryByText(/The insert holds/)).not.toBeInTheDocument();
+      expect(screen.getByText(/has no yield strength/)).toBeInTheDocument();
+    }
+    fireEvent.change(strength(), { target: { value: '' } });
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(tree().getByRole('button', { name: /^Hole 1/ })).toBeVisible());
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    const saved = (await documents.open())!.file.document as PartDocument;
+    const hole = saved.features.find(feature => feature.kind === 'hole');
+    expect(hole?.kind === 'hole' && hole.standard?.check).toEqual({ axialN: 200 });
+  });
+
   it('clears a stated load when the hole type gives it another meaning, and takes a rivet right through', async () => {
     const { documents } = await workspace();
     plate();

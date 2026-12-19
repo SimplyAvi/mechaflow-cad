@@ -137,11 +137,14 @@ export function FittingLoad({ modeling, draft, fitting }: { modeling: Modeling; 
   const load = read?.ok && read.value >= 0 && read.value <= 1e9 ? read.value : null;
   const typed = strengthText.trim() ? units.read('stress', strengthText, stated) : null;
   const badStrength = typed !== null && !(typed.ok && typed.value > 0 && typed.value <= 1e5);
-  const keep = (loadN: number, strengthMpa = stated) => editor.change({
-    check: fitting.component === 'rivet' ? { shearN: loadN }
-      : fitting.component === 'spring' ? { axialN: loadN }
-        : { axialN: loadN, ...strengthMpa !== undefined && { strengthMpa } },
-  });
+  const keep = (patch: { loadN?: number; strengthMpa?: number | undefined }) => {
+    const loadN = patch.loadN ?? statedN, strengthMpa = 'strengthMpa' in patch ? patch.strengthMpa : stated;
+    editor.change({
+      check: fitting.component === 'rivet' ? { shearN: loadN }
+        : fitting.component === 'spring' ? { axialN: loadN }
+          : { axialN: loadN, ...strengthMpa !== undefined && { strengthMpa } },
+    });
+  };
   const own = part ? partYield(part) : undefined;
   const strength = stated !== undefined ? { mpa: stated, from: 'As stated' } : own;
   const result = !load ? undefined
@@ -161,7 +164,7 @@ export function FittingLoad({ modeling, draft, fitting }: { modeling: Modeling; 
         onChange={event => {
           setText(event.target.value);
           const next = event.target.value.trim() ? units.read('force', event.target.value, undefined) : null;
-          keep(next?.ok && next.value >= 0 ? next.value : 0);
+          keep({ loadN: next?.ok && next.value >= 0 ? next.value : 0 });
         }} />
     </label>
     {fitting.component === 'insert' && <label className="panel-field">Part yield strength ({units.unit('stress')})
@@ -169,7 +172,7 @@ export function FittingLoad({ modeling, draft, fitting }: { modeling: Modeling; 
         onChange={event => {
           setStrengthText(event.target.value);
           const next = event.target.value.trim() ? units.read('stress', event.target.value, undefined) : null;
-          keep(load ?? 0, next?.ok && next.value > 0 && next.value <= 1e5 ? next.value : undefined);
+          keep({ strengthMpa: next?.ok && next.value > 0 && next.value <= 1e5 ? next.value : undefined });
         }} />
     </label>}
     {result ? <Verdict result={result} /> : <p className="panel-note">State a load to check it.</p>}

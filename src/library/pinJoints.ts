@@ -5,7 +5,7 @@ import { isPinHole, resolvePart, type AssemblyDocument, type AssemblyInstance, t
 import type { Rebuilt } from '../precision/partSolid';
 import { poseMatrix } from '../precision/mates';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinStacks, shankReaches, stacks, upward, type Hole, type HoleRef, type JointMemory, type LineHole } from './fasteners';
+import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinStacks, shankReaches, stacks, upward, type Hole, type HoleRef, type JointMemory, type LineHole, type Stack } from './fasteners';
 import { pinOfItemId } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -52,6 +52,13 @@ export function holeAlong(instance: AssemblyInstance, owner: AssemblyInstance, h
   return { low, high, aligned, ...open && { open } };
 }
 
+/** The holes on the line of a placed part, each with where it lies along the part, measured from its origin along its own Z. */
+export function lineThrough(lines: Stack[], instance: AssemblyInstance): { span: Stack['spans'][number]; low: number; high: number }[] {
+  const origin = new Vector3(...instance.positionMm), axis = upward(zAxis(instance)), above = origin.dot(axis), up = zAxis(instance).dot(axis) > 0;
+  const line = lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(origin.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM);
+  return (line?.spans ?? []).map(span => up ? { span, low: span.low - above, high: span.high - above } : { span, low: above - span.high, high: above - span.low });
+}
+
 /** Every pin placed in the assembly, with the holes it goes through: those it remembers, or else those on its line, and
  * any other its shank runs into that is too narrow for it. */
 export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): PinJoint[] {
@@ -64,12 +71,10 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
   const lines = stacks(assembly, rebuilt);
   return placed.map(({ instance, item, reference }): PinJoint => {
     const memory = instance.metadata[JOINT] as Partial<JointMemory> | undefined;
-    const head = new Vector3(...instance.positionMm), axis = upward(zAxis(instance));
-    const above = head.dot(axis), up = zAxis(instance).dot(axis) > 0;
     const { lengthMm, diameterMm } = reference;
-    const onLine = lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [];
+    const along = lineThrough(lines, instance), onLine = along.map(({ span }) => span);
     const own = pinStacks(reference, onLine).flat(), beside = new Set(onLine.filter(span => pinCanHold(diameterMm, span) && !own.includes(span)).map(keyOf));
-    const reached = onLine.filter(span => up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low));
+    const reached = along.filter(({ low, high }) => shankReaches(lengthMm, low, high)).map(({ span }) => span);
     const held: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes : reached.filter(span => pinCanHold(diameterMm, span));
     const known = new Set(held.map(keyOf)), narrow = reached.filter(span => span.diameterMm < diameterMm - 1e-3 && !known.has(keyOf(span)));
     for (const span of narrow) beside.add(keyOf(span));

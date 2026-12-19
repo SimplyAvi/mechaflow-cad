@@ -10,9 +10,9 @@ import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
 import type { LibraryItem } from './catalog';
 import { listed } from './bolts';
-import { holeKey, holesOf, holeStandard, JOINT, LINE_TOLERANCE_MM, rivetMisfit, type Hole, type JointMemory } from './fasteners';
+import { dowelRuns, holeKey, holesOf, holeStandard, JOINT, LINE_TOLERANCE_MM, rivetMisfit, shankReaches, stacks, type Hole, type JointMemory } from './fasteners';
 import { couplingMaxSpeedRpm, fittingOfItemId, insertSize, rivetGrip, rivetGrips, rivetSize, spiderRating, springSize } from './fittingStandards';
-import { holeAlong } from './pinJoints';
+import { holeAlong, lineThrough } from './pinJoints';
 import { judge, partYield, type Judgement, type Strength } from './shaftCheck';
 import { shearYield } from './shaftStandards';
 import { analyzeFasteners, type FastenerAnalysis } from './sizing';
@@ -105,14 +105,31 @@ const row = (base: Row, judged: Judgement, from = '', usesPayload = false): Chec
 });
 const unjudged = (base: Row, why: string, fix: string): CheckEntry => ({ ...base, state: 'not-checked', why, fix, needs: [] });
 
-const holesOfMemory = (instance: AssemblyInstance) => (instance.metadata[JOINT] as unknown as JointMemory | undefined)?.holes ?? [];
+type Seated = Exclude<ReturnType<typeof fittingOfItemId>, CouplingReference | undefined>;
+
+/** The holes a placed part sits in: those it remembers from Add fasteners, or else, for one placed by hand, those where
+ * it stands. An insert and a spring sit in one hole made for such a part; a rivet goes through every hole of its stack. */
+function holesHeld(assembly: AssemblyDocument, instance: AssemblyInstance, reference: Seated, rebuilt: Rebuilt | undefined): JointMemory['holes'] {
+  const memory = instance.metadata[JOINT] as Partial<JointMemory> | undefined;
+  if (Array.isArray(memory?.holes)) return memory.holes;
+  // A stack read before every part is built could be missing a hole.
+  if (assembly.instances.some(item => {
+    const part = resolvePart(assembly, item.reference);
+    return part.features.some(feature => feature.kind === 'hole') && !solidFeature(part, rebuilt);
+  })) return [];
+  const { component, lengthMm } = reference, along = lineThrough(stacks(assembly, rebuilt), instance);
+  const reached = along.filter(({ low, high }) => component === 'spring' ? shankReaches(lengthMm, -high, -low) : shankReaches(lengthMm, low, high));
+  if (component === 'rivet') return dowelRuns(along.map(({ span }) => span)).filter(run => reached.some(({ span }) => run.includes(span))).flat();
+  const off = ({ low, high }: (typeof reached)[number]) => Math.abs(component === 'spring' ? low : high);
+  return reached.filter(({ span }) => span.standard?.component === component).sort((a, b) => off(a) - off(b)).slice(0, 1).map(({ span }) => span);
+}
 
 /** A hole a placed part went in or through: the component it is in, the hole as it is now and, once its part is built,
  * where it lies along the placed part. Each is there only while it still is in the design. */
 interface HeldHole { host?: AssemblyInstance; part?: PartDocument; hole?: Pick<Hole, 'diameterMm' | 'standard'>; span?: ReturnType<typeof holeAlong> }
 
-function heldHoles(assembly: AssemblyDocument, instance: AssemblyInstance, rebuilt: Rebuilt | undefined): HeldHole[] {
-  return holesOfMemory(instance).map(({ instanceId, ref }): HeldHole => {
+function heldHoles(assembly: AssemblyDocument, instance: AssemblyInstance, holes: JointMemory['holes'], rebuilt: Rebuilt | undefined): HeldHole[] {
+  return holes.map(({ instanceId, ref }): HeldHole => {
     const host = assembly.instances.find(item => item.id === instanceId);
     if (!host) return {};
     const part = resolvePart(assembly, host.reference), wall = holesOf(part, rebuilt).find(hole => holeKey(hole.ref) === holeKey(ref));
@@ -123,7 +140,6 @@ function heldHoles(assembly: AssemblyDocument, instance: AssemblyInstance, rebui
   });
 }
 
-type Seated = Exclude<ReturnType<typeof fittingOfItemId>, CouplingReference | undefined>;
 const mm = (value: number) => `${Number(value.toFixed(2))} mm`;
 
 /** Why a placed part does not suit the purpose and size of one hole it was placed in, to read after "The hole in Base". */
@@ -133,7 +149,7 @@ function purposeMisfit(name: string, reference: Seated, hole: Pick<Hole, 'diamet
   const suits = reference.component === 'insert'
     ? standard?.component === 'insert' && standard.thread === reference.thread && standard.lengthMm === reference.lengthMm
     : standard?.component === 'spring' && standard.series === reference.series && standard.holeMm === reference.holeMm && standard.lengthMm === reference.lengthMm;
-  return suits ? undefined : `is now made for ${standard ? referenceName(standard) : 'no standard part'}, not for ${name}`;
+  return suits ? undefined : `is made for ${standard ? referenceName(standard) : 'no standard part'}, not for ${name}`;
 }
 
 /** Why a placed part cannot do its job in one hole as it lies now, to read after "The hole in Base". */
@@ -143,7 +159,7 @@ function placeMisfit(name: string, reference: Seated, { low, high, open, aligned
   if (reference.component === 'spring' && !open?.blind) return `goes right through, so ${name} has nothing to sit on`;
   if (open?.blind && open.mouth === -1) return `opens the other way from ${name}`;
   if (reference.component === 'insert' && high - low < reference.lengthMm - 1e-6) return `is ${mm(high - low)} deep, less than ${name} is long`;
-  return Math.abs(reference.component === 'insert' ? high : low) > LINE_TOLERANCE_MM ? `no longer has ${name} at its ${reference.component === 'insert' ? 'mouth' : 'floor'}` : undefined;
+  return Math.abs(reference.component === 'insert' ? high : low) > LINE_TOLERANCE_MM ? `does not have ${name} at its ${reference.component === 'insert' ? 'mouth' : 'floor'}` : undefined;
 }
 
 /** What no longer agrees between a placed insert, rivet or spring and the holes it was placed in. */
@@ -161,7 +177,7 @@ function holeMisfits(name: string, reference: Seated, held: HeldHole[]): string[
     const { fromMm, toMm } = rivetGrip(reference.diameterMm, reference.lengthMm)!;
     return [`${name} does not grip the ${mm(thickMm)} it goes through: it grips ${fromMm} to ${mm(toMm)}.`];
   }
-  return Math.abs(top) > LINE_TOLERANCE_MM ? [`The head of ${name} is no longer on the face of the parts it joins.`] : [];
+  return Math.abs(top) > LINE_TOLERANCE_MM ? [`The head of ${name} is not on the face of the parts it joins.`] : [];
 }
 
 /** The largest load stated on any of the holes, with the component it is in. */
@@ -220,8 +236,9 @@ export function fittingRows({ document, parts, library, units, factor, rebuilt }
           : unjudged(source, 'No torque is stated for it, and no motor is on its line.', `${onPart}, on the placed coupling.`));
         continue;
       }
-      for (const held of holesOfMemory(instance)) if (held.ref.kind === 'hole') judged.add(`${held.instanceId}/${held.ref.featureId}`);
-      const held = heldHoles(document, instance, rebuilt), misfits = holeMisfits(instance.name, reference, held);
+      const holes = holesHeld(document, instance, reference, rebuilt);
+      for (const { instanceId, ref } of holes) if (ref.kind === 'hole') judged.add(`${instanceId}/${ref.featureId}`);
+      const held = heldHoles(document, instance, holes, rebuilt), misfits = holeMisfits(instance.name, reference, held);
       if (misfits.length) {
         entries.push({
           ...base, source: { insert: INSERT_SOURCE, rivet: RIVET_SOURCE, spring: SPRING_SOURCE }[reference.component], state: 'fail', needs: [],
@@ -229,11 +246,16 @@ export function fittingRows({ document, parts, library, units, factor, rebuilt }
         });
         continue;
       }
+      const noHole = held.length ? '' : `No hole made for ${instance.name} is found where it stands, or it is still being built.`;
       const stated = reference.component === 'rivet' ? instance.demand?.shearN : instance.demand?.axialN, onHole = statedOnHoles(held);
       let loadN = stated ?? onHole?.loadN, from = stated !== undefined ? 'The load is the one stated on the part.' : onHole ? `The load is the one stated on the hole in ${onHole.hostName}.` : '';
       if (reference.component === 'insert') {
         const source = { ...base, source: INSERT_SOURCE }, [seat] = held;
-        const strength = seat?.part && isInsertHole(seat.hole?.standard) ? insertStrength(seat.part, seat.hole.standard) : undefined;
+        if (!seat) {
+          entries.push(unjudged(source, `${noHole} What it would pull out of is not known.`, `Move ${instance.name} into a hole made for it, or remove it and add fasteners.`));
+          continue;
+        }
+        const strength = seat.part && isInsertHole(seat.hole?.standard) ? insertStrength(seat.part, seat.hole.standard) : undefined;
         const result = judgeInsert({ units, factor: asked, insert: reference, loadN: loadN ?? 0, own: strength });
         entries.push(result ? row(source, result, from) : unjudged(source, 'No load is stated that would pull it out.', `${onPart}, on the placed insert, or on its hole.`));
       } else if (reference.component === 'rivet') {
@@ -257,12 +279,12 @@ export function fittingRows({ document, parts, library, units, factor, rebuilt }
         }
         const result = judgeRivet({ units, factor: asked, rivet: reference, loadN: loadN ?? 0 });
         const weigh = `Give ${unweighed} a material, or state the load across this rivet in Standard parts, so the whole load is known.`;
-        if (!result) entries.push(unjudged(source, reason || 'No load is on it.', unweighed ? weigh : stateIt));
-        else entries.push(row(source, unweighed && result.state === 'pass' ? { ...result, state: 'not-checked', fix: weigh } : result, from, usesPayload));
+        if (!result) entries.push(unjudged(source, [noHole, reason || 'No load is on it.'].filter(Boolean).join(' '), unweighed ? weigh : stateIt));
+        else entries.push(row(source, unweighed && result.state === 'pass' ? { ...result, state: 'not-checked', fix: weigh } : result, [noHole, from].filter(Boolean).join(' '), usesPayload));
       } else {
         const source = { ...base, source: SPRING_SOURCE };
         const result = judgeSpring({ units, factor: asked, spring: reference, loadN: loadN ?? 0 });
-        entries.push(result ? row(source, result, from) : unjudged(source, 'No force is stated that presses on it.', `${onPart}, on the placed spring, or on its hole.`));
+        entries.push(result ? row(source, result, [noHole, from].filter(Boolean).join(' ')) : unjudged(source, [noHole, 'No force is stated that presses on it.'].filter(Boolean).join(' '), `${onPart}, on the placed spring, or on its hole.`));
       }
     }
   }

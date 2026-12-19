@@ -215,7 +215,7 @@ describe('placing them', () => {
     };
     const pinned: AssemblyDocument = { ...changed, instances: changed.instances.map(item => item.name === 'Base' ? { ...item, reference: referenceTo(changed.parts.find(part => part.name === 'Base')!) } : item) };
     const [result] = rows(pinned, 'fitting:');
-    expect(result).toMatchObject({ state: 'fail', why: expect.stringContaining('now made for') });
+    expect(result).toMatchObject({ state: 'fail', why: expect.stringContaining('is made for') });
     expect(result.fix).toContain('add fasteners again');
   });
 
@@ -354,7 +354,7 @@ describe('a placed rivet and every hole it goes through', () => {
       expect(rowOf(swapped(joined(), 'Cover', plate('Cover', 2, rivet(), [25])))).toMatchObject({ state: 'fail', why: expect.stringContaining('Cover is not in line') });
       expect(rowOf(swapped(joined(), 'Back', plate('Back', 2, rivet(), [20], 1)))).toMatchObject({ state: 'fail', why: expect.stringContaining('Back has a floor') });
       const lifted = joined(), pin = lifted.instances.find(item => item.name.includes('rivet'))!;
-      expect(rowOf(moved(lifted, pin.name, [0, 0, 3]))).toMatchObject({ state: 'fail', why: expect.stringContaining('no longer on the face') });
+      expect(rowOf(moved(lifted, pin.name, [0, 0, 3]))).toMatchObject({ state: 'fail', why: expect.stringContaining('not on the face') });
     });
 
     it('fails an insert in a hole made too shallow, and one whose hole moved', () => {
@@ -372,6 +372,44 @@ describe('a placed rivet and every hole it goes through', () => {
       expect(rowOf(assembly)).toMatchObject({ state: 'pass' });
       expect(rowOf(swapped(assembly, 'Seat', plate('Seat', 30, { ...SPRING }, [30])))).toMatchObject({ state: 'fail', why: expect.stringContaining('nothing to sit on') });
       expect(rowOf(swapped(assembly, 'Seat', plate('Seat', 30, { ...SPRING }, [30], 10)))).toMatchObject({ state: 'fail', why: expect.stringContaining('at its floor') });
+    });
+  });
+
+  describe('placed by hand, with no holes remembered', () => {
+    const byHand = (assembly: AssemblyDocument, standard: FastenerReference, positionMm: Vec3, demand?: { axialN?: number; shearN?: number }): AssemblyDocument => {
+      const part = newFastenerPart(standard);
+      return { ...assembly, parts: [...assembly.parts, part], instances: [...assembly.instances, { ...place(part, 'hand', positionMm), ...demand && { demand: { ...demand, safetyFactor: 1 } } }] };
+    };
+    const one = (part: PartDocument): AssemblyDocument => ({ ...newAssembly('One'), parts: [part], instances: [place(part, 'base', [0, 0, 0], true)] });
+    /** With the holes' own rows, which a part found in the hole takes the place of. */
+    const all = (assembly: AssemblyDocument) => runChecks({ ...input(assembly), parts: assembly.instances.filter(item => item.id !== 'hand').map(item => ({ part: assembly.parts.find(part => part.versionId === item.reference.versionId)!, instanceId: item.id })) })
+      .checks.filter(item => item.id.startsWith('fitting'));
+
+    it('judges an insert by the part its hole is in', () => {
+      const base = one(plate('Base', 12, { ...INSERT }));
+      // 12.8 kN is what 6061-T6 holds of this insert, worked out by hand below.
+      expect(rowOf(byHand(base, INSERT, [20, 20, 12], { axialN: 1000 }))).toMatchObject({ state: 'pass', why: expect.stringContaining('12.8 kN') });
+      expect(rowOf(byHand(base, INSERT, [20, 20, 12], { axialN: 14000 }))).toMatchObject({ state: 'fail' });
+      expect(rowOf(byHand(base, { ...INSERT, lengthMm: 4 }, [20, 20, 12], { axialN: 100 }))).toMatchObject({ state: 'fail', why: expect.stringContaining('Base is made for') });
+      const astray = rowOf(byHand(base, INSERT, [40, 20, 12], { axialN: 1000 }));
+      expect(astray).toMatchObject({ state: 'not-checked', why: expect.stringContaining('No hole made for') });
+      expect(astray.why).not.toContain('yield strength');
+    });
+
+    it('judges a rivet by its whole stack and the load on any hole of it', () => {
+      const short = { ...RIVET, lengthMm: 8 } as const;
+      const thin = pile(plate('Back', 2, rivet()), plate('Cover', 2, rivet(4, 'L', { shearN: 900 })));
+      // 900 N is over the 850 N of ISO 15977, said once.
+      expect(all(byHand(thin, short, [20, 20, 4]))).toEqual([expect.objectContaining({ id: 'fitting:hand', state: 'fail', why: expect.stringContaining('stated on the hole in Cover') })]);
+      const thick = stacked(plate('Back', 12, rivet()), plate('Cover', 2, rivet()), 12);
+      expect(rowOf(byHand(thick, short, [20, 20, 14]))).toMatchObject({ state: 'fail', why: expect.stringContaining('does not grip the 14 mm') });
+      expect(rowOf(byHand(thin, short, [40, 20, 4], { shearN: 100 })).why).toContain('No hole made for');
+    });
+
+    it('judges a spring by the force stated on its pocket', () => {
+      const seat = one(plate('Seat', 30, { ...SPRING, check: { axialN: 600 } }, [30], 20));
+      // Over the 483 N its table allows, and 10 mm up on the floor of the pocket.
+      expect(all(byHand(seat, SPRING, [30, 20, 10]))).toEqual([expect.objectContaining({ id: 'fitting:hand', state: 'fail', why: expect.stringContaining('stated on the hole in Seat') })]);
     });
   });
 
