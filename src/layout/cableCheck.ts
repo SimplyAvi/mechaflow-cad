@@ -50,8 +50,10 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
   }
   const diameterMm = cable.rope?.diameterMm;
   const unsized: string[] = [], small: string[] = [];
+  let unmeasured = false;
   for (const { pointId, ratio, minimumRatio, recommendedRatio } of pulleyRatios(cable, route)) {
-    if (minimumRatio === null || recommendedRatio === null || !diameterMm) continue;
+    if (minimumRatio === null || recommendedRatio === null) continue;
+    if (!diameterMm) { unmeasured = true; continue; }
     if (ratio === null) { unsized.push(nameOf(pointId)); continue; }
     if (ratio < recommendedRatio * (1 - 1e-9) && ratio >= minimumRatio * (1 - 1e-9)) small.push(nameOf(pointId));
     const row = {
@@ -79,6 +81,7 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
   ];
   const caution = [
     ...offRim,
+    ...unmeasured ? ['No diameter is given for the cable, so the sizes of its pulleys are not checked.'] : [],
     ...unsized.length ? [`No diameter is given for the pulley at ${unsized.join(' or ')}, so its size is not checked.`] : [],
     ...small.length ? [`The pulley at ${small.join(' and ')} is below the recommended size, which shortens the cable’s life.`] : [],
   ].join(' ');

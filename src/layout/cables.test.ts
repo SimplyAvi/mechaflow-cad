@@ -144,6 +144,9 @@ describe('whether a cable holds', () => {
     expect(judged(40)).toMatchObject({ state: 'fail', judged: false });
     expect(judged(60)).toMatchObject({ state: 'pass', caution: expect.stringContaining('below the recommended size') });
     expect(judged(80).caution).toBeUndefined();
+    // Without the cable's own diameter nothing can be compared, and a pass says so.
+    const bare = made(100, { rope: { construction: 'steel-7x19', breakingN: 5000 }, fittings: [{ pointId: 'p1', diameterMm: 10 }] });
+    expect(judgeCable(bare.layout, bare.cable, units, 2)).toMatchObject({ state: 'pass', caution: expect.stringContaining('No diameter is given for the cable') });
     const braid = strung(CORNER, { rope: rope('cable-amsteel-blue-1-8'), fittings: [{ pointId: 'p1', diameterMm: 20 }] });
     expect(pulleyRatios(braid.cable, routeCable(braid.layout, braid.cable))[0]).toMatchObject({ minimumRatio: null, recommendedRatio: null });
   });

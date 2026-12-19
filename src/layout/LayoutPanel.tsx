@@ -1,7 +1,6 @@
 /* The Layout panel: what each joint needs, and every point, stand-in and cable as a row that can be
  * edited. It is the keyboard path for everything the view does by pointer. */
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import type { CheckState } from '../checks/types';
 import { verdictText } from '../library/motorTorque';
 import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
@@ -10,7 +9,7 @@ import {
   addLink, addPoint, movePoint, removeCable, reorderStandIn, setLinkLength, undrawnGroups, updatePoint, updateStandIn,
 } from './edit';
 import { CableDetail } from './CableDetail';
-import { judgeCable } from './cableCheck';
+import { judgeCable, type CableJudgement } from './cableCheck';
 import { Figure, Name, Selected } from './fields';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
 import { leftOutOf, setGearRatio, type JointLoad } from './loads';
@@ -168,7 +167,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
           {layout.cables.map(item => <li key={item.id} className="layout-standin">
             <button type="button" className="layout-row" aria-pressed={selected === item.id} onClick={() => session.select(item.id)}>
               <span>{item.name}</span><span className="layout-figure">{units.text('force', item.tensionN)}</span>
-              <CableState state={judgeCable(layout, item, units, session.safetyFactor).state} />
+              <CableState judged={judgeCable(layout, item, units, session.safetyFactor)} />
             </button>
             <button type="button" className="layout-icon" aria-label={`Delete ${item.name}`} disabled={locked} onClick={() => change(current => removeCable(current, item.id), 'Delete cable', `Deleted ${item.name}.`)}><Trash2 aria-hidden="true" /></button>
           </li>)}
@@ -178,10 +177,10 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
   </aside>;
 }
 
-function CableState({ state }: { state: CheckState }) {
+function CableState({ judged: { state, caution } }: { judged: CableJudgement }) {
   if (state === 'note') return <span className="layout-tag">Slack</span>;
   if (state === 'not-checked') return <span className="layout-tag">Not checked</span>;
-  return <span className={`layout-tag ${state === 'pass' ? 'is-pass' : 'is-fail'}`}>{state === 'pass' ? 'Holds' : 'Fails'}</span>;
+  return <span className={`layout-tag ${state === 'pass' ? 'is-pass' : 'is-fail'}`}>{state === 'fail' ? 'Fails' : caution ? 'Holds - read first' : 'Holds'}</span>;
 }
 
 function JointState({ load }: { load: JointLoad }) {

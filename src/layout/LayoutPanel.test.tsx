@@ -5,7 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import type { SceneEvents } from '../precision/SceneController';
+import { sharedView } from '../library/view';
+import { newAssembly } from '../precision/documents';
+import type { StatedNeed } from '../checks/types';
+import { unitsFor } from '../units/units';
+import { CableDetail } from './CableDetail';
+import { addCable, addLink, addPoint } from './edit';
 import type { LayoutView } from './LayoutScene';
+import { jointLoads } from './loads';
+import type { LayoutSession } from './useLayout';
 
 const camera = vi.hoisted(() => ({ setView: vi.fn() }));
 const scene = vi.hoisted(() => ({ events: null as unknown, setLayout: vi.fn() }));
@@ -193,7 +201,7 @@ describe('the layout panel', () => {
     expect(within(panel()).getByRole('region', { name: 'Stand-ins' })).toBeVisible();
     // The tension that holds the joint is offered, and using it is one Undo step.
     const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
-    expect(crossed()).toHaveTextContent(/Holding it as drawn with no motor takes [\d.]+ N/);
+    expect(crossed()).toHaveTextContent(/Holding it with no motor, as drawn, takes [\d.]+ N/);
     const tension = () => (within(panel()).getByRole('textbox', { name: 'Tension (N)' }) as HTMLInputElement).value;
     const before = tension();
     press(/^Set Cable 1 to .* to hold Joint 1 as drawn$/, crossed());
@@ -237,6 +245,46 @@ describe('the layout panel', () => {
     expect(shown('Diameter (mm)')).toBe(diameter);
     expect(made().value).toBe('cable-ss-7x19-3-32');
     expect(within(panel()).getByRole('status', { name: 'Cable 1 strength' })).toHaveTextContent('No breaking strength is known');
+  });
+
+  it('does not call a cable held outright while its pulley sizes are unchecked', async () => {
+    await layOut();
+    press('Add a first link');
+    press('Add anchor point');
+    type('Z (mm)', '600');
+    press(/^Cable$/);
+    for (const name of ['Point 3', 'Point 2', 'Joint 1']) press(`Run through ${name}`);
+    press('Finish cable');
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Cable, from Standard parts' }), { target: { value: 'cable-ss-7x19-3-32' } });
+    const row = () => within(within(panel()).getByRole('region', { name: 'Cables' })).getByRole('listitem');
+    const across = within(within(panel()).getByRole('group', { name: 'Point 2' })).getByRole('textbox', { name: 'Across (mm)' });
+    fireEvent.change(across, { target: { value: '10' } });
+    fireEvent.keyDown(across, { key: 'Enter' });
+    expect(row()).toHaveTextContent('Fails');
+    type('Diameter (mm)', '');
+    expect(row()).toHaveTextContent('Holds - read first');
+    expect(within(panel()).getByRole('status', { name: 'Cable 1 strength' })).toHaveTextContent(/Pass - read first.*No diameter is given for the cable/);
+  });
+
+  it('says the holding tension is for the payload carried, where there is one', () => {
+    const arm = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [300, 0, 100] });
+    const post = addPoint(arm.assembly, [0, 0, 400], { fixed: true });
+    const { assembly } = addCable(post.assembly, [post.pointId, arm.toId], 1);
+    const layout = assembly.layout!;
+    const crossed = (needs: Map<string, StatedNeed>) => {
+      const loads = jointLoads(assembly, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
+      const shown = render(<CableDetail cable={layout.cables[0]!} session={{ layout, loads, safetyFactor: 1, change: vi.fn(), remove: vi.fn() } as unknown as LayoutSession} units={unitsFor('metric')} locked={false} />);
+      const text = screen.getByRole('region', { name: 'Joints Cable 1 crosses' }).textContent;
+      const button = screen.getByRole('button', { name: /^Set Cable 1 to/ }).getAttribute('aria-label');
+      shown.unmount();
+      return { text, button };
+    };
+    const carrying = crossed(new Map([['payload', { id: 'payload', value: 0.5, unit: 'kg' } as unknown as StatedNeed]]));
+    expect(carrying.text).toMatch(/Holding it with no motor, as drawn with its payload, takes .* In any other pose, or without the payload, the motor makes up/);
+    expect(carrying.button).toMatch(/to hold Joint 1 as drawn with its payload$/);
+    const empty = crossed(new Map());
+    expect(empty.text).not.toContain('payload');
+    expect(empty.button).toMatch(/to hold Joint 1 as drawn$/);
   });
 
   it('says what the holding tension leaves out while something carried has no mass', async () => {
