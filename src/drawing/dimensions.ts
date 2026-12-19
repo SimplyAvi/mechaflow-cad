@@ -6,7 +6,7 @@
  * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
-import { centerlineMm, grooveOf, sealName } from '../library/seals';
+import { centerlineMm, grooveBlendMm, grooveOf, sealName } from '../library/seals';
 import { followsStandard, seatMade, type SeatDims } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { faceKey, madeBy, unsplit } from '../kernel/references';
@@ -136,15 +136,22 @@ export interface PlanInput {
   setup: Pick<DrawingSetup, 'hidden' | 'added' | 'tolerances'>;
 }
 
-/** A shaft or bore with a seal groove round it is still one face: its two sides are one round again. */
-function wholeFaces(found: Round[], seals: PartFeature[]): Round[] {
-  const grooved = new Set(seals.flatMap(seal => seal.kind === 'seal-groove' && seal.placement.on === 'round' ? [unsplit(faceKey(seal.face))] : []));
-  const whole: Round[] = [];
-  for (const round of found) {
-    const other = round.faces.some(face => grooved.has(unsplit(faceKey(face)))) && whole.find(item => item.axis === round.axis && item.concave === round.concave
-      && same(item.radius, round.radius) && item.point.every((value, i) => i === round.axis || same(value, round.point[i])));
-    if (other) Object.assign(other, { from: Math.min(other.from, round.from), to: Math.max(other.to, round.to), faces: [...other.faces, ...round.faces] });
-    else whole.push({ ...round });
+/** A shaft or bore with a seal groove round it is still one face: the pieces either side of the groove's floor
+ * are one round again, also where blends on the groove's edges stand between them and the floor. */
+function wholeFaces(found: Round[], features: PartFeature[]): Round[] {
+  const whole = found.map(round => ({ ...round }));
+  for (const seal of features) {
+    if (seal.kind !== 'seal-groove' || seal.placement.on !== 'round') continue;
+    const face = unsplit(faceKey(seal.face)), reach = grooveBlendMm(features, seal.id);
+    for (const floor of found.filter(round => round.featureId === seal.id)) {
+      const beside = (gap: (item: Round) => number) => whole.find(item => item.axis === floor.axis && item.concave === floor.concave
+        && item.faces.some(ref => unsplit(faceKey(ref)) === face) && item.point.every((value, i) => i === floor.axis || same(value, floor.point[i]))
+        && gap(item) >= -TOLERANCE && gap(item) <= reach + TOLERANCE);
+      const before = beside(item => floor.from - item.to), after = beside(item => item.from - floor.to);
+      if (!before || !after) continue;
+      Object.assign(before, { to: after.to, faces: [...before.faces, ...after.faces], key: before.key < after.key ? before.key : after.key });
+      whole.splice(whole.indexOf(after), 1);
+    }
   }
   return whole;
 }
@@ -156,7 +163,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   // A seal groove is called out as a groove, not as the holes and bosses its walls look like.
   const seals = features.filter(feature => feature.kind === 'seal-groove');
   const grooveWalls: Round[] = [];
-  const all = wholeFaces(rounds(surfaces), seals).filter(round => {
+  const all = wholeFaces(rounds(surfaces), features).filter(round => {
     const wall = seals.some(seal => seal.id === round.featureId);
     if (wall) grooveWalls.push(round);
     return !wall;

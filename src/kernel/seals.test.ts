@@ -303,6 +303,45 @@ describe('a groove in the bore of a screw hole', () => {
     expect(holes).toHaveLength(1);
     expect(holes[0].lengthMm).toBeCloseTo(20, 6);
   });
+
+  const bored = () => {
+    const part = hole(disc());
+    return groove(part, roundOf(solidOf(part), true), { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 }, { on: 'round', offsetMm: 10 });
+  };
+  /** The rims of the groove in the bore: its mouth at 11 from the axis, and its floor 2 deeper. */
+  const rims = (part: PartDocument, radii: number[]) => solidOf(part).edges.filter(edge => edge.ref?.faces.some(face => face.featureId === 'seal')
+    && radii.some(radius => Math.abs(Math.hypot(edge.points[0], edge.points[1]) - radius) < 1e-3)).map(edge => edge.ref!);
+
+  it.each([
+    ['a rounded mouth', 'fillet', [11], { radiusMm: 0.2 }],
+    ['a chamfered mouth', 'chamfer', [11], { distanceMm: 0.2 }],
+    ['a rounded mouth and floor', 'fillet', [11, 13], { radiusMm: 0.3 }],
+  ] as const)('leaves it one hole with %s', (_, kind, radii, size) => {
+    const part = bored(), edges = rims(part, [...radii]);
+    expect(edges).toHaveLength(2 * radii.length);
+    const blended = add(part, kind, { edges, ...size });
+    expect(shearPlanesAsDrawn(blended, part.features.at(-2)!.id, rebuilt)).toBe(1);
+    const holes = holesOf(blended, rebuilt);
+    expect(holes).toHaveLength(1);
+    expect(holes[0].lengthMm).toBeCloseTo(20, 6);
+    const { callouts } = planDimensions({ geometry: geometryOf(kernel, blended), features: blended.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+    expect(callouts.filter(item => item.text.includes('Ø22')).map(item => item.text)).toEqual(['Ø22 THRU']);
+  });
+
+  it('keeps the two ears of a bracket apart when one has a rounded groove', () => {
+    // Ears 15 thick either side of a 20 gap, with one Ø22 hole through both.
+    const bracket = extruded('Bracket', { loop: [[0, 0], [60, 0], [60, 50], [45, 50], [45, 10], [15, 10], [15, 50], [0, 50]] }, 60);
+    const side = solidOf(bracket).faces.find(face => face.normal?.[0] === 1 && Math.abs(face.center[0] - 60) < 1e-6)!;
+    const part = add(bracket, 'hole', { face: side.ref, at: [30, 30], diameterMm: 22, depthMm: null });
+    const ear = solidOf(part).faces.find(face => face.cylinder?.internal && face.center[0] > 30)!;
+    const grooved = groove(part, ear, { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 }, { on: 'round', offsetMm: 7.5 });
+    const mouth = solidOf(grooved).edges.filter(edge => edge.ref?.faces.some(face => face.featureId === 'seal')
+      && Math.abs(Math.hypot(edge.points[1] - 30, edge.points[2] - 30) - 11) < 1e-3);
+    expect(mouth).toHaveLength(2);
+    const blended = add(grooved, 'fillet', { edges: mouth.map(edge => edge.ref), radiusMm: 0.2 });
+    expect(shearPlanesAsDrawn(blended, part.features.at(-1)!.id, rebuilt)).toBe(2);
+    expect(holesOf(blended, rebuilt).map(item => Number(item.lengthMm.toFixed(6)))).toEqual([15, 15]);
+  });
 });
 
 it('saves a grooved part and opens it unchanged', () => {
@@ -355,6 +394,18 @@ describe('a drawing of a grooved part', () => {
     const part = disc();
     const grooved = groove(part, roundOf(solidOf(part), false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 });
     expect(calloutsOf(grooved)).toEqual(['SEAL GROOVE Ø54.44 × 4.75 WIDE, AS568-227 O-ring', 'Ø60']);
+  });
+
+  it('keeps equal bores from either end apart, whichever has the groove', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 60), base = baseId(block);
+    const part = ['start', 'end'].reduce((value, face) => add(value, 'hole', { face: { featureId: base, face }, at: [30, 30], diameterMm: 22, depthMm: 20 }), block);
+    const bores = solidOf(part).faces.filter(face => face.cylinder?.internal);
+    expect(bores).toHaveLength(2);
+    const seal: SealReference = { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 };
+    const inBore = (value: PartDocument, face: KernelFace) => add(value, 'seal-groove', { face: face.ref, seal, placement: { on: 'round', offsetMm: 10 } });
+    for (const grooved of [inBore(part, bores[0]), inBore(part, bores[1]), bores.reduce(inBore, part)]) {
+      expect(calloutsOf(grooved).filter(text => text.includes('Ø22'))).toEqual(['2× Ø22 × 20 DEEP']);
+    }
   });
 
   it('keeps the diameters of a groove a keyway interrupts', () => {

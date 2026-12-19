@@ -3,7 +3,7 @@
  * changing the seal moves the groove with it. AS568 rings follow Parker's handbook; metric rings and
  * cord follow Trelleborg's catalog, after ISO 3601-2. See docs/seals.md. */
 import data from '../../data/standard-components.seed.json';
-import type { GroovePlacement, SealGrooveFeature, SealPath, SealReference } from '../precision/documents';
+import type { GroovePlacement, PartFeature, SealGrooveFeature, SealPath, SealReference } from '../precision/documents';
 
 const INCH_MM = 25.4;
 const round = (value: number, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
@@ -22,6 +22,13 @@ const parker = data.seals.parkerGlands as ParkerSeries[];
 const dashes = data.seals.as568InsideDiameterIn as Record<string, number>;
 const housing = data.seals.metricHousingMm;
 const compression = data.seals.metricCompressionPct;
+
+/** How far each maker wants a ring stretched, in percent: over a shaft groove's floor, and off a face groove's
+ * inner wall under pressure from outside, with the stretch a groove of no given diameter is sized for. */
+const stretchLimits: Record<Gland['sourceId'], { shaft: [number, number]; wall: [number, number]; wallAim: number }> = {
+  'parker-ord5700': { shaft: [0, 5], wall: [0, 3], wallAim: 0 },
+  'trelleborg-oring-2024': { shaft: [2, 8], wall: [1, 3], wallAim: 2 },
+};
 
 const seriesOfDash = (dash: string): ParkerSeries | undefined =>
   dash in dashes ? parker.find(series => Number(dash) >= Number(series.first) && Number(dash) <= Number(series.last)) : undefined;
@@ -139,12 +146,26 @@ export function grooveOf({ seal, placement, depthMm, widthMm, gapMm, squeeze }: 
   };
 }
 
+/** How far blends on a groove's own edges can part the groove's floor from the round face beside it: each may
+ * take its size from both. */
+export function grooveBlendMm(features: PartFeature[], grooveId: string): number {
+  const made = new Set([grooveId]);
+  let reach = 0;
+  for (const feature of features) {
+    if (feature.kind !== 'fillet' && feature.kind !== 'chamfer') continue;
+    if (!feature.edges.some(edge => edge.faces.some(face => made.has(face.featureId)))) continue;
+    made.add(feature.id);
+    reach += 2 * (feature.kind === 'fillet' ? feature.radiusMm : feature.distanceMm);
+  }
+  return reach;
+}
+
 /** The diameter of a round face groove's center line: what was typed, else the one that seats the ring
  * against the wall the pressure pushes it to. Null for cord with no diameter given. */
-export function centerlineMm(path: Extract<SealPath, { shape: 'circle' }>, pressure: 'internal' | 'external', { size, widthMm }: Groove): number | null {
+export function centerlineMm(path: Extract<SealPath, { shape: 'circle' }>, pressure: 'internal' | 'external', { size, widthMm, gland }: Groove): number | null {
   if (path.diameterMm !== undefined) return path.diameterMm;
   if (size.insideDiameterMm === null) return null;
-  return pressure === 'internal' ? size.insideDiameterMm + 2 * size.crossSectionMm - widthMm : size.insideDiameterMm + widthMm;
+  return pressure === 'internal' ? size.insideDiameterMm + 2 * size.crossSectionMm - widthMm : size.insideDiameterMm * (1 + stretchLimits[gland.sourceId].wallAim / 100) + widthMm;
 }
 
 /** How long the groove's center line is: the length of cord a gasket takes. */
@@ -235,21 +256,21 @@ export function judgeGroove(spec: GrooveSpec, surface: SealSurface | null): Seal
       const bottom = surface!.diameterMm + (bore ? 2 : -2) * depthMm;
       // A shaft groove pulls the ring over its floor; a bore groove pushes the ring into it.
       const percent = roundFitPercent(inside, section, bottom, bore);
-      const max = bore ? (inside > 250 ? 3 : 5) : gland.sourceId === 'parker-ord5700' ? 5 : 8;
-      const fit = measure('stretch', bore ? 'Ring squeezed into the bore groove' : 'Ring stretch on the shaft', percent, 0, max, {
-        low: bore ? 'The ring is too small to stay against the groove floor. Choose a larger ring.' : 'The ring is larger than the groove floor, so it sits loose. Choose a smaller ring.',
+      const [min, max] = bore ? [0, inside > 250 ? 3 : 5] : stretchLimits[gland.sourceId].shaft;
+      const fit = measure('stretch', bore ? 'Ring squeezed into the bore groove' : 'Ring stretch on the shaft', percent, min, max, {
+        low: bore ? 'The ring is too small to stay against the groove floor. Choose a larger ring.' : 'The ring is not stretched enough to stay tight on the groove floor. Choose a smaller ring.',
         high: bore ? 'Choose a smaller ring.' : 'Choose a larger ring.',
       });
       measures.push(fit);
-      // The makers allow a small ring more without naming a figure, so it still fails here, and is said.
-      if (!fit.ok && small && percent > max) cautions.push(`This ring is under ${SMALL_RING_MM} mm inside, where the usual ${max}% cannot always be held. No figure is published for how much more it takes.`);
+      // The makers allow a small ring a wider range without naming a figure, so it still fails here, and is said.
+      if (!fit.ok && small && percent > 0) cautions.push(`This ring is under ${SMALL_RING_MM} mm inside, where the usual ${min}–${max}% cannot always be held. The maker allows a wider range there without giving a figure.`);
     } else if (placement.path.shape === 'circle') {
       const center = centerlineMm(placement.path, placement.pressure, groove)!;
       const internal = placement.pressure === 'internal';
       const wall = internal ? center + widthMm : center - widthMm;
       measures.push(internal
         ? measure('fit', 'Ring pushed into the outer wall', (outside / wall - 1) * 100, 0, 2, { low: 'The ring stands off the outer wall. Use the standard groove diameter, or a larger ring.', high: 'Use the standard groove diameter, or a smaller ring.' })
-        : measure('fit', 'Ring stretched off the inner wall', (wall / inside - 1) * 100, 0, 3, { low: 'The ring is larger than the inner wall. Use the standard groove diameter, or a smaller ring.', high: 'Use the standard groove diameter, or a larger ring.' }));
+        : measure('fit', 'Ring stretched off the inner wall', (wall / inside - 1) * 100, ...stretchLimits[gland.sourceId].wall, { low: 'The ring is not stretched enough to stay tight on the inner wall. Use the standard groove diameter, or a smaller ring.', high: 'Use the standard groove diameter, or a larger ring.' }));
     }
   }
   return {
@@ -267,8 +288,9 @@ export function measureText({ name, percent, min, max, margin, ok }: SealMeasure
 }
 
 /** The ring of the same kind that suits a shaft or bore: one within the usual fit, nearest 2% of stretch
- * or interference. AS568 steps are coarse, so where none is within it, the nearest is given and the check
- * says so. A metric ring keeps its section and takes a new inside diameter; cord is left as it is. `typed` is
+ * or interference for AS568. AS568 steps are coarse, so where none is within it, the nearest is given and the check
+ * says so. A metric ring keeps its section and takes a new inside diameter,
+ * at 2% interference in a bore and at least 3% stretch on a shaft, clear of the 2% floor; cord is left as it is. `typed` is
  * the depth and gap the designer gave the groove in place of the published ones. */
 export function sealForSurface(seal: SealReference, surface: SealSurface, typed: Pick<GrooveSpec, 'depthMm' | 'gapMm'> = {}): SealReference {
   if (seal.series === 'cord') return seal;
@@ -277,8 +299,8 @@ export function sealForSurface(seal: SealReference, surface: SealSurface, typed:
   const bottom = surface.diameterMm + (surface.internal ? 2 : -2) * groove.depthMm;
   const section = groove.size.crossSectionMm;
   if (seal.series === 'metric') {
-    const wanted = surface.internal ? bottom * 1.02 - 2 * section : bottom / 1.02;
-    return wanted > 0 ? { ...seal, insideDiameterMm: round(Math.round(wanted * 10) / 10, 2) } : seal;
+    const tenths = surface.internal ? Math.round((bottom * 1.02 - 2 * section) * 10) : Math.floor(bottom / 1.03 * 10);
+    return tenths > 0 ? { ...seal, insideDiameterMm: round(tenths / 10, 2) } : seal;
   }
   const distance = ({ insideDiameterMm }: As568Size) => {
     const percent = roundFitPercent(insideDiameterMm, section, bottom, surface.internal);

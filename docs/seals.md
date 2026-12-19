@@ -4,7 +4,7 @@
 
 ## Where it goes
 
-- **A flat face**: a face seal. The groove is a circle, or for cord a rounded rectangle, centered at U and V on the face. A round groove for a ring takes the diameter that seats the ring against the wall the pressure pushes it to (its outside at the outer wall for pressure from inside, its inside at the inner wall for pressure from outside), unless you type one. Cord takes the diameter you give.
+- **A flat face**: a face seal. The groove is a circle, or for cord a rounded rectangle, centered at U and V on the face. A round groove for a ring takes the diameter that seats the ring against the wall the pressure pushes it to (its outside at the outer wall for pressure from inside, its inside at the inner wall for pressure from outside, where a metric ring is stretched 2%), unless you type one. Cord takes the diameter you give.
 - **A shaft or a bore**: a radial seal, a given distance from either end of the round face to the middle of the groove. A new groove takes the ring that fits the diameter until you choose a size. AS568 steps are coarse, so some diameters have no size of a given thickness within the usual fit; the check then says so.
 
 The kernel refuses a groove that runs off the face or the end of the round face, has no whole wall on either side, breaks out of a wall, crosses another cut, would be closed over by material so that no ring could be fitted (under a boss or arm, or round a face that is only part of a circle, such as a rounded corner), or would split the part. A groove may sit flush against a shoulder, which is then its wall. A groove is not copied by patterns or Mirror.
@@ -35,11 +35,11 @@ The panel shows each limit as you type, and Checks carries one row for each groo
 | --- | --- |
 | Squeeze | the ring's thickness less the depth and gap, over its thickness |
 | Gland fill | the ring's section over the groove's section, at most 90% |
-| Stretch over a shaft | the groove floor over the ring's inside diameter: 0 to 5% for AS568, 0 to 8% for metric |
+| Stretch over a shaft | the groove floor over the ring's inside diameter: 0 to 5% for AS568, 2 to 8% for metric |
 | Squeeze into a bore groove | the ring's outside over the groove floor: 0 to 5%, 3% over 250 mm |
-| Face groove wall | a ring under internal pressure up to 2% larger than the outer wall; under external pressure the inner wall up to 3% larger than the ring |
+| Face groove wall | a ring under internal pressure up to 2% larger than the outer wall; under external pressure the inner wall up to 3% larger than the ring, and for a metric ring at least 1% larger |
 
-Under 20 mm inside diameter both makers allow a ring to be stretched further without naming a figure, so such a ring over the usual limit still reads Fail, and the row says so.
+Under 20 mm inside diameter the makers allow a wider range without naming a figure, so a ring that small outside the usual stretch still reads Fail, and the check says so. A metric ring suggested for a shaft is stretched at least 3%, so it stays clear of the 2% minimum.
 
 A groove also has to stay whole. When a later cut, hole, pattern, boss or groove cuts into its walls or floor, or fills or covers it, Checks reads **Fail** and names that feature. Rounding or chamfering the groove's own edges does not count as breaking it.
 
@@ -47,4 +47,4 @@ For cord the panel also gives the length to cut, measured along the groove.
 
 Everything is at **nominal sizes**. Tolerances, surface finish, material, temperature, fluid and the pressure that would need a back-up ring are not judged, and the groove's corner radius is given but not modeled. Flat sheet gaskets are not offered: no cited groove or compression standard for them is recorded here. Rings are not listed in the bill of materials.
 
-On a [2D drawing](drawings.md) a groove is called out as a groove with its seal, not as the holes and bosses its walls would otherwise read as: with both wall diameters and the depth on a face, the floor diameter and width round a shaft or bore, and the width, depth and both corner radii for a rectangle. Its faces are also left out where hole and shaft sizes are compared, and a groove in a screw hole's bore does not count as another wall for the screw's shear planes.
+On a [2D drawing](drawings.md) a groove is called out as a groove with its seal, not as the holes and bosses its walls would otherwise read as: with both wall diameters and the depth on a face, the floor diameter and width round a shaft or bore, and the width, depth and both corner radii for a rectangle. Its faces are also left out where hole and shaft sizes are compared, and a groove in a screw hole's bore does not count as another wall for the screw's shear planes, with its edges rounded or not.

@@ -121,6 +121,24 @@ describe('checking a groove', () => {
     expect(measures({ seal: dash('214'), placement: round }, { diameterMm: 33, internal: false }).stretch.ok).toBe(false);
   });
 
+  it('fails a metric ring under the 2% Trelleborg asks for on a shaft', () => {
+    // Catalog B.2.3: 2 to 8% for a static piston seal. A 58.3 shaft cut 2 deep has a 54.3 floor, 0.6% over the 54 ring.
+    const spec = { seal: metric(2.65, 54), placement: round };
+    const judged = judgeGroove(spec, { diameterMm: 58.3, internal: false })!;
+    expect(judged).toMatchObject({ state: 'fail', cautions: [] });
+    expect(measureText(judged.measures.find(item => item.id === 'stretch')!)).toBe('Ring stretch on the shaft 0.6%, outside 2–8% by 1.4 points.');
+    // Floors of 55.2 and 58.2 stretch it 2.2% and 7.8%; one of 58.5 8.3%.
+    expect([59.2, 62.2, 62.5].map(diameterMm => judgeGroove(spec, { diameterMm, internal: false })!.state)).toEqual(['pass', 'pass', 'fail']);
+  });
+
+  it('holds a metric ring under outside pressure 1 to 3% over its inside diameter', () => {
+    const at = (diameterMm?: number) => judgeGroove({ seal: metric(2.65, 100), placement: { ...face, pressure: 'external', path: { shape: 'circle', diameterMm } } }, null)!;
+    // The groove is 3.8 wide, so its inner wall is 3.8 under the center line.
+    expect([104.3, 105.3, 106.3, 107.3].map(diameterMm => at(diameterMm).state)).toEqual(['fail', 'pass', 'pass', 'fail']);
+    expect(at().state).toBe('pass');
+    expect(at().measures.find(item => item.id === 'fit')).toMatchObject({ percent: 2, min: 1, max: 3 });
+  });
+
   it('checks the ring is held in a bore groove', () => {
     const spec = { seal: dash('214'), placement: round };
     // Ring outside 32.054; floor 25 + 5.562 = 30.562.
@@ -132,6 +150,11 @@ describe('checking a groove', () => {
     const judged = judgeGroove({ seal: metric(1.8, 5), placement: round }, { diameterMm: 8.2, internal: false })!;
     expect(judged.state).toBe('fail');
     expect(judged.cautions[0]).toContain('under 20 mm');
+    // Under the usual 2% a small ring fails with the same words, but one the floor does not even fill is only loose.
+    const barely = judgeGroove({ seal: metric(1.8, 10), placement: round }, { diameterMm: 12.7, internal: false })!;
+    expect(barely.measures.find(item => item.id === 'stretch')).toMatchObject({ ok: false, percent: 1 });
+    expect(barely.cautions[0]).toContain('allows a wider range there without giving a figure');
+    expect(judgeGroove({ seal: metric(1.8, 11), placement: round }, { diameterMm: 12.7, internal: false })).toMatchObject({ state: 'fail', cautions: [] });
     // However small the ring, one far too small for its shaft never passes.
     expect(judgeGroove({ seal: dash('114'), placement: round }, { diameterMm: 60, internal: false })!.state).toBe('fail');
   });
@@ -157,6 +180,16 @@ describe('choosing a ring for a shaft or bore', () => {
       }
     }
   });
+});
+
+it('suggests metric rings that still pass once rounded to a tenth', () => {
+  for (const internal of [false, true]) {
+    for (let diameterMm = 10; diameterMm <= 300; diameterMm += 0.37) {
+      const surface = { diameterMm, internal };
+      const judged = judgeGroove({ seal: sealForSurface(metric(2.65, 20), surface), placement: round }, surface)!;
+      expect([diameterMm, internal, judged.state]).toEqual([diameterMm, internal, 'pass']);
+    }
+  }
 });
 
 it('picks the ring for the depth and gap typed, not the published ones', () => {

@@ -19,6 +19,7 @@ import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeFor, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
+import { grooveBlendMm } from './seals';
 import {
   designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, referenceProblem, lengthsFor, lengthText, nutItemId, screwDims, screwItemId, screwOfItemId, seatMade, seriesOf, threadKey, washerItemId, type SeatDims,
 } from './standards';
@@ -137,10 +138,12 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   const solid = rebuilt?.(part)?.solid;
   if (!solid) return [];
   const feature = part.features.find(item => item.id === holeId), dims = feature && holeSeat(feature);
-  const lines: { foot: Vector3; axis: Vector3; spans: { low: number; high: number; faces: string[] }[] }[] = [];
+  const lines: { foot: Vector3; axis: Vector3; spans: { low: number; high: number; reach: number; faces: string[] }[] }[] = [];
   const walls = solid.faces.filter(face => madeBy(face.ref, 'wall', holeId));
-  // A seal groove in the wall parts it in two, but it is still one wall: the groove's floor spans the gap.
+  // A seal groove in the wall parts it in two, but it is still one wall: the groove's floor spans the gap,
+  // less what blends on the groove's edges take.
   const grooves = new Set(part.features.flatMap(item => item.kind === 'seal-groove' && madeBy(item.face, 'wall', holeId) ? [item.id] : []));
+  const reaches = new Map([...grooves].map(id => [id, grooveBlendMm(part.features, id)]));
   const floors = new Set(solid.faces.filter(face => grooves.has(face.ref.featureId)));
   // The hole itself comes before its copies, so the first span is the one it was drilled at.
   for (const face of [...walls.sort((a, b) => Number(a.ref.face.includes('@')) - Number(b.ref.face.includes('@'))), ...floors]) {
@@ -153,7 +156,7 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     if (!line && floors.has(face)) continue;
     if (!line) lines.push(line = { foot, axis, spans: [] });
     const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
-    line.spans.push({ low, high, faces: floors.has(face) ? [] : [unsplit(faceKey(face.ref))] });
+    line.spans.push({ low, high, reach: floors.has(face) ? reaches.get(face.ref.featureId)! : 0, faces: floors.has(face) ? [] : [unsplit(faceKey(face.ref))] });
   }
   // A seat that breaks an edge has its middle off its own axis, so each belongs to the line nearest it.
   const offLine = ({ foot, axis }: Pick<(typeof lines)[number], 'foot' | 'axis'>, at: Vector3) => at.clone().addScaledVector(axis, -at.dot(axis)).distanceTo(foot);
@@ -163,8 +166,8 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     const merged: typeof spans = [];
     for (const span of spans.sort((a, b) => a.low - b.low)) {
       const last = merged[merged.length - 1];
-      if (last && span.low <= last.high + 1e-6) {
-        last.high = Math.max(last.high, span.high);
+      if (last && span.low - span.reach <= last.high + last.reach + 1e-6) {
+        if (span.high > last.high) Object.assign(last, { high: span.high, reach: span.reach });
         last.faces.push(...span.faces);
       } else merged.push(span);
     }
