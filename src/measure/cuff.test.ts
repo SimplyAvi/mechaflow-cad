@@ -1,129 +1,25 @@
 // @vitest-environment node
-/* The cuff is ordinary geometry: built here by the real kernel, edited by the real proposal commands. */
-import { OcctKernel } from 'occt-wasm';
+/* Where everything on a cuff goes, its proposal and updating it, through the real proposal commands. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { evaluatePart } from '../kernel/evaluate';
 import { openDocument, saveDocument } from '../precision/documentFile';
-import { newAssembly, newPart, resolvePart, type AssemblyDocument, type BodyReading, type MeasuredReference, type PartDocument, type Proposal } from '../precision/documents';
-import { closedProfile } from '../precision/profile';
+import { newAssembly, resolvePart, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
+import { removeInstance } from '../precision/mates';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
-import { profileOf } from '../precision/sketchGeometry';
 import { loadSketchSolver } from '../precision/sketchSolver';
-import { armShape, AROUND_STEPS, AXIS_HEIGHT_MM, ovalPoint } from './armShape';
-import { CUFF_DEFAULTS, cuffLayout, cuffPart, cuffPlan, cuffRecord, cuffSettingsOf, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, updateCuff, type CuffRole, type CuffSettings } from './cuff';
-import { newReference, withReference } from './reference';
+import { AXIS_HEIGHT_MM } from './armShape';
+import { CUFF_DEFAULTS, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, updateCuff, type CuffSettings } from './cuff';
+import { withReference } from './reference';
 import { wornIn } from './worn';
+import { startKernel, measured, arm, piece, built, proposals, accept, accepted, parts, change, settingsOf } from './cuffTestSupport';
 
-let kernel: OcctKernel;
-beforeAll(async () => { kernel = await OcctKernel.init(); });
-
-const reading = (id: string, distanceMm: number, circumferenceMm: number, widthMm: number): BodyReading => ({ id, distanceMm, circumferenceMm, widthMm, method: 'calipers' });
-/** An adult forearm, the one the scout report built a cuff from. */
-const measured: MeasuredReference = {
-  ...newReference('2026-12-19'), id: 'arm', arm: 'right',
-  readings: [reading('a', 15, 176, 62), reading('b', 60, 200, 67), reading('c', 105, 232, 74), reading('d', 150, 262, 82), reading('e', 195, 285, 90)],
-};
-const arm = () => withReference(newAssembly('Arm'), measured);
-const piece = (role: CuffRole, settings: Partial<CuffSettings> = {}, reference = measured): PartDocument => {
-  const values = { ...CUFF_DEFAULTS, ...settings };
-  return cuffPart(newPart(), reference.id, role, values, cuffLayout(reference, values));
-};
-const built = (part: PartDocument) => {
-  const { solid, failure } = evaluatePart(kernel, structuredClone(part));
-  expect(failure).toBeNull();
-  return solid!;
-};
-const proposals = (assembly: AssemblyDocument) => assembly.proposals as Proposal[];
-const accept = (assembly: AssemblyDocument) => acceptProposals(assembly, proposals(assembly).filter(item => item.status === 'pending').map(item => item.id));
-const accepted = () => accept(proposeCuff(arm()));
-const parts = (assembly: AssemblyDocument) => assembly.instances.map(instance => resolvePart(assembly, instance.reference));
-const change = (values: Partial<BodyReading>, id = 'c'): MeasuredReference => ({ ...measured, readings: measured.readings.map(item => item.id === id ? { ...item, ...values } : item) });
-const settingsOf = (assembly: AssemblyDocument) => cuffSettingsOf(assembly, placedCuff(assembly, 'arm', []));
-
-/** How far each point of a mesh is from the measured skin of its own section, outside positive. */
-function standOff(positions: ArrayLike<number>, liftMm: number): number[] {
-  const shape = armShape(measured.readings)!;
-  const outlines = new Map<number, [number, number][]>();
-  const outline = (x: number) => {
-    const key = Math.round(x * 10) / 10;
-    let points = outlines.get(key);
-    if (!points) {
-      const oval = shape.sectionAt(Math.min(shape.toMm, Math.max(shape.fromMm, key)))!;
-      points = Array.from({ length: AROUND_STEPS * 10 }, (_, k) => ovalPoint(oval, k * Math.PI / (AROUND_STEPS * 5)));
-      outlines.set(key, points);
-    }
-    return points;
-  };
-  const found: number[] = [];
-  for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i]!, u = positions[i + 1]!, v = positions[i + 2]! - liftMm, points = outline(x);
-    let nearest = Infinity, inside = false;
-    for (let k = 0; k < points.length; k++) {
-      const [a, b] = [points[k]!, points[(k + 1) % points.length]!];
-      nearest = Math.min(nearest, Math.hypot(a[0] - u, a[1] - v));
-      if ((a[1] > v) !== (b[1] > v) && u < a[0] + (v - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) inside = !inside;
-    }
-    found.push(inside ? -nearest : nearest);
-  }
-  return found;
-}
+beforeAll(startKernel);
 
 describe('a forearm cuff', () => {
-  it.each(['shell', 'liner'] as const)('has a %s that is one valid solid, lying on the floor with its opening up', role => {
-    const part = piece(role);
-    for (const feature of part.features) if (feature.kind === 'sketch') closedProfile(profileOf(feature));
-    const solid = built(part);
-    const [min, max] = solid.bounds;
-    const outer = role === 'shell' ? CUFF_DEFAULTS.gapMm + CUFF_DEFAULTS.wallMm : CUFF_DEFAULTS.gapMm;
-    expect([min[0], max[0]]).toEqual([expect.closeTo(15, 2), expect.closeTo(195, 2)]);
-    expect(max[1] - min[1]).toBeCloseTo(90 + 2 * outer, 0);
-    expect(min[2]).toBeGreaterThan(-0.5);
-    expect(min[2]).toBeLessThan(CUFF_DEFAULTS.wallMm + 0.5);
-    expect(solid.faces.some(face => face.ref.face === 'start') && solid.faces.some(face => face.ref.face === 'end')).toBe(true);
-  });
-
-  it('stands off the measured arm by the gap, all along and between the readings', () => {
-    // Without vents or straps, so every point of the mesh is on the band itself.
-    const settings = { ventMm: 0, straps: 0 };
-    const liftMm = cuffRecord(piece('shell', settings))!.liftMm;
-    const shell = standOff(built(piece('shell', settings)).positions, liftMm);
-    expect(Math.min(...shell)).toBeGreaterThan(CUFF_DEFAULTS.gapMm - 0.8);
-    expect(Math.max(...shell)).toBeLessThan(CUFF_DEFAULTS.gapMm + CUFF_DEFAULTS.wallMm + 0.8);
-    const liner = standOff(built(piece('liner', settings)).positions, liftMm);
-    expect(Math.min(...liner)).toBeGreaterThan(-0.8);
-    expect(Math.max(...liner)).toBeLessThan(CUFF_DEFAULTS.gapMm + 0.8);
-  });
-
-  it('cuts every vent and a pair of strap slots below the opening', () => {
-    const layout = cuffLayout(measured, CUFF_DEFAULTS);
-    expect(layout.side!.count).toBeGreaterThanOrEqual(4);
-    expect(layout.side!.heightMm + CUFF_DEFAULTS.ventMm / 2).toBeLessThan(Math.min(...layout.straps.map(strap => strap.bottomMm)));
-    const whole = built(piece('shell', { ventMm: 0, straps: 0 })), vented = built(piece('shell'));
-    expect(vented.volumeMm3).toBeLessThan(whole.volumeMm3 * 0.95);
-    // Each vent underneath and through each side leaves a wall of its own, as each slot does.
-    const cut = vented.faces.length - whole.faces.length;
-    expect(cut).toBeGreaterThanOrEqual(layout.bottom!.count + 2 * layout.side!.count + 8 * layout.straps.length);
-  });
-
-  // Shorter cuffs, so there are fewer vents to cut.
-  it.each<[string, Partial<CuffSettings>]>([
-    ['a thick wall and a wide gap', { wallMm: 4, gapMm: 6, toMm: 105 }],
-    ['a narrow opening', { openingPercent: 50, toMm: 105 }],
-    ['a wide opening and three straps', { openingPercent: 85, straps: 3, strapWidthMm: 20, toMm: 120 }],
-    ['part of the forearm', { fromMm: 30, toMm: 140, straps: 1 }],
-    ['foam and no vents', { liner: 'foam', ventMm: 0 }],
-  ])('builds with %s', (_name, settings) => {
-    built(piece('shell', settings));
-    built(piece('liner', settings));
-  });
-
-  it.each([
-    ['a small child’s arm', [reading('a', 10, 120, 42), reading('b', 70, 140, 48), reading('c', 130, 160, 55)]],
-    ['a large arm that is deeper than wide near the elbow', [reading('a', 20, 200, 68), reading('b', 110, 280, 86), reading('c', 210, 330, 100)]],
-    ['two readings only', [reading('a', 20, 170, 60), reading('b', 180, 260, 85)]],
-  ])('builds round %s', (_name, readings) => {
-    const reference = { ...measured, readings };
-    for (const role of ['shell', 'liner'] as const) built(piece(role, {}, reference));
+  it('moves a strap clear of a relief opening', () => {
+    const reference: MeasuredReference = { ...measured, points: [{ id: 'p', kind: 'bony', name: '', distanceMm: 36, around: 'thumb' }] };
+    const layout = cuffLayout(reference, CUFF_DEFAULTS), usual = cuffLayout(measured, CUFF_DEFAULTS);
+    expect(layout.reliefs).toHaveLength(1);
+    expect(Math.abs(layout.straps[0]!.atMm - 36)).toBeGreaterThan(Math.abs(usual.straps[0]!.atMm - 36));
   });
 
   it('opens in the sketch editor as it was made', async () => {
@@ -144,7 +40,7 @@ describe('a forearm cuff', () => {
     [{ toMm: 220 }, /cannot reach past the readings/],
     [{ toMm: 60 }, /at least 60 mm long/],
     [{ openingPercent: 100 }, /Nothing closes all the way round/],
-    [{ gapMm: 0 }, /A liner needs a gap/],
+    [{ gapMm: 0 }, /A cuff is always padded/],
     [{ straps: 4, strapWidthMm: 50 }, /do not fit/],
     [{ ventMm: 20, ventSpacingMm: 40, openingPercent: 40 }, /would cut the edges of the opening/],
     [{ ventSpacingMm: 12 }, /Vents are spaced/],
@@ -185,7 +81,7 @@ describe('the cuff proposal', () => {
     expect([worn(bare as AssemblyDocument), ...parts(reopened).map(worn)]).toEqual([true, true, true]);
   });
 
-  it('is rebuilt when a number is edited, and drops the liner when none is chosen', () => {
+  it('is rebuilt when a number is edited, and is always padded', () => {
     const proposed = proposeCuff(arm());
     const [shell] = proposals(proposed);
     const thick = editProposal(proposed, shell!.id, { 'cuff.wall': 3, 'cuff.straps': '3' });
@@ -193,9 +89,8 @@ describe('the cuff proposal', () => {
     expect(now!.source.parameters.filter(item => item.basis === 'edited').map(item => [item.name, item.value])).toEqual([['cuff.wall', 3], ['cuff.straps', '3']]);
     expect(now!.rationale.join(' ')).toContain('3 mm thick');
     expect(now!.rationale.join(' ')).toContain('3 straps');
-    const bare = editProposal(thick, shell!.id, { 'cuff.liner': 'None' });
-    expect(proposals(bare).map(item => item.title)).toEqual(['Forearm cuff shell']);
-    expect(proposals(editProposal(bare, shell!.id, { 'cuff.liner': 'Foam' })).map(item => item.title)).toEqual(['Forearm cuff shell', 'Cuff liner, 3 mm foam']);
+    expect(() => editProposal(proposed, shell!.id, { 'cuff.liner': 'None' })).toThrow(/Liner must be one of Soft TPU, Foam\./);
+    expect(proposals(editProposal(thick, shell!.id, { 'cuff.liner': 'Foam' })).map(item => item.title)).toEqual(['Forearm cuff shell', 'Cuff liner, 3 mm foam']);
     expect(() => editProposal(proposed, shell!.id, { 'cuff.to': 400 })).toThrow(/cannot reach past the readings/);
   });
 
@@ -211,14 +106,47 @@ describe('the cuff proposal', () => {
     expect(pendingCuffOutdated(again)).toBe(false);
   });
 
-  it('can have its liner turned down', () => {
+  it('saves no marked point’s name or kind with the design', () => {
+    const reference: MeasuredReference = { ...measured, points: [
+      { id: 'p', kind: 'sore', name: 'Zebra graze', distanceMm: 80, around: 'thumb' }, { id: 'q', kind: 'bony', name: 'Zebra knob', distanceMm: 30, around: 'little' },
+    ] };
+    const made = accept(proposeCuff(withReference(newAssembly('Arm'), reference)));
+    const { measuredReference: _measured, ...bare } = made;
+    expect(JSON.stringify(bare)).not.toMatch(/Zebra|[Ss]ore spot|[Bb]ony|"sore"/);
+  });
+
+  it('draws only the liner again once the shell is accepted, to the shell’s numbers', () => {
+    const proposed = proposeCuff(arm());
+    const set = editProposal(proposed, proposals(proposed)[0]!.id, { 'cuff.gap': 5 });
+    const [shell] = proposals(set);
+    const half = acceptProposals(set, [shell!.id]);
+    expect(pendingCuffOutdated(half)).toBe(false);
+    const moved = withReference(half, change({ circumferenceMm: 240 }));
+    expect(pendingCuffOutdated(moved)).toBe(true);
+    const again = proposeCuff(moved);
+    const waiting = proposals(again).filter(item => item.status === 'pending');
+    expect(waiting.map(item => [item.title, item.requires])).toEqual([['Cuff liner, 5 mm soft TPU', [shell!.id]]]);
+    // A liner waiting for review is not also added by Update cuff.
+    expect(cuffPlan(half, measured, [], settingsOf(half)).missing).toEqual([]);
+    expect(parts(accept(again)).map(part => part.name)).toEqual(['Forearm cuff shell', 'Cuff liner']);
+  });
+
+  it('takes nothing from a cuff that was removed', () => {
+    const first = accepted();
+    const thick = updateCuff(first, measured, [], { ...settingsOf(first), wallMm: 4 });
+    const emptied = thick.instances.reduce((current, item) => removeInstance(current, item.id), thick);
+    const next = accept(proposeCuff(emptied));
+    expect(settingsOf(next).wallMm).toBe(CUFF_DEFAULTS.wallMm);
+    expect(cuffPlan(next, measured, [], settingsOf(next)).stale).toEqual([]);
+  });
+
+  it('can have its liner turned down, and Update cuff puts one back', () => {
     const proposed = proposeCuff(arm());
     const [shell, liner] = proposals(proposed);
     const made = acceptProposals(rejectProposal(proposed, liner!.id), [shell!.id]);
     expect(parts(made).map(part => part.name)).toEqual(['Forearm cuff shell']);
-    expect(settingsOf(made).liner).toBe('none');
     const plan = cuffPlan(made, measured, [], settingsOf(made));
-    expect([plan.missing, plan.stale, plan.orphaned]).toEqual([[], [], []]);
+    expect([plan.missing, plan.stale]).toEqual([['liner'], []]);
   });
 });
 
@@ -229,12 +157,12 @@ describe('updating an accepted cuff', () => {
   it('has nothing to do until the table or a number changes', () => {
     const made = accepted();
     const plan = cuffPlan(made, measured, [], settingsOf(made));
-    expect([plan.missing, plan.stale, plan.orphaned, plan.edited]).toEqual([[], [], [], []]);
+    expect([plan.missing, plan.stale, plan.edited]).toEqual([[], [], []]);
   });
 
   it('remakes the parts in place, and keeps the numbers', () => {
     const made = accepted();
-    const next = update(made, change({ circumferenceMm: 240 }), { wallMm: 3 });
+    const next = update(made, change({ circumferenceMm: 240 }), { wallMm: 3, toMm: 105 });
     expect(next.instances.map(item => item.id)).toEqual(made.instances.map(item => item.id));
     expect(next.parts).toHaveLength(2);
     expect(parts(next).map(part => part.versionId)).not.toEqual(parts(made).map(part => part.versionId));
@@ -266,14 +194,13 @@ describe('updating an accepted cuff', () => {
     expect(placedCuff(made, 'arm', [own]).map(item => item.edited)).toEqual([true, false]);
   });
 
-  it('adds, swaps and removes the liner', () => {
+  it('swaps the liner, and adds back one that was removed', () => {
     const made = accepted();
-    const bare = update(made, measured, { liner: 'none' });
-    expect(parts(bare).map(part => part.name)).toEqual(['Forearm cuff shell']);
-    expect(bare.parts).toHaveLength(1);
-    const foam = update(bare, measured, { liner: 'foam' });
+    const foam = update(made, measured, { liner: 'foam' });
     expect(parts(foam).map(part => part.material!.materialId)).toEqual(['mat-petg-generic', 'mat-eva-foam-generic']);
     expect(parts(foam)[1]!.manufacturing).toBeUndefined();
-    expect(update(foam, measured, { liner: 'tpu' }).parts.some(part => part.material!.materialId === 'mat-tpu-generic')).toBe(true);
+    const bare = removeInstance(foam, foam.instances[1]!.id);
+    expect(settingsOf(bare).liner).toBe('foam');
+    expect(parts(update(bare, measured, { liner: 'tpu' })).map(part => part.material!.materialId)).toEqual(['mat-petg-generic', 'mat-tpu-generic']);
   });
 });

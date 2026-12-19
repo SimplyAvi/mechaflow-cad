@@ -389,11 +389,19 @@ describe('the forearm cuff', () => {
   };
   const cuffParts = () => within(panel()).getByRole('list', { name: 'Cuff parts' });
   const number = (name: string) => within(panel()).getByRole('textbox', { name });
+  const answer = (concern: string, label: 'Yes' | 'No') =>
+    fireEvent.click(within(within(panel()).getByRole('group', { name: concern })).getByRole('radio', { name: label }));
+  /** Answers no to each health question and proposes. */
+  const propose = (name = 'Propose forearm cuff') => {
+    fireEvent.click(button(name));
+    for (const concern of ['Numb areas', 'Swelling', 'Sores', 'Stiff joints']) answer(concern, 'No');
+    fireEvent.click(button('Propose cuff'));
+  };
   /** A measured arm with its proposed cuff accepted, and the Measure panel open on it. */
   const accepted = async () => {
     fill(1, 15, 176, 62);
-    fill(2, 105, 232, 74);
-    fireEvent.click(button('Propose forearm cuff'));
+    fill(2, 80, 200, 70);
+    propose();
     for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
       const card = await screen.findByRole('article', { name: title });
       fireEvent.click(within(card).getByRole('button', { name: 'Accept' }));
@@ -401,14 +409,43 @@ describe('the forearm cuff', () => {
     measureArm();
   };
 
+  it('asks about the arm’s health first, sends any yes to a clinician, and saves none of the answers', async () => {
+    await workspace();
+    await measureSomething();
+    fill(1, 15, 176, 62);
+    fill(2, 80, 200, 70);
+    fireEvent.click(button('Propose forearm cuff'));
+    expect(within(within(panel()).getByRole('group', { name: 'Numb areas' })).getByRole('radio', { name: 'Yes' })).toHaveFocus();
+    expect(button('Propose cuff')).toBeDisabled();
+    for (const concern of ['Swelling', 'Sores', 'Stiff joints']) answer(concern, 'No');
+    expect(button('Propose cuff')).toBeDisabled();
+    answer('Numb areas', 'Yes');
+    expect(within(panel()).getByRole('alert')).toHaveTextContent('See a clinician first.');
+    expect(button('Propose cuff')).toBeDisabled();
+    expect(screen.queryByRole('complementary', { name: 'Proposals' })).not.toBeInTheDocument();
+    fireEvent.click(within(panel()).getByRole('checkbox', { name: 'A clinician has reviewed this and said to go ahead' }));
+    expect(button('Propose cuff')).toBeEnabled();
+    // Escape asks nothing and proposes nothing, and the next time starts blank.
+    fireEvent.keyDown(within(panel()).getByRole('group', { name: 'Sores' }), { key: 'Escape' });
+    expect(within(panel()).queryByRole('group', { name: 'Numb areas' })).not.toBeInTheDocument();
+    expect(button('Propose forearm cuff')).toHaveFocus();
+    fireEvent.click(button('Propose forearm cuff'));
+    for (const radio of within(panel()).getAllByRole('radio', { name: /^(Yes|No)$/ })) expect(radio).not.toBeChecked();
+    fireEvent.click(button('Cancel'));
+    propose();
+    expect(queue()).toHaveTextContent('2 to review');
+    expect(JSON.stringify(window.localStorage)).not.toMatch(/Numb|Swelling|Stiff|clinician has reviewed/);
+  }, 120_000);
+
   it('arrives as a proposal that is drawn before it is accepted, then updates from its numbers', async () => {
     await workspace();
     await measureSomething();
     expect(button('Propose forearm cuff')).toBeDisabled();
     expect(panel()).toHaveTextContent('Skin pressure: not checked.');
     fill(1, 15, 176, 62);
-    fill(2, 105, 232, 74);
-    fireEvent.click(button('Propose forearm cuff'));
+    fill(2, 80, 200, 70);
+    expect(panel()).toHaveTextContent('No relief at the base of the thumb');
+    propose();
     expect(queue()).toHaveTextContent('2 to review');
     expect(await screen.findByText('Dashed blue is proposed, not built', {}, { timeout: 15000 })).toBeInTheDocument();
     measureArm();
@@ -416,7 +453,7 @@ describe('the forearm cuff', () => {
     // A corrected reading leaves the waiting cuff behind, until it is drawn again.
     type('Reading 2, around', '236');
     expect(panel()).toHaveTextContent('drawn before the table changed');
-    fireEvent.click(button('Draw it again'));
+    propose('Draw it again');
     for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
       fireEvent.click(within(await screen.findByRole('article', { name: title })).getByRole('button', { name: 'Accept' }));
     }
@@ -485,8 +522,8 @@ describe('the forearm cuff', () => {
     fireEvent.click(command('Measure arm'));
     await screen.findByRole('complementary', { name: 'Measure' });
     fill(1, 15, 176, 62);
-    fill(2, 105, 232, 74);
-    fireEvent.click(button('Propose forearm cuff in a new design'));
+    fill(2, 80, 200, 70);
+    propose('Propose forearm cuff in a new design');
     await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Part 1 forearm cuff'));
     expect(queue()).toHaveTextContent('2 to review');
   }, 120_000);

@@ -403,7 +403,7 @@ function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {
 /** Join a new boss to the solid. Faces that now lie on one surface become one, under the
  * name the earlier feature gave it. */
 function addMaterial(kernel: OcctKernel, build: Build, solid: Named, boss: Named, featureId: string): Named {
-  const before = kernel.getVolume(solid.shape);
+  const before = volumeOf(kernel, solid);
   const fused = kernel.fuseWithHistory(solid.shape, boss.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, boss.shape)], HASHES);
   if (kernel.getSubShapes(fused.result, 'solid').length > 1) {
     throw new FeatureError('This does not touch the solid. A part is one piece, so move its sketch onto the part.');
@@ -422,7 +422,7 @@ function addMaterial(kernel: OcctKernel, build: Build, solid: Named, boss: Named
     for (const position of positions) if (position >= 0) names[position] ??= name;
   }
   const next = onlySolid(kernel, merged.result, names.map(name => name ?? { featureId, face: 'boss' }));
-  if (!(kernel.getVolume(next.shape) - before > before * 1e-9)) {
+  if (!(volumeOf(kernel, next) - before > before * 1e-9)) {
     throw new FeatureError('This adds nothing: it is inside the solid already. Make it larger or move its sketch.');
   }
   markBroken(kernel, build, 'opening', boss.shape, featureId);
@@ -946,7 +946,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
   const refused = fillet
     ? `A ${size} mm fillet does not fit these edges. Try a smaller radius or different edges.`
     : `A ${size} mm chamfer does not fit these edges. Try a smaller distance or different edges.`;
-  const before = kernel.getVolume(solid.shape);
+  const before = volumeOf(kernel, solid);
   let history: EvolutionData;
   try {
     const handles = chosen.map(edge => edge.shape);
@@ -967,7 +967,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
   } catch {
     throw new FeatureError(refused);
   }
-  if (!(Math.abs(before - kernel.getVolume(next.shape)) > before * 1e-9)) throw new FeatureError(refused);
+  if (!(Math.abs(before - volumeOf(kernel, next)) > before * 1e-9)) throw new FeatureError(refused);
   return next;
 }
 
@@ -1109,7 +1109,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], sea
   });
   return {
     positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads, seats, grooves, brokenGrooves,
-    volumeMm3: volumeOf(kernel, solid), areaMm2: kernel.getSurfaceArea(solid.shape),
+    volumeMm3: volumeOf(kernel, solid), areaMm2: faceData.reduce((sum, face) => sum + face.areaMm2, 0),
     bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
   };
 }

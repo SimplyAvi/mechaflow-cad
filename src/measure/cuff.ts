@@ -1,5 +1,6 @@
 /* The forearm cuff: a shell and its liner, each blended (lofted) through sections of the measured
- * arm, with vents and strap slots cut through. Everything it makes is ordinary geometry, so the
+ * arm, flared and rounded at both ends, with vents, strap slots and relief openings over marked bony
+ * points cut through. Everything it makes is ordinary geometry, so the
  * user edits it like any other. It arrives as a proposal; once accepted, the cuff is remade from the
  * table only when asked, and a part edited by hand is replaced only if the user says so.
  *
@@ -9,18 +10,19 @@
 import { digest } from '../precision/exports';
 import {
   canonicalJson, identity, newPart, referenceTo, resolvePart,
-  type AssemblyDocument, type AssemblyInstance, type CadDocument, type ConstraintKind, type MeasuredReference, type PartDocument, type PartFeature,
+  type AssemblyDocument, type AssemblyInstance, type CadDocument, type ConstraintKind, type EdgeReference, type MeasuredReference, type PartDocument, type PartFeature,
   type PrintSetup, type Proposal, type ProposalParameter, type SketchDimension, type SketchEntity, type SketchFeature, type SketchPoint,
 } from '../precision/documents';
-import { removeInstance } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import type { GivenValues, Recipe } from '../precision/recipes';
-import { arcFacing, armShape, AXIS_HEIGHT_MM, ovalAround, ovalPoint, type Arc, type ArmShape, type Oval } from './armShape';
+import { arcFacing, armShape, AXIS_HEIGHT_MM, directionAround, ovalAround, ovalPoint, type Arc, type ArmShape, type Oval } from './armShape';
 import { drawnAs, madeAs } from './handEdits';
+import { pointKindNames } from './reference';
 
 export const CUFF_RECIPE = 'forearm-cuff';
 export type CuffRole = 'shell' | 'liner';
-export type LinerKind = 'tpu' | 'foam' | 'none';
+/** A cuff is always padded: nothing hard is drawn to lie against the skin. */
+export type LinerKind = 'tpu' | 'foam';
 
 /** The numbers a cuff is made from, in millimetres. A null end follows the first or last reading. */
 export interface CuffSettings {
@@ -42,7 +44,7 @@ export interface CuffSettings {
 export const CUFF_DEFAULTS: CuffSettings = {
   gapMm: 3, wallMm: 2.4, fromMm: null, toMm: null, openingPercent: 70, ventMm: 12, ventSpacingMm: 32, straps: 2, strapWidthMm: 25, liner: 'tpu',
 };
-export const linerChoiceNames: Readonly<Record<LinerKind, string>> = { tpu: 'Soft TPU', foam: 'Foam', none: 'None' };
+export const linerChoiceNames: Readonly<Record<LinerKind, string>> = { tpu: 'Soft TPU', foam: 'Foam' };
 const linerOfName = (name: string): LinerKind | undefined => (Object.keys(linerChoiceNames) as LinerKind[]).find(kind => linerChoiceNames[kind] === name);
 
 export const CUFF_MATERIALS = {
@@ -61,22 +63,29 @@ const NEAR_END_MM = 5;
 const END_WEB_MM = 8;
 const SLOT_HEIGHT_MM = 4;
 const EDGE_WEB_MM = 5;
+/** How much further out the band stands at its very ends, and how far along that fades away. */
+export const FLARE_MM = 2;
+export const FLARE_LENGTH_MM = 12;
+/** The end edges are rounded by this share of the band's thickness. The kernel cannot round them by 0.4 of
+ * it at the widest openings, and can by this. */
+const ROUND_SHARE = 0.25;
+/** Across a relief opening over a marked bony point. */
+export const RELIEF_MM = 22;
 
 const mm = (value: number) => `${Number(value.toFixed(1))} mm`;
 const tidy = (value: number) => Number(value.toFixed(3));
 
 /** The first thing wrong with the numbers themselves, in words, or nothing. */
 export function settingsProblem(settings: CuffSettings): string | undefined {
-  const { gapMm, wallMm, openingPercent, ventMm, ventSpacingMm, straps, strapWidthMm, liner } = settings;
+  const { gapMm, wallMm, openingPercent, ventMm, ventSpacingMm, straps, strapWidthMm } = settings;
   const within = (value: number, low: number, high: number) => Number.isFinite(value) && value >= low && value <= high;
-  if (!within(gapMm, 0, 15)) return `The gap for the liner is ${mm(0)} to ${mm(15)}.`;
+  if (!within(gapMm, 1, 15)) return `The gap for the liner is ${mm(1)} to ${mm(15)}. A cuff is always padded.`;
   if (!within(wallMm, 1.2, 8)) return `The shell wall is ${mm(1.2)} to ${mm(8)}.`;
   if (!within(openingPercent, 40, 90)) return 'The opening is 40 to 90 percent of the arm’s width. Nothing closes all the way round the arm.';
   if (ventMm !== 0 && !within(ventMm, 4, 20)) return `A vent is ${mm(4)} to ${mm(20)} across, or 0 for none.`;
   if (ventMm !== 0 && !within(ventSpacingMm, ventMm + END_WEB_MM, 200)) return `Vents are spaced ${mm(ventMm + END_WEB_MM)} to ${mm(200)} apart.`;
   if (!Number.isInteger(straps) || !within(straps, 0, 4)) return 'A cuff has 0 to 4 straps.';
   if (straps > 0 && !within(strapWidthMm, 10, 50)) return `A strap is ${mm(10)} to ${mm(50)} wide.`;
-  if (liner !== 'none' && gapMm < 1) return `A liner needs a gap of at least ${mm(1)}. Make the gap larger, or choose no liner.`;
   return undefined;
 }
 
@@ -97,13 +106,21 @@ export function cuffOval({ halfWidth: a, halfDepth: b }: Oval): Oval {
   };
 }
 
-/** The direction, measured up from the side, where the shell's opening begins. */
-function openingDirection(oval: Oval, gapMm: number, share: number): number {
-  const half = share * oval.halfWidth;
+/** The two bands of a section, liner then shell, as distances out from the skin's oval. */
+const bands = (settings: Pick<CuffSettings, 'gapMm' | 'wallMm'>, flareMm: number): [number, number][] =>
+  [[flareMm, flareMm + settings.gapMm], [flareMm + settings.gapMm, flareMm + settings.gapMm + settings.wallMm]];
+/** How near the middle the rounded edge of the liner or the shell comes, whichever is nearer. */
+const openingReach = (oval: Oval, edge: number, settings: CuffSettings, flareMm: number): number =>
+  Math.min(...bands(settings, flareMm).map(([inner, outer]) => ovalPoint(oval, edge, (inner + outer) / 2)[0] - (outer - inner) / 2));
+
+/** The direction, measured up from the side, where the opening begins: where the nearest part of the
+ * padded band, its rounded edge included, leaves the asked share of the arm's width open. */
+function openingDirection(oval: Oval, settings: CuffSettings, flareMm: number): number {
+  const half = settings.openingPercent / 100 * oval.halfWidth;
   let low = 0, high = QUARTER;
   for (let i = 0; i < 48; i++) {
     const middle = (low + high) / 2;
-    if (ovalPoint(oval, middle, gapMm)[0] > half) low = middle;
+    if (openingReach(oval, middle, settings, flareMm) > half) low = middle;
     else high = middle;
   }
   const edge = (low + high) / 2;
@@ -174,16 +191,40 @@ export interface Strap { atMm: number; bottomMm: number; topMm: number; lengthMm
 /** A row of equal vents along the arm. */
 export interface VentRow { firstMm: number; count: number; spacingMm: number; heightMm: number }
 
+/** An opening over a marked bony point: cut to one side along y from the middle plane, or down
+ * through the underside along z. `acrossMm` and `heightMm` are from the arm's middle line. */
+export interface Relief { atMm: number; axis: 'y' | 'z'; acrossMm: number; heightMm: number }
+
 /** Where everything goes, worked out from the readings and the numbers. */
 export interface CuffLayout {
   fromMm: number; toMm: number;
-  stations: { atMm: number; oval: Oval; edge: number }[];
+  stations: { atMm: number; flareMm: number; oval: Oval; edge: number }[];
   /** How high the arm's middle line is in the parts, so they rest on the floor. */
   liftMm: number;
   straps: Strap[];
   side: VentRow | null;
   bottom: VentRow | null;
+  reliefs: Relief[];
   notes: string[];
+}
+
+/** What a marked point means for the cuff. */
+type PointFate =
+  | { fate: 'relief'; relief: Relief }
+  | { fate: 'open' | 'outside' | 'unplaced' | 'other' };
+
+function fateOf(point: MeasuredReference['points'][number], shape: ArmShape, arm: MeasuredReference['arm'], settings: CuffSettings, fromMm: number, toMm: number): PointFate {
+  if (point.distanceMm === null) return { fate: 'unplaced' };
+  if (point.distanceMm < fromMm - 1e-6 || point.distanceMm > toMm + 1e-6) return { fate: 'outside' };
+  if (point.kind !== 'bony') return { fate: 'other' };
+  const direction = directionAround(point.around, arm);
+  const section = shape.sectionAt(point.distanceMm);
+  if (direction === null || !section) return { fate: 'unplaced' };
+  const oval = cuffOval(section);
+  const [u, v] = ovalPoint(oval, direction, settings.gapMm + settings.wallMm / 2);
+  // Wholly inside the opening, nothing is there to press.
+  if (v > 0 && (Math.sin(direction) > 0.9 || Math.abs(u) + RELIEF_MM / 2 <= settings.openingPercent / 100 * oval.halfWidth)) return { fate: 'open' };
+  return { fate: 'relief', relief: { atMm: point.distanceMm, axis: Math.sin(direction) < -0.8 ? 'z' : 'y', acrossMm: tidy(u), heightMm: tidy(v) } };
 }
 
 /** Where everything goes, or an Error saying what cannot be done. */
@@ -201,61 +242,109 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
   const notes: string[] = [];
   const { gapMm, wallMm, openingPercent, ventMm, straps: strapCount } = settings;
   const share = openingPercent / 100;
-  const stations = stationsAlong(shape, fromMm, toMm).map(atMm => {
+  const stations = stationsAlong(shape, fromMm, toMm).map(([atMm, flareMm]) => {
     const oval = cuffOval(shape.sectionAt(atMm)!);
-    return { atMm, oval, edge: openingDirection(oval, gapMm, share) };
+    return { atMm, flareMm, oval, edge: openingDirection(oval, settings, flareMm) };
   });
-  const liftMm = tidy(Math.max(...stations.map(item => item.oval.halfDepth)) + gapMm + wallMm);
+  const liftMm = tidy(Math.max(...stations.map(item => item.oval.halfDepth + item.flareMm)) + gapMm + wallMm);
   const length = toMm - fromMm;
+  const reliefs = reference.points.flatMap(point => {
+    const found = fateOf(point, shape, reference.arm, settings, fromMm, toMm);
+    return found.fate === 'relief' ? [found.relief] : [];
+  });
+  /** How low the opening's edge comes at a distance along the arm, `outMm` out from the skin. */
+  const edgeHeight = (atMm: number, outMm: number): number => {
+    const oval = cuffOval(shape.sectionAt(Math.min(toMm, Math.max(fromMm, atMm)))!);
+    const flare = flareAt(atMm, fromMm, toMm);
+    return ovalPoint(oval, openingDirection(oval, settings, flare), outMm + flare)[1];
+  };
 
   const slot = settings.strapWidthMm + 2;
   if (strapCount && strapCount * slot + (strapCount + 1) * END_WEB_MM > length) {
     throw Error(`${strapCount} straps ${mm(settings.strapWidthMm)} wide do not fit on a ${mm(length)} cuff. Use fewer or narrower straps.`);
   }
-  const straps = Array.from({ length: strapCount }, (_, i): Strap => {
-    const first = fromMm + END_WEB_MM + slot / 2, last = toMm - END_WEB_MM - slot / 2;
-    const atMm = tidy(strapCount === 1 ? (fromMm + toMm) / 2 : first + (last - first) * i / (strapCount - 1));
-    // Below the lowest the opening's edge comes anywhere along the slot.
-    const edgeHeight = Math.min(...[-slot / 2, 0, slot / 2].map(off => {
-      const oval = cuffOval(shape.sectionAt(Math.min(toMm, Math.max(fromMm, atMm + off)))!);
-      return ovalPoint(oval, openingDirection(oval, gapMm, share), gapMm)[1];
-    }));
-    const topMm = tidy(edgeHeight - EDGE_WEB_MM);
-    const around = ovalAround(cuffOval(shape.sectionAt(atMm)!));
-    return { atMm, topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM), lengthMm: Math.ceil((around / 2 + 120) / 10) * 10 };
-  });
+  const first = fromMm + END_WEB_MM + slot / 2, last = toMm - END_WEB_MM - slot / 2;
+  const straps: Strap[] = [];
+  for (let i = 0; i < strapCount; i++) {
+    const at = (atMm: number): Strap => {
+      // Below the lowest the opening's edge comes anywhere along the slot.
+      const topMm = tidy(Math.min(...[-slot / 2, 0, slot / 2].map(off => edgeHeight(atMm + off, gapMm))) - EDGE_WEB_MM);
+      const around = ovalAround(cuffOval(shape.sectionAt(atMm)!));
+      return { atMm: tidy(atMm), topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM), lengthMm: Math.ceil((around / 2 + 120) / 10) * 10 };
+    };
+    const usual = strapCount === 1 ? (fromMm + toMm) / 2 : first + (last - first) * i / (strapCount - 1);
+    const clear = (strap: Strap) => straps.every(other => Math.abs(other.atMm - strap.atMm) >= slot + END_WEB_MM - 1e-6)
+      && reliefs.every(relief => relief.axis !== 'y' || Math.abs(relief.atMm - strap.atMm) >= (slot + RELIEF_MM) / 2 + 2
+        || relief.heightMm - RELIEF_MM / 2 >= strap.topMm + 2 || relief.heightMm + RELIEF_MM / 2 <= strap.bottomMm - 2);
+    // Where a relief opening would take the slot, the strap moves along to the nearest clear place.
+    const places = [usual, ...Array.from({ length: Math.ceil(last - first) }, (_, k) => [usual - k - 1, usual + k + 1]).flat().filter(atMm => atMm >= first && atMm <= last)];
+    const found = places.map(at).find(clear);
+    if (!found) throw Error('A strap slot would run into the relief over a marked bony point. Use fewer or narrower straps.');
+    straps.push(found);
+  }
 
   let side: VentRow | null = null, bottom: VentRow | null = null;
   if (ventMm) {
     const radius = ventMm / 2;
     // A vent through underneath also passes where the opening is, so it must be narrower than it.
     const narrowest = Math.min(...stations.map(item => share * item.oval.halfWidth));
-    if (radius + 2 > narrowest - wallMm / 2) throw Error(`Vents ${mm(ventMm)} across would cut the edges of the opening. Make them smaller or the opening wider.`);
-    const margin = radius + END_WEB_MM, room = length - 2 * margin;
+    if (radius + EDGE_WEB_MM > narrowest) throw Error(`Vents ${mm(ventMm)} across would cut the edges of the opening. Make them smaller or the opening wider.`);
+    const margin = radius + Math.max(END_WEB_MM, FLARE_LENGTH_MM), room = length - 2 * margin;
     if (room < 0) notes.push('The cuff is too short for vents, so it has none.');
     else {
       const count = Math.floor(room / settings.ventSpacingMm + 1e-9) + 1;
       const firstMm = tidy(fromMm + margin + (room - (count - 1) * settings.ventSpacingMm) / 2);
       const row = (heightMm: number): VentRow => ({ firstMm, count, spacingMm: settings.ventSpacingMm, heightMm: tidy(heightMm) });
       bottom = row(0);
-      // On the side, below the strap slots.
-      const height = Math.min(0, ...straps.map(strap => strap.bottomMm - EDGE_WEB_MM - radius));
+      // On the side, below the strap slots and the edge of the liner.
+      const lowestEdge = Math.min(...Array.from({ length: count }, (_, i) => edgeHeight(firstMm + i * settings.ventSpacingMm, 0)));
+      const height = Math.min(0, lowestEdge - EDGE_WEB_MM - radius, ...straps.map(strap => strap.bottomMm - EDGE_WEB_MM - radius));
       const shallowest = Math.min(...stations.map(item => item.oval.halfDepth));
-      if (height - radius < -shallowest + 2) notes.push('The sides are too shallow for vents under the strap slots, so only the underside is vented.');
+      if (height - radius < -shallowest + 2) notes.push('The sides are too shallow for vents under the opening and strap slots, so only the underside is vented.');
       else side = row(height);
     }
   }
   if (wallMm < 2) notes.push(`A wall under ${mm(2)} may crack when dropped or flex too much. Nothing here checks that.`);
-  return { fromMm, toMm, stations, liftMm, straps, side, bottom, notes };
+  return { fromMm, toMm, stations, liftMm, straps, side, bottom, reliefs, notes };
 }
 
-/** The ends, the readings between them, and enough more that no two are far apart. */
-function stationsAlong(shape: ArmShape, fromMm: number, toMm: number): number[] {
-  const marks = [fromMm, ...shape.readings.map(reading => reading.distanceMm).filter(at => at > fromMm + NEAR_END_MM && at < toMm - NEAR_END_MM), toMm];
-  return marks.slice(1).flatMap((next, i) => {
+export const NO_THUMB_RELIEF = 'No relief at the base of the thumb: it lies past the wrist crease, where nothing is measured.';
+
+/** What the table's marked points mean for this cuff, for the screen only: it names them, so it is
+ * never saved with a design. */
+export function reliefNotes(reference: MeasuredReference, settings: CuffSettings, layout: CuffLayout): string[] {
+  const shape = armShape(reference.readings)!;
+  const notes = reference.points.map(point => {
+    const name = point.name.trim() || pointKindNames[point.kind];
+    const where = point.distanceMm === null ? name : `${name} at ${mm(point.distanceMm)}`;
+    const found = fateOf(point, shape, reference.arm, settings, layout.fromMm, layout.toMm);
+    if (found.fate === 'relief') return `Relief opening cut over ${where}.`;
+    if (found.fate === 'open') return `${where} is in the opening, so nothing covers it.`;
+    if (found.fate === 'outside') return `${where} is outside the cuff, so no relief is cut for it. Check the end nearest it.`;
+    if (found.fate === 'other') return `${where} is under the cuff and gets no relief opening. Have a clinician check it.`;
+    return `${where} cannot be placed: say how far from the wrist crease it is, and which arm it is. No relief is cut for it.`;
+  });
+  const bony = reference.points.some(point => point.kind === 'bony' && point.distanceMm !== null
+    && point.distanceMm >= layout.fromMm - 1e-6 && point.distanceMm <= layout.toMm + 1e-6);
+  return [...notes, ...bony ? [] : ['No relief over the wrist bones: no bony point is marked under the cuff. Mark them in the table if the cuff reaches them.'], NO_THUMB_RELIEF];
+}
+
+/** How far the band stands out beyond its usual place at a distance along the arm. */
+function flareAt(atMm: number, fromMm: number, toMm: number): number {
+  const near = Math.min(atMm - fromMm, toMm - atMm);
+  return near >= FLARE_LENGTH_MM ? 0 : FLARE_MM * (1 - Math.max(0, near) / FLARE_LENGTH_MM) ** 2;
+}
+
+/** The sections and the flare of each: the ends and where their flare starts, the readings between,
+ * and enough more that no two are far apart. */
+function stationsAlong(shape: ArmShape, fromMm: number, toMm: number): [number, number][] {
+  const inner = fromMm + FLARE_LENGTH_MM, outer = toMm - FLARE_LENGTH_MM;
+  const marks = [inner, ...shape.readings.map(reading => reading.distanceMm).filter(at => at > inner + NEAR_END_MM && at < outer - NEAR_END_MM), outer];
+  const along = marks.slice(1).flatMap((next, i) => {
     const start = marks[i]!, count = Math.ceil((next - start) / STATION_MM);
-    return Array.from({ length: count }, (_, k) => tidy(start + (next - start) * k / count));
-  }).concat(toMm);
+    return Array.from({ length: count }, (_, k) => start + (next - start) * k / count);
+  });
+  return [fromMm, ...along, outer, toMm].map(at => [tidy(at), tidy(flareAt(at, fromMm, toMm))]);
 }
 
 /* The parts */
@@ -267,11 +356,11 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
   const plane = (direction: 'XY' | 'XZ' | 'YZ') => part.datumPlanes.find(item => item.plane === direction)!.id;
   const id = (name: string) => `cuff-${role}/${name}`;
   const { gapMm, wallMm, ventMm, strapWidthMm, liner } = settings;
-  const [inner, outer] = role === 'shell' ? [gapMm, gapMm + wallMm] : [0, gapMm];
   const features: PartFeature[] = [];
   const sketches = layout.stations.map((station, i) => {
     const planeId = id(`plane${i + 1}`);
     features.push({ id: planeId, kind: 'plane', name: `Section ${i + 1} plane`, definition: { kind: 'offset', from: { kind: 'plane', planeId: plane('YZ') }, offsetMm: station.atMm }, metadata: {} });
+    const [inner, outer] = bands(settings, station.flareMm)[role === 'liner' ? 0 : 1]!;
     const sketch = bandSketch(id(`section${i + 1}`), `Section ${i + 1}`, planeId, station.oval, layout.liftMm, inner, outer, station.edge);
     features.push(sketch);
     return sketch.id;
@@ -297,6 +386,23 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
       features.push(sketch, { id: id(`strap${i + 1}`), kind: 'cut', name: `Strap ${i + 1} slots`, sketchId: sketch.id, depthMm: null, metadata: {} });
     });
   }
+  // Every edge round both end faces, named by the faces that meet at it. Rounded after the vents and
+  // slots, which cut far faster from the plain blend, and before the reliefs, which may notch an end.
+  const walls = sketchEntityIds(features.find(item => item.id === sketches[0]) as SketchFeature);
+  const edges: EdgeReference[] = (['start', 'end'] as const).flatMap(cap => walls.map((wall): EdgeReference =>
+    ({ faces: [{ featureId: loft, face: cap }, { featureId: loft, face: `side:${wall}` }], index: 0 })));
+  features.push({ id: id('ends'), kind: 'fillet', name: 'Rounded ends', edges, radiusMm: tidy(ROUND_SHARE * (role === 'shell' ? wallMm : gapMm)), metadata: {} });
+  // Last, so a vent or slot already there never leaves a relief with nothing to remove.
+  layout.reliefs.forEach((relief, i) => {
+    const under = relief.axis === 'z';
+    const sketch = circleSketch(id(`relief${i + 1}-sketch`), `Relief ${i + 1} outline`, plane(under ? 'XY' : 'XZ'),
+      [relief.atMm, under ? relief.acrossMm : tidy(layout.liftMm + relief.heightMm)], RELIEF_MM);
+    // From the arm's middle out through one side only: the XZ plane faces -y, and the floor faces up.
+    features.push(sketch, {
+      id: id(`relief${i + 1}`), kind: 'cut', name: `Relief ${i + 1}`, sketchId: sketch.id, metadata: {},
+      depthMm: under ? layout.liftMm : tidy(Math.abs(relief.acrossMm) + RELIEF_MM), ...!under && relief.acrossMm > 0 && { reversed: true },
+    });
+  });
   const material = role === 'shell' ? CUFF_MATERIALS.shell : CUFF_MATERIALS[liner === 'foam' ? 'foam' : 'tpu'];
   // The shell lies down with its opening up, so its layers do not pull apart along the arm. The soft
   // liner carries nothing and stands on its end, with no support to cut away. Foam is cut by hand.
@@ -304,6 +410,8 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
     : { process: 'fdm', buildDirection: role === 'shell' ? [0, 0, 1] : [1, 0, 0], layerHeightMm: 0.2, infillPercent: 100 };
   return { features, loft, material: { ...material }, manufacturing, color: role === 'shell' ? '#356caa' : '#c08a5a' };
 }
+
+const sketchEntityIds = (sketch: SketchFeature): string[] => sketch.entities.map(entity => entity.id);
 
 /** What the measurement made of a cuff part, kept on the part. */
 export interface CuffRecord {
@@ -341,15 +449,17 @@ const cuffAt = (layout: CuffLayout): Vec3 => [0, 0, tidy(AXIS_HEIGHT_MM - layout
 const linerTitle = (settings: CuffSettings) => `Cuff liner, ${mm(settings.gapMm)} ${settings.liner === 'foam' ? 'foam' : 'soft TPU'}`;
 export const PRESSURE_NOT_CHECKED = 'Skin pressure: not checked. Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe.';
 
-function shellRationale(reference: MeasuredReference, settings: CuffSettings, layout: CuffLayout): string[] {
-  const marked = reference.points.filter(point => point.distanceMm !== null && point.distanceMm >= layout.fromMm && point.distanceMm <= layout.toMm);
+function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
   const vents = (layout.bottom?.count ?? 0) + 2 * (layout.side?.count ?? 0);
+  const reliefs = layout.reliefs.length;
   return [
     `Covers ${mm(layout.fromMm)} to ${mm(layout.toMm)} above the wrist crease, inside the measured readings. Nothing is guessed past them.`,
-    `The shell stands about ${mm(settings.gapMm)} off the measured skin and is ${mm(settings.wallMm)} thick. It is open along the top over ${settings.openingPercent}% of the arm’s width, with rounded edges, so a stiff hand can get in and out. The two end edges are square: round them off before wearing.`,
+    `The shell stands about ${mm(settings.gapMm)} off the measured skin and is ${mm(settings.wallMm)} thick. It is open along the top over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
+    `Both ends flare out by ${mm(FLARE_MM)} over the last ${mm(FLARE_LENGTH_MM)}, and their edges are rounded.`,
     ...layout.straps.length ? [`${layout.straps.length} ${layout.straps.length === 1 ? 'strap' : 'straps'}: cut hook-and-loop strap ${mm(settings.strapWidthMm)} wide, about ${layout.straps.map(strap => mm(strap.lengthMm)).join(' and ')} long. They should release before they dig in.`] : ['No strap slots, so nothing holds it on the arm.'],
     vents ? `${vents} vents of ${mm(settings.ventMm)}, clear of the ends, the opening and the strap slots.` : 'No vents.',
-    ...marked.length ? [`Marked ${marked.length === 1 ? 'point' : 'points'} under the cuff: ${marked.map(point => `${point.name.trim() || point.kind} at ${mm(point.distanceMm!)}`).join(', ')}. The shape does not relieve ${marked.length === 1 ? 'it' : 'them'}, so have a clinician check ${marked.length === 1 ? 'it' : 'each'}.`] : [],
+    reliefs ? `${reliefs} relief ${reliefs === 1 ? 'opening' : 'openings'} of ${mm(RELIEF_MM)} where the table marks places to keep clear.` : 'No relief openings: none could be placed from the table.',
+    NO_THUMB_RELIEF,
     ...layout.notes,
     'It prints lying down with the opening up, which is much stronger than standing on end. The curved underside then needs support, and the printing check says so.',
     'Numb areas, swelling, sores or stiff joints: take these to a clinician before going further.',
@@ -437,8 +547,8 @@ export const forearmCuff: Recipe = {
         changes: [{ collection: 'parts', before: null, after: part }, { collection: 'instances', before: null, after: instance }],
       };
     };
-    const shell = piece('shell', 'Forearm cuff shell', [], shellRationale(reference, settings, layout), list);
-    return settings.liner === 'none' ? [shell] : [shell, piece('liner', linerTitle(settings), [shell.id], linerRationale(settings), [])];
+    const shell = piece('shell', 'Forearm cuff shell', [], shellRationale(settings, layout), list);
+    return [shell, piece('liner', linerTitle(settings), [shell.id], linerRationale(settings), [])];
   },
 };
 
@@ -446,17 +556,38 @@ const proposalsIn = (assembly: AssemblyDocument): Proposal[] => (assembly.propos
 export const pendingCuff = (document: CadDocument): boolean =>
   document.kind === 'assembly' && proposalsIn(document).some(item => item.status === 'pending');
 
+/** Which piece a proposal of the cuff adds. */
+const roleOf = (proposal: Proposal): CuffRole | undefined => proposal.changes.flatMap(change =>
+  'collection' in change && change.collection === 'parts' && change.after ? [cuffRecord(change.after)?.role] : [])[0];
+
+/** The numbers of an accepted piece, as if the user had set them, so the other is drawn to fit it. */
+function givenBy(settings: CuffSettings): GivenValues {
+  const values: Record<string, number | string | null> = {
+    gap: settings.gapMm, wall: settings.wallMm, from: settings.fromMm, to: settings.toMm, opening: settings.openingPercent,
+    vent: settings.ventMm, ventSpacing: settings.ventSpacingMm, straps: settings.straps, strapWidth: settings.strapWidthMm, liner: linerChoiceNames[settings.liner],
+  };
+  return Object.fromEntries(Object.entries(values).flatMap(([name, value]) => value === null ? [] : [[`cuff.${name}`, { value, basis: 'edited' as const }]]));
+}
+
 /** The assembly with a cuff waiting for review, in place of one still undecided or rejected. What the
- * user had set on that one is kept. */
+ * user had set on that one is kept, and a piece already accepted stays as it is. */
 export function proposeCuff(assembly: AssemblyDocument): AssemblyDocument {
-  const given: GivenValues = {};
+  const placed = placedCuff(assembly, assembly.measuredReference?.id ?? '', []);
   const undecided = proposalsIn(assembly).filter(item => item.status !== 'accepted');
+  const given: GivenValues = {};
   for (const { name, value, basis } of undecided.flatMap(item => item.source.parameters)) {
     if (basis !== 'defaulted') given[name] = { value, basis };
   }
-  const added = forearmCuff.build(assembly, identity(), null, given);
+  if (placed.length) Object.assign(given, givenBy(cuffSettingsOf(assembly, placed)));
+  const acceptedShell = proposalsIn(assembly).find(item => item.status === 'accepted' && roleOf(item) === 'shell');
+  const added = forearmCuff.build(assembly, identity(), null, given)
+    .filter(item => !placed.some(piece => piece.role === roleOf(item)))
+    .map(item => placed.some(piece => piece.role === 'shell') ? { ...item, requires: acceptedShell ? [acceptedShell.id] : [] } : item);
   const kept = (assembly.proposals as Proposal[]).filter(item => !undecided.includes(item));
-  return { ...assembly, proposals: [...kept, ...added] as AssemblyDocument['proposals'], revision: assembly.revision + 1, versionId: identity() };
+  // A cuff started afresh takes nothing from one that was removed.
+  const metadata = { ...assembly.metadata };
+  if (!placed.length) delete metadata[SETTINGS];
+  return { ...assembly, metadata, proposals: [...kept, ...added] as AssemblyDocument['proposals'], revision: assembly.revision + 1, versionId: identity() };
 }
 
 /** Whether the waiting proposal was drawn from other readings or numbers than the table gives now. */
@@ -491,37 +622,34 @@ export function placedCuff(assembly: AssemblyDocument, measurementId: string, do
 const SETTINGS = 'forearmCuffSettings';
 /** The numbers the cuff in an assembly was last made from. */
 export function cuffSettingsOf(assembly: AssemblyDocument, placed: readonly PlacedCuff[]): CuffSettings {
-  const saved = assembly.metadata[SETTINGS] as Partial<CuffSettings> | undefined;
   const made = (placed.find(item => item.role === 'shell') ?? placed[0]);
-  const settings = { ...CUFF_DEFAULTS, ...(made && cuffRecord(made.part)!.settings), ...saved };
-  // The liner is whatever is there: it may have been rejected or removed.
+  const record = made && cuffRecord(made.part)!;
+  const saved = assembly.metadata[SETTINGS] as { measurementId?: string; settings?: CuffSettings } | undefined;
+  const settings = { ...CUFF_DEFAULTS, ...record?.settings, ...record && saved?.measurementId === record.measurementId ? saved.settings : {} };
+  // The liner is whatever is there; one rejected or removed comes back as the last chosen.
   const liner = placed.find(item => item.role === 'liner');
-  return { ...settings, liner: liner ? liner.part.material?.materialId === CUFF_MATERIALS.foam.materialId ? 'foam' : 'tpu' : 'none' };
+  return liner ? { ...settings, liner: liner.part.material?.materialId === CUFF_MATERIALS.foam.materialId ? 'foam' : 'tpu' } : settings;
 }
 
 /** How the cuff in an assembly stands against the table and the numbers. */
 export interface CuffPlan {
   layout: CuffLayout;
-  /** Pieces to add. */
+  /** Pieces to add: neither placed nor waiting for review. */
   missing: CuffRole[];
   /** Pieces whose shape or material changes. */
   stale: PlacedCuff[];
-  /** Pieces no longer wanted: a liner when there is none. */
-  orphaned: PlacedCuff[];
-  /** Of the stale and orphaned, those edited by hand, which are kept unless the user says. */
+  /** Of the stale, those edited by hand, which are kept unless the user says. */
   edited: PlacedCuff[];
 }
 export function cuffPlan(assembly: AssemblyDocument, reference: MeasuredReference, documents: readonly CadDocument[], settings: CuffSettings): CuffPlan {
   const layout = cuffLayout(reference, settings);
   const placed = placedCuff(assembly, reference.id, documents);
-  const wanted: CuffRole[] = settings.liner === 'none' ? ['shell'] : ['shell', 'liner'];
-  const stale = placed.filter(item => wanted.includes(item.role)
-    && cuffRecord(item.part)!.drawn !== cuffDrawn(cuffPart(newPart(), reference.id, item.role, settings, layout)));
-  const orphaned = placed.filter(item => !wanted.includes(item.role));
+  const waiting = proposalsIn(assembly).filter(item => item.status === 'pending').map(roleOf);
+  const stale = placed.filter(item => cuffRecord(item.part)!.drawn !== cuffDrawn(cuffPart(newPart(), reference.id, item.role, settings, layout)));
   return {
-    layout, stale, orphaned,
-    missing: wanted.filter(role => !placed.some(item => item.role === role)),
-    edited: [...stale, ...orphaned].filter(item => item.edited),
+    layout, stale,
+    missing: (['shell', 'liner'] as const).filter(role => !waiting.includes(role) && !placed.some(item => item.role === role)),
+    edited: stale.filter(item => item.edited),
   };
 }
 
@@ -530,9 +658,8 @@ export function cuffPlan(assembly: AssemblyDocument, reference: MeasuredReferenc
 export function updateCuff(assembly: AssemblyDocument, reference: MeasuredReference, documents: readonly CadDocument[], settings: CuffSettings, replaceEdited = false): AssemblyDocument {
   const plan = cuffPlan(assembly, reference, documents, settings);
   const replaces = (item: PlacedCuff) => replaceEdited || !item.edited;
-  let next = plan.orphaned.filter(replaces).reduce((current, item) => removeInstance(current, item.instance.id), assembly);
-  const parts = [...next.parts];
-  let instances = [...next.instances];
+  const parts = [...assembly.parts];
+  let instances = [...assembly.instances];
   for (const item of plan.stale.filter(replaces)) {
     const part = cuffPart(newPart(), reference.id, item.role, settings, plan.layout);
     const [x, y, z] = item.instance.positionMm;
@@ -546,8 +673,10 @@ export function updateCuff(assembly: AssemblyDocument, reference: MeasuredRefere
     instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: cuffAt(plan.layout), rotationRad: [0, 0, 0], grounded: true, metadata: {} });
   }
   // Versions nothing places or plans any more are dropped.
-  const used = new Set([...instances.map(instance => instance.reference.versionId), ...next.nodes.flatMap(node => node.part ? [node.part.versionId] : [])]);
+  const used = new Set([...instances.map(instance => instance.reference.versionId), ...assembly.nodes.flatMap(node => node.part ? [node.part.versionId] : [])]);
   const replaced = new Set(plan.stale.filter(replaces).map(item => item.part.versionId));
-  next = { ...next, instances, parts: parts.filter(part => used.has(part.versionId) || !replaced.has(part.versionId)) };
-  return { ...next, metadata: { ...next.metadata, [SETTINGS]: settings }, revision: assembly.revision + 1, versionId: identity() };
+  return {
+    ...assembly, instances, parts: parts.filter(part => used.has(part.versionId) || !replaced.has(part.versionId)),
+    metadata: { ...assembly.metadata, [SETTINGS]: { measurementId: reference.id, settings } }, revision: assembly.revision + 1, versionId: identity(),
+  };
 }

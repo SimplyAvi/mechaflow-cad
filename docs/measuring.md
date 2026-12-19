@@ -30,32 +30,45 @@ Print them, slip them on, and correct the table where one is tight or loose. **U
 
 ## Forearm cuff
 
-**Propose forearm cuff**, under the rings, adds a cuff to the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
+**Propose forearm cuff**, under the rings, first asks whether the arm or hand has **numb areas, swelling, sores or stiff joints**. Any yes sends you to a clinician, and nothing is proposed until you tick that a clinician has reviewed it and said to go ahead. The answers are asked every time, including for **Draw it again**, and are not saved or exported.
 
-- **The shell**, a stiff PETG trough: the loft of a rounded band through five sections, open along the top, with vent holes in its sides and floor and a slot for each strap end.
-- **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print; **None** leaves the shell alone.
+The cuff then joins the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
 
-Accepted, they are ordinary parts (sketches, planes, a loft, cuts and patterns) to open, edit and export like any other.
+- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at the readings between and no more than 50 mm apart, open along the top, with vent holes in its sides and floor and a slot for each strap end.
+- **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print. A cuff is always padded: there is no choice of none.
 
-The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals. It follows the measured surface to within about 1 mm, so it can stand off the arm by up to that much more or less than the gap. It never reaches past the first or last reading.
+Both **flare** out by 2 mm over the last 12 mm at each end, and their end edges are rounded, as the edges of the opening are.
+
+Accepted, they are ordinary parts (sketches, planes, a loft, cuts, patterns and a fillet) to open, edit and export like any other. Because of the rounded ends a full cuff takes some seconds to build.
+
+The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals. Between the flared ends it follows the measured surface to within about 1 mm, so it can stand off the arm by up to that much more or less than the gap. It never reaches past the first or last reading.
 
 | Number | Starts as | Means |
 | --- | --- | --- |
-| Gap for the liner | 3 mm | From the skin to the inside of the shell. A liner needs one |
+| Gap for the liner | 3 mm | From the skin to the inside of the shell, 1 to 15 mm |
 | Shell wall | 2.4 mm | |
 | Starts from wrist, Ends from wrist | the first and last reading | At least 60 mm apart, inside the readings |
-| Opening (% of width) | 70 | How wide the top is left, against the arm's width. It has to leave the shell reaching over enough of the arm, and the arm able to get in |
-| Liner | Soft TPU | Soft TPU, foam or none |
+| Opening (% of width) | 70 | How much of the arm's width is left open along the top, measured at the nearest edge of the liner or the shell |
+| Liner | Soft TPU | Soft TPU or foam |
 | Vent size, Vent spacing | 12 mm, 32 mm | 0 for no vents |
 | Straps, Strap width | 2, 25 mm | Fewer to start with where two do not fit |
 
-Numbers can be changed in the proposal while it waits, or under **Forearm cuff** in **Measure arm** afterwards. A number that cannot work is refused in words and nothing changes. **Update cuff** remakes the accepted parts in place after the table or a number changes. A part edited by hand, in the assembly or in its own document, is replaced or removed only if you say so.
+Numbers can be changed in the proposal while it waits, or under **Forearm cuff** in **Measure arm** afterwards. A number that cannot work is refused in words and nothing changes. **Update cuff** remakes the accepted parts in place after the table or a number changes, and adds back a part that was turned down or removed. A part edited by hand, in the assembly or in its own document, is replaced only if you say so.
+
+### Relief over marked points
+
+A **bony point** marked in the table and under the cuff gets a 22 mm opening through the liner and the shell, over that place only, and a strap slot moves along to stay clear of it. The panel says on screen what became of each marked point:
+
+- Sore spots, scars and other points get no opening; have a clinician check them.
+- A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
+- There is never relief at the **base of the thumb**: it lies past the wrist crease, where nothing is measured.
+
+The design keeps where the openings are, as it keeps the other sizes, but no point's name or kind.
 
 What it does not work out:
 
 - **Skin pressure is not checked.** Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe. The [Checks panel](checks.md) says so on a row of its own.
-- **Marked points are not relieved.** The proposal names the ones inside the cuff so they can be looked at.
-- **The fit of the straps.** The strap lengths given are round the arm at each pair of slots, with no allowance for a buckle or overlap.
+- **The fit of the straps.** The length given for each is half the way round the arm at its slots plus 120 mm to fasten it, rounded up to 10 mm. It is a starting length to trim.
 
 The shell prints lying down with the opening up, which is much stronger than standing on end; its curved underside then needs support, and the [printing check](3d-printing.md) reads Fail for the overhang rather than hiding it. TPU is not rated for skin contact here, and foam's stiffness is a placeholder that makes an analysis of it mean little.
 

@@ -851,21 +851,29 @@ export const measureArm = (id: string): Step => ({
 
 export const forearmCuff = (id: string): Step => ({
   id: `${id}.cuff`,
-  title: 'A forearm cuff proposed from a measured arm is drawn before it is accepted, becomes editable parts remade from its numbers, keeps a part edited by hand until told otherwise, and is not saved as a print file before the clinician tick',
+  title: 'A forearm cuff proposed after the health questions is drawn before it is accepted, becomes editable parts remade from its numbers, keeps a part edited by hand until told otherwise, and is not saved as a print file before the clinician tick',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
     const dialog = await newDesign(context);
     await dialog.getByRole('button', { name: 'Measure something' }).click();
     const panel = page.getByRole('complementary', { name: 'Measure' });
-    // A short stretch of arm, so the cuff has few vents to cut.
-    for (const [index, [from, around, width]] of [['15', '165', '58'], ['105', '215', '74']].entries()) {
+    // A short stretch of arm, so the cuff has few vents to cut and builds quickly.
+    for (const [index, [from, around, width]] of [['15', '165', '58'], ['80', '200', '70']].entries()) {
       for (const [name, value] of [['distance from wrist', from], ['around', around], ['width', width]]) {
         await panel.getByRole('textbox', { name: `Reading ${index + 1}, ${name}`, exact: true }).fill(value);
       }
     }
     await expect(panel).toContainText('Skin pressure: not checked.');
     await panel.getByRole('button', { name: 'Propose forearm cuff' }).click();
+    // Any yes holds the cuff back until a clinician has looked.
+    const propose = panel.getByRole('button', { name: 'Propose cuff' });
+    for (const concern of ['Numb areas', 'Swelling', 'Sores', 'Stiff joints']) {
+      await panel.getByRole('group', { name: concern }).getByRole('radio', { name: concern === 'Numb areas' ? 'Yes' : 'No' }).check();
+    }
+    await expect(propose).toBeDisabled();
+    await panel.getByRole('checkbox', { name: 'A clinician has reviewed this and said to go ahead' }).check();
+    await propose.click();
 
     const queue = page.getByRole('complementary', { name: 'Proposals' });
     await expect(page.getByText('Dashed blue is proposed, not built')).toBeVisible();

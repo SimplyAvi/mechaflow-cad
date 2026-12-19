@@ -237,14 +237,10 @@ export function editProposal<T extends CadDocument>(document: T, id: string, val
   }
   const rebuilt = new Map(recipe.build(document, groupId, prompt, given).map(item => [item.id, item]));
   return editDocument(document, draft => {
-    const next = proposalsOf(draft).flatMap(item => {
-      if (item.source.groupId !== groupId || item.status === 'accepted') return [item];
-      // One the new values no longer call for goes.
-      const update = rebuilt.get(item.id);
-      return update ? [{ ...update, status: item.status }] : [];
+    const next = proposalsOf(draft).map(item => {
+      const update = item.source.groupId === groupId && item.status !== 'accepted' ? rebuilt.get(item.id) : undefined;
+      return update ? { ...update, status: item.status } : item;
     });
-    const known = new Set(proposalsOf(draft).map(item => item.id));
-    next.push(...[...rebuilt.values()].filter(item => !known.has(item.id)));
     draft.proposals = next as typeof draft.proposals;
   });
 }

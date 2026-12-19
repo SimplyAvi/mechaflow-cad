@@ -1,11 +1,11 @@
 /* The forearm cuff in the Measure panel: asking for one, and keeping the accepted one in step with
  * the table and its own numbers. */
-import { useId, useMemo, useRef, useState } from 'react';
-import type { CadDocument, MeasuredReference, PartDocument } from '../precision/documents';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CadDocument, MeasuredReference, PartDocument, Proposal } from '../precision/documents';
 import type { Units } from '../units/units';
 import {
-  CUFF_DEFAULTS, cuffLayout, cuffPlan, cuffSettingsOf, linerChoiceNames, pendingCuff, pendingCuffOutdated, placedCuff, PRESSURE_NOT_CHECKED,
-  type CuffSettings, type LinerKind, type PlacedCuff,
+  CUFF_DEFAULTS, CUFF_RECIPE, cuffLayout, cuffPlan, cuffRecord, cuffSettingsOf, linerChoiceNames, pendingCuff, pendingCuffOutdated, placedCuff,
+  PRESSURE_NOT_CHECKED, reliefNotes, type CuffSettings, type LinerKind, type PlacedCuff,
 } from './cuff';
 import { AskReplace, LengthField } from './fields';
 
@@ -27,6 +27,52 @@ const problemOf = (work: () => unknown): string => {
   try { work(); return ''; } catch (cause) { return cause instanceof Error ? cause.message : String(cause); }
 };
 
+/** What the numbers of a waiting cuff were drawn with. */
+const waitingSettings = (document: CadDocument): CuffSettings | undefined => document.kind !== 'assembly' ? undefined
+  : (document.proposals as Proposal[]).filter(item => item.status === 'pending' && item.source.recipeId === CUFF_RECIPE)
+    .flatMap(item => item.changes).flatMap(change => 'collection' in change && change.collection === 'parts' && change.after ? [cuffRecord(change.after)?.settings] : [])[0];
+
+/** What the marked points mean for the cuff these numbers would make. On screen only. */
+function Reliefs({ reference, settings }: { reference: MeasuredReference; settings: CuffSettings }) {
+  let notes: string[];
+  try { notes = reliefNotes(reference, settings, cuffLayout(reference, { ...settings, straps: 0, ventMm: 0 })); } catch { return null; }
+  return <ul className="measure-relief" aria-label="Relief over marked points">{notes.map(note => <li key={note}>{note}</li>)}</ul>;
+}
+
+/** Asked every time before a cuff is proposed. */
+const CONCERNS = ['Numb areas', 'Swelling', 'Sores', 'Stiff joints'] as const;
+
+/** The health questions. The answers live here only: they are not saved or exported. */
+function Screening({ onClear, onCancel }: { onClear: () => void; onCancel: () => void }) {
+  const id = useId();
+  const box = useRef<HTMLFormElement>(null);
+  const [answers, setAnswers] = useState<Partial<Record<typeof CONCERNS[number], boolean>>>({});
+  const [reviewed, setReviewed] = useState(false);
+  useEffect(() => { box.current?.querySelector('input')?.focus(); }, []);
+  const answered = CONCERNS.every(concern => answers[concern] !== undefined);
+  const concern = CONCERNS.some(item => answers[item]);
+  const clear = answered && (!concern || reviewed);
+  return <form ref={box} className="measure-ask measure-screen" aria-labelledby={id} onSubmit={event => { event.preventDefault(); if (clear) onClear(); }}
+    onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
+    <p id={id}>Before a cuff is designed: does this arm or hand have any of these? The answers are not saved.</p>
+    {CONCERNS.map(item => <fieldset key={item}>
+      <legend>{item}</legend>
+      {([['Yes', true], ['No', false]] as const).map(([label, value]) => <label key={label}>
+        <input type="radio" name={`${id}-${item}`} checked={answers[item] === value} onChange={() => { setAnswers(current => ({ ...current, [item]: value })); setReviewed(false); }} />{label}
+      </label>)}
+    </fieldset>)}
+    {concern && <>
+      <p className="measure-worn" role="alert">See a clinician first. A cuff is designed only after a clinician has looked at this arm.</p>
+      <label className="measure-screen-check"><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)} />
+        A clinician has reviewed this and said to go ahead</label>
+    </>}
+    <div className="measure-actions">
+      <button type="submit" className={clear ? 'is-primary' : undefined} disabled={!clear}>Propose cuff</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
+    </div>
+  </form>;
+}
+
 export function CuffSection({ reference, document, documents, units, locked, ready, onPropose, onReview, onUpdate, onOpenPart }: Props) {
   const id = useId();
   const placed = document.kind === 'assembly' ? placedCuff(document, reference.id, documents) : [];
@@ -34,6 +80,10 @@ export function CuffSection({ reference, document, documents, units, locked, rea
   const outdated = useMemo(() => pending && document.kind === 'assembly' && pendingCuffOutdated(document), [pending, document]);
   // What stops a cuff being drawn to these readings at all, such as an arm measured over too short a length.
   const unfit = ready < 2 ? '' : problemOf(() => cuffLayout(reference, { ...CUFF_DEFAULTS, straps: 0, ventMm: 0 }));
+  const [screening, setScreening] = useState(false);
+  const asked = useRef<HTMLButtonElement>(null);
+  const screen = screening && !locked && <Screening onClear={() => { setScreening(false); onPropose(); }}
+    onCancel={() => { setScreening(false); asked.current?.focus(); }} />;
 
   return <section className="measure-cuff" aria-labelledby={`${id}-cuff`}>
     <h3 id={`${id}-cuff`}>Forearm cuff</h3>
@@ -43,19 +93,23 @@ export function CuffSection({ reference, document, documents, units, locked, rea
     {pending && <>
       <p className="measure-drawn" role="status">{outdated ? 'A cuff is waiting in Proposals, drawn before the table changed.' : 'A cuff is waiting in Proposals.'}</p>
       <div className="measure-actions">
-        {outdated && <button type="button" className="is-primary" disabled={locked} onClick={onPropose}>Draw it again</button>}
+        {outdated && <button ref={asked} type="button" className={screening ? undefined : 'is-primary'} disabled={locked} aria-expanded={screening} onClick={() => setScreening(true)}>Draw it again</button>}
         <button type="button" className={outdated ? undefined : 'is-primary'} disabled={locked} onClick={onReview}>Review cuff</button>
       </div>
+      {outdated && screen}
+      {waitingSettings(document) && <Reliefs reference={reference} settings={waitingSettings(document)!} />}
     </>}
 
     {!pending && !placed.length && <>
       <div className="measure-actions">
-        <button type="button" disabled={locked || ready < 2 || Boolean(unfit)} onClick={onPropose}>
+        <button ref={asked} type="button" disabled={locked || ready < 2 || Boolean(unfit)} aria-expanded={screening} onClick={() => setScreening(true)}>
           Propose forearm cuff{document.kind === 'part' && ready >= 2 ? ' in a new design' : ''}
         </button>
       </div>
       {ready < 2 && <p className="measure-note">Two complete readings are needed.</p>}
       {unfit && <p className="measure-note">{unfit}</p>}
+      {!unfit && screen}
+      {ready >= 2 && !unfit && <Reliefs reference={reference} settings={CUFF_DEFAULTS} />}
     </>}
 
     {placed.length > 0 && document.kind === 'assembly' && <>
@@ -98,7 +152,7 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
     openingPercent: number(draft.openingPercent), straps: number(draft.straps),
   };
   const { made, problem } = planned(assembly, reference, documents, settings);
-  const changes = made ? made.missing.length + made.stale.length + made.orphaned.length : 0;
+  const changes = made ? made.missing.length + made.stale.length : 0;
   const names = (items: PlacedCuff[]) => items.map(item => item.instance.name).join(', ');
 
   const length = (key: 'gapMm' | 'wallMm' | 'fromMm' | 'toMm' | 'ventMm' | 'ventSpacingMm' | 'strapWidthMm', label: string, placeholder?: string) =>
@@ -134,11 +188,14 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
     </div>
     {problem && <p className="measure-problem" role="alert">{problem}</p>}
     {made?.layout.notes.map(note => <p key={note} className="measure-note">{note}</p>)}
+    {made && <Reliefs reference={reference} settings={settings} />}
     <div className="measure-actions">
       <button ref={trigger} type="submit" className={changes ? 'is-primary' : undefined} disabled={locked || !changes || asking} aria-describedby={`${id}-state`}>Update cuff</button>
     </div>
     <p id={`${id}-state`} className="measure-note" role="status">
-      {problem ? 'Correct the number above to update the cuff.' : changes ? 'The table or a number changed since the cuff was made.' : 'The cuff matches the table and these numbers.'}
+      {problem ? 'Correct the number above to update the cuff.'
+        : made!.missing.length && !made!.stale.length ? `The cuff has no ${made!.missing.join(' or ')}. Update cuff adds it.`
+          : changes ? 'The table or a number changed since the cuff was made.' : 'The cuff matches the table and these numbers.'}
     </p>
     {asking && made && <AskReplace
       question={`Edited by hand: ${names(made.edited)}. Replace ${made.edited.length === 1 ? 'it' : 'them'} with the new shape?`}
