@@ -112,7 +112,7 @@ export interface LineFit {
 }
 
 /* The arm lies on the sheet and a forearm is about three quarters as deep as wide: held only
- * loosely, to settle what one side photo leaves open. */
+ * loosely, to settle what the lines of sight leave open. */
 const RESTING_MM = 8, ROUNDNESS = 0.75, ROUNDNESS_MM = 20;
 
 type Params = [number, number, number, number];
