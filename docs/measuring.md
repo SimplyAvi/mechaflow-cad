@@ -1,0 +1,42 @@
+# Measuring an arm
+
+A forearm typed in from a tape measure, kept as a reference to design around, with printed rings to check it against the person.
+
+**Design draft only.** A clinician must check fit, skin and joint movement before anyone wears something made from these numbers. Stop if it hurts, or if the skin is still red 20 minutes after taking it off. Ask a clinician first if there are numb areas, sores or swelling.
+
+## Starting
+
+**Measure something**, beside the other [starts](workspace.md#starting-a-design), opens an empty assembly with five blank readings. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, adding blank ones if it has none.
+
+## The readings
+
+Each row is one cross-section: how far it is from the wrist crease, the way round it by tape, the width across, and how the width was taken. Five rows from just above the wrist to below the elbow are enough for most forearms. Values are typed in the workspace's units and every keystroke is in the document at once; Undo takes back one field.
+
+The arm has the palm down. Also recorded are which arm, the posture, the date, notes and **marked points** (bony points, sore spots, scars), each a distance from the wrist and one of eight places round the arm. Thumb and little-finger sides need the arm to be chosen.
+
+## What is drawn
+
+Each complete reading fixes an oval of four tangent arcs with exactly that width and that way round, which stays within half a millimetre of an ellipse for forearm proportions. The ovals are blended smoothly along the arm, without overshooting between readings.
+
+Nothing is drawn before the first reading or past the last, and a point out there is listed but not drawn: guessing past a reading was 18 to 61 mm out in tests. A row whose numbers cannot belong to one section (the tape shorter than twice the width, say) is marked and not drawn.
+
+The arm is shown see-through. It is a reference, not a part: it has no weight, is never printed or listed to buy, and cannot be picked or mated.
+
+## Test rings
+
+**Make test rings** puts one ring at each complete reading: the inside is the reading's oval with no padding, the wall 2.4 mm, 10 mm long, open on top over 70% of the width so it can be slipped on. Each is an ordinary part (a sketch and an extrusion, PETG, FDM, standing on its end), so it can be opened, edited and exported as [3MF or STL](3d-printing.md). From a part document the rings go into a new assembly that holds a copy of the measurements.
+
+Print them, slip them on, and correct the table where one is tight or loose. **Update test rings** remakes the rings whose readings changed, adds rings for new readings and removes those of removed ones. A ring edited by hand is replaced or removed only if you say so.
+
+## Privacy
+
+Body measurements are health information. They are saved in the document, in this project, like the rest of the design. A copy that leaves the project carries them only if the user ticks **Include body measurements**, which is unticked each time:
+
+- **Download** (browser) and **Export…** (desktop) ask when the document holds measurements.
+- **Export bundle** asks when any saved document in the project holds them.
+
+The readable [folder copies](part-libraries.md) and parts saved to your own library never carry them. Parts shaped from the measurements, such as test rings, are part of the design and still show those sizes. The project's own folder and recovery copies hold the measurements: whoever can read the folder can read them.
+
+## Code
+
+`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `share.ts` (what leaves the project), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).

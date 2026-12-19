@@ -29,6 +29,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Pattern', medium: ['linearPattern', 'circularPattern', 'mirror'] },
     { label: 'Edges', medium: ['fillet', 'chamfer'] },
     { label: 'Reference', medium: ['datumPlane', 'connector'] },
+    { label: 'Body', large: ['measure'] },
   ],
   sketch: sketching ? [
     { label: 'Sketch', large: ['finishSketch'], medium: ['cancelSketch', 'closeProfile', 'delete'] },
@@ -37,6 +38,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
   ] : [
     { label: 'Sketch', large: ['newSketch'], medium: ['editSketch'] },
     { label: 'Draw', small: ['startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon'] },
+    { label: 'Body', large: ['measure'] },
   ],
   assembly: [
     { label: 'Layout', large: ['layout'], medium: ['drawLink', 'drawBox', 'drawCable'] },
@@ -45,6 +47,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Fasteners', large: ['fasteners'] },
     { label: 'Explode & motion', medium: ['explode', 'previewMotion'] },
     { label: 'Electrical', large: ['wiring'] },
+    { label: 'Body', large: ['measure'] },
   ],
   analyze: [
     { label: 'Studies', large: ['study'], medium: ['analyses'] },

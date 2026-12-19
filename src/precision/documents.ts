@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.36';
+export const DOCUMENT_SCHEMA_VERSION = '2.37';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -250,10 +250,42 @@ export interface Proposal<C = PartChange | AssemblyChange> {
   requires: string[];
   changes: C[];
 }
+/** How the width of a reading was taken. Around is always a tape. */
+export type ReadingMethod = 'calipers' | 'books' | 'ruler' | 'estimate';
+/** One cross-section of a limb, as measured. A value not typed yet is null. */
+export interface BodyReading {
+  id: string;
+  /** Along the arm from the wrist crease. */
+  distanceMm: number | null;
+  circumferenceMm: number | null;
+  widthMm: number | null;
+  method: ReadingMethod | null;
+}
+export type BodyPointKind = 'bony' | 'sore' | 'scar' | 'other';
+/** Where round the arm, with the palm down: `top` is the back of the forearm. */
+export type AroundArm = 'top' | 'top-thumb' | 'thumb' | 'under-thumb' | 'underneath' | 'under-little' | 'little' | 'top-little';
+export interface BodyPoint {
+  id: string; kind: BodyPointKind; name: string;
+  distanceMm: number | null; around: AroundArm;
+}
+/** A limb as measured, to design around (2.37). It is drawn see-through and is never a part: it has
+ * no weight, is not printed and is not on a parts list. It is health information, so a shared or
+ * exported file leaves it out unless the user includes it (`measure/share.ts`). */
+export interface MeasuredReference {
+  id: string; kind: 'forearm';
+  arm: 'left' | 'right' | null;
+  readings: BodyReading[];
+  points: BodyPoint[];
+  posture: string;
+  /** The day the readings were taken, as YYYY-MM-DD, or empty. */
+  takenOn: string;
+  notes: string;
+}
 interface DocumentBase {
   id: string; name: string; revision: number; versionId: string;
   units: AuthoringUnit; metadata: Metadata;
   managedDependencies?: ManagedReference[];
+  measuredReference?: MeasuredReference;
 }
 /** A face named relative to the feature that makes it. */
 export interface FaceReference { featureId: string; face: string }

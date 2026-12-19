@@ -89,6 +89,8 @@ export function userRecord(source: PartDocument, itemId: string, version: string
   const key = refKey(ref);
   const definition = structuredClone(source);
   delete definition.studies;
+  // Body measurements are health information and no part of the part.
+  delete definition.measuredReference;
   const part: PartDocument = {
     ...definition,
     id: `${key}:part`, definitionId: itemKey(ref), revision: 1, versionId: `${key}:version`,

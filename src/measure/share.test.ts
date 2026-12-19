@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { exportBundle, readBundle } from '../library/bundle';
+import { layoutFiles, projectLayout } from '../library/layout';
+import { userRecord } from '../library/records';
+import { libraryView } from '../library/view';
+import { saveDocument } from '../precision/documentFile';
+import { newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type PartDocument } from '../precision/documents';
+import { SavedDocuments } from '../precision/savedDocuments';
+import { memoryProject } from '../test/memoryDirectory';
+import { Workspace } from '../workspace/workspace';
+import { newReference, withReference } from './reference';
+import { holdsMeasurements, withoutMeasurements } from './share';
+import { makeRings, ringPart } from './testRings';
+
+const readings: BodyReading[] = [{ id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58, method: null }];
+const reference = { ...newReference('2026-12-19'), readings, notes: 'Swollen in the evening' };
+const measuredPart = (): PartDocument => withReference(ringPart(reference.id, { id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58 }, 'Cuff'), reference);
+
+describe('a copy made to be shared', () => {
+  it('leaves the measurements out, and the design as it was', () => {
+    const file = saveDocument(makeRings(withReference(newAssembly('Arm'), reference), reference, String));
+    const shared = withoutMeasurements(file);
+    expect(shared.document.measuredReference).toBeUndefined();
+    expect(JSON.stringify(shared)).not.toContain('Swollen');
+    expect((shared.document as AssemblyDocument).instances).toEqual((file.document as AssemblyDocument).instances);
+    // The project's own copy still has them.
+    expect(file.document.measuredReference).toEqual(reference);
+  });
+
+  it('leaves out those of a part pinned in an assembly or waiting in a proposal', () => {
+    const part = measuredPart();
+    const assembly: AssemblyDocument = {
+      ...newAssembly('Holder'), parts: [part],
+      instances: [{ id: 'i', name: 'Cuff', reference: referenceTo(part), positionMm: [0, 0, 0], rotationRad: [0, 0, 0], grounded: true, metadata: {} }],
+      proposals: [{
+        id: 'pr', title: 'Change', createdAt: '2026-12-19T00:00:00Z', status: 'pending', source: { recipeId: 'r' }, assumptions: [],
+        changes: [{ id: 'c', collection: 'parts', before: part, after: part, reason: 'Trial' }],
+      } as unknown as AssemblyDocument['proposals'][number]],
+    };
+    expect(holdsMeasurements(assembly)).toBe(true);
+    const shared = withoutMeasurements({ ...saveDocument(newAssembly()), document: assembly });
+    expect(JSON.stringify(shared)).not.toContain('measuredReference');
+  });
+
+  it('is the same file when there is nothing to leave out', () => {
+    const file = saveDocument(newPart('Plate'));
+    expect(withoutMeasurements(file)).toBe(file);
+  });
+
+  it('keeps them out of the folder copies and the parts library', () => {
+    const part = measuredPart();
+    const files = layoutFiles(projectLayout([saveDocument(part)]));
+    expect(files.map(file => new TextDecoder().decode(file.bytes)).join()).not.toContain('measuredReference');
+    const saved = userRecord(part, 'cuff', '1', { identifier: 'CC0-1.0', redistribution: 'cleared', attribution: 'Test' });
+    expect(saved.part.measuredReference).toBeUndefined();
+    expect(JSON.stringify(saved)).not.toContain('Swollen');
+  });
+});
+
+describe('a project bundle', () => {
+  it('leaves the measurements out unless they are included', async () => {
+    const workspace = await Workspace.open(memoryProject().workspace);
+    const id = workspace.state.activeProjectId!, directory = workspace.project(id);
+    await new SavedDocuments(directory).save(saveDocument(makeRings(withReference(newAssembly('Arm'), reference), reference, String)), null);
+    const bundled = async (includeMeasurements?: boolean) => {
+      const { bytes } = await exportBundle({ projectId: id, name: 'Arm', charter: null, directory, shared: libraryView(), includeMeasurements });
+      return { text: new TextDecoder().decode(bytes), document: (await readBundle(bytes)).documents[0]!.document };
+    };
+    const shared = await bundled();
+    expect(shared.text).not.toContain('measuredReference');
+    expect(shared.text).not.toContain('Swollen');
+    expect((shared.document as AssemblyDocument).instances).toHaveLength(1);
+    expect((await bundled(true)).document.measuredReference).toEqual(reference);
+  });
+});

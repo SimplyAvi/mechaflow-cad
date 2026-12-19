@@ -7,6 +7,7 @@ import { ProjectNameDialog } from './ProjectNameDialog';
 import { deletedProjects, recentProjects, type ProjectEntry } from './workspace';
 import type { Projects } from './useWorkspace';
 import './projects.css';
+import { ShareDialog } from '../measure/ShareDialog';
 
 const ITEM = '[role="menuitem"]';
 
@@ -131,6 +132,7 @@ export function ProjectSwitcher({ projects, blocked = false, unsaved, focusOnMou
       <p>{error}</p>
       <button type="button" onClick={projects.dismissError}>Dismiss</button>
     </div>}
+    <ShareDialog question={projects.sharing} onClose={projects.endSharing} />
     <span className="project-announcement" role="status">{announcement?.text}</span>
     <input ref={bundle} type="file" hidden accept={`${BUNDLE_EXTENSION},.json`} aria-label="Import project bundle file"
       onChange={event => {

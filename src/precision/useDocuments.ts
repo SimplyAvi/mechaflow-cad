@@ -14,6 +14,7 @@ import { proposeSystemTree } from './systemTree';
 import { systemTemplateFor } from './systemTemplates';
 import { atRisk, saveState, worthCopying, type DocumentTab } from './documentTab';
 import { prepareDocumentSave, SavedDocuments, type SavedDocument } from './savedDocuments';
+import { withoutMeasurements } from '../measure/share';
 import { RecoveryDrafts, type Draft } from './recoveryDrafts';
 import { clockTime, useAutosave } from './useAutosave';
 
@@ -327,6 +328,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       changed();
       show({ file, saved: null, token: null, history: record(emptyStack(), label, blank.document) });
       setNotice(message);
+      return file.document.id;
     },
     /** A blank assembly that carries what the user said they are building. */
     startDesign(brief: DesignBrief) {
@@ -472,9 +474,11 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         setBusy(false);
       }
     },
-    download() {
+    /** A copy for the downloads folder. Body measurements stay out unless the user chose to include them. */
+    download(includeMeasurements = false) {
       if (!active) return;
-      const file = prepareDocumentSave(active.file, active.saved);
+      const kept = prepareDocumentSave(active.file, active.saved);
+      const file = includeMeasurements ? kept : withoutMeasurements(kept);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([new Uint8Array(encode(file))], { type: 'application/json' }));
       link.download = `${file.document.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-')}${nativeExtension(file.document)}`;
@@ -483,11 +487,12 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setTimeout(() => URL.revokeObjectURL(link.href), 0);
       setNotice(`Downloaded ${link.download}`);
     },
-    async exportDevice() {
+    async exportDevice(includeMeasurements = false) {
       const bridge: DesktopProjectBridge | undefined = window.mechaflowProject;
       if (!bridge || !active) return;
       try {
-        const file = prepareDocumentSave(active.file, active.saved);
+        const kept = prepareDocumentSave(active.file, active.saved);
+        const file = includeMeasurements ? kept : withoutMeasurements(kept);
         const bytes = new Uint8Array(encode(file));
         const info = await bridge.currentProject();
         if (!info.available) throw Error(info.reason);

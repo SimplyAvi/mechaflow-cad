@@ -1,0 +1,198 @@
+// Measuring an arm from the workspace: the start card, the table, the test rings and what leaves
+// the project. See docs/measuring.md.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import PrecisionWorkspace from '../precision/PrecisionWorkspace';
+import { parseDocument } from '../precision/documentFile';
+import { inProcessKernel } from '../test/inProcessKernel';
+import { memoryProject } from '../test/memoryDirectory';
+import type { MeasureView } from './view';
+
+const scene = vi.hoisted(() => ({ view: null as unknown }));
+vi.mock('../precision/SceneController', () => ({ SceneController: class {
+  setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
+  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setLayout() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
+  setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
+  setMeasure(view: unknown) { scene.view = view; }
+} }));
+
+const drawn = () => scene.view as MeasureView | null;
+const workspace = async () => {
+  const memory = memoryProject();
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} createKernel={inProcessKernel} />);
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible());
+  return memory;
+};
+const panel = () => screen.getByRole('complementary', { name: 'Measure' });
+const field = (name: string) => within(panel()).getByRole('textbox', { name });
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+const fill = (row: number, distance: number, around: number, width: number) => {
+  type(`Reading ${row}, distance from wrist`, String(distance));
+  type(`Reading ${row}, around`, String(around));
+  type(`Reading ${row}, width`, String(width));
+};
+const button = (name: string | RegExp, scope = panel()) => within(scope).getByRole('button', { name });
+const command = (name: string) => within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name });
+const measureSomething = async () => {
+  fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Measure something' }));
+  await screen.findByRole('complementary', { name: 'Measure' });
+};
+
+/** The text of the next file the browser is given. */
+function downloads() {
+  const files: Blob[] = [];
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (blob: Blob) => { files.push(blob); return 'blob:test'; }, revokeObjectURL: () => {} }));
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  return async (at: number) => { await waitFor(() => expect(files.length).toBeGreaterThan(at)); return files[at]!.text(); };
+}
+
+describe('measuring an arm', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    scene.view = null;
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('starts a design with five blank rows, and draws the arm only between the readings as they are typed', async () => {
+    await workspace();
+    await measureSomething();
+    expect(within(panel()).getAllByRole('textbox', { name: /^Reading \d, around$/ })).toHaveLength(5);
+    expect(drawn()?.sections ?? []).toHaveLength(0);
+    fill(1, 15, 165, 58);
+    expect(drawn()!.sections).toHaveLength(1);
+    expect(drawn()!.surface).toBeNull();
+    fill(2, 195, 262, 93);
+    expect(drawn()!.surface).not.toBeNull();
+    expect([drawn()!.bounds![0][0], drawn()!.bounds![1][0]]).toEqual([15, 195]);
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Drawn only from 15 mm to 195 mm');
+    expect(screen.queryByRole('region', { name: 'This assembly is empty' })).not.toBeInTheDocument();
+  });
+
+  it('marks a number that cannot be right, and keeps what was typed', async () => {
+    await workspace();
+    await measureSomething();
+    fill(1, 15, 100, 58);
+    expect(field('Reading 1, around')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(panel()).getByText(/A section 58 mm wide measures/)).toBeVisible();
+    type('Reading 1, width', '5x');
+    expect(field('Reading 1, width')).toHaveValue('5x');
+    expect(field('Reading 1, width')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('takes back one field at a time with Undo', async () => {
+    await workspace();
+    await measureSomething();
+    for (const value of ['1', '16', '165']) type('Reading 1, around', value);
+    fireEvent.blur(field('Reading 1, around'));
+    type('Reading 1, width', '58');
+    fireEvent.click(command('Undo'));
+    expect(field('Reading 1, width')).toHaveValue('');
+    expect(field('Reading 1, around')).toHaveValue('165');
+    fireEvent.click(command('Undo'));
+    expect(field('Reading 1, around')).toHaveValue('');
+  });
+
+  it('makes a test ring at each complete reading in one click, and Undo takes them all back', async () => {
+    await workspace();
+    await measureSomething();
+    expect(button('Make test rings')).toBeDisabled();
+    fill(1, 15, 165, 58);
+    fill(2, 105, 215, 74);
+    fireEvent.click(button('Make 2 test rings'));
+    const made = within(panel()).getByRole('list', { name: 'Test rings made' });
+    expect(within(made).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Test ring at 15 mmOpen', 'Test ring at 105 mmOpen']);
+    expect(button('Update test rings')).toBeDisabled();
+    expect(panel()).toHaveTextContent('A clinician must check fit');
+    // A corrected number remakes its ring.
+    type('Reading 2, around', '220');
+    fireEvent.click(button('Update test rings'));
+    expect(button('Update test rings')).toBeDisabled();
+    fireEvent.click(command('Undo'));
+    fireEvent.click(command('Undo'));
+    fireEvent.click(command('Undo'));
+    expect(within(panel()).queryByRole('list', { name: 'Test rings made' })).not.toBeInTheDocument();
+  });
+
+  it('opens from any design, and gives a part its rings in a new one', async () => {
+    await workspace();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Sketch a part' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(command('Measure arm')).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(command('Measure arm'));
+    await screen.findByRole('complementary', { name: 'Measure' });
+    fill(1, 15, 165, 58);
+    fireEvent.click(button('Make 1 test ring in a new design'));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Part 1 test rings'));
+    expect(within(panel()).getByRole('list', { name: 'Test rings made' })).toHaveTextContent('Test ring at 15 mm');
+  });
+
+  it('leaves the measurements out of a downloaded copy unless they are included', async () => {
+    await workspace();
+    const file = downloads();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    type('Posture', 'Palm down on a table');
+
+    const download = () => fireEvent.click(command('Download'));
+    const question = () => screen.getByRole('dialog', { name: 'Download Assembly 1' });
+    download();
+    expect(within(question()).getByRole('checkbox', { name: 'Include body measurements' })).not.toBeChecked();
+    fireEvent.submit(within(question()).getByRole('button', { name: 'Download' }).closest('form')!);
+    const without = await file(0);
+    expect(without).not.toContain('measuredReference');
+    expect(without).not.toContain('Palm down on a table');
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Download Assembly 1' })).not.toBeInTheDocument());
+    download();
+    fireEvent.click(within(question()).getByRole('checkbox', { name: 'Include body measurements' }));
+    fireEvent.submit(within(question()).getByRole('button', { name: 'Download' }).closest('form')!);
+    const included = parseDocument(await file(1)).document.measuredReference!;
+    expect(included.posture).toBe('Palm down on a table');
+    expect(included.readings[0]).toMatchObject({ distanceMm: 15, circumferenceMm: 165, widthMm: 58 });
+  });
+
+  it('asks before a project bundle carries measurements, and leaves them out unless included', async () => {
+    await workspace();
+    const file = downloads();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    type('Posture', 'Palm down on a table');
+    fireEvent.click(command('Save'));
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Assembly 1'));
+
+    const exportBundle = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Switch project/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Export .* bundle…$/ }));
+      return screen.findByRole('dialog', { name: /^Export .* bundle$/ });
+    };
+    const answer = async (at: number, include: boolean) => {
+      const question = await exportBundle();
+      const box = within(question).getByRole('checkbox', { name: 'Include body measurements' });
+      expect(box).not.toBeChecked();
+      if (include) fireEvent.click(box);
+      fireEvent.submit(within(question).getByRole('button', { name: 'Export bundle' }).closest('form')!);
+      const text = await file(at);
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Export .* bundle$/ })).not.toBeInTheDocument());
+      return text;
+    };
+    const without = await answer(0, false);
+    expect(without).toContain('Assembly 1');
+    expect(without).not.toContain('Palm down on a table');
+    expect(await answer(1, true)).toContain('Palm down on a table');
+  });
+
+  it('removes the measurements, which Undo brings back', async () => {
+    await workspace();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    fireEvent.click(button('Remove measurements'));
+    expect(screen.queryByRole('complementary', { name: 'Measure' })).not.toBeInTheDocument();
+    expect(drawn()).toBeNull();
+    fireEvent.click(command('Undo'));
+    expect(drawn()!.sections).toHaveLength(1);
+  });
+});

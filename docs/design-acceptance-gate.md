@@ -8,7 +8,7 @@ The design acceptance gate builds the app, starts the real FastAPI backend, and 
 
 ## What a green run proves
 
-Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, being asked which kind, starting a blank design with recorded requirements, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, naming connectors and nets in the 3D workspace (and, for the arm, checking the cable over joint travel and exporting it), saving and reopening with the backend, and running a pre-solver job bound to a modeled part.
+Every step listed in `e2e/required-steps.json` still works for a user: stating the intent, being asked which kind, starting a blank design with recorded requirements, building labeled parts that render, dimensioning one, chaining them with joint types, routing a wire, naming connectors and nets in the 3D workspace (and, for the arm, checking the cable over joint travel and exporting it), saving and reopening with the backend, and running a pre-solver job bound to a modeled part. An arm typed in from a tape measure is drawn between its first and last reading, gets an open test ring at each, reads back after a reload, and is left out of a downloaded copy unless the box is ticked ([measuring](measuring.md)).
 
 The `solve-study` steps run the [part solver](part-solver.md), so the gate needs `gmsh` and `ccx` on `PATH`; CI installs them.
 

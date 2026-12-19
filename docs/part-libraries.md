@@ -60,7 +60,7 @@ Projects saved before this get their copies and folder the first time they are o
 
 ## Export and import
 
-**Export bundle** (in the Files view or the project switcher) writes one `.mfbundle.json` with the saved documents, the pinned library copies, the references and their attached files, the project's purpose and its cockpit design. It needs saved documents, and no network or library to open elsewhere.
+**Export bundle** (in the Files view or the project switcher) writes one `.mfbundle.json` with the saved documents, the pinned library copies, the references and their attached files, the project's purpose and its cockpit design. It needs saved documents, and no network or library to open elsewhere. [Body measurements](measuring.md#privacy) are left out unless you include them when asked.
 
 **Import project bundle** always makes a new project. Everything is checked against its hash and the same rules as a saved document before anything is written, and no path in the file decides where anything goes. Parts from a bundle stay in that project; they are not added to your library.
 

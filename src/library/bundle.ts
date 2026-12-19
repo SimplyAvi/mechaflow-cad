@@ -17,6 +17,7 @@ import { readCharter, type Charter } from '../workspace/charter';
 import { readSnapshot, snapshotFrom, writeSnapshot, type CockpitSnapshot } from '../workspace/cockpitSession';
 import { freeName, type ProjectEntry, type Workspace } from '../workspace/workspace';
 import { projectLayout } from './layout';
+import { withoutMeasurements } from '../measure/share';
 import { addPins, readPins } from './pins';
 import { syncProject } from './projectFiles';
 import { libraryRefs, readRecord, recordBytes, refKey, type LibraryRecord, type LibraryRef } from './records';
@@ -55,13 +56,15 @@ export interface Exported {
   parts: number;
 }
 
-export async function exportBundle({ projectId, name, charter, unitSystem, directory, shared, now = new Date() }: {
-  projectId: string; name: string; charter: Charter | null; unitSystem?: UnitSystem; directory: ProjectDirectory; shared: LibraryView; now?: Date;
+export async function exportBundle({ projectId, name, charter, unitSystem, directory, shared, includeMeasurements = false, now = new Date() }: {
+  projectId: string; name: string; charter: Charter | null; unitSystem?: UnitSystem; directory: ProjectDirectory; shared: LibraryView;
+  /** Body measurements are health information, left out unless the user chose to include them. */
+  includeMeasurements?: boolean; now?: Date;
 }): Promise<Exported> {
   await syncProject(projectId, directory, shared);
   const saved = await new SavedDocuments(directory).list();
   if (saved.unreadable.length) throw Error(`A saved document could not be read, so the bundle would be incomplete. ${saved.unreadable[0].message}`);
-  const files = saved.documents.map(document => document.file);
+  const files = saved.documents.map(document => includeMeasurements ? document.file : withoutMeasurements(document.file));
   const paths = new Map(projectLayout(files).assemblies.flatMap(assembly => [[assembly.documentId, assembly.path] as const, ...assembly.parts.map(part => [part.documentId, part.path] as const)]));
 
   const wanted = new Map(files.flatMap(file => libraryRefs(file.document)).map(ref => [refKey(ref), ref]));

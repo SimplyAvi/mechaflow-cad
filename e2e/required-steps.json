@@ -125,6 +125,7 @@
     "hand.joints",
     "hand.keep-modeling",
     "hand.mate-moves-chain",
+    "hand.measure-arm",
     "hand.motion-semantics",
     "hand.nets",
     "hand.node-modeled",

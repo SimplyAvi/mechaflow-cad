@@ -8,7 +8,7 @@ import { parseDocument } from './documentFile';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setLayout() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
+  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setLayout() {} setMeasure() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
   setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
 } }));
 
@@ -47,11 +47,11 @@ describe('the ways to start a design', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('offers three of them, and the sentence as an extra', async () => {
+  it('offers four of them, and the sentence as an extra', async () => {
     await workspace();
     const ways = within(within(start()).getByRole('list', { name: 'Ways to start' })).getAllByRole('button');
     expect(ways.map(way => way.getAttribute('aria-labelledby') && document.getElementById(way.getAttribute('aria-labelledby')!)!.textContent))
-      .toEqual(['Sketch a part', 'Lay out a machine', 'Use a starter']);
+      .toEqual(['Sketch a part', 'Lay out a machine', 'Use a starter', 'Measure something']);
     expect(within(start()).getByRole('textbox', { name: 'What are you building?' })).toBeVisible();
   });
 

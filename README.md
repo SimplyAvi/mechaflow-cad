@@ -55,7 +55,7 @@ The product direction is visual-authoring first, input-first, and 3D-first:
 2. Choose millimeters, centimeters, meters, or inches as working units.
 3. Create base plates, beams, joints, brackets, motors, connectors, electronics blocks, or tool plates on the XYZ grid.
 4. Select geometry, edit dimensions and position, connect parent and joint metadata, and route visible wire polylines between parts.
-5. Say what you are building, choose a kind if one fits, and start a blank design that records each requirement as stated, inferred, or assumed. In the 3D workspace you can instead sketch a part, lay out a machine or use a starter, with nothing to answer first.
+5. Say what you are building, choose a kind if one fits, and start a blank design that records each requirement as stated, inferred, or assumed. In the 3D workspace you can instead sketch a part, lay out a machine, use a starter or [measure an arm](docs/measuring.md), with nothing to answer first.
 6. Add reference photos or images as local metadata without any reconstruction claim.
 7. Choose one project path from the left sidebar: new blank design, open/import `.mfcad.json`, recent project, reference catalog, or repository-local ready example.
 8. Use contextual sidebars instead of modal-heavy setup screens.

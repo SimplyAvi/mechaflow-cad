@@ -1,4 +1,4 @@
-import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, MeasuredReference, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { referenceProblem } from '../library/standards';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
 import { assertShape } from './documentSchema';
@@ -136,8 +136,14 @@ function planeFeature(feature: PlaneFeature, planeIds: Set<string>, sketches: Ma
     }
   }
 }
+function measured(reference: MeasuredReference | undefined): void {
+  if (!reference) return;
+  unique(reference.readings);
+  unique(reference.points);
+}
 function part(doc: PartDocument): void {
   json(doc.metadata);
+  measured(doc.measuredReference);
   doc.managedDependencies?.forEach(validateManagedReference);
   if (doc.origin.some(v => v !== 0)) fail('Part origin is local zero.');
   const planeIds = unique(doc.datumPlanes);
@@ -291,6 +297,7 @@ function layout({ points, standIns, cables }: Layout): void {
 }
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
+  measured(doc.measuredReference);
   doc.managedDependencies?.forEach(validateManagedReference);
   const requirementIds = unique(doc.brief?.requirements ?? []);
   unique(doc.referenceLinks ?? []);
