@@ -439,6 +439,54 @@ describe('placing an inserted part', () => {
     expect(at()).toEqual(loose);
   });
 
+  it('keeps an unanchored mounted part on its joint, alone or by what is mated to it, unless it is let go on another', async () => {
+    await workspace();
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Add a first link' }));
+    fireEvent.click(layout.getByRole('button', { name: /^Add link from/ }));
+    const [first, second] = (spies.setLayout.mock.lastCall![0] as LayoutView).points;
+    command('Standard parts');
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
+    fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    act(() => events().onPlaceDrop({ positionMm: [...first!.at], snap: null, mount: { pointId: first!.id, turn: [0, 0, 0, 1] } }));
+    const { id } = drawn()[0]!, at = (part: string) => [...drawn().find(item => item.id === part)!.position];
+    const away = (part: string) => {
+      act(() => events().onFreeDrag(part, { translation: [0, 300, 0], snap: null }));
+      act(() => events().onDragEnd(true));
+    };
+    command('Anchor');
+    expect(commands().getByRole('button', { name: 'Anchor' })).toHaveAttribute('aria-pressed', 'false');
+    expect(events().onDragHover(id, false)).toBe(false);
+    expect(events().onDragStart(id, false)).toBeNull();
+    expect(events().onDragStart(id, true)).toMatchObject({ free: true, carried: [id], mounts: [second!.id] });
+    away(id);
+    expect(at(id)).toEqual([...first!.at]);
+
+    take(/^Link/);
+    const linkId = drawn().find(part => part.carried)!.id;
+    const face = (instanceId: string, z: number): Target => ({
+      kind: 'face', instanceId, triangles: [], center: [...first!.at], normal: [0, 0, z], areaMm2: 400, halfU: 10, halfV: 10, u: [1, 0, 0], v: [0, 1, 0],
+    });
+    const moving = face(linkId, -1), base = face(id, 1);
+    act(() => events().onPlaceDrop({ positionMm: [...first!.at], snap: null }));
+    command('Mate');
+    act(() => events().onMatePick(moving, { x: 10, y: 10 }));
+    act(() => events().onMatePick(base, { x: 200, y: 120 }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Joint' })).getByRole('radio', { name: 'Fixed' }));
+    const held = at(linkId);
+    expect(events().onDragStart(linkId, true)).toBeNull();
+    away(linkId);
+    expect([at(id), at(linkId)]).toEqual([[...first!.at], held]);
+    undo();
+
+    expect(events().onDragStart(id, true)).toMatchObject({ mounts: [second!.id] });
+    act(() => events().onFreeDrag(id, { translation: [0, 0, 0], snap: null, mount: second!.id }));
+    act(() => events().onDragEnd(true));
+    expect(at(id)).toEqual([...second!.at]);
+  });
+
   it('still tries the joint a mounted part turns on, and leaves an anchored part to the camera', async () => {
     await workspace();
     command('Layout');
