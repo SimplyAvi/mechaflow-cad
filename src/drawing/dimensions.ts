@@ -32,7 +32,7 @@ export interface LinearDimension {
 export type CalloutKind = 'diameter' | 'radius' | 'fillet' | 'chamfer' | 'bolt-circle';
 export interface Callout {
   id: string; kind: CalloutKind; label: string; text: string; shown: boolean;
-  /** The centers it applies to, in part coordinates, and the circle's radius. */
+  /** The centers it applies to, in part coordinates, and the circle's radius, or 0 where the arrow points at the spot itself. */
   anchors: Vec3[]; radius: number;
   /** The axis of its circle, or -1 where it has none. */
   axis: number;
