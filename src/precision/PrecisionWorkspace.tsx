@@ -1815,7 +1815,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }} />}
     {overlay === 'sourcing' && <SourcingView
       documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
-      activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view}
+      activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view} rebuilt={assembling.rebuilt}
       evaluate={modeling.evaluate} packetSolid={modeling.packetSolid} meshSolid={modeling.meshSolid}
       onOpenPart={target => { closeOverlay(); void documents.openPart(target); }} onClose={closeOverlay} today={localDay()} />}
   </UnitsProvider>;

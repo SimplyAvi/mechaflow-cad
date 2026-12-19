@@ -94,6 +94,22 @@ export const TangentIcon = createLucideIcon('cad-tangent', [
   ['circle', { cx: '12', cy: '14', r: '8', key: 'circle' }],
 ]);
 
+/* A shaft end on, with its keyseat. */
+export const KeywayIcon = createLucideIcon('cad-keyway', [
+  ['path', { d: 'M9 4.5a8 8 0 1 0 6 0V9H9Z', key: 'shaft' }],
+]);
+
+/* A shaft side on, with the groove a ring sits in. */
+export const RingGrooveIcon = createLucideIcon('cad-ring-groove', [
+  ['path', { d: 'M3 8h10v3h3V8h5v8h-5v-3h-3v3H3Z', key: 'shaft' }],
+]);
+
+/* A shaft with its axis. */
+export const ShaftIcon = createLucideIcon('cad-shaft', [
+  ['path', { d: 'M5 8h14v8H5Z', key: 'shaft' }],
+  ['path', { d: 'M2 12h4M10 12h4M18 12h4', key: 'axis' }],
+]);
+
 /* A socket head screw, side on. */
 export const ScrewIcon = createLucideIcon('cad-screw', [
   ['path', { d: 'M6 3h12v6H6Z', key: 'head' }],

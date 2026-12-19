@@ -309,3 +309,79 @@ test('a counterbored hole takes its screw sunk with no washer, and countersunk a
     await stop();
   }
 });
+
+/**
+ * A shaft in the real app: a standard key and a standard retaining ring are sized by the shaft's diameter, each says
+ * whether it takes its load, both follow a change of diameter, and they are kept through a reload.
+ */
+test('a shaft takes a standard keyway and ring groove, checked and kept through a reload', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    page.setDefaultTimeout(20_000);
+    await page.goto(workspacePath);
+    await command(page, 'New shaft');
+    await expect(tree(page).getByRole('button', { name: /^Extrude/ })).toBeVisible();
+
+    await command(page, 'Keyway');
+    await choose(page, 'Shaft or bore', 'Shaft ⌀ 20 mm');
+    const length = page.getByRole('combobox', { name: 'Key length (mm)', exact: true });
+    await expect(length).toHaveValue('28');
+    await expect(page.getByText(/6 × 6 × 28 parallel key, DIN 6885 form A/)).toBeVisible();
+    await page.getByText('Will the key shear?').click();
+    await page.getByRole('textbox', { name: 'Torque through the key (N·m)' }).fill('300');
+    await expect(page.getByRole('status').filter({ hasText: /^Fail\. The key fails/ })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Torque through the key (N·m)' }).fill('40');
+    await expect(page.getByRole('status').filter({ hasText: /^Pass\. The key holds.*The hub is not checked/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Cut keyway' }).click();
+    await expect(tree(page).getByRole('button', { name: /^Keyway 1/ })).toBeVisible();
+
+    await command(page, 'Ring groove');
+    await choose(page, 'Shaft', 'Shaft ⌀ 20 mm');
+    await expect(page.getByText(/DIN 471 - 20 × 1\.2 retaining ring: groove ⌀ 19 mm, 1\.3 mm wide/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'From the end (mm)' })).toHaveValue('1.5');
+    await page.getByRole('checkbox', { name: 'Start from the other end' }).check();
+    await page.getByText('Will the ring hold?').click();
+    await page.getByRole('textbox', { name: 'Axial load on the ring (N)' }).fill('2000');
+    await expect(page.getByRole('status').filter({ hasText: /^Pass\. The ring holds/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Cut groove' }).click();
+    await expect(tree(page).getByRole('button', { name: /^Ring groove 1/ })).toBeVisible();
+
+    // The tab's name carries the count of what is to fix.
+    const tab = (name: string) => commands(page).getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+    const checks = commands(page).getByRole('button', { name: /^Checks/ });
+    const panel = page.getByRole('region', { name: 'Checks', exact: true });
+    await tab('Analyze');
+    await checks.click();
+    await expect(panel).toContainText('6 × 6 × 28 parallel key, DIN 6885 form A');
+    await expect(panel).toContainText('DIN 471 - 20 × 1.2 retaining ring');
+    await checks.click();
+    await tab('Features');
+
+    // A wider shaft has no key or ring of the old sizes: both follow it.
+    await tree(page).getByRole('button', { name: /^Sketch/ }).dblclick();
+    await page.getByRole('button', { name: 'Diameter 20 mm · Circle 1', exact: true }).click();
+    await page.getByRole('textbox', { name: /^Diameter/ }).fill('30');
+    await page.getByRole('button', { name: 'Apply dimension' }).click();
+    await command(page, 'Finish sketch');
+    await tab('Analyze');
+    await checks.click();
+    await expect(panel).toContainText('8 × 7 × 28 parallel key, DIN 6885 form A');
+    await expect(panel).toContainText('DIN 471 - 30 × 1.5 retaining ring');
+    // The margin that suited the 20 mm ring is too small for the 30 mm one.
+    await expect(panel).toContainText('The groove is 1.5 mm from the end: DIN 471 asks for at least 2.1 mm.');
+    await checks.click();
+
+    await command(page, 'Save');
+    await expect(page.getByRole('contentinfo')).toContainText('Saved Shaft 1');
+    await page.reload();
+    await page.getByRole('button', { name: 'Open…' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /Shaft 1/ }).first().click();
+    for (const row of [/^Keyway 1/, /^Ring groove 1/]) await expect(tree(page).getByRole('button', { name: row })).toBeVisible();
+    // The ribbon still fits on one row at the narrowest desktop width.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const tops = await commands(page).locator('.ribbon-group').evaluateAll(groups => new Set(groups.map(group => Math.round(group.getBoundingClientRect().bottom))).size);
+    expect(tops).toBe(1);
+  } finally {
+    await stop();
+  }
+});

@@ -5,10 +5,13 @@ import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type {
-  EdgeReference, FaceReference, HoleStandard, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, RevolveFeature, ScrewReference, ShearCheck, WorldAxis,
+  EdgeReference, FaceReference, HoleStandard, KeyCheck, KeyForm, KeyStandard, KeySteel, KeywayFeature, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint,
+  RevolveFeature, RingCheck, RingGrooveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
 import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
+import { keySeat, ringSize } from '../library/shaftStandards';
 import type { PlaneFrame, Vec3 } from './model';
+import { roundSurfaces, surfaceRef } from './shaftSeat';
 import { featureName, openSketch } from './partAuthoring';
 import { partMiddle } from './partSolid';
 import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
@@ -43,11 +46,14 @@ export type FeatureDraft = { id: string | null } & (
   | { kind: 'plane'; mode: 'offset' | 'points'; from: PlaneBase | null; offset: string; points: (PlanePoint | null)[] }
   | PatternDraft
   | { kind: 'thread'; face: FaceReference | null; designation: string; full: boolean; length: string; fromFarEnd: boolean }
+  | { kind: 'keyway'; face: FaceReference | null; bore: boolean; keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; length: string; at: string; fromFarEnd: boolean; angle: string; keyCheck: KeyCheck | null }
+  | { kind: 'ring-groove'; face: FaceReference | null; at: string; fromFarEnd: boolean; ringCheck: RingCheck | null }
 );
 /** The fields a panel changes. */
 export type DraftPatch = Partial<
   Record<'through' | 'reversed' | 'second' | 'full' | 'fromFarEnd', boolean>
-  & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation', string>
+  & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation' | 'at', string>
+  & { keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; keyCheck: KeyCheck; ringCheck: RingCheck }
   & { standard: HoleStandard; check: ShearCheck; screw: ScrewReference; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
@@ -61,6 +67,8 @@ const verbs: Record<Exclude<DraftKind, 'pattern'>, Verbs> = {
   plane: { title: 'Plane', create: 'Create plane', done: 'Plane made' },
   thread: { title: 'Thread', create: 'Add thread', done: 'Thread added' },
   fastener: { title: 'Standard screw', create: 'Create screw', done: 'Screw made' },
+  keyway: { title: 'Keyway', create: 'Cut keyway', done: 'Keyway cut' },
+  'ring-groove': { title: 'Retaining ring groove', create: 'Cut groove', done: 'Groove cut' },
   linear: { title: 'Linear pattern', create: 'Create pattern', done: 'Pattern made' },
   circular: { title: 'Circular pattern', create: 'Create pattern', done: 'Pattern made' },
   mirror: { title: 'Mirror', create: 'Create mirror', done: 'Mirrored' },
@@ -125,6 +133,18 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
       kind, id, face: thread?.face ?? null, designation: thread?.designation ?? '', full: thread ? thread.lengthMm === null : true,
       length: text(thread?.lengthMm ?? 10), fromFarEnd: thread?.fromFarEnd === true,
     };
+  }
+  if (kind === 'keyway') {
+    const keyway = feature?.kind === 'keyway' ? feature : undefined;
+    return {
+      kind, id, face: keyway?.face ?? null, bore: keyway?.bore === true, keyStandard: keyway?.standard.standard ?? (units === 'in' ? 'asme-b17.1' : 'din6885'), form: keyway?.standard.form ?? 'A',
+      grade: keyway?.standard.grade ?? 'C45+C', length: keyway ? text(keyway.standard.lengthMm) : '', at: keyway ? text(keyway.atMm) : text(units === 'in' ? 3.175 : 3),
+      fromFarEnd: keyway?.fromFarEnd === true, angle: String(keyway?.angleDeg ?? 0), keyCheck: keyway?.check ?? null,
+    };
+  }
+  if (kind === 'ring-groove') {
+    const groove = feature?.kind === 'ring-groove' ? feature : undefined;
+    return { kind, id, face: groove?.face ?? null, at: groove ? text(groove.atMm) : '', fromFarEnd: groove?.fromFarEnd === true, ringCheck: groove?.check ?? null };
   }
   const pattern = feature?.kind === 'pattern' ? feature : undefined;
   const layout = pattern?.layout;
@@ -242,6 +262,24 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
       ...(!draft.full && draft.fromFarEnd ? { fromFarEnd: true } : {}),
     };
   }
+  if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
+    if (!draft.face) throw Error(draft.kind === 'keyway' ? 'Choose the shaft or bore the keyway goes in.' : 'Choose the shaft the groove goes round.');
+    const held = existing?.kind === draft.kind ? existing as KeywayFeature | RingGrooveFeature : undefined;
+    const atMm = signed(draft.at, 'a distance from the end', held?.atMm);
+    if (atMm < 0) throw Error('Enter a distance from the end of zero or more.');
+    const placed = { ...base, face: draft.face, atMm, ...(draft.fromFarEnd ? { fromFarEnd: true } : {}) };
+    if (draft.kind === 'ring-groove') {
+      const check = draft.ringCheck;
+      const stated = check && (check.axialN > 0 || check.strengthMpa !== undefined || check.abutment === 'chamfered');
+      return { ...placed, kind: 'ring-groove', standard: { component: 'retaining-ring', standard: 'din471' }, ...stated && { check } };
+    }
+    const angleDeg = draft.angle.trim() ? Number(draft.angle) : NaN;
+    if (!(angleDeg >= -360 && angleDeg <= 360)) throw Error('Enter an angle from -360 to 360 degrees.');
+    const check = draft.keyCheck;
+    const stated = check && (check.torqueNm > 0 || [check.keyStrengthMpa, check.strengthMpa, check.matingStrengthMpa].some(value => value !== undefined));
+    const lengthMm = positive(draft.length, 'a key length', (held as KeywayFeature | undefined)?.standard.lengthMm);
+    return { ...placed, kind: 'keyway', ...(draft.bore ? { bore: true as const } : {}), angleDeg, standard: { component: 'key', standard: draft.keyStandard, form: draft.form, lengthMm, grade: draft.grade }, ...stated && { check } };
+  }
   if (!draft.sources.length) throw Error('Choose a cut, hole or pattern to copy.');
   const count = (value: string) => {
     const result = value.trim() ? Number(value) : NaN;
@@ -324,6 +362,24 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
     const kept = fits.find(size => size.designation === draft.designation);
     return { draft: { ...draft, face: face.ref, designation: (kept ?? fits[0])?.designation ?? '' } };
   }
+  if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
+    const maker = part.features.find(item => item.id === face.ref.featureId);
+    if (maker?.kind === 'keyway' || maker?.kind === 'ring-groove') return { problem: 'Click the round surface of the shaft or bore itself.' };
+    // A surface an earlier groove split is picked whole.
+    const surfaces = solid ? roundSurfaces(solid, part) : [];
+    const whole = surfaces.find(item => item.key === faceKey(surfaceRef(face.ref)));
+    const ref = surfaceRef(face.ref), cylinder = whole?.cylinder ?? face.cylinder;
+    if (!face.cylinder) return { problem: draft.kind === 'keyway' ? 'A keyway goes in a round shaft or bore.' : 'A ring groove goes round a shaft.' };
+    if (draft.kind === 'ring-groove') {
+      if (face.cylinder.internal) return { problem: 'This groove goes round a shaft. Rings for bores are not in the table.' };
+      // Blank, or still the margin of the shaft picked before: the standard's least for this one.
+      const before = draft.face && surfaces.find(item => item.key === faceKey(draft.face!))?.cylinder;
+      const untouched = !draft.at.trim() || Boolean(before && draft.at === lengthFieldText(ringSize(before.radiusMm * 2)?.edgeMarginMm ?? NaN, units));
+      const margin = ringSize(face.cylinder.radiusMm * 2)?.edgeMarginMm;
+      return { draft: { ...draft, face: ref, at: untouched && margin !== undefined ? lengthFieldText(margin, units) : draft.at } };
+    }
+    return { draft: withKeyLength({ ...draft, face: ref, bore: cylinder!.internal }, cylinder!, units) };
+  }
   if (draft.kind !== 'pattern') return { draft };
   if (draft.aim === 'around') {
     return face.cylinder ? { draft: { ...draft, around: face.ref, aim: 'source' } } : { problem: 'Choose a round face to turn about.' };
@@ -334,6 +390,21 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
   const source = earlier(part, draft.id).find(item => item.id === face.ref.featureId && copyable(item));
   if (!source) return { problem: 'Click a face of a cut, hole or pattern to copy it.' };
   return { draft: { ...draft, sources: draft.sources.includes(source.id) ? draft.sources.filter(item => item !== source.id) : [...draft.sources, source.id] } };
+}
+
+/** A key length to start from: the longest the standard makes that fits the surface and is no more
+ * than one and a half diameters, kept when the one typed already fits. */
+export function withKeyLength(draft: Extract<FeatureDraft, { kind: 'keyway' }>, cylinder: NonNullable<KernelFace['cylinder']>, units: AuthoringUnit): Extract<FeatureDraft, { kind: 'keyway' }> {
+  const diameterMm = cylinder.radiusMm * 2, seat = keySeat(draft.keyStandard, diameterMm);
+  if (!seat) return draft;
+  const at = typedLength(draft.at, units), room = cylinder.toMm - cylinder.fromMm - (!cylinder.internal && at > 0 ? at : 0);
+  const fits = (length: number) => length <= room + 1e-6 && (!seat.lengthsMm || length >= seat.lengthsMm[0] - 1e-6 && length <= seat.lengthsMm.at(-1)! + 1e-6);
+  const typed = typedLength(draft.length, units);
+  if (typed > 0 && (cylinder.internal || fits(typed))) return draft;
+  const most = Math.min(room, diameterMm * 1.5);
+  // Inch keys are cut from stock: an eighth of an inch at a time.
+  const length = seat.lengthsMm ? seat.lengthsMm.filter(item => item <= most + 1e-6).at(-1) ?? seat.lengthsMm[0] : Math.max(1, Math.floor(most / 3.175 + 1e-6)) * 3.175;
+  return { ...draft, length: lengthFieldText(length, units) };
 }
 
 export const samePoint = (a: PlanePoint, b: PlanePoint): boolean => JSON.stringify(pointKey(a)) === JSON.stringify(pointKey(b));

@@ -35,6 +35,15 @@ export interface KernelCylinder {
   /** A hole's wall, rather than a shaft's surface. */
   internal: boolean;
 }
+/** A keyway or ring groove that was cut, with the round surface it is in. */
+export interface KernelSeat {
+  featureId: string;
+  diameterMm: number;
+  /** In a bore rather than on a shaft. */
+  internal: boolean;
+  /** The round face it is in. */
+  faceKey: string;
+}
 /** A corner of the solid, where three or more faces meet. */
 export interface KernelCorner { faces: FaceReference[]; index: number; point: Vec3 }
 /** A cosmetic thread to draw: along `direction` from `start` for `lengthMm`, on a surface of `radiusMm`. */
@@ -66,6 +75,8 @@ export interface KernelSolid {
   edges: KernelEdge[];
   corners: KernelCorner[];
   threads: KernelThread[];
+  /** The keyways and ring grooves cut into it. Absent from a solid kept from before there were any. */
+  seats?: KernelSeat[];
   volumeMm3: number;
   areaMm2: number;
   bounds: [Vec3, Vec3];

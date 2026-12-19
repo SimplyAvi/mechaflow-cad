@@ -61,7 +61,7 @@ export const budget: CheckProvider = {
       budgetUsd = need.value * entered;
       rateStep = [`Your rate: 1 ${currency} = ${rate(entered)} US dollars, so the budget of ${stateds} is ${usd(budgetUsd)}.`];
     }
-    const bom = billOfMaterials(document, library);
+    const bom = billOfMaterials(document, library, input.rebuilt);
     const standard = bom.lines.filter(line => line.kind === 'standard');
     const priced = standard.filter(line => line.totalUsd !== null);
     if (!priced.length) {

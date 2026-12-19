@@ -7,6 +7,7 @@ import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
 import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
 import { FastenerFields, HoleScrew } from './ScrewFields';
+import { GrooveFields, KeywayFields } from './ShaftFields';
 import { edgeDistance } from './useFeatureEditor';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
@@ -153,10 +154,12 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'plane') fields = <PlaneFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'pattern') fields = <PatternFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'thread') fields = <ThreadFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'keyway') fields = <KeywayFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'ring-groove') fields = <GrooveFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
-  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
+  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'keyway' || draft.kind === 'ring-groove' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
     <div className="panel-heading">
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
