@@ -182,19 +182,19 @@ function mouthReach(solid: KernelSolid, wall: KernelFace, along: (point: Vector3
   const origin = new Vector3(...point), axis = new Vector3(...direction).normalize();
   const pointsOf = (face: KernelFace) => [...solid.indices.subarray(face.triangleStart * 3, (face.triangleStart + face.triangleCount) * 3)]
     .map(i => new Vector3().fromArray(solid.positions, i * 3));
-  const blended = new Set([unsplit(faceKey(wall.ref))]);
+  const wallKey = unsplit(faceKey(wall.ref));
   const reached = new Set([wall]), mouth = pointsOf(wall);
   let from = low, to = high;
   for (let grown = true; grown;) {
     grown = false;
     for (const face of solid.faces) {
-      // A blend is named after the edge it replaced, which names the faces either side of it.
-      if (reached.has(face) || !face.ref.face.startsWith('blend:') || !face.ref.face.slice('blend:'.length).split('|').some(side => blended.has(unsplit(side)))) continue;
+      // A blend is named after the edge it replaced, which names the faces either side of it. Where one of those is a
+      // blend itself, its own name is nested there, so a blend on a blend still names the wall.
+      if (reached.has(face) || !face.ref.face.startsWith('blend:') || !face.ref.face.split(/blend:|\|/).some(side => unsplit(side) === wallKey)) continue;
       const points = pointsOf(face);
       if (points.some(found => found.clone().sub(origin).cross(axis).length() < radiusMm - 1e-3)) continue;
       if (!points.some(found => mouth.some(known => known.distanceToSquared(found) < 1e-6))) continue;
       reached.add(face);
-      blended.add(unsplit(faceKey(face.ref)));
       mouth.push(...points);
       grown = true;
       // The mesh keeps single precision.

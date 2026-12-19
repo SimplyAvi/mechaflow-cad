@@ -606,11 +606,11 @@ describe('placing a pin in the holes made for it', () => {
 
   describe('a hole whose wall is cut back', () => {
     const rectangle = (width: number, height: number): [number, number][] => [[0, 0], [width, 0], [width, height], [0, height]];
-    /** A 40 × 20 × 20 block with a Ø4 hole drawn at [10, 10] in its sketch. */
-    const piloted = (name: string): PartDocument => {
+    /** A 40 × 20 × 20 block with a hole, Ø4 unless said, drawn at [10, 10] in its sketch. */
+    const piloted = (name: string, diameterMm = 4): PartDocument => {
       const part = { ...newFastenerPart(firstPin), name, features: [], body: null } as PartDocument;
       const outer = closeLoop(rectangle(40, 20).reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XY')!.id))));
-      const sketched = finishSketch(part, addPoint(addPoint(newDraft(outer.sketch), [10, 10], 'circle'), [12, 10], 'circle').sketch);
+      const sketched = finishSketch(part, addPoint(addPoint(newDraft(outer.sketch), [10, 10], 'circle'), [10 + diameterMm / 2, 10], 'circle').sketch);
       return extrudeSketch(sketched, sketchOf(sketched)!.id, 20);
     };
     /** The last hole of a part with its rims broken by `distanceMm`: those on the face at each height given. */
@@ -656,6 +656,23 @@ describe('placing a pin in the holes made for it', () => {
       };
       expect(read(filleted(20))).toEqual([{ diameterMm: 6, from: 4, to: 20, wall: [[4, 19]] }]);
       expect(read(filleted(4))).toEqual([{ diameterMm: 6, from: 5, to: 20, wall: [[5, 20]] }]);
+    });
+
+    it.each([
+      ['sketched', 'top', 20, [0, 19]], ['sketched', 'bottom', 0, [1, 20]],
+      ['drilled', 'top', 20, [0, 19]], ['drilled', 'bottom', 0, [1, 20]],
+    ] as const)('runs a %s hole out to the face past a chamfer on its %s rim whose outer edge is filleted', (made, _, z, wall) => {
+      const bored = made === 'sketched' ? piloted('Base', 6) : pinHole(outline('Base', 'XY', rectangle(40, 20), 20), [0, 0, 1], [10, 10, 20], DOWEL);
+      const rimAt = (part: PartDocument, radiusMm: number) => {
+        const rims = evaluate(part).solid!.edges.filter(edge => edge.ref && [0, 1, 2].every(i => Math.abs(edge.midpoint[i] - [10, 10, z][i]) <= [radiusMm, radiusMm, 0][i] + 1e-6));
+        expect(rims).toHaveLength(1);
+        return [rims[0].ref!];
+      };
+      const broken = add(bored, 'chamfer', { edges: rimAt(bored, 3), distanceMm: 1 });
+      const base = add(broken, 'fillet', { edges: rimAt(broken, 4), radiusMm: 1 });
+      expect(evaluate(base).failure).toBeNull();
+      expect(read(base)).toEqual([{ diameterMm: 6, from: 0, to: 20, wall: [wall] }]);
+      if (made === 'drilled') expect(pinsOf(alone(base))[0].reference.lengthMm).toBe(20);
     });
 
     it('reads a blind hole chamfered over a through pilot as each of them where it is', () => {
