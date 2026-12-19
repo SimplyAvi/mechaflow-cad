@@ -137,10 +137,10 @@ async function modelBlock(name: string) {
   command('New sketch');
   click('XY');
   for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) {
-    if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
+    if (!screen.queryByLabelText('Point U (mm)')) click('Enter coordinates', 'Sketch');
     fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
     fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
-    click('Add point');
+    click('Add point', 'Sketch');
   }
   click('Close profile', 'Sketch');
   command('Finish sketch');
