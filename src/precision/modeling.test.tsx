@@ -11,7 +11,7 @@ import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(), reveal: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -29,7 +29,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setRelations = spies.setRelations;
   setPicking = spies.setPicking;
   fit() {}
-  reveal() {}
+  reveal = spies.reveal;
   setExploded() {}
   setPoses() {}
   setJoint() {}
@@ -149,6 +149,27 @@ describe('sketch and extrude a part', () => {
     expect(row(/^Sketch/)).toBeVisible();
     fireEvent.click(row(/Extrude, ?12 mm/));
     expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('Depth12 mm');
+  });
+
+  it('leaves the camera alone while a first depth is typed and confirmed', async () => {
+    await workspace();
+    sketchRectangle();
+    command('Finish sketch');
+    command('Extrude');
+    expect(spies.setView).toHaveBeenLastCalledWith('isometric');
+    spies.setView.mockClear();
+    spies.reveal.mockClear();
+    const drafted = () => (spies.setParts.mock.lastCall![0] as unknown[]).length;
+    for (const [text, solids] of [['', 0], ['0', 0], ['0.', 0], ['0.5', 1]] as const) {
+      fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: text } });
+      expect(drafted()).toBe(solids);
+    }
+    expect(spies.reveal).not.toHaveBeenCalled();
+    click('Create extrusion');
+    expect(row(/Extrude, ?0.5 mm/)).toHaveAttribute('aria-current', 'true');
+    expect(spies.setView).not.toHaveBeenCalled();
+    // Keeps the angle, and refits only a solid that outgrew the view.
+    expect(spies.reveal).toHaveBeenCalledOnce();
   });
 
   it('keeps the tree and the viewport selection together', async () => {

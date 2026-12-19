@@ -187,13 +187,24 @@ function edgeTable(kernel: OcctKernel, solid: Named) {
   return table;
 }
 
-function localMaterialSide(kernel: OcctKernel, face: ShapeHandle, edge: ShapeHandle, normal: Vec3): Vec3 | null {
+/** Finds an edge of the solid among a face's own, which run the way that face goes round. */
+function faceEdges(kernel: OcctKernel, face: ShapeHandle): (edge: ShapeHandle) => ShapeHandle | undefined {
+  const byHash = new Map<number, ShapeHandle[]>();
+  for (const item of kernel.getSubShapes(face, 'edge')) {
+    const hash = kernel.hashCode(item, HASHES), alike = byHash.get(hash);
+    if (alike) alike.push(item); else byHash.set(hash, [item]);
+  }
+  return edge => byHash.get(kernel.hashCode(edge, HASHES))?.find(item => kernel.isSame(item, edge));
+}
+
+/** The direction to the material beside a straight edge, along the flat face `edgeOn` looks in. */
+function localMaterialSide(kernel: OcctKernel, edgeOn: ReturnType<typeof faceEdges>, edge: ShapeHandle, normal: Vec3): Vec3 | null {
   const vertices = kernel.getSubShapes(edge, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex)));
   if (vertices.length < 2) return null;
   const a = toFaceUV(vertices[0], normal), b = toFaceUV(vertices[1], normal);
   const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(span > 1e-6)) return null;
-  const faceEdge = kernel.getSubShapes(face, 'edge').find(item => kernel.isSame(item, edge));
+  const faceEdge = edgeOn(edge);
   if (!faceEdge) return null;
   const tangent = vertices[1].map((value, i) => (value - vertices[0][i]) * (kernel.shapeOrientation(faceEdge) === 'forward' ? 1 : -1)) as unknown as Vec3;
   const length = Math.hypot(...tangent);
@@ -204,10 +215,10 @@ function localMaterialSide(kernel: OcctKernel, face: ShapeHandle, edge: ShapeHan
 function holeCenter(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
   const held = heldPositions(feature.metadata);
   if (!held.length) return feature.at;
-  const table = edgeTable(kernel, solid);
+  const table = edgeTable(kernel, solid), edgeOn = faceEdges(kernel, face);
   const center = holdCenter(feature.at, held.map(({ edge: ref, distanceMm }) => {
     const edge = table.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
-    const inward = edge && localMaterialSide(kernel, face, edge.shape, normal);
+    const inward = edge && localMaterialSide(kernel, edgeOn, edge.shape, normal);
     const [a, b] = edge ? kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex))) : [];
     if (!edge || !inward || Math.abs(distance(a, b) - edge.length) > 1e-4 * Math.max(1, edge.length)) {
       throw new FeatureError('The straight edge this hole is dimensioned from is no longer on its face. Move the hole, or dimension it from another edge.');
@@ -635,7 +646,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tol
   });
   const lines = kernel.wireframe(solid.shape, { source: 'triangulation' });
   const table = new Map(edgeTable(kernel, solid).map(edge => [edge.position, edge]));
-  const faceHandles = faces(kernel, solid.shape);
+  const flat = new Map(faceData.flatMap(({ ref, normal }, i) => normal ? [[faceKey(ref), { normal, edgeOn: faceEdges(kernel, handles[i]) }] as const] : []));
   const edges: KernelEdge[] = [];
   lines.edgeGroupsIndexed.forEach((position, group) => {
     const edge = table.get(position);
@@ -644,12 +655,10 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tol
     // Each edge's run is reported in array elements, not in points.
     const [start, count] = [lines.edgeGroups[group * 3], lines.edgeGroups[group * 3 + 1]];
     const points = lines.points.slice(start, start + count);
-    const materialSides = edge.ref.faces.flatMap(faceRef => {
-      const facePosition = solid.names.findIndex(name => faceKey(name) === faceKey(faceRef));
-      const face = faceHandles[facePosition];
-      const normal = facePosition >= 0 && kernel.surfaceType(face) === 'plane' ? planarNormal(kernel, face) : null;
-      const sign = normal && localMaterialSide(kernel, face, edge.shape, normal);
-      return sign && face ? [{ face: faceRef, inward: sign }] : [];
+    const materialSides = edge.ref.faces.flatMap(face => {
+      const on = flat.get(faceKey(face));
+      const inward = on && localMaterialSide(kernel, on.edgeOn, edge.shape, on.normal);
+      return inward ? [{ face, inward }] : [];
     });
     edges.push({ ref: edge.ref, points, midpoint: edge.midpoint, lengthMm: edge.length, materialSides });
   });

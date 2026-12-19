@@ -430,7 +430,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const drafting = modeling.depthPreview?.solids ?? [];
   const shown = proposed.length || drafting.length ? [...solids, ...drafting, ...proposed] : solids;
   // A part still in hand is not the model yet: the camera and what counts as content leave it out.
-  const settled = shown.filter(part => !part.carried);
+  // A first extrusion counts from when its panel opens, whatever its depth box holds meanwhile.
+  const extruding = modeling.panel === 'extrude' && modeling.depthPreview !== null && !modeling.part?.body;
+  const settled = extruding || shown.some(part => !part.carried);
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
@@ -452,11 +454,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
   const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.planeId,
-    proposed.length > 0 || (part ? Boolean(part.body) : solids.some(solid => !solid.carried)), settled.length > 0, Boolean(modeling.sketch) && !part?.body]);
+    proposed.length > 0 || (part ? Boolean(part.body) || extruding : solids.some(solid => !solid.carried)), settled, Boolean(modeling.sketch) && !part?.body && !extruding]);
   // A face being sketched on for the first time is not part of the document yet.
   const sketchFrame = modeling.sessionFrame;
   const view: StandardView | Vec3 = sketchFrame ? planeView(sketchFrame) : 'isometric';
-  const hasContent = settled.length > 0 || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  const hasContent = settled || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -711,7 +713,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Components arriving or being brought together can end up out of view. Opening a document
   // is framed above; only changes to the one on screen are followed here.
   const assemblyId = assembling.assembly?.id;
-  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${settled.length}`;
+  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${extruding ? 0 : shown.filter(part => !part.carried).length}`;
   const lastLayout = useRef({ assemblyId, layout });
   useEffect(() => {
     const last = lastLayout.current;
@@ -1568,7 +1570,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !settled && !carried && !receiving && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
             <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
