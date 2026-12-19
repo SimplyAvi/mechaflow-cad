@@ -575,7 +575,8 @@ test('a bearing seat is sized by its bearing and follows the bearing joined to i
     const verdict = page.getByRole('status').filter({ hasText: /^Not checked\. This part has no yield strength/ });
     for (const shown of [verdict, axial]) {
       await expect(shown).toBeInViewport({ ratio: 1 });
-      expect(await shown.evaluate(node => {
+      // Asked again if need be: the verdict goes for a moment while the kernel builds the load just typed.
+      await expect.poll(() => shown.evaluate(node => {
         const box = node.getBoundingClientRect();
         return [box.top + 2, box.bottom - 2].every(y => node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
       })).toBe(true);

@@ -54,4 +54,4 @@ The Checks row bears on the payload, the cycle time and the safety factor, so th
 - The weight of the reduction, and the weight of the motor on the joint it drives.
 - Sliding joints, and joints in a closed loop of mates.
 - A reducer library. Gear ratios are the user's, from a fixed ladder when listing what passes.
-- Choosing the motor's joint from where it sits; the user says it. Only a motor mounted on a [layout](layout.md#motors-and-parts) joint has its recorded drive follow the joint it is on.
+- Choosing the motor's joint from where it sits; the user says it. Only a motor mounted on a [layout](layout.md#motors-and-parts) joint has its recorded drive follow the joint it is on or, with no joint recorded, shows that joint's figures as Not checked.
