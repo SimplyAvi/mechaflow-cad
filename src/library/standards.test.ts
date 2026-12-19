@@ -1016,6 +1016,73 @@ describe('a nut over a countersink', () => {
   });
 });
 
+describe('a nut over a countersink cut by the same hole as the one under the head', () => {
+  it('is not told to make the hole of a mirrored U-hinge plain, and passes once the mirror is gone', () => {
+    const { part, y } = hinge(SUNK), yz = part.datumPlanes.find(item => item.plane === 'YZ')!.id, halved = withPlane(part, { kind: 'plane', planeId: yz }, 10);
+    const both = add(halved, 'pattern', { sources: [part.features.at(-1)!.id], layout: { kind: 'mirror', about: { kind: 'plane', planeId: 'middle' } } });
+    const assembled = (fork: PartDocument): AssemblyDocument => {
+      const inner = tongue(y);
+      return { ...newAssembly('Hinge'), parts: [fork, inner], instances: [place(fork, 'fork', true), place(inner, 'tongue')] };
+    };
+    const proposed = proposeStandardParts(assembled(both), rebuilt), assembly = acceptAll(proposed), check = row(assembly, 'joint:')!;
+    expect(check).toMatchObject({ state: 'fail', why: expect.stringContaining('no flat face to bear on') });
+    for (const said of [check.fix, row(carrying(assembly, 1), 'bolt:')!.fix, pendingProposals(proposed)[0].rationale.join(' ')]) {
+      expect(said).toContain('remove the mirror or pattern');
+      expect(said).not.toContain('Clearance');
+    }
+    expect(row(acceptAll(proposeStandardParts(assembled(part), rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('asks for a separate part where both plates are copies of one', () => {
+    const made = stacked(M5, SUNK, [10], 10), cover = made.parts[1];
+    const assembly: AssemblyDocument = { ...made, parts: [cover], instances: [{ ...place(cover, 'under', true), name: 'Under', rotationRad: [Math.PI, 0, 0], positionMm: [0, 20, 10] }, { ...place(cover, 'over'), name: 'Over', positionMm: [0, 0, 10] }] };
+    const { fix } = row(acceptAll(proposeStandardParts(assembly, rebuilt)), 'joint:')!;
+    expect(fix).toContain('Under is another copy of the part under the head');
+    expect(fix).not.toContain("type to Clearance");
+  });
+});
+
+describe('a nut in a counterbore', () => {
+  const blank = (name: string) => outline(name, 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 10);
+  /** A plate drilled from below, so a seat of its hole opens on the far face. */
+  const fromBelow = (standard: HoleStandard) => screwHole(blank('Base'), [0, 0, -1], [10, 10, 0], standard);
+
+  it('fails while the nut stays on the face a counterbore was cut into, and a change of size puts it on the floor', () => {
+    const made = stacked(M5, M5, [10], 10), placed = acceptAll(proposeStandardParts(swapped(made, [fromBelow(M5), made.parts[1]]), rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const bored = withHoles(placed, 'Base', feature => ({ ...feature, standard: BORED })), { id, nuts } = jointOf(bored);
+    // 5.4 mm deep for M5 and 6.4 mm for M6 (DIN 974-1); the M6 nut is 5.2 mm high (ISO 4032).
+    expect(row(bored, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('5.4 mm off the floor'), fix: expect.stringContaining(nuts[0].instance.name) });
+    const bolt = row(carrying(bored, 1), 'bolt:')!;
+    expect(bolt.state).toBe('fail');
+    expect(bolt.figures!.rows.map(item => item.name)).toContain('Base under the nut: nothing to press on');
+    expect(row(acceptAll(proposeStandardParts(withoutHardware(bored), rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+    expect(jointOf(acceptAll(proposeThreadChange(bored, [id], 'M6', sharedView, rebuilt))).nuts[0].instance.positionMm[2]).toBeCloseTo(1.2, 6);
+  });
+
+  it.each([['Top', 'head'], ['Base', 'nut']] as const)('fails when the counterbore in %s is taken away from the %s in it, and a change of size brings it out', (name, held) => {
+    const made = stacked(M5, BORED, [10], 10), assembly = name === 'Top' ? made : swapped(made, [fromBelow(BORED), made.parts[1]]);
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const plain = withHoles(placed, name, feature => ({ ...feature, standard: M5 }));
+    expect(row(plain, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining(`5.4 mm inside ${name}`) });
+    expect(row(carrying(plain, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain(`${name} under the ${held}: nothing to press on`);
+    expect(row(acceptAll(proposeThreadChange(plain, [jointOf(plain).id], 'M5', sharedView, rebuilt)), 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it.each(['Base first', 'Top first'])('goes with a countersunk head at the other end, whichever way round, with %s', order => {
+    const turned = (assembly: AssemblyDocument): AssemblyDocument => order === 'Base first' ? assembly : { ...assembly, instances: [...assembly.instances].reverse() };
+    const made = stacked(M5, SUNK, [10], 10), placed = acceptAll(proposeStandardParts(turned(swapped(made, [fromBelow(BORED), made.parts[1]])), rebuilt)), joint = jointOf(placed);
+    expect(joint.item.itemId).toMatch(/^screw~countersunk~/);
+    expect([joint.screw.positionMm[2], joint.nuts[0].instance.positionMm[2]]).toEqual([20, 0.7]);
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    // The other way up: the counterbore on top and the countersink below, so the screw goes in from below.
+    const below = stacked(M5, BORED, [10], 10), flipped = acceptAll(proposeStandardParts(turned(swapped(below, [fromBelow(SUNK), below.parts[1]])), rebuilt));
+    expect(jointOf(flipped).screw.positionMm[2]).toBeCloseTo(0, 6);
+    expect(row(flipped, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
 describe('a hole with a seat at each end', () => {
   it.each([['from the top', 0], ['turned over', Math.PI]] as const)('takes a countersunk screw flush %s', (_, turn) => {
     const made = stacked(M5, SUNK, [10], 10), assembly = swapped(made, [made.parts[0], mirrored(made.parts[1])]);
@@ -1054,7 +1121,7 @@ describe('a hole with a seat at each end', () => {
   it('leaves no flat face for a nut at its other end, which the row says how to give it', () => {
     const made = stacked(M5, SUNK, [10], 10), both = mirrored(made.parts[1]);
     const assembly = acceptAll(proposeStandardParts({ ...swapped(made, [both, both]), parts: [both], instances: [place(both, 'one', true)] }, rebuilt));
-    expect(row(assembly, 'joint:')).toMatchObject({ state: 'fail', fix: 'Open Top and remove the copy of its hole that opens at that end.' });
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'fail', fix: expect.stringContaining('Open Top and remove the mirror or pattern') });
   });
 });
 

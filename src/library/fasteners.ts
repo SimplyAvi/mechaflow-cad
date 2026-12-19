@@ -331,13 +331,24 @@ export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'stand
 }
 
 /** A hole on a screw's line, from `low` to `high` along it, where it is threaded and where each of its seats opens. */
-export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[]; seat?: SeatDims & { at: number[] } }
+export interface LineHole { instanceId: string; partVersionId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[]; seat?: SeatDims & { at: number[] } }
 /** Whether a seat of a hole opens toward `sign` along the line, so a head coming from there sits in it. */
 export const seatFaces = (hole: Pick<LineHole, 'low' | 'high' | 'seat'>, sign: 1 | -1): boolean =>
   Boolean(hole.seat?.at.some(at => (at - (hole.low + hole.high) / 2) * sign > 0));
 /** Whether what presses on the `sign` end of a hole only covers the mouth of a countersink there, so it has no flat face to bear on. */
 export const overCountersink = (hole: Pick<LineHole, 'low' | 'high' | 'seat'>, sign: 1 | -1, pressing: LibraryItem): boolean =>
   hole.seat?.kind === 'countersink' && seatFaces(hole, sign) && widest(pressing) <= hole.seat.diameterMm;
+type PlacedHole = Pick<LineHole, 'instanceId' | 'partVersionId' | 'low' | 'high' | 'seat'> & { ref: HoleRef };
+/** Whether the countersink of `head`, under a countersunk head at the `sign` end, is cut by the same hole as `under` at the
+ * other end, so that one cannot be changed without the other. */
+export const sharesCountersink = (under: PlacedHole, head: PlacedHole | undefined, sign: 1 | -1): head is PlacedHole =>
+  head?.seat?.kind === 'countersink' && seatFaces(head, sign) && head.partVersionId === under.partVersionId
+    && head.ref.kind === 'hole' && under.ref.kind === 'hole' && head.ref.featureId === under.ref.featureId;
+/** How to give a nut over the countersink of `under` a flat face, with the countersink under the head left as it is. */
+export const flatNutEnd = (partName: string, under: PlacedHole, head: PlacedHole | undefined, sign: 1 | -1): string =>
+  !sharesCountersink(under, head, sign) ? `Open ${partName} and set its hole's type to Clearance.`
+    : head.instanceId === under.instanceId ? `Open ${partName} and remove the mirror or pattern that countersinks its hole at both ends, so that only the head's end is.`
+      : `${partName} is another copy of the part under the head, so put a separate part with a plain clearance hole there.`;
 /** Where a hole and its threads lie on a line, `at` being how far along it a point of the part is. */
 export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineHole, 'low' | 'high' | 'threads' | 'seat'> {
   const between = (...alongMm: number[]) => {
@@ -420,7 +431,7 @@ export function stacks(assembly: AssemblyDocument, rebuilt?: Rebuilt): Stack[] {
       const foot = start.clone().addScaledVector(direction, -start.dot(direction));
       let line = lines.find(item => item.direction.dot(direction) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
       if (!line) lines.push(line = { direction, foot, spans: [] });
-      line.spans.push({ ...lineSpan(hole, point => point.applyMatrix4(matrix).dot(direction)), diameterMm: hole.diameterMm, instanceId: instance.id, ref: hole.ref, ...hole.standard && { standard: hole.standard } });
+      line.spans.push({ ...lineSpan(hole, point => point.applyMatrix4(matrix).dot(direction)), diameterMm: hole.diameterMm, instanceId: instance.id, partVersionId: instance.reference.versionId, ref: hole.ref, ...hole.standard && { standard: hole.standard } });
     }
   }
   return lines;
@@ -537,11 +548,21 @@ export function countersunkProud(designation: string, holeMm: number): number {
   return headMm > holeMm ? tidy(Math.min(1, (headMm - holeMm) / (headMm - diameterMm)) * headHeightMm) : 0;
 }
 
+/** The hole at the `sign` end of what a screw clamps, where it has a seat opening outward. */
+const endSeat = ({ clamped, low, high }: Clamp<Span>, sign: 1 | -1): Span | undefined =>
+  clamped.find(span => seatFaces(span, sign) && (sign > 0 ? span.high >= high - 1e-6 : span.low <= low + 1e-6));
+
 /** A line with a hole made for a standard screw, or threaded for one: that screw, at its length or one that reaches. */
 function byReference(line: Stack, nameOf: (instanceId: string) => string): Choice | null {
   // A seat says which head the line is for, so a seated hole is heard first.
   const named = line.spans.filter(span => span.standard && !followsHole(span.standard.type));
-  const like = (named.find(span => span.seat) ?? named[0])?.standard;
+  const outward = named.filter(span => {
+    const clamp = clampOf(span.standard!, line.spans), far = clamp.tap && clamp.tap.low >= clamp.high - 1e-6;
+    return !far && endSeat(clamp, 1) === span || (far || !clamp.tap) && endSeat(clamp, -1) === span;
+  });
+  // A nut can sit in a counterbore and not over a countersink, so of the two the countersink takes the head.
+  const sunk = outward.find(span => span.seat!.kind === 'countersink') ?? outward[0] ?? named.find(span => span.seat);
+  const like = (sunk ?? named[0])?.standard;
   // A thread feature names the thread and no more: the kind of screw is the one another hole asks for.
   const asks = ({ standard, threads }: Span): HoleStandard | undefined => {
     if (standard || !threads) return standard;
@@ -554,11 +575,12 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   });
   if (!referenced.length) return null;
   // The thread is the tapped hole's, and the head the seated one's, where that screw is made in the thread.
-  const sunk = referenced.find(span => span.seat), held = referenced.find(span => span.threads) ?? sunk ?? referenced[0];
-  const headed = sunk && referenceFor(sunk.standard.type, held.standard.thread, sunk.standard);
+  const seatedHole = sunk && referenced.find(span => span.standard === sunk.standard && span.instanceId === sunk.instanceId);
+  const held = referenced.find(span => span.threads) ?? seatedHole ?? referenced[0];
+  const headed = seatedHole && referenceFor(seatedHole.standard.type, held.standard.thread, seatedHole.standard);
   const { type, thread: designation, grade } = headed && !referenceProblem(headed) ? headed : held.standard;
   const suits = (span: Span & { standard: HoleStandard }) => span.standard.type === type && span.standard.thread === designation;
-  const asked = sunk && suits(sunk) ? sunk : held;
+  const asked = seatedHole && suits(seatedHole) ? seatedHole : held;
   const stated = asked.standard.lengthMm ?? (suits(held) ? held.standard.lengthMm : null);
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const set = type === 'set', plain = followsHole(type);
@@ -566,8 +588,11 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   // A set screw works in its thread alone; every other screw has something to clamp.
   if (set ? !tap : clamped.every(span => span.threads) || type === 'self-tapping' && !tap) return null;
   let side = set ? { direction: line.direction, low: clamp.low, high: clamp.high } : headSide(line, clamp);
-  // With a nut either end could take the head: it goes to the end with a seat for it.
-  const seatedAt = (sign: 1 | -1) => clamped.find(span => seatFaces(span, sign) && (sign > 0 ? span.high >= clamp.high - 1e-6 : span.low <= clamp.low + 1e-6));
+  // With a nut either end could take the head: it goes to the end with a seat for its kind of head.
+  const seatedAt = (sign: 1 | -1) => {
+    const found = endSeat(clamp, sign);
+    return found && (found.seat!.kind === 'countersink') === (type === 'countersunk') ? found : undefined;
+  };
   if (!set && !tap && !seatedAt(1) && seatedAt(-1)) side = { direction: line.direction.clone().negate(), low: -clamp.high, high: -clamp.low };
   const sign = side.direction === line.direction ? 1 : -1;
   const seat = set ? undefined : seatedAt(sign);
@@ -600,7 +625,7 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
         ? [`The hole asks for ${lengthText(designation, stated)}, which ${stated < least ? 'does not reach through what it holds' : 'runs past the end of the tapped hole'}, so this is ${lengthText(designation, chosen)}.`] : [],
       ...others.length ? [`One screw passes this line, so it does not follow ${others.join(' or ')}: change one of the holes.`] : [],
       ...!tap && !plain && !nut ? [`The library has no ${thread} nut, so none is placed behind the parts.`] : [],
-      ...nut && overCountersink(behind, sign > 0 ? -1 : 1, nut) ? [`The nut covers only the mouth of the countersink in ${nameOf(behind.instanceId)}, so it has no flat face to bear on: make that end a plain clearance hole.`] : [],
+      ...nut && overCountersink(behind, sign > 0 ? -1 : 1, nut) ? [`The nut covers only the mouth of the countersink in ${nameOf(behind.instanceId)}, so it has no flat face to bear on. ${flatNutEnd(nameOf(behind.instanceId), behind, seat, sign)}`] : [],
       ...seat ? [`Its head sits in the ${seat.seat!.kind} in ${nameOf(seat.instanceId)}, so there is no washer under it.`] : [],
       ...proud ? [`No hole on this line is countersunk for it, so its head stands ${size(proud)} mm proud of the face: give the outer hole a countersink.`] : [],
     ],
