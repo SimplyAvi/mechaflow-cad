@@ -70,6 +70,16 @@ async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
   return { view: await mount(), mount, documents: new SavedDocuments(memory.workspace.project('projects/my-project')) };
 }
 
+/** The in-process kernel, whose answers can be held back. */
+function heldKernel() {
+  let release = () => {}, held = Promise.resolve();
+  const create = (): GeometryKernel => {
+    const kernel = inProcessKernel();
+    return { ...kernel, evaluate: async (part, options) => { await held; return kernel.evaluate(part, options); } };
+  };
+  return { create, hold: () => { held = new Promise<void>(resolve => { release = resolve; }); }, release: () => release() };
+}
+
 /** An 80 x 30 x 10 plate on XY. */
 function plate() {
   command('New part');
@@ -184,6 +194,35 @@ describe('planes, patterns, polygons and threads in the workspace', () => {
     // The plane stays in the tree, and can be offset further to move what is drawn on it.
     fireEvent.doubleClick(tree().getByRole('button', { name: /Plane 1/ }));
     expect(await screen.findByLabelText('Offset (mm)')).toHaveValue('10');
+  });
+
+  it('finishes a change whose check is still running when another panel opens, and says when it is cancelled', async () => {
+    const kernel = heldKernel();
+    await workspace(kernel.create);
+    plate();
+    const hole = async () => {
+      command('Hole');
+      await choose('Start face', /^Top face/);
+      fill('Center X (mm)', '20');
+      fill('Diameter (mm)', '4.2');
+    };
+    await hole();
+    kernel.hold();
+    press('Create hole', 'Hole');
+    press('Cancel', 'Hole');
+    await act(async () => kernel.release());
+    expect(status()).toHaveTextContent('Hole cancelled before it was applied.');
+    expect(tree().queryByRole('button', { name: /^Hole 1/ })).toBeNull();
+
+    await hole();
+    kernel.hold();
+    press('Create hole', 'Hole');
+    command('Datum plane');
+    await act(async () => kernel.release());
+    await created('Hole made');
+    expect(tree().getByRole('button', { name: /^Hole 1/ })).toBeVisible();
+    // The panel opened meanwhile stays open.
+    expect(screen.getByRole('region', { name: 'Plane' })).toBeVisible();
   });
 
   it('patterns a hole and mirrors it, picking in the view or from the lists', async () => {

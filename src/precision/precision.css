@@ -1142,6 +1142,10 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .exact-values summary { min-height: 28px; cursor: pointer; color: var(--pw-blue); font-size: 12px; line-height: 28px; }
 .feature-form .panel-actions { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 4px 0 12px; background: var(--pw-surface); }
 .feature-form .panel-actions .panel-problem { flex: 1 0 100%; }
+/* A long verdict scrolls rather than hiding the form behind it. */
+.feature-form .panel-verdict { flex: 1 0 100%; max-height: 30vh; overflow: auto; }
+.feature-form .panel-verdict:empty { display: none; }
+.feature-form .panel-verdict > p { margin: 0; }
 .precision-building { position: absolute; top: 56px; left: 12px; padding: 5px 10px; border: 1px solid var(--pw-line); border-radius: 999px; background: var(--pw-surface); color: var(--pw-muted); font-size: 12px; }
 
 @media (max-width: 760px) {

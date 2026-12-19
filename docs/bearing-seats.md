@@ -50,7 +50,7 @@ The panel asks, when wanted, for the radial and axial loads, and judges at the p
 - **Shoulder pressure:** the axial load over the ring of the shoulder the bearing's ring touches, inside its chamfer.
 - **Shoulder shear:** in a bore, the shoulder pushed out: `π × D ×` the unbroken material behind it `× 0.577 ×` yield.
 
-The part's yield strength is its material's (across the layers where it is printed), or one you state; with neither, the seat is **Not checked**. The seat and shoulder are the ones the finished part has. Where either does not go all the way round, because the bore breaks out of the part or another feature cuts into it, both are **Not checked**. A shaft too thin to reach the smallest shoulder the inner ring needs **Fails** with or without a load. A shoulder holds the bearing one way only, and a passing axial load says so.
+The part's yield strength is its material's (across the layers where it is printed), or one you state; with neither, the seat is **Not checked**. The seat and shoulder are the ones the finished part has. Where either does not go all the way round, because the bore breaks out of the part or another feature cuts into it, both are **Not checked**. A shaft too thin to reach the smallest shoulder the inner ring needs **Fails** with or without a load. A shoulder holds the bearing one way only, and a passing axial load says so. The verdict stays with the panel's buttons, in view while the fields scroll.
 
 **Not counted:** bearing life, speed, misalignment, fatigue, shock, the press or clearance the fit itself gives, and the shaft's own strength.
 

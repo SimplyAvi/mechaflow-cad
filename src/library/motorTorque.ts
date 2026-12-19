@@ -4,12 +4,10 @@
  * dynamic simulation. See docs/motor-torque.md. */
 import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
-import { cablesAcross, holdingTorque, type Held } from '../layout/cables';
-import { beyondOf, layoutOf, pointOf } from '../layout/geometry';
-import { asDrawn, LAYOUT_JOINT } from '../layout/mounts';
+import type { Held } from '../layout/cables';
 import { editDocument } from '../precision/documentFile';
 import { graspWorld } from '../precision/grasp';
-import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Mate } from '../precision/documents';
+import { resolvePart, type AssemblyDocument, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
 import { jointFrame, mateDofs, mateTree } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
@@ -17,7 +15,7 @@ import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { items, type LibraryItem, type Rating } from './catalog';
-import { MOTOR_DRIVE, motorDriveOf, type MotorDrive } from './driveRecord';
+import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
 import { itemFor, type LibraryView } from './view';
 
 /** A gearbox is taken to lose a tenth of the torque unless the user says otherwise. */
@@ -152,16 +150,11 @@ export function heldLoads(moment: Vector3, payloadNm: number, outward: Vector3):
   ];
 }
 
-/** The torque a joint has to give, worked out from the design as it is now. `driver` is the motor that turns the joint:
- * it is the joint's own actuator, so its weight is not added to what the joint carries even if it is mated beyond it.
- * Any other motor beyond the joint is a part of the chain like the rest, and is counted. */
-export function torqueNeed(current: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView, driver?: string): Need {
-  // Tension cables are drawn with the layout, so a joint one crosses is judged as the layout is drawn.
-  const layout = layoutOf(current), pointId = current.mates.find(item => item.id === mateId)?.metadata[LAYOUT_JOINT];
-  const point = typeof pointId === 'string' ? pointOf(layout, pointId) : undefined;
-  const hung = point?.joint ? beyondOf(layout, point.id) : null;
-  const cabled = hung?.ok && cablesAcross(layout, hung.points).length ? hung.points : null;
-  const assembly = cabled ? asDrawn(current) : current;
+/** The torque a joint made by mating parts has to give, worked out from those parts as they are now. `driver` is the
+ * motor that turns the joint: it is the joint's own actuator, so its weight is not added to what the joint carries even
+ * if it is mated beyond it. Any other motor beyond the joint is a part of the chain like the rest, and is counted.
+ * A joint of a layout is worked out from the drawing instead (src/library/motorCheck.ts). */
+export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: ReadonlyMap<string, StatedNeed>, rebuilt: Rebuilt, library?: LibraryView, driver?: string): Need {
   const mate = assembly.mates.find(item => item.id === mateId);
   if (!mate) return { ok: false, why: 'The joint it drives is no longer in the assembly.' };
   if (!mateDofs(mate.kind).includes('rz')) {
@@ -208,17 +201,12 @@ export function torqueNeed(current: AssemblyDocument, mateId: string, needs: Rea
   const graspAt = graspWorld(assembly);
   const holder = graspAt ? assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId)! : null;
   const atBase = !tree.joints.some(item => item.childId === joint.parentId);
-  const { outward, ...payload } = payloadAbout(payloadKg, holder && { at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
+  const { outward: _outward, ...payload } = payloadAbout(payloadKg, holder && { at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
     across, farthest, atBase ? metres(stated(needs, 'reach')) : null);
   const { payloadNm } = payload;
   if (payloadKg) inertia += payloadKg * payload.leverM ** 2;
   // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
   const weightNm = moment.length() * STANDARD_GRAVITY;
-  let staticNm = weightNm + payloadNm, cables: string[] = [];
-  if (cabled) {
-    ({ staticNm, cables } = holdingTorque(layout, new Vector3(...point!.atMm), new Vector3(...point!.joint!.axis).normalize(), cabled, heldLoads(moment, payloadNm, outward)));
-  }
-
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf(mate, needs);
   const accelerationNm = inertia * accelerationRadS2;
   const driven = mate.drive?.rotationRadPerS ?? null;
@@ -227,8 +215,8 @@ export function torqueNeed(current: AssemblyDocument, mateId: string, needs: Rea
   return {
     ok: true,
     need: {
-      mateId, jointName: mate.name, weightNm, ...payload, accelerationNm, totalNm: staticNm + accelerationNm,
-      cableNm: staticNm - (weightNm + payloadNm), cables,
+      mateId, jointName: mate.name, weightNm, ...payload, accelerationNm, totalNm: weightNm + payloadNm + accelerationNm,
+      cableNm: 0, cables: [],
       beyondKg, beyond, missing, payloadKg, motorsBeyond,
       inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
@@ -322,35 +310,17 @@ export function fingerprintOf(need: TorqueNeed, drive: Pick<MotorDrive, 'mateId'
   ]);
 }
 
+/** How a driven joint's motor, or a gripper's, reads as a check. */
 export type MotorState = 'pass' | 'fail' | 'not-checked' | 'out-of-date';
-export interface MotorJudgement {
-  state: MotorState;
-  why: string;
-  /** `why` in the sentences it is made of, for a place with room to set them apart. */
-  lines: string[];
-  fix?: string;
-  need?: TorqueNeed;
-  verdict?: Verdict;
-  candidates?: Candidate[];
-}
 
-export interface MotorContext {
-  needs: ReadonlyMap<string, StatedNeed>;
-  rebuilt: Rebuilt;
-  library: LibraryView;
-  units: Units;
-  /** The project's required safety factor. */
-  safetyFactor: number;
-}
-
-const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+export const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
 const percent = (value: number) => value > 0 && value < 0.005 ? 'under 1%' : `${Math.round(value * 100).toLocaleString('en-US')}%`;
 const sig = (value: number, digits = 3) => Number(value.toPrecision(digits)).toLocaleString('en-US');
-const ratioText = (ratio: number) => `${sig(ratio, 3)}:1`;
-const speedText = (rpm: number) => `${sig(rpm, 3)} rpm`;
+export const ratioText = (ratio: number) => `${sig(ratio, 3)}:1`;
+export const speedText = (rpm: number) => `${sig(rpm, 3)} rpm`;
 
 /** A torque in the project's base unit, with one too small to read as a decimal said so rather than in powers of ten. */
-const torqueText = (units: Units, value: number): string =>
+export const torqueText = (units: Units, value: number): string =>
   value > 0 && value < 0.001 ? `under ${units.fixed('torque', 0.001, { digits: 1 })}` : units.fixed('torque', value, { digits: 3 });
 
 /** What the joint needs, in a sentence: the three parts and what they add to. */
@@ -383,58 +353,4 @@ export function verdictText(verdict: Verdict, need: TorqueNeed, units: Units): s
     : capacity.speedRpm >= need.speedRpm ? `It turns at up to ${speedText(capacity.speedRpm)}, enough for the ${speedText(need.speedRpm)} the move needs.`
       : `It turns at up to ${speedText(capacity.speedRpm)}, short of the ${speedText(need.speedRpm)} the move needs.`;
   return `${torque(need.totalNm)} × safety factor ${sig(verdict.safetyFactor)} = ${torque(verdict.requiredNm)}, against the motor's ${capacity.rating.label.toLowerCase()} of ${torque(capacity.ratedNm)}${gear}: ${torque(capacity.outputNm)}, ${spare}. ${speed}`;
-}
-
-/** The motor of one component against the joint it drives, as a state a check can show.
- * `candidates` come with it so that a failing motor can be answered with what would do. */
-export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstance, context: MotorContext): MotorJudgement {
-  const say = (state: MotorState, lines: string[], more: Partial<MotorJudgement> = {}): MotorJudgement => ({ state, why: lines.join(' '), lines, ...more });
-  const item = itemFor(resolvePart(assembly, instance.reference), context.library);
-  if (!item || item.category !== 'motor') return say('not-checked', ['This is not a library motor.']);
-  const drive = motorDriveOf(instance);
-  if (!drive?.mateId) {
-    return say('not-checked', ['It does not say which joint it drives, so the torque it has to give is not worked out.'], {
-      fix: 'Open Standard parts, Check, choose the joint the motor drives, and check it.',
-    });
-  }
-  const found = torqueNeed(assembly, drive.mateId, context.needs, context.rebuilt, context.library, instance.id);
-  if (!found.ok) return say('not-checked', [found.why], { fix: 'Choose the joint it drives in Standard parts, Check.' });
-  const { need } = found;
-  const factor = Math.max(instance.demand?.safetyFactor ?? 0, context.safetyFactor);
-  const verdict = judge(need, item, drive, factor);
-  if (!verdict) return say('not-checked', [`The library has no torque rating for ${item.name}, so what it can give is not known.`], { need });
-  const { units } = context;
-  const from = candidates(need, drive.efficiency, factor);
-  const base = { need, verdict, candidates: from };
-  const body = [
-    needText(need, units),
-    verdictText(verdict, need, units),
-    ...need.missing.length ? [`Left out, no mass yet: ${listed(need.missing)}.`] : [],
-    'The motor\u2019s own weight is not added to the joint it drives; another motor beyond the joint is.',
-    `A rough static estimate with the lever held level, not a dynamic analysis.${need.vertical
-      ? ' The joint axis is vertical as drawn, where weight turns nothing; the worst pose is kept in case it is mounted another way.' : ''}`,
-  ];
-
-  if (!drive.checked) {
-    return say('not-checked', ['Not worked out yet.', ...body], { ...base, fix: 'Check the motor in Standard parts, Check, to record it.' });
-  }
-  if (drive.checked.fingerprint !== fingerprintOf(need, drive, item)) {
-    const was = units.fixed('torque', drive.checked.requiredNm, { digits: 3 });
-    return say('out-of-date', [
-      `It was worked out when the joint needed ${was}. Mass, payload, geometry, cycle time or the gearing changed since, and it needs ${torqueText(units, need.totalNm)} now.`, ...body,
-    ], { ...base, fix: 'Check the motor again in Standard parts, Check.' });
-  }
-  if (verdict.passes) {
-    // A total with parts left out is only a floor, so it cannot say the motor holds.
-    if (need.missing.length) {
-      return say('not-checked', ['Holds so far, but the total is only a floor.', ...body], { ...base, fix: 'Give each part beyond the joint a material, then check again.' });
-    }
-    return say('pass', body, base);
-  }
-  const fix = !verdict.torque
-    ? (!from.length
-      ? `No library motor carries it even through ${ratioText(GEAR_RATIOS[GEAR_RATIOS.length - 1])}. Lower the payload, shorten the reach or lighten what hangs beyond the joint.`
-      : `Use a reduction of at least ${ratioText(Math.ceil(verdict.ratioNeeded))}, or choose one of the ${from.length} library ${from.length === 1 ? 'motor' : 'motors'} that carry it. Standard parts, Check lists them with their speed.`)
-    : `Use a smaller reduction or a faster motor: the joint has to reach ${speedText(need.speedRpm)}.`;
-  return say('fail', body, { ...base, fix });
 }

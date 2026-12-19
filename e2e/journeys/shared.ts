@@ -1056,7 +1056,12 @@ export const tendonCable = (id: string): Step => ({
     // The tension that holds the joint as drawn with no motor is offered, and takes its weight.
     const joint = panel.getByRole('region', { name: 'Joints', exact: true }).getByRole('listitem').first();
     const loaded = await joint.textContent();
-    await panel.getByRole('region', { name: 'Joints Cable 1 crosses' }).getByRole('button', { name: /^Set Cable 1 to .* to hold Joint 1 as drawn$/ }).click();
+    const use = panel.getByRole('region', { name: 'Joints Cable 1 crosses' }).getByRole('button', { name: /^Set Cable 1 to .* to hold Joint 1 as drawn$/ });
+    // Its label is on one line, and the figure on it is the one set.
+    expect((await use.boundingBox())!.height).toBeLessThan(40);
+    const offered = (await use.textContent())!.replace(/^Use | N$/g, '');
+    await use.click();
+    await expect(panel.getByRole('textbox', { name: 'Tension (N)' })).toHaveValue(offered);
     await expect(joint).not.toHaveText(loaded!);
 
     // Pulled far past what it holds, Checks fails it, and Show me comes back to the cable.

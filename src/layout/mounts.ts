@@ -165,17 +165,45 @@ export function mountOn(assembly: AssemblyDocument, instanceId: string, pointId:
   });
 }
 
-/** Each link's end nearer the ground, worked out along the links from the fixed points. */
-export function parentEnds(layout: Layout): Map<string, string> {
+/** Each link's end nearer the ground, worked out along the links from the fixed points. `known` gives the
+ * ends of links that no fixed point reaches, and the links beyond those follow from them. */
+export function parentEnds(layout: Layout, known: ReadonlyMap<string, string> = new Map()): Map<string, string> {
   const parents = new Map<string, string>(), reached = new Set(layout.points.filter(point => point.fixed).map(point => point.id));
-  for (const at of reached) {
+  const walk = () => { for (const at of reached) {
     for (const link of linksAt(layout, at)) {
       if (parents.has(link.id)) continue;
       parents.set(link.id, at);
       reached.add(otherEnd(link, at));
     }
+  } };
+  walk();
+  for (const link of layout.standIns.filter(isLink)) {
+    const from = known.get(link.id);
+    if (from === undefined || parents.has(link.id)) continue;
+    parents.set(link.id, from);
+    reached.add(from);
+    reached.add(otherEnd(link, from));
   }
+  walk();
   return parents;
+}
+
+/** Which side of each link its joints were made from. A chain with nothing fixed to the ground has no nearer
+ * end, so its joints stay as they were made, and keep their limits and drive. */
+function madeEnds(assembly: AssemblyDocument): Map<string, string> {
+  const links = layoutOf(assembly).standIns.filter(isLink), ends = new Map<string, string>();
+  const instances = new Map(assembly.instances.map(item => [item.id, item]));
+  for (const mate of assembly.mates) {
+    const at = mate.metadata[LAYOUT_JOINT];
+    if (typeof at !== 'string') continue;
+    mate.ends.forEach(({ instanceId }, moved) => {
+      const instance = instances.get(instanceId), standInId = instance && mountOf(instance)?.standInId;
+      const link = links.find(item => item.id === standInId && (item.shape.from === at || item.shape.to === at));
+      // A link's part turns about its near end, and holds what turns at its far one.
+      if (link) ends.set(link.id, moved ? at : otherEnd(link, at));
+    });
+  }
+  return ends;
 }
 
 /** A layout point with its joint's axis as Z, where the parts meeting there are mated. */
@@ -197,7 +225,7 @@ interface LayoutJoints {
  * joint, fastened where it is not. Motors and envelopes stay on the ground side of a joint; the links
  * that go on from it, and any other part mounted there, are moved by it. */
 function jointsOf(assembly: AssemblyDocument): LayoutJoints {
-  const layout = layoutOf(assembly), parents = parentEnds(layout), links = layout.standIns.filter(isLink);
+  const layout = layoutOf(assembly), parents = parentEnds(layout, madeEnds(assembly)), links = layout.standIns.filter(isLink);
   const byHand = assembly.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === undefined);
   const joints: LayoutJoints['joints'] = new Map();
   const taken = new Set(byHand.map(mate => mate.ends[1].instanceId));

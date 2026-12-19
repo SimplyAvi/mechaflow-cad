@@ -5,7 +5,8 @@ import { builtInChecks } from '../checks/providers';
 import type { CheckInput, StatedNeed } from '../checks/types';
 import { insertItem } from '../library/part';
 import { itemById } from '../library/catalog';
-import { fingerprintOf, needText, torqueNeed } from '../library/motorTorque';
+import { motorNeed } from '../library/motorCheck';
+import { fingerprintOf, needText } from '../library/motorTorque';
 import { sharedView } from '../library/view';
 import { parseDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, type AssemblyDocument, type Layout, type LayoutCable } from '../precision/documents';
@@ -232,28 +233,29 @@ describe('a cable and the joint it crosses', () => {
   });
 
   it('counts the cable in the check of the motor mounted on that joint', () => {
-    const { assembly, shoulder, cableId } = tendonArm(300, 5);
+    const { assembly, shoulder, cableId } = tendonArm(300, 20);
     // A motor on the joint, and a bearing on it for the motor to turn.
     let mounted = assembly;
     for (const item of ['motor-nema17-17hs19-2004s1', 'bearing-608zz']) {
       const added = insertItem(mounted, item);
       mounted = mountOn(added, added.instances.at(-1)!.id, shoulder, true);
     }
-    const motorNeed = (current: AssemblyDocument) => {
-      const found = torqueNeed(current, current.mates[0]!.id, context.needs, context.rebuilt, context.library);
+    const asked = (current: AssemblyDocument) => {
+      const motor = current.instances.find(item => item.name.includes('NEMA 17'))!;
+      const found = motorNeed(current, motor, current.mates[0]!.id, context);
       if (!found.ok) throw new Error(found.why);
       return found.need;
     };
-    const slack = motorNeed(updateCable(mounted, cableId, { tensionN: 0 })), pulled = motorNeed(mounted);
+    const slack = asked(updateCable(mounted, cableId, { tensionN: 0 })), pulled = asked(mounted);
     expect(slack).toMatchObject({ cables: ['Cable 1'], cableNm: 0 });
     // A slack cable leaves a recorded figure as it was, and is not mentioned.
     const drive = { mateId: mounted.mates[0]!.id, gearRatio: 1, efficiency: 0.9 }, motor = itemById('motor-nema17-17hs19-2004s1')!;
     expect(fingerprintOf(slack, drive, motor)).toBe(fingerprintOf({ ...slack, cables: [] }, drive, motor));
     expect(needText(slack, units)).not.toContain('Cable 1');
     expect(needText(pulled, units)).toContain('more for the pull of Cable 1');
-    // The cable at 45° lifts 5/√2 N at 0.2 m, far more than the bearing weighs, so the motor holds it down.
+    // The cable at 45° lifts 20/√2 N at 0.2 m, far more than the link and bearing weigh, so the motor holds it down.
     expect(pulled.cableNm).toBeCloseTo(pulled.totalNm - pulled.accelerationNm - (slack.totalNm - slack.accelerationNm), 6);
-    expect(pulled.totalNm - pulled.accelerationNm).toBeCloseTo(5 * 0.2 / Math.SQRT2 - slack.weightNm, 4);
+    expect(pulled.totalNm - pulled.accelerationNm).toBeCloseTo(20 * 0.2 / Math.SQRT2 - slack.weightNm, 4);
   });
 
   it('hangs the payload on the side of the grasp point, though a tail reaches farther the other way', () => {
@@ -268,7 +270,7 @@ describe('a cable and the joint it crosses', () => {
     const post = addPoint(gripped, [0, 0, 300], { fixed: true });
     const cabled = addCable(post.assembly, [post.pointId, front.toId], 1).assembly;
     const mate = cabled.mates.find(item => item.metadata.layoutJoint === shoulder)!;
-    const found = torqueNeed(cabled, mate.id, withPayload(5).needs, context.rebuilt, context.library);
+    const found = motorNeed(cabled, cabled.instances.find(item => item.name.includes('NEMA 17'))!, mate.id, withPayload(5));
     if (!found.ok) throw new Error(found.why);
     expect(found.need.payloadNm).toBeCloseTo(5 * STANDARD_GRAVITY * 0.2, 4);
     // The cable lifts the hand with 1/√2 N at 0.2 m, so it takes that off.

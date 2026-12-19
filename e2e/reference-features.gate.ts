@@ -553,6 +553,20 @@ test('a bearing seat is sized by its bearing and follows the bearing joined to i
     await command(page, 'Bearing seat');
     await choose(page, 'Where it goes', 'Top face');
     await expect(page.getByText(/Bore ⌀ 22 mm H7 \(\+21 \/ 0 µm\), 7 mm deep, on a shoulder with a ⌀ 20 mm bore/)).toBeVisible();
+    // The verdict is read where it appears: nothing lies over it, nor over the load being typed.
+    await page.getByText('Will it hold?').click();
+    await page.getByRole('textbox', { name: 'Radial load (N)' }).fill('400');
+    const axial = page.getByRole('textbox', { name: 'Axial load on the shoulder (N)' });
+    await axial.fill('150');
+    // A new part has no material yet, which the verdict says.
+    const verdict = page.getByRole('status').filter({ hasText: /^Not checked\. This part has no yield strength/ });
+    for (const shown of [verdict, axial]) {
+      await expect(shown).toBeInViewport({ ratio: 1 });
+      expect(await shown.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return [box.top + 2, box.bottom - 2].every(y => node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+      })).toBe(true);
+    }
     await page.screenshot({ path: testInfo.outputPath('bearing-seat-panel.png') });
     await page.getByRole('button', { name: 'Cut seat' }).click();
     await expect(tree(page).getByRole('button', { name: /^Bearing seat 1/ })).toBeVisible();

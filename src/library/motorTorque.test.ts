@@ -13,9 +13,10 @@ import { componentBounds } from '../precision/useAssembly';
 import { insertComponent } from '../precision/placeSources';
 import { METRIC, US_CUSTOMARY, type Units } from '../units/units';
 import { itemById } from './catalog';
+import { judgeMotor } from './motorCheck';
 import { motorDriveOf, type MotorDrive } from './driveRecord';
 import {
-  candidates, capacityOf, fingerprintOf, GEAR_RATIOS, judge, judgeMotor, needText, setMotorDrive, torqueNeed, turningMates,
+  candidates, capacityOf, fingerprintOf, GEAR_RATIOS, judge, needText, setMotorDrive, torqueNeed, turningMates,
 } from './motorTorque';
 import { insertItem } from './part';
 import { sharedView } from './view';

@@ -55,7 +55,6 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     setOwner(documentId);
     setDraft(null);
     setProblem('');
-    setChecking(false);
   }
 
   const change = (patch: DraftPatch) => {
@@ -68,60 +67,80 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
     setProblem('');
   };
 
-  // A kernel answer is only good while the panel that asked is still the one open.
-  const asked = useRef(0);
-  const close = () => { asked.current++; setDraft(null); setProblem(''); setChecking(false); };
+  // Which panel is open, counted, so a check knows whether the one that asked still is.
+  const opened = useRef(0);
+  // The check under way. Opening another panel leaves it to finish; only cancelling the panel that asked calls it off.
+  const running = useRef<{ panel: number; label: string } | null>(null);
+  const close = () => { opened.current++; setDraft(null); setProblem(''); };
+  const cancel = () => {
+    if (running.current?.panel === opened.current) {
+      latest.current.documents.announce(`${running.current.label} cancelled before it was applied.`);
+      running.current = null;
+      setChecking(false);
+    }
+    close();
+  };
 
-  /** Apply `candidate` once the kernel has built it up to the feature being made. */
-  const commit = async (kernel: Kernel, candidate: PartDocument, featureId: string, label: string, done: string): Promise<boolean> => {
-    const asking = ++asked.current;
-    const stale = () => asking !== asked.current || latest.current.part !== part;
+  /** Apply `candidate` once the kernel has built it up to the feature being made. It is applied whatever panel is
+   * open by then, or refused in words. Says whether it was applied with the panel that asked still open
+   * (`here`) or another (`elsewhere`), and null when it was not applied. */
+  const commit = async (kernel: Kernel, candidate: PartDocument, featureId: string, label: string, done: string): Promise<'here' | 'elsewhere' | null> => {
+    const run = { panel: opened.current, label };
+    running.current = run;
+    const settle = () => {
+      if (running.current !== run) return false;
+      running.current = null;
+      setChecking(false);
+      return true;
+    };
+    const refuse = (reason: string) => {
+      if (run.panel === opened.current) setProblem(reason);
+      else latest.current.documents.announce(`${label} was not applied. ${reason}`);
+      return null;
+    };
     try {
       setChecking(true);
       setProblem('');
       const { failure, holes } = await kernel.check(kernelPart(candidate));
-      if (stale()) return false;
-      const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
-      if (failure && failedAt <= candidate.features.findIndex(item => item.id === featureId)) {
-        setProblem(failure.message);
-        setChecking(false);
-        return false;
+      if (!settle()) return null;
+      if (latest.current.part !== part) {
+        latest.current.documents.announce(`${label} was not applied: the part changed, or another document was opened, while it was being checked. Do it again.`);
+        return null;
       }
+      const failedAt = failure ? candidate.features.findIndex(item => item.id === failure.featureId) : -1;
+      if (failure && failedAt <= candidate.features.findIndex(item => item.id === featureId)) return refuse(failure.message);
       latest.current.documents.apply(settleHoles(candidate, holes), label, failure ? `${done.replace(/ Save the part to keep it\.$/, '')} ${candidate.features[failedAt].name} no longer rebuilds.` : done);
+      if (run.panel !== opened.current) return 'elsewhere';
       close();
-      return true;
+      return 'here';
     } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : String(cause));
-      setChecking(false);
-      return false;
+      return settle() ? refuse(cause instanceof Error ? cause.message : String(cause)) : null;
     }
   };
 
   return {
-    draft, problem, checking, change, close, commit,
+    draft, problem, checking, change, close, cancel, commit,
     setProblem,
     /** A revolve or a loft, which start from sketches the caller has chosen. */
     openFrom(next: Extract<FeatureDraft, { kind: 'revolve' | 'loft' }>) {
-      asked.current++;
+      opened.current++;
       setDraft(next);
       setProblem('');
-      setChecking(false);
     },
     open(kind: OpenKind, featureId: string | null = null, selected?: string) {
       if (!part) return;
-      asked.current++;
+      opened.current++;
       const feature = part.features.find((item): item is AuthoredFeature => item.id === featureId);
       setDraft(draftOf(kind, part, feature, units, selected));
       setProblem('');
-      setChecking(false);
     },
     /** The panel on a screw or pin part that was just made, before it is the open document. */
     openFastener(made: PartDocument) {
       const [feature] = made.features as AuthoredFeature[];
       setOwner(made.id);
+      opened.current++;
       setDraft(draftOf('fastener', made, feature, units));
       setProblem('');
-      setChecking(false);
     },
     /** A face clicked in the view or chosen in a list. */
     chooseFace(face: KernelFace, point?: Vec3, solid: KernelSolid | null = null) {
@@ -163,10 +182,9 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
         const candidate = feature.kind === 'revolve' || feature.kind === 'loft' ? putBoss(part, feature) : putModifier(part, feature);
         const done = draft.id ? `${feature.name} updated` : verbsFor(draft).done;
         const applied = await commit(kernel, candidate, feature.id, draft.id ? `Edit ${feature.name}` : verbsFor(draft).title, `${done}. Save the part to keep it.`);
-        return applied ? feature.id : null;
+        return applied === 'here' ? feature.id : null;
       } catch (cause) {
         setProblem(cause instanceof Error ? cause.message : String(cause));
-        setChecking(false);
         return null;
       }
     },

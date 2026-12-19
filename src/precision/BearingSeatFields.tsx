@@ -1,7 +1,8 @@
 /* The bearing seat panel: the standard bearing, the flat face its bore goes into or the shaft its journal is
  * turned on, which ring turns, and whether it takes the loads stated on it. Sizes and fits come from the
  * cited tables; see docs/bearing-seats.md. */
-import { useContext, useMemo } from 'react';
+import { useContext, useLayoutEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { faceKey } from '../kernel/references';
 import { judgeBearingSeat } from '../library/bearingSeatCheck';
 import { bearingSeatSize, bearingSeatSizes, seatFit, turnsLabels, type SeatFit } from '../library/bearingSeats';
@@ -11,7 +12,7 @@ import { useUnits } from '../units/UnitsContext';
 import { Asked, Stated, Verdict } from './CheckFields';
 import type { BearingSeatCheck, BearingTurns } from './documents';
 import type { FeatureDraft } from './featureDraft';
-import { Field, useFaces } from './FeatureDraftFields';
+import { Field, keepClear, useFaces } from './FeatureDraftFields';
 import { CenterFields, Depth } from './PlacementFields';
 import { printMaterial } from './printing';
 import { SafetyFactorContext } from './safetyFactorContext';
@@ -54,7 +55,8 @@ function PlaceChoice({ modeling, draft }: { modeling: Modeling; draft: SeatDraft
   </>;
 }
 
-export function BearingSeatFields({ modeling, draft }: { modeling: Modeling; draft: SeatDraft }) {
+/** `verdictSlot` is where the verdict is shown: with the panel's buttons, which stay in view. */
+export function BearingSeatFields({ modeling, draft, verdictSlot }: { modeling: Modeling; draft: SeatDraft; verdictSlot: HTMLElement | null }) {
   const { units, editor, part, previewSeat, previewProblem } = modeling;
   const shown = useUnits();
   const factor = useContext(SafetyFactorContext);
@@ -68,6 +70,8 @@ export function BearingSeatFields({ modeling, draft }: { modeling: Modeling; dra
     editor.change({ seatCheck: next });
   };
   const result = size && previewSeat && draft.face ? judgeBearingSeat({ units: shown, factor, size, seat: previewSeat, check: check ?? undefined, own }) : undefined;
+  // A verdict that grows the foot of the panel must not cover the load being typed.
+  useLayoutEffect(() => { keepClear(document.activeElement); }, [result?.state, result?.why, result?.caution, verdictSlot]);
   const stated = Boolean(check?.radialN || check?.axialN);
   const bore = draft.seat === 'bore';
   const fit = size && seatFit(size, draft.seat, draft.rotating);
@@ -107,6 +111,6 @@ export function BearingSeatFields({ modeling, draft }: { modeling: Modeling; dra
       <Stated label="Axial load on the shoulder" quantity="force" value={check?.axialN || undefined} placeholder="not stated" onChange={axialN => keep({ axialN: axialN ?? 0 })} />
       <Stated label={`${bore ? 'Housing' : 'Shaft'} yield strength`} quantity="stress" value={check?.strengthMpa} placeholder={own ? `${shown.value('stress', own.mpa)} from material` : 'no material'} onChange={strengthMpa => keep({ strengthMpa })} />
     </Asked>
-    {result ? <Verdict result={result} /> : !stated && <p className="panel-note">State a load to check the bearing, its seat and its shoulder.</p>}
+    {result ? verdictSlot && createPortal(<Verdict result={result} />, verdictSlot) : !stated && <p className="panel-note">State a load to check the bearing, its seat and its shoulder.</p>}
   </>;
 }

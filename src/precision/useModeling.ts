@@ -719,7 +719,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   const openPanel = (next: FeaturePanel, sized = extrusion) => {
     setPanel(next);
-    editor.close();
+    // Closing a panel cancels what it is checking; opening another leaves it to finish.
+    if (next === null) editor.cancel();
+    else editor.close();
     connector.close();
     if (next !== 'dimension') { setTarget(null); setPlaced(null); }
     if (next === 'depth' || next === 'extrude') setDepthText(lengthFieldText((next === 'depth' && sized?.depthMm) || 10, units));
@@ -805,7 +807,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
 
   const closeFeature = () => {
     setPreview(noHighlight);
-    editor.close();
+    editor.cancel();
   };
 
   const submitFeature = async () => {
@@ -1232,7 +1234,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     else if (onDocument()) {
       // An open editor would still show the value from before.
       setPanel(null);
-      closeFeature();
+      setPreview(noHighlight);
+      editor.close();
       connector.close();
       assembling.cancelMate();
       setProblem('');
@@ -1284,9 +1287,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   });
 
   /** Create the waiting sketch's extrusion, or change the depth of one already made. A
-   * solid the kernel builds is applied only once the kernel has built it. Returns whether it was. */
+   * solid the kernel builds is applied only once the kernel has built it. Returns whether it was,
+   * with the panel that asked still open. */
   const extrude = async (depthMm: number): Promise<boolean> => {
-    if (!part || editor.checking) return false;
+    if (!part) return false;
+    if (editor.checking) {
+      setProblem('The last change is still being checked. Try again in a moment.');
+      return false;
+    }
     try {
       if (!Number.isFinite(depthMm) || depthMm <= 0 || depthMm > 100000) throw Error('Depth must be greater than zero and at most 100,000 mm.');
       const edited = resized;
@@ -1304,7 +1312,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       const select = () => { if (!edited) setSelection(part.body ? { kind: 'feature', id: made.id } : { kind: 'solid', id: next.body!.id }); };
       setProblem('');
       if (needsKernel(next)) {
-        if (!await editor.commit(kernel, next, made.id, label, done)) return false;
+        if (await editor.commit(kernel, next, made.id, label, done) !== 'here') return false;
       } else documents.apply(next, label, done);
       select();
       setPanel(null);

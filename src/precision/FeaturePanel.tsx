@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type FormEvent, type ReactNode, useState } from 'react';
 import { edgeKey, faceKey } from '../kernel/references';
 import { isModifier, isBoss } from './documents';
 import { isRemovable } from './partAuthoring';
 import { LoftFields } from './LoftFields';
 import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, earlier, verbsFor, type FeatureDraft } from './featureDraft';
-import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
+import { Field, keepClear, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
 import { CouplingSeatFields } from './FittingFields';
 import { FastenerFields, HoleScrew } from './ScrewFields';
 import { GrooveFields, KeywayFields } from './ShaftFields';
@@ -92,6 +92,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
     && !(draft.kind === 'plane' && !(part && earlier(part, draft.id).some(isBoss)));
   const noAxis = draft.kind === 'revolve' && modeling.revolving !== null && !modeling.revolving.choices.length;
   const form = useRef<HTMLFormElement>(null);
+  const [verdictSlot, setVerdictSlot] = useState<HTMLElement | null>(null);
   const ready = !needsTopology || Boolean(topology);
   // Opening a feature takes the keyboard to its first control, once there is one.
   useEffect(() => {
@@ -116,7 +117,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'thread') fields = <ThreadFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'keyway') fields = <KeywayFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'ring-groove') fields = <GrooveFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
-  else if (draft.kind === 'bearing-seat') fields = <BearingSeatFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'bearing-seat') fields = <BearingSeatFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} verdictSlot={verdictSlot} />;
   else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'coupling-seat') fields = <CouplingSeatFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'seal-groove') fields = <SealGrooveFields modeling={modeling} draft={draft} />;
@@ -127,7 +128,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
     </div>
-    <form ref={form} id="feature-form" className="feature-form" onSubmit={send} noValidate>
+    <form ref={form} id="feature-form" className="feature-form" onSubmit={send} onFocus={event => keepClear(event.target)} noValidate>
       {fields}
       {kernelError && <div role="alert" className="panel-problem">
         <p>The geometry kernel is not running. {kernelError}</p>
@@ -136,6 +137,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
       <div className="panel-actions">
         {/* Kept with the buttons, which stay in view: a long form would leave the reason below the fold. */}
         {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
+        <div ref={setVerdictSlot} className="panel-verdict" />
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="submit" className="is-primary" disabled={editor.checking || noAxis || (needsTopology && !topology)} aria-busy={editor.checking}>
           {editor.checking ? 'Checking…' : existing ? 'Apply' : verbs.create}
