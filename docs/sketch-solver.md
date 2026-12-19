@@ -16,8 +16,8 @@ The 3D workspace solves sketch constraints with [planegcs](https://github.com/Sa
 - Some contradictions "solve" by shrinking a line or circle to nothing, such as horizontal and vertical on one line. Those are refused.
 - PlaneGCS reports degrees of freedom for the sketch, not per element. An element counts as fully defined when pinning each of its coordinates where it is leaves that number unchanged.
 - Tangency between curves that share an end needs its own constraint form; the general one does not hold there.
-- A distance to a line has no sign, so either side of the line satisfies it. A solve keeps the side the geometry is on; a drag that would cross is refused.
-- A distance between two lines also keeps them parallel. The parallel relation is given to the solver only where the rest of the sketch does not already hold it, since saying it twice counts as over-defined.
+- A distance to a line has no sign, so either side of the line satisfies it. The solver is given it as a distance square to the line towards the side the geometry is on, through a helper point that is not part of the sketch, so an edit keeps that side. A result that still crosses, or turns the line over, is refused: an edit reports the problem and leaves the sketch unchanged, and a drag does not move.
+- A distance between two lines also keeps them parallel, running the way they were drawn. The parallel relation is given to the solver only where the rest of the sketch does not already hold it, since saying it twice counts as over-defined.
 - Arcs run counterclockwise from start to end. Clockwise arcs are passed with their ends swapped.
 
 `sketchSolver.test.ts` covers degrees of freedom and conflicts, and `fullyDefine.test.ts` the suggestions, against the real solver.

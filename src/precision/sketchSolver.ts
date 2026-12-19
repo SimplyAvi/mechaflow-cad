@@ -53,6 +53,7 @@ type Item = SketchConstraint | SketchDimension;
 
 const CONSTRAINT = 'c:';
 const PROBE = 'probe';
+const FOOT = 'foot:';
 
 /** The solver's view of a sketch: points, then curves, then what relates them. */
 function primitives(sketch: SketchFeature, skip: ReadonlySet<string>): SketchPrimitive[] {
@@ -78,20 +79,58 @@ function primitives(sketch: SketchFeature, skip: ReadonlySet<string>): SketchPri
   return list;
 }
 
+type Line = Extract<SketchEntity, { kind: 'line' }>;
+type Standoff = Extract<SketchDimension, { kind: 'point-line' | 'line-line' }>;
+
+const lineOf = (sketch: SketchFeature, id: string) => entityOf(sketch, id) as Line;
+
+/** The point a distance to a line is measured from, the line, and the side the point is on. */
+function standoff(sketch: SketchFeature, item: Standoff) {
+  const [point, line] = item.kind === 'point-line' ? [item.point, item.line] : [lineOf(sketch, item.b).start, item.a];
+  return { point, line, side: offLine(sketch, line, pointUv(sketch, point)) < 0 ? -1 : 1 };
+}
+
+const along = (sketch: SketchFeature, id: string) => {
+  const [from, to] = entityEnds(lineOf(sketch, id)).map(end => pointUv(sketch, end));
+  return [to[0] - from[0], to[1] - from[1]];
+};
+
+/** Whether two lines run in opposite directions. */
+function opposed(sketch: SketchFeature, a: string, b: string): boolean {
+  const [u, v] = [along(sketch, a), along(sketch, b)];
+  return u[0] * v[0] + u[1] * v[1] < 0;
+}
+
+/** Whether line b runs to the left of line a. */
+function leftward(sketch: SketchFeature, a: string, b: string): boolean {
+  const [u, v] = [along(sketch, a), along(sketch, b)];
+  return u[0] * v[1] - u[1] * v[0] > 0;
+}
+
 type Untagged = SketchPrimitive extends infer P ? P extends { id: unknown } ? Omit<P, 'id'> : never : never;
 
 function translate(sketch: SketchFeature, item: Item, join: (id: string) => string): Untagged[] {
   const entity = (id: string) => entityOf(sketch, id)!;
-  const line = (id: string) => entity(id) as Extract<SketchEntity, { kind: 'line' }>;
+  const line = (id: string) => lineOf(sketch, id);
   switch (item.kind) {
     case 'distance': {
       if (!item.axis) return [{ type: 'p2p_distance', p1_id: item.start, p2_id: item.end, distance: item.valueMm }];
       const prop = item.axis === 'u' ? 'x' : 'y';
       return [{ type: 'difference', param1: { o_id: item.start, prop }, param2: { o_id: item.end, prop }, difference: item.valueMm }];
     }
-    case 'point-line': return [{ type: 'p2l_distance', p_id: item.point, l_id: item.line, distance: item.valueMm }];
-    // One end stands off the other line; `constraintSystem` adds that the two stay parallel.
-    case 'line-line': return [{ type: 'p2l_distance', p_id: line(item.b).start, l_id: item.a, distance: item.valueMm }];
+    // Measured square to the line from a helper point on it, towards the side it is drawn on:
+    // a plain distance to a line is met just as well by the mirror image. For two lines, one end
+    // stands off the other line; `constraintSystem` adds that the two stay parallel.
+    case 'point-line':
+    case 'line-line': {
+      const { point, line: base, side } = standoff(sketch, item);
+      const { start, end } = line(base), foot = `${FOOT}${item.id}`;
+      return [
+        { type: 'point_on_line_pl', p_id: foot, l_id: base },
+        { type: 'l2l_angle_pppp', l1p1_id: start, l1p2_id: end, l2p1_id: foot, l2p2_id: point, angle: side * Math.PI / 2 },
+        { type: 'p2p_distance', p1_id: foot, p2_id: point, distance: item.valueMm },
+      ];
+    }
     case 'diameter': return entity(item.entityId).kind === 'circle'
       ? [{ type: 'circle_diameter', c_id: item.entityId, diameter: item.valueMm }]
       : [{ type: 'arc_diameter', a_id: item.entityId, diameter: item.valueMm }];
@@ -171,10 +210,12 @@ function constraintSystem(gcs: GcsWrapper, sketch: SketchFeature, skip: Readonly
   const list = primitives(sketch, skip);
   for (const item of sketch.dimensions) {
     if (item.kind !== 'line-line' || skip.has(item.id)) continue;
-    const parallel: SketchPrimitive = { id: `${CONSTRAINT}1:${item.id}`, type: 'parallel', l1_id: item.a, l2_id: item.b };
+    const a = lineOf(sketch, item.a), b = lineOf(sketch, item.b);
+    const [from, to] = opposed(sketch, item.a, item.b) ? [b.end, b.start] : [b.start, b.end];
+    const parallel: SketchPrimitive = { id: `${CONSTRAINT}parallel:${item.id}`, type: 'l2l_angle_pppp', l1p1_id: a.start, l1p2_id: a.end, l2p1_id: from, l2p2_id: to, angle: 0 };
     const before = run(gcs, list).dof;
-    const after = run(gcs, [...list, parallel]);
-    if (after.dof < before || after.conflicting.includes(item.id)) list.push(parallel);
+    const held = satisfied(solved(gcs, sketch), { id: item.id, kind: 'parallel', refs: [item.a, item.b] });
+    if (!held || run(gcs, [...list, parallel]).dof < before) list.push(parallel);
   }
   return list;
 }
@@ -205,8 +246,16 @@ function collapsed(sketch: SketchFeature): string | undefined {
 }
 
 /** The solver's form of one constraint or dimension, tagged so it can be told apart. */
-const tagged = (sketch: SketchFeature, item: Item, join: (id: string) => string): SketchPrimitive[] =>
-  translate(sketch, item, join).map((primitive, index) => ({ ...primitive, id: `${CONSTRAINT}${index}:${item.id}` } as SketchPrimitive));
+function tagged(sketch: SketchFeature, item: Item, join: (id: string) => string): SketchPrimitive[] {
+  const list = translate(sketch, item, join).map((primitive, index) => ({ ...primitive, id: `${CONSTRAINT}${index}:${item.id}` } as SketchPrimitive));
+  if (item.kind !== 'point-line' && item.kind !== 'line-line') return list;
+  // The helper point starts at the wanted distance, so it has a direction even for a point on the line.
+  const { point, line, side } = standoff(sketch, item);
+  const [dx, dy] = along(sketch, line), [u, v] = pointUv(sketch, point);
+  const reach = side * item.valueMm / Math.hypot(dx, dy);
+  const x = u + dy * reach, y = v - dx * reach;
+  return [{ id: `${FOOT}${item.id}`, type: 'point', x, y, fixed: false }, ...list];
+}
 
 /** What holds a curve's size, and what holds the way it points. */
 function curveValues(sketch: SketchFeature, entity: SketchEntity): [Loose, Untagged][] {
@@ -279,6 +328,23 @@ function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<st
   return { points, radii, loose };
 }
 
+/** A distance to a line reads the same from either side of it, so a solution may not carry what is
+ * dimensioned across the line, nor turn the line end for end against the lines it is square or parallel to. */
+function sameSides(before: SketchFeature, after: SketchFeature): boolean {
+  // A relation that does not hold yet may be met by turning either way.
+  const squared = before.constraints.filter(item => (item.kind === 'parallel' || item.kind === 'perpendicular') && satisfied(before, item));
+  const turned = (line: string) => squared.some(({ kind, refs: [a, b] }) => {
+    const way = kind === 'parallel' ? opposed : leftward;
+    return (a === line || b === line) && way(before, a, b) !== way(after, a, b);
+  });
+  return before.dimensions.every(item => {
+    if (item.kind !== 'point-line' && item.kind !== 'line-line') return true;
+    const { line, side } = standoff(before, item);
+    if (side !== standoff(after, item).side || turned(line)) return false;
+    return item.kind === 'point-line' || (!turned(item.b) && opposed(before, item.a, item.b) === opposed(after, item.a, item.b));
+  });
+}
+
 function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   const none = new Set<string>();
   let sketch = input, problem: string | undefined;
@@ -300,7 +366,8 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
         // A repeat that disagrees is a contradiction, not a repeat.
         if (redundant.length) conflicting.push(...redundant.splice(0));
         else problem = 'These constraints cannot all be satisfied.';
-      } else sketch = next;
+      } else if (!sameSides(input, next)) problem = 'This would move dimensioned geometry to the other side of its line.';
+      else sketch = next;
     }
   }
 
@@ -334,18 +401,6 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
     state: over ? 'over' : !empty && dof === 0 ? 'full' : 'under',
     dof: Math.max(0, dof),
   };
-}
-
-/** The solver holds a distance to a line from either side of it. A drag may not carry what is
- * dimensioned across the line, where the value would read the same and mean the mirror image. */
-function sameSides(before: SketchFeature, after: SketchFeature): boolean {
-  const side = (sketch: SketchFeature, item: SketchDimension) => {
-    if (item.kind === 'point-line') return Math.sign(offLine(sketch, item.line, pointUv(sketch, item.point)));
-    if (item.kind !== 'line-line') return 0;
-    const other = entityOf(sketch, item.b) as Extract<SketchEntity, { kind: 'line' }>;
-    return Math.sign(offLine(sketch, item.a, pointUv(sketch, other.start)));
-  };
-  return after.dimensions.every(item => side(before, item) === side(after, item));
 }
 
 /** Temporary constraints pull without taking a degree of freedom, so whatever the

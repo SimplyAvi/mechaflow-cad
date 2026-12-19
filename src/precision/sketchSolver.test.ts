@@ -245,6 +245,59 @@ describe('distances to lines', () => {
     }
   });
 
+  it.each([[100, 50, 10], [80, 40, 10], [60, 30, 12], [200, 20, 5], [1000, 500, 2], [80, 800, 5]])(
+    'keeps what is held off the moving edge inside a plate taken from %i to %i wide', (from, to, inset) => {
+      const x = from - inset;
+      const drawn = draw('rectangle', [[0, 0], [from, 40]]);
+      const hole = draw('circle', [[x, 20], [x + 1, 20]], drawn).sketch;
+      const slot = draw('line', [[x, 10], [x, 30]], { ...drawn, chain: null }).sketch;
+      const [bottom, right, , left] = lines(hole);
+      const { center } = hole.entities.at(-1) as { center: string };
+      const { id, start, end } = slot.entities.at(-1) as { id: string; start: string; end: string };
+      for (const [sketch, picked, points] of [[hole, [center, right], [center]], [slot, [right, id], [start, end]], [slot, [id, right], [start, end]]] as [SketchFeature, string[], string[]][]) {
+        const held = dimension(sketch, picked, inset);
+        // The width, dimensioned either along the bottom or between the two sides.
+        for (const width of [[bottom], [left, right]]) {
+          const next = withDimension(held, measureDimension(held, width)!, to), analysis = solver.analyze(next);
+          expect([analysis.state, analysis.problem]).toEqual(['under', undefined]);
+          for (const point of points) expect(pointUv(analysis.sketch, point)[0]).toBeCloseTo(to - inset, 5);
+        }
+      }
+    });
+
+  it('keeps the side when a constraint, not a dimension, moves the line', () => {
+    const drawn = draw('line', [[100, 0], [100, 40]], { ...draw('line', [[50, 60], [50, 90]]), chain: null });
+    const { sketch, center } = (() => {
+      const next = draw('circle', [[95, 20], [96, 20]], { ...drawn, chain: null }).sketch;
+      return { sketch: next, center: (next.entities.at(-1) as { center: string }).center };
+    })();
+    const [target, edge] = lines(sketch);
+    const ends = sketch.entities.filter(entity => entity.kind === 'line').flatMap(entity => [entity.start, entity.end]);
+    let held = dimension(constrain(constrain(sketch, 'vertical', [edge]), 'vertical', [target]), [center, edge], 5);
+    held = dimension(held, [ORIGIN, target], 50);
+    const moved = solver.analyze(withConstraint(held, 'coincident', [ends[2], target]));
+    expect(moved.problem).toBeUndefined();
+    expect(pointUv(moved.sketch, ends[2])[0] - pointUv(moved.sketch, center)[0]).toBeCloseTo(5, 5);
+  });
+
+  it('refuses a size it can only meet by turning the dimensioned edge over', () => {
+    // Drawn by hand and squared up with relations, its height left free.
+    const plate = draw('line', [[0, 0], [1000, 0], [1000, 40], [0, 40], [0, 0]]);
+    const slot = draw('line', [[998, 10], [998, 30]], { ...plate, chain: null }).sketch;
+    const [bottom, right, top, left, inner] = lines(slot);
+    let sketch = constrain(constrain(constrain(slot, 'parallel', [bottom, top]), 'parallel', [right, left]), 'perpendicular', [bottom, right]);
+    sketch = dimension(sketch, [inner, right], 2);
+    const { start } = sketch.entities.at(-1) as { start: string };
+    for (const width of [100, 500, 2000, 10000]) {
+      const analysis = solver.analyze(withDimension(sketch, measureDimension(sketch, [bottom])!, width));
+      if (analysis.problem) expect(analysis.sketch.points).toEqual(sketch.points);
+      else {
+        expect(Math.abs(side(analysis.sketch, left, start))).toBeCloseTo(width - 2, 4);
+        expect(Math.sign(side(analysis.sketch, left, start))).toBe(Math.sign(side(sketch, left, start)));
+      }
+    }
+  });
+
   it('does not let a drag carry a point to the other side of its line', () => {
     // Nothing holds the line or the point, so either could be pulled across the other.
     const loose = draw('circle', [[30, 10], [32, 10]], { ...draw('line', [[10, 0], [60, 0]]), chain: null }).sketch;
@@ -312,6 +365,21 @@ describe('distances to lines', () => {
     expect(measureDimension(sketch, [ORIGIN, left])).toBeNull();
     expect(measureDimension(sketch, [bottom, left])?.kind).toBe('angle');
     expect(measureDimension(sketch, [bottom, curves(sketch)[0]])).toBeNull();
+  });
+
+  it('measures nothing between lines that meet, however slight the bend', () => {
+    // The second line doubles back along the first, a quarter of a millimetre off it.
+    const back = draw('line', [[0, 0], [200, 0], [100, 0.5]]).sketch;
+    expect(measureDimension(back, lines(back))).toBeNull();
+    expect(measureDimension(back, lines(back).reverse())).toBeNull();
+    // Its end is held part way along the first, not at a corner.
+    const apart = draw('line', [[100, 0], [10, 0.5]], { ...draw('line', [[0, 0], [200, 0]]), chain: null }).sketch;
+    const [first, second] = lines(apart);
+    expect(measureDimension(apart, [first, second])?.kind).toBe('line-line');
+    const { start } = apart.entities[1] as { start: string };
+    const held = apart.constraints.some(item => item.kind === 'coincident' && item.refs[1] === first) ? apart : constrain(apart, 'coincident', [start, first]);
+    expect(measureDimension(held, [first, second])).toBeNull();
+    expect(measureDimension(held, [second, first])).toBeNull();
   });
 
   it('takes a deleted line or point with its distance', () => {

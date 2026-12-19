@@ -155,6 +155,13 @@ const PARALLEL_DEG = 0.5;
 /** Nearer than this and there is no distance to dimension. */
 const APART_MM = 1e-6;
 
+/** Whether the relations keep this point on the line, as one of its ends or anywhere along it. */
+function heldOn(sketch: SketchFeature, point: string, line: string): boolean {
+  const join = joinedPoints(sketch), at = join(point);
+  return entityEnds(entityOf(sketch, line)!).some(end => join(end) === at)
+    || sketch.constraints.some(item => item.kind === 'coincident' && item.refs[1] === line && join(item.refs[0]) === at);
+}
+
 /** The dimension the selection asks for, carrying the value measured now; none when the
  * selection has no size, as a point on the line it was picked with has not. */
 export function measureDimension(sketch: SketchFeature, selection: string[]): SketchDimension | null {
@@ -175,6 +182,9 @@ export function measureDimension(sketch: SketchFeature, selection: string[]): Sk
     const [a, b] = selection;
     const angle = measureAngle(sketch, a, b);
     if (angle.valueDeg >= PARALLEL_DEG && angle.valueDeg <= 180 - PARALLEL_DEG) return { id: identity(), kind: 'angle', a, b, ...angle };
+    // Lines that meet have no distance, however nearly they run the same way.
+    const meets = (on: string, other: string) => entityEnds(entityOf(sketch, on)!).some(end => heldOn(sketch, end, other));
+    if (meets(a, b) || meets(b, a)) return null;
     const between: SketchDimension = { id: identity(), kind: 'line-line', a, b, valueMm: 0 };
     const [from, to] = distanceEnds(sketch, between);
     const valueMm = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -183,8 +193,7 @@ export function measureDimension(sketch: SketchFeature, selection: string[]): Sk
   // A point and a line, in either order.
   const [point, line] = kinds[0] === 'point' ? selection : [selection[1], selection[0]];
   if (elementKind(sketch, point) !== 'point' || elementKind(sketch, line) !== 'line') return null;
-  const join = joinedPoints(sketch);
-  if (entityEnds(entityOf(sketch, line)!).map(join).includes(join(point))) return null;
+  if (heldOn(sketch, point, line)) return null;
   const valueMm = Math.abs(offLine(sketch, line, pointUv(sketch, point)));
   return valueMm > APART_MM ? { id: identity(), kind: 'point-line', point, line, valueMm } : null;
 }
