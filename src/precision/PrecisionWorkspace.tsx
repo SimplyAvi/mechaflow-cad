@@ -1265,18 +1265,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
   const layoutOpen = side === 'layout' && assembling.assembly !== undefined && !sketching;
-  const drawing = useLayout({
-    documents, shown: assembling.shown, preview: assembling.showChange, attempt: modeling.attempt, needs: statedFor, rebuilt: assembling.rebuilt,
-    library: assembling.library, safetyFactor: safetyFactor.value, units: quantities, open: layoutOpen, onSelect: () => modeling.select(null),
-    onTool: () => { placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
-  });
-  const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   // One command has the pointer: the layout gives way to a part in hand, a mate being picked and a range being set.
   const yielding = Boolean(carried || assembling.mating || (assembling.ranging && assembling.ranging.stops.length < 2));
+  const drawing = useLayout({
+    documents, shown: assembling.shown, preview: assembling.showChange, attempt: modeling.attempt, needs: statedFor, rebuilt: assembling.rebuilt,
+    library: assembling.library, safetyFactor: safetyFactor.value, units: quantities, open: layoutOpen, interrupted: yielding || exploded || assembling.motion !== null,
+    onSelect: () => modeling.select(null),
+    onTool: () => { if (exploded) toggleExploded(); placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
+  });
+  const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   const showLayout = useEffectEvent(() => {
     const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
-    scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching);
+    scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching && !yielding && !exploded);
   });
   useEffect(() => {
     showLayout();

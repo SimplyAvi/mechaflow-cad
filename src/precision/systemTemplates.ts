@@ -44,7 +44,7 @@ export interface StarterBox { group: string; name: string; at: string; sizeMm: [
 export interface StarterLayout {
   name: string;
   hint: string;
-  /** The reach the positions are drawn for. A design that states a reach has them scaled to it. */
+  /** The reach the positions are drawn for. A design that states a reach has the linked ones scaled to it. */
   reachMm: number;
   points: StarterPoint[];
   links: StarterLink[];

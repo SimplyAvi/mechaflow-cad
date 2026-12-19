@@ -7,7 +7,7 @@ import { parseSystemTemplates, systemTemplates } from '../precision/systemTempla
 import data from '../../data/system-templates.json';
 import { proposeSystemTree } from '../precision/systemTree';
 import { addPoint, removePoint, removeStandIn, undrawnGroups } from './edit';
-import { isLink, layoutOf, linkLengthMm } from './geometry';
+import { isBox, isLink, layoutOf, linkLengthMm } from './geometry';
 import { jointLoads } from './loads';
 import { sharedView } from '../library/view';
 import { addStarter, freeSpot, starterFrame, starterLayouts } from './starter';
@@ -45,6 +45,15 @@ describe('the industrial arm starter', () => {
     expect(layout.points[0]!.atMm).toEqual([100, 0, 0]);
     expect(link(made.assembly, 'Shoulder')).toBe(180);
     expect(starterFrame(withBrief([0.4, 'm']), arm, [100, 0, 0])!.heightMm).toBeLessThan(starterFrame(newAssembly('Arm'), arm)!.heightMm);
+  });
+
+  it.each([0.4, 0.5, 2])('keeps the electronics bay on the floor and clear of the base at a reach of %s m', reach => {
+    const layout = layoutOf(addStarter(withBrief([reach, 'm']), arm).assembly);
+    const bay = layout.standIns.find(item => item.name === 'Electrical')!, base = layout.standIns.find(item => item.name === 'Base')!;
+    if (!isBox(bay) || !isLink(base)) throw Error('The bay is an envelope and the base a link');
+    const { atMm } = layout.points.find(point => point.name === 'Bay')!;
+    expect(atMm[2] - bay.shape.sizeMm[2] / 2).toBe(0);
+    expect(atMm[0] + bay.shape.sizeMm[0] / 2).toBeLessThan(-base.shape.widthMm / 2);
   });
 
   it('stands for the groups of a plan that has them, under their names', () => {

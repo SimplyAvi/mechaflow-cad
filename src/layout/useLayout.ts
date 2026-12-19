@@ -42,6 +42,8 @@ interface Host {
   units: Units;
   /** The Layout panel is open, so the drawing can be worked on. */
   open: boolean;
+  /** Another command has the pointer, or what is drawn is out of sight, so a starter in hand is put away. */
+  interrupted: boolean;
   /** Something of the layout was picked, so whatever else is selected lets go: there is one selection. */
   onSelect: () => void;
   /** A tool was picked up, so any other command in progress in the view is over. */
@@ -49,7 +51,7 @@ interface Host {
 }
 
 /** A starter layout on its way into the drawing: `drag` ends when the button is let go, `add` with a click or Enter. */
-export interface Carried { templateId: string; name: string; atMm: Vec3; via: 'drag' | 'add'; owner: string }
+export interface Carried { templateId: string; name: string; atMm: Vec3; via: 'drag' | 'add'; on: AssemblyDocument }
 
 /** A torque as a label says it. */
 export const torqueLabel = (units: Units, nm: number): string =>
@@ -57,7 +59,7 @@ export const torqueLabel = (units: Units, nm: number): string =>
 export const jointFigure = (load: JointLoad, units: Units): string =>
   load.need ? torqueLabel(units, load.need.totalNm) : load.forceN !== null ? units.fixed('force', load.forceN, { digits: 3 }) : 'not worked out';
 
-export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, library, safetyFactor, units, open, onSelect, onTool }: Host) {
+export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, library, safetyFactor, units, open, interrupted, onSelect, onTool }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   const id = assembly?.id ?? null;
@@ -73,6 +75,9 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   const [hover, setHover] = useState<{ pointId: string | null; atMm: Vec3 } | null>(null);
   const [hidden, setHidden] = useState(false);
   const [carried, setCarried] = useState<Carried | null>(null);
+  // A starter in hand is shown over one state of the drawing, so an edit under it puts it away.
+  const carrying = carried && carried.on === assembly ? carried : null;
+  if (carried && !carrying) setCarried(null);
   // What is half drawn belongs to the document it was drawn in, and to the open panel.
   const [owner, setOwner] = useState(id);
   if (owner !== id || (!open && tool !== 'select')) {
@@ -211,7 +216,6 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   };
 
   /* A starter is shown where it would land, with its torques, and recorded only when it is put down. */
-  const carrying = carried && carried.owner === id ? carried : null;
   const show = (next: Carried) => {
     if (!assembly) return;
     setCarried(next);
@@ -222,7 +226,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
     }
   };
   function cancelStarter() {
-    if (!carried) return;
+    if (!carrying) return;
     setCarried(null);
     preview(null);
   }
@@ -234,7 +238,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
     setTool('select');
     setSelected(null);
     setHidden(false);
-    show({ templateId, name: starter.name, atMm: freeSpot(assembly, starter), via, owner: assembly.id });
+    show({ templateId, name: starter.name, atMm: freeSpot(assembly, starter), via, on: assembly });
   };
   const putStarter = (atMm?: Vec3) => {
     if (!carrying || !assembly) return;
@@ -243,10 +247,6 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
     preview(null);
     change(current => addStarter(current, carrying.templateId, at).assembly, 'Add starter layout',
       `Added the ${carrying.name.toLowerCase()} starter. Drag its points to reshape it; add, rename or delete anything.`);
-  };
-  const restingSpot = (): Vec3 | null => {
-    const starter = carrying && starterLayouts.find(item => item.templateId === carrying.templateId);
-    return assembly && starter ? freeSpot(assembly, starter) : null;
   };
 
   /** Mount a library motor on a joint, in place of the one there. */
@@ -278,11 +278,10 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   useEffect(() => {
     try { followNow(); } catch { /* A part that cannot be followed keeps the copy it is placed as. */ }
   }, [assembly]);
-  // A starter in hand is put away with its panel or its document.
-  const leaveStarter = useEffectEvent(() => { if (carried && (!open || carried.owner !== id)) cancelStarter(); });
+  const leaveStarter = useEffectEvent(() => { if (!open || interrupted) cancelStarter(); });
   useEffect(() => {
     leaveStarter();
-  }, [open, id]);
+  }, [open, interrupted]);
 
   return {
     layout, loads, safetyFactor, view, tool, selected, hidden, from, via,
@@ -309,8 +308,6 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
     carryStarter,
     aimStarter: (atMm: Vec3) => { if (carrying && atMm.some((value, i) => value !== carrying.atMm[i])) show({ ...carrying, atMm }); },
     putStarter,
-    /** Put it at its resting spot: the origin, or clear of what is drawn. */
-    restStarter: () => { const at = restingSpot(); if (at) putStarter(at); },
     cancelStarter,
     /** Escape ends what is being drawn, then puts the tool down, then clears the selection. Returns whether it did anything. */
     escape(): boolean {

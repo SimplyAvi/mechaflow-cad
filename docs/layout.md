@@ -12,7 +12,7 @@ A starter is a machine already drawn, to change as you like. The industrial arm 
 - **Add** takes it in hand without dragging: click the floor where it goes, or move it with the arrow keys (10 mm, 1 mm with Shift) and press Enter or **Place**. Escape or **Cancel** lets it go.
 - **Use a starter** on the start screen, then **Industrial pick-and-place**, opens a design with its requirements, its proposed part plan and this drawing already in it. One Undo takes the drawing back.
 
-A starter is sized to the design's reach requirement, or drawn for 800 mm. A second one stands clear of the first. Its links and envelopes stand for the matching groups of the part plan where the design has one. Starters are data: the `starter` of a template in `data/system-templates.json`, read by `src/precision/systemTemplates.ts`.
+A starter is sized to the design's reach requirement, or drawn for 800 mm; the electronics bay keeps its size and its place on the floor beside the base. An edit or another command puts a starter in hand away. A second one stands clear of the first. Its links and envelopes stand for the matching groups of the part plan where the design has one. Starters are data: the `starter` of a template in `data/system-templates.json`, read by `src/precision/systemTemplates.ts`.
 
 ## Drawing
 

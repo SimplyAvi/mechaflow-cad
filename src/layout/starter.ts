@@ -1,9 +1,10 @@
 /* Starter layouts: a machine already drawn for a template, put into an assembly where the user points
  * and then changed like any other drawing. Nothing about it is kept as special afterwards: every point,
  * link and envelope can be moved, renamed or deleted, and more can be drawn beside it. */
+import { reachMeters } from '../intent/brief';
 import { identity, type AssemblyDocument, type Layout, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
-import { systemTemplates, type StarterLayout } from '../precision/systemTemplates';
+import { systemTemplates, type StarterLayout, type StarterPoint } from '../precision/systemTemplates';
 import { changeLayout } from './edit';
 import { AXES, layoutOf, tidyVec } from './geometry';
 
@@ -14,15 +15,6 @@ export interface Starter extends StarterLayout { templateId: string }
 
 /** Every starter layout there is to take. */
 export const starterLayouts: readonly Starter[] = systemTemplates.templates.flatMap(template => template.starter ? [{ templateId: template.id, ...template.starter }] : []);
-
-const LENGTHS_MM: Record<string, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
-
-/** The reach the design says it needs, in millimetres, or null. */
-function statedReachMm(assembly: AssemblyDocument): number | null {
-  const reach = assembly.brief?.requirements.find(item => item.id === 'reach');
-  const mm = typeof reach?.value === 'number' && reach.unit ? reach.value * (LENGTHS_MM[reach.unit] ?? NaN) : NaN;
-  return mm > 0 ? mm : null;
-}
 
 /** The plan's group of this template with this key: accepted, or still waiting for review. */
 function planGroup(assembly: AssemblyDocument, templateId: string, key: string): SystemNode | undefined {
@@ -39,11 +31,21 @@ function unused(name: string, taken: Set<string>): string {
   return next;
 }
 
+/** The starter's points, scaled to the reach the design states. Envelopes keep their size, so a point that
+ * only carries one stays where it is drawn: on the floor, and clear of what stands beside it. */
+function pointsFor(assembly: AssemblyDocument, starter: Starter): StarterPoint[] {
+  const scale = ((reachMeters(assembly.brief) ?? 0) * 1000 || starter.reachMm) / starter.reachMm;
+  return starter.points.map(point => {
+    const linked = starter.links.some(link => link.from === point.key || link.to === point.key);
+    return linked ? { ...point, atMm: point.atMm.map(value => Math.round(value * scale)) as StarterPoint['atMm'] } : point;
+  });
+}
+
 /** Where a starter goes when it is not pointed anywhere: the origin, or clear of what is already drawn. */
 export function freeSpot(assembly: AssemblyDocument, starter: Starter): Vec3 {
   const drawn = layoutOf(assembly).points;
   if (!drawn.length) return [0, 0, 0];
-  const left = Math.min(...starter.points.map(point => point.atMm[0])) * scaleOf(assembly, starter);
+  const left = Math.min(...pointsFor(assembly, starter).map(point => point.atMm[0]));
   return tidyVec([Math.ceil((Math.max(...drawn.map(point => point.atMm[0])) + 200 - left) / 10) * 10, 0, 0]);
 }
 
@@ -51,36 +53,33 @@ export function freeSpot(assembly: AssemblyDocument, starter: Starter): Vec3 {
 export function starterFrame(assembly: AssemblyDocument, templateId: string, atMm: Vec3 = [0, 0, 0]): { center: Vec3; heightMm: number } | null {
   const starter = starterLayouts.find(item => item.templateId === templateId);
   if (!starter) return null;
-  const scale = scaleOf(assembly, starter);
+  const points = pointsFor(assembly, starter);
   const span = [0, 1, 2].map(i => {
-    const values = starter.points.map(point => atMm[i]! + point.atMm[i]! * scale);
+    const values = points.map(point => atMm[i]! + point.atMm[i]!);
     return [Math.min(...values), Math.max(...values)] as const;
   });
   const center = tidyVec(span.map(([low, high]) => (low + high) / 2) as unknown as Vec3);
   return { center, heightMm: Math.round(1.5 * Math.max(...span.map(([low, high]) => high - low))) };
 }
 
-const scaleOf = (assembly: AssemblyDocument, starter: Starter): number => (statedReachMm(assembly) ?? starter.reachMm) / starter.reachMm;
-
-/** The assembly with a starter drawn with its foot at `atMm`, as one change. Positions and links are scaled
+/** The assembly with a starter drawn with its foot at `atMm`, as one change. The machine is scaled
  * to the reach the design states; a stand-in is tied to the plan's group it stands for when that group is
  * in the design and not drawn yet. */
 export function addStarter(assembly: AssemblyDocument, templateId: string, atMm: Vec3 = [0, 0, 0]): { assembly: AssemblyDocument; pointIds: string[]; standInIds: string[] } {
   const starter = starterLayouts.find(item => item.templateId === templateId);
   if (!starter) throw Error('There is no starter layout of that kind.');
-  const scale = scaleOf(assembly, starter);
-  const whole = (value: number) => Math.round(value * scale);
+  const points = pointsFor(assembly, starter);
   const pointIds: string[] = [], standInIds: string[] = [];
   const next = changeLayout(assembly, (layout: Layout) => {
     const names = new Set(layout.points.map(item => item.name)), standNames = new Set(layout.standIns.map(item => item.name));
     const drawnGroups = new Set(layout.standIns.map(item => item.nodeId));
-    const ids = new Map(starter.points.map(point => [point.key, identity()]));
-    for (const point of starter.points) {
+    const ids = new Map(points.map(point => [point.key, identity()]));
+    for (const point of points) {
       const id = ids.get(point.key)!;
       pointIds.push(id);
       layout.points.push({
         id, name: unused(point.name, names),
-        atMm: tidyVec([atMm[0] + whole(point.atMm[0]), atMm[1] + whole(point.atMm[1]), atMm[2] + whole(point.atMm[2])]),
+        atMm: tidyVec([atMm[0] + point.atMm[0], atMm[1] + point.atMm[1], atMm[2] + point.atMm[2]]),
         ...point.fixed && { fixed: true as const },
         ...point.joint && { joint: { kind: 'turns' as const, axis: AXES[point.joint] } },
       });
