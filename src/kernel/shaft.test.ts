@@ -46,6 +46,7 @@ const half = (radius: number, width: number) => {
   const t = width / 2;
   return t * Math.sqrt(radius ** 2 - t ** 2) + radius ** 2 * Math.asin(t / radius);
 };
+const spans = (...ends: [number, number][]) => ends.map(([from, to]) => ({ fromMm: expect.closeTo(from, 6), toMm: expect.closeTo(to, 6) }));
 const resized = (part: PartDocument, diameterMm: number) => editDocument(part, draft => {
   const sketch = draft.features[0] as SketchFeature;
   sketch.entities = sketch.entities.map(entity => entity.kind === 'circle' ? { ...entity, radius: diameterMm / 2 } : entity);
@@ -96,7 +97,7 @@ describe('keyways', () => {
     expect(evaluate(keyway(resized(shaft, 5))).failure?.message).toContain('DIN 6885 has no key for a 5 mm diameter');
   });
 
-  it('broaches a hub keyseat the length of a bore', () => {
+  const boredHub = () => {
     const blank = newPart('Hub');
     const plane = blank.datumPlanes[0].id;
     const circle = addPoint(addPoint(newDraft(newSketch(plane)), [0, 0], 'circle'), [20, 0], 'circle');
@@ -105,13 +106,43 @@ describe('keyways', () => {
     const bored = putModifier(disc, {
       id: 'bore', kind: 'hole', name: 'Hole 1', face: solidOf(disc).faces.find(face => face.normal?.[2] === 1)!.ref, at: [0, 0], diameterMm: 20, depthMm: null, metadata: {},
     });
-    const bore = roundSurfaces(solidOf(bored), bored).find(item => item.cylinder.internal)!.ref;
+    return { bored, bore: roundSurfaces(solidOf(bored), bored).find(item => item.cylinder.internal)!.ref };
+  };
+
+  it('broaches a hub keyseat the length of a bore', () => {
+    const { bored, bore } = boredHub();
     const hub = keyway(bored, { face: bore, bore: true, atMm: 0 }, { lengthMm: 15 });
     const solid = solidOf(hub);
     // Floor 2.8 beyond the bore, the whole 15 mm of it.
     expect(solidOf(bored).volumeMm3 - solid.volumeMm3).toBeCloseTo((12.8 * 6 - half(10, 6)) * 15, 2);
     expect(solid.seats![0]).toMatchObject({ internal: true, diameterMm: 20, material: [{ fromMm: expect.closeTo(0, 6), toMm: expect.closeTo(15, 6) }] });
     expect(openDocument(saveDocument(hub)).document).toEqual(hub);
+  });
+
+  it('cuts a second keyseat in a hub, whichever way round the first is', () => {
+    const { bored, bore } = boredHub();
+    for (const angleDeg of [90, 180]) {
+      const one = keyway(bored, { face: bore, bore: true, atMm: 0, angleDeg }, { lengthMm: 15 });
+      const two = keyway(one, { id: 'second', face: bore, bore: true, atMm: 0, angleDeg: 0 }, { lengthMm: 15 });
+      expect(solidOf(bored).volumeMm3 - solidOf(two).volumeMm3).toBeCloseTo(2 * (12.8 * 6 - half(10, 6)) * 15, 2);
+    }
+  });
+
+  it('takes a second cut in a shaft keyed from end to end', () => {
+    const shaft = newShaftPart('Shaft'), face = surfaceOf(shaft);
+    const keyed = keyway(shaft, { face, atMm: 0, angleDeg: 180 }, { lengthMm: 100 });
+    const twice = keyway(keyed, { id: 'second', face }, {});
+    expect(solidOf(shaft).volumeMm3 - solidOf(twice).volumeMm3).toBeCloseTo((half(10, 6) - 6.5 * 6) * 125, 2);
+    const ringed = solidOf(groove(keyway(shaft, { face, atMm: 0, angleDeg: 45 }, { lengthMm: 100 }), { face, atMm: 10 }));
+    expect(ringed.seats!.find(seat => seat.featureId === 'seat')!.material).toEqual(spans([0, 10], [11.3, 100]));
+  });
+
+  it('still refuses the rounded corners of a block, which make no shaft', () => {
+    const block = extruded('Block', { rectangle: [40, 40] }, 30), edges = solidOf(block).edges.filter(edge => Math.abs(edge.midpoint[2] - 15) < 1e-6).map(edge => edge.ref);
+    expect(edges).toHaveLength(4);
+    const rounded = add(block, 'fillet', { edges, radiusMm: 10 });
+    const corner = solidOf(rounded).faces.find(face => face.cylinder)!.ref;
+    expect(evaluate(keyway(rounded, { face: corner, atMm: 2 })).failure?.message).toBe('This goes on a round shaft or bore.');
   });
 });
 
@@ -134,7 +165,22 @@ describe('retaining ring grooves', () => {
     expect(surfaces[0].cylinder.toMm - surfaces[0].cylinder.fromMm).toBeCloseTo(100, 6);
     const both = keyway(shaft, { face: surfaces[0].ref, atMm: 30 });
     expect(solidOf(both).seats!.map(seat => seat.featureId)).toEqual(['groove', 'seat']);
-    expect(solidOf(groove(both, { id: 'second', face: surfaces[0].ref, atMm: 1.5, fromFarEnd: true })).seats).toHaveLength(3);
+    const all = groove(both, { id: 'second', face: surfaces[0].ref, atMm: 1.5, fromFarEnd: true }), solid = solidOf(all);
+    expect(solid.seats).toHaveLength(3);
+    expect(solid.seats!.find(seat => seat.featureId === 'seat')!.material).toEqual(spans([0, 10], [11.3, 97.2], [98.5, 100]));
+    expect(roundSurfaces(solid, all)).toHaveLength(1);
+  });
+
+  it('takes a key and a third groove between two end grooves', () => {
+    const shaft = newShaftPart('Shaft'), face = surfaceOf(shaft);
+    const ringed = groove(groove(shaft, { face }), { id: 'far', face, fromFarEnd: true });
+    const solid = solidOf(ringed), [surface, ...others] = roundSurfaces(solid, ringed);
+    expect(others).toEqual([]);
+    expect(surface.ref).toEqual(face);
+    const keyed = solidOf(keyway(ringed, { face: surface.ref }));
+    expect(solid.volumeMm3 - keyed.volumeMm3).toBeCloseTo((half(10, 6) - 6.5 * 6) * 25, 2);
+    const third = solidOf(groove(ringed, { id: 'third', face: surface.ref, atMm: 50 }));
+    expect(solidOf(shaft).volumeMm3 - third.volumeMm3).toBeCloseTo(3 * Math.PI * (10 ** 2 - 9.5 ** 2) * 1.3, 3);
   });
 
   it('says why a groove cannot be cut', () => {
@@ -191,6 +237,18 @@ describe('a round surface with a gap in it', () => {
     const limit = 0.577 * 565 * 6 * 23.7 * 10 / 1000;
     expect(row(keyway(groove(shaft, { atMm: 30 }), { face, check }), 'Key shear').share).toBeCloseTo(100 / limit, 6);
     expect(row(groove(keyway(shaft, { face, check }), { face, atMm: 30 }), 'Key shear').share).toBeCloseTo(100 / limit, 6);
+  });
+
+  it('judges a key the same with a ring at each end of its shaft', () => {
+    const shaft = newShaftPart('Shaft'), face = surfaceOf(shaft);
+    const keyed = keyway(shaft, { face, check: { torqueNm: 40 } }, { form: 'A', lengthMm: 28 });
+    const ringed = groove(groove(keyed, { face }), { id: 'far', face, fromFarEnd: true });
+    // 28 mm less two 3 mm rounded ends: 22 mm in shear at 0.577 of 565 MPa.
+    const share = 40 / (0.577 * 565 * 6 * 22 * 10 / 1000);
+    for (const part of [keyed, ringed]) {
+      expect(entry(part)).toMatchObject({ state: 'pass' });
+      expect(row(part, 'Key shear').share).toBeCloseTo(share, 6);
+    }
   });
 
   it('asks for the edge margin beside an earlier groove too', () => {

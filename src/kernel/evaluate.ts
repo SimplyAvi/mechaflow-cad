@@ -515,8 +515,16 @@ function roundPieces(kernel: OcctKernel, solid: Named, ref: FaceReference): Kern
   const pieces = piecesOf(kernel, solid, ref);
   if (!pieces.length) throw new FeatureError('The face this feature was placed on no longer exists.');
   const cylinders = pieces.flatMap(face => cylinderOf(kernel, face) ?? []);
-  // A fillet is a cylinder too, but only part of the way round.
-  const turn = Math.max(...pieces.map(face => { const { uMin, uMax } = kernel.uvBounds(face); return uMax - uMin; }));
+  const turns = pieces.map(face => { const { uMin, uMax } = kernel.uvBounds(face); return uMax - uMin; });
+  const sameAxis = (a: KernelCylinder, b: KernelCylinder) => {
+    const off = add(b.point, a.point, -1);
+    return Math.hypot(...add(off, a.direction, -dot(off, a.direction))) < 1e-6 && Math.abs(dot(a.direction, b.direction)) > 1 - 1e-9;
+  };
+  // A fillet is a cylinder too, but only part of the way round: what counts is how far round the pieces side by side go.
+  const turn = Math.max(...cylinders.map(piece => {
+    const middle = (piece.fromMm + piece.toMm) / 2;
+    return cylinders.reduce((sum, item, i) => sameAxis(piece, item) && item.fromMm < middle && item.toMm > middle ? sum + turns[i] : sum, 0);
+  }));
   if (cylinders.length !== pieces.length || turn < Math.PI * 1.5) throw new FeatureError('This goes on a round shaft or bore.');
   return cylinders;
 }

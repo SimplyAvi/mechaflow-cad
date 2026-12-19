@@ -4,8 +4,8 @@ import type { EdgeReference, FaceReference } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 
 export const faceKey = (face: FaceReference): string => `${face.featureId}/${face.face}`;
-/** A face name or key without the number a later split gave it, so every piece of a split face shares it. */
-export const unsplit = (name: string): string => name.replace(/#\d+$/, '');
+/** A face name or key without the numbers later splits gave it, so every piece of a split face shares it. */
+export const unsplit = (name: string): string => name.replace(/(#\d+)+$/, '');
 /** Whether a face is the `base` face a feature made, as itself or as a pattern's copy of it. */
 export const madeBy = (ref: FaceReference, base: string, featureId: string): boolean => {
   const [name, ...copies] = unsplit(ref.face).split('@');

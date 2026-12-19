@@ -55,7 +55,7 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 | `cut` | Fallback for a face a cut creates that no history record explains |
 | `<name>@<copy>.<feature>` | The face named `<name>` in copy number `<copy>` of that cut or hole, made by a pattern or mirror |
 
-OpenCascade's operation history carries each name through later features. A face that is split into pieces gets `#1`, `#2`, ordered by position (X, then Y, then Z).
+OpenCascade's operation history carries each name through later features. A face that is split into pieces gets `#1`, `#2`, ordered by position (X, then Y, then Z). A piece split again gets another number, as in `#1#2`.
 
 Ports name faces the same way. Documents written before 2.6 called the extrusion caps `start-cap` and `end-cap`; both readers rename them to `start` and `end`.
 
