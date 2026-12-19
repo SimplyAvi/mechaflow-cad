@@ -190,6 +190,10 @@ describe('documents shared with the backend', () => {
     expect(openDocument(shafted)).toEqual(shafted);
   });
 
+  it('opens a 2.35 shaft with its keyway and ring groove unchanged as the current version', () => {
+    expect(openDocument({ ...shafted, schema_version: '2.35' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
   it.each(invalidShaftCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(shafted, set as Record<string, unknown>))).toThrow();
   });

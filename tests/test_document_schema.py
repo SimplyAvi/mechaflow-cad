@@ -813,7 +813,7 @@ def test_an_assembly_may_hold_a_layout_whose_points_links_and_cables_agree() -> 
             read_document(patched(saved, changes))
 
 
-def test_a_loft_round_trips_and_a_2_34_document_opens_unchanged_without_one() -> None:
+def test_a_loft_round_trips_and_earlier_documents_open_unchanged_without_one() -> None:
     saved = load("lofted.mfpart.json")
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
@@ -829,6 +829,11 @@ def test_a_loft_round_trips_and_a_2_34_document_opens_unchanged_without_one() ->
         assert dump_document(read_document(seated)) == seated
         if name == "featured.mfpart.json":
             assert dump_document(read_document({**seated, "schema_version": "2.34"})) == seated
+
+    # So are the keyway and ring groove 2.35 added.
+    shaft = load("shafted.mfpart.json")
+    assert {"keyway", "ring-groove"} <= {feature["kind"] for feature in shaft["document"]["features"]}
+    assert dump_document(read_document({**shaft, "schema_version": "2.35"})) == shaft
 
 
 @pytest.mark.parametrize("case", load("invalid-loft-cases.json"), ids=lambda case: case["name"])

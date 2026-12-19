@@ -218,6 +218,24 @@ describe('lofts', () => {
     expect(names(after).filter(name => name.includes('seat'))).toHaveLength(2);
   });
 
+  it('keeps a keyway and a ring groove whether the loft is added to the shaft after them or before', () => {
+    const { part, ids } = profiles(p => circle(p, 0, 10), p => circle(p, 60, 10), p => circle(p, 80, 5));
+    const shaft = putBoss(part, { id: 'base', kind: 'extrude', name: 'Extrude', sketchId: ids[0], depthMm: 60, metadata: {} });
+    const face = solidOf(shaft).faces.find(item => item.ref.face.startsWith('side:'))!.ref;
+    const seated = (on: PartDocument) => add(
+      add(on, 'keyway', { face, atMm: 20, angleDeg: 0, standard: { component: 'key', standard: 'din6885', form: 'B', lengthMm: 25, grade: 'C45+C' } }),
+      'ring-groove', { face, atMm: 5, standard: { component: 'retaining-ring', standard: 'din471' } },
+    );
+    // On a 20 mm shaft, DIN 6885 cuts 6 mm wide to a floor 6.5 mm from the axis and DIN 471 cuts 1.3 mm wide to 19 mm.
+    const key = (3 * Math.sqrt(91) + 100 * Math.asin(0.3) - 6.5 * 6) * 25, groove = Math.PI / 4 * (20 ** 2 - 19 ** 2) * 1.3;
+    const cone = Math.PI * 20 / 3 * (100 + 25 + 50);
+    for (const made of [loft(seated(shaft), ids.slice(1)), seated(loft(shaft, ids.slice(1)))]) {
+      const solid = solidOf(made);
+      expect(solid.volumeMm3).toBeCloseTo(Math.PI * 100 * 60 + cone - key - groove, 1);
+      expect(solid.seats).toHaveLength(2);
+    }
+  });
+
   it('refuses profiles that share a plane or come out of order, and says which', () => {
     const flat = profiles(p => square(p, 0, 20), p => square(p, 0, 10));
     expect(evaluate(loft(flat.part, flat.ids)).failure?.message).toBe('Profile at 0 and Profile at 0 are on the same plane. Put each profile on its own plane.');
