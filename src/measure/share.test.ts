@@ -67,6 +67,36 @@ describe('a copy made to be shared', () => {
     expect(wornIn([copy])(copy)).toBe(true);
   });
 
+  it('leaves every copy of one part version the same, so it can be inserted again', async () => {
+    const cuff: PartDocument = { ...ringPart('m', { id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58 }, 'Cuff'), metadata: {} };
+    const arm: AssemblyDocument = { ...insertPart(withReference(newAssembly('Arm'), reference), cuff), proposals: [{
+      id: 'pr', title: 'Change', createdAt: '2026-12-19T00:00:00Z', status: 'pending', source: { recipeId: 'r' }, assumptions: [],
+      changes: [{ id: 'c', collection: 'parts', before: cuff, after: { ...cuff, name: 'Cuff 2' }, reason: 'Trial' }],
+    } as unknown as AssemblyDocument['proposals'][number]] };
+    const project = [arm, cuff];
+    const out = <T extends PartDocument | AssemblyDocument>(document: T) =>
+      keepWorn(withoutMeasurements({ ...saveDocument(newPart()), document }).document, project) as T;
+    const part = out(cuff), assembly = out(arm);
+    expect(insertPart(assembly, part).instances).toHaveLength(2);
+    const [change] = assembly.proposals[0]!.changes;
+    expect(change!.before).toEqual(assembly.parts[0]);
+
+    const workspace = await Workspace.open(memoryProject().workspace);
+    const id = workspace.state.activeProjectId!, directory = workspace.project(id), store = new SavedDocuments(directory);
+    await store.save(saveDocument({ ...arm, proposals: [] }), null);
+    const { bytes } = await exportBundle({ projectId: id, name: 'Arm', charter: null, directory, shared: libraryView() });
+    const bundled = (await readBundle(bytes)).documents[0]!.document as AssemblyDocument;
+    expect(insertPart(bundled, part).instances).toHaveLength(2);
+  });
+
+  it('leaves out a table with nothing typed in it without calling the copy worn', () => {
+    const file = saveDocument(withReference(newPart('Bracket'), newReference('2026-12-19')));
+    expect(holdsMeasurements(file.document)).toBe(false);
+    const { document } = withoutMeasurements(file);
+    expect(document.measuredReference).toBeUndefined();
+    expect(wornIn([document])(document)).toBe(false);
+  });
+
   it('is the same file when there is nothing to leave out', () => {
     const file = saveDocument(newPart('Plate'));
     expect(withoutMeasurements(file)).toBe(file);

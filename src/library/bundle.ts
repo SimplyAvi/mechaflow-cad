@@ -18,6 +18,7 @@ import { readSnapshot, snapshotFrom, writeSnapshot, type CockpitSnapshot } from 
 import { freeName, type ProjectEntry, type Workspace } from '../workspace/workspace';
 import { projectLayout } from './layout';
 import { withoutMeasurements } from '../measure/share';
+import { keepWorn } from '../measure/worn';
 import { addPins, readPins } from './pins';
 import { syncProject } from './projectFiles';
 import { libraryRefs, readRecord, recordBytes, refKey, type LibraryRecord, type LibraryRef } from './records';
@@ -64,7 +65,11 @@ export async function exportBundle({ projectId, name, charter, unitSystem, direc
   await syncProject(projectId, directory, shared);
   const saved = await new SavedDocuments(directory).list();
   if (saved.unreadable.length) throw Error(`A saved document could not be read, so the bundle would be incomplete. ${saved.unreadable[0].message}`);
-  const files = saved.documents.map(document => includeMeasurements ? document.file : withoutMeasurements(document.file));
+  const documents = saved.documents.map(item => item.file.document);
+  const files = saved.documents.map(({ file }) => {
+    const copy = includeMeasurements ? file : withoutMeasurements(file);
+    return { ...copy, document: keepWorn(copy.document, documents) };
+  });
   const paths = new Map(projectLayout(files).assemblies.flatMap(assembly => [[assembly.documentId, assembly.path] as const, ...assembly.parts.map(part => [part.documentId, part.path] as const)]));
 
   const wanted = new Map(files.flatMap(file => libraryRefs(file.document)).map(ref => [refKey(ref), ref]));

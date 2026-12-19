@@ -244,8 +244,9 @@ describe('measuring an arm', () => {
     const note = () => screen.queryByRole('note', { name: 'Before anyone wears this' });
     expect(note()).not.toBeInTheDocument();
     await measureSomething();
-    expect(note()).toHaveTextContent(WORN_NOTE);
+    expect(note()).not.toBeInTheDocument();
     fill(1, 15, 165, 58);
+    expect(note()).toHaveTextContent(WORN_NOTE);
     fireEvent.click(button('Make 1 test ring'));
     fireEvent.click(button('Open Test ring at 15 mm'));
     await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Test ring at 15 mm'));
@@ -259,6 +260,32 @@ describe('measuring an arm', () => {
     type('Reading 1, around', '170');
     fireEvent.click(button('Update test rings'));
     expect(within(panel()).getByRole('group', { name: /edited by hand/ })).toBeVisible();
+  });
+
+  it('changes nothing when Measure arm is opened and closed again', async () => {
+    await workspace();
+    const file = downloads();
+    fireEvent.click(command('New assembly'));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Assembly 1'));
+    fireEvent.click(command('Download'));
+    const before = await file(0);
+    fireEvent.click(command('Measure arm'));
+    expect(within(panel()).getAllByRole('textbox', { name: /^Reading \d, around$/ })).toHaveLength(5);
+    expect(button('Remove measurements')).toBeDisabled();
+    fireEvent.click(button('Close measurements'));
+    expect(screen.queryByRole('note', { name: 'Before anyone wears this' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'This assembly is empty' })).toBeVisible();
+    expect(command('Undo')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(command('Download'));
+    expect(screen.queryByRole('dialog', { name: 'Download Assembly 1' })).not.toBeInTheDocument();
+    expect(await file(1)).toBe(before);
+    // Typing puts it in the design, and Undo takes it out again.
+    fireEvent.click(command('Measure arm'));
+    type('Reading 1, around', '165');
+    expect(screen.getByRole('note', { name: 'Before anyone wears this' })).toBeVisible();
+    fireEvent.click(command('Undo'));
+    expect(field('Reading 1, around')).toHaveValue('');
+    expect(screen.queryByRole('note', { name: 'Before anyone wears this' })).not.toBeInTheDocument();
   });
 
   it('hides the arm in one design and not in another', async () => {

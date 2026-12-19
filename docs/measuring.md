@@ -6,7 +6,7 @@ A forearm typed in from a tape measure, kept as a reference to design around, wi
 
 ## Starting
 
-**Measure something**, beside the other [starts](workspace.md#starting-a-design), opens an empty assembly with five blank readings. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, adding blank ones if it has none.
+**Measure something**, beside the other [starts](workspace.md#starting-a-design), opens an empty assembly with five blank readings. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, or an empty table if it has none. The design is not changed until something is typed.
 
 ## The readings
 
@@ -30,7 +30,7 @@ Print them, slip them on, and correct the table where one is tight or loose. **U
 
 ## Before anyone wears it
 
-A design that holds a measured arm is worn: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring is worn too. **Remove measurements** ends it for anything but a ring. The note above shows under the document tabs while a worn design is open.
+A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring is worn too. **Remove measurements** ends it for the design they were taken in, but not for a ring, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
 
 No file of a worn part is made until **A clinician will check this before anyone wears it** is ticked, under the note. The tick is asked wherever one can leave as something to make:
 
@@ -43,7 +43,7 @@ No file of a worn part is made until **A clinician will check this before anyone
 
 The [rationale report](design-rationale.md), on screen, printed and as Markdown, opens with the note and the worn designs it covers. It is not something to make, so it does not ask for the tick.
 
-It is saved with the design it was given in (the part, or the assembly for STEP and a quote packet) for the shapes ticked, so a changed or new part is asked about again. It records that the user was told, not that a clinician has signed anything. Downloading the design itself, or a project bundle, does not ask and puts no note in the file: the note shows when the design is opened. A copy that leaves its measurements, or the assembly that holds them, behind is marked as worn so that it still does.
+It is saved with the design it was given in (the part, or the assembly for STEP and a quote packet) for the shapes ticked, so a changed or new part is asked about again. It records that the user was told, not that a clinician has signed anything. Downloading the design itself, or a project bundle, does not ask and puts no note in the file: the note shows when the design is opened. So that it still does, a copy that leaves its measurements behind is marked as worn, and so are the parts of your own that a worn assembly uses, in every copy that leaves the project.
 
 ## Privacy
 

@@ -212,7 +212,7 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
           Show the arm in the view
         </label>
         <p className="measure-note">The measured arm is health information. It is saved with this design and left out of downloaded or exported copies unless you choose to include it. It is never a part: it has no weight and is not printed.</p>
-        <button type="button" className="measure-remove" disabled={locked} onClick={onRemove}>Remove measurements</button>
+        <button type="button" className="measure-remove" disabled={locked || !document.measuredReference} onClick={onRemove}>Remove measurements</button>
       </section>
     </div>
   </aside>;

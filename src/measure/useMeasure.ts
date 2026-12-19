@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CadDocument, MeasuredReference } from '../precision/documents';
 import type { Documents } from '../precision/useDocuments';
-import { withReference } from './reference';
+import { newReference, withReference } from './reference';
 
 /** Changing the measured reference of the open document. Typing in one field is one Undo step:
  * each keystroke is in the document at once, so the view, Save and autosave all see it. */
@@ -14,10 +14,14 @@ export function useMeasure(documents: Documents) {
   /** The documents whose arm is not shown in the view. */
   const [hiddenIn, setHiddenIn] = useState<ReadonlySet<string>>(() => new Set());
 
+  /** The empty table opened on a document that has none. It is put in the document with the first thing typed. */
+  const [blank, setBlank] = useState<{ documentId: string; reference: MeasuredReference } | null>(null);
+  const shown = document?.measuredReference ?? (blank && blank.documentId === document?.id ? blank.reference : null);
+
   /** `field` names what is being typed in; without it every call is a step of its own. */
   const change = (update: (draft: MeasuredReference) => void, label: string, field?: string) => {
-    if (!document?.measuredReference) return;
-    const reference = structuredClone(document.measuredReference);
+    if (!document || !shown) return;
+    const reference = structuredClone(shown);
     update(reference);
     const next = withReference(document, reference);
     const same = field !== undefined && typing.current?.field === field && typing.current.made === document;
@@ -26,7 +30,11 @@ export function useMeasure(documents: Documents) {
   };
 
   return {
-    reference: document?.measuredReference ?? null,
+    reference: shown,
+    /** Show an empty table for a document with no measurements. The document is not changed. */
+    begin(takenOn: string) {
+      if (document && !document.measuredReference) setBlank({ documentId: document.id, reference: newReference(takenOn) });
+    },
     change,
     /** Leaving a field ends its step, so typing in it again is a new one. */
     endField: () => { typing.current = null; },

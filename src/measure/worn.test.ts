@@ -10,13 +10,13 @@ import { kernelPart } from '../kernel/types';
 import { modelXml, stlBytes } from '../print/formats';
 import { assemblyStepFile } from '../precision/assemblyFile';
 import { openDocument, saveDocument } from '../precision/documentFile';
-import { insertPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type CadDocument, type PartDocument } from '../precision/documents';
+import { insertPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type CadDocument, type MeasuredReference, type PartDocument } from '../precision/documents';
 import { firstScrew, newScrewPart } from '../precision/partAuthoring';
 import { buildReport, toMarkdown } from '../report/rationale';
 import { buildPacket } from '../sourcing/packet';
 import { inProcessKernel } from '../test/inProcessKernel';
 import type { Complete } from './armShape';
-import { newReference, withReference } from './reference';
+import { newPoint, newReference, withReference } from './reference';
 import { makeRings, ringPart } from './testRings';
 import { partsOf, WORN_HEADER, WORN_NOTE, wornChecked, wornGate, wornGcode, wornIn, withWornCheck } from './worn';
 
@@ -41,7 +41,7 @@ describe('the clinician tick', () => {
   });
 
   it('is asked for a part drawn round a measured arm, in its own document or in the assembly holding the arm', () => {
-    const measured = newReference('2026-12-19');
+    const measured = { ...newReference('2026-12-19'), readings: [reading] };
     const cuff: PartDocument = { ...ring(), name: 'Cuff', metadata: {} };
     expect(wornIn([cuff])(cuff)).toBe(false);
     const own = withReference(cuff, measured);
@@ -58,6 +58,16 @@ describe('the clinician tick', () => {
     // Modeled for the plan, and not placed yet.
     const planned: AssemblyDocument = { ...withReference(newAssembly('Plan'), measured), nodes: [{ part: referenceTo(cuff) }] as unknown as AssemblyDocument['nodes'] };
     expect(wornIn([planned, cuff])(cuff)).toBe(true);
+  });
+
+  it('is not asked for a table with nothing typed in it, and is for anything typed', () => {
+    const blank = newReference('2026-12-19');
+    const worn = (over: Partial<MeasuredReference>) => { const part = withReference(newPart('Bracket'), { ...blank, ...over }); return wornIn([part])(part); };
+    expect(worn({})).toBe(false);
+    expect(worn({ readings: [{ ...blank.readings[0]!, widthMm: 58 }] })).toBe(true);
+    expect(worn({ points: [newPoint()] })).toBe(true);
+    expect(worn({ posture: 'Palm down' })).toBe(true);
+    expect(worn({ notes: 'Swollen' })).toBe(true);
   });
 
   it('is asked again when a sketch moves to another plane', () => {
@@ -114,7 +124,7 @@ describe('a file of a worn part', () => {
   });
 
   it('carries the note in the rationale report, which names what is worn', () => {
-    const arm = insertPart(withReference(newAssembly('Arm'), newReference('2026-12-19')), { ...ring(), name: 'Cuff', metadata: {} });
+    const arm = insertPart(withReference(newAssembly('Arm'), { ...newReference('2026-12-19'), readings: [reading] }), { ...ring(), name: 'Cuff', metadata: {} });
     const report = (documents: CadDocument[]) => toMarkdown(buildReport({
       project: 'Brace', purpose: '', accepted: [], standards: [], documents, date: '2026-12-19', facesOf: () => ({ faces: [], known: { building: true } }),
     }));

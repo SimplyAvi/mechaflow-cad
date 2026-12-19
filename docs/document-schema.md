@@ -235,7 +235,7 @@ Some analysis records live in the free-form `metadata` of the component or assem
 | `driverCooling` | a stepper driver's component | `none` or `extra`: the cooling the user says the board has | [checks](checks.md) |
 | `testRing` | a test ring | the measurement and reading it was made for, and digests that tell a hand edit apart | [measuring](measuring.md#test-rings) |
 | `clinicianCheck` | a part or assembly | when the clinician tick was given, and for which shapes | [measuring](measuring.md#before-anyone-wears-it) |
-| `worn` | a copied part or assembly | `true` when the copy left behind the measurements, or the assembly holding them, that made it worn | [measuring](measuring.md#before-anyone-wears-it) |
+| `worn` | a copied part or assembly | `true` in a copy that left its measurements behind, or of a part a worn assembly uses. Nothing clears it | [measuring](measuring.md#before-anyone-wears-it) |
 | `pinRulesCheck` | an assembly | the fingerprint of the wiring the voltage and pin rules were last checked against | [voltage and pin rules](checks.md#voltage-and-pin-rules) |
 
 A part also keeps design records in `metadata` (version `2.33`). Unlike the analysis records above, a reader may not ignore them: a held hole rebuilds somewhere else when its edge moves. So they came with a new `schema_version`.

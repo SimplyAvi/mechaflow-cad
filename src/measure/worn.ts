@@ -5,7 +5,7 @@
 import { editDocument } from '../precision/documentFile';
 import { canonicalJson, isBought, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
 import { digest } from '../precision/exports';
-import { markWorn, WORN_MARK } from './share';
+import { isMeasured, markWorn, withParts, WORN_MARK } from './share';
 import { ringRecord } from './testRings';
 
 export const WORN_NOTE = 'Design draft. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
@@ -14,7 +14,7 @@ export const WORN_HEADER = 'MechaFlow CAD, mm. DRAFT: clinician must check befor
 export const WORN_TICK = 'A clinician will check this before anyone wears it';
 
 /** Whether the document says by itself that it is to be worn. */
-const saysWorn = (design: CadDocument): boolean => Boolean(design.measuredReference) || design.metadata[WORN_MARK] === true
+const saysWorn = (design: CadDocument): boolean => isMeasured(design.measuredReference) || design.metadata[WORN_MARK] === true
   || (design.kind === 'part' && ringRecord(design) !== null);
 /** Every part a design uses: those pinned in it, and those modeled for its plan. */
 const usedIn = (design: AssemblyDocument): string[] => [...design.parts.map(part => part.id), ...design.nodes.flatMap(node => node.part ? [node.part.documentId] : [])];
@@ -29,12 +29,12 @@ export function wornIn(documents: readonly CadDocument[]): (design: CadDocument)
   return worn;
 }
 
-/** A document about to leave these others: a part worn only because of a design left behind is marked. */
+/** A document about to leave these others: a part worn only because of a design that uses it is marked,
+ * on its own and inside an assembly alike. */
 export function keepWorn<T extends CadDocument>(design: T, documents: readonly CadDocument[]): T {
-  if (saysWorn(design)) return design;
   const worn = wornIn(documents);
   const kept = (part: PartDocument) => !saysWorn(part) && worn(part) ? markWorn(part) : part;
-  return (design.kind === 'part' ? kept(design) : { ...design, parts: design.parts.map(kept) }) as T;
+  return (design.kind === 'part' ? kept(design) : withParts(design, kept)) as T;
 }
 
 /** The parts a file of the whole design would hold. */

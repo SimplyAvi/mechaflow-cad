@@ -862,10 +862,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (!roomForTree()) setTreeOpen(false);
   };
   const closeMeasure = () => { setSide(null); measure.setFocused(null); focusViewport(); };
-  /** Open the measurement of the document on screen, giving it one if it has none. */
+  /** Open the measurement of the document on screen, or an empty table when it has none. */
   const openMeasure = () => {
     if (!activeDocument) return;
-    if (!activeDocument.measuredReference) documents.apply(withReference(activeDocument, newReference(localDay())), 'Add measurements');
+    measure.begin(localDay());
     showMeasure();
   };
   /** A new design that begins with the arm to make it around. */
@@ -1727,7 +1727,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !activeDocument.measuredReference && !layoutOpen && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !activeDocument.measuredReference && !measureOpen && !layoutOpen && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
             <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
