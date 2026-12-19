@@ -573,7 +573,7 @@ function leavesDowel<T extends LineHole>(diameterMm: number, hole: T, holes: T[]
 export function pinStacks<T extends LineHole>(pin: Pick<PinReference, 'type' | 'diameterMm'>, holes: T[]): T[][] {
   const takes = holes.filter(hole => pinCanHold(pin.diameterMm, hole)).sort((a, b) => a.low - b.low);
   const left = pinDims(pin).head ? [] : holes.filter(hole => leavesDowel(pin.diameterMm, hole, holes));
-  const stacks = pinDims(pin).head ? [takes] : dowelRuns(takes.filter(hole => !left.includes(hole)), left);
+  const stacks = pinDims(pin).head ? [takes] : dowelRuns(takes.filter(hole => !left.includes(hole)), left.filter(hole => hole.diameterMm < pin.diameterMm - 1e-3));
   return stacks.map(stack => {
     const made = stack.filter(hole => isPinHole(hole.standard));
     const low = Math.min(...made.map(hole => hole.low)), high = Math.max(...made.map(hole => hole.high));

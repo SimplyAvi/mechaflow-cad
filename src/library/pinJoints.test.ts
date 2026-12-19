@@ -480,6 +480,23 @@ describe('placing a pin in the holes made for it', () => {
       }
     });
 
+    it.each(['mid', 'low'])('runs one dowel across a shallow relief where the parts meet, in %s', relieved => {
+      const relief = { diameterMm: 9 };
+      const low = drill(block('Low', rect(0, 20)), 'bottom', pin(6)), mid = drill(block('Mid', rect(20, 40)), 'top', pin(6));
+      const parts: [string, PartDocument][] = [['low', relieved === 'low' ? drill(low, 'top', relief, 0.8) : low], ['mid', relieved === 'mid' ? drill(mid, 'bottom', relief, 0.8) : mid]];
+      for (const order of orders(parts)) {
+        const assembly = fastened({ ...newAssembly('Relief'), parts: order.map(([, part]) => part), instances: order.map(([id, part]) => place(part, id)) });
+        const seats = (document: AssemblyDocument) => pinsOf(document).map(joint => [joint.reference.diameterMm, joint.reference.lengthMm, joint.pin.positionMm[2]]);
+        expect(pinsIn(assembly)).toEqual(['6: low mid']);
+        expect(seats(assembly)).toEqual([[6, 40, 40]]);
+        const [{ id }] = pinsOf(assembly);
+        expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass', why: expect.stringContaining('across 1 shear plane') });
+        const resized = acceptAll(proposePinSize(assembly, [id], 5, sharedView, rebuilt));
+        expect(seats(resized)).toEqual([[5, 40, 40]]);
+        expect(resized.parts.flatMap(part => part.features).flatMap(feature => feature.kind === 'hole' ? [feature.diameterMm] : []).sort()).toEqual([5, 5, 9]);
+      }
+    });
+
     it('does not run a dowel through a thin lip left in a part as its stop', () => {
       const low = drill(block('Low', rect(-20, 0)), 'top', pin(6)), over = drill(block('Over', rect(20, 40)), 'top', pin(6));
       const lipped = drill(drill(block('Mid', rect(0, 20)), 'top', pin(6), 19), 'bottom', { diameterMm: 4 }, 1);
